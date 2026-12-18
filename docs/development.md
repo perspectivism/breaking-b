@@ -15,6 +15,7 @@ How to set up, build and test Breaking B.
 - [Guards](#guards)
 - [Commits and pushes](#commits-and-pushes)
 - [Releases](#releases)
+- [Yearly update](#yearly-update)
 - [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
 - [Bash sandbox](#bash-sandbox)
 - [No Bash sandbox in the container](#no-bash-sandbox-in-the-container)
@@ -258,6 +259,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks and `mak
 | `deploy.yml` | manual | Deploys a release to Azure ([Deploy from GitHub Actions](deployment/azure.md#deploy-from-github-actions), CI-05) |
 | `docs.yml` | push to `main`, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
+| `yearly-update.yml` | weekly, manual | That every yearly value and final rule page is there for the year ([Yearly update](#yearly-update), CI-11); a failure blocks nothing |
 
 `ci.yml`, `accuracy.yml` and `docs.yml` run on a push only to `main`, so a pull request's branch is checked once, by its pull request; a push to a branch without a pull request runs only `guards.yml`. A newer push to a pull request cancels its older runs of those three. Each commit on `main` gets runs of its own, never cancelled, since publishing a release waits for its commit's `ci.yml` run. `guards.yml` is never cancelled: each run checks only the commits after the previous push, so a cancelled run would leave commits unchecked.
 
@@ -324,6 +326,14 @@ Once, before the first release, the maintainer sets on GitHub:
 - **Packages public:** after the first publish, make the `breaking-b` image and `charts/breaking-b` packages public, so clusters pull them without credentials.
 - **Social preview** (Settings, General, Social preview, **Edit**, **Upload an image**): `docs/brand/social-preview.png`, so links to the repository show it. GitHub takes a PNG, JPG or GIF under 1 MB, at least 640 by 320 pixels and best at 1280 by 640, once the repository is public ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview), retrieved 2026-12-18).
 - **The `azure` environment** with required reviewers, for [deploying from GitHub Actions](deployment/azure.md#deploy-from-github-actions).
+
+## Yearly update
+
+Most of a new year's data loads by itself, but a few things need a person each fall: the yearly values in `data/rules/policy.json` (the Part B deductible and four hospital outpatient values), the address of each year's final rule pages, and any change to how Medicare pays. Each yearly value ends on December 31, so a forgotten one leaves an amount unavailable, never priced from last year's value.
+
+- **The reminder.** `yearly-update.yml` runs `node scripts/build/check-yearly.mjs` every week. From November 20 it fails while a value or a rule page for the next year is missing, and names each one. It cannot see rule changes. To look at a year yourself, add a date: `node scripts/build/check-yearly.mjs 2028-01-01`.
+- **The work.** Follow [specs/yearly-update/spec.md](../specs/yearly-update/spec.md) as a checklist, or have an AI coding agent do it: paste its [starter prompt](../specs/yearly-update/starter-prompt.md) with the year filled in, then review the commits before you push.
+- **Keep it running.** GitHub emails a failed scheduled run to whoever created the workflow, and in a public repository disables scheduled workflows after [60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). In a quiet year, check in November that **Yearly update** is still enabled on the Actions tab.
 
 ## Azure and Model Context Protocol servers
 
@@ -414,3 +424,4 @@ The dev container configuration, `compose.yaml`, Dockerfiles, host scripts and t
 - [ADR 0003: no Bash sandbox inside the dev container](adr/0003-container-without-bash-sandbox.md)
 - [Open items](open-items.md)
 - [Spec 1: dev environment](../specs/01-dev-environment/spec.md)
+- [Yearly update spec](../specs/yearly-update/spec.md)

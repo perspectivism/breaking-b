@@ -770,6 +770,7 @@ Spec 1 created `guards.yml`, `docs.yml` and `docs-external-links.yml`. Add:
 - **[CI-08]** `.github/pull_request_template.md` with the checkbox "Docs updated" or "No doc impact, because ___", plus CPT and secrets reminders.
 - **[CI-09]** README badges: CI, Accuracy (HCPCS Level II), License, Release, OpenSSF Scorecard, CodeQL (already in the README).
 - **[CI-10] Host test in CI:** on each push to `main` and each pull request, CI runs `scripts/dev/host-test.sh` ([K8S-03]) with the same pins as `scripts/dev/install-host-tools.sh`, plus image builds and image scans; the release workflow requires a pass for the commit it releases.
+- **[CI-11] Yearly reminder:** a weekly check fails, from November 20, while `data/rules/policy.json` has no value for the next year where the current one ends, or a source read from each year's final rule has no page for it. It runs apart from builds, so a date never fails one, and its message names what is missing, the [yearly update spec](../yearly-update/spec.md) to follow, and that an AI coding agent can run it.
 
 ---
 

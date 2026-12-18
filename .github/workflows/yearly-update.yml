@@ -1,0 +1,36 @@
+# The fall reminder (Spec 2 CI-11): fails weekly while a yearly value or a
+# final rule page is missing for the year, from November 20 for the next one.
+# GitHub emails a failed scheduled run to whoever created the workflow. It
+# never runs on a push or pull request, so a date blocks no build.
+name: Yearly update
+
+on:
+  schedule:
+    - cron: "37 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  yearly-update:
+    name: Yearly values and final rule pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Check the year's values and pages
+        run: node scripts/build/check-yearly.mjs

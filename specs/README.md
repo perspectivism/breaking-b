@@ -39,6 +39,8 @@ Spec 1 checks these and stops with install instructions when one it needs is mis
 | [01-dev-environment](01-dev-environment/spec.md) | Your machine (WSL / Linux / macOS), Claude Code in the repo folder | The dev container builds and validates. It stops and hands off. |
 | [02-application](02-application/spec.md) | Inside the dev container | Everything that can be built and verified locally is done, including the Kubernetes test you run on your machine (`AWAITING_HOST_TEST`, then `AWAITING_DEPLOYMENT`). After you publish a release and deploy, the same prompt runs the post-deployment milestones to `COMPLETE`. |
 
+[Yearly update](yearly-update/spec.md) is a reusable spec outside this sequence: run it each fall, inside the dev container, to prepare Breaking B for the next calendar year ([how you are reminded](../docs/development.md#yearly-update)).
+
 Each spec folder is named by its number and what it delivers, for example `03-<feature>` for a later spec. Each spec has a `starter-prompt.md`. **The same starter prompt is used to start, resume after an interruption, and continue after deployment.** The agent reads the spec's `progress.md` to decide what to do.
 
 ```mermaid
@@ -152,4 +154,5 @@ See [AGENTS.md](../AGENTS.md) for the full rules.
 - [AGENTS.md](../AGENTS.md)
 - [Spec 1: dev environment](01-dev-environment/spec.md)
 - [Spec 2: Application](02-application/spec.md)
+- [Yearly update](yearly-update/spec.md)
 - [Development guide](../docs/development.md) (created by Spec 1, extended by Spec 2)

@@ -225,6 +225,7 @@ Full text: [Spec 2, section 23](../../specs/02-application/spec.md#23-continuous
 | CI-08 | Pull request template | Has the checkboxes |
 | CI-09 | README badges | Each resolves after publishing |
 | CI-10 | Host test in CI | A release needs its pass |
+| CI-11 | Yearly reminder | Weekly; never part of a build |
 
 ## Testing
 
