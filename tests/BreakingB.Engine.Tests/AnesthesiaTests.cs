@@ -63,6 +63,18 @@ public sealed class AnesthesiaTests
     }
 
     [Theory]
+    [Trait("Req", "EXP-01")]
+    [Trait("Rule", "anesthesia.qualifying")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Conversion_factor_says_what_the_file_shows_of_how_CMS_sets_it(bool qualifying)
+    {
+        var estimate = Single(Case(60, "AA") with { Qualifying = qualifying });
+        var factor = Assert.Single(estimate.Trace.SelectMany(s => s.Inputs), v => v.Name.StartsWith("Anesthesia conversion factor", StringComparison.Ordinal));
+        Assert.Contains("work, practice expense and malpractice geographic indexes, weighted by the shares in CMS's file", Assert.IsType<RowSource>(factor.Source).Method, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "anesthesia.time-units")]
     [InlineData(70, "194.00")]

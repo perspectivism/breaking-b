@@ -107,6 +107,7 @@ Structured result:
                       "from": "2026-01-01",
                       "to": "2026-06-30"
                     },
+                    "method": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -134,6 +135,7 @@ Structured result:
                       "from": "2025-01-01",
                       "to": "2027-12-31"
                     },
+                    "method": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -158,6 +160,7 @@ Structured result:
                   "name": null,
                   "title": null,
                   "effective": null,
+                  "method": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -193,6 +196,7 @@ Structured result:
                     "name": null,
                     "title": null,
                     "effective": null,
+                    "method": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -216,6 +220,7 @@ Structured result:
                     "name": null,
                     "title": null,
                     "effective": null,
+                    "method": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -241,6 +246,7 @@ Structured result:
                   "name": null,
                   "title": null,
                   "effective": null,
+                  "method": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -508,6 +514,7 @@ Structured result:
               "from": "2025-01-01",
               "to": "2027-12-31"
             },
+            "method": null,
             "url": null,
             "retrieved": null
           },
@@ -714,6 +721,7 @@ Structured result:
           "from": "2025-01-01",
           "to": "2027-12-31"
         },
+        "method": null,
         "url": null,
         "retrieved": null
       },

@@ -485,6 +485,13 @@
                                         "to"
                                       ]
                                     },
+                                    "method": {
+                                      "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "url": {
                                       "type": [
                                         "string",
@@ -616,6 +623,13 @@
                                     "effective": {
                                       "description": "For file: the dates of service the release is effective for, around the one priced.",
                                       "$ref": "#/properties/lines/items/properties/estimates/items/properties/trace/items/properties/inputs/items/properties/source/properties/effective"
+                                    },
+                                    "method": {
+                                      "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     },
                                     "url": {
                                       "type": [
@@ -1463,6 +1477,13 @@
                                 "to"
                               ]
                             },
+                            "method": {
+                              "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "url": {
                               "type": [
                                 "string",
@@ -1658,6 +1679,13 @@
                         "description": "For file: the dates of service the release is effective for, around the one priced.",
                         "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
                       },
+                      "method": {
+                        "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "url": {
                         "type": [
                           "string",
@@ -1815,6 +1843,13 @@
                         "effective": {
                           "description": "For file: the dates of service the release is effective for, around the one priced.",
                           "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
+                        },
+                        "method": {
+                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "url": {
                           "type": [
@@ -2852,6 +2887,13 @@
                               "to"
                             ]
                           },
+                          "method": {
+                            "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "url": {
                             "type": [
                               "string",
@@ -2978,6 +3020,13 @@
                       "effective": {
                         "description": "For file: the dates of service the release is effective for, around the one priced.",
                         "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
+                      },
+                      "method": {
+                        "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "url": {
                         "type": [
@@ -3556,6 +3605,13 @@
                                     "description": "For file: the dates of service the release is effective for, around the one priced.",
                                     "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                   },
+                                  "method": {
+                                    "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
                                   "url": {
                                     "type": [
                                       "string",
@@ -3785,6 +3841,13 @@
                                           "description": "For file: the dates of service the release is effective for, around the one priced.",
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
+                                        "method": {
+                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "url": {
                                           "type": [
                                             "string",
@@ -3916,6 +3979,13 @@
                                         "effective": {
                                           "description": "For file: the dates of service the release is effective for, around the one priced.",
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
+                                        },
+                                        "method": {
+                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "url": {
                                           "type": [
@@ -4138,6 +4208,13 @@
                                         "effective": {
                                           "description": "For file: the dates of service the release is effective for, around the one priced.",
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
+                                        },
+                                        "method": {
+                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "url": {
                                           "type": [

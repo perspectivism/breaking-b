@@ -203,7 +203,20 @@ public sealed class AmbulanceSystem : PaymentSystem
     private static bool IsRuralGroundMileage(LineContext line, Place place) => line.Line.Code == GroundMileage && place.Area != "urban";
 
     private static TraceValue Published(LineContext line, Served<AmbulanceRates> release, AmbulanceRate rate, decimal amount, string field) =>
-        new("Published amount", amount, line.Data.Ambulance.Source(release, rate.Row, field, line.Day));
+        new("Published amount", amount, line.Data.Ambulance.Source(release, rate.Row, field, line.Day) with { Method = Method(line.Line.Code) });
+
+    // How CMS sets each kind of amount (chapter 15, 20.1.4; the increases in 42 CFR 414.610(c)). Breaking B prices from
+    // the published amounts, which validation recomputes from the same file's inputs (ING-05).
+    private const string Manual = "Medicare Claims Processing Manual, chapter 15, 20.1.4";
+
+    internal static string Method(string code) =>
+        code == GroundMileage
+            ? $"CMS sets it as the national ground mileage rate, not adjusted for the locality, plus the temporary increase the law sets for urban or rural pickups; a rural pickup's miles 1 to 17 get half again ({Manual}; 42 CFR 414.610(c))."
+            : AirMileageCodes.Contains(code)
+                ? $"CMS sets it as the national air mileage rate, not adjusted for the locality; a rural pickup gets half again ({Manual})."
+                : AirCodes.Contains(code)
+                    ? $"CMS sets it as the national base rate for the aircraft, with half of it adjusted by the locality's practice expense geographic index; a rural pickup gets half again ({Manual})."
+                    : $"CMS sets it as a national conversion factor times the service's relative value, with 70 percent of that adjusted by the locality's practice expense geographic index, plus the temporary increase the law sets for urban, rural or super rural pickups ({Manual}; 42 CFR 414.610(c)).";
 
     // Why a line has no price whatever its rate.
     private static Reason? NotPriced(LineContext line)

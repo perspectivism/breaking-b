@@ -80,6 +80,30 @@ public sealed class AmbulanceTests
         Assert.Contains(ReasonCodes.InformationalAmounts, estimate.Facts.Labels.Codes());
     }
 
+    // The note on how CMS sets each kind of amount (claims manual chapter 15, 20.1.4); the price still uses the amount.
+    [Theory]
+    [Trait("Req", "EXP-01")]
+    [Trait("Rule", "ambulance.location")]
+    [InlineData(Basic, "national conversion factor times the service's relative value, with 70 percent")]
+    [InlineData(Intercept, "national conversion factor times the service's relative value, with 70 percent")]
+    [InlineData(Miles, "national ground mileage rate, not adjusted for the locality")]
+    [InlineData(Helicopter, "national base rate for the aircraft, with half of it adjusted")]
+    [InlineData(AirMiles, "national air mileage rate, not adjusted for the locality")]
+    public void Published_amount_says_how_CMS_sets_it(string code, string expected)
+    {
+        var source = Assert.IsType<RowSource>(Estimate(Trip(code) with { Zip = Rural }).Trace[0].Inputs[0].Source);
+        Assert.Contains(expected, source.Method, StringComparison.Ordinal);
+        Assert.Contains("chapter 15, 20.1.4", source.Method, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-01")]
+    [Trait("Rule", "ambulance.mileage")]
+    public void Rural_miles_1_to_17_say_how_CMS_sets_them() =>
+        Assert.All(
+            Estimate(Trip(Miles) with { Zip = Rural, Units = 20 }).Trace.Where(s => s.Rule == "ambulance.mileage" && s.Inputs[0].Source is RowSource),
+            s => Assert.Contains("miles 1 to 17 get half again", ((RowSource)s.Inputs[0].Source).Method, StringComparison.Ordinal));
+
     // 42 CFR 414.610(c)(5): half as much again for each of the first 17 rural ground miles.
     [Theory]
     [Trait("Rule", "ambulance.mileage")]

@@ -134,6 +134,10 @@ interface FileRow {
                 }
               </p>
             }
+            <!-- How CMS sets a published amount the step takes, in words (ING-05); the price uses the amount. -->
+            @for (method of methods(step); track method) {
+              <p class="method">{{ method }}</p>
+            }
           </li>
         }
       </ol>
@@ -351,6 +355,11 @@ export class TheMath {
         value: kind === 'i' ? step.inputs[index] : step.facts[index],
       }
     );
+  }
+
+  /** How CMS sets the published amounts a step uses, each once. */
+  protected methods(step: Step): string[] {
+    return [...new Set(step.inputs.flatMap((v) => (v.source.method ? [v.source.method] : [])))];
   }
 
   protected describe(value: Value): string {

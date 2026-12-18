@@ -96,7 +96,7 @@ When you do not say how much of the deductible is left, both cases are shown. Wh
 
 ## Step-by-step math
 
-Each step is titled with its rule, then shows its formula with names and, beneath, the same formula with the numbers and the result, and whether it was rounded. A step that only takes a published value shows it once. Each number leads to its source:
+Each step is titled with its rule, then shows its formula with names and, beneath, the same formula with the numbers and the result, and whether it was rounded. A step that only takes a published value shows it once. Where CMS publishes an amount it calculated, such as an ambulance amount or an anesthesia conversion factor, a note beneath says in words how CMS sets it, with its source; the estimate still uses the published amount, and ingestion recomputes it before use ([Checks](data-pipeline.md#checks)). Each number leads to its source:
 
 | Source            | Shows                                                 |
 | ----------------- | ----------------------------------------------------- |

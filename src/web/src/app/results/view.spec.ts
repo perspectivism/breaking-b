@@ -5,6 +5,7 @@ import {
   affectsText,
   attention,
   bars,
+  calculation,
   cents,
   dollars,
   enteredDeductibles,
@@ -131,6 +132,20 @@ describe('Amounts as text', () => {
     expect(roundedTo(step)).toBeNull();
     expect(roundedTo({ ...step, roundedToTenths: true })).toBe('one decimal');
     expect(roundedTo({ ...step, roundedToPlaces: 4 })).toBe('4 decimals');
+  });
+
+  it('copies how CMS sets a published amount once per step [EXP-01]', () => {
+    const method = 'CMS sets it as a synthetic rate (labeled synthetic).';
+    const source = { kind: 'file', file: 'rates.csv', row: 1, method };
+    const value = { name: 'Published amount', value: '10.00', format: 'dollars', source };
+    const step: Step = {
+      ...reduction('20.00', null),
+      operation: 'add',
+      inputs: [value, value],
+    };
+    const priced = line('1', [step]);
+    const text = calculation(priced, priced.estimates[0], '', (id) => id, new Map());
+    expect(text.split('\n').filter((l) => l.trim() === method)).toHaveLength(1);
   });
 
   it('names lines and the amounts an item affects', () => {

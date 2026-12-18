@@ -603,6 +603,9 @@ export function calculation(
           out.push(`   ${value.name}: ${shown(value)} (${sourceText(value.source)})`);
         }
       }
+      for (const method of new Set(step.inputs.flatMap((v) => v.source.method ?? []))) {
+        out.push(`   ${method}`);
+      }
     }
   }
   const files = new Set<string>();

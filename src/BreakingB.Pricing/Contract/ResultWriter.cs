@@ -125,6 +125,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Field = row.Field,
             Title = row.Title,
             Effective = row.Effective is { } effective ? Range(effective) : null,
+            Method = row.Method,
         },
         EntrySource entry => new SourceBody { Kind = "input", Input = entry.Input },
         StepSource step => new SourceBody { Kind = "step", Step = step.Step, Line = step.Line },

@@ -30,6 +30,12 @@ public sealed class AnesthesiaSystem : PaymentSystem
     // PFS status J: anesthesia services (RVU file layout, attachment A).
     private const string AnesthesiaStatus = "J";
 
+    // What every factor in the 2026 and 2027 files was found to follow; validation checks each new file (ING-05). Neither
+    // 42 CFR 414.46 (2024 edition, read 2026-12-18), which names only "an anesthesia-specific CF", nor chapter 12 states
+    // how it is adjusted for a locality, so the note says what the file shows.
+    internal const string FactorMethod =
+        "CMS publishes one factor per locality. Each equals one national factor times the locality's work, practice expense and malpractice geographic indexes, weighted by the shares in CMS's file and rounded to the cent; Breaking B checks every new file against this.";
+
     private static readonly FrozenSet<string> Payment = new[] { Personal, Supervised, DirectsMany, DirectedAnesthetist, DirectsOne, Undirected }.ToFrozenSet();
 
     // Paid at the medically directed rate (50.C and 140.4.2).
@@ -124,8 +130,8 @@ public sealed class AnesthesiaSystem : PaymentSystem
         }
 
         var conversion = draft.Qualifying == true && factor.Qualifying is { } qualifyingFactor
-            ? new TraceValue("Anesthesia conversion factor for qualifying Alternative Payment Model participants", qualifyingFactor, line.Data.Anesthesia.Source(release, factor.Row, "qp_conversion_factor", line.Day), ValueFormat.Number)
-            : new TraceValue("Anesthesia conversion factor", factor.Standard, line.Data.Anesthesia.Source(release, factor.Row, "conversion_factor", line.Day), ValueFormat.Number);
+            ? new TraceValue("Anesthesia conversion factor for qualifying Alternative Payment Model participants", qualifyingFactor, line.Data.Anesthesia.Source(release, factor.Row, "qp_conversion_factor", line.Day) with { Method = FactorMethod }, ValueFormat.Number)
+            : new TraceValue("Anesthesia conversion factor", factor.Standard, line.Data.Anesthesia.Source(release, factor.Row, "conversion_factor", line.Day) with { Method = FactorMethod }, ValueFormat.Number);
         if (line.Line.Qualifying is null && draft.Qualifying is { } qualifying)
         {
             draft.Label(new Reason(qualifying ? ReasonCodes.QpEstimate : ReasonCodes.NotQpEstimate, ("factor", conversion.Value.ToString(CultureInfo.InvariantCulture))));

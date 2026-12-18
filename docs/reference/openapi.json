@@ -14630,6 +14630,13 @@
               }
             ]
           },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount."
+          },
           "url": {
             "type": [
               "null",
