@@ -308,7 +308,7 @@ jobs:
           mkdir "$RUNNER_TEMP/assets"
           az bicep build --file deploy/bicep/main.bicep --outfile "$RUNNER_TEMP/main.json"
           scripts/build/bundle-deploy.sh --release "$TAG" --commit "$COMMIT" --digest "$DIGEST" \
-            --template "$RUNNER_TEMP/main.json" --out "$RUNNER_TEMP/assets"
+            --repository "$GITHUB_REPOSITORY" --template "$RUNNER_TEMP/main.json" --out "$RUNNER_TEMP/assets"
           scripts/build/mapping-pack.sh "$RUNNER_TEMP/assets"
           cp deploy.env.example "breaking-b-$VERSION.spdx.json" "$RUNNER_TEMP/assets/"
           (cd "$RUNNER_TEMP/assets" && sha256sum -- * >SHA256SUMS)

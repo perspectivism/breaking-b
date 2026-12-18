@@ -65,7 +65,8 @@ param budgetAmount int
 param budgetEmails array
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
-param repositoryUrl string = 'https://github.com/perspectivism/breaking-b'
+@description('The GitHub repository that published the release, as OWNER/NAME (CI-04, SEC-13): Flux reads its deploy/flux, pulls the chart its release workflow pushed, and accepts only that workflow\'s signature.')
+param repository string = 'perspectivism/breaking-b'
 @description('What deploy.sh left for the operator, such as groups not assigned; kept so --show-endpoints repeats it (DEP-06, DEP-07).')
 param attention array = []
 
@@ -250,13 +251,17 @@ module budget 'modules/budget.bicep' = {
 }
 
 var publicUrl = 'https://${hostname}'
+// Where the release workflow publishes the chart (CHARTS in release.yml), and the identity its keyless signature
+// names: release.yml at main, from which alone it publishes.
+var chartUrl = 'oci://ghcr.io/${toLower(split(repository, '/')[0])}/charts/breaking-b'
+var signingSubject = '^https://github\\.com/${replace(repository, '.', '\\.')}/\\.github/workflows/release\\.yml@refs/heads/main$'
 var certificateName = 'breaking-b'
 
 module gitops 'modules/gitops.bicep' = {
   name: 'gitops-${deploymentId}'
   params: {
     clusterName: cluster.outputs.name
-    repositoryUrl: repositoryUrl
+    repositoryUrl: 'https://github.com/${repository}'
     tag: releaseTag
     commit: releaseCommit
     substitute: {
@@ -275,6 +280,7 @@ module gitops 'modules/gitops.bicep' = {
       archive_account: storage.outputs.name
       archive_group: resourceGroup().name
       certificate_uri: '${vault.outputs.uri}certificates/${certificateName}'
+      chart_url: chartUrl
       chart_version: startsWith(releaseTag, 'v') ? substring(releaseTag, 1) : releaseTag
       client_id: directory.outputs.clientId
       db_host: database.outputs.host
@@ -294,6 +300,7 @@ module gitops 'modules/gitops.bicep' = {
       scaler_client_id: ids.scaler.clientId
       scaler_name: ids.scaler.name
       scaler_object_id: ids.scaler.principalId
+      signing_subject: signingSubject
       tenant_id: tenant().tenantId
       web_scope: directory.outputs.webScope
       worker_client_id: ids.worker.clientId

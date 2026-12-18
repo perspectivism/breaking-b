@@ -588,17 +588,19 @@ check "every setting in deploy.env.example is one deploy.sh documents (DEP-03)" 
 # model file out of the environment.
 mkdir "$WORK/bundle"
 RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
-"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
+"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository synthetic-owner/breaking-b.fork \
+  --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
 world
 t29() {
   mkdir "$FAKE/tmp"
   (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" TMPDIR="$FAKE/tmp" \
     bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
     [[ $(param releaseTag) == '"v9.8.7"' && $(param imageDigest) == "\"$DIGEST\"" && $(param releaseCommit) == "\"$RELEASE_COMMIT\"" ]] &&
+    [[ $(param repository) == '"synthetic-owner/breaking-b.fork"' ]] &&
     grep -q "^deployment group create " "$FAKE/az.log" &&
     [[ -z $(ls -A "$FAKE/tmp") ]]
 }
-check "the bundled deploy.sh runs piped, installs the release, commit and digest stamped into it, and removes its files (CI-04, DEP-01, SEC-13)" t29
+check "the bundled deploy.sh runs piped, installs the release, commit, digest and publishing repository stamped into it, and removes its files (CI-04, DEP-01, SEC-13)" t29
 
 world
 t29d() {
@@ -630,11 +632,20 @@ t29f() {
 check "each bundled asset, piped, prints its own help, and db-connect.sh is one of them (DEP-01, DB-09)" t29f
 
 t29b() {
-  ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
-    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+  ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
     ! grep -n "source \"\$HERE" "$WORK/bundle/deploy.sh" "$WORK/bundle/teardown.sh" "$WORK/bundle/db-connect.sh" | grep -v "type -t bb_value" >>"$FAKE/out"
 }
-check "the bundler refuses a release that is not a tag or a digest that is not one, and the assets source no repository file" t29b
+check "the bundler refuses a release that is not a tag, a digest that is not one or no repository, and the assets source no repository file" t29b
+
+world
+t29g() {
+  deploy --yes --name breakingbsyn && [[ $(param repository) == '"perspectivism/breaking-b"' ]] &&
+    deploy --yes --name breakingbsyn --repository synthetic-owner/breaking-b && [[ $(param repository) == '"synthetic-owner/breaking-b"' ]] &&
+    ! deploy --yes --name breakingbsyn --repository 'not a repository' && grep -q "The repository is OWNER/NAME" "$FAKE/out"
+}
+check "a checkout deploys the default repository's release unless --repository names another, and refuses one that is not OWNER/NAME (CI-04)" t29g
 
 
 # --- teardown.sh ---------------------------------------------------

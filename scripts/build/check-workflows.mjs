@@ -11,7 +11,8 @@
 // release-please's structured updater, which rewrites the file and drops its
 // comments (release-please 17.12.0, src/strategies/base.ts), so such files
 // must be listed as {"type": "generic", "path": ...}. Finally, the identity
-// Flux requires of the chart's signature (deploy/flux/release.yaml) must be
+// Flux requires of the chart's signature (deploy/flux/release.yaml, or the
+// main.bicep variable it is substituted from) must be a GitHub repository's
 // release.yml at main, and the jobs that sign must run only from main, a
 // condition their `if:` requires at its top level (SEC-13): a release made with the workflow's own token starts no run at
 // its tag, so the signing certificate always names main.
@@ -105,17 +106,38 @@ export function topLevelTerms(expression) {
   return terms;
 }
 
+/**
+ * A subject as Flux gets it: a ${name} substitution resolves to the main.bicep variable it is set from, with the
+ * Bicep string's escapes undone and each interpolation standing for OWNER/NAME; null when it cannot be resolved.
+ */
+export function resolveSubject(subject, bicepText) {
+  const name = /^\$\{(\w+)\}$/.exec(subject)?.[1];
+  if (!name) return subject;
+  const variable = new RegExp(`^\\s+${name}: (\\w+)$`, "m").exec(bicepText)?.[1];
+  const literal = variable && new RegExp(`^var ${variable} = '(.*)'$`, "m").exec(bicepText)?.[1];
+  if (!literal) return null;
+  return literal
+    .replaceAll(/\$\{[^}]*\}/g, "OWNER/NAME")
+    .replaceAll("\\'", "'")
+    .replaceAll("\\\\", "\\");
+}
+
 /** Findings for the chart signature identity Flux trusts and the ref the release jobs run from. */
-export function checkSigningIdentity(fluxText, releaseText) {
+export function checkSigningIdentity(fluxText, releaseText, bicepText = "") {
   const findings = [];
   const subjects = [];
   for (const doc of fluxText.split(/^---$/m)) {
     for (const match of load(doc)?.spec?.verify?.matchOIDCIdentity ?? [])
-      subjects.push(match.subject);
+      subjects.push(resolveSubject(match.subject, bicepText));
   }
   if (
     subjects.length === 0 ||
-    !subjects.every((s) => /\/\\\.github\/workflows\/release\\\.yml@refs\/heads\/main\$$/.test(s))
+    !subjects.every(
+      (s) =>
+        typeof s === "string" &&
+        s.startsWith("^https://github\\.com/") &&
+        /\/\\\.github\/workflows\/release\\\.yml@refs\/heads\/main\$$/.test(s),
+    )
   ) {
     findings.push(
       "deploy/flux/release.yaml: the signature subject must be release.yml@refs/heads/main",
@@ -202,6 +224,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...checkSigningIdentity(
       readFileSync(join(root, "deploy/flux/release.yaml"), "utf8"),
       readFileSync(join(dir, "release.yml"), "utf8"),
+      readFileSync(join(root, "deploy/bicep/main.bicep"), "utf8"),
     ),
   );
   for (const finding of findings) console.error(finding);

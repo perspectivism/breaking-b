@@ -81,6 +81,10 @@ file; flags win, then the environment, then the file, then a prompt):
                              role changes, kept 7 days (default off)
   --release TAG              RELEASE: the release to install, such as v1.2.0
   --image-digest DIGEST      IMAGE_DIGEST: that release's image digest
+  --repository OWNER/NAME    REPOSITORY: the GitHub repository that
+                             published the release (default the one the
+                             release asset names, else the deployment's,
+                             else perspectivism/breaking-b)
   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
                              for your organization; nobody can sign in
                              until an administrator grants it

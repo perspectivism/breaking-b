@@ -185,6 +185,23 @@ ${steps}  mapping-pack:
   ]) {
     assert.equal(checkSigningIdentity(flux, release(steps)).length, 1, steps);
   }
+  // SEC-13, CI-04: the subject substituted from main.bicep, built from the publishing repository.
+  const substituted = flux.replace(/subject: .*/, 'subject: "${signing_subject}"');
+  const bicep = (
+    ref,
+  ) => `var signingSubject = '^https://github\\\\.com/\${replace(repository, '.', '\\\\.')}/\\\\.github/workflows/release\\\\.yml@${ref}$'
+module gitops 'modules/gitops.bicep' = {
+  params: {
+    substitute: {
+      signing_subject: signingSubject
+    }
+  }
+}
+`;
+  const ok = release(checkoutGates + gates + checkoutReleased(commit));
+  assert.deepEqual(checkSigningIdentity(substituted, ok, bicep("refs/heads/main")), []);
+  assert.equal(checkSigningIdentity(substituted, ok, bicep("refs/tags/v1")).length, 1);
+  assert.equal(checkSigningIdentity(substituted, ok, "").length, 1);
 });
 
 test("Flux trusts only release.yml at main, and the signing jobs run only from main", async () => {

@@ -88,7 +88,7 @@ Open questions, unverified points and pending work, each with who decides it. Ag
 
 43. **Azure details to confirm in P1 (Spec 2 B12, 2026-12-11).** Built from documentation and not yet run against Azure:
     - **KEDA's pods.** The labels of the AKS KEDA add-on's operator pods were not found, so the network policy lets any pod in `kube-system` ask Prometheus. Narrow it with `keda.operatorLabels` once seen.
-    - **The chart's address.** Flux installs the chart from `oci://ghcr.io/perspectivism/charts/breaking-b`, signed by the release workflow; B13 publishes it there.
+    - **The chart's address.** Flux installs the chart from `oci://ghcr.io/<owner>/charts/breaking-b` of the repository that published the release, signed by its release workflow; B13 publishes it there.
     - **PostgreSQL 18** in the chosen region; `deploy.sh`'s preflight checks the region's versions.
     - **Bicep in CI** is installed with `az bicep install --version v0.49.2`. Adding it to `scripts/dev/install-host-tools.sh` with a checksum, like the other host tools, was not permitted from the container; do that on the host if you want the same pin there.
     - **Graph permissions for app registrations.** `deploy.sh` checks the directory roles that may create app registrations and grant consent from Microsoft's role descriptions; whether the Graph Bicep extension also needs the deployer to own the registrations it updates on a rerun is untested.

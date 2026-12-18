@@ -71,6 +71,10 @@
 #                              role changes, kept 7 days (default off)
 #   --release TAG              RELEASE: the release to install, such as v1.2.0
 #   --image-digest DIGEST      IMAGE_DIGEST: that release's image digest
+#   --repository OWNER/NAME    REPOSITORY: the GitHub repository that
+#                              published the release (default the one the
+#                              release asset names, else the deployment's,
+#                              else perspectivism/breaking-b)
 #   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
 #                              for your organization; nobody can sign in
 #                              until an administrator grants it
@@ -98,6 +102,7 @@ readonly MIN_BICEP=0.36.1
 STAMPED_RELEASE=""
 STAMPED_RELEASE_COMMIT=""
 STAMPED_IMAGE_DIGEST=""
+STAMPED_REPOSITORY=""
 # The system node pool's largest size, from deploy/bicep/modules/cluster.bicep.
 readonly SYSTEM_MAX_NODES=2
 # Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
@@ -125,7 +130,7 @@ while (($#)); do
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
     --subscription | --location | --resource-group | --name | --size | --hostname | --dns-zone | --certificate-file | \
       --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --budget | --budget-email | \
-      --api-server-cidrs | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --deployment-id | \
+      --api-server-cidrs | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
       --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
       case $key in MAX_OUTPUT_TOKENS | BATCH_* | DAILY_*) key=AI_$key ;; esac
@@ -497,6 +502,11 @@ DIGEST=$(bb_value IMAGE_DIGEST "$DIGEST_DEFAULT" "Image digest of $RELEASE (sha2
 # cannot change; another release, or a checkout, is read at its tag.
 RELEASE_COMMIT=""
 [[ $RELEASE != "$STAMPED_RELEASE" ]] || RELEASE_COMMIT=$STAMPED_RELEASE_COMMIT
+# The repository that published the release (CI-04, SEC-13): Flux reads its
+# deploy/flux, pulls the chart its release workflow pushed, and accepts only
+# that workflow's signature, so a fork's release installs the fork's own.
+REPOSITORY=$(opt REPOSITORY "${STAMPED_REPOSITORY:-$(was repository perspectivism/breaking-b)}")
+[[ $REPOSITORY =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || bb_die "The repository is OWNER/NAME, as GitHub shows it: $REPOSITORY"
 BUDGET=$((($(cost "$SIZE") + 99) / 100 * 100))
 [[ $SIZE != "$(was size "")" ]] || BUDGET=$(was budgetAmount "$BUDGET")
 BUDGET=$(opt BUDGET "$BUDGET")
@@ -879,13 +889,13 @@ jq -n \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
-  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --argjson attention "$ATTENTION_JSON" '
+  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" '
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified,
      dnsZoneResourceId: $zone, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
-     budgetEmails: $emails, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, attention: $attention}
+     budgetEmails: $emails, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
      | map_values({value: .}))}' >"$WORK/parameters.json"
 
 if [[ -n $PARAMS_ONLY ]]; then

@@ -1,6 +1,7 @@
-# The chart from GitHub Container Registry, installed only once its keyless signature from the project's release
-# workflow verifies (SEC-13), with this deployment's values. The workflow publishes only from main (a release made
-# with the workflow's own token starts no run at the tag), so its signing identity is the workflow at main.
+# The chart from GitHub Container Registry, installed only once its keyless signature from the release workflow of
+# the repository that published the release verifies (SEC-13), with this deployment's values. The workflow publishes
+# only from main (a release made with the workflow's own token starts no run at the tag), so its signing identity is
+# the workflow at main; main.bicep builds the address and the identity from that repository (signingSubject).
 # Both objects live in flux-system, the namespace of the Azure fluxConfiguration: the microsoft.flux extension
 # enforces multi-tenancy by default, so Flux applies only objects in that namespace, with its flux-applier service
 # account (https://learn.microsoft.com/azure/azure-arc/kubernetes/conceptual-gitops-flux2#multi-tenancy). The chart
@@ -12,7 +13,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
-  url: oci://ghcr.io/perspectivism/charts/breaking-b
+  url: "${chart_url}"
   ref:
     tag: "${chart_version}"
   layerSelector:
@@ -22,7 +23,7 @@ spec:
     provider: cosign
     matchOIDCIdentity:
       - issuer: ^https://token\.actions\.githubusercontent\.com$
-        subject: ^https://github\.com/perspectivism/breaking-b/\.github/workflows/release\.yml@refs/heads/main$
+        subject: "${signing_subject}"
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease

@@ -4,12 +4,15 @@
 # each a single file that runs on its own, piped from curl or downloaded,
 # with scripts/lib/common.sh inline. deploy.sh also carries the compiled
 # Azure template and data/ai/models.json, written to a temporary directory
-# when it runs, and the release, its commit and the image digest it
-# installs, so its defaults are that release's own.
+# when it runs, and the release, its commit, the image digest it installs
+# and the repository that published it, so its defaults are that release's
+# own, for a fork's release too.
 #
 # Usage: scripts/build/bundle-deploy.sh --release vX.Y.Z --commit SHA
-#          --digest sha256:HEX --template MAIN_JSON --out DIR
-#   --commit    the commit the release tag names
+#          --digest sha256:HEX --repository OWNER/NAME --template MAIN_JSON
+#          --out DIR
+#   --commit      the commit the release tag names
+#   --repository  the GitHub repository that published the release
 #   --template  deploy/bicep/main.bicep compiled with the pinned Bicep
 # Exit 1 on a failure, 2 on a usage error.
 # The lines written for the bundle hold variables for it to expand when it runs.
@@ -18,12 +21,13 @@ set -euo pipefail
 
 die() { echo "bundle-deploy: $*" >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-release="" commit="" digest="" template="" out=""
+release="" commit="" digest="" repository="" template="" out=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) release="${2:-}" ;;
     --commit) commit="${2:-}" ;;
     --digest) digest="${2:-}" ;;
+    --repository) repository="${2:-}" ;;
     --template) template="${2:-}" ;;
     --out) out="${2:-}" ;;
     *) die "unknown argument $1." ;;
@@ -33,6 +37,7 @@ done
 [[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release takes a tag such as v1.2.3."
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "--commit takes a full commit SHA."
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "--digest takes sha256: and 64 hex digits."
+[[ $repository =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || die "--repository takes OWNER/NAME."
 if ! [ -f "$template" ] || ! jq -e '.variables.presets' "$template" >/dev/null; then
   die "--template takes the compiled main.json."
 fi
@@ -61,11 +66,12 @@ usage() {
 # the release it names.
 stamp() {
   local count
-  count=$(grep -cx 'STAMPED_RELEASE=""\|STAMPED_RELEASE_COMMIT=""\|STAMPED_IMAGE_DIGEST=""' "$1")
-  [ "$count" -eq 3 ] || { echo "bundle-deploy: $1 has $count stamp lines, expected 3." >&2; exit 1; }
+  count=$(grep -cx 'STAMPED_RELEASE=""\|STAMPED_RELEASE_COMMIT=""\|STAMPED_IMAGE_DIGEST=""\|STAMPED_REPOSITORY=""' "$1")
+  [ "$count" -eq 4 ] || { echo "bundle-deploy: $1 has $count stamp lines, expected 4." >&2; exit 1; }
   sed -e "s|^STAMPED_RELEASE=\"\"\$|STAMPED_RELEASE=\"$release\"|" \
     -e "s|^STAMPED_RELEASE_COMMIT=\"\"\$|STAMPED_RELEASE_COMMIT=\"$commit\"|" \
-    -e "s|^STAMPED_IMAGE_DIGEST=\"\"\$|STAMPED_IMAGE_DIGEST=\"$digest\"|" "$1"
+    -e "s|^STAMPED_IMAGE_DIGEST=\"\"\$|STAMPED_IMAGE_DIGEST=\"$digest\"|" \
+    -e "s|^STAMPED_REPOSITORY=\"\"\$|STAMPED_REPOSITORY=\"$repository\"|" "$1"
 }
 
 {

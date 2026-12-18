@@ -105,7 +105,11 @@ project="breaking-b-host-test-$run_id"
 cluster="bb-host-test-$run_id"
 namespace=breaking-b-test
 release=breaking-b
-oci_chart=oci://ghcr.io/perspectivism/charts/breaking-b
+# The repository that publishes the releases: in CI the one running it, so
+# a fork tests against its own previous release.
+repository="${GITHUB_REPOSITORY:-perspectivism/breaking-b}"
+oci_chart="oci://ghcr.io/${repository%%/*}/charts/breaking-b"
+oci_chart="${oci_chart,,}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/bb-host-test.XXXXXX")"
 chmod 700 "$work"
@@ -121,7 +125,7 @@ steps_file="$work/steps.jsonl"
 : >"$steps_file"
 failed=0
 previous_values=(-f "$work/values-previous.yaml" -f "$tree/scripts/dev/host-test/values.yaml"
-  --set image.repository=ghcr.io/perspectivism/breaking-b --set "image.tag=$previous" --set image.pullPolicy=IfNotPresent)
+  --set "image.repository=ghcr.io/${repository,,}" --set "image.tag=$previous" --set image.pullPolicy=IfNotPresent)
 
 # Steps run in subshells, so what a run has created is marked with files:
 # cleanup removes only what is marked.
