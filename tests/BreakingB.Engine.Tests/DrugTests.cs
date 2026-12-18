@@ -508,6 +508,16 @@ public sealed class DrugTests
         Assert.Equal(On("2026-06-30"), Assert.Single(result.Offer!.Sets).Date);
     }
 
+    // Chapter 17, 50: from February 1, 2001, "payment for any drug or biological covered under Part B of Medicare may be
+    // made only on an assignment-related basis", so assignment is no assumption.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    public void Assignment_is_not_assumed()
+    {
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, Estimate(Dose(Drug)).Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, Estimate(Dose(Drug) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
+    }
+
     private static DrugLimit Limit(decimal? limit, decimal? coinsurance) => new("10 MG", limit, coinsurance, Row("rate_drug", 1));
 
     private static LineRequest Dose(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1 };

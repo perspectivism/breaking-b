@@ -55,6 +55,10 @@ public sealed class DrugSystem : PaymentSystem
     // A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home (MLN3191598).
     public override EditSetting? OtherEditSetting(LineContext line) => InsulinCodes.Contains(line.Line.Code) ? null : Engine.EditSetting.Supplier;
 
+    // From February 1, 2001, "payment for any drug or biological covered under Part B of Medicare may be made only on an
+    // assignment-related basis" (chapter 17, 50).
+    public override bool AssignmentRequired => true;
+
     public override bool Applies(LineContext line)
     {
         // In an ASC, a drug on its lists is paid to the ASC with the procedure (chapter 14, 40), not as a Part B drug.

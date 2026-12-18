@@ -49,7 +49,7 @@ Since April 2026 the archive also lists drugs not payable under Part B because t
 2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20. Before April 2023 the files do not have it, and it was 20 percent. From then, without the file for the date of service, a supplied rate gives the allowed amount only: neither the coinsurance nor whether the deductible applies is known, so later lines show the deductible they draw only where that makes no difference.
 3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1). Drugs listed at zero coinsurance are preventive: COVID-19 vaccines and monoclonal antibody products, and drugs that prevent human immunodeficiency virus (HIV) infection. They have no deductible either (S3, 410.160(b); S5).
 
-The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment, so no balance billing applies (S2, 50).
+The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment, so no balance billing applies (S2, 50), and the estimate does not label assignment as an assumption.
 
 ## Insulin for a pump
 

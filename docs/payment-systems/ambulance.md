@@ -84,7 +84,7 @@ A transport is always one unit (S2, 30.2); other numbers are refused.
 
 ## Cost sharing
 
-Medicare pays on the lesser of the charge and the fee schedule amount, for the transport and the mileage separately, and the supplier must accept assignment (S4, (a) to (c)). The reductions for dialysis trips and shared trips apply to the fee schedule amount (S4, (c)(6) and (c)(8)), so charge review compares the charge with the reduced amount. The Part B deductible and coinsurance apply (S2, 20.4).
+Medicare pays on the lesser of the charge and the fee schedule amount, for the transport and the mileage separately, and the supplier must accept assignment (S4, (a) to (c); S2, 10.4), so the estimate does not label it as an assumption. The reductions for dialysis trips and shared trips apply to the fee schedule amount (S4, (c)(6) and (c)(8)), so charge review compares the charge with the reduced amount. The Part B deductible and coinsurance apply (S2, 20.4).
 
 ## Formula check
 

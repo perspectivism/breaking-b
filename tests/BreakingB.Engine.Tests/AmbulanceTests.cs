@@ -464,6 +464,13 @@ public sealed class AmbulanceTests
     private static (string Contractor, string Locality, string Code, AmbulanceRate Rate) Rate(string code, decimal urban, decimal rural, decimal? superRural, decimal? first) =>
         ("00001", "01", code, new AmbulanceRate(urban, rural, superRural, first, Row("rate_ambulance", 1)));
 
+    // Chapter 15, 10.4: "Payment for ambulance services may be made only on an assignment related basis", so assignment
+    // is no assumption.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    public void Assignment_is_not_assumed() =>
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, Estimate(Trip(Basic, "RH")).Facts.Labels.Codes());
+
     private static LineRequest Trip(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Zip = Urban };
 
     private static LineEstimate Estimate(LineRequest line, Snapshot? data = null)
