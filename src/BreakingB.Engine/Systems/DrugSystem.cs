@@ -21,6 +21,11 @@ public sealed class DrugSystem : PaymentSystem
 
     private static readonly DateOnly CoinsurancePublished = new(2023, 4, 1);
 
+    // For a from date of service in May or June 2023, before the monthly limit began, suppliers billed a month of
+    // insulin or less, with JK; CMS returned a claim with JL, or with neither, as unprocessable (CR 13014).
+    private static readonly DateOnly OneMonthOnlyFrom = new(2023, 5, 1);
+    private static readonly DateOnly OneMonthOnlyUntil = new(2023, 7, 1);
+
     // Insulin for an insulin pump.
     private static readonly FrozenSet<string> InsulinCodes = new[] { "J1811", "J1813", "J1817" }.ToFrozenSet();
 
@@ -111,7 +116,7 @@ public sealed class DrugSystem : PaymentSystem
         }
 
         draft.Found(draft.Trace.Add(Limit, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
-        if (Supply(line) is { Missing: { } missing })
+        if (Unsaid(line) is { } missing)
         {
             draft.Incomplete(missing);
         }
@@ -121,15 +126,18 @@ public sealed class DrugSystem : PaymentSystem
     {
         // The monthly insulin limit is the patient's, across every claim of the month (ADJ-06): the lines entered share it,
         // but what earlier claims drew is not seen, and an uploaded file's earlier claims carry no amounts (EDI-14).
-        if (Supply(line) is not null)
+        // A three-month supply is for its month and the two after it (CR 13014.5), on this line and on the others.
+        if (Supply(line) is { } supply)
         {
             var day = line.Line.DateOfService;
+            var months = Months(day, supply.Months);
             var claims = line.Linked
-                .Where(l => InsulinCodes.Contains(l.Code) && l.DateOfService.Year == day.Year && l.DateOfService.Month == day.Month)
+                .Where(l => InsulinCodes.Contains(l.Code) && Months(l.DateOfService, l.Modifiers.Contains(ThreeMonths) ? 3 : 1).Overlaps(months))
                 .Select(l => l.Claim).Distinct().Order().ToList();
+            var named = supply.Months == 1 ? Month(day) : $"{Month(day)} to {Month(day.AddMonths(supply.Months - 1))}";
             Reason[] reasons = claims.Count == 0
                 ? [new Reason(ReasonCodes.RequiresClaimHistory)]
-                : [new Reason(ReasonCodes.InsulinLimitShared, ("claims", claims.Count == 1 ? $"Claim {claims[0]}" : $"Claims {string.Join(", ", claims)}"), ("month", day.ToString("yyyy-MM", CultureInfo.InvariantCulture))), new Reason(ReasonCodes.RequiresClaimHistory)];
+                : [new Reason(ReasonCodes.InsulinLimitShared, ("claims", claims.Count == 1 ? $"Claim {claims[0]}" : $"Claims {string.Join(", ", claims)}"), ("month", named)), new Reason(ReasonCodes.RequiresClaimHistory)];
             draft.Check(new CheckResult(Insulin, CheckStatus.PartiallyChecked, reasons, [AmountKind.MedicarePayment, AmountKind.PatientResponsibility]));
         }
 
@@ -173,9 +181,11 @@ public sealed class DrugSystem : PaymentSystem
             };
         }
 
-        if (Supply(line) is { Missing: not null })
+        if (Unsaid(line) is not null)
         {
-            yield return new InputNeed("modifiers", true, "Whether the insulin is for one month or three changes what the patient pays.", [OneMonth, ThreeMonths]) { Rule = Insulin };
+            yield return OneMonthOnly(line)
+                ? new InputNeed("modifiers", true, "For May or June 2023, CMS accepted insulin for a pump only as a month or less, with this modifier.", [OneMonth]) { Rule = Insulin }
+                : new InputNeed("modifiers", true, "Whether the insulin is for one month or three changes what the patient pays.", [OneMonth, ThreeMonths]) { Rule = Insulin };
         }
     }
 
@@ -193,6 +203,8 @@ public sealed class DrugSystem : PaymentSystem
         var modifiers = line.Line.Modifiers;
         return !decimal.IsInteger(line.Units) ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"))
             : modifiers.Contains(Discarded) && modifiers.Contains(NoneDiscarded) ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{Discarded} and {NoneDiscarded}"), ("field", "modifiers"))
+            : OneMonthOnly(line) && modifiers.Contains(ThreeMonths)
+                ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {ThreeMonths}"), ("problem", $"for May or June 2023, insulin for a pump is billed a month or less at a time, with {OneMonth}; CMS returns a claim with {ThreeMonths} as unprocessable"), ("field", "modifiers"))
             : modifiers.Contains(Discarded) && line.Line.DateOfService >= ModifiersEnforced
                 && !line.Claim.Any(l => Given(l.Code, l.Modifiers)) && !line.HeldOut.Any(l => Given(l.Code, l.Modifiers))
                 ? new Reason(ReasonCodes.DiscardedDrugUnpaired, ("code", line.Line.Code), ("field", "modifiers"))
@@ -201,6 +213,20 @@ public sealed class DrugSystem : PaymentSystem
         // A line held out of an uploaded claim is still on it (EDI-07).
         bool Given(string code, IReadOnlyList<string> others) => code == line.Line.Code && !others.Contains(Discarded) && !others.Contains(NoneDiscarded);
     }
+
+    private static HashSet<(int Year, int Month)> Months(DateOnly day, int count) =>
+        [.. Enumerable.Range(0, count).Select(day.AddMonths).Select(d => (d.Year, d.Month))];
+
+    private static string Month(DateOnly day) => day.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    private static bool OneMonthOnly(LineContext line) =>
+        InsulinCodes.Contains(line.Line.Code) && line.Line.DateOfService >= OneMonthOnlyFrom && line.Line.DateOfService < OneMonthOnlyUntil;
+
+    // What a pump's insulin line is missing to say how long it is for, where CMS requires it (CR 13014); null otherwise.
+    private static Reason? Unsaid(LineContext line) =>
+        OneMonthOnly(line)
+            ? line.Line.Modifiers.Contains(OneMonth) ? null : new Reason(ReasonCodes.MissingInput, ("input", $"modifier {OneMonth} for a month of insulin or less"), ("field", "modifiers"))
+            : Supply(line)?.Missing;
 
     // How many months of insulin a line is for, or what is missing to say; null when its coinsurance has no limit.
     private static (int Months, PolicyParameter Monthly, Reason? Missing)? Supply(LineContext line)

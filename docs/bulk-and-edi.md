@@ -253,7 +253,7 @@ Some rules span claims: a date of service medically unlikely edit (MUE) sums a c
 - **Denied across claims.** For a supplier's claims, the billing provider is the supplier, so units above the limit are denied on the later claim. For a practitioner's claims, the rendering provider is not read and one billing provider can bill for several clinicians: the finding is undetermined and the amounts are before edits.
 - **Not linked.** A claim with no identifier in the Medicare format, or no billing NPI, and every claim whose identifier the file gives with different birth dates, is linked to nothing; its date of service MUEs report `claims_not_linked`.
 - **Outside the file.** Claims Breaking B cannot see still count, so a check within the limit stays `partially_checked` with `requires_claim_history`.
-- **Insulin for a pump.** The $35 monthly coinsurance limit is the patient's across claims. A linked claim carries no amounts, so an insulin line whose earlier linked claim had insulin for a pump in the same month reports `insulin_limit_shared`, naming that claim, and keeps its amounts ([Part B drugs](payment-systems/part-b-drugs.md#insulin-for-a-pump)).
+- **Insulin for a pump.** The $35 monthly coinsurance limit is the patient's across claims. A linked claim carries no amounts, so an insulin line whose earlier linked claim had insulin for a pump in a month the line is for (three months for JL, on either line) reports `insulin_limit_shared`, naming that claim, and keeps its amounts ([Part B drugs](payment-systems/part-b-drugs.md#insulin-for-a-pump)).
 
 A CSV file has no patient or provider fields, so its claims are not linked.
 

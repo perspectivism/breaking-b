@@ -190,9 +190,19 @@ internal static class CostSharing
 
             var most = factors.Count == 1 ? cap.Each : trace.Add(cap.Rule, "Most for the line", Operation.Multiply, factors, true, when: when);
 
-            // A monthly limit counts what earlier lines of the month drew on it (ADJ-06).
-            var month = new MonthKey(cap.Rule, draft.Line.Line.DateOfService.Year, draft.Line.Line.DateOfService.Month, draft.Setting, draft.Qualifying);
-            var earlier = cap.Monthly ? months.GetValueOrDefault(month) : null;
+            // A monthly limit counts what earlier lines drew on it in each month the line is for: a supply of several
+            // months is for its date of service's month and the months after it (ADJ-06, CR 13014.5).
+            var day = draft.Line.Line.DateOfService;
+            List<MonthKey> keys = cap.Monthly
+                ? [.. Enumerable.Range(0, cap.Count).Select(day.AddMonths).Select(d => new MonthKey(cap.Rule, d.Year, d.Month, draft.Setting, draft.Qualifying))]
+                : [];
+            List<TraceValue> drawn = [.. keys.Select(months.GetValueOrDefault).OfType<TraceValue>()];
+            var earlier = drawn.Count switch
+            {
+                0 => null,
+                1 => drawn[0],
+                _ => trace.Add(cap.Rule, "Coinsurance under the limit in these months", Operation.Add, drawn, when: when),
+            };
             if (earlier is not null)
             {
                 most = trace.Add(cap.Rule, "Most left for the line", Operation.Subtract, [most, earlier], when: when);
@@ -202,8 +212,7 @@ internal static class CostSharing
             coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
             if (cap.Monthly && when != DeductibleCase.Met)
             {
-                var total = earlier is null ? coinsurance : trace.Add(cap.Rule, "Coinsurance under the limit this month", Operation.Add, [earlier, coinsurance], when: when);
-                months[month] = total with { Source = new StepSource(((StepSource)total.Source).Step, draft.Line.Line.Id) };
+                Count(draft, cap, coinsurance, keys, months, when);
             }
         }
 
@@ -219,6 +228,37 @@ internal static class CostSharing
 
         Pay(draft, after, coinsurance, when);
         return left;
+    }
+
+    /// <summary>
+    /// Adds a line's coinsurance to what each month it is for has drawn on the limit. A supply of several months fills each
+    /// month's limit in turn, from the first: CMS does not say how its coinsurance splits across its months (Breaking B's
+    /// reading, in known limitations).
+    /// </summary>
+    private static void Count(Draft draft, CoinsuranceCap cap, TraceValue coinsurance, List<MonthKey> keys, Dictionary<MonthKey, TraceValue> months, DeductibleCase? when)
+    {
+        var trace = draft.Trace;
+        TraceValue Mark(TraceValue total) => total with { Source = new StepSource(((StepSource)total.Source).Step, draft.Line.Line.Id) };
+        if (keys.Count == 1)
+        {
+            var earlier = months.GetValueOrDefault(keys[0]);
+            months[keys[0]] = Mark(earlier is null ? coinsurance : trace.Add(cap.Rule, "Coinsurance under the limit this month", Operation.Add, [earlier, coinsurance], when: when));
+            return;
+        }
+
+        var left = coinsurance;
+        for (var i = 0; i < keys.Count && left.Value > 0; i++)
+        {
+            var name = $"{keys[i].Year:D4}-{keys[i].Month:D2}";
+            var earlier = months.GetValueOrDefault(keys[i]);
+            var asked = earlier is null ? left : trace.Add(cap.Rule, $"Coinsurance asked of {name}", Operation.Add, [earlier, left], when: when);
+            var total = trace.Add(cap.Rule, $"Coinsurance under the limit in {name}", Operation.LesserOf, [asked, cap.Each], when: when);
+            months[keys[i]] = Mark(total);
+            if (i < keys.Count - 1)
+            {
+                left = trace.Add(cap.Rule, $"Coinsurance left for the months after {name}", Operation.Subtract, [asked, total], when: when);
+            }
+        }
     }
 
     /// <summary>

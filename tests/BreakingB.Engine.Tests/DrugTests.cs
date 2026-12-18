@@ -242,6 +242,28 @@ public sealed class DrugTests
         Assert.Equal([first, second], [result.Requested.Estimate("1").Show()[3], result.Requested.Estimate("2").Show()[3]]);
     }
 
+    // CR 13014, 13014.5 and 13014.6: the from date of service and the modifier establish the month or months the
+    // coinsurance is applied, at most $35 a month or $105 for a 3-month supply. A JL line on 2026-08-03 is for August,
+    // September and October, so a later line in one of them finds that month's limit drawn on. 200 units at $4.00 is
+    // $800.00, and 20% of it $160.00; 100 units, $80.00; 60 units, $48.00.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "part-b-drugs.insulin")]
+    [InlineData(200, "2026-09-10", "105.00", "0.00")]
+    [InlineData(200, "2026-10-31", "105.00", "0.00")]
+    [InlineData(200, "2026-11-02", "105.00", "35.00")]
+    // Breaking B's reading, as CMS does not say how a supply's coinsurance splits across its months: from the first
+    // month on, so $48.00 is $35.00 of August and $13.00 of September, leaving $22.00 of September.
+    [InlineData(60, "2026-09-10", "48.00", "22.00")]
+    public void A_three_month_supply_draws_on_each_of_its_months(int units, string later, string first, string second)
+    {
+        var result = PricingEngine.Standard.Price(
+            Request(Dose(Pump, "JL") with { Units = units, DateOfService = On("2026-08-03") }, Dose(Pump, "JK") with { Id = "2", Units = 100, DateOfService = On(later) }),
+            World);
+        Invariants.Hold(result);
+        Assert.Equal([first, second], [result.Requested.Estimate("1").Show()[3], result.Requested.Estimate("2").Show()[3]]);
+    }
+
     // The limit is the patient's for the month across every claim (MLN4443820, page 3). Claims Breaking B cannot see may
     // have drawn on it, and an uploaded file's earlier claims carry only code, date and units (EDI-14): the amounts stand,
     // with what they leave out said.
@@ -280,6 +302,20 @@ public sealed class DrugTests
 
         var several = request with { Linked = [.. request.Linked, new LinkedLine(6, 1, Pump, On("2026-08-20"), 50)] };
         Assert.StartsWith("Claims 3, 6 in this file", PricingEngine.Standard.Price(several, World).Requested.Estimate("1").Checks.Single(c => c.Rule == InsulinRule).Reasons[0].Text, StringComparison.Ordinal);
+
+        // A three-month supply is for its month and the two after it (CR 13014.5): an earlier claim's JL line in June
+        // reaches August, and this line's JL reaches a claim in October.
+        string[] Named(LineRequest line, params LinkedLine[] linked) =>
+            [.. PricingEngine.Standard.Price(Request(line) with { Linked = linked }, World).Requested.Estimate("1").Checks.Single(c => c.Rule == InsulinRule).Reasons.Codes()];
+        var august = Dose(Pump, "JK") with { Units = 100, DateOfService = On("2026-08-10") };
+        Assert.Equal([ReasonCodes.InsulinLimitShared, ReasonCodes.RequiresClaimHistory], Named(august, new LinkedLine(7, 1, Pump, On("2026-06-30"), 50) { Modifiers = ["JL"] }));
+        Assert.Equal([ReasonCodes.RequiresClaimHistory], Named(august, new LinkedLine(7, 1, Pump, On("2026-05-31"), 50) { Modifiers = ["JL"] }));
+        Assert.Equal([ReasonCodes.InsulinLimitShared, ReasonCodes.RequiresClaimHistory], Named(august with { Modifiers = ["JL"] }, new LinkedLine(8, 1, Pump, On("2026-10-01"), 50)));
+        Assert.StartsWith(
+            "Claim 8 in this file also had insulin for a pump in 2026-08 to 2026-10.",
+            PricingEngine.Standard.Price(Request(august with { Modifiers = ["JL"] }) with { Linked = [new LinkedLine(8, 1, Pump, On("2026-10-01"), 50)] }, World)
+                .Requested.Estimate("1").Checks.Single(c => c.Rule == InsulinRule).Reasons[0].Text,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -289,9 +325,30 @@ public sealed class DrugTests
     {
         Assert.Equal(["4.00", ReasonCodes.MissingInput, ReasonCodes.MissingInput, ReasonCodes.MissingInput], Estimate(Dose(Pump)).Show());
         Assert.Equal(ReasonCodes.MissingInput, Estimate(Dose(Pump, "JK", "JL")).Show()[1]);
-        Assert.Equal("4.00", Estimate(Dose(Pump) with { DateOfService = On("2023-06-30") }).Show()[1]);
+        Assert.Equal("4.00", Estimate(Dose(Pump) with { DateOfService = On("2023-04-30") }).Show()[1]);
         Assert.True(PricingEngine.Standard.Inputs(Dose(Pump), World).Inputs.Single(i => i.Input == "modifiers").Required);
         Assert.DoesNotContain("modifiers", PricingEngine.Standard.Inputs(Dose(Pump, "JL"), World).Inputs.Select(i => i.Input));
+    }
+
+    // CR 13014 (Transmittal 12013): for a from date of service in May or June 2023, suppliers bill a month of insulin or
+    // less and append JK; a claim with JL is returned as unprocessable, and so is one with neither (13014.3.1).
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "part-b-drugs.insulin")]
+    public void Insulin_for_a_pump_in_May_or_June_2023_is_a_month_or_less_with_JK()
+    {
+        var june = Dose(Pump) with { DateOfService = On("2023-06-30") };
+        Assert.Equal(["4.00", ReasonCodes.MissingInput, ReasonCodes.MissingInput, ReasonCodes.MissingInput], Estimate(june).Show());
+        Assert.True(PricingEngine.Standard.Inputs(june, World).Inputs.Single(i => i.Input == "modifiers").Required);
+        Assert.Equal("4.00", Estimate(june with { Modifiers = ["JK"] }).Show()[1]);
+        foreach (var day in new[] { "2023-05-01", "2023-06-30" })
+        {
+            var three = Estimate(june with { DateOfService = On(day), Modifiers = ["JL"] });
+            Assert.Equal(ReasonCodes.InputInvalid, three.Show()[0]);
+            Assert.Equal(
+                "Modifier JL is not valid: for May or June 2023, insulin for a pump is billed a month or less at a time, with JK; CMS returns a claim with JL as unprocessable.",
+                three.Amounts[AmountKind.Allowed].Reason!.Text);
+        }
     }
 
     // JZ attests that nothing was discarded (JW and JZ FAQ, answer 2); a modifier without a rule is reported.

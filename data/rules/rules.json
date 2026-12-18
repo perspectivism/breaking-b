@@ -140,6 +140,11 @@
       "url": "https://www.cms.gov/monoclonal",
       "retrieved": "2026-12-09"
     },
+    "cr-13014": {
+      "title": "Transmittal 12013, Change Request 13014: Limitations on Monthly Coinsurance and Adjustments to Supplier Payment Under Medicare Part B for Insulin Furnished Through Durable Medical Equipment",
+      "url": "https://www.cms.gov/files/document/r12013cp.pdf",
+      "retrieved": "2026-12-18"
+    },
     "drug-files": {
       "title": "Medicare Part B drug payment limit files",
       "url": "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files",
@@ -837,12 +842,16 @@
       "system": "part-b-drugs",
       "name": "Insulin for an insulin pump",
       "status": "implemented",
-      "limits": "Lines of one calendar month of service share the limit, in date order and then as entered, which stands in for the order the contractor processes claims. A line for three months may draw what is left of three times the monthly amount after the earlier lines of its month. What other claims drew on the limit is not seen: the check is partially checked, needing claims history, and in an uploaded file it names an earlier claim of the same patient and billing provider with insulin for a pump in the same month, whose amounts it does not have (EDI-14).",
+      "limits": "Lines share each calendar month's limit in date order and then as entered, which stands in for the order the contractor processes claims. A line for three months (JL) is for its month and the two after it: it may draw what is left of the three months' limits, and fills them in turn from the first, as CMS does not say how its coinsurance splits across them. What other claims drew on the limit is not seen: the check is partially checked, needing claims history, and in an uploaded file it names an earlier claim of the same patient and billing provider with insulin for a pump in a month the line is for, whose amounts it does not have (EDI-14).",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-20",
           "section": "140.1.1"
+        },
+        {
+          "document": "cr-13014",
+          "section": "13014.5 and 13014.6, and the billing message for May and June 2023"
         },
         {
           "document": "mln-insulin",

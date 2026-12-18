@@ -4,7 +4,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 
 - Estimates only, for Original Medicare Part B; no secondary payers.
 - Rules needing claims history are reported, not guessed: for equipment, the months already rented, payments toward a purchase price, rent already paid for an item later bought, the 36 months of oxygen, and whether oxygen contents fall in a month of stationary rent billed on another claim.
-- The $35 a month that insulin for a pump can cost the patient is shared among the lines entered for a month, not with other claims: what earlier claims drew is not seen, and in an uploaded file an earlier claim with insulin in the same month is named on the line, not taken off.
+- The $35 a month that insulin for a pump can cost the patient is shared among the lines entered for a month, not with other claims: what earlier claims drew is not seen, and in an uploaded file an earlier claim with insulin in a month the line is for is named on the line, not taken off. A three-month line's coinsurance fills its months' limits in turn from the first, since CMS does not say how it splits.
 - Only some amounts can be compared with official ones: see [accuracy](accuracy.md), and [where it cannot be proven](specification/testing.md#where-accuracy-cannot-be-proven) with how each result says so.
 - Percentages are rounded to the cent on each line, because no source states how Medicare rounds.
 - Prices go back only as far as files the Centers for Medicare & Medicaid Services (CMS) still lists.
