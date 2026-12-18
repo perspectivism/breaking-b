@@ -1465,6 +1465,15 @@ public sealed class OppsTests
         Assert.False(new DrugSystem().Applies(line));
         Assert.True(new DrugSystem().Applies(line with { Line = line.Line with { Setting = null } }));
         Assert.Equal(PhysicianSystem.Facility, new PhysicianSystem().EnteredSetting(line));
+
+        // Without addendum B loaded, whether the OPPS pays the line, or packages it (status indicator N), is not known, so
+        // no other system takes it (chapter 4, 10.1.1): the line has no estimate until it is loaded.
+        var unknown = line with { Data = line.Data with { Opps = Dataset<OppsRelease>("opps") } };
+        Assert.False(new DrugSystem().Applies(unknown));
+        var result = PricingEngine.Standard.Price(Request(unknown.Line), unknown.Data);
+        Invariants.Hold(result);
+        Assert.Equal(["opps"], result.Requested.Line("1").Estimates.Select(e => e.System));
+        Assert.Equal(ReasonCodes.NoDataForDate, result.Requested.Estimate().Show()[0]);
     }
 
     private static OppsRate Rate(string indicator, string? apc, decimal? rate) =>

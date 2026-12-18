@@ -207,6 +207,13 @@ public sealed class OppsSystem : PaymentSystem
             return false;
         }
 
+        // Without addendum B, whether the OPPS pays the line or packages it is not known, so no other system takes it:
+        // the OPPS says what is missing (chapter 4, 10.1.1).
+        if (line.Data.Opps.Releases.Count == 0)
+        {
+            return true;
+        }
+
         if (RowOf(line) is { } row)
         {
             // Chapter 4, 180.7: no other service on the date of an inpatient-only procedure is paid, whoever would pay it.
