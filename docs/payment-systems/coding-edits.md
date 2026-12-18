@@ -29,6 +29,8 @@ Retrieved 2026-12-12.
 | S6 | [Medicare NCCI frequently asked questions](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-faq-library), Medically Unlikely Edits, question 4, retrieved 2026-12-12 |
 | S7 | [How to Use NCCI Tools](https://www.cms.gov/outreach-and-education/medicare-learning-network-mln/mlnproducts/downloads/how-to-use-ncci-tools.pdf), retrieved 2026-12-18 |
 | S8 | [NCCI Policy Manual for Medicare, 2027, all chapters](https://www.cms.gov/files/document/medicare-ncci-2027-full-policy-manual.pdf), retrieved 2026-12-18 |
+| S9 | [Transmittal 2259](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2019downloads/r2259otn.pdf), modifiers XE, XP, XS and XU on either code of a PTP edit, retrieved 2026-12-18 |
+| S10 | [CMS booklet on the separate-service modifiers](https://www.cms.gov/files/document/mln1783722-proper-use-modifiers-59-xe-xp-xs-xu.pdf), MLN1783722, retrieved 2026-12-18 |
 
 ## Tables
 
@@ -47,21 +49,21 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 
 ## Effects CMS documents
 
-- **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it; 9 is used for pairs deleted on their effective date, so never in effect, and Breaking B applies no such row. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers.
+- **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it; 9 is used for pairs deleted on their effective date, so never in effect, and Breaking B applies no such row. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers. For dates of service from July 1, 2019, XE, XP, XS and XU bypass an edit from either code (S9, S10).
 - **MUE (S4, section V; S6):** with MAI 1, units on a claim line above the MUE deny every unit on the line. With MAI 2 or 3, the units of the code reported by the same provider or supplier for the same beneficiary on the date of service are summed, across claims, and above the MUE every unit of the code on the current claim is denied. A contractor may bypass an MAI 3 edit on evidence that the units were provided and necessary. CMS keeps some MUE values confidential.
 - **Patient:** PTP and MUE denials cannot be billed to the beneficiary, and an Advance Beneficiary Notice cannot be used (S5).
-- **Add-on codes (S4, section W):** an add-on code is "rarely eligible" for payment alone. Type 1 lists every acceptable primary code; for type 2 the contractor lists them; type 3 lists some, and the contractor may accept others.
+- **Add-on codes (S4, sections R and W):** an add-on code is "rarely eligible" for payment alone, and "if an edit prevents payment of the primary procedure code, the AOC shall not be paid" (AOC is add-on code). Type 1 lists every acceptable primary code; for type 2 the contractor lists them; type 3 lists some, and the contractor may accept others.
 
 ## How Breaking B applies them
 
 - **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP or add-on code edits, so their lines list only the MUE check. So do insulin for a pump and a pharmacy's fees, whose claims go to a DME MAC ([drugs](part-b-drugs.md#insulin-for-a-pump)), since MUEs apply to claims sent to A/B and DME MACs (S5). ASC claims use the practitioner tables (S5, S7; S8 calls the MUEs "Practitioner/ASC"). Every other line priced today uses the practitioner tables. A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home ([MLN3191598](https://www.cms.gov/files/document/mln3191598-intravenous-immune-globulin-items-services.pdf)), and the request does not say which contractor is billed: where the DME supplier MUE would decide a drug line's units otherwise, its MUE check is `partially_checked` with `mue_table_assumed`.
 - **When.** Before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking ([ADR 0036](../adr/0036-coding-edits.md)).
 - **Which lines.** The other lines of the request on the same date of service and of the same provider: a line with another practitioner type, or an assistant at surgery's line (AS or a confirmed assistant modifier), is another provider's, as for the reductions across lines. An ASC's lines are checked only with the same ASC's: the practitioner who operates there is another provider. The lines of one 837P claim are one provider's, since its rendering providers are not read. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
-- **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier; a CPT modifier, or an associated modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
+- **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier or, from July 1, 2019, the column one line carries XE, XP, XS or XU; a CPT modifier, or an anatomic modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
 - **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else. Units above the limit on the request alone are denied whatever other claims add. With the earlier claims of an uploaded file, units above the limit are denied on the later claim for a supplier's claims, whose billing provider is the supplier; for a practitioner's claims the file's rendering provider is not read, and one billing provider can bill for several clinicians, so the finding is undetermined and the amounts are before edits.
 - **Both sides at an ASC.** Surgical MUEs assume a bilateral procedure is billed as one unit with a CPT modifier; an ASC bills each side as a unit (S8, chapter III). No source read says how the edit then counts them, so an ASC's surgical units above the limit, but no more than twice it, are left undetermined: `contractor_dependent`, with the finding `mue_both_sides_undetermined`, and the amounts are before edits.
 - **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
-- **Add-on codes.** Findings only: no amount changes. A primary code is looked for on the same date.
+- **Add-on codes.** A primary code is looked for on the same date. When edits deny every listed primary code on the claim and the add-on code is type 1, it is denied too, and so is an add-on code that depends on it. Otherwise the check gives a finding and no amount changes: without any primary code on the date, CMS says "rarely", not never, and for types 2 and 3 the contractor may accept a code CMS does not list.
 - **Findings.** Each check lists what it found: the edit, the lines it concerns, the release and the row ([API reference](../reference/api.md)). A check that ran and found nothing says "No published edit matched the checks performed."
 - **Memory.** The edits are held in memory with the bundle: 37.2 mebibytes (MiB) for the practitioner PTP edits of January 2027, as measured in [ADR 0036](../adr/0036-coding-edits.md).
 
@@ -81,10 +83,11 @@ Each practitioner line lists the three families, and each DME supplier line the 
 | Exceeded only with a practitioner's earlier claims in the file | `partially_checked`, `requires_claim_history`; the finding `mue_day_linked_undetermined` | Before edits |
 | A claim in an uploaded file whose patient or billing provider could not be matched reliably | adds `claims_not_linked` to a date of service MUE | As above |
 | Type 2 or 3 add-on code without a listed primary code | `partially_checked`, `contractor_dependent` | Unchanged |
+| Every primary code found is denied, but the table lacks its Level I rows and a Level I line is on the claim | `partially_checked`, `level_i_rows_filtered` | Before edits |
 | PTP modifier not settled | `partially_checked`, `modifier_rule_unconfirmed` | Before edits |
 | Estimate as of a reference date | adds `nearest_prior_release` | As above |
 
-Add-on code edits change no amount, so missing add-on data leaves the amounts as they are (ENG-11).
+Missing add-on data leaves the amounts as they are (ENG-11): an add-on code edit changes an amount only through the denial of a primary code, which the claim shows as its own finding.
 
 ## A code's own edits
 
@@ -97,7 +100,7 @@ PTP pairs are not listed per code: a code can have thousands, and one matters on
 - Outpatient hospital PTP edits and MUEs are loaded but not applied: a hospital outpatient estimate says so, and its amounts are marked as before those edits.
 - Units on claims Breaking B cannot see are not counted. In an uploaded file, earlier claims for the same patient and billing provider are counted, in file order; later claims are not, as claims processing would not have them yet.
 - In an uploaded file, a practitioner's claims are not denied across claims, since the rendering provider is not read ([open items](../open-items.md)).
-- Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.
+- Whether a modifier is clinically justified is not checked: a Level II associated modifier that can bypass the edit is taken to do so, as claims processing does.
 - A CPT modifier leaves a PTP edit undetermined: which of them bypass an edit is listed in the NCCI policy manual, which Breaking B does not read yet ([open items](../open-items.md)).
 - Evidence: no independent official reference for a priced claim with an edit was found, so the rules are [unverified](../accuracy.md); the tests use made-up codes and edits.
 
@@ -111,7 +114,7 @@ Against the canonical list in [Spec 2 section 3](../../specs/02-application/spec
 
 ## Open questions
 
-1. Whether the claims processing system bypasses an indicator 1 edit when the associated modifier is only on the column one code: S4 says "both services may be reported with the NCCI PTP-associated modifier" and does not say which line the edit software reads.
+1. Whether the claims processing system bypasses an indicator 1 edit when an anatomic modifier is only on the column one code. S9 and S10 settle this for XE, XP, XS and XU alone; S4 says "both services may be reported with the NCCI PTP-associated modifier" and does not say which line the edit software reads.
 
 ## Related
 

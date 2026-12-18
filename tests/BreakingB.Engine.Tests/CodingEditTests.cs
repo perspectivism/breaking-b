@@ -62,9 +62,10 @@ public sealed class CodingEditTests
     [InlineData(new string[0], new string[0], ReasonCodes.PtpDeniedWithoutModifier, "0.00")]
     [InlineData(new string[0], new[] { "XU" }, ReasonCodes.PtpBypassed, "200.00")]
     [InlineData(new string[0], new[] { "LT" }, ReasonCodes.PtpBypassed, "200.00")]
-    [InlineData(new[] { "XU" }, new string[0], ReasonCodes.PtpUndetermined, "200.00")]
+    [InlineData(new[] { "XU" }, new string[0], ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "LT" }, new string[0], ReasonCodes.PtpUndetermined, "200.00")]
     [InlineData(new string[0], new[] { "ZA" }, ReasonCodes.PtpDeniedWithoutModifier, "0.00")]
-    public void Associated_modifier_on_column_two_bypasses_an_edit_that_allows_one(string[] one, string[] two, string finding, string allowed)
+    public void Associated_modifier_bypasses_an_edit_that_allows_one(string[] one, string[] two, string finding, string allowed)
     {
         var data = Edits(Pairs(edits: (A, B, '1')));
         var estimate = Price(Request(Line("1", A, modifiers: one), Line("2", B, modifiers: two)), data, Rates).Requested.Estimate("2");
@@ -77,6 +78,24 @@ public sealed class CodingEditTests
         Assert.Equal(undetermined ? CheckStatus.PartiallyChecked : CheckStatus.Checked, check.Status);
         Assert.Equal(undetermined ? [ReasonCodes.ModifierRuleUnconfirmed] : [], check.Reasons.Codes());
         Assert.Equal(undetermined ? ["Procedure-to-procedure edits"] : [], estimate.Amounts[AmountKind.Allowed].BeforeEdits);
+    }
+
+    // Transmittal 2259: XE, XP, XS and XU bypass an edit from the column one code too, for dates of service from July 1,
+    // 2019; until then they had to be on the column two code.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData("2019-06-30", ReasonCodes.PtpUndetermined)]
+    [InlineData("2019-07-01", ReasonCodes.PtpBypassed)]
+    public void Separate_service_modifier_on_column_one_bypasses_an_edit_from_July_2019(string day, string expected)
+    {
+        var years = Span("2018-01-01", "2028-01-01");
+        var pairs = new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "ptp.txt"), [(A, B, years.From, null, '1', "Synthetic rationale", 1)], false);
+        var data = Data(codes: years, policy: Policy(years));
+        data = data with { Codes = Dataset("hcpcs", Release(new CodeSet(data.Codes.Releases[0].Data.Codes.Values, [Code("XS")]), years)) };
+        var rates = new SyntheticSystem((A, 100, years), (B, 200, years)) { Edits = EditSetting.Practitioner };
+        var result = Price(Request(Line("1", A, On(day), modifiers: "XS"), Line("2", B, On(day))), data.WithEdits(pairs, NoLimits, NoLimits, NoAddOns, years), rates).Requested;
+        Assert.Equal(expected, Assert.Single(Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Findings).Reason.Code);
     }
 
     [Fact]
@@ -271,6 +290,62 @@ public sealed class CodingEditTests
         var contractor = Assert.Single(Price(Request(Line("1", B)), data, Rates).Requested.Estimate().Checks, c => c.Rule == "common.add-on-edits");
         Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.ContractorDependent), (contractor.Status, contractor.Reasons[0].Code));
         Assert.Equal(ReasonCodes.AddOnContractorPrimary, Assert.Single(contractor.Findings).Reason.Code);
+    }
+
+    // NCCI Policy Manual, chapter I, section R: "if an edit prevents payment of the primary procedure code, the AOC shall not
+    // be paid". A and B are C's primary codes; two units of B, above its limit of 1, are denied.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.add-on-edits")]
+    [InlineData(1, false, 2, "0.00", ReasonCodes.AddOnPrimaryDenied)]
+    [InlineData(1, false, 1, "50.00", ReasonCodes.AddOnWithPrimary)]
+    [InlineData(1, true, 2, "50.00", ReasonCodes.AddOnWithPrimary)]
+    [InlineData(3, false, 2, "50.00", ReasonCodes.AddOnContractorPrimary)]
+    public void Add_on_code_is_not_paid_when_an_edit_denies_its_primary_codes(int type, bool anotherPrimary, int units, string allowed, string expected)
+    {
+        var data = Edits(practitioner: Limits(limits: (B, 1, 1)), addOns: AddOns((C, type, A), (C, type, B)));
+        // The add-on code comes first, so the order of the lines does not matter.
+        LineRequest[] lines = [Line("1", C), Line("2", B, units: units), .. anotherPrimary ? [Line("3", A)] : Array.Empty<LineRequest>()];
+        var estimate = Price(Request(lines), data, Rates).Requested.Estimate("1");
+        var finding = Assert.Single(Assert.Single(estimate.Checks, c => c.Rule == "common.add-on-edits").Findings);
+        Assert.Equal((allowed, expected), (estimate.Amounts[AmountKind.Allowed].Show(), finding.Reason.Code));
+        if (expected == ReasonCodes.AddOnPrimaryDenied)
+        {
+            Assert.Equal(
+                "Add-on code TEST-0003 is not paid, because a coding edit denies its primary code TEST-0002 on line 2 (Synthetic release).",
+                finding.Reason.Text);
+            Assert.Equal((2, "primary_code"), (finding.Source!.Row.Number, finding.Source.Field));
+            Assert.Contains(estimate.Attention, a => a.Reason.Code == finding.Reason.Code && a.Reason.Text == finding.Reason.Text);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.add-on-edits")]
+    public void Add_on_code_is_not_paid_when_its_primary_code_is_an_add_on_code_that_is_denied()
+    {
+        // C's primary code is B, whose primary code is A; two units of A, above its limit of 1, are denied.
+        var data = Edits(practitioner: Limits(limits: (A, 1, 1)), addOns: AddOns((C, 1, B), (B, 1, A)));
+        var result = Price(Request(Line("1", C), Line("2", B), Line("3", A, units: 2)), data, Rates).Requested;
+        Assert.All(["1", "2", "3"], id => Assert.Equal("0.00", result.Estimate(id).Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Theory]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.add-on-edits")]
+    [InlineData(false, "0.00")]
+    [InlineData(true, "50.00")]
+    public void Add_on_code_is_not_denied_when_another_primary_code_may_be_missing_from_the_table(bool levelOne, string allowed)
+    {
+        // Built at run time: a Level I-shaped code whose row a filtered table leaves out.
+        var other = new string('9', 4) + "8";
+        var data = Edits(practitioner: Limits(limits: (B, 1, 1)), addOns: AddOns((C, 1, B)) with { Filtered = true });
+        LineRequest[] lines = [Line("1", C), Line("2", B, units: 2), .. levelOne ? [Line("3", other)] : Array.Empty<LineRequest>()];
+        var estimate = Price(Request(lines), data, Rates).Requested.Estimate("1");
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "common.add-on-edits");
+        Assert.Equal((allowed, CheckStatus.PartiallyChecked), (estimate.Amounts[AmountKind.Allowed].Show(), check.Status));
+        Assert.Equal(levelOne ? 0 : 1, check.Findings.Count);
+        Assert.Equal(levelOne, estimate.Amounts[AmountKind.Allowed].BeforeEdits.Contains("Add-on code edits"));
     }
 
     [Fact]

@@ -55,6 +55,7 @@ public static class ReasonCodes
     public const string AddOnCodeListed = "add_on_code_listed";
     public const string AddOnCodeSomeListed = "add_on_code_some_listed";
     public const string AddOnContractorPrimary = "add_on_contractor_primary";
+    public const string AddOnPrimaryDenied = "add_on_primary_denied";
     public const string AddOnWithPrimary = "add_on_with_primary";
     public const string AddOnWithoutPrimary = "add_on_without_primary";
     public const string AdjustmentsNotInterpreted = "adjustments_not_interpreted";

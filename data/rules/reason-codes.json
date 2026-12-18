@@ -23,9 +23,16 @@
     },
     {
       "code": "add_on_contractor_primary",
-      "text": "Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}).",
+      "text": "None of the primary codes CMS lists for add-on code {code} is paid on this date; the Medicare contractor decides which other primary codes it accepts ({release}).",
       "summary": "An add-on code's primary code depends on the Medicare contractor.",
       "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
+      "code": "add_on_primary_denied",
+      "text": "Add-on code {code} is not paid, because a coding edit denies its primary code {primary} on line {primaryLine} ({release}).",
+      "summary": "An add-on code is not paid when an edit denies its primary code.",
+      "appliesTo": ["charge", "finding", "label"],
       "nextSteps": []
     },
     {

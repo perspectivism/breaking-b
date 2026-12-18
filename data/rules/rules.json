@@ -309,6 +309,11 @@
       "title": "CMS Transmittal R14071OTN, change request 14517",
       "url": "https://www.cms.gov/files/document/r14071otn.pdf",
       "retrieved": "2026-12-16"
+    },
+    "transmittal-2259": {
+      "title": "CMS Transmittal 2259: modifiers XE, XP, XS and XU on either code of a procedure-to-procedure edit",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2019downloads/r2259otn.pdf",
+      "retrieved": "2026-12-18"
     }
   },
   "rules": [
@@ -329,7 +334,7 @@
       "system": "common",
       "name": "Procedure-to-procedure edits",
       "status": "partial",
-      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one; a CPT modifier, or one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
+      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one, and XE, XP, XS or XU does on either line from July 1, 2019; a CPT modifier, or an anatomic one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
       "evidence": "unverified",
       "sources": [
         {
@@ -338,6 +343,9 @@
         {
           "document": "ncci-manual-1",
           "section": "E"
+        },
+        {
+          "document": "transmittal-2259"
         },
         {
           "document": "ncci-manual-intro"
@@ -369,14 +377,15 @@
       "system": "common",
       "name": "Add-on code edits",
       "status": "partial",
-      "limits": "Findings only: no amount changes. A primary code is looked for on the same date of service.",
+      "limits": "An add-on code whose listed primary codes on the claim are all denied by an edit is denied too, when CMS lists every acceptable one (type 1). Otherwise findings only: no amount changes. A primary code is looked for on the same date of service.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "add-on-edits"
         },
         {
-          "document": "ncci-manual-1"
+          "document": "ncci-manual-1",
+          "section": "R and W"
         }
       ]
     },

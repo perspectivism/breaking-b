@@ -30,6 +30,10 @@ internal static class CodingEdits
         "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "TA", "XE", "XP", "XS", "XU",
     }.ToFrozenSet();
 
+    // Of those, the ones that bypass an edit from either line, for dates of service from July 1, 2019 (Transmittal 2259).
+    private static readonly FrozenSet<string> BypassFromEither = new[] { "XE", "XP", "XS", "XU" }.ToFrozenSet();
+    private static readonly DateOnly EitherFrom = new(2019, 7, 1);
+
     // A line that is not valid on its date is not on a claim the edits could see.
     private static readonly FrozenSet<string> Invalid = new[]
     {
@@ -55,6 +59,8 @@ internal static class CodingEdits
             .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
             .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
+        // Whether an add-on code's primary code is paid is known only once every line's own edits are.
+        var pending = new List<(EditSetting Setting, LineContext Line, List<LineContext> SameDay, List<Draft> Drafts, Outcome[] Outcomes)>();
         foreach (var line in lines.Where(l => l.Gap is null))
         {
             foreach (var setting in line.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().Distinct())
@@ -72,20 +78,32 @@ internal static class CodingEdits
                 // hospitals; DME MACs use only their MUEs, so for a supplier's line those families do not apply and are not
                 // listed (EXP-08).
                 Outcome[] outcomes = setting != EditSetting.Supplier
-                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes), AddOnOutcome(context, sameDay, data)]
+                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)]
                     : [UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)];
                 if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
                 {
                     var units = Array.FindIndex(outcomes, o => o.Rule == Units);
                     outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data, drafts[0].System.CountsMinutes));
                 }
-                foreach (var draft in drafts)
-                {
-                    foreach (var outcome in outcomes)
-                    {
-                        Record(draft, outcome);
-                    }
-                }
+
+                pending.Add((setting, context, sameDay, drafts, outcomes));
+            }
+        }
+
+        var denied = pending.Where(p => p.Outcomes.Any(o => o.Denial is not null)).Select(p => (p.Setting, p.Line.Line.Id)).ToHashSet();
+        Outcome AddOn(EditSetting setting, LineContext line, List<LineContext> sameDay) => AddOnOutcome(line, sameDay, data, id => denied.Contains((setting, id)));
+
+        // An add-on code can be another's primary code, so a denial can lead to the next; each round denies at least one more line.
+        var candidates = denied.Count == 0 ? [] : pending.Where(p => p.Setting != EditSetting.Supplier).ToList();
+        while (candidates.RemoveAll(p => AddOn(p.Setting, p.Line, p.SameDay).Denial is not null && denied.Add((p.Setting, p.Line.Line.Id))) > 0)
+        {
+        }
+
+        foreach (var (setting, line, sameDay, drafts, outcomes) in pending)
+        {
+            foreach (var outcome in setting == EditSetting.Supplier ? outcomes : [.. outcomes, AddOn(setting, line, sameDay)])
+            {
+                drafts.ForEach(d => Record(d, outcome));
             }
         }
     }
@@ -148,13 +166,13 @@ internal static class CodingEdits
                 reason = new Reason(ReasonCodes.PtpDenied, details);
                 denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 0, source, ValueFormat.Number));
             }
-            else if (line.Line.Modifiers.FirstOrDefault(Bypass.Contains) is { } modifier)
+            else if ((line.Line.Modifiers.FirstOrDefault(Bypass.Contains) ?? (line.Line.DateOfService >= EitherFrom ? other.Line.Modifiers.FirstOrDefault(BypassFromEither.Contains) : null)) is { } modifier)
             {
                 reason = new Reason(ReasonCodes.PtpBypassed, [.. details, ("modifier", modifier)]);
             }
             else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) || Bypass.Contains(m)) is { } open)
             {
-                // A CPT modifier, or a Level II one only on the column one line: its effect is not settled here.
+                // A CPT modifier, or an anatomic one only on the column one line: its effect is not settled here.
                 reason = new Reason(ReasonCodes.PtpUndetermined, [.. details, ("modifier", open)]);
                 unsettled ??= open;
             }
@@ -307,7 +325,7 @@ internal static class CodingEdits
     private static string Lines(IEnumerable<LinkedLine> lines) =>
         string.Join(", ", lines.Select(l => string.Create(CultureInfo.InvariantCulture, $"claim {l.Claim} line {l.Line}")));
 
-    private static Outcome AddOnOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    private static Outcome AddOnOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data, Func<string, bool> isDenied)
     {
         const string name = AddOnsName;
         var dataset = data.AddOnEdits;
@@ -336,21 +354,38 @@ internal static class CodingEdits
         }
 
         // A primary code on the same day; CMS notes rare cases on another day, which one request date cannot show.
-        if (edits.FirstOrDefault(e => e.Primary is { } primary && others.Any(o => o.Line.Code == primary)) is { } paired)
+        var pairs = edits.SelectMany(e => others.Where(o => o.Line.Code == e.Primary).Select(o => (Edit: e, With: o))).ToList();
+        if (pairs.Exists(p => !isDenied(p.With.Line.Id)))
         {
-            var with = others.First(o => o.Line.Code == paired.Primary);
+            var (paired, with) = pairs.Find(p => !isDenied(p.With.Line.Id));
             return new Outcome(AddOns, name, status, gaps, [new Finding(new Reason(ReasonCodes.AddOnWithPrimary, ("code", line.Line.Code), ("primary", paired.Primary!), ("primaryLine", with.Line.Id), ("release", release.Name)), [line.Line.Id, with.Line.Id], dataset.Source(release, paired.Row, "primary_code", line.Day))]);
         }
 
         var first = edits[0];
         (string, string)[] details = [("code", line.Line.Code), ("release", release.Name)];
         var source = dataset.Source(release, first.Row, "add_on", line.Day);
+        if (pairs.Count > 0 && edits.All(e => e.Type == 1))
+        {
+            // "If an edit prevents payment of the primary procedure code, the AOC shall not be paid" (NCCI Policy Manual,
+            // chapter I, section R).
+            if (release.Data.Filtered && others.Any(o => CodeShape.IsLevelOne(o.Line.Code)))
+            {
+                // Another line may be a primary code whose row is not loaded.
+                return new Outcome(AddOns, name, status, gaps, []) { Unevaluated = true };
+            }
+
+            var (edit, with) = pairs[0];
+            var row = dataset.Source(release, edit.Row, "primary_code", line.Day);
+            var reason = new Reason(ReasonCodes.AddOnPrimaryDenied, [.. details, ("primary", edit.Primary!), ("primaryLine", with.Line.Id)]);
+            return new Outcome(AddOns, name, status, gaps, [new Finding(reason, [line.Line.Id, with.Line.Id], row)]) { Denial = (reason, new TraceValue("Add-on code edit", edit.Type, row, ValueFormat.Number)) };
+        }
+
         if (edits.All(e => e.Type == 1))
         {
             return new Outcome(AddOns, name, status, gaps, [new Finding(new Reason(ReasonCodes.AddOnWithoutPrimary, details), [line.Line.Id], source)]);
         }
 
-        // Types 2 and 3: the contractor may accept a primary code CMS does not list, so this is undetermined (ENG-10).
+        // Types 2 and 3, without a listed primary code that is paid: the contractor may accept a primary code CMS does not list, so this is undetermined (ENG-10).
         return new Outcome(AddOns, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ContractorDependent), .. gaps], [new Finding(new Reason(ReasonCodes.AddOnContractorPrimary, details), [line.Line.Id], source)]);
     }
 
