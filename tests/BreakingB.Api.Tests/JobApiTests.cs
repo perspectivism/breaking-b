@@ -1472,6 +1472,12 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
                 [(Synthetic837.PickupZip, null), (TestWorld.Zip, TestWorld.State), (Synthetic837.PickupZip, null), (Synthetic837.PickupZip, null), (TestWorld.RuralStateZip, TestWorld.RuralState)],
                 await PlacesAsync());
 
+            // The same edit sent again, as a retry, keeps the location the reviewer typed: it differs from the one read.
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel);
+            Assert.Equal(
+                [(Synthetic837.PickupZip, null), (TestWorld.Zip, TestWorld.State), (Synthetic837.PickupZip, null), (Synthetic837.PickupZip, null), (TestWorld.RuralStateZip, TestWorld.RuralState)],
+                await PlacesAsync());
+
             await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
             await api.RunJobsAsync();
             var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("claim").GetInt32());
@@ -1483,6 +1489,40 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
                 [.. (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()
                     .Select(c => c.GetProperty("lines")[0].GetProperty("fields"))
                     .Select(f => (f.GetProperty("zip").GetString(), f.GetProperty("state").GetString()))];
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Chapter 12, 20.4.2: outpatient therapy, which its plan of care modifier marks, takes the non-facility rate wherever
+    // it is furnished, and other services at an outpatient hospital (22) the facility rate. Removing the modifier in
+    // review takes the setting from the place of service again, as reading the line would.
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    [Trait("Req", "BULK-01")]
+    public async Task Review_takes_the_physician_setting_again_from_the_place_of_service_and_the_corrected_modifiers()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-837-setting");
+            var location = (await UploadAsync(client, Synthetic837.File(
+            [
+                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "22"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100", modifiers: "GP"),
+            ]))).Headers.Location!.ToString();
+            var edit = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.PhysicianService, modifiers = Array.Empty<string>(), units = "1", dateOfService = "2026-08-01", charge = "100" } } } } } };
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel);
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var line = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines")[0];
+
+            // In a facility, (1 + 0.5) x 30.00 = 45.00, or 46.50 with QP status (1.5 x 31.00); not 60.00 outside one.
+            Assert.Equal(
+                ["45.00", "46.50"],
+                line.GetProperty("requested").GetProperty("estimates").EnumerateArray().Select(e => e.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()).Order(StringComparer.Ordinal));
         }
         finally
         {

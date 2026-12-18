@@ -313,7 +313,7 @@ public static class JobEndpoints
             return NotInReview(job.State);
         }
 
-        var stored = new Dictionary<int, (ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places, LineFlag? Restriction)> Lines)?>();
+        var stored = new Dictionary<int, (ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LineFields Read, LinePlaces? Places, LineFlag? Restriction)> Lines)?>();
         foreach (var claim in claims.Where(c => job.Format != "csv").DistinctBy(c => c.Claim))
         {
             stored[claim.Claim] = await JobStore.PlacesAsync(connection, id, claim.Claim);
@@ -335,20 +335,28 @@ public static class JobEndpoints
         foreach (var claim in claims)
         {
             // An 837 line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
-            // unless the reviewer typed a ZIP code or state other than the line's. An 837I line keeps its setting, and
-            // takes the CCN the edit gives, as every other field: the one matched, another, or none (EDI-02). A line that
-            // cannot be priced as it was read stays so, whatever the edit (EDI-07).
+            // unless the reviewer typed a ZIP code or state other than the one read, so an edit sent again keeps it. An
+            // 837P line takes its physician setting again from its place of service, date and modifiers, as reading it
+            // did. An 837I line keeps its setting, and takes the CCN the edit gives, as every other field: the one
+            // matched, another, or none (EDI-02). A line that cannot be priced as it was read stays so, whatever the
+            // edit (EDI-07).
             var kept = stored.GetValueOrDefault(claim.Claim);
             var lines = claim.Lines.Select(l => kept?.Lines.TryGetValue(l.Line, out var stored) == true
                 ? new ReadLine(
                     l.Line,
-                    l.Fields with { PlaceOfService = stored.Fields.PlaceOfService, ProviderType = stored.Fields.ProviderType, Setting = stored.Fields.Setting, Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn },
+                    l.Fields with
+                    {
+                        PlaceOfService = stored.Fields.PlaceOfService,
+                        ProviderType = stored.Fields.ProviderType,
+                        Setting = JobLines.SettingOf(stored.Fields, l.Fields),
+                        Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn,
+                    },
                     stored.Restriction,
                     stored.Places)
                 : new ReadLine(l.Line, l.Fields with { ProviderType = null, Setting = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
-                    && (l.Fields.Zip != stored.Fields.Zip || l.Fields.State != stored.Fields.State)).Select(l => l.Number).ToHashSet()
+                    && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
                 : null;
             var checkedLines = await JobLines.CheckAsync(pricing, lines, kept?.Claim, levelOne, entered);
             var edits = lines.Select((l, i) => (l.Number, checkedLines[i].Fields, checkedLines[i].Flag)).ToList();

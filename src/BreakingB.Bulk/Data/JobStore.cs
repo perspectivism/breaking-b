@@ -167,10 +167,10 @@ public static class JobStore
     }
 
     /// <summary>
-    /// Where an 837P claim's lines can be priced, with each line's stored inputs and own ZIP codes, for review; null
-    /// for a claim with no places kept, such as a CSV's.
+    /// Where an 837P claim's lines can be priced, with each line's stored inputs, its inputs as read, and its own ZIP codes,
+    /// for review; null for a claim with no places kept, such as a CSV's.
     /// </summary>
-    public static async Task<(ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places, LineFlag? Restriction)> Lines)?> PlacesAsync(NpgsqlConnection connection, Guid job, int claim)
+    public static async Task<(ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LineFields Read, LinePlaces? Places, LineFlag? Restriction)> Lines)?> PlacesAsync(NpgsqlConnection connection, Guid job, int claim)
     {
         var found = (await connection.QueryAsync<(string? PatientState, string? PatientZip, string? ServiceZip, bool ServiceAtBilling, string? PickupZip)>(
             "SELECT patient_state, patient_zip, service_zip, service_at_billing, pickup_zip FROM job.job_claim WHERE job_id = @job AND claim = @claim",
@@ -180,8 +180,8 @@ public static class JobStore
             return null;
         }
 
-        var lines = await connection.QueryAsync<(int Line, string Fields, string? ServiceZip, string? PickupZip, string? Restriction)>(
-            "SELECT line, fields::text, service_zip, pickup_zip, restriction::text FROM job.job_input WHERE job_id = @job AND claim = @claim",
+        var lines = await connection.QueryAsync<(int Line, string Fields, string Read, string? ServiceZip, string? PickupZip, string? Restriction)>(
+            "SELECT line, fields::text, coalesce(original_fields, fields)::text, service_zip, pickup_zip, restriction::text FROM job.job_input WHERE job_id = @job AND claim = @claim",
             new { job, claim });
         var at = found[0];
         return (
@@ -190,6 +190,7 @@ public static class JobStore
                 l => l.Line,
                 l => (
                     JsonSerializer.Deserialize<LineFields>(l.Fields, Json)!,
+                    JsonSerializer.Deserialize<LineFields>(l.Read, Json)!,
                     l.ServiceZip is null && l.PickupZip is null ? null : new LinePlaces(l.ServiceZip, l.PickupZip),
                     l.Restriction is null ? null : JsonSerializer.Deserialize<LineFlag>(l.Restriction, Json))));
     }

@@ -158,6 +158,14 @@ public static class JobLines
 
     private static string Key(int line) => line.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The setting of a line edited in review: an 837I line's, the hospital outpatient department, stays; an 837P line's
+    /// physician setting comes again from its place of service, as read, and its edited date and modifiers, as reading
+    /// the line gave it (chapter 12, 20.4.2).
+    /// </summary>
+    public static string? SettingOf(LineFields stored, LineFields edited) =>
+        stored.Setting == OppsSystem.Setting ? stored.Setting : PlacesOfService.Setting(stored.PlaceOfService, edited.DateOfService, edited.Modifiers);
+
     private static async Task<Dictionary<string, LineInputs>> NeedsAsync(PricingService pricing, IEnumerable<(int Number, LineFields Fields)> lines)
     {
         var bodies = lines.Select(l => Body(l.Number, l.Fields)).ToList();
