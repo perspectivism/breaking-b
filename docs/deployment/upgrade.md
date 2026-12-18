@@ -14,7 +14,7 @@ Moving a deployment to a new Breaking B release, and back if the new one misbeha
 
 ## How an upgrade runs
 
-The `migrate` Job runs before every install and upgrade and applies the new release's database scripts. Scripts only add (expand, then contract), so the previous release keeps working on the newer schema while pods roll over, and after a rollback ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). The host test proves this for every release after the first: it installs the previous release, upgrades, rolls back and checks each step ([Helm](helm.md#host-test)).
+The `migrate` Job runs before every install and upgrade and applies the new release's database scripts. Scripts only add (expand, then contract), so the previous release keeps working on the newer schema while pods roll over, and after a rollback ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). The host test proves this for every release after the first: in CI it installs the newest release in the commit's history, upgrades, rolls back and checks each step, and a release is published only if that path passed ([Helm](helm.md#host-test)).
 
 Read the release notes first. A release that needs more than a rerun says so there.
 

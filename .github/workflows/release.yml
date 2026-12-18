@@ -122,10 +122,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gates/scripts/build/on-main.sh "$COMMIT"
 
+      # The release before this one: CI's host test must have upgraded from
+      # it and rolled back (DB-05), unless this is the first release.
+      - name: Find the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName' | gates/scripts/build/previous-release.sh --before "$TAG")
+          echo "PREVIOUS=${previous:-none}" >>"$GITHUB_ENV"
+
       - name: Wait for the commit's CI, host test included, to pass (CI-10)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90
+        run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90 "$PREVIOUS"
 
       # By commit, not by tag, so what is built is what the gates passed.
       - name: Check out the released commit

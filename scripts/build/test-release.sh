@@ -75,14 +75,19 @@ wait_for() {
   printf '%s\n' "$@" >"$work/jobs"
   rm -f "$work/calls"
   PATH="$work/bin:$PATH" GH_RUN="$run" GH_JOBS="$work/jobs" GH_STATE="$work" GITHUB_REPOSITORY=example/breaking-b \
-    WAIT_POLL_SECONDS=0 "$root/scripts/build/wait-for-host-test.sh" "$commit" "$minutes"
+    WAIT_POLL_SECONDS=0 "$root/scripts/build/wait-for-host-test.sh" "$commit" "$minutes" "${PREVIOUS:-none}"
 }
 refused() { ! "$@"; }
+# refused_because WHY COMMAND...: the command fails, saying WHY.
+refused_because() { local why=$1; shift; ! "$@" 2>"$work/why" && grep -q "$why" "$work/why"; }
 build="completed success Build, test and lint" host="Host test (Compose and kind)"
+first="step success Host test: first release (K8S-03)"
+upgrade="step success Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
+skipped_upgrade="step skipped Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
 check "publishing waits while CI runs, then goes ahead when every job passed (CI-10)" \
-  wait_for 17 1 "queued none $host" "$build;in_progress none $host" "$build;completed success $host"
+  wait_for 17 1 "queued none $host" "$build;in_progress none $host" "$build;completed success $host;$first"
 check "an API error while waiting is retried, not taken as a result (CI-10)" \
-  wait_for 17 1 "in_progress none $host" error "$build;completed success $host"
+  wait_for 17 1 "in_progress none $host" error "$build;completed success $host;$first"
 check "a failed host test stops publishing (CI-10)" \
   refused wait_for 17 1 "in_progress none $host" "$build;completed failure $host"
 check "a cancelled host test stops publishing (CI-10)" refused wait_for 17 1 "$build;completed cancelled $host"
@@ -91,11 +96,40 @@ check "a failed build stops publishing, without waiting for the host test (CI-10
 check "a skipped host test stops publishing (CI-10)" refused wait_for 17 1 "$build;completed skipped $host"
 check "a run that never lists the host test stops publishing at the deadline (CI-10)" refused wait_for 17 0 "$build"
 check "a host test listed only after the build passed is waited for (CI-10)" \
-  wait_for 17 1 "$build" "$build;queued none $host" "$build;completed success $host"
+  wait_for 17 1 "$build" "$build;queued none $host" "$build;completed success $host;$first"
 check "no CI run for the commit within the wait stops publishing (CI-10)" \
-  refused wait_for "" 0 "$build;completed success $host"
+  refused wait_for "" 0 "$build;completed success $host;$first"
 check "a commit that is not a full SHA is a usage error" \
   refused env GITHUB_REPOSITORY=example/breaking-b "$root/scripts/build/wait-for-host-test.sh" main
+check "the previous release is a required argument (CI-10)" \
+  refused env GITHUB_REPOSITORY=example/breaking-b "$root/scripts/build/wait-for-host-test.sh" "$commit" 1
+# wait_after_release: wait_for, when release 1.0.0 came before.
+wait_after_release() { PREVIOUS=1.0.0 wait_for "$@"; }
+check "once a release exists, a host test that passed only the first release's path stops publishing (CI-10, DB-05)" \
+  refused_because "did not pass the step \"Host test: upgrade" wait_after_release 17 0 "$build;completed success $host;$first;$skipped_upgrade"
+check "once a release exists, publishing goes ahead when the host test upgraded from it and rolled back (CI-10, DB-05)" \
+  wait_after_release 17 1 "$build;completed success $host;$upgrade"
+check "the first release needs the first release's path to have passed (CI-10)" \
+  refused_because "did not pass the step \"Host test: first release" wait_for 17 0 "$build;completed success $host;$skipped_upgrade"
+
+# --- previous-release.sh ------------------------------------------------
+repo="$work/tags"
+git init -q "$repo"
+tagged() { git -C "$repo" -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m "$1" && git -C "$repo" tag "$1"; }
+tagged v1.0.0
+tagged v1.9.0
+tagged v1.10.0
+git -C "$repo" -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m next
+tagged v2.0.0-rc.1
+prev() { (cd "$repo" && "$root/scripts/build/previous-release.sh" "$@"); }
+check "the previous release of a commit is the newest release tag in its history, by version (K8S-03)" \
+  test "$(prev --merged HEAD)" = 1.10.0
+check "a release commit's own tag is not its previous release (K8S-03)" \
+  test "$(prev --merged v1.10.0)" = 1.9.0
+check "the first release has no previous release" test -z "$(prev --merged v1.0.0)"
+check "the release before a tag is the newest older release, ignoring other tags (CI-10)" \
+  test "$(printf 'v1.10.0\nv1.9.0\nv2.0.0-rc.1\nv1.0.0\n' | prev --before v1.11.0)" = 1.10.0
+check "the first tag has no release before it" test -z "$(printf 'v1.0.0\n' | prev --before v1.0.0)"
 
 # --- registry-digest.sh -----------------------------------------------
 cat >"$work/bin/docker" <<'FAKE'

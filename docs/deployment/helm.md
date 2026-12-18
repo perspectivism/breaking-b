@@ -129,6 +129,8 @@ scripts/dev/host-test.sh                      # HEAD, first-release path
 scripts/dev/host-test.sh --previous 1.0.0     # also upgrade from 1.0.0 and roll back
 ```
 
+In CI, once a release exists, it runs with `--previous` set to the newest release in the commit's history (`scripts/build/previous-release.sh`), and the release workflow publishes only if that run passed.
+
 It needs Docker with Compose 2.24 or later, and `kind`, `kubectl`, `helm` and `yq` at the versions `scripts/dev/install-host-tools.sh` pins, plus jq and git.
 
 **Steps.**

@@ -138,7 +138,7 @@ spec:
           path: gates
 `;
   const gates = `      - run: gates/scripts/build/on-main.sh "$COMMIT"
-      - run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90
+      - run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90 "$PREVIOUS"
 `;
   const checkoutReleased = (
     ref,

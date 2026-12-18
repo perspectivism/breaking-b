@@ -2,26 +2,37 @@
 # Waits until CI passed for a commit (Spec 2 CI-10): the release workflow
 # publishes nothing for a commit unless every job of ci.yml's run on its push
 # to main passed or was skipped, and the "Host test (Compose and kind)" job
-# passed. A release is tagged on the commit that merged its release pull
-# request, and CI starts on that push at the same time, so this polls until
-# the run finishes, or stops at the first job that fails.
+# passed, with the path PREVIOUS calls for: once a release exists, the
+# upgrade from it and the rollback (DB-05), else the first release's. A
+# release is tagged on the commit that merged its release pull request, and
+# CI starts on that push at the same time, so this polls until the run
+# finishes, or stops at the first job that fails.
 #
-# Usage: scripts/build/wait-for-host-test.sh COMMIT [MINUTES]
-#   MINUTES  how long to wait (default 90)
+# Usage: scripts/build/wait-for-host-test.sh COMMIT MINUTES PREVIOUS
+#   MINUTES   how long to wait
+#   PREVIOUS  the release before this one (X.Y.Z), or none
+#             (scripts/build/previous-release.sh)
 # Needs gh with GH_TOKEN and GITHUB_REPOSITORY (set on a runner).
 # Exit 0 when CI passed, 1 when a job failed or was cancelled, the host
-# test did not pass, or the run did not finish in time; 2 on a usage error.
+# test did not pass or did not run the path PREVIOUS calls for, or the run
+# did not finish in time; 2 on a usage error.
 set -euo pipefail
 
 readonly JOB="Host test (Compose and kind)"
-commit="${1:-}" minutes="${2:-90}"
-[[ $commit =~ ^[0-9a-f]{40}$ && $minutes =~ ^[0-9]+$ && -n ${GITHUB_REPOSITORY:-} ]] ||
-  { echo "usage: wait-for-host-test.sh COMMIT [MINUTES], with GITHUB_REPOSITORY set" >&2; exit 2; }
+# The host test job's two steps (ci.yml); exactly one of them runs.
+readonly FIRST="Host test: first release (K8S-03)"
+readonly UPGRADE="Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
+commit="${1:-}" minutes="${2:-}" previous="${3:-}"
+[[ $commit =~ ^[0-9a-f]{40}$ && $minutes =~ ^[0-9]+$ && $previous =~ ^(none|[0-9]+\.[0-9]+\.[0-9]+)$ && -n ${GITHUB_REPOSITORY:-} ]] ||
+  { echo "usage: wait-for-host-test.sh COMMIT MINUTES PREVIOUS, with GITHUB_REPOSITORY set" >&2; exit 2; }
+required=$FIRST
+[ "$previous" = none ] || required=$UPGRADE
 poll="${WAIT_POLL_SECONDS:-60}"
 deadline=$((SECONDS + minutes * 60))
 
 # The jobs of the newest ci.yml run on a push of the commit to main, one
-# "<status> <conclusion> <name>" line each, or nothing when there is no such
+# "<status> <conclusion> <name>" line each, then a "step <conclusion> <name>"
+# line for each step of the host test job; or nothing when there is no such
 # run yet.
 state() {
   local run
@@ -29,14 +40,19 @@ state() {
     --jq '.workflow_runs[0].id // empty')
   [ -n "$run" ] || return 0
   gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --paginate \
-    --jq '.jobs[] | "\(.status) \(.conclusion // "none") \(.name)"'
+    --jq ".jobs[] | \"\(.status) \(.conclusion // \"none\") \(.name)\",
+      (select(.name == \"$JOB\") | .steps[]? | \"step \(.conclusion // \"none\") \(.name)\")"
 }
 
 # "passed", "failed: <why>" or "waiting: <what>" for the jobs on stdin.
 verdict() {
-  local status conclusion name host="" pending=""
+  local status conclusion name host="" pending="" path=""
   while read -r status conclusion name; do
     [ -n "$name" ] || continue
+    if [ "$status" = step ]; then
+      [ "$name" != "$required" ] || path=$conclusion
+      continue
+    fi
     if [ "$status" = completed ]; then
       case "$conclusion" in
         success | skipped) ;;
@@ -48,7 +64,8 @@ verdict() {
     [ "$name" != "$JOB" ] || host="$status $conclusion"
   done
   if [ -n "$pending" ]; then echo "waiting: $pending"
-  elif [ "$host" = "completed success" ]; then echo passed
+  elif [ "$host" = "completed success" ] && [ "$path" = success ]; then echo passed
+  elif [ "$host" = "completed success" ]; then echo "failed: the host test did not pass the step \"$required\""
   # GitHub may list a job that waits on another only once it is queued.
   elif [ -z "$host" ]; then echo "waiting: no \"$JOB\" job listed yet"
   else echo "failed: the job \"$JOB\" ended ${host#completed }"
