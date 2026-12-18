@@ -95,6 +95,12 @@ public sealed record Snapshot
 
     public Dataset<BaseUnits> BaseUnits { get; init; } = new("anesthesia-base-units", "Anesthesia base units", []);
 
+    /// <summary>What Medicare pays for giving an influenza, pneumococcal or hepatitis B vaccine, by locality, for a calendar year (PS-VAX).</summary>
+    public Dataset<VaccineAdministrationRates> VaccineAdministration { get; init; } = new("vaccine-administration", "Vaccine administration rates", []);
+
+    /// <summary>The same for COVID-19 vaccines, whose code is a Level I code, so it is loaded only under a license (CPT-09).</summary>
+    public Dataset<VaccineAdministrationRates> CovidVaccineAdministration { get; init; } = new("covid-vaccine-administration", "COVID-19 vaccine administration rates", []);
+
     /// <summary>ZIP codes that earn a physician the primary care shortage area bonus, and where CMS lists them.</summary>
     public Dataset<FrozenDictionary<string, FileRow>> PrimaryCareShortage { get; init; } = new("hpsa-primary-care", "Primary care shortage area ZIP codes", []);
 
@@ -148,10 +154,10 @@ public sealed record Snapshot
     /// <summary>Every dataset in the bundle, loaded or not, by property name.</summary>
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
-        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded,
+        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded, CovidVaccineAdministration.Loaded,
         Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
-        ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,
+        ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, VaccineAdministration.Loaded, ZipCounties.Loaded,
     ];
 
     /// <summary>The dates of service a dataset prices; nothing for an unknown ID.</summary>

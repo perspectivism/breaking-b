@@ -1574,6 +1574,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((opps_pe_facility >= (0)::numeric))`
 - `CHECK ((opps_pe_nonfacility >= (0)::numeric))`
 
+### ref.rate_vaccine_administration
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `contractor` | text | yes |  |
+| `locality` | text | yes |  |
+| `code` | text | yes |  |
+| `gaf` | numeric | yes |  |
+| `rate` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, contractor, locality, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((gaf > (0)::numeric))`
+- `CHECK ((rate >= (0)::numeric))`
+
 ### ref.zcta_county
 
 | Column | Type | Required | Default |

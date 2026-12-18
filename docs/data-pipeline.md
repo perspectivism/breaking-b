@@ -138,7 +138,7 @@ A file with column names can also have:
 | `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
 | `ignoreIfPresent` | Unused columns only some releases have, such as a mark CMS adds in later quarters; `ignore` columns must be in every release |
 | `repeatedRowsOnce` | For a file known to repeat a row: a row the same as an earlier one in every cell is read once. Rows with one key and any other difference are still refused, as any repeated key is without it |
-| `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds, and `blankIsNone` lets it be empty too |
+| `spread` | For a grid with a column for each place or code: where the column's name and its amount go. Without a license, a column named after a Level I code is left out, name and all. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds, and `blankIsNone` lets it be empty too. `unlabeledRow` leaves out one row with amounts and nothing else, such as national ones |
 
 Each field of a file has:
 

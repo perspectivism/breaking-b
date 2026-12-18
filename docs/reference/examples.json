@@ -4013,6 +4013,13 @@
             "releases": []
           },
           {
+            "dataset": "covid-vaccine-administration",
+            "title": "COVID-19 vaccine administration rates",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "dmepos",
             "title": "Synthetic dmepos data",
             "checkedAt": null,
@@ -4313,6 +4320,13 @@
           {
             "dataset": "seasonal-vaccines",
             "title": "Seasonal vaccine payment limits",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "vaccine-administration",
+            "title": "Vaccine administration rates",
             "checkedAt": null,
             "heldSince": null,
             "releases": []
@@ -6412,6 +6426,13 @@
               "releases": []
             },
             {
+              "dataset": "covid-vaccine-administration",
+              "title": "COVID-19 vaccine administration rates",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "dmepos",
               "title": "Synthetic dmepos data",
               "checkedAt": null,
@@ -6717,6 +6738,13 @@
               "releases": []
             },
             {
+              "dataset": "vaccine-administration",
+              "title": "Vaccine administration rates",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "zcta-county",
               "title": "ZIP code areas by county",
               "checkedAt": null,
@@ -6823,6 +6851,15 @@
             "datasets": [
               "hcpcs",
               "physician-fee-schedule",
+              "zip-locality"
+            ],
+            "spans": []
+          },
+          {
+            "system": "vaccine-administration",
+            "datasets": [
+              "hcpcs",
+              "vaccine-administration",
               "zip-locality"
             ],
             "spans": []
@@ -7446,6 +7483,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "covid-vaccine-administration",
+            "title": "COVID-19 vaccine administration rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
             "version": 5,
@@ -7711,6 +7760,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "vaccine-administration",
+            "title": "Vaccine administration rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -7858,6 +7919,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "covid-vaccine-administration",
+            "title": "COVID-19 vaccine administration rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
             "version": 5,
@@ -8123,6 +8196,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "vaccine-administration",
+            "title": "Vaccine administration rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -11413,6 +11498,13 @@
             "releases": []
           },
           {
+            "dataset": "covid-vaccine-administration",
+            "title": "COVID-19 vaccine administration rates",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "dmepos",
             "title": "Synthetic dmepos data",
             "checkedAt": null,
@@ -11713,6 +11805,13 @@
           {
             "dataset": "seasonal-vaccines",
             "title": "Seasonal vaccine payment limits",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "vaccine-administration",
+            "title": "Vaccine administration rates",
             "checkedAt": null,
             "heldSince": null,
             "releases": []

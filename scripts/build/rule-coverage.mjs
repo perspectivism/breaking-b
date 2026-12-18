@@ -30,6 +30,7 @@ const SYSTEMS = {
   anesthesia: "Anesthesia",
   "clinical-lab": "Clinical laboratory tests",
   opps: "Hospital outpatient departments",
+  "vaccine-administration": "Vaccine administration",
 };
 const STATUS = {
   implemented: "Implemented",

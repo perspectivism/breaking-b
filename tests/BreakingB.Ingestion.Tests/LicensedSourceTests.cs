@@ -36,6 +36,12 @@ public sealed class LicensedSourceTests
         { "2018-anesthesia-baseunits-cpt.zip", "anesthesia_base_units", 200 },
         { "2022-anesthesia-base-units-cpt-code.zip", "anesthesia_base_units", 200 },
         { "2026-2027-seasonal-vaccine-price-file.zip", "rate_drug|seasonal-vaccines", 15 },
+        // 109 localities, one Level I code; the home payment is in the other file.
+        { "2026-covid-vaccine-administration.zip", "rate_vaccine_administration|covid-vaccine-administration", 109 },
+        { "2027-covid-vaccine-administration.zip", "rate_vaccine_administration|covid-vaccine-administration", 109 },
+        // Public, kept with the licensed ones so their layouts are checked whole too: four codes.
+        { "2026-vaccine-administration.zip", "rate_vaccine_administration|vaccine-administration", 436 },
+        { "2027-vaccine-administration.zip", "rate_vaccine_administration|vaccine-administration", 436 },
         { "26clabq1.zip", "rate_clfs", 2000 },
         // Until October 2026 the addenda were named like "January 2026 ASC Addenda - Addendum AA.02.05.2026.csv".
         { "january-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },

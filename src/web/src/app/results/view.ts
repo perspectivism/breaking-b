@@ -124,6 +124,7 @@ const systemNames: Readonly<Record<string, string>> = {
   opps: 'Hospital outpatient department',
   'part-b-drugs': 'Part B drugs',
   'physician-fee-schedule': 'Physician fee schedule',
+  'vaccine-administration': 'Vaccine administration',
 };
 
 const dataTexts: Readonly<Partial<Record<string, string>>> = {

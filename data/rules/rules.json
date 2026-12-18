@@ -20,11 +20,6 @@
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center",
       "retrieved": "2026-12-11"
     },
-    "asp-files-2027": {
-      "title": "Change Request 13958, Transmittal 13958CP, January 2027 ASP pricing files",
-      "url": "https://www.cms.gov/files/document/r13958cp.pdf",
-      "retrieved": "2026-12-18"
-    },
     "asc-addenda": {
       "title": "ASC payment rates and addenda",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda",
@@ -40,10 +35,20 @@
       "url": "https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
       "retrieved": "2026-12-12"
     },
+    "asp-files-2027": {
+      "title": "Change Request 13958, Transmittal 13958CP, January 2027 ASP pricing files",
+      "url": "https://www.cms.gov/files/document/r13958cp.pdf",
+      "retrieved": "2026-12-18"
+    },
     "benefit-chapter-10": {
       "title": "Medicare Benefit Policy Manual, chapter 10",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
       "retrieved": "2026-12-09"
+    },
+    "benefit-chapter-15": {
+      "title": "Medicare Benefit Policy Manual, chapter 15",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf",
+      "retrieved": "2026-12-18"
     },
     "cfr-410-152": {
       "title": "42 CFR 410.152, Amounts of payment",
@@ -313,6 +318,11 @@
     "transmittal-2259": {
       "title": "CMS Transmittal 2259: modifiers XE, XP, XS and XU on either code of a procedure-to-procedure edit",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2019downloads/r2259otn.pdf",
+      "retrieved": "2026-12-18"
+    },
+    "vaccine-pricing": {
+      "title": "CMS vaccine pricing page: locality-adjusted payment rates",
+      "url": "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing",
       "retrieved": "2026-12-18"
     }
   },
@@ -1986,6 +1996,109 @@
         {
           "document": "chapter-4",
           "section": "20.6"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.rate",
+      "system": "vaccine-administration",
+      "name": "Locality rate for each dose",
+      "status": "implemented",
+      "limits": "For influenza, pneumococcal, hepatitis B and COVID-19 vaccines only, from 2026. The COVID-19 rates need the AMA license. A request without a ZIP code, or for part of a dose, is not priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "vaccine-pricing"
+        },
+        {
+          "document": "cfr-410-152",
+          "section": "(h)"
+        },
+        {
+          "document": "chapter-18",
+          "section": "10.2.2.1, 10.2.5.2"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.home-payment",
+      "system": "vaccine-administration",
+      "name": "Additional payment for a vaccine given at home",
+      "status": "partial",
+      "limits": "Paid once for a patient on a date of service: more units, or a second line that day, are refused. The conditions of the visit and of the home are not on a line and are reported. The manual refers to chapter 18, section 10.1.5, for several patients in one home, and the chapter read has no such section, so no rule for them is applied.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "benefit-chapter-15",
+          "section": "50.4.4, part 2.E"
+        },
+        {
+          "document": "cfr-410-152",
+          "section": "(h)(3)"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.lesser-of",
+      "system": "vaccine-administration",
+      "name": "Lesser of the charge and the rate",
+      "status": "implemented",
+      "limits": "Assumed, as for other Part B services: no CMS text read says it of vaccine administration.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-410-152",
+          "section": "(h)"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.cost-sharing",
+      "system": "vaccine-administration",
+      "name": "No deductible or coinsurance",
+      "status": "implemented",
+      "limits": "From 2026.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-18",
+          "section": "10"
+        },
+        {
+          "document": "cfr-410-152",
+          "section": "(l)"
+        },
+        {
+          "document": "cfr-410-160",
+          "section": "(b)"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.modifiers",
+      "system": "vaccine-administration",
+      "name": "Modifiers",
+      "status": "partial",
+      "limits": "Every modifier is reported, not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-18",
+          "section": "10.2"
+        }
+      ]
+    },
+    {
+      "id": "vaccine-administration.facilities",
+      "system": "vaccine-administration",
+      "name": "Facilities paid another way",
+      "status": "partial",
+      "limits": "A hospital the OPPS pays is paid the OPPS rate, which the hospital outpatient estimate gives. Home health agencies (the OPPS rate), other hospitals, critical access hospitals, hospital-based dialysis facilities, rural health clinics and federally qualified health centers are not told apart from a line, so this is reported as not checked.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-18",
+          "section": "10.2.2.1"
         }
       ]
     }

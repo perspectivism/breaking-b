@@ -1,6 +1,6 @@
 # 0016: Payment systems and the first contractor
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by [ADR 0055](0055-vaccine-administration.md)
 - **Date:** 2026-12-08
 - **Affected scope:** PS-01, PS-09, ING-20; R1 to R3, C4
 
@@ -20,7 +20,7 @@ PS-01 asks whether an important Part B payment system is missing from the spec. 
 
 ## Decision outcome
 
-Add none. Each has its own rules, not yet researched, and proving the planned systems comes first. A code that only such a system pays is shown as unsupported, never as $0.
+Add none (vaccine administration was added later, [decision 0055](0055-vaccine-administration.md)). Each has its own rules, not yet researched, and proving the planned systems comes first. A code that only such a system pays is shown as unsupported, never as $0.
 
 **First contractor:** First Coast (Florida), chosen by the maintainer on 2026-12-08. It publishes contractor-priced fees. Other contractors' services stay unpriced, with the reason.
 

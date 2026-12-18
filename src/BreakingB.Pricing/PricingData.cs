@@ -69,6 +69,7 @@ public static class PricingData
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
             ContractorFees = await releases.EachAsync("contractor-fees-first-coast", ReadContractorFeesAsync),
+            CovidVaccineAdministration = await releases.EachAsync("covid-vaccine-administration", ReadVaccineAdministrationAsync),
             CptContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.cpt_content"),
             DentalContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"),
             TaxonomyContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"),
@@ -96,6 +97,7 @@ public static class PricingData
             ProviderTaxonomies = await releases.EachAsync("provider-taxonomy", ReadProviderTaxonomiesAsync),
             SeasonalVaccines = await releases.EachAsync("seasonal-vaccines", ReadDrugsAsync),
             SupplierUnitLimits = await releases.EachAsync("ncci-mue-dme-supplier", ReadUnitLimitsAsync),
+            VaccineAdministration = await releases.EachAsync("vaccine-administration", ReadVaccineAdministrationAsync),
             ZipCounties = await releases.EachAsync("zcta-county", ReadZipCountiesAsync),
         };
     }
@@ -265,6 +267,18 @@ public static class PricingData
             """,
             new { release });
         return new AnesthesiaFactors(rows.Select(r => (r.Contractor, r.Locality, new AnesthesiaFactor(r.Standard, r.Qualifying, files.Row(r.Artifact, r.Member, r.Number)))));
+    }
+
+    private static async Task<VaccineAdministrationRates> ReadVaccineAdministrationAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_vaccine_administration");
+        var rows = await connection.QueryAsync<(string Contractor, string Locality, string Code, decimal Rate, decimal Factor, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT contractor, locality, code, rate, gaf, artifact_id, source_member, source_row
+            FROM ref.rate_vaccine_administration WHERE release_id = @release
+            """,
+            new { release });
+        return new VaccineAdministrationRates([.. rows.Select(r => (r.Contractor, r.Locality, r.Code, new VaccineAdministrationRate(r.Rate, r.Factor, files.Row(r.Artifact, r.Member, r.Number))))]);
     }
 
     private static async Task<BaseUnits> ReadBaseUnitsAsync(NpgsqlConnection connection, Guid release)

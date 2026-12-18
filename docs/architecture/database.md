@@ -96,6 +96,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.rate_opps" : artifact_id
   "release.artifact" ||--o{ "ref.rate_pfs" : artifact_id
   "release.artifact" ||--o{ "ref.rate_pfs_qp" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_vaccine_administration" : artifact_id
   "release.artifact" ||--o{ "ref.zcta_county" : artifact_id
   "release.artifact" ||--o{ "ref.zip_locality" : artifact_id
   "release.artifact" ||--o{ "ref.zip_plus_four" : artifact_id
@@ -154,6 +155,7 @@ erDiagram
   "release.release" ||--o{ "ref.rate_opps" : release_id
   "release.release" ||--o{ "ref.rate_pfs" : release_id
   "release.release" ||--o{ "ref.rate_pfs_qp" : release_id
+  "release.release" ||--o{ "ref.rate_vaccine_administration" : release_id
   "release.release" ||--o{ "ref.zcta_county" : release_id
   "release.release" ||--o{ "ref.zip_locality" : release_id
   "release.release" ||--o{ "ref.zip_plus_four" : release_id

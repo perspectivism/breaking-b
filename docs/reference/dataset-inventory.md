@@ -14,6 +14,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [asc-wage-index](#asc-wage-index)
 - [clinical-lab](#clinical-lab)
 - [contractor-fees-first-coast](#contractor-fees-first-coast)
+- [covid-vaccine-administration](#covid-vaccine-administration)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
 - [hospital-enrollments](#hospital-enrollments)
@@ -36,6 +37,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [physician-fee-schedule](#physician-fee-schedule)
 - [provider-taxonomy](#provider-taxonomy)
 - [seasonal-vaccines](#seasonal-vaccines)
+- [vaccine-administration](#vaccine-administration)
 - [zcta-county](#zcta-county)
 - [zip-locality](#zip-locality)
 - [Documents](#documents)
@@ -295,6 +297,44 @@ First Coast contractor-priced fees, Florida.
 | `PAR AMOUNT`, column 4 | `par` | money |  |
 | `NON-PAR AMOUNT`, column 5 | `nonpar` | money |  |
 | `LIMITING CHARGE`, column 6 | `limiting_charge` | money |  |
+
+## covid-vaccine-administration
+
+COVID-19 vaccine administration rates.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing> |
+| Link text | `(?<year>202[6-9]\|20[3-9]\d) Geographically-Adjusted Payment Rates for COVID-19 Vaccine Administration & In[- ]Home Additional Payment( \(ZIP\))?( \[For claims with dates of service [^\]]+\])?` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | zip-locality |
+| Definition | version 1 |
+
+`[^/]*508[^/]*Geo[^/]*Adj[^/]*\.xlsx`, Excel, fills `ref.rate_vaccine_administration`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Medicare Administrative Contractor (MAC)` | `contractor` | text |  |
+| `Locality Number` | `locality` | text |  |
+| `2027 GAF` | `gaf` | number |  |
+| Every other column's name | `code` | text |  |
+| Its cells, one row each | `rate` | money |  |
+
+Not used: `Locality Name`, `M0201`, `State`.
+
+`[^/]*508[^/]*Geo[^/]*Adj[^/]*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_vaccine_administration`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Medicare Administrative Contractor (MAC)` | `contractor` | text |  |
+| `Locality Number` | `locality` | text |  |
+| `2027 GAF` | `gaf` | number |  |
+| Every other column's name | `code` | text |  |
+| Its cells, one row each | `rate` | money |  |
+
+Not used: `Locality Name`, `M0201`, `State`.
 
 ## dmepos
 
@@ -1107,6 +1147,31 @@ Seasonal vaccine payment limits.
 | `Notes` | `notes` | text | blank is missing |
 
 Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
+
+## vaccine-administration
+
+Vaccine administration rates.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing> |
+| Link text | `(?<year>202[6-9]\|20[3-9]\d) (Geographically\|Locality)-Adjusted Payment Rates for Influenza, Pneumococcal, Hepatitis B( Vaccine Administration)? & In[- ]Home Additional Payment( \(ZIP\))?( \[For claims with dates of service [^\]]+\])?` |
+| Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Needs | hcpcs, zip-locality |
+| Definition | version 1 |
+
+`[^/]*508[^/]*Geo[^/]*Adj[^/]*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_vaccine_administration`. Service dates: stated in the file (`Effective for Claims with Dates of Service (?<from>\d{1,2}/\d{1,2}/\d{4}) - (?<to>\d{1,2}/\d{1,2}/\d{4})`).
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Medicare Administrative Contractor (MAC)` | `contractor` | text |  |
+| `Locality Number` | `locality` | text |  |
+| `2027 GAF` | `gaf` | number |  |
+| Every other column's name | `code` | text |  |
+| Its cells, one row each | `rate` | money |  |
+
+Not used: `Locality Name`, `State`.
 
 ## zcta-county
 

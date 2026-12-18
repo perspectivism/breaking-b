@@ -12,6 +12,7 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 | [Medical equipment and supplies](dmepos.md) | Yes |
 | [Part B drugs](part-b-drugs.md) | Yes |
 | [Physician services](physician-fee-schedule.md) | Yes |
+| [Vaccine administration](vaccine-administration.md) | Yes |
 
 Other Part B systems, such as dialysis and opioid treatment, are [out of scope](../adr/0016-payment-scope.md). A code that only they pay is unsupported, never $0.
 

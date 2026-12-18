@@ -56,7 +56,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| PS-01 | A3 | docs | gate review | `docs/payment-systems/README.md` |
+| PS-01 | A3, F1 | docs; Engine, Ingestion for vaccine administration | gate review; engine, ingestion | `docs/payment-systems/README.md`, `docs/adr/0016-payment-scope.md`, `docs/adr/0055-vaccine-administration.md` |
 | PS-02 | B4, B7 | Engine | engine, browser | `docs/pricing-explanations.md` |
 | PS-03 | B4, C2, C4, E1 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-04 | B4, C1, E1, E2 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |

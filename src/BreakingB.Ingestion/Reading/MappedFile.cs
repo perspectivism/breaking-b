@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using BreakingB.Engine;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
 
 namespace BreakingB.Ingestion.Reading;
 
@@ -26,6 +27,10 @@ public sealed class MappedFile
     private readonly List<string[]> _top = [];
     private readonly Dictionary<string, int> _columns = [];
     private readonly List<(string Name, int Column)> _spread = [];
+
+    // Columns a spread names by a Level I code, left out without a license (CPT-09).
+    private readonly List<int> _withheld = [];
+    private readonly bool _spreadsCodes;
     private readonly int _headerRow;
     private readonly bool _mayHoldLevelOne;
     private readonly IReadOnlyList<string[]>? _sheet;
@@ -44,6 +49,7 @@ public sealed class MappedFile
         _keepLevelOne = keepLevelOne;
         _keepDental = keepDental;
         _mayHoldLevelOne = mayHoldLevelOne;
+        _spreadsCodes = mapping.Spread is { } byCode && LoadTarget.Find(mapping.Table).Columns.Any(c => c.Name == byCode.Name && c.Kind == ColumnKind.Code);
         Member = archive.Find(mapping.Member);
         if (mapping.Format is MappedFormat.Excel or MappedFormat.Parquet)
         {
@@ -94,6 +100,7 @@ public sealed class MappedFile
         DentalRows = 0;
         var placeholder = _mapping.Placeholder is null ? null : WholeName(_mapping.Placeholder);
         var seen = _mapping.RepeatedRowsOnce ? new HashSet<string>(StringComparer.Ordinal) : null;
+        var unlabeled = false;
         foreach (var (row, cells) in Records())
         {
             if (seen is not null && !seen.Add(string.Join('\u001f', cells.Select(c => c.Trim()))))
@@ -132,6 +139,17 @@ public sealed class MappedFile
                 throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }
 
+            if (_mapping.Spread?.UnlabeledRow == true && _columns.Values.All(c => c >= cells.Length || string.IsNullOrWhiteSpace(cells[c])))
+            {
+                if (unlabeled)
+                {
+                    throw new ContentException($"{Member}, row {row}: a second row has amounts and nothing that says what they are for.");
+                }
+
+                unlabeled = true;
+                continue;
+            }
+
             var fields = _mapping.Fields.ToDictionary(f => f.Key, f => Parse(f.Key, f.Value, Cell(cells, f.Key), row));
             if (_mapping.Spread is not { } spread)
             {
@@ -139,6 +157,7 @@ public sealed class MappedFile
                 continue;
             }
 
+            LevelOneRowsDropped += _withheld.Count;
             foreach (var (name, column) in _spread)
             {
                 var text = column < cells.Length ? cells[column].Trim() : string.Empty;
@@ -148,6 +167,11 @@ public sealed class MappedFile
                 }
 
                 var amount = Parse(spread.Value, SpreadAmount, text, row);
+                if (_spreadsCodes && CodeShape.IsLevelOne(name))
+                {
+                    LevelOneRowsDropped++;
+                }
+
                 yield return new SourceRecord(row, new Dictionary<string, FieldValue>(fields) { [spread.Name] = FieldValue.Of(name), [spread.Value] = amount });
             }
         }
@@ -228,6 +252,12 @@ public sealed class MappedFile
     /// <param name="sameMember">Every mapping of the file, opened.</param>
     public static void WriteFiltered(IReadOnlyList<MappedFile> sameMember, Stream destination)
     {
+        // The copy is text.
+        if (sameMember.Any(f => f._sheet is not null))
+        {
+            throw new ContentException("A workbook has no copy without its Level I content.");
+        }
+
         using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
         if (sameMember.All(f => f._mapping.Format == MappedFormat.Fixed))
         {
@@ -280,10 +310,10 @@ public sealed class MappedFile
 
     private void WriteFilteredCsv(TextWriter writer)
     {
-        var keep = _columns.Values.ToHashSet();
+        var keep = _columns.Values.Concat(_spread.Select(s => s.Column)).ToHashSet();
         var dates = _mapping.Dates.Text is { } text ? SourceDefinition.Pattern(text) : null;
         IEnumerable<string> Keep(string[] cells, int i) =>
-            i == _headerRow - 1 ? cells
+            i == _headerRow - 1 ? cells.Select((c, column) => _withheld.Contains(column) ? string.Empty : c)
             : i < _headerRow ? cells.Select(c => dates?.Match(Clean(c)) is { Success: true } match ? match.Value : string.Empty)
             : IsLevelTwo(cells) && Takes(IsDental(cells)) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
             : [];
@@ -616,14 +646,30 @@ public sealed class MappedFile
         var unexpected = Enumerable.Range(0, header.Length).Where(i => normalized[i].Length > 0 && !used.Contains(i)).ToList();
         if (_mapping.Spread is { } spread)
         {
-            if (unexpected.Count == 0 || unexpected.DistinctBy(i => normalized[i]).Count() != unexpected.Count)
+            // A column named by neither kind of code is not one of them.
+            var spreads = unexpected.Where(i => !_spreadsCodes || CodeShape.IsLevelOne(Clean(header[i])) || CodeShape.IsLevelTwo(Clean(header[i]))).ToList();
+            if (spreads.Count == 0 || spreads.DistinctBy(i => normalized[i]).Count() != spreads.Count)
             {
                 throw new ContentException($"{Member}: the columns for each {spread.Name} are missing or repeated.");
             }
 
-            _spread.AddRange(unexpected.Select(i => (Clean(header[i]), i)));
-            positions.AddRange(_spread.Select(s => new FieldPosition(FieldPosition.Spread(spread.Value, s.Name), s.Name, s.Column + 1, null, false)));
-            unexpected.Clear();
+            foreach (var i in spreads)
+            {
+                // Where the column is gets recorded for everyone to see, so a Level I code in its name is not (CPT-09).
+                var (name, levelOne) = (Clean(header[i]), _spreadsCodes && CodeShape.IsLevelOne(Clean(header[i])));
+                if (levelOne && !_keepLevelOne)
+                {
+                    _withheld.Add(i);
+                    continue;
+                }
+
+                _spread.Add((name, i));
+                positions.Add(levelOne
+                    ? new FieldPosition(FieldPosition.Spread(spread.Value, $"column {i + 1}"), "a Level I code", i + 1, null, false)
+                    : new FieldPosition(FieldPosition.Spread(spread.Value, name), name, i + 1, null, false));
+            }
+
+            unexpected = [.. unexpected.Except(spreads)];
         }
 
         if (missing.Count == 0 && unexpected.Count == 0)

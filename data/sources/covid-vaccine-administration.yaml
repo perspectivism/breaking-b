@@ -1,0 +1,48 @@
+dataset: covid-vaccine-administration
+version: 1
+title: COVID-19 vaccine administration rates
+landingPages:
+  - https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing
+links:
+  text: '(?<year>202[6-9]|20[3-9]\d) Geographically-Adjusted Payment Rates for COVID-19 Vaccine Administration & In[- ]Home Additional Payment( \(ZIP\))?( \[For claims with dates of service [^\]]+\])?'
+  name: "{year} COVID-19 vaccine administration rates"
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 5000, maximumBytes: 5000000 }
+dependsOn: [zip-locality]
+terms:
+  # Linked directly, but the one code it adds is a Level I code: retrieved only under the license CMS shows for its path (ING-20).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-18
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  levelOne: present
+files:
+  # The release for 2026 has only workbooks, the one made accessible among them.
+  - table: rate_vaccine_administration
+    member: '[^/]*508[^/]*Geo[^/]*Adj[^/]*\.xlsx'
+    absentFrom: 2027-01-01
+    format: excel
+    dates: { linkYear: true }
+    fields: &fields
+      contractor:
+        { column: Medicare Administrative Contractor (MAC), type: text }
+      locality: { column: Locality Number, type: text }
+      gaf: { column: 2027 GAF, pattern: '\d{4} GAF.*', type: number }
+    spread: &spread { name: code, value: rate, unlabeledRow: true }
+    # The home payment is the other dataset's too.
+    ignore: &ignore [Locality Name, M0201, State]
+    notes: &notes "MAC Assignments as of "
+  - table: rate_vaccine_administration
+    member: '[^/]*508[^/]*Geo[^/]*Adj[^/]*\.csv'
+    absentBefore: 2027-01-01
+    format: csv
+    dates: { linkYear: true }
+    fields: *fields
+    spread: *spread
+    ignore: *ignore
+    notes: *notes

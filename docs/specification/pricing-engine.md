@@ -55,6 +55,7 @@ Each system is a strategy supplying its applicability, inputs, base amount and r
 | Physician | Relative values, indices and factor | Service location | R2 |
 | Anesthesia | Base and time units times the locality factor | Service location | R2 |
 | Laboratory | Published rate | None (national) | R2 |
+| Vaccine administration | Published locality rate times doses | Service location | R3 |
 | Contractor schedule | The contractor's published amount | Its jurisdiction | R2 |
 | ASC | Published rate, half wage-adjusted | Surgical center | R3 |
 | OPPS | APC rate, 60 percent wage-adjusted | Hospital | R3 |
@@ -73,6 +74,7 @@ Every system starts with validity on the date (CODE-04, MOD-03) and payment stat
 | [Ambulance](../payment-systems/ambulance.md) | Base rate or mileage; share for several patients; dialysis reduction; lesser of charge and amount |
 | [Drugs](../payment-systems/part-b-drugs.md) | Limit times units, three decimals, rounded to two; lesser of charge and amount |
 | [Laboratory](../payment-systems/clinical-lab.md) | Published rate; lesser of charge and rate |
+| [Vaccine administration](../payment-systems/vaccine-administration.md) | Published rate; lesser of charge and amount |
 | [ASC](../payment-systems/asc.md) | Wage-adjusted rate; terminated-procedure percentage; lesser of charge and rate; multiple-procedure discount, applied last |
 | [OPPS](../payment-systems/opps.md) | Packaging; wage adjustment; rural and quality adjustments; discounts and discontinued procedures |
 | Contractor schedule | The rate, then the order of the system the code belongs to |

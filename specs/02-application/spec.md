@@ -143,6 +143,7 @@ For each payment system, Phase A documents (in `docs/payment-systems/<system>.md
 | PS-PFS | Physician fee schedule | R2 | relative value units (RVUs), Geographic Practice Cost Indices (GPCIs) by locality, conversion factor, by qualifying Alternative Payment Model (APM) participant status from 2026 ([ADJ-10]); status codes ([PS-08]); facility vs non-facility; professional and technical components (PC/TC); global surgery; bilateral; assistant/co-surgeon/team; multiple procedure payment reduction (MPPR) and related reductions. |
 | PS-ANE | Anesthesia | R2 | Base units, time units, anesthesia conversion factor by locality and by qualifying APM participant status from 2026 ([ADJ-10]). |
 | PS-CLFS | Clinical laboratory fee schedule | R2 | National limitation amounts; generally no cost sharing. |
+| PS-VAX | Vaccine administration | R3 | Influenza, pneumococcal, hepatitis B and COVID-19 vaccines and the home payment, at CMS's locality rates; no cost sharing. Added after R3 ([ADR 0055](../../docs/adr/0055-vaccine-administration.md)). |
 | PS-ASC | ASC payment system | R3 | ASC addenda; wage index by core-based statistical area (CBSA); multiple procedure discounting. ASCs bill on 837P. |
 | PS-OPPS | OPPS | R3 | APCs, status indicators, packaging, composite and comprehensive APCs, discounts, wage index by hospital CCN (wage index tables and Provider Specific File), published copayments with caps. |
 

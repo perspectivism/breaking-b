@@ -1,0 +1,37 @@
+dataset: vaccine-administration
+version: 1
+title: Vaccine administration rates
+# Influenza, pneumococcal and hepatitis B vaccines, and the additional payment for any vaccine given at home. The file for
+# 2025 also has the Level I code of COVID-19 vaccines, so releases are read from 2026.
+landingPages:
+  - https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing
+links:
+  text: '(?<year>202[6-9]|20[3-9]\d) (Geographically|Locality)-Adjusted Payment Rates for Influenza, Pneumococcal, Hepatitis B( Vaccine Administration)? & In[- ]Home Additional Payment( \(ZIP\))?( \[For claims with dates of service [^\]]+\])?'
+  name: "{year} vaccine administration rates"
+download: { minimumBytes: 5000, maximumBytes: 5000000 }
+dependsOn: [hcpcs, zip-locality]
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-18
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+files:
+  - table: rate_vaccine_administration
+    member: '[^/]*508[^/]*Geo[^/]*Adj[^/]*\.csv'
+    format: csv
+    dates:
+      text: 'Effective for Claims with Dates of Service (?<from>\d{1,2}/\d{1,2}/\d{4}) - (?<to>\d{1,2}/\d{1,2}/\d{4})'
+    fields:
+      contractor:
+        { column: Medicare Administrative Contractor (MAC), type: text }
+      locality: { column: Locality Number, type: text }
+      # The name states the year, and whether the 1.0 floor on the work index is in the factor.
+      gaf: { column: 2027 GAF, pattern: '\d{4} GAF.*', type: number }
+    # A column for each code. The first row has the national amounts, which belong to no locality.
+    spread: { name: code, value: rate, unlabeledRow: true }
+    ignore: [Locality Name, State]
+    notes: "MAC Assignments as of "

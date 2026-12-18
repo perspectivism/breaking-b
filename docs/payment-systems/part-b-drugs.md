@@ -115,10 +115,11 @@ A code's presence or absence does not indicate coverage (S1, S2). A drug not in 
 
 1. Whether the durable medical equipment contractors use other limits for drugs that are in the file: S2 (20.1) says these drugs are priced locally, and also that every contractor must accept the file. Breaking B uses the file.
 2. A row with no payment limit, such as A9606 in October 2026: treated as priced by the contractor.
-3. Giving a vaccine (G0008, G0009, G0010 and M0201), blood products other than albumin, and the services of immune globulin at home (Q2052) have no estimate ([open item 99](../open-items.md#decisions)).
+3. Blood products other than albumin, and the services of immune globulin at home (Q2052) have no estimate ([open item 99](../open-items.md#decisions)).
 
 ## Related
 
 - [Ambulance fee schedule](ambulance.md)
 - [DMEPOS fee schedule](dmepos.md)
+- [Vaccine administration](vaccine-administration.md)
 - [Spec 2, section 6.2: CPT content modes](../../specs/02-application/spec.md#62-cpt-content-modes-licensed)

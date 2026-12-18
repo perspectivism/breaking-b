@@ -371,6 +371,15 @@ public sealed class LoadTarget
             new("coinsurance_percent", ColumnKind.Number, Optional: true),
             new("notes", ColumnKind.Text, Optional: true),
         ]),
+        new("rate_vaccine_administration",
+        [
+            new("contractor", ColumnKind.Text, Key: true),
+            new("locality", ColumnKind.Text, Key: true),
+            new("code", ColumnKind.Code, Key: true),
+            new("gaf", ColumnKind.Number),
+            new("rate", ColumnKind.Amount),
+        ],
+        new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
         new("zcta_county",
         [
             new("zcta", ColumnKind.Text, Key: true, Optional: true),
@@ -467,7 +476,7 @@ public sealed class LoadTarget
             }
         }
 
-        if (mapping.Spread is { } spread && !(Kind(spread.Name) == ColumnKind.Text && Kind(spread.Value) == ColumnKind.Amount))
+        if (mapping.Spread is { } spread && !(Kind(spread.Name) is ColumnKind.Code or ColumnKind.Text && Kind(spread.Value) == ColumnKind.Amount))
         {
             throw new InvalidDataException($"{Table} cannot hold spread columns in {spread.Name} and {spread.Value}.");
         }

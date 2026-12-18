@@ -21,7 +21,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0013: Interface styling and charts without libraries](0013-user-interface.md) | Accepted; partly superseded by [ADR 0025](0025-csp-nonce.md) | DSN-01 to DSN-09, RESP-01 to RESP-05, A11Y-01, SEC-07; B1, B7, B9, G1 |
 | [0014: Hosting on AKS](0014-aks-hosting.md) | Accepted | INF-01, K8S-01, K8S-02, SCL-01 to SCL-03, SEC-12, DB-09, CI-05; B12, P1, P3 |
 | [0015: Trusting mapping packs, images and secrets](0015-supply-chain.md) | Accepted | ING-15, SEC-05, SEC-13, INF-01, CI-04; B2, B12, B13 |
-| [0016: Payment systems and the first contractor](0016-payment-scope.md) | Accepted | PS-01, PS-09, ING-20; R1 to R3, C4 |
+| [0016: Payment systems and the first contractor](0016-payment-scope.md) | Accepted; partly superseded by [ADR 0055](0055-vaccine-administration.md) | PS-01, PS-09, ING-20; R1 to R3, C4 |
 | [0017: In-app notices and webhooks; no email](0017-notifications.md) | Accepted | ING-07, ING-13, ADM-10, OBS-05; B2, B8 |
 | [0018: Prometheus and Grafana in the cluster](0018-observability.md) | Accepted | OBS-01 to OBS-07, K8S-01, INF-01; B11, B12 |
 | [0019: Zone redundancy](0019-zone-redundancy.md) | Proposed | SCL-14; B12 |
@@ -60,6 +60,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0052: Preventive services without cost sharing](0052-preventive-services.md) | Accepted | ADJ-06, MOD-03, CPT-01, CPT-06, DOC-01, EXP-08; F1 |
 | [0053: Hospital outpatient payment in 2027](0053-opps-2027.md) | Accepted | PS-06, PS-08, MOD-03, ADJ-06, ENG-11, ENG-12; F1 |
 | [0054: Ambulatory surgical center payment in 2027, and its coding edits](0054-asc-2027.md) | Accepted | PS-08, ENG-10, ENG-11, ADJ-06, EXP-08, MOD-03, TST-04; F1 |
+| [0055: Vaccine administration as a payment system of its own](0055-vaccine-administration.md) | Accepted | PS-01, PS-05, ADJ-06, CPT-09, ING-04, ING-05, ING-20; F1 |
 
 ## Related
 

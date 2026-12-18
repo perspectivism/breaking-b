@@ -42,7 +42,32 @@ internal static partial class FormulaChecks
             return [Anesthesia([.. rows], shares, National(factors, "conversion_factor"), National(factors, "qp_conversion_factor"))];
         }
 
+        if (tables.FirstOrDefault(t => t.Target.Table == "rate_vaccine_administration") is { } administration)
+        {
+            var rows = await connection.QueryAsync<VaccineAdministrationRow>(
+                $"SELECT contractor, locality, code, gaf, rate FROM {administration.Name} ORDER BY contractor, locality, code");
+            return [VaccineAdministration([.. rows])];
+        }
+
         return [];
+    }
+
+    /// <summary>
+    /// The locality rates for giving a vaccine: the year's national amount times the locality's geographic adjustment
+    /// factor (42 CFR 410.152(h)(4)(ii)), rounded to the cent, as the 2026 and 2027 files bear out on all 109 rows. Every
+    /// row of a code must fit one national amount within its rounding, which a misread column does not.
+    /// </summary>
+    public static CheckResult VaccineAdministration(IReadOnlyList<VaccineAdministrationRow> rows)
+    {
+        var outliers = rows.GroupBy(r => r.Code, StringComparer.Ordinal)
+            .SelectMany(g => Fit([.. g.Select(r => (r.Contractor, r.Locality, r.Gaf, r.Rate))]).Outliers)
+            .ToList();
+        return new CheckResult(
+            "rate_vaccine_administration: formula",
+            outliers.Count == 0,
+            outliers.Count == 0
+                ? $"Every one of {rows.Count} rates fits one national amount for its code times the locality's geographic adjustment factor."
+                : $"{outliers.Count} of {rows.Count} rates do not fit the national amount the code's other rates share, such as {string.Join("; ", outliers.Take(3))}.");
     }
 
     /// <summary>
@@ -130,19 +155,18 @@ internal static partial class FormulaChecks
     /// two rows whose ranges only touch share none. When the rows allow none in common, the median row's is taken, and the
     /// rows that do not allow it are named.
     /// </summary>
-    private static (decimal National, decimal Low, decimal High, List<string> Outliers) Fit(IReadOnlyList<AnesthesiaRow> rows, AnesthesiaShares share, Func<AnesthesiaRow, decimal> factor)
+    private static (decimal National, decimal Low, decimal High, List<string> Outliers) Fit(IReadOnlyList<AnesthesiaRow> rows, AnesthesiaShares share, Func<AnesthesiaRow, decimal> factor) =>
+        Fit([.. rows.Select(r => (r.Contractor, r.Locality, (share.Work * r.WorkGpci!.Value) + (share.Pe * r.PeGpci!.Value) + (share.Mp * r.MpGpci!.Value), factor(r)))]);
+
+    private static (decimal National, decimal Low, decimal High, List<string> Outliers) Fit(IReadOnlyList<(string Contractor, string Locality, decimal Adjustment, decimal Amount)> rows)
     {
-        var spans = rows.Select(r =>
-        {
-            var adjustment = (share.Work * r.WorkGpci!.Value) + (share.Pe * r.PeGpci!.Value) + (share.Mp * r.MpGpci!.Value);
-            return (Row: r, Adjustment: adjustment, Low: (factor(r) - 0.005m) / adjustment, High: (factor(r) + 0.005m) / adjustment);
-        }).ToList();
+        var spans = rows.Select(r => (Row: r, Low: (r.Amount - 0.005m) / r.Adjustment, High: (r.Amount + 0.005m) / r.Adjustment)).ToList();
         var low = spans.Max(s => s.Low);
         var high = spans.Min(s => s.High);
         var national = low < high ? (low + high) / 2 : spans.Select(s => (s.Low + s.High) / 2).Order().ElementAt(spans.Count / 2);
         var outliers = spans.Where(s => national < s.Low || national >= s.High)
             .Select(s => string.Create(CultureInfo.InvariantCulture,
-                $"{s.Row.Contractor} {s.Row.Locality}: {factor(s.Row):0.00}, formula {Math.Round(national * s.Adjustment, 2, MidpointRounding.AwayFromZero):0.00}"))
+                $"{s.Row.Contractor} {s.Row.Locality}: {s.Row.Amount:0.00}, formula {Math.Round(national * s.Row.Adjustment, 2, MidpointRounding.AwayFromZero):0.00}"))
             .ToList();
         return (national, low, high, outliers);
     }
@@ -336,6 +360,9 @@ internal sealed record AnesthesiaRow(
     decimal? WorkGpci,
     decimal? PeGpci,
     decimal? MpGpci);
+
+/// <summary>A staged rate for giving a vaccine.</summary>
+internal sealed record VaccineAdministrationRow(string Contractor, string Locality, string Code, decimal Gaf, decimal Rate);
 
 /// <summary>The work, practice expense and malpractice shares of a year's anesthesia factors.</summary>
 internal sealed record AnesthesiaShares(decimal Work, decimal Pe, decimal Mp);

@@ -281,6 +281,12 @@ public sealed class SpreadRule
 
     /// <summary>Whether an empty cell also means there is no amount; otherwise it is refused, as a shifted column could be.</summary>
     public bool BlankIsNone { get; init; }
+
+    /// <summary>
+    /// Whether one row has amounts and nothing else, such as the national amounts above each locality's. It is left out;
+    /// a second one is refused.
+    /// </summary>
+    public bool UnlabeledRow { get; init; }
 }
 
 /// <summary>What the text at one place of each line says about the line.</summary>

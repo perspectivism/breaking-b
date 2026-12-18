@@ -170,7 +170,7 @@ public static partial class WebFindings
     private static readonly string[] AmountModifiers = ["NU", "RR", "TC", "UE"];
 
     /// <summary>The payment systems whose rates differ by locality.</summary>
-    internal static readonly string[] ByLocality = ["anesthesia", "physician-fee-schedule"];
+    internal static readonly string[] ByLocality = ["anesthesia", "physician-fee-schedule", "vaccine-administration"];
     public const int MostPassages = 8;
     public const int PassageReach = 600;
     public const int MostCandidates = 5;
