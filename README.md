@@ -14,8 +14,6 @@
 
 Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
 
-> **Status:** in development. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
-
 <p>
   <img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel." width="72%">
   <img src="docs/screenshots/results-phone.png" alt="The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first steps of the math." width="22%">
