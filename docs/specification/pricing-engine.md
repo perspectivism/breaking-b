@@ -75,7 +75,7 @@ Every system starts with validity on the date (CODE-04, MOD-03) and payment stat
 | [Drugs](../payment-systems/part-b-drugs.md) | Limit times units, three decimals, rounded to two; lesser of charge and amount |
 | [Laboratory](../payment-systems/clinical-lab.md) | Published rate; lesser of charge and rate |
 | [Vaccine administration](../payment-systems/vaccine-administration.md) | Published rate; lesser of charge and amount |
-| [ASC](../payment-systems/asc.md) | Wage-adjusted rate; terminated-procedure percentage; lesser of charge and rate; multiple-procedure discount, applied last |
+| [ASC](../payment-systems/asc.md) | Wage-adjusted rate; terminated-procedure percentage; cut beside a pass-through device; lesser of charge and rate; multiple-procedure discount, applied last |
 | [OPPS](../payment-systems/opps.md) | Packaging; wage adjustment; rural and quality adjustments; discounts and discontinued procedures |
 | Contractor schedule | The rate, then the order of the system the code belongs to |
 

@@ -1,6 +1,6 @@
 # The licensed tier's files (TST-04): path under data/licensed/, address, SHA-256. scripts/dev/fetch-licensed.sh
 # downloads them and refuses any whose hash differs. Each address was read from its CMS or First Coast page and its
-# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine files on 2026-12-18). When a publisher replaces a file, review the new one, then change its line here,
+# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18). When a publisher replaces a file, review the new one, then change its line here,
 # the test that reads it, and the licensed artifacts table in docs/specification/dataset-inventory.md together.
 2010anesbase.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2010anesbase.zip	19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b
 2011anesbasefin.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2011anesbasefin.zip	4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9
@@ -29,14 +29,17 @@ October-2026-OPPS-Addendum-B.zip	https://www.cms.gov/files/zip/October-2026-OPPS
 October-2026-OPPS-Addendum.zip	https://www.cms.gov/files/zip/October-2026-OPPS-Addendum.zip	8a914187a80b8fffec2e4e07f742b9fec4366fa6661df0a7518adeae863d46ca
 add-code-edits-medicare-effective-10012026.zip	https://www.cms.gov/files/zip/add-code-edits-medicare-effective-10012026.zip	5db57504bfb8c1c4d45b901506ba4ac6a9c8990523cfec42ae253e095c041465
 april-2026-asc-approved-hcpcs-code-payment-rates.zip	https://www.cms.gov/files/zip/april-2026-asc-approved-hcpcs-code-payment-rates.zip	a52356caf444dbf2102e0a277214fdb47313763a3b93671e82432670cc03263e
+april-2026-asc-code-pairs.zip	https://www.cms.gov/files/zip/april-2026-asc-code-pairs.zip	1f6355d067abc1d3c48554a5cac6c59e4083d3e5f7900b847215e2a97ea0a0a8
 asc-fl-oct-2026.xlsx	https://medicare.fcso.com/data/fees/2026/asc-fl-oct-2026.xlsx	b1b4fd934acc5d891e27864cdd75169694e22c299bd9c82e526bb67aba5da3df
 cy-2026-april-opps-addendum-b.zip	https://www.cms.gov/files/zip/cy-2026-april-opps-addendum-b.zip	127644907d9cc4026d7b8349400c7c3787290bffc28e40fecc96c32935b0b181
 cy-2026-april-opps-addendum.zip	https://www.cms.gov/files/zip/cy-2026-april-opps-addendum.zip	32bee7d5e146074c2c5ee4586eaf1fc1b5bda56ccc7fa1737594179cb815f04e
 i-oce-quarterly-data-files-v273-r0.zip	https://www.cms.gov/files/zip/i-oce-quarterly-data-files-v273-r0.zip	be8c81658d5db7b0876eb180a96def0fb7aa83cf64732e6ae00193fcd79febe9
 january-2026-asc-approved-hcpcs-code-payment-rates.zip	https://www.cms.gov/files/zip/january-2026-asc-approved-hcpcs-code-payment-rates.zip-0	725fdd89da62a0651b56e070ec74059901ff7174db5eb3be899d26effe64d8b3
+january-2026-asc-code-pairs.zip	https://www.cms.gov/files/zip/january-2026-asc-code-pairs.zip	08c6112ae086a8d3a7aabe9eea57ca16ae847d0cfae2e15dab39033cfcbf27d1
 january-2026-opps-addendum-b.zip	https://www.cms.gov/files/zip/january-2026-opps-addendum-b.zip	cf05c09304085fa1863e2f2e5429e172830c6fa17101d23f512c53ced74044e0
 january-2026-opps-addendum.zip	https://www.cms.gov/files/zip/january-2026-opps-addendum.zip	ff9cfdde4cf1feb528a30949162e5d4d2642c4d883f935ea9f477563b70a12d3
 july-2026-asc-approved-hcpcs-code-payment-rates.zip	https://www.cms.gov/files/zip/july-2026-asc-addenda.zip	f2d6e0a94df507f0ed8d78672f8738cd63564dab386c087c80a1c2bbe466baee
+july-2026-asc-code-pairs.zip	https://www.cms.gov/files/zip/july-2026-asc-code-pairs.zip	fd2603342563873e172567e7c473c7a9372a5891258e43e3761c384cad27bccf
 july-2026-opps-addendum-b.zip	https://www.cms.gov/files/zip/july-2026-opps-addendum-b.zip	85baa6b3be8c92a2009241f358f767bcc722bf81b219f4740bbb3306648ea9c9
 july-2026-opps-addendum.zip	https://www.cms.gov/files/zip/july-2026-opps-addendum.zip	66e48329e7a2d6058928050346a65a6bef75acfce8ddafdebc1e033d61ddf131
 manuals/clm104c04.pdf	https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/clm104c04.pdf	807c7b346a8bfe2dab2e5a0db22d1193adcea4d2c5adf796bccdc71784a03885

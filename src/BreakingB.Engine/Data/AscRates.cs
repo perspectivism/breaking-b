@@ -20,6 +20,16 @@ public sealed record AscRelease(FrozenDictionary<string, AscRate> Rates)
     public AscRate? Find(string code) => Rates.GetValueOrDefault(code);
 }
 
+/// <summary>A pass-through device and a procedure it is used in (chapter 14, 40.7).</summary>
+/// <param name="Share">The share of the procedure's payment rate that is removed.</param>
+public sealed record AscCodePair(string Device, string Procedure, decimal Share, DateOnly Effective, DateOnly LastDay, FileRow Row)
+{
+    public bool On(DateOnly day) => Effective <= day && day <= LastDay;
+}
+
+/// <summary>One quarter's pairs, in the file's order, which decides which pair a device counts for.</summary>
+public sealed record AscCodePairs(IReadOnlyList<AscCodePair> Pairs);
+
 /// <summary>One area's ASC wage index.</summary>
 /// <param name="Area">A core-based statistical area (CBSA) code, or a two-digit state code for the state's rural areas.</param>
 public sealed record AscWageIndex(string Area, string Name, decimal Value, FileRow Row);

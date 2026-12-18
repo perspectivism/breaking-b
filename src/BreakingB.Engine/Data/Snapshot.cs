@@ -52,6 +52,9 @@ public sealed record Snapshot
     /// </summary>
     public Dataset<AscRelease> AscRule { get; init; } = new("asc-rule", "ASC final rule payment rates", []);
 
+    /// <summary>The cut in a procedure's payment beside a pass-through device, in a part for each quarter that adds pairs (ADR 0056).</summary>
+    public Dataset<AscCodePairs> AscCodePairs { get; init; } = new("asc-code-pairs", "ASC device and procedure pairs", []);
+
     /// <summary>The ASC wage index by area, and each county's area, for a calendar year.</summary>
     public Dataset<AscWageIndexRelease> AscWageIndex { get; init; } = new("asc-wage-index", "ASC wage index", []);
 
@@ -154,7 +157,7 @@ public sealed record Snapshot
     /// <summary>Every dataset in the bundle, loaded or not, by property name.</summary>
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
-        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded, CovidVaccineAdministration.Loaded,
+        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscCodePairs.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded, CovidVaccineAdministration.Loaded,
         Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, VaccineAdministration.Loaded, ZipCounties.Loaded,
@@ -183,12 +186,13 @@ public sealed record Snapshot
         return [.. Changes.Concat(own).Concat(RowStarts(codes)).Where(d => d > from && d <= to).Append(from).Distinct().Order()];
     }
 
-    /// <summary>The first days of service of the rows these codes have, where a row starts within its release: a laboratory test's effective date, or a seasonal vaccine's.</summary>
+    /// <summary>The first days of service of the rows these codes have, where a row starts within its release: a laboratory test's effective date, a seasonal vaccine's, or a pair's of a device and a procedure, with the day after its last.</summary>
     internal IEnumerable<DateOnly> RowStarts(IEnumerable<string> codes)
     {
         var wanted = codes.ToHashSet(StringComparer.Ordinal);
         return Lab.Releases.SelectMany(r => r.Data.Rates.Where(kv => wanted.Contains(kv.Key.Code)).Select(kv => kv.Value.Effective))
-            .Concat(SeasonalVaccines.Releases.SelectMany(r => r.Data.Limits.Where(kv => wanted.Contains(kv.Key)).Select(kv => kv.Value.Starts(r.Serves.Min(s => s.From))).OfType<DateOnly>()));
+            .Concat(SeasonalVaccines.Releases.SelectMany(r => r.Data.Limits.Where(kv => wanted.Contains(kv.Key)).Select(kv => kv.Value.Starts(r.Serves.Min(s => s.From))).OfType<DateOnly>()))
+            .Concat(AscCodePairs.Releases.SelectMany(r => r.Data.Pairs.Where(p => wanted.Contains(p.Device) || wanted.Contains(p.Procedure)).SelectMany(p => new[] { p.Effective, p.LastDay.AddDays(1) })));
     }
 
     /// <summary>The place a five-digit ZIP code decides on a day, or why there is none (GEO-04). Nothing nearby is used instead.</summary>

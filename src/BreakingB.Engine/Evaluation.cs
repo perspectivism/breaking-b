@@ -247,11 +247,11 @@ internal sealed class Evaluation
 
         foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
         {
-            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id)]);
+            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id)], all);
         }
     }
 
-    private static void Apply(Adjustment adjustment, List<Draft> linked, List<string> refused)
+    private static void Apply(Adjustment adjustment, List<Draft> linked, List<string> refused, IReadOnlyList<LineContext> all)
     {
         var missing = linked.Where(d => d.Running is null && d.PaysNothing is null).ToList();
         if (linked.Select(d => d.Line.Basis.ReferenceDate).Distinct().Count() > 1)
@@ -265,7 +265,7 @@ internal sealed class Evaluation
         }
         else
         {
-            adjustment.Apply([.. linked.Where(d => d.Running is not null)]);
+            adjustment.Apply([.. linked.Where(d => d.Running is not null)], all);
             foreach (var draft in linked)
             {
                 var (unseen, status) = draft.UnseenBy(adjustment.Rule) is { } own

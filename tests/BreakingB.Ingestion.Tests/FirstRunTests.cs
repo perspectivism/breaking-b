@@ -21,12 +21,12 @@ public sealed class FirstRunTests
         await using var bench = await Bench.CreateAsync(datasets);
 
         // Every row of the anesthesia base units and the seasonal vaccines is Level I: they load only under a license (CPT-09). The laboratory
-        // files, the COVID-19 vaccine administration rates, the coding edits, the outpatient code editor's files and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
+        // files, the COVID-19 vaccine administration rates, the ASC code pairs, the coding edits, the outpatient code editor's files and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
         // ING-21), and First Coast's fee files for an Admin to accept its terms (CPT-12); the edits are listed here twice each, by two pages or as two parts. The ASC wage index, the outpatient
         // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
         // The taxonomy crosswalk is not even listed until an Admin confirms the NUCC notice (ADR 0047).
         var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy" or "seasonal-vaccines")).SelectMany(d =>
-            d is "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "covid-vaccine-administration" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
+            d is "asc-code-pairs" or "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "covid-vaccine-administration" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
             : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
@@ -125,6 +125,8 @@ public sealed class FirstRunTests
         bench.Cms.File("/files/zip/vaccines.zip", VaccineAdministrationTests.Rates("CONTR,XX,01,SOMEWHERE,0.950,$28.50 ,$28.50 ,$28.50 ,$38.00 ,,\n"));
         bench.Cms.Links(VaccineAdministrationTests.Page, (VaccineAdministrationTests.Link, "/files/zip/vaccines.zip"), (VaccineAdministrationTests.CovidLink, "/files/zip/covid.zip"));
         bench.Cms.Page(VaccineAdministrationTests.License, "<h1>The terms.</h1>");
+        bench.Cms.Links(AscCodePairTests.Page, ("January 2026 ASC Code Pairs", " " + AscCodePairTests.License("january")));
+        bench.Cms.Page(AscCodePairTests.License("january"), "<h1>The terms.</h1>");
 
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 

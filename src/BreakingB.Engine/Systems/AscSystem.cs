@@ -55,10 +55,11 @@ public sealed class AscSystem : PaymentSystem
     // The wage index is no base for the rates paid everywhere alike, so a missing year is reported where it is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["asc", "hcpcs"];
 
-    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-rule", "asc-wage-index", "zcta-county"];
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-code-pairs", "asc-rule", "asc-wage-index", "zcta-county"];
 
-    // The lesser of the charge and the rate, line by line (chapter 14, 40); the multiple procedure discount last (40.5).
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the ASC payment amount"), new AscMultipleProcedureRule(2), new AscAncillaryRule(3)];
+    // The cut beside a pass-through device, in the payment rate (chapter 14, 40.7); the lesser of the charge and the rate,
+    // line by line (40); the multiple procedure discount last (40.5).
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new AscDeviceRule(0), new ChargeCap(LesserOf, 1, "Lesser of the charge and the ASC payment amount"), new AscMultipleProcedureRule(2), new AscAncillaryRule(3)];
 
     // The practitioner tables (NCCI Policy Manual, introduction; How to Use NCCI Tools), for the ASC's own lines.
     public override EditSetting? EditSetting => Engine.EditSetting.AmbulatorySurgicalCenter;
@@ -238,11 +239,11 @@ public sealed class AscSystem : PaymentSystem
             [AmountKind.FeeSchedule, .. Draft.AfterFee]);
 
         // A pass-through device is paid on its own, so the procedure's payment is cut by the share CMS's code pair file
-        // gives for the two (chapter 14, 40.7), which is not read.
-        if (RateOf(line) is { Surgical: true } procedure && Paid(procedure)
-            && line.Claim.FirstOrDefault(l => l.DateOfService == line.Line.DateOfService && SameCenter(l, line.Line) && line.Data.Asc.On(line.Day)?.Data.Find(l.Code)?.Indicator == PassThroughDevice) is { } device)
+        // gives for the two (chapter 14, 40.7): AscDeviceRule takes it, when a file for the date is loaded.
+        if (line.Data.AscCodePairs.On(line.Day) is null && RateOf(line) is { Surgical: true } procedure && Paid(procedure)
+            && line.Claim.FirstOrDefault(l => l.DateOfService == line.Line.DateOfService && SameCenter(l, line.Line) && IsPassThrough(line, l.Code)) is { } device)
         {
-            draft.Check(DeviceOffset, CheckStatus.Skipped, new Reason(ReasonCodes.DeviceOffsetNotApplied, ("device", device.Code), ("line", device.Id)), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+            draft.Check(DeviceOffset, CheckStatus.Skipped, new Reason(ReasonCodes.DeviceOffsetNotApplied, ("device", device.Code), ("line", device.Id)), Draft.AfterFee);
         }
 
         if (CostShare(line).Unknown is { } unknownShare)
@@ -334,6 +335,9 @@ public sealed class AscSystem : PaymentSystem
 
     private static bool SameCenter(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && (a.Cbsa is null || b.Cbsa is null || a.Cbsa == b.Cbsa);
 
+    /// <summary>Whether the code is a device CMS pays on its own for a while.</summary>
+    internal static bool IsPassThrough(LineContext line, string code) => line.Data.Asc.On(line.Day)?.Data.Find(code)?.Indicator == PassThroughDevice;
+
     internal static AscRate? RateOf(LineContext line) => line.Data.Asc.On(line.Day)?.Data.Find(line.Line.Code);
 
     /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
@@ -343,6 +347,93 @@ public sealed class AscSystem : PaymentSystem
     internal static bool Discounted(AscRate rate) => rate is { Surgical: true, Discounted: true } && Adjusted.Contains(rate.Indicator);
 
     private static RowSource Source(LineContext line, Served<AscRelease> release, FileRow row, string field) => line.Data.Asc.Source(release, row, field, line.Day);
+}
+
+/// <summary>
+/// The cut in a surgical procedure's payment beside a separately paid pass-through device (chapter 14, 40.7): CMS's code
+/// pair file gives the share of the rate removed for a device and a procedure by the same ASC on the same day. A device
+/// counts for the first pairs in the file's order that the claim has, one for each of its units, and each pair once. The
+/// device's own payment does not change.
+/// </summary>
+internal sealed class AscDeviceRule(int position) : Adjustment
+{
+    public override string Rule => AscSystem.DeviceOffset;
+
+    public override int Position => position;
+
+    // Each procedure on its own, where a device is beside it: no other line's amount is in the cut.
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Procedure(line) && line.Data.AscCodePairs.On(line.Day) is not null
+            && encounter.Any(o => Together(o, line) && (AscSystem.IsPassThrough(line, o.Line.Code) || Pairs(line).Any(p => p.Pair.Device == o.Line.Code)))
+            ? line.Line.Id
+            : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked, IReadOnlyList<LineContext> encounter)
+    {
+        // Each is linked alone, and one that Medicare pays nothing for has no amount to cut.
+        var cuts = linked.Count == 0 ? [] : Cuts(linked[0].Line, encounter).Where(c => c.Pair.Share > 0).ToList();
+        if (cuts.Count == 0)
+        {
+            return;
+        }
+
+        var draft = linked[0];
+
+        // Each pair's share is of the rate for one procedure, before any other pair's cut.
+        var rate = draft.Line.Units == 1 ? draft.Running! : draft.Trace.Add(Rule, "Amount for one procedure", Operation.Divide, [draft.Running!, draft.Line.UnitsValue]);
+        foreach (var (release, pair, device) in cuts)
+        {
+            var share = new TraceValue("Share CMS removes for the device and the procedure", pair.Share, draft.Line.Data.AscCodePairs.Source(release, pair.Row, "share", draft.Line.Day), ValueFormat.Percent);
+            var cut = draft.Trace.Add(Rule, "Cut for the separately paid device", Operation.Multiply, [rate, share], true, facts: [new TraceFact("Device", $"{pair.Device}, line {device}", new EntrySource("code"))]);
+            if (cut.Value > draft.Running!.Value)
+            {
+                cut = draft.Trace.Add(Rule, "Cut, no more than what is left", Operation.LesserOf, [cut, draft.Running]);
+            }
+
+            draft.Change(Rule, "After the cut for the separately paid device", Operation.Subtract, cut, true);
+        }
+    }
+
+    private static List<(Served<AscCodePairs> Release, AscCodePair Pair, string Device)> Cuts(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        var together = encounter.Where(o => Together(o, line)).ToList();
+        var cuts = new List<(Served<AscCodePairs>, AscCodePair, string)>();
+        foreach (var devices in together.GroupBy(o => o.Line.Code, StringComparer.Ordinal))
+        {
+            var units = devices.Sum(d => d.Units);
+            foreach (var (release, pair) in Pairs(line).Where(p => p.Pair.Device == devices.Key))
+            {
+                // Billed on several lines, or in several units, a procedure is still one pair with the device.
+                if (units < 1)
+                {
+                    break;
+                }
+
+                if (together.FirstOrDefault(o => o.Line.Code == pair.Procedure && Procedure(o)) is not { } procedure)
+                {
+                    continue;
+                }
+
+                units--;
+                if (procedure.Line.Id == line.Line.Id)
+                {
+                    cuts.Add((release, pair, devices.First().Line.Id));
+                }
+            }
+        }
+
+        return cuts;
+    }
+
+    // In the file's order; a later quarter's file adds pairs after those before it.
+    private static IEnumerable<(Served<AscCodePairs> Release, AscCodePair Pair)> Pairs(LineContext line) =>
+        line.Data.AscCodePairs.AllOn(line.Day)
+            .SelectMany(r => r.Data.Pairs.Where(p => p.On(line.Day)).Select(p => (Release: r, Pair: p)))
+            .OrderBy(p => p.Pair.Effective).ThenBy(p => p.Pair.Row.Number);
+
+    private static bool Procedure(LineContext line) => AscSystem.RateOf(line) is { Surgical: true } rate && AscSystem.Paid(rate);
+
+    private static bool Together(LineContext other, LineContext line) => other.Line.DateOfService == line.Line.DateOfService && AscSystem.SameCenter(other, line);
 }
 
 /// <summary>

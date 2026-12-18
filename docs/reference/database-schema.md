@@ -659,6 +659,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((pe > (0)::numeric) AND (pe < (1)::numeric)))`
 - `CHECK (((work > (0)::numeric) AND (work < (1)::numeric)))`
 
+### ref.asc_code_pair
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `device` | text | yes |  |
+| `procedure` | text | yes |  |
+| `share` | numeric | yes |  |
+| `effective` | date | yes |  |
+| `last_day` | date | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, device, procedure, effective)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK (((share >= (0)::numeric) AND (share <= (1)::numeric)))`
+- `CHECK ((last_day >= effective))`
+
 ### ref.asc_county_cbsa
 
 | Column | Type | Required | Default |

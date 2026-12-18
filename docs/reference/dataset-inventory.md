@@ -10,6 +10,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [anesthesia](#anesthesia)
 - [anesthesia-base-units](#anesthesia-base-units)
 - [asc](#asc)
+- [asc-code-pairs](#asc-code-pairs)
 - [asc-rule](#asc-rule)
 - [asc-wage-index](#asc-wage-index)
 - [clinical-lab](#clinical-lab)
@@ -177,6 +178,30 @@ Not used: `Short Descriptor`.
 | `IRA-22 Adjusted Copayment` | `ira_copayment` | money | blank is missing |
 
 Not used: `Short Descriptor`, `Drug and Device Pass-Through Expiration during Calendar Year`.
+
+## asc-code-pairs
+
+ASC device and procedure pairs.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs> |
+| Link text | `(?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d)) ASC Code Pairs( - Updated \d{1,2}/\d{1,2}/\d{4})?` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | asc |
+| Definition | version 1 |
+
+`[A-Za-z0-9 ./_-]*ASC Code Pair[^/]*\.csv`, separated by commas, tabs or `|`, fills `ref.asc_code_pair`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Device HCPCS` | `device` | code |  |
+| `Procedure HCPCS` | `procedure` | code |  |
+| `Procedure Percent Multiplier` | `share` | number |  |
+| `Effective Date` | `effective` | date |  |
+| `End Date` | `last_day` | date |  |
 
 ## asc-rule
 

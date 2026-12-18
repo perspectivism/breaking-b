@@ -33,6 +33,15 @@ public sealed class LoadTarget
             new("pe", ColumnKind.Number),
             new("work", ColumnKind.Number),
         ], isShortList: true, onlyChecked: true),
+        // A new year's file may well list other devices.
+        new("asc_code_pair",
+        [
+            new("device", ColumnKind.Code, Key: true),
+            new("procedure", ColumnKind.Code, Key: true),
+            new("share", ColumnKind.Number),
+            new("effective", ColumnKind.Date, Key: true),
+            new("last_day", ColumnKind.Date),
+        ], isShortList: true),
         new("asc_county_cbsa",
         [
             new("fips", ColumnKind.Text, Key: true),

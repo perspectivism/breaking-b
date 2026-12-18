@@ -205,7 +205,13 @@ public abstract class Adjustment
     public virtual Reason? Unseen => null;
 
     /// <summary>Changes the running amounts, with a step in each trace.</summary>
-    public abstract void Apply(IReadOnlyList<Draft> linked);
+    public virtual void Apply(IReadOnlyList<Draft> linked)
+    {
+    }
+
+    /// <summary>The same, for a rule that reads lines it does not link.</summary>
+    /// <param name="encounter">As for <see cref="Link"/>.</param>
+    public virtual void Apply(IReadOnlyList<Draft> linked, IReadOnlyList<LineContext> encounter) => Apply(linked);
 }
 
 /// <summary>The lesser of the charge and the running amount (ADJ-09). A charge of zero caps nothing (CHG-02).</summary>

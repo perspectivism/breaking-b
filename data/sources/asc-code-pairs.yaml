@@ -1,0 +1,40 @@
+dataset: asc-code-pairs
+version: 1
+title: ASC device and procedure pairs
+# The share of a procedure's payment an ambulatory surgical center (ASC) loses beside a separately paid pass-through device
+# (chapter 14, 40.7). January's file has the year's pairs; a later quarter's has only the pairs it adds, and a quarter
+# without any has no file. So a year's files are parts of one whole (ADR 0056).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs
+links:
+  text: '(?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d)) ASC Code Pairs( - Updated \d{1,2}/\d{1,2}/\d{4})?'
+  name: "{month} {year} ASC code pairs"
+  partOf: "{year} ASC code pairs"
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 1000, maximumBytes: 5000000 }
+dependsOn: [asc]
+terms:
+  # Behind CMS's license page for CPT content: most procedures are Level I codes.
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-18
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  levelOne: present
+files:
+  - table: asc_code_pair
+    member: '[A-Za-z0-9 ./_-]*ASC Code Pair[^/]*\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      device: { column: Device HCPCS, type: code }
+      procedure: { column: Procedure HCPCS, type: code }
+      # The share removed, as the manual's example reads: 0.008 pays 0.992.
+      share: { column: Procedure Percent Multiplier, type: number }
+      effective: { column: Effective Date, type: date }
+      last_day: { column: End Date, type: date }

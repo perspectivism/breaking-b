@@ -3985,6 +3985,13 @@
             "releases": []
           },
           {
+            "dataset": "asc-code-pairs",
+            "title": "ASC device and procedure pairs",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "asc-rule",
             "title": "ASC final rule payment rates",
             "checkedAt": null,
@@ -6398,6 +6405,13 @@
               "releases": []
             },
             {
+              "dataset": "asc-code-pairs",
+              "title": "ASC device and procedure pairs",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "asc-rule",
               "title": "ASC final rule payment rates",
               "checkedAt": null,
@@ -7434,6 +7448,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "asc-code-pairs",
+            "title": "ASC device and procedure pairs",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "asc-rule",
             "title": "Ambulatory surgical center payment rule rates",
             "version": 1,
@@ -7865,6 +7891,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "asc-code-pairs",
+            "title": "ASC device and procedure pairs",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -11465,6 +11503,13 @@
           {
             "dataset": "asc",
             "title": "ASC payment rates",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "asc-code-pairs",
+            "title": "ASC device and procedure pairs",
             "checkedAt": null,
             "heldSince": null,
             "releases": []

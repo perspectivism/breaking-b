@@ -1612,8 +1612,8 @@
       "id": "asc.device-offset",
       "system": "asc",
       "name": "Cut in a procedure's payment beside a separately paid pass-through device",
-      "status": "not_implemented",
-      "limits": "Reported on a procedure when the request has a pass-through device (J7) of the same ASC on the same date; CMS's code pair file, which gives the cut, is not read.",
+      "status": "partial",
+      "limits": "CMS's code pair file gives the share removed, from 2026, under the AMA license; without a file for the date, such as 2027's until CMS posts it, the estimate says no cut is taken. Only the request's lines are seen. A procedure billed twice, or on two lines, is one pair with a device and is cut once; two devices with the same procedure are two pairs and cut it twice. Both are Breaking B's reading of the manual.",
       "evidence": "unverified",
       "sources": [
         {

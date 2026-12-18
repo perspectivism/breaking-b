@@ -347,21 +347,123 @@ public sealed class AscTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(sides.Estimate("1").Checks, c => c.Rule == "asc.modifiers").Status);
     }
 
-    // Chapter 14, 40.7: a pass-through device is paid on its own, and the procedure's payment is cut by CMS's code pair file.
+    // Chapter 14, 40.7: a pass-through device is paid on its own, and the procedure's payment is cut by CMS's code pair file;
+    // without one for the date, the estimate says the cut is missing.
     [Fact]
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "asc.device-offset")]
     public void A_procedure_beside_a_separately_paid_device_says_its_payment_may_be_cut()
     {
-        static CheckResult? Cut(LineEstimate estimate) => estimate.Checks.SingleOrDefault(c => c.Rule == "asc.device-offset");
         var encounter = Price(Request(Done(Surgery), Done(PassThrough, "2"), Done(Drug, "3")), World, new AscSystem()).Requested;
         var cut = Cut(encounter.Estimate("1"))!;
         Assert.Equal((CheckStatus.Skipped, ReasonCodes.DeviceOffsetNotApplied), (cut.Status, cut.Reasons[0].Code));
-        Assert.Contains(AmountKind.FeeSchedule, cut.Affects);
+        Assert.Equal([AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility], cut.Affects);
         Assert.Null(Cut(encounter.Estimate("3")));
         Assert.Null(Cut(Estimate(Done(Surgery))));
         Assert.Null(Cut(Price(Request(Done(Surgery), Done(PassThrough, "2") with { Cbsa = Rural }), World, new AscSystem()).Requested.Estimate("1")));
     }
+
+    // Chapter 14, 40.7: "contractors would remove 0.008 device offset amount from the payment rate", so a share of 0.4 pays
+    // 0.6 of it: 1100 - 440 = 660.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "EXP-03")]
+    [Trait("Rule", "asc.device-offset")]
+    public void A_procedure_beside_a_separately_paid_device_is_cut_by_the_pairs_share()
+    {
+        var encounter = Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery), Done(PassThrough, "2"), Done(Drug, "3"));
+        var estimate = encounter.Estimate("1");
+        Assert.Equal(["1100.00", "660.00"], estimate.Show()[..2]);
+        Assert.Equal(CheckStatus.Checked, Cut(estimate)!.Status);
+        var share = estimate.Trace.SelectMany(s => s.Inputs).Select(i => i.Source).OfType<RowSource>().Single(s => s.Dataset == "asc-code-pairs");
+        Assert.Equal(("share", 1), (share.Field, share.Row.Number));
+        Assert.Equal(ReasonCodes.ContractorPriced, encounter.Estimate("2").Show()[0]);
+        Assert.Equal("50.00", encounter.Estimate("3").Show()[1]);
+
+        // Another center's device, or another day's, is not beside it.
+        Assert.Equal("1100.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery), Done(PassThrough, "2") with { Cbsa = Rural }).Estimate("1").Show()[1]);
+        Assert.Equal("1100.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery), Done(PassThrough, "2") with { DateOfService = Day.AddDays(1) }).Estimate("1").Show()[1]);
+    }
+
+    // A pair with no share, or a device with no pair for the procedure, takes nothing, and the rule was checked.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "asc.device-offset")]
+    public void A_pair_without_a_share_and_a_procedure_without_a_pair_keep_their_payment()
+    {
+        foreach (var pair in new[] { (PassThrough, Surgery, 0m), (PassThrough, Smaller, 0.4m) })
+        {
+            var estimate = Beside([pair], Done(Surgery), Done(PassThrough, "2")).Estimate("1");
+            Assert.Equal("1100.00", estimate.Show()[1]);
+            Assert.Equal(CheckStatus.Checked, Cut(estimate)!.Status);
+        }
+
+        Assert.Null(Cut(Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery)).Estimate("1")));
+    }
+
+    // Chapter 14, 40.7: one device that could pair with two procedures counts for the first pair in the file's order; with
+    // more units, for one pair each, and no pair twice. 1100 x 0.6 = 660; 550 x 0.5 = 275. The higher is paid in full and
+    // the other at half (40.5): with one unit, the smaller procedure's 275 and half of 1100; with two, 660 and 137.50.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.device-offset")]
+    [InlineData(1, "1100.00", "137.50")]
+    [InlineData(2, "660.00", "137.50")]
+    [InlineData(3, "660.00", "137.50")]
+    public void A_device_counts_for_as_many_pairs_as_it_has_units_in_the_files_order(int units, string surgery, string smaller)
+    {
+        var encounter = Beside([(PassThrough, Smaller, 0.5m), (PassThrough, Surgery, 0.4m)], Done(Surgery), Done(Smaller, "2"), Done(PassThrough, "3") with { Units = units });
+        Assert.Equal((surgery, smaller), (encounter.Estimate("1").Show()[1], encounter.Estimate("2").Show()[1]));
+    }
+
+    // One pair, one cut: of two units of a procedure, one is cut. (2200 - 440) x 0.75 = 1320.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.device-offset")]
+    public void A_procedure_billed_twice_is_cut_once()
+    {
+        Assert.Equal("1320.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2") with { Units = 2 }).Estimate("1").Show()[1]);
+        var sides = Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery, "1", "LT"), Done(Surgery, "2", "RT"), Done(PassThrough, "3") with { Units = 2 });
+        Assert.Equal(["330.00", "1100.00"], new[] { sides.Estimate("1"), sides.Estimate("2") }.Select(e => e.Show()[1]));
+    }
+
+    // The cut is of the payment rate, so the charge is compared with what is left; and two devices' pairs are two cuts,
+    // which never take more than there is.
+    [Fact]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Rule", "asc.device-offset")]
+    public void The_cut_comes_before_the_charge_and_each_device_has_its_own()
+    {
+        Assert.Equal("660.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Charge = 800 }, Done(PassThrough, "2")).Estimate("1").Show()[1]);
+        Assert.Equal("600.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Charge = 600 }, Done(PassThrough, "2")).Estimate("1").Show()[1]);
+        Assert.Equal("550.00", Beside([(PassThrough, Surgery, 0.4m), (Skin, Surgery, 0.1m)], Done(Surgery), Done(PassThrough, "2"), Done(Skin, "3")).Estimate("1").Show()[1]);
+        Assert.Equal("0.00", Beside([(PassThrough, Surgery, 0.8m), (Skin, Surgery, 0.8m)], Done(Surgery), Done(PassThrough, "2"), Done(Skin, "3")).Estimate("1").Show()[1]);
+    }
+
+    // A later quarter's file adds pairs, which apply from their own first day, beside January's.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "asc.device-offset")]
+    public void A_later_quarters_pairs_apply_from_their_own_first_day()
+    {
+        var january = Release(Pairings((PassThrough, Surgery, 0.4m)));
+        var july = Release(new AscCodePairs([new AscCodePair(Skin, Smaller, 0.5m, On("2026-07-01"), On("2026-12-31"), Row("asc_code_pair", 1))]));
+        var data = World with { AscCodePairs = Dataset("asc-code-pairs", july, january) };
+        string Allowed(string day, string procedure, string device) =>
+            Price(Request(Done(procedure) with { DateOfService = On(day) }, Done(device, "2") with { DateOfService = On(day) }), data, new AscSystem()).Requested.Estimate("1").Show()[1];
+
+        Assert.Equal(("660.00", "660.00"), (Allowed("2026-06-30", Surgery, PassThrough), Allowed("2026-07-01", Surgery, PassThrough)));
+        Assert.Equal(("550.00", "275.00"), (Allowed("2026-06-30", Smaller, Skin), Allowed("2026-07-01", Smaller, Skin)));
+        Assert.Contains(On("2026-07-01"), data.ChangesFor([Smaller], [], On("2026-01-01"), On("2026-12-31")));
+    }
+
+    private static CheckResult? Cut(LineEstimate estimate) => estimate.Checks.SingleOrDefault(c => c.Rule == "asc.device-offset");
+
+    private static AscCodePairs Pairings(params (string Device, string Procedure, decimal Share)[] pairs) =>
+        new([.. pairs.Select((p, i) => new AscCodePair(p.Device, p.Procedure, p.Share, On("2026-01-01"), On("2026-12-31"), Row("asc_code_pair", i + 1)))]);
+
+    private static Encounter? Beside((string Device, string Procedure, decimal Share)[] pairs, params LineRequest[] lines) =>
+        Price(Request(lines), World with { AscCodePairs = Dataset("asc-code-pairs", Release(Pairings(pairs))) }, new AscSystem()).Requested;
 
     // ADR 0054: the final rule's rates price January to March until CMS posts that quarter's, and the estimate says so.
     [Fact]

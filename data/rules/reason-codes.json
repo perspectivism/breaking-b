@@ -327,8 +327,8 @@
     },
     {
       "code": "device_offset_not_applied",
-      "text": "The device {device} on line {line} is paid on its own, so Medicare may pay less for this procedure. CMS lists the cut for each device and procedure, from none to most of the payment. It is not taken here, so this amount may be too high.",
-      "summary": "A separately paid device may lower the procedure's payment; the cut is not applied.",
+      "text": "The device {device} on line {line} is paid on its own, so Medicare may pay less for this procedure. CMS lists the cut for each device and procedure, from none to most of the payment. That list is not loaded for this date, so no cut is taken and this amount may be too high.",
+      "summary": "A separately paid device may lower the procedure's payment; CMS's list of cuts is not loaded.",
       "appliesTo": ["check"],
       "nextSteps": []
     },

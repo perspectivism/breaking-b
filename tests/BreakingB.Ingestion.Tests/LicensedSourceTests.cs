@@ -54,6 +54,10 @@ public sealed class LicensedSourceTests
         { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_surgical|asc-rule", 4500 },
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_ancillary|asc-rule", 2500 },
+        // January's file has the year's pairs; the later ones only those they add, and October 2026 has none.
+        { "january-2026-asc-code-pairs.zip", "asc_code_pair|asc-code-pairs", 126 },
+        { "april-2026-asc-code-pairs.zip", "asc_code_pair|asc-code-pairs", 6 },
+        { "july-2026-asc-code-pairs.zip", "asc_code_pair|asc-code-pairs", 1 },
         { "mpfsdb-fl03-c-2026.zip", "rate_contractor", 700 },
         { "january-2026-opps-addendum-b.zip", "rate_opps|opps", 18000 },
         { "cy-2026-april-opps-addendum-b.zip", "rate_opps|opps", 18000 },

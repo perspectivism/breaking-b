@@ -64,6 +64,7 @@ public static class PricingData
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
             Asc = With(asc, [.. FirstQuarters(ascRule, asc).Select(r => new Served<AscRelease>(r.Rule.Release, r.Rule.Name, r.Quarter, r.Rule.Data))]),
+            AscCodePairs = await releases.EachAsync("asc-code-pairs", ReadAscCodePairsAsync),
             AscRule = ascRule,
             AscWageIndex = await releases.EachAsync("asc-wage-index", ReadAscWageIndexAsync),
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
@@ -148,6 +149,18 @@ public static class PricingData
             new { release });
         var file = rows.Select(r => files.Row(r.Artifact, r.Member, r.Number).File).FirstOrDefault() ?? new SourceFile(Guid.Empty, "edit_ptp", string.Empty);
         return new PairEdits(file, rows.Select(r => (r.One, r.Two, r.Effective, r.Deletion, r.Modifier[0], r.Rationale, r.Number)), await FilteredAsync(connection, release));
+    }
+
+    private static async Task<AscCodePairs> ReadAscCodePairsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("asc_code_pair");
+        var rows = await connection.QueryAsync<(string Device, string Procedure, decimal Share, DateOnly Effective, DateOnly LastDay, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT device, procedure, share, effective, last_day, artifact_id, source_member, source_row
+            FROM ref.asc_code_pair WHERE release_id = @release ORDER BY source_row
+            """,
+            new { release });
+        return new AscCodePairs([.. rows.Select(r => new AscCodePair(r.Device, r.Procedure, r.Share, r.Effective, r.LastDay, files.Row(r.Artifact, r.Member, r.Number)))]);
     }
 
     private static async Task<AddOnEdits> ReadAddOnEditsAsync(NpgsqlConnection connection, Guid release)

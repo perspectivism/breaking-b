@@ -25,6 +25,8 @@ public sealed class AscLicensedTests
     private const string WageIndex = "2026-asc-wage-index.zip";
     private const string NextAddenda = "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip";
     private const string NextWageIndex = "2027-asc-wage-index.zip";
+    private const string Pairs = "january-2026-asc-code-pairs.zip";
+    private const string PairAddenda = "january-2026-asc-approved-hcpcs-code-payment-rates.zip";
     private const string Contractor = "asc-fl-oct-2026.xlsx";
     private const string Page = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda";
     private const string RulePage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1834-fc";
@@ -109,31 +111,68 @@ public sealed class AscLicensedTests
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
-    // The relative weight of each code in addenda AA and BB, from the archive's comma-separated copies.
-    private static Dictionary<string, decimal> Weights(string path)
+    /// <summary>
+    /// The code pair file's "Procedure Percent Multiplier" is the share removed, not the share paid (chapter 14, 40.7): every
+    /// share above zero in January 2026's file is the procedure's device portion (addendum FF) over its rate (addendum AA).
+    /// Both files are CMS's, retrieved 2026-12-18 and 2026-12-12; the addenda's addendum FF is one Breaking B does not read.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Rule", "asc.device-offset")]
+    public void Every_pairs_share_is_the_device_portion_of_the_procedures_rate()
     {
-        var weights = new Dictionary<string, decimal>();
-        using var archive = System.IO.Compression.ZipFile.OpenRead(path);
-        foreach (var entry in archive.Entries.Where(e => e.Name is "2027 FR ASC Addenda AA.csv" or "2027 FR ASC Addenda BB.csv"))
+        LicensedFiles.Require(new[] { Pairs, PairAddenda }.Select(f => Path.Combine(Folder, f)));
+        var rates = Column(Path.Combine(Folder, PairAddenda), "Addendum AA", "Payment Rate");
+        var devices = Column(Path.Combine(Folder, PairAddenda), "Addendum FF", "Device Portion");
+        var shares = Records(Path.Combine(Folder, Pairs), "ASC Code Pair File").Where(r => r[0].Length == 5).Select((r, i) => (Position: i + 1, Procedure: r[1], Share: Number(r[2])!.Value)).Where(r => r.Share > 0).ToList();
+
+        // The published share has four decimals.
+        var mismatched = shares.Where(r => Math.Abs((devices[r.Procedure] / rates[r.Procedure]) - r.Share) > 0.0001m).Select(r => r.Position).ToList();
+
+        TestContext.Current.SendDiagnosticMessage($"ASC code pairs: {shares.Count} shares compared, {mismatched.Count} differ");
+        Assert.Equal(74, shares.Count);
+        Assert.Empty(mismatched);
+    }
+
+    // The relative weight of each code in addenda AA and BB, from the archive's comma-separated copies.
+    private static Dictionary<string, decimal> Weights(string path) =>
+        new(Column(path, "Addenda AA", "Payment Weight").Concat(Column(path, "Addenda BB", "Payment Weight")));
+
+    // Each code's number under a heading of one table of an archive, from its comma-separated copy.
+    private static Dictionary<string, decimal> Column(string path, string table, string heading)
+    {
+        var values = new Dictionary<string, decimal>();
+        var column = -1;
+        foreach (var row in Records(path, table))
         {
-            using var reader = new CsvHelper.CsvReader(new StreamReader(entry.Open(), System.Text.Encoding.Latin1), new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture) { HasHeaderRecord = false, BadDataFound = null });
-            var column = -1;
-            while (reader.Read())
+            if (column < 0)
             {
-                var row = reader.Parser.Record!;
-                if (column < 0)
-                {
-                    column = row[0] == "HCPCS Code" ? Array.FindIndex(row, c => c.Contains("Payment Weight", StringComparison.Ordinal)) : -1;
-                }
-                else if (row[0].Length == 5 && decimal.TryParse(row[column], NumberStyles.Number, CultureInfo.InvariantCulture, out var weight))
-                {
-                    weights[row[0]] = weight;
-                }
+                column = row[0] == "HCPCS Code" ? Array.FindIndex(row, c => c.Contains(heading, StringComparison.Ordinal)) : -1;
+            }
+            else if (row[0].Length == 5 && Number(row[column]) is { } value)
+            {
+                values[row[0]] = value;
             }
         }
 
-        return weights;
+        return values;
     }
+
+    private static List<string[]> Records(string path, string table)
+    {
+        using var archive = System.IO.Compression.ZipFile.OpenRead(path);
+        var entry = archive.Entries.Single(e => e.Name.Contains(table, StringComparison.Ordinal) && e.Name.EndsWith(".csv", StringComparison.Ordinal));
+        using var reader = new CsvHelper.CsvReader(new StreamReader(entry.Open(), System.Text.Encoding.Latin1), new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture) { HasHeaderRecord = false, BadDataFound = null });
+        var rows = new List<string[]>();
+        while (reader.Read())
+        {
+            rows.Add(reader.Parser.Record!);
+        }
+
+        return rows;
+    }
+
+    private static decimal? Number(string text) => decimal.TryParse(text.Replace("$", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     private static async Task<Snapshot> LoadAsync(IEnumerable<string> codes)
     {
