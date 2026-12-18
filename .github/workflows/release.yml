@@ -80,7 +80,7 @@ jobs:
       ((github.event_name == 'push' && needs.release-please.outputs.created == 'true') ||
       (github.event_name == 'workflow_dispatch' && !inputs.mapping-pack-only))
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 210
     permissions:
       actions: read
       artifact-metadata: write
@@ -135,7 +135,7 @@ jobs:
       - name: Wait for the commit's CI, host test included, to pass (CI-10)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90 "$PREVIOUS"
+        run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 150 "$PREVIOUS"
 
       # By commit, not by tag, so what is built is what the gates passed.
       - name: Check out the released commit
@@ -337,7 +337,7 @@ jobs:
     name: Release the mapping pack alone
     if: github.event_name == 'workflow_dispatch' && inputs.mapping-pack-only && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       actions: read
       artifact-metadata: write
@@ -347,15 +347,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      # This workflow's own revision, the tip of main when the run started.
+      # This workflow's own revision, the tip of main when the run started,
+      # with every release tag, as ci.yml finds the previous release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Wait for the commit's CI, host test included, to pass (CI-10)
         run: |
-          echo "COMMIT=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
-          scripts/build/wait-for-host-test.sh "$(git rev-parse HEAD)" 90
+          COMMIT=$(git rev-parse HEAD)
+          PREVIOUS=$(scripts/build/previous-release.sh --merged "$COMMIT")
+          echo "COMMIT=$COMMIT" >>"$GITHUB_ENV"
+          scripts/build/wait-for-host-test.sh "$COMMIT" 150 "${PREVIOUS:-none}"
 
       # Instances take the newest release's pack, so this release is marked
       # latest. Its tag is not a version tag; release-please ignores it.

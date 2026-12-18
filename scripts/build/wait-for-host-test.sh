@@ -3,7 +3,8 @@
 # publishes nothing for a commit unless every job of ci.yml's run on its push
 # to main passed or was skipped, and the "Host test (Compose and kind)" job
 # passed, with the path PREVIOUS calls for: once a release exists, the
-# upgrade from it and the rollback (DB-05), else the first release's. A
+# upgrade from that very release and the rollback (DB-05), else the first
+# release's. A
 # release is tagged on the commit that merged its release pull request, and
 # CI starts on that push at the same time, so this polls until the run
 # finishes, or stops at the first job that fails.
@@ -19,14 +20,14 @@
 set -euo pipefail
 
 readonly JOB="Host test (Compose and kind)"
-# The host test job's two steps (ci.yml); exactly one of them runs.
+# The host test job's two steps (ci.yml); exactly one of them runs, the
+# second named after the release it upgraded from.
 readonly FIRST="Host test: first release (K8S-03)"
-readonly UPGRADE="Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
 commit="${1:-}" minutes="${2:-}" previous="${3:-}"
 [[ $commit =~ ^[0-9a-f]{40}$ && $minutes =~ ^[0-9]+$ && $previous =~ ^(none|[0-9]+\.[0-9]+\.[0-9]+)$ && -n ${GITHUB_REPOSITORY:-} ]] ||
   { echo "usage: wait-for-host-test.sh COMMIT MINUTES PREVIOUS, with GITHUB_REPOSITORY set" >&2; exit 2; }
 required=$FIRST
-[ "$previous" = none ] || required=$UPGRADE
+[ "$previous" = none ] || required="Host test: upgrade from $previous and roll back (K8S-03, DB-05)"
 poll="${WAIT_POLL_SECONDS:-60}"
 deadline=$((SECONDS + minutes * 60))
 

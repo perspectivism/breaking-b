@@ -27,7 +27,7 @@ jobs:
   build:
     name: Build, test and lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -84,7 +84,7 @@ jobs:
     name: Host test (Compose and kind)
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -100,7 +100,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
 
       # Exactly one of the two host test steps runs; the release workflow
-      # requires the one its own previous release calls for (CI-10).
+      # requires the one its own previous release calls for, by name, the
+      # version upgraded from included (CI-10).
       - name: Find the previous release
         run: echo "PREVIOUS=$(scripts/build/previous-release.sh --merged HEAD)" >>"$GITHUB_ENV"
 
@@ -108,7 +109,7 @@ jobs:
         if: env.PREVIOUS == ''
         run: scripts/dev/host-test.sh
 
-      - name: "Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
+      - name: "Host test: upgrade from ${{ env.PREVIOUS }} and roll back (K8S-03, DB-05)"
         if: env.PREVIOUS != ''
         run: scripts/dev/host-test.sh --previous "$PREVIOUS"
 

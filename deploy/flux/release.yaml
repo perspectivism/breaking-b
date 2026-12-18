@@ -76,28 +76,22 @@ spec:
         migrate: "${migrate_client_id}"
         certificate: "${gateway_client_id}"
     foundry:
-      endpoint: "${foundry_endpoint}"
+      endpoint: ${foundry_endpoint}
       runtimeObjectId: "${api_object_id}"
       # The deployments deploy.sh created, by role (AI-11); empty when AI is off.
       roles:
         embeddings:
-          {
-            deployment: "${ai_embeddings_deployment}",
-            model: "${ai_embeddings_model}",
-          }
+          deployment: ${ai_embeddings_deployment}
+          model: ${ai_embeddings_model}
         explanations:
-          {
-            deployment: "${ai_explanations_deployment}",
-            model: "${ai_explanations_model}",
-          }
+          deployment: ${ai_explanations_deployment}
+          model: ${ai_explanations_model}
         proposals:
-          {
-            deployment: "${ai_proposals_deployment}",
-            model: "${ai_proposals_model}",
-          }
+          deployment: ${ai_proposals_deployment}
+          model: ${ai_proposals_model}
       # Single quotes: the substituted value is JSON, with double quotes of its own.
       # prettier-ignore
-      limits: '${ai_limits}'
+      limits: ${ai_limits}
     api:
       autoscaling:
         minReplicas: ${api_min_replicas}
@@ -111,14 +105,14 @@ spec:
       type: azureBlob
       azureBlob:
         storageAccount: "${archive_account}"
-        resourceGroup: "${archive_group}"
+        resourceGroup: ${archive_group}
         readerClientId: "${api_client_id}"
         writerClientId: "${ingest_client_id}"
     gateway:
       enabled: true
       hostname: "${hostname}"
       certificateUri: "${certificate_uri}"
-      dnsZoneResourceId: "${dns_zone_id}"
+      dnsZoneResourceId: ${dns_zone_id}
     networkPolicy:
       databaseCidrs: [10.240.16.0/24]
       cilium: true

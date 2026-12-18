@@ -275,21 +275,23 @@ module gitops 'modules/gitops.bicep' = {
     repositoryUrl: 'https://github.com/${repository}'
     tag: releaseTag
     commit: releaseCommit
+    // Flux drops a manifest's quotes before it fills these in, so a value that could read as something other than a
+    // string (empty, JSON, or a resource group named 12345) carries its own; scripts/build/check-flux.mjs renders it so.
     substitute: {
-      ai_embeddings_deployment: aiRoles.?embeddings.?deployment ?? ''
-      ai_embeddings_model: aiRoles.?embeddings.?model ?? ''
-      ai_explanations_deployment: aiRoles.?explanations.?deployment ?? ''
-      ai_explanations_model: aiRoles.?explanations.?model ?? ''
-      ai_limits: aiLimits
-      ai_proposals_deployment: aiRoles.?proposals.?deployment ?? ''
-      ai_proposals_model: aiRoles.?proposals.?model ?? ''
+      ai_embeddings_deployment: '\'${aiRoles.?embeddings.?deployment ?? ''}\''
+      ai_embeddings_model: '\'${aiRoles.?embeddings.?model ?? ''}\''
+      ai_explanations_deployment: '\'${aiRoles.?explanations.?deployment ?? ''}\''
+      ai_explanations_model: '\'${aiRoles.?explanations.?model ?? ''}\''
+      ai_limits: '\'${aiLimits}\''
+      ai_proposals_deployment: '\'${aiRoles.?proposals.?deployment ?? ''}\''
+      ai_proposals_model: '\'${aiRoles.?proposals.?model ?? ''}\''
       api_client_id: ids.api.clientId
       api_max_replicas: string(preset.chart.api.autoscaling.maxReplicas)
       api_min_replicas: string(preset.chart.api.autoscaling.minReplicas)
       api_name: ids.api.name
       api_object_id: ids.api.principalId
       archive_account: storage.outputs.name
-      archive_group: resourceGroup().name
+      archive_group: '\'${resourceGroup().name}\''
       certificate_uri: '${vault.outputs.uri}certificates/${certificateName}'
       chart_url: chartUrl
       chart_version: startsWith(releaseTag, 'v') ? substring(releaseTag, 1) : releaseTag
@@ -297,8 +299,8 @@ module gitops 'modules/gitops.bicep' = {
       db_host: database.outputs.host
       db_name: database.outputs.databaseName
       db_readers: string(readers)
-      dns_zone_id: dnsZoneResourceId
-      foundry_endpoint: aiEnabled ? foundry!.outputs.endpoint : ''
+      dns_zone_id: '\'${dnsZoneResourceId}\''
+      foundry_endpoint: '\'${aiEnabled ? foundry!.outputs.endpoint : ''}\''
       gateway_client_id: ids.gateway.clientId
       hostname: hostname
       image_digest: imageDigest

@@ -180,6 +180,62 @@ export function checkSigningIdentity(fluxText, releaseText, bicepText = "") {
   return findings;
 }
 
+/** The longest a job can run in minutes, the jobs it needs included, by the jobs' time limits. */
+function longest(jobs, id) {
+  const needs = [jobs[id]?.needs ?? []].flat();
+  return (
+    (jobs[id]?.["timeout-minutes"] ?? 360) + Math.max(0, ...needs.map((n) => longest(jobs, n)))
+  );
+}
+
+/**
+ * Findings for the release jobs' wait for CI (CI-10): each publishing job passes the commit, a wait and the
+ * previous release to wait-for-host-test.sh; the wait outlasts CI's own time limits, with 15 minutes for queues,
+ * and the job outlasts the wait by 30; and the host test's steps are named as that script looks for them.
+ */
+export function checkReleaseGate(ciText, releaseText, gateText) {
+  const findings = [];
+  const ci = load(ciText).jobs ?? {};
+  const limit = Math.max(...Object.keys(ci).map((id) => longest(ci, id))) + 15;
+  const jobs = load(releaseText).jobs ?? {};
+  for (const id of ["publish", "mapping-pack"]) {
+    const steps = jobs[id]?.steps ?? [];
+    const calls = steps.flatMap((s) =>
+      String(s.run ?? "")
+        .split("\n")
+        .filter((line) => line.includes("wait-for-host-test.sh")),
+    );
+    const wait = Number(
+      /wait-for-host-test\.sh "\$COMMIT" (\d+) "\$(?:PREVIOUS|\{PREVIOUS:-none\})"$/.exec(
+        calls[0]?.trim() ?? "",
+      )?.[1],
+    );
+    if (calls.length !== 1 || !wait) {
+      findings.push(
+        `release.yml: job ${id} must call wait-for-host-test.sh once, with the commit, the minutes and the previous release`,
+      );
+      continue;
+    }
+    if (wait < limit)
+      findings.push(
+        `release.yml: job ${id} waits ${wait} minutes for CI, whose time limits allow ${limit} with queues`,
+      );
+    if ((jobs[id]["timeout-minutes"] ?? 0) < wait + 30)
+      findings.push(`release.yml: job ${id} needs a time limit 30 minutes above its wait for CI`);
+    const merged = steps.some((s) => String(s.run ?? "").includes("previous-release.sh --merged"));
+    const history = steps.some((s) => s.with?.["fetch-depth"] === 0);
+    if (merged && !history)
+      findings.push(`release.yml: job ${id} finds the previous release without the history`);
+  }
+  const names = Object.values(ci)
+    .flatMap((j) => j.steps ?? [])
+    .map((s) => String(s.name ?? "").replace("${{ env.PREVIOUS }}", "$previous"))
+    .filter((n) => n.startsWith("Host test:"));
+  if (names.length !== 2 || !names.every((n) => gateText.includes(`"${n}"`)))
+    findings.push("ci.yml: wait-for-host-test.sh looks for other host test steps than CI runs");
+  return findings;
+}
+
 /** Findings for the release-please configuration. */
 export function checkReleaseConfig(config, readFile) {
   const findings = [];
@@ -225,6 +281,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       readFileSync(join(root, "deploy/flux/release.yaml"), "utf8"),
       readFileSync(join(dir, "release.yml"), "utf8"),
       readFileSync(join(root, "deploy/bicep/main.bicep"), "utf8"),
+    ),
+  );
+  findings.push(
+    ...checkReleaseGate(
+      readFileSync(join(dir, "ci.yml"), "utf8"),
+      readFileSync(join(dir, "release.yml"), "utf8"),
+      readFileSync(join(root, "scripts/build/wait-for-host-test.sh"), "utf8"),
     ),
   );
   for (const finding of findings) console.error(finding);

@@ -1,5 +1,6 @@
 // Tests for check-workflows.mjs (Spec 2 CI-04, CI-07).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkReleaseConfig, checkWorkflow } from "./check-workflows.mjs";
 
@@ -240,5 +241,26 @@ spec:
       2,
       escape,
     );
+  }
+});
+
+test("each publishing job passes the gate all it needs and outlasts CI (CI-10)", async () => {
+  const { checkReleaseGate } = await import("./check-workflows.mjs");
+  const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+  const ci = read(".github/workflows/ci.yml");
+  const release = read(".github/workflows/release.yml");
+  const gate = read("scripts/build/wait-for-host-test.sh");
+  assert.deepEqual(checkReleaseGate(ci, release, gate), []);
+  const broken = [
+    [ci, release.replace(' "${PREVIOUS:-none}"', ""), /mapping-pack must call/],
+    [ci, release.replace('150 "$PREVIOUS"', '90 "$PREVIOUS"'), /publish waits 90 minutes/],
+    [ci, release.replace("timeout-minutes: 180", "timeout-minutes: 160"), /mapping-pack needs/],
+    [ci, release.replace("fetch-depth: 0", "fetch-depth: 1"), /without the history/],
+    [ci.replace("timeout-minutes: 75", "timeout-minutes: 120"), release, /minutes for CI/],
+    [ci.replace("upgrade from ${{ env.PREVIOUS }}", "upgrade"), release, /other host test steps/],
+  ];
+  for (const [c, r, why] of broken) {
+    assert.ok(c !== ci || r !== release, String(why));
+    assert.match(checkReleaseGate(c, r, gate).join("\n"), why);
   }
 });

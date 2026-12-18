@@ -82,8 +82,8 @@ refused() { ! "$@"; }
 refused_because() { local why=$1; shift; ! "$@" 2>"$work/why" && grep -q "$why" "$work/why"; }
 build="completed success Build, test and lint" host="Host test (Compose and kind)"
 first="step success Host test: first release (K8S-03)"
-upgrade="step success Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
-skipped_upgrade="step skipped Host test: upgrade from the previous release and roll back (K8S-03, DB-05)"
+upgrade="step success Host test: upgrade from 1.0.0 and roll back (K8S-03, DB-05)"
+skipped_upgrade="step skipped Host test: upgrade from  and roll back (K8S-03, DB-05)"
 check "publishing waits while CI runs, then goes ahead when every job passed (CI-10)" \
   wait_for 17 1 "queued none $host" "$build;in_progress none $host" "$build;completed success $host;$first"
 check "an API error while waiting is retried, not taken as a result (CI-10)" \
@@ -109,6 +109,9 @@ check "once a release exists, a host test that passed only the first release's p
   refused_because "did not pass the step \"Host test: upgrade" wait_after_release 17 0 "$build;completed success $host;$first;$skipped_upgrade"
 check "once a release exists, publishing goes ahead when the host test upgraded from it and rolled back (CI-10, DB-05)" \
   wait_after_release 17 1 "$build;completed success $host;$upgrade"
+check "a host test that upgraded from another release than the one before this stops publishing (CI-10, DB-05)" \
+  refused_because "did not pass the step \"Host test: upgrade from 1.0.0" \
+  wait_after_release 17 0 "$build;completed success $host;step success Host test: upgrade from 0.9.0 and roll back (K8S-03, DB-05)"
 check "the first release needs the first release's path to have passed (CI-10)" \
   refused_because "did not pass the step \"Host test: first release" wait_for 17 0 "$build;completed success $host;$skipped_upgrade"
 

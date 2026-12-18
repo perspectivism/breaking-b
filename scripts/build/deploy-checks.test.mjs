@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { presetProblems, problems, resources } from "./check-azure-settings.mjs";
 import { budget, count, poolOf } from "./check-connection-budget.mjs";
-import { missingRoleSettings, placeholder, substituted, used } from "./check-flux.mjs";
+import {
+  kustomized,
+  missingRoleSettings,
+  placeholder,
+  quoted,
+  substituted,
+  used,
+} from "./check-flux.mjs";
 import { problems as scalingProblems } from "./check-scaling.mjs";
 
 const pod = (pool) => ({
@@ -103,6 +110,15 @@ test("Flux variables are matched between Bicep and the manifests", () => {
   ]);
   assert.equal(placeholder("api_client_id"), "00000000-0000-0000-0000-000000000000");
   assert.equal(placeholder("dns_zone_id"), "");
+});
+
+test("Flux fills a variable in after the manifest's quotes are gone", () => {
+  assert.equal(
+    kustomized(`a: "\${x}"\nb: '\${y}'\nc: "\${x}/z"`),
+    `a: \${x}\nb: \${y}\nc: "\${x}/z"`,
+  );
+  const bicep = "      a: '\\'${limits}\\''\n      b: limits\n      c: 'https://${host}'\n";
+  assert.deepEqual(quoted(bicep), ["a"]);
 });
 
 test("Azure settings are found in nested deployments and must be literal", () => {

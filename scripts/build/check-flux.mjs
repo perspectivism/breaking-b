@@ -1,6 +1,7 @@
 // Checks deploy/flux against deploy/bicep (INF-01, K8S-01): every ${name} the Flux manifests use is one the Bicep
-// deployment substitutes, and the reverse; then fills each with a placeholder of its kind and renders the chart
-// with the HelmRelease's values, so a value the chart's schema or templates refuse fails here, not in a cluster.
+// deployment substitutes, and the reverse; then fills each in as Flux does, after Kustomize has dropped the
+// manifests' quotes, with a placeholder of its kind, and renders the chart with the HelmRelease's values, with and
+// without AI, so a value the chart's schema or templates refuse fails here, not in a cluster.
 //
 // Usage: node scripts/build/check-flux.mjs   (needs helm)
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,7 @@ const require = createRequire(new URL("../../src/web/package.json", import.meta.
 const { dump, loadAll } = require("js-yaml");
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const LIMITS = '{"dailyRequests":40}';
 const GUID = "00000000-0000-0000-0000-000000000000";
 
 /** The keys of main.bicep's substitute object. */
@@ -26,6 +28,19 @@ export function substituted(bicep) {
     .filter(Boolean);
 }
 
+/** The keys whose value main.bicep puts in single quotes of its own, so that it stays a string in YAML. */
+export function quoted(bicep) {
+  return [...bicep.matchAll(/^ {6}(\w+): '\\'.*\\''$/gm)].map((m) => m[1]);
+}
+
+/**
+ * A manifest as Flux substitutes into it: the Kustomize build that comes first writes a quoted "${name}" without
+ * its quotes (kubectl kustomize deploy/flux shows it).
+ */
+export function kustomized(text) {
+  return text.replaceAll(/(["'])(\$\{\w+\})\1/g, "$2");
+}
+
 /** The ${name} variables a manifest uses. */
 export function used(text) {
   return [...new Set([...text.matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]))];
@@ -36,6 +51,9 @@ export function placeholder(name) {
   if (/_id$|_object_id$|client_id$/.test(name) && !/^dns_zone_id$/.test(name)) return GUID;
   if (/replicas$/.test(name)) return "2";
   if (name === "db_readers") return "[]";
+  // Free text that YAML would not read as a string.
+  if (name === "ai_limits") return LIMITS;
+  if (name === "archive_group") return "12345";
   if (name === "image_digest") return `sha256:${"0".repeat(64)}`;
   if (name === "public_url") return "https://breaking-b.example.com";
   if (name === "hostname") return "breaking-b.example.com";
@@ -78,7 +96,9 @@ function main() {
     .filter((f) => f.endsWith(".yaml"))
     .map((f) => readFileSync(join(dir, f), "utf8"))
     .join("\n---\n");
-  const keys = substituted(readFileSync(join(root, "deploy/bicep/main.bicep"), "utf8"));
+  const bicep = readFileSync(join(root, "deploy/bicep/main.bicep"), "utf8");
+  const keys = substituted(bicep);
+  const strings = quoted(bicep);
   const vars = used(text);
   const problems = [
     ...vars
@@ -88,35 +108,48 @@ function main() {
       .filter((k) => !vars.includes(k))
       .map((k) => `main.bicep sets ${k}, which deploy/flux does not use`),
   ];
-  const filled = text.replaceAll(/\$\{(\w+)\}/g, (_, v) => placeholder(v));
-  const release = loadAll(filled).find((o) => o?.kind === "HelmRelease");
-  const work = mkdtempSync(join(tmpdir(), "bb-flux-"));
-  try {
-    writeFileSync(join(work, "values.yaml"), dump(release.spec.values));
-    const rendered = execFileSync(
-      "helm",
-      [
-        "template",
-        release.spec.releaseName,
-        "deploy/helm/breaking-b",
-        "-f",
-        join(work, "values.yaml"),
-      ],
-      {
-        cwd: root,
-        stdio: ["ignore", "pipe", "inherit"],
-        encoding: "utf8",
-      },
+  // The chart's objects with every variable filled in, those of AI empty when it is off.
+  const render = (ai) => {
+    const value = (v) => (!ai && /^(ai|foundry)_/.test(v) ? "" : placeholder(v));
+    const filled = kustomized(text).replaceAll(/\$\{(\w+)\}/g, (_, v) =>
+      strings.includes(v) ? `'${value(v)}'` : value(v),
     );
-    const roles = Object.keys(
-      JSON.parse(readFileSync(join(root, "data/ai/models.json"), "utf8")).roles,
-    );
-    problems.push(...missingRoleSettings(loadAll(rendered), roles));
-  } catch {
-    problems.push("the chart refuses the HelmRelease's values");
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+    const work = mkdtempSync(join(tmpdir(), "bb-flux-"));
+    try {
+      const release = loadAll(filled).find((o) => o?.kind === "HelmRelease");
+      writeFileSync(join(work, "values.yaml"), dump(release.spec.values));
+      return loadAll(
+        execFileSync(
+          "helm",
+          [
+            "template",
+            release.spec.releaseName,
+            "deploy/helm/breaking-b",
+            "-f",
+            join(work, "values.yaml"),
+          ],
+          { cwd: root, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" },
+        ),
+      );
+    } catch {
+      problems.push(`the chart refuses the HelmRelease's values, AI ${ai ? "on" : "off"}`);
+      return null;
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  };
+  const roles = Object.keys(
+    JSON.parse(readFileSync(join(root, "data/ai/models.json"), "utf8")).roles,
+  );
+  const on = render(true);
+  if (on) problems.push(...missingRoleSettings(on, roles));
+  const saved = on
+    ?.flatMap((o) => o?.spec?.template?.spec?.containers ?? [])
+    .find((c) => c.name === "ai-limits")
+    ?.command.at(-1);
+  if (on && saved !== LIMITS)
+    problems.push(`the chart saves the AI limits ${saved}, not ${LIMITS}`);
+  render(false);
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exit(1);
