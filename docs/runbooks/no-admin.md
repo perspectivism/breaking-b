@@ -17,7 +17,7 @@ Someone with at least the Cloud Application Administrator role in Microsoft Entr
 
 The person signs out and in again. The alert resolves within a few minutes, when Breaking B next reads the assignments.
 
-If the assignments cannot be read at all, Breaking B reports no count rather than zero, and this alert does not fire; the Roles screen says why.
+If the assignments cannot be read at all, Breaking B reports no count rather than zero, and this alert does not fire; the Roles screen says why. Usually the permission was never given: [let Breaking B list its role holders](../deployment/azure.md#let-breaking-b-list-its-role-holders).
 
 ## Related
 

@@ -1,5 +1,7 @@
-// The monthly budget alert (INF-01, OBS-05): mail when actual spending in the resource group reaches 80 percent of
-// the amount, and when the forecast reaches 100 percent. Runbook: docs/runbooks/budget.md.
+// The monthly budget alert (INF-01, OBS-05) for a deployer who may not create budgets on the subscription: mail when
+// actual spending in the resource group reaches 80 percent of the amount, and when the forecast reaches 100 percent.
+// It misses the cluster's nodes, which are in another group; budget-subscription.bicep, the same otherwise, counts them.
+// Runbook: docs/runbooks/budget.md.
 
 param name string
 @description('Named in each notification, which says whose budget this is: budgets take no tags (INF-02).')

@@ -97,6 +97,17 @@ export const RULES = [
     "properties.ingressProfile.webAppRouting.nginx.defaultIngressControllerType",
     "None",
   ],
+  // Each node's DNS proxy stays off: the chart's network policy lets pods ask only the kube-dns pods (SEC-08).
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.agentPoolProfiles.0.localDNSProfile.mode",
+    "Disabled",
+  ],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.agentPoolProfiles.1.localDNSProfile.mode",
+    "Disabled",
+  ],
   ["Microsoft.DBforPostgreSQL/flexibleServers", "properties.authConfig.passwordAuth", "Disabled"],
   [
     "Microsoft.DBforPostgreSQL/flexibleServers",
@@ -113,6 +124,37 @@ export const RULES = [
   ["Microsoft.CognitiveServices/accounts", "properties.disableLocalAuth", true],
   ["Microsoft.KeyVault/vaults", "properties.enableRbacAuthorization", true],
 ];
+
+/**
+ * Pairs of the PostgreSQL server's children that could be written at once: the server takes one change at a time and
+ * refuses the other. Each must wait for the other, through other children if need be, whatever the settings: a child
+ * deployed only under a condition orders nothing when it is left out, so nothing may wait through it.
+ */
+export function serverOrderProblems(template) {
+  const server = "Microsoft.DBforPostgreSQL/flexibleServers/";
+  const children = new Map();
+  for (const r of resources(template).filter((r) => r.type?.startsWith(server))) {
+    // Bicep names a child "[format('{0}/{1}', <server>, <child>)]" and a dependency on it by its resourceId.
+    const names = /^\[format\('\{0\}\/\{1\}', (.+)\)\]$/.exec(r.name)?.[1];
+    if (!names) return [`PostgreSQL child ${r.name} has a name this check cannot read`];
+    children.set(`[resourceId('${r.type}', ${names})]`, r);
+  }
+  const after = (id, seen = new Set()) => {
+    for (const d of children.get(id).dependsOn ?? [])
+      if (children.has(d) && !seen.has(d)) {
+        seen.add(d);
+        if (!("condition" in children.get(d))) after(d, seen);
+      }
+    return seen;
+  };
+  const ids = [...children.keys()];
+  return ids.flatMap((a, i) =>
+    ids
+      .slice(i + 1)
+      .filter((b) => !after(a).has(b) && !after(b).has(a))
+      .map((b) => `PostgreSQL ${a} and ${b} can be written at the same time`),
+  );
+}
 
 export function problems(template) {
   const all = resources(template);
@@ -159,6 +201,7 @@ export function problems(template) {
       !Object.keys(r.properties?.notifications ?? {}).every((k) => k.includes("variables('mark')"))
     )
       out.push("a budget notification does not name the deployment");
+  out.push(...serverOrderProblems(template));
   return out;
 }
 

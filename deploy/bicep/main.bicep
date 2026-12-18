@@ -24,6 +24,8 @@ param hostnameVerified bool = false
 
 @description('An Azure DNS zone\'s resource ID for the hostname\'s record; empty when the operator adds it elsewhere.')
 param dnsZoneResourceId string = ''
+@description('DNS zones the deployment used before, where the gateway may still hold its role: kept as a setting so that deploy.sh and teardown.sh find them after a run that failed (INF-02).')
+param previousDnsZones array = []
 
 @description('Whether this deployment created its resource group (INF-02); teardown deletes the group only then.')
 param createdResourceGroup bool = false
@@ -63,6 +65,9 @@ param aiLimits string = ''
 @minValue(1)
 param budgetAmount int
 param budgetEmails array
+@description('Whether the budget also counts the cluster\'s nodes, which are in a resource group of their own: that takes a budget on the subscription, which the deployer must be allowed to create.')
+param budgetCoversNodes bool = false
+@description('The first day of the month the budget starts in; deploy.sh gives an existing budget\'s own.')
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
 @description('The GitHub repository that published the release, as OWNER/NAME (CI-04, SEC-13): Flux reads its deploy/flux, pulls the chart its release workflow pushed, and accepts only that workflow\'s signature.')
@@ -250,11 +255,25 @@ module directory 'modules/directory.bicep' = {
   }
 }
 
-module budget 'modules/budget.bicep' = {
+module budget 'modules/budget.bicep' = if (!budgetCoversNodes) {
   name: 'budget-${deploymentId}'
   params: {
     name: name
     deploymentId: deploymentId
+    amount: budgetAmount
+    contactEmails: budgetEmails
+    startDate: budgetStartDate
+  }
+}
+
+module subscriptionBudget 'modules/budget-subscription.bicep' = if (budgetCoversNodes) {
+  // Unique in the subscription, where the same name in another region would be refused.
+  name: 'budget-${deploymentId}-${uniqueString(resourceGroup().id, resourceGroup().location)}'
+  scope: subscription()
+  params: {
+    name: name
+    deploymentId: deploymentId
+    resourceGroups: [resourceGroup().name, cluster.outputs.nodeResourceGroup]
     amount: budgetAmount
     contactEmails: budgetEmails
     startDate: budgetStartDate
@@ -349,10 +368,11 @@ output appRoles object = directory.outputs.appRoles
 output mcpScope string = directory.outputs.mcpScope
 output identities array = identity.outputs.identities
 output attention array = attention
+output previousDnsZones array = previousDnsZones
 output owned object = {
   resources: concat(
     [
-      budget.outputs.id
+      budgetCoversNodes ? subscriptionBudget!.outputs.id : budget!.outputs.id
       cluster.outputs.id
       cluster.outputs.identityId
       database.outputs.id

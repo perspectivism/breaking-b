@@ -79,18 +79,20 @@ resource logRetention 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   dependsOn: [logDownload]
 }
 
-// Written on and off, for the same reason.
+// Written on and off, for the same reason, and last: the server takes one change at a time.
 resource threatProtection 'Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings@2026-10-01' = {
   parent: server
   name: 'Default'
   properties: { state: defender ? 'Enabled' : 'Disabled' }
+  dependsOn: [database]
 }
 
 resource admin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2025-08-01' = {
   parent: server
   name: migratePrincipalId
   properties: { principalName: migrateName, principalType: 'ServicePrincipal', tenantId: tenant().tenantId }
-  dependsOn: [extensions, logRetention]
+  // logDownload too: with audit logging off, logRetention is not deployed and orders nothing.
+  dependsOn: [logDownload, logRetention]
 }
 
 resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2025-08-01' = {

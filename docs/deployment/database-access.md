@@ -43,7 +43,7 @@ The database has private networking and accepts only Microsoft Entra ID sign-in.
 3. Forwards `127.0.0.1:15432` on your machine to the relay.
 4. Runs psql with an Entra access token as the password and `sslmode=verify-full`.
 
-When psql exits, or the script fails or is interrupted, it removes the relay pod and your address, also when it was interrupted while Azure was adding the address. If it cannot reread the allowed addresses, or the cluster is still being updated, it says your address may remain and prints the command to remove it.
+Ctrl+C in psql cancels the running query and keeps the connection. When psql exits, or the script fails or is interrupted, it removes the relay pod and your address, also when it was interrupted while Azure was adding the address. If it cannot reread the allowed addresses, or the cluster is still being updated, it says your address may remain and prints the command to remove it.
 
 **Prerequisites:**
 
@@ -80,6 +80,7 @@ The PostgreSQL extension for Visual Studio Code connects to the same addresses:
 | --- | --- |
 | `password authentication failed` locally | The reader's password changed after you read it; read it again. |
 | `db-connect.sh` stops at the allowed addresses | You lack Contributor on the cluster, or your address differs from what OpenDNS reports (a proxy or virtual private network (VPN)); pass `--address`. |
+| `db-connect.sh` says the last run did not finish | The last `deploy.sh` run failed. Run it again with the same settings until it succeeds. |
 | `db-connect.sh` cannot create the relay pod | You lack the RBAC Writer role on the `breaking-b` namespace. |
 | `role "<name>" does not exist` | You, or the group you named, are not on the readers list. Redeploy with `--readers`, or ask an operator. |
 | `sslrootcert=system` is not understood | psql is older than 16; install a newer one. |

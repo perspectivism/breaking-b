@@ -78,7 +78,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | Module | Creates | Key settings |
 | --- | --- | --- |
 | `network` | Virtual network, subnets, private DNS | Database subnet delegated |
-| `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited |
+| `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited; LocalDNS off in every pool, since the network policies allow name lookups only to cluster DNS |
 | `database` | PostgreSQL flexible server | Password sign-in off; private access; backups; `vector`, `pg_trgm` and `btree_gist` allowed |
 | `storage` | Storage account | Shared keys off; no public blobs |
 | `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on. Each deployment is named after its role and model, such as `explanations-<model>`, and the chart is given each name (AI-11) |
@@ -87,7 +87,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | `identity` | Managed identities, federated credentials, role assignments | Least privilege, below |
 | `directory` | Entra application, roles, service principal, users' role assignments | Microsoft Graph extension; assignment required. Groups get their roles from `deploy.sh` afterwards ([ADR 0011](../adr/0011-sign-in.md#group-role-assignments)) |
 | `gitops` | Flux extension and configuration | Applies `deploy/flux` from the release tag, with this deployment's values substituted; verifies the chart's signature |
-| `budget` | Budget alert | Amount is a parameter |
+| `budget`, `budget-subscription` | Budget alert, one or the other | Amount is a parameter. On the subscription, filtered to the deployment's and the cluster's node resource groups, when the deployer may create it there; otherwise on the deployment's group, without the nodes |
 
 Every resource carries the tags `app` and `breaking-b-deployment`. The app registrations carry the deployment ID and the resource group's ID in their own tags, and the budget, which takes no tags, names the deployment ID in its notifications; `deploy.sh` refuses to change one with the same name that belongs to something else. Outputs record endpoints, identifiers and what the deployment owns, including whether it created the resource group. A `what-if` preview [does not support the Graph resources](https://learn.microsoft.com/graph/templates/bicep/limitations), so `deploy.sh` lists those itself.
 
@@ -109,7 +109,7 @@ No passwords or keys.
 
 The person deploying gets Key Vault Certificates Officer on the vault and Azure Kubernetes Service RBAC Writer (RBAC: role-based access control) on the `breaking-b` namespace, for the certificate import and the [database tunnel](../deployment/database-access.md#azure). A service principal deploying, such as the GitHub workflow's identity, gets no namespace role: it opens no tunnel, and the role would let it run a pod as `migrate`, the database administrator. Writer also lets the person holding it run pods as any service account in that namespace, `migrate` included, so it amounts to full control of the database; it is for operators only, and `teardown.sh` removes it.
 
-Graph needs `Application.Read.All`, granted once by a tenant administrator. Without it the roles screen says so and the no-Admin warning is unavailable; nothing else is affected.
+Graph needs `Application.Read.All`, [granted once](../deployment/azure.md#let-breaking-b-list-its-role-holders) by a Privileged Role Administrator; `deploy.sh` says when it is missing. Without it the roles screen says so and the no-Admin warning is unavailable; nothing else is affected.
 
 ## Helm chart
 

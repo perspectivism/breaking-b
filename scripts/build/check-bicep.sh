@@ -11,19 +11,27 @@ cd "$(dirname "$0")/../.."
 # Bicep's update notice would otherwise count as a warning.
 export AZURE_BICEP_CHECK_VERSION=false
 out="$(mktemp -d)"
+export out
 trap 'rm -rf -- "${out:?}"' EXIT
 status=0
-for file in deploy/bicep/main.bicep deploy/bicep/modules/*.bicep; do
+check() {
+  local messages status=0
   # Bicep prints warnings and errors on standard error; any line there fails the check.
-  if ! messages="$(az bicep build --file "$file" --outdir "$out" 2>&1 >/dev/null)" || [[ -n $messages ]]; then
+  if ! messages="$(az bicep build --file "$1" --outdir "$out" 2>&1 >/dev/null)" || [[ -n $messages ]]; then
     printf '%s\n' "$messages" >&2
     status=1
   fi
-  if ! messages="$(az bicep lint --file "$file" 2>&1)" || [[ -n $messages ]]; then
+  if ! messages="$(az bicep lint --file "$1" 2>&1)" || [[ -n $messages ]]; then
     printf '%s\n' "$messages" >&2
     status=1
   fi
-done
+  return "$status"
+}
+export -f check
+# main.bicep first, which restores the Microsoft Graph extension for the modules; those then build four at a time.
+check deploy/bicep/main.bicep || status=1
+# shellcheck disable=SC2016 # the inner bash expands it
+printf '%s\0' deploy/bicep/modules/*.bicep | xargs -0 -n 1 -P 4 bash -c 'check "$1"' _ || status=1
 node scripts/build/check-azure-settings.mjs "$out/main.json" || status=1
 [[ $status -eq 0 ]] && echo "check-bicep: $(find deploy/bicep -name '*.bicep' | wc -l | tr -d ' ') files build and lint clean."
 exit "$status"

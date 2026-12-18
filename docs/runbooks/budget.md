@@ -6,19 +6,19 @@ Abbreviations: artificial intelligence (AI).
 
 ## What it means
 
-The resource group costs more than planned. The usual causes are AI use, more nodes than expected, or larger database or storage tiers.
+The deployment costs more than planned. The budget counts the resource group and, when the person deploying could create a budget on the subscription, the cluster's nodes, which Azure keeps in a resource group of their own ([Prerequisites](../deployment/azure.md#prerequisites)). Otherwise it leaves out the nodes, most of the cost, and `deploy.sh` says so under **Needs attention**. The usual causes are AI use, more nodes than expected, or larger database or storage tiers.
 
 ## Check
 
-1. Cost Management in the Azure portal: cost by resource for the resource group.
+1. Cost Management in the Azure portal: cost by resource, for the deployment's resource group and the cluster's node resource group (on the cluster's **Properties** page).
 2. The **AI** dashboard: estimated cost, tokens and searches.
-3. Nodes: the cluster's **Node pools** page in the Azure portal, or `kubectl get nodes`. The **Kubernetes** dashboard shows the pods that run.
+3. Nodes: the cluster's **Node pools** page in the Azure portal. The **Kubernetes** dashboard shows the pods that run.
 
 ## Fix
 
 - AI: lower the daily limits, or turn web lookup or AI off, on **Settings** in administration.
 - Compute: lower the autoscaler maximums in the Helm values, or the node pool's size.
-- Expected growth: raise the budget amount, a deployment parameter.
+- Expected growth: raise the amount with `deploy.sh --budget`.
 
 ## Related
 

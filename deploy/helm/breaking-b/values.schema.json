@@ -292,10 +292,12 @@
               "type": "boolean"
             },
             "minReplicas": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0
             },
             "maxReplicas": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
             },
             "cpuPercent": {
               "type": "integer"
@@ -318,10 +320,12 @@
           "type": "integer"
         },
         "minReplicas": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "maxReplicas": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
         },
         "resources": {
           "type": "object"

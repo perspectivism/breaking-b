@@ -15,6 +15,8 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 Azure Database for PostgreSQL keeps backups for 7 days, the retention period the deployment sets, and a PITR always [creates a new server](https://learn.microsoft.com/azure/postgresql/backup-restore/concepts-backup-restore#point-in-time-recovery); it never overwrites the old one. A restored database can bring back jobs their owners deleted, CPT content since removed, and permissions since withdrawn, and knows nothing done after the backup. So nothing may use it until it is prepared.
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands; annotating KEDA's objects needs Cluster Admin there.
+
 ## Steps
 
 1. Stop everything that uses the database. Scale the `api` Deployment to zero; with KEDA, hold it there by annotating its ScaledObject with `autoscaling.keda.sh/paused-replicas: "0"` too. Hold `worker` at zero by annotating its ScaledObject with `autoscaling.keda.sh/paused-replicas: "0"`, since KEDA would otherwise start workers for queued jobs ([pausing autoscaling](https://keda.sh/docs/2.18/concepts/scaling-deployments/#pausing-autoscaling)). Stop every ingest schedule: the `ingest` CronJob, `ingest-requests` (a CronJob without KEDA, a ScaledJob with it) and, with Foundry, `embed`. Where you run Helm yourself, `--set ingest.suspend=true` suspends the CronJobs and pauses the ScaledJob with `autoscaling.keda.sh/paused: "true"` ([ScaledJob specification](https://keda.sh/docs/2.18/reference/scaledjob-spec/)); otherwise suspend each CronJob labelled `app.kubernetes.io/component=ingest` and annotate the ScaledJob. Both KEDA pages were retrieved 2026-12-11. Suspending stops new runs only, so wait until `kubectl get pods -n <namespace> -l app.kubernetes.io/component=ingest` lists none running.
@@ -28,7 +30,7 @@ Azure Database for PostgreSQL keeps backups for 7 days, the retention period the
 
    **On Azure this procedure is not established yet** ([open item 48](../open-items.md)). Flux runs the chart with the database host the deployment sets, `psql-<name>`, and running `deploy.sh` again sets it back; the restored server is also not among what `teardown.sh` removes. Until the Phase P restore drill settles how the deployment adopts the restored server, these steps cover the Helm path only.
 
-7. Run the `ingest` CronJob once (`kubectl create job --from=cronjob/<ingest cronjob> restore-ingest`) and wait for it to finish: its first step removes the CPT content from reference data, search and the archive. Then it checks every dataset.
+7. Run the `ingest` CronJob once (`kubectl create job --from=cronjob/<ingest cronjob> restore-ingest -n <namespace>`) and wait for it to finish: its first step removes the CPT content from reference data, search and the archive. Then it checks every dataset.
 8. Start the units again: scale `api` back up, resume every ingest schedule (`ingest.suspend=false` with Helm), and remove the pause annotations from the ScaledObjects and the ScaledJob.
 
 ## After the restore

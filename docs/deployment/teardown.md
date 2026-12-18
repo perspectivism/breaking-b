@@ -19,7 +19,7 @@ Removing an Azure deployment of Breaking B with `teardown.sh`: only what that de
 - **App registrations** carry the deployment ID and the resource group's ID in their tags, since another subscription in the tenant may use the same deployment ID.
 - **The budget alert** names the deployment ID in its notifications, since budgets take no tags.
 
-It never deletes anything else. If it cannot read the deployment's record, its DNS record or the gateway's address, it stops before deleting anything.
+It never deletes anything else. If it cannot read the deployment's record, its DNS record, the gateway's address or the gateway's role on a DNS zone, it stops before deleting anything.
 
 | What | How |
 | --- | --- |
@@ -27,9 +27,11 @@ It never deletes anything else. If it cannot read the deployment's record, its D
 | Otherwise, each owned resource | Deleted one by one, in dependency order, with retries; the group and everything else in it stay |
 | The Azure Kubernetes Service (AKS) node resource group | Azure deletes it with the cluster; `teardown.sh` waits until it is gone |
 | Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted when their tags name this deployment and resource group, or when they name no resource group and the deployment's record lists them; otherwise kept and listed |
-| The budget alert | Deleted with the group, or on its own when its notifications name the deployment; another budget, even with the same name, is kept, and so is the group holding it |
-| Role assignments outside the group | Deleted: for example on an Azure Domain Name System (DNS) zone, and the namespace role `deploy.sh` gave the person deploying |
+| The budget alert | On the subscription, or on the group: deleted when its notifications name the deployment, or with the group that holds it; another budget, even with the same name, is kept, and so is the group holding it |
+| Role assignments outside the group | Deleted: the gateway's on your Azure Domain Name System (DNS) zone and on zones the deployment used before, read from the zones themselves, and the namespace role `deploy.sh` gave the person deploying |
 | The gateway's address in your Azure DNS zone's A record (with `--dns-zone`) | Removed, since the cluster's external-dns leaves it behind; a record that now points somewhere else is kept, and any other record for the host name, such as external-dns's ownership records, is listed for you to remove |
+
+Azure also keeps a history of deployments: the entries made on the subscription, named `budget-<deployment ID>-…`, and in your DNS zone's resource group stay. They cost nothing and hold no secrets; delete them under **Deployments** in the Azure portal if you like.
 
 **The database and its backups are deleted permanently.** Before confirming, export the settings if you may want them again: sign in as an Admin, open **Settings**, and choose **Export settings**. `teardown.sh` prints the address.
 
@@ -38,7 +40,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
 ## Prerequisites
 
 - The Azure command-line interface (CLI) and jq; Azure Cloud Shell has both.
-- Owner, or Contributor with Role Based Access Control Administrator, on the resource group, and the right to delete the app registrations (their owner, or an Application Administrator).
+- Owner, or Contributor with Role Based Access Control Administrator, on the resource group; the same on the subscription when the budget alert is there, and the right to remove role assignments on your DNS zone if it holds the gateway's; and the right to delete the app registrations (their owner, or an Application Administrator).
 - `teardown.sh` from the same release as the deployment, or from the repository.
 
 ## Steps
@@ -68,6 +70,7 @@ After the deletion it lists the deployment's soft-deleted Key Vault, Foundry res
 | --- | --- |
 | "Nothing left" is not printed | A deletion failed or is still running; run `teardown.sh` again, which deletes only what is left. |
 | The resource group stays | It holds something this deployment does not own, or it existed before; the list shows what was kept. |
+| It stops at a DNS zone's role assignments | You may not read them. Ask the zone's Owner for Reader on it, then run `teardown.sh` again; nothing was deleted. |
 | An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. Or `teardown.sh` could not show it is this deployment's (the warning names the resource group it belongs to, if any). Check the tags in the app's **Manifest** in the Entra admin center, and delete it there if nothing uses it. |
 | "the cluster is gone, so whether that was its gateway's address cannot be told" | An earlier teardown deleted the cluster but not its address in your DNS zone. Delete the A record if nothing else uses it. |
 | A new deployment says the name is taken | The soft-deleted Key Vault or Foundry resource still holds it; purge it as above, or choose another `--name`. |

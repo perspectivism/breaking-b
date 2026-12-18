@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { presetProblems, problems, resources } from "./check-azure-settings.mjs";
+import {
+  presetProblems,
+  problems,
+  resources,
+  serverOrderProblems,
+} from "./check-azure-settings.mjs";
 import { budget, count, poolOf } from "./check-connection-budget.mjs";
 import {
   kustomized,
@@ -167,6 +172,25 @@ test("[DEP-04] every size preset deploy.sh reads must be a literal value", () =>
     "size preset large systemVmSize is \"[variables('systemVmSize')]\", not a literal value",
   ]);
   assert.equal(presetProblems({ variables: {} }).length, 24);
+});
+
+test("[INF-01] the database server's settings are written one at a time, whatever is off", () => {
+  const type = "Microsoft.DBforPostgreSQL/flexibleServers/configurations";
+  const id = (name) => `[resourceId('${type}', variables('server'), '${name}')]`;
+  const child = (name, dependsOn, more = {}) => ({
+    type,
+    name: `[format('{0}/{1}', variables('server'), '${name}')]`,
+    dependsOn: dependsOn.map(id),
+    ...more,
+  });
+  const optional = { condition: "[parameters('auditLogs')]" };
+  const order = (...children) => serverOrderProblems({ resources: children }).length;
+  assert.equal(order(child("a", []), child("b", ["a"]), child("c", ["b"])), 0);
+  assert.equal(order(child("a", []), child("b", ["a"]), child("c", ["a"])), 1);
+  // b is left out with audit logging off, and then c waits for nothing.
+  assert.equal(order(child("a", []), child("b", ["a"], optional), child("c", ["b"])), 1);
+  assert.equal(order(child("a", []), child("b", ["a"], optional), child("c", ["a", "b"])), 0);
+  assert.equal(order({ type, name: "[variables('child')]" }), 1);
 });
 
 test("[INF-02] a budget's notifications must name the deployment", () => {

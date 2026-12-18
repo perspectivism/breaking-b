@@ -32,7 +32,8 @@
 #                              such as breaking-b.example.com (required)
 #   --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone
 #                              for the hostname's record; without it you add
-#                              the record at your DNS provider
+#                              the record at your DNS provider. An update keeps
+#                              its zone; none stops using it
 #   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
 #                              the hostname, imported into the Key Vault
 #   --admins LIST              ADMINS: comma-separated users or groups, by
@@ -57,11 +58,14 @@
 #                              AI_DAILY_SEARCHES: first-install AI usage
 #                              limits. Never asked.
 #   --budget N                 BUDGET: monthly budget alert in US dollars
-#                              (default the size's estimate, rounded up)
+#                              (default the size's estimate, rounded up). It
+#                              covers the cluster's nodes only when you may
+#                              create budgets on the subscription
 #   --budget-email LIST        BUDGET_EMAIL: comma-separated addresses for
 #                              the alert (default your sign-in name)
 #   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
-#                              cluster's API server (default none)
+#                              cluster's API server (default none). An update
+#                              keeps its list; none empties it
 #   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
 #                              (default off)
 #   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat
@@ -217,12 +221,40 @@ assign_groups() {
   done < <(missing_groups "$1" "$2")
 }
 
+# The app role ID of Microsoft Graph's Application.Read.All, from
+# learn.microsoft.com/graph/permissions-reference (retrieved 2026-12-18).
+readonly GRAPH_READ_APPS=9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30
+
+# consent_state OUTPUTS: whether sign-in consent for everyone exists now:
+# granted, missing, or unknown when it cannot be read (IAM-03). An earlier
+# run, or an administrator, may have granted it.
+consent_state() {
+  local sp grants
+  sp=$(jq -r '.appRoles.value.principalId // empty' <<<"$1")
+  grants=$(az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$sp/oauth2PermissionGrants" -o json 2>/dev/null) ||
+    { echo unknown; return; }
+  jq -r '[.value[] | select(.consentType == "AllPrincipals") | .scope | splits(" +")]
+    | if index("app.access") and index("openid") then "granted" else "missing" end' <<<"$grants"
+}
+
+# role_list_state OUTPUTS: whether the app may read who holds its roles,
+# which the No Admin alert needs (IAM-06): granted, missing or unknown.
+role_list_state() {
+  local api held
+  api=$(jq -r 'first(.identities.value[]? | select(.unit == "api") | .principalId) // empty' <<<"$1")
+  if [[ -z $api ]] || ! held=$(az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$api/appRoleAssignments" -o json 2>/dev/null); then
+    echo unknown
+    return
+  fi
+  jq -r --arg role "$GRAPH_READ_APPS" 'if any(.value[]; .appRoleId == $role) then "granted" else "missing" end' <<<"$held"
+}
+
 summary() {
   local group=$1 id=$2 outputs details sub location size host cluster node_rg vault attention=() ip
   local name
   name=$(bb_deployment_name "$group" "$id")
   [[ -n $name ]] || bb_die "No deployment $id in $group."
-  outputs=$(az deployment group show -g "$group" -n "$name" --query properties.outputs -o json)
+  outputs=$(bb_outputs "$group" "$name") || exit 1
   details=$(az deployment group show -g "$group" -n "$name" --query properties.parameters -o json)
   out() { jq -r --arg k "$1" '.[$k].value' <<<"$outputs"; }
   par() { jq -r --arg k "$1" '.[$k].value | if . == null then empty else . end' <<<"$details"; }
@@ -246,8 +278,18 @@ summary() {
       attention+=("Group $member does not hold the $role role. $GROUP_ROLE_NOTE")
     fi
   done < <(missing_groups "$outputs" "$details")
-  [[ $(par grantConsent) == false ]] &&
-    attention+=("Sign-in consent was not granted for your organization, and nobody can sign in until it is: Breaking B requires assignment, so people cannot consent themselves. An administrator who may grant consent grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions, Grant admin consent.")
+  local how="An administrator who may grant consent grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions, Grant admin consent."
+  case $(consent_state "$outputs") in
+    granted) ;;
+    missing) attention+=("Sign-in consent is not granted for your organization, and nobody can sign in until it is: Breaking B requires assignment, so people cannot consent themselves. $how") ;;
+    *) [[ $(par grantConsent) == true ]] ||
+      attention+=("The last run did not grant sign-in consent for your organization, and whether it was granted before could not be read. Nobody can sign in without it. $how") ;;
+  esac
+  case $(role_list_state "$outputs") in
+    granted) ;;
+    missing) attention+=("Optional: Breaking B may not read who holds its roles, so the Roles page lists nobody, and neither the No Admin alert nor its banner can appear. A Privileged Role Administrator can allow it: see Let Breaking B list its role holders in the deployment guide (docs/deployment/azure.md).") ;;
+    *) attention+=("Whether Breaking B may read who holds its roles could not be checked. Without that permission, neither the No Admin alert nor its banner can appear: see Let Breaking B list its role holders in the deployment guide (docs/deployment/azure.md).") ;;
+  esac
   if ! az keyvault certificate show --vault-name "$vault" -n "$CERTIFICATE" --query id -o tsv >/dev/null 2>&1; then
     attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. HTTPS starts once it is there (ADR 0031).")
   fi
@@ -319,11 +361,31 @@ EOF
   fi
 }
 
+# remove_zone_roles OUTPUTS PARAMETERS: removes the gateway's role on the DNS
+# zones the deployment used before (INF-02, TDN-02).
+remove_zone_roles() {
+  local gateway zone roles assignment
+  gateway=$(jq -r 'first(.identities.value[]? | select(.unit == "gateway") | .principalId) // empty' <<<"$1")
+  while IFS= read -r zone; do
+    [[ -n $zone ]] || continue
+    if ! roles=$(bb_zone_roles "$zone" "$gateway"); then
+      bb_warn "Could not read the role assignments on the previous DNS zone $zone. Remove the role that id-$(jq -r .name.value <<<"$2")-gateway has there."
+      continue
+    fi
+    while IFS= read -r assignment; do
+      [[ -n $assignment ]] || continue
+      bb_info "Removing the gateway's role on the previous DNS zone: $assignment"
+      az role assignment delete --ids "$assignment" -o none ||
+        bb_warn "Could not remove the role assignment $assignment on the previous DNS zone; remove it: az role assignment delete --ids $assignment"
+    done < <(jq -r '.[]' <<<"$roles")
+  done < <(jq -r '.previousDnsZones.value[]?' <<<"$2")
+}
+
 # after_deployment: what follows the deployment, then the summary. Uses
 # GROUP, ID, DEPLOYER, DEPLOYER_TYPE and CERTIFICATE_FILE.
 after_deployment() {
   local OUTPUTS PARAMETERS SERVER CLUSTER_ID VAULT FLUX state attempt SUMMARY SAVED
-  OUTPUTS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.outputs -o json)
+  OUTPUTS=$(bb_outputs "$GROUP" "$(bb_deployment_name "$GROUP" "$ID")") || exit 1
   CLUSTER_ID=$(az aks show -g "$GROUP" -n "$(jq -r .clusterName.value <<<"$OUTPUTS")" --query id -o tsv)
 
   # The person deploying may open db-connect.sh's tunnel in the app's
@@ -340,6 +402,7 @@ after_deployment() {
 
   PARAMETERS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.parameters -o json)
   assign_groups "$OUTPUTS" "$PARAMETERS"
+  remove_zone_roles "$OUTPUTS" "$PARAMETERS"
   # IAM-04: someone holds the Admin role when the deployment ends. A user
   # always does (Bicep assigns users); a group only once its assignment held.
   local admin_groups held
@@ -471,8 +534,13 @@ SIZE=$(bb_value SIZE "$(was size small)" "Size (small, standard, large)")
 [[ $SIZE =~ ^(small|standard|large)$ ]] || bb_die "The size is small, standard or large, not $SIZE."
 HOST=$(lower "$(bb_value HOSTNAME "$(was hostname "")" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
 [[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
-DNS_ZONE=$(bb_optional DNS_ZONE)
-DNS_ZONE=${DNS_ZONE:-$(was dnsZoneResourceId "")}
+# kept NAME PREVIOUS: an optional setting an update keeps, unless it is none.
+kept() {
+  local value
+  value=$(bb_optional "$1")
+  [[ $(lower "$value") == none ]] || printf '%s' "${value:-$2}"
+}
+DNS_ZONE=$(kept DNS_ZONE "$(was dnsZoneResourceId "")")
 if [[ -n $DNS_ZONE ]]; then
   zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
     bb_die "No DNS zone $DNS_ZONE, or you may not read it."
@@ -519,7 +587,7 @@ BUDGET=$((($(cost "$SIZE") + 99) / 100 * 100))
 BUDGET=$(opt BUDGET "$BUDGET")
 [[ $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
 BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(was budgetEmails "$(az account show --query user.name -o tsv)")")
-CIDRS=$(opt API_SERVER_CIDRS "$(was apiServerAllowedCidrs "")")
+CIDRS=$(kept API_SERVER_CIDRS "$(was apiServerAllowedCidrs "")")
 ID=$(bb_optional DEPLOYMENT_ID)
 [[ -z $ID ]] || bb_id_ok "$ID" || bb_die "A deployment ID is 3 to 40 letters, digits and hyphens, not starting or ending with a hyphen: $ID"
 ATTENTION=()
@@ -698,8 +766,29 @@ for action in Microsoft.Resources/deployments/write Microsoft.ContainerService/m
 done
 if [[ -n $DNS_ZONE ]]; then
   bb_may "$DNS_ZONE" Microsoft.Authorization/roleAssignments/write ||
-    bb_die "You may not assign roles on the DNS zone. Ask its Owner, or leave out --dns-zone and add the record yourself."
+    bb_die "You may not assign roles on the DNS zone. Ask its Owner, or use --dns-zone none and add the record yourself."
+  # The assignment is made by a deployment of its own in the zone's group.
+  ZONE_SCOPE=${DNS_ZONE%/providers/*}
+  bb_may "$ZONE_SCOPE" Microsoft.Resources/deployments/write ||
+    bb_die "You may not create deployments in the DNS zone's resource group, ${ZONE_SCOPE##*/}, which giving the gateway its role on the zone needs. Ask for Contributor on that group, or use --dns-zone none and add the record yourself."
 fi
+
+# The budget alert. The nodes, most of the cost, are in a resource group that
+# Azure makes for the cluster, which a budget on this one does not count; one
+# on the subscription, filtered to both groups, does, for whoever may create it.
+SUB_SCOPE=/subscriptions/$SUBSCRIPTION
+BUDGET_COVERS_NODES=false
+if bb_may "$SUB_SCOPE" Microsoft.Consumption/budgets/write 2>/dev/null && bb_may "$SUB_SCOPE" Microsoft.Resources/deployments/write 2>/dev/null; then
+  BUDGET_COVERS_NODES=true
+  BUDGETS=$(bb_budgets "$SUB_SCOPE" "$ID" "$GROUP") ||
+    bb_die "Could not read the subscription's budgets, so a budget of this name that belongs to something else could be overwritten. Nothing was changed."
+  ! jq -e --arg name "/budget-$NAME" 'any(.[]; (.id | endswith($name)) and (.ours | not))' <<<"$BUDGETS" >/dev/null ||
+    bb_die "The subscription's budget budget-$NAME does not belong to deployment $ID in $GROUP; nothing was changed. Choose another --name."
+else
+  attend "The budget alert counts only what is in $GROUP, not the cluster's nodes, which are most of the cost: you may not create budgets on the subscription. For an alert on all of it, someone who also has Contributor on the subscription runs deploy.sh again with the same --name and settings."
+fi
+# An update keeps its budget's start date, which names the month it was made in.
+BUDGET_START=$(jq -r --arg name "/budget-$NAME" 'first(.[] | select(.ours and (.id | endswith($name))) | .start) // empty' <<<"${BUDGETS:-[]}")
 
 # Directory: app registrations, sign-in consent, people and groups.
 DIRECTORY_ROLES=$(az rest --method get --url "https://graph.microsoft.com/v1.0/$DEPLOYER_PATH/memberOf/microsoft.graph.directoryRole?\$select=displayName" \
@@ -886,11 +975,11 @@ Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $(jq -r .userMin 
 Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record"))
 Release:        $RELEASE ($DIGEST)
 Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
-                managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month$(on "$AI" && echo ", Microsoft Foundry resource")
+                managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes")$(on "$AI" && echo ", Microsoft Foundry resource")
 Admins to add:  $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
 Users to add:   $(jq -r 'if length == 0 then "none" else map(.name) | join(", ") end' <<<"$USERS")
                 deploy.sh adds access and never removes it; earlier Admins, Users and readers keep theirs.
-Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted; nobody can sign in until an administrator grants it")
+Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted by this run; nobody can sign in unless it was granted before, or until an administrator grants it")
 Security:       Defender for the database $(on "$DEFENDER" && echo "on (billed separately; see the Costs page)" || echo off); audit logs $(on "$AUDIT_LOGS" && echo "on (restarts the database server once)" || echo off)
 EOF
 if on "$AI"; then
@@ -915,19 +1004,25 @@ if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
 fi
 
 # A new DNS zone or hostname (INF-02, TDN-02): the gateway's role on the
-# previous zone is removed once the deployment stands, and the previous
-# record, which nothing here can tell from another host's, is named for the
-# operator to delete.
+# previous zone is removed once the deployment stands (after_deployment), and
+# the previous record, which nothing here can tell from another host's, is
+# named for the operator to delete. The previous zones are a setting of the
+# deployment until they hold no such role, so a run that fails forgets none.
 OLD_ZONE=$(was dnsZoneResourceId "")
 OLD_HOST=$(was hostname "")
-OLD_ZONE_ROLES='[]'
 if [[ -n $OLD_ZONE && ( $(lower "$OLD_ZONE") != $(lower "$DNS_ZONE") || $OLD_HOST != "$HOST" ) ]]; then
   attend "The A record for $OLD_HOST in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
-  if [[ $(lower "$OLD_ZONE") != $(lower "$DNS_ZONE") && -n $previous ]]; then
-    OLD_ZONE_ROLES=$(az deployment group show -g "$GROUP" -n "$previous" --query properties.outputs.owned.value.roleAssignments -o json 2>/dev/null |
-      jq -c --arg zone "$(lower "$OLD_ZONE")/" 'map(select(ascii_downcase | startswith($zone)))' 2>/dev/null || echo '[]')
-  fi
 fi
+PREVIOUS_ZONES='[]'
+while IFS= read -r zone; do
+  [[ -n $zone && $zone != "$(lower "$DNS_ZONE")" ]] || continue
+  # One that cannot be read is kept for after_deployment, which says so.
+  if principal_id=$(bb_az_read identity show -g "$GROUP" -n "id-$NAME-gateway" --query principalId) &&
+    { [[ -z $principal_id ]] || held=$(bb_zone_roles "$zone" "$(jq -r . <<<"$principal_id")"); }; then
+    [[ -n $principal_id && $held != '[]' ]] || continue
+  fi
+  PREVIOUS_ZONES=$(jq -c --arg z "$zone" '. + [$z]' <<<"$PREVIOUS_ZONES")
+done < <({ split "$(was previousDnsZones "")"; printf '%s\n' "$OLD_ZONE"; } | tr '[:upper:]' '[:lower:]' | sort -u)
 
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
@@ -938,13 +1033,15 @@ jq -n \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
-  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" '
+  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" \
+  --argjson previousZones "$PREVIOUS_ZONES" --argjson nodes "$BUDGET_COVERS_NODES" --arg start "$BUDGET_START" '
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified,
-     dnsZoneResourceId: $zone, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
+     dnsZoneResourceId: $zone, previousDnsZones: $previousZones, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
-     budgetEmails: $emails, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
+     budgetEmails: $emails, budgetCoversNodes: $nodes, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
+     + (if $start == "" then {} else {budgetStartDate: $start} end)
      | map_values({value: .}))}' >"$WORK/parameters.json"
 
 if [[ -n $PARAMS_ONLY ]]; then
@@ -963,12 +1060,5 @@ bb_step "6. Deployment (about 20 minutes)"
 az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
   bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
-
-while IFS= read -r assignment; do
-  [[ -z $assignment ]] && continue
-  bb_info "Removing the gateway's role on the previous DNS zone: $assignment"
-  az role assignment delete --ids "$assignment" -o none ||
-    bb_warn "Could not remove the role assignment $assignment on the previous DNS zone; remove it: az role assignment delete --ids $assignment"
-done < <(jq -r '.[]' <<<"$OLD_ZONE_ROLES")
 
 after_deployment

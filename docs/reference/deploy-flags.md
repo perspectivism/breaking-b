@@ -42,7 +42,8 @@ file; flags win, then the environment, then the file, then a prompt):
                              such as breaking-b.example.com (required)
   --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone
                              for the hostname's record; without it you add
-                             the record at your DNS provider
+                             the record at your DNS provider. An update keeps
+                             its zone; none stops using it
   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
                              the hostname, imported into the Key Vault
   --admins LIST              ADMINS: comma-separated users or groups, by
@@ -67,11 +68,14 @@ file; flags win, then the environment, then the file, then a prompt):
                              AI_DAILY_SEARCHES: first-install AI usage
                              limits. Never asked.
   --budget N                 BUDGET: monthly budget alert in US dollars
-                             (default the size's estimate, rounded up)
+                             (default the size's estimate, rounded up). It
+                             covers the cluster's nodes only when you may
+                             create budgets on the subscription
   --budget-email LIST        BUDGET_EMAIL: comma-separated addresses for
                              the alert (default your sign-in name)
   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
-                             cluster's API server (default none)
+                             cluster's API server (default none). An update
+                             keeps its list; none empties it
   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
                              (default off)
   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat

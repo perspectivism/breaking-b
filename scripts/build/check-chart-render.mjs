@@ -1,11 +1,11 @@
 // Checks what the Helm chart renders for the portable installation and for restore (K8S-01, K8S-02, SEC-08, ADM-06,
 // OBS-06): an ingress of the operator's own reaches api and Grafana when its namespace is named; the archive claim
 // takes the access mode given; ingest.suspend stops every ingest schedule; the restore Job has resources; api is
-// given Grafana's address under the public one.
+// given Grafana's address under the public one; a smallest number of replicas above the largest is refused.
 //
 // Usage: node scripts/build/check-chart-render.mjs   (needs helm)
 // Exit 1 on a finding.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +25,13 @@ export function render(sets, upgrade = false) {
     stdio: ["ignore", "pipe", "inherit"],
   });
   return loadAll(text).filter((o) => o && typeof o === "object");
+}
+
+/** Whether the chart refuses the given --set pairs. */
+function refuses(sets) {
+  const args = ["template", "breaking-b", chart, "-f", `${chart}/tests/values-azure.yaml`];
+  for (const s of sets) args.push("--set", s);
+  return spawnSync("helm", args, { cwd: root }).status !== 0;
 }
 
 const find = (objects, kind, name) =>
@@ -47,6 +54,16 @@ export function findings() {
     if ((find(closed, "NetworkPolicy", `breaking-b-${unit}`)?.spec?.ingress ?? []).length !== 0)
       out.push(`${unit}: with no gateway and no ingress namespace, traffic is let in`);
   }
+
+  // SCL-01, SCL-02: a range of replicas Kubernetes or KEDA would refuse is refused before anything is applied.
+  for (const [sets, refused] of [
+    [["api.autoscaling.minReplicas=4", "api.autoscaling.maxReplicas=3"], true],
+    [["worker.minReplicas=3", "worker.maxReplicas=2"], true],
+    [["worker.maxReplicas=0"], true],
+    [["api.autoscaling.minReplicas=3", "api.autoscaling.maxReplicas=3"], false],
+  ])
+    if (refuses(sets) !== refused)
+      out.push(`replicas: ${sets.join(", ")} is ${refused ? "accepted" : "refused"}`);
 
   // K8S-02: the archive claim's access mode.
   const many = render([...portable, "archive.accessMode=ReadWriteMany"]);

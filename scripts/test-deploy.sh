@@ -110,7 +110,15 @@ case "$*" in
   "rest --method post "*)
     name=$(grep -Eo '"(name|subdomainName)":"[^"]*"' <<<"$*" | cut -d'"' -f4)
     grep -qx "$name" "$FAKE/taken" 2>/dev/null && echo false || echo true ;;
-  *"/providers/Microsoft.Authorization/permissions"*) cat "$FAKE/permissions.json" ;;
+  *"/providers/Microsoft.Authorization/permissions"*) scope=${args#*https://management.azure.com}; scope=${scope%%/providers/Microsoft.Authorization*}
+    jq --arg s "$scope" '.[$s] // empty' "$FAKE/scoped-permissions.json" 2>/dev/null | grep . || cat "$FAKE/permissions.json" ;;
+  *"/oauth2PermissionGrants"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/consent.json" ;;
+  *"/servicePrincipals/api-principal/appRoleAssignments"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/graph-roles.json" ;;
+  "identity show "*) echo '"gateway-principal"' ;;
+  "rest --method get --url https://management.azure.com/"*"/dnszones/"*"/roleAssignments?"*"principalId%20eq%20'gateway-principal' -o json")
+    [[ ! -f $FAKE/zone-roles-denied ]] || denied
+    zone=${args#*https://management.azure.com}; zone=${zone%%/providers/Microsoft.Authorization*}
+    jq --arg z "$zone" --rawfile gone <(cat "$FAKE/roles-deleted" 2>/dev/null) '{value: [.[] | select((ascii_downcase | startswith($z + "/")) and (. as $r | $gone | split("\n") | index($r) | not)) | {id: .}]}' "$FAKE/zone-roles.json" ;;
   *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
   *"authorizationPolicy"*) echo true ;;
   *"/v1.0/organization?"*) cat "$FAKE/domains.json" 2>/dev/null || exit 1 ;;
@@ -126,6 +134,8 @@ case "$*" in
   *"/directory/deletedItems/microsoft.graph.application?"*) cat "$FAKE/deleted-apps" 2>/dev/null || echo '{"value": []}' ;;
   *"/Microsoft.Consumption/budgets?"*) [[ ! -f $FAKE/budgets-denied ]] || denied
     cat "$FAKE/budgets.json" 2>/dev/null || echo '{"value": []}' ;;
+  "rest --method delete "*"/microsoft.consumption/budgets/"*) id=${args#*https://management.azure.com}; id=${id%%\?*}; echo "$id" >>"$FAKE/deleted"
+    jq --arg id "$id" '.value |= map(select((.id | ascii_downcase) != $id))' "$FAKE/budgets.json" >"$FAKE/b" && mv "$FAKE/b" "$FAKE/budgets.json" ;;
   "rest --method delete "*) echo "$*" >>"$FAKE/purged" ;;
   "keyvault list-deleted "*"--query "*) ;;
   "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || echo '[]' ;;
@@ -148,7 +158,9 @@ case "$*" in
     add() { jq -c --arg id "$RG_ID/providers/$1" --arg d "$id" 'map(select(.id != $id)) + [{id: $id, tagged: true, deployment: $d}]' "$FAKE/resources.json" 2>/dev/null >"$FAKE/r" ||
       jq -nc --arg id "$RG_ID/providers/$1" --arg d "$id" '[{id: $id, tagged: true, deployment: $d}]' >"$FAKE/r"; mv "$FAKE/r" "$FAKE/resources.json"; }
     add "Microsoft.KeyVault/vaults/kv-$name"
-    [[ ! -f $FAKE/deploy-fails ]] || { echo "Synthetic: the deployment failed" >&2; exit 1; }
+    add "Microsoft.ManagedIdentity/userAssignedIdentities/id-$name-gateway"
+    # A failed run replaces the record of the one before it, and has no outputs.
+    [[ ! -f $FAKE/deploy-fails ]] || { echo null >"$FAKE/deployed"; echo "Synthetic: the deployment failed" >&2; exit 1; }
     add "Microsoft.ContainerService/managedClusters/aks-$name"
     jq --slurpfile p "$FAKE/params.json" '.attention.value = $p[0].parameters.attention.value' "$FAKE/outputs.json" >"$FAKE/deployed" ;;
   "deployment group what-if "*) ;;
@@ -177,7 +189,6 @@ case "$*" in
   "rest --method get --url https://management.azure.com/"*"/roleAssignments/"*) id=${args#*https://management.azure.com}; id=${id%%\?*}
     if [[ ! -f $FAKE/role-delete-fails ]] && grep -qxF "$id" "$FAKE/roles-deleted" 2>/dev/null; then missing; fi
     echo '{"id": "synthetic"}' ;;
-  "deployment group show "*"--query properties.outputs.owned.value.roleAssignments -o json") jq .owned.value.roleAssignments "$FAKE/deployed" ;;
   "resource show --ids "*"/fluxConfigurations/"*) echo Compliant ;;
   "resource list --resource-type Microsoft.ContainerService/managedClusters -o json") cat "$FAKE/clusters.json" ;;
   "resource list -g rg-synthetic -o json") jq -c 'map(select(.id | ascii_downcase | contains("/resourcegroups/rg-synthetic/"))) | map({id, name: (.id | split("/") | last),
@@ -215,7 +226,9 @@ case "$*" in
     echo "ghcr.io/synthetic/breaking-b@sha256:synthetic" ;;
   *" apply -f -") cat >"$FAKE/pod.yaml" ;;
   *" wait "*) [[ ! -f $FAKE/pod-fails ]] ;;
-  *" port-forward "*) echo "Forwarding from 127.0.0.1:15432 -> 5432"; sleep 30 ;;
+  *" port-forward "*) echo "$$" >"$FAKE/forward.pid"; echo "Forwarding from 127.0.0.1:15432 -> 5432"
+    # kubectl stops on an interrupt, though a shell starts its background programs ignoring one.
+    exec perl -e '$SIG{INT} = "DEFAULT"; sleep 30' ;;
   *) ;;
 esac
 EOF
@@ -224,6 +237,14 @@ cat >"$WORK/bin/psql" <<'EOF'
 [[ $1 == --version ]] && { echo "psql (PostgreSQL) 17.2"; exit 0; }
 printf '%s\n' "$@" >"$FAKE/psql.args"
 [[ -n ${PGPASSWORD:-} ]] && echo "password from token: yes" >>"$FAKE/psql.args"
+if [[ -f $FAKE/interrupt ]]; then
+  # Ctrl+C: the terminal signals psql's whole process group; psql cancels the query and goes on.
+  trap 'echo cancelled >>"$FAKE/psql.args"' INT
+  kill -INT -- "-$(ps -o pgid= -p $$ | tr -d ' ')"
+  sleep 0.2
+  kill -0 "$(cat "$FAKE/forward.pid")" && echo "tunnel still open" >>"$FAKE/psql.args"
+fi
+exit 0
 EOF
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$FAKE/kubelogin.log"\n' >"$WORK/bin/kubelogin"
 printf '#!/usr/bin/env bash\necho 203.0.113.7\n' >"$WORK/bin/dig"
@@ -244,6 +265,9 @@ world() {
   echo '["Application Administrator"]' >"$FAKE/roles.json"
   echo '["contoso.onmicrosoft.com", "Example.com"]' >"$FAKE/domains.json"
   echo '[]' >"$FAKE/assigned.json"
+  echo '{"value": [{"consentType": "AllPrincipals", "scope": "app.access"}, {"consentType": "AllPrincipals", "scope": "email offline_access openid profile"}]}' >"$FAKE/consent.json"
+  echo '{"value": [{"appRoleId": "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"}]}' >"$FAKE/graph-roles.json"
+  echo '[]' >"$FAKE/zone-roles.json"
   jq -n --arg a "$ALICE" '[{objectId: $a, name: "alice@example.com", displayName: "Alice Synthetic"}]' >"$FAKE/users.json"
   jq -n --arg t "$TEAM" --arg t1 "$TWIN1" --arg t2 "$TWIN2" \
     '[{objectId: $t, name: "Synthetic team"}, {objectId: $t1, name: "Synthetic twins"}, {objectId: $t2, name: "Synthetic twins"}]' >"$FAKE/groups.json"
@@ -253,7 +277,7 @@ world() {
   jq -n --arg rg "$RG_ID" '{
     size: {value: "small"}, clusterName: {value: "aks-synthetic"}, nodeResourceGroup: {value: "rg-synthetic-nodes"},
     keyVault: {value: "kv-synthetic"}, mcpClientId: {value: "mcp-client-synthetic"}, databaseHost: {value: "psql-synthetic.postgres.database.azure.com"}, databaseName: {value: "breakingb"},
-    attention: {value: []}, appRoles: {value: {principalId: "sp-synthetic", Admin: "role-admin", User: "role-user"}},
+    attention: {value: []}, identities: {value: [{unit: "api", principalId: "api-principal"}, {unit: "gateway", principalId: "gateway-principal"}]}, appRoles: {value: {principalId: "sp-synthetic", Admin: "role-admin", User: "role-user"}},
     urls: {value: {app: "https://bb.example.com/", apiDocs: "https://bb.example.com/openapi", mcp: "https://bb.example.com/mcp",
       grafana: "https://bb.example.com/grafana/", health: "https://bb.example.com/health/ready"}},
     owned: {value: {resources: [($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"),
@@ -281,6 +305,17 @@ RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
 other_app() {
   printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
   jq -nc --arg s "$OTHER_SUB" '["breaking-b-deployment=breakingbsyn", "breaking-b-scope=/subscriptions/" + $s + "/resourcegroups/rg-synthetic"]' >"$FAKE/app-tags.json"
+}
+
+# subscription_budget KEY GROUP: one budget of this name on the subscription, counting GROUP and its nodes.
+subscription_budget() {
+  jq -n --arg s "/subscriptions/$SUB" --arg key "$1" --arg group "$2" '{value: [{id: ($s + "/providers/Microsoft.Consumption/budgets/budget-breakingbsyn"), name: "budget-breakingbsyn",
+    properties: {timePeriod: {startDate: "2026-03-01T00:00:00Z"}, filter: {dimensions: {name: "ResourceGroupName", operator: "In", values: [$group, "rg-synthetic-nodes"]}}, notifications: {($key): {}}}}]}' >"$FAKE/budgets.json"
+}
+
+# no_subscription_rights: allowed everything in the resource group, and to create groups, but no budget on the subscription.
+no_subscription_rights() {
+  jq -n --arg s "/subscriptions/$SUB" '{($s): {value: [{actions: ["Microsoft.Resources/*", "Microsoft.ContainerService/*", "Microsoft.Authorization/*"], notActions: []}]}}' >"$FAKE/scoped-permissions.json"
 }
 
 # budgets OURS: one budget of this name in the group.
@@ -499,8 +534,53 @@ check "an unregistered resource provider stops the run with the command to regis
 
 world
 echo '["Application Developer"]' >"$FAKE/roles.json"
-t13() { deploy --yes --name breakingbsyn && [[ $(param grantConsent) == false ]] && grep -q "Sign-in consent was not granted for your organization, and nobody can sign in until it is" "$FAKE/out" && ! grep -q "consent at first sign-in" "$FAKE/out"; }
+echo '{"value": []}' >"$FAKE/consent.json"
+t13() { deploy --yes --name breakingbsyn && [[ $(param grantConsent) == false ]] && grep -q "Sign-in consent is not granted for your organization, and nobody can sign in until it is" "$FAKE/out" && ! grep -q "consent at first sign-in" "$FAKE/out"; }
 check "without a role that may grant consent, consent is skipped and listed as blocking sign-in until an administrator grants it (IAM-03)" t13
+
+world
+echo '["Application Developer"]' >"$FAKE/roles.json"
+t13b() {
+  deploy --yes --name breakingbsyn && [[ $(param grantConsent) == false ]] && ! grep -q "^   - .*consent" "$FAKE/out" || return 1
+  touch "$FAKE/graph-down"
+  deploy --yes --name breakingbsyn && grep -q "^   - The last run did not grant sign-in consent .* could not be read" "$FAKE/out"
+}
+check "consent an administrator or an earlier run granted is not asked for again, and consent that cannot be read is not called missing (IAM-03, DEP-06)" t13b
+
+world
+t13c() {
+  deploy --yes --name breakingbsyn && ! grep -q "who holds its roles" "$FAKE/out" || return 1
+  echo '{"value": [{"appRoleId": "another-role"}]}' >"$FAKE/graph-roles.json"
+  deploy --yes --name breakingbsyn && grep -q "Optional: Breaking B may not read who holds its roles, .*neither the No Admin alert nor its banner can appear" "$FAKE/out"
+}
+check "the summary says when the No Admin alert cannot work for lack of its Microsoft Graph permission (IAM-06, DEP-06)" t13c
+
+world
+t13d() {
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q "a month, nodes included" "$FAKE/out" || return 1
+  subscription_budget actual80_breakingbsyn RG-synthetic
+  deploy --yes --name breakingbsyn && [[ $(param budgetStartDate) == '"2026-03-01"' ]] || return 1
+  # The same deployment ID in another resource group of the subscription.
+  subscription_budget actual80_breakingbsyn rg-other
+  : >"$FAKE/az.log"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The subscription's budget budget-breakingbsyn does not belong to deployment breakingbsyn in rg-synthetic" "$FAKE/out"
+}
+check "the budget alert counts the cluster's nodes, keeps its start date on an update, and never replaces another deployment's (INF-01, INF-02, OBS-05)" t13d
+
+world
+no_subscription_rights
+t13e() {
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false ]] && grep -q "a month, without the nodes" "$FAKE/out" &&
+    grep -q "^   - The budget alert counts only what is in rg-synthetic, not the cluster's nodes" "$FAKE/out"
+}
+check "someone who may not create budgets on the subscription still deploys, and is told that the alert misses the nodes (INF-01, DEP-04)" t13e
+
+world
+jq -n --arg g /subscriptions/synthetic-dns/resourceGroups/rg-dns '{($g): {value: [{actions: ["Microsoft.Network/*"], notActions: []}]}}' >"$FAKE/scoped-permissions.json"
+t13f() {
+  ! deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ $(created) == 0 ]] && grep -q "You may not create deployments in the DNS zone's resource group, rg-dns" "$FAKE/out"
+}
+check "a DNS zone in a resource group where the deployer may not deploy stops the run before anything is created (DEP-04)" t13f
 
 fi
 if part settings; then
@@ -619,6 +699,26 @@ t15m() {
     [[ $(cat "$FAKE/subscription") == "$SUB" ]]
 }
 check "the Azure CLI's subscription is set back to the caller's when the run ends" t15m
+
+world
+t15o() {
+  deploy --yes --name breakingbsyn --dns-zone "$zone" --api-server-cidrs 192.0.2.0/24 || return 1
+  deploy --yes --name breakingbsyn && [[ $(param dnsZoneResourceId) == "\"$zone\"" && $(param apiServerAllowedCidrs) == '["192.0.2.0/24"]' ]] || return 1
+  deploy --yes --name breakingbsyn --dns-zone none --api-server-cidrs NONE &&
+    [[ $(param dnsZoneResourceId) == '""' && $(param apiServerAllowedCidrs) == '[]' && $(param previousDnsZones) == '[]' ]]
+}
+check "an update keeps the DNS zone and the API server's addresses, and none clears each (DEP-02, SEC-12)" t15o
+
+world
+t15p() {
+  deploy --yes --name breakingbsyn || return 1
+  touch "$FAKE/deploy-fails"
+  ! deploy --yes --name breakingbsyn || return 1
+  jq -n '[{resourceGroup: "rg-synthetic", tags: {app: "breaking-b", "breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json"
+  ! (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --show-endpoints) >"$FAKE/out" 2>&1 &&
+    grep -q "The last run of the deployment breaking-b-breakingbsyn in rg-synthetic did not finish" "$FAKE/out" && ! grep -q "1. Addresses" "$FAKE/out"
+}
+check "--show-endpoints says that the last run failed instead of printing a summary without addresses (DEP-07)" t15p
 
 world
 t15n() {
@@ -964,13 +1064,54 @@ world
 zone2=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.org
 t20g() {
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq --arg r "$zone/providers/Microsoft.Authorization/roleAssignments/old" '.owned.value.roleAssignments = [$r]' "$FAKE/deployed" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployed"
-  rm -f "$FAKE/roles-deleted"
-  deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org &&
-    grep -qx "$zone/providers/Microsoft.Authorization/roleAssignments/old" "$FAKE/roles-deleted" &&
-    [[ $(param attention) == *"The A record for bb.example.com in the DNS zone example.com pointed at this deployment before"* ]]
+  jq -n --arg r "${zone,,}/providers/Microsoft.Authorization/roleAssignments/old" --arg s "${zone2,,}/providers/Microsoft.Authorization/roleAssignments/new" '[$r, $s]' >"$FAKE/zone-roles.json"
+  # The move fails, and the retry knows only the new zone's settings: the old zone is not forgotten.
+  touch "$FAKE/deploy-fails"
+  ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org || return 1
+  [[ $(param attention) == *"The A record for bb.example.com in the DNS zone example.com pointed at this deployment before"* && ! -f $FAKE/roles-deleted ]] || return 1
+  rm "$FAKE/deploy-fails"
+  deploy --yes --name breakingbsyn --hostname bb.example.org &&
+    [[ $(cat "$FAKE/roles-deleted") == "${zone,,}/providers/Microsoft.Authorization/roleAssignments/old" && $(param previousDnsZones) == "[\"${zone,,}\"]" ]] || return 1
+  deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param previousDnsZones) == '[]' ]]
 }
-check "moving to another DNS zone removes the gateway's role on the previous one and names its old record (INF-02, TDN-02)" t20g
+check "moving to another DNS zone removes the gateway's role on the previous one, after a failed run too, and names its old record (INF-02, TDN-02)" t20g
+
+owned_world
+t20o() {
+  echo breakingbsyn >"$FAKE/created-by"
+  deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
+  jq -n --arg r "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" '[$r]' >"$FAKE/zone-roles.json"
+  touch "$FAKE/deploy-fails"
+  ! deploy --yes --name breakingbsyn || return 1
+  touch "$FAKE/zone-roles-denied"
+  : >"$FAKE/az.log"
+  ! teardown --yes && grep -q "Could not read the role assignments on the DNS zone ${zone,,}" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
+  rm "$FAKE/zone-roles-denied"
+  teardown --yes && grep -qx "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
+}
+check "teardown after a failed run, whose record names no role assignment, still finds the gateway's role on the DNS zone (TDN-02, TDN-03)" t20o
+
+owned_world
+t20p() {
+  echo breakingbsyn >"$FAKE/created-by"
+  subscription_budget actual80_breakingbsyn rg-synthetic
+  teardown --yes && grep -q "the budget alert /subscriptions/$SUB/providers/microsoft.consumption/budgets/budget-breakingbsyn" "$FAKE/out" &&
+    grep -qx "/subscriptions/$SUB/providers/microsoft.consumption/budgets/budget-breakingbsyn" "$FAKE/deleted" && grep -q "Nothing left" "$FAKE/out" || return 1
+  owned_world
+  subscription_budget actual80_breakingbsyn rg-other
+  teardown --yes && ! grep -q budgets "$FAKE/deleted" || return 1
+  # Who may not read the subscription's budgets made none, unless the record says one was made.
+  owned_world
+  touch "$FAKE/budgets-denied"
+  echo breakingbsyn >"$FAKE/created-by"
+  ! teardown --yes && grep -q "the budget alert on the subscription (could not be read)" "$FAKE/out" || return 1
+  owned_world
+  touch "$FAKE/budgets-denied"
+  echo breakingbsyn >"$FAKE/created-by"
+  jq '.parameters.budgetCoversNodes.value = false' "$FAKE/params.json" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/params.json"
+  teardown --yes && grep -q "Nothing left" "$FAKE/out"
+}
+check "teardown deletes the subscription's budget for this deployment and group, keeps another group's, and reports one it cannot read (INF-02, TDN-03)" t20p
 
 owned_world
 t21() {
@@ -1094,6 +1235,23 @@ t26c() {
     [[ -z $(ls -A "$FAKE/tmp") ]]
 }
 check "when the allowed addresses cannot be reread, db-connect says the address may remain and still removes its local files" t26c
+
+connect_world
+touch "$FAKE/interrupt"
+t26e() {
+  mkdir -p "$FAKE/tmp"
+  # setsid: the interrupt reaches this run's process group, not the test's. perl: the parts
+  # run in the background, where a shell ignores interrupts and its programs inherit that.
+  (cd "$FAKE" && TMPDIR=$FAKE/tmp BB_PROPAGATION_SLEEP=0 PATH="$WORK/bin:$PATH" perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' setsid --wait "$CONNECT") >"$FAKE/out" 2>&1 &&
+    grep -qx cancelled "$FAKE/psql.args" && grep -qx "tunnel still open" "$FAKE/psql.args" &&
+    [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]] || return 1
+  for _ in $(seq 50); do
+    kill -0 "$(cat "$FAKE/forward.pid")" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  return 1
+}
+check "Ctrl+C in psql cancels the query and leaves the tunnel open; leaving psql ends the tunnel (DB-09)" t26e
 
 connect_world
 echo 3 >"$FAKE/get-fails"

@@ -86,7 +86,7 @@ found=$(bb_find_deployment)
 read -r GROUP ID <<<"$found"
 NAME_OF_DEPLOYMENT=$(bb_deployment_name "$GROUP" "$ID")
 [[ -n $NAME_OF_DEPLOYMENT ]] || bb_die "No deployment $ID in $GROUP."
-OUTPUTS=$(az deployment group show -g "$GROUP" -n "$NAME_OF_DEPLOYMENT" --query properties.outputs -o json)
+OUTPUTS=$(bb_outputs "$GROUP" "$NAME_OF_DEPLOYMENT") || exit 1
 CLUSTER=$(jq -r .clusterName.value <<<"$OUTPUTS")
 DB_HOST=$(jq -r .databaseHost.value <<<"$OUTPUTS")
 DB_NAME=$(jq -r .databaseName.value <<<"$OUTPUTS")
@@ -124,7 +124,7 @@ set_ranges() {
 cleanup() {
   local status=$? now remove="Remove it: az aks update -g $GROUP -n $CLUSTER --api-server-authorized-ip-ranges <the others>"
   trap - EXIT INT TERM
-  [[ -z $FORWARD ]] || kill "$FORWARD" 2>/dev/null || true
+  [[ -z $FORWARD ]] || kill -- "-$FORWARD" 2>/dev/null || true
   if [[ -n $POD ]]; then
     kubectl --kubeconfig "$WORK/kubeconfig" -n "$NAMESPACE" delete pod "$POD" --wait=false >/dev/null 2>&1 ||
       bb_warn "Could not delete the relay pod $POD; it stops by itself within 8 hours."
@@ -215,8 +215,12 @@ k wait --for=condition=Ready "pod/$POD" --timeout=180s >/dev/null ||
   bb_die "The relay pod did not start. See: kubectl -n $NAMESPACE describe pod $POD"
 
 bb_step "3. Tunnel"
+# In a process group of its own (set -m): Ctrl+C in psql cancels a query, and
+# would otherwise reach the port forward too and end the session.
+set -m
 k port-forward "pod/$POD" "$LOCAL_PORT:5432" --address 127.0.0.1 >"$WORK/forward.log" 2>&1 &
 FORWARD=$!
+set +m
 for _ in $(seq 30); do
   grep -q 'Forwarding from' "$WORK/forward.log" && break
   kill -0 "$FORWARD" 2>/dev/null || bb_die "The port forward stopped: $(cat "$WORK/forward.log")"
@@ -237,6 +241,8 @@ bb_step "4. psql as $USER_NAME (Ctrl+D to leave)"
 PGPASSWORD=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
 export PGPASSWORD
 set +e
+# From here Ctrl+C is psql's: caught and ignored here, not ignored by psql.
+trap : INT
 psql "host=$DB_HOST hostaddr=127.0.0.1 port=$LOCAL_PORT dbname=$DB_NAME user=$(conninfo_value "$USER_NAME") sslmode=verify-full sslrootcert=system" \
   ${PSQL_ARGS[@]+"${PSQL_ARGS[@]}"}
 exit $?

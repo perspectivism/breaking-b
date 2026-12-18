@@ -5,7 +5,8 @@
 # the registry probe that keeps reruns from republishing, and the rerun's
 # reuse of an image only with this workflow's attestation, against a fake
 # docker, and of a chart only with that attestation and the release's
-# image; the check that a release's commit is on main; and image.sh's
+# image; the check that a release's commit is on main; the image's digest
+# in the release notes; and image.sh's
 # argument checks. scripts/test-deploy.sh covers
 # bundle-deploy.sh; the host test builds a real image with image.sh.
 set -euo pipefail
@@ -39,6 +40,18 @@ pack_repeatable() {
   cmp "$work/pack1/mapping-pack.zip" "$work/pack2/mapping-pack.zip"
 }
 check "rebuilding the pack from the same files gives the same bytes, so a rerun release changes nothing (CI-04)" pack_repeatable
+
+# --- release-notes.sh --------------------------------------------------
+notes_digest() {
+  local first second notes="$root/scripts/build/release-notes.sh"
+  first=sha256:$(printf 'a%.0s' {1..64}) second=sha256:$(printf 'b%.0s' {1..64})
+  printf '## 1.2.0\r\n\r\n* a change\r\n' | "$notes" ghcr.io/example/breaking-b "$first" >"$work/notes1" &&
+    "$notes" ghcr.io/example/breaking-b "$second" <"$work/notes1" >"$work/notes2" &&
+    "$notes" ghcr.io/example/breaking-b "$second" <"$work/notes2" >"$work/notes3" && cmp "$work/notes3" "$work/notes2" || return 1
+  grep -qx '\* a change' "$work/notes2" && grep -qx "$second" "$work/notes2" && ! grep -q "$first" "$work/notes2" || return 1
+  ! "$notes" ghcr.io/example/breaking-b "" <"$work/notes1"
+}
+check "the release notes name the image's digest once, also after a rerun (SEC-13)" notes_digest
 
 # --- wait-for-host-test.sh ---------------------------------------------
 mkdir "$work/bin"

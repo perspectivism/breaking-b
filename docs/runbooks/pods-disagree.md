@@ -10,13 +10,15 @@ Each pod loads the newest published bundle into memory. One that cannot, for lac
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. The **Data integrity** dashboard: the bundle each pod serves, and the newest published bundle.
 2. The **Kubernetes** dashboard: memory of the lagging pod against its limit.
-3. `kubectl logs <pod>` for the lagging pod.
+3. `kubectl logs <pod> -n breaking-b` for the lagging pod.
 
 ## Fix
 
-Delete the lagging pod: `kubectl delete pod <pod>`. Its replacement loads the newest bundle before it takes traffic. If replacements also fall behind, raise the `api` memory limit in the Helm values: the snapshot grew.
+Delete the lagging pod: `kubectl delete pod <pod> -n breaking-b`. Its replacement loads the newest bundle before it takes traffic. If replacements also fall behind, raise the `api` memory limit in the Helm values: the snapshot grew.
 
 ## Related
 

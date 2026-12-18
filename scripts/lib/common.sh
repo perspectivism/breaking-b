@@ -266,15 +266,29 @@ bb_app_owner() {
         (if ($tags | map(ascii_downcase) | index($scope | ascii_downcase)) and ($tags | index($id)) then "ours" else "other" end)
       elif $recorded | index($object) then "ours" else "unknown" end' <<<"$1"
 }
-# bb_budgets SCOPE ID: the budgets on the resource group SCOPE, as
-# [{id, ours}]; ours when a notification's name carries deployment ID.
+# bb_budgets SCOPE ID [GROUP]: the budgets on SCOPE, a resource group's or the
+# subscription's resource ID, as [{id, ours, start}]; ours when a
+# notification's name carries deployment ID and, on the subscription, the
+# budget's filter also names the resource group GROUP.
 bb_budgets() {
   local answer
   answer=$(bb_az_read rest --method get --url "https://management.azure.com$1/providers/Microsoft.Consumption/budgets?api-version=2024-08-01") || return 1
-  jq -c --arg scope "$1" --arg id "$(tr '-' '_' <<<"$2")" '
-    [.value[]? | select((.id // "") | ascii_downcase | contains("/resourcegroups/" + ($scope | split("/") | last | ascii_downcase) + "/"))
+  jq -c --arg scope "$1" --arg id "$(tr '-' '_' <<<"$2")" --arg group "${3:-}" '
+    [.value[]? | (.id // "" | ascii_downcase) as $at
+      | select(if $group == "" then $at | contains("/resourcegroups/" + ($scope | split("/") | last | ascii_downcase) + "/")
+          else $at | contains("/resourcegroups/") | not end)
       | {id: (($scope + "/providers/Microsoft.Consumption/budgets/" + .name) | ascii_downcase),
-         ours: ((.properties.notifications // {}) | has("actual80_" + $id))}]' <<<"${answer:-"{}"}"
+         ours: (((.properties.notifications // {}) | has("actual80_" + $id))
+           and ($group == "" or any(.properties.filter | .. | objects | select(.name? == "ResourceGroupName") | .values[]?; ascii_downcase == ($group | ascii_downcase)))),
+         start: (.properties.timePeriod.startDate // "" | .[0:10])}]' <<<"${answer:-"{}"}"
+}
+# bb_zone_roles ZONE PRINCIPAL: the IDs of the role assignments PRINCIPAL, an
+# object ID, holds on the DNS zone ZONE, a resource ID, as a JSON array. Read
+# live: a deployment run that failed records no outputs.
+bb_zone_roles() {
+  local answer
+  answer=$(bb_az_read rest --method get --url "https://management.azure.com$1/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=principalId%20eq%20'$2'") || return 1
+  jq -c --arg zone "$1/" '[.value[]?.id | select(ascii_downcase | startswith($zone | ascii_downcase))]' <<<"${answer:-"{}"}"
 }
 
 # bb_id_ok ID: whether ID can be a deployment ID: it is part of tags, names,
@@ -339,8 +353,8 @@ bb_find_deployment() {
 
 # bb_deployment_name GROUP ID: the name of deployment ID's Azure deployment
 # in GROUP: breaking-b-ID from deploy.sh, or, from the Azure Developer CLI,
-# the latest whose outputs name ID. Nothing when there is none; fails when
-# the deployments could not be read.
+# the latest whose outputs name ID, or whose settings do when none finished.
+# Nothing when there is none; fails when the deployments could not be read.
 bb_deployment_name() {
   local found
   found=$(bb_az_read deployment group show -g "$1" -n "breaking-b-$2" --query name) || return 1
@@ -348,7 +362,21 @@ bb_deployment_name() {
     printf 'breaking-b-%s' "$2"
   else
     found=$(bb_az_read deployment group list -g "$1") || return 1
-    jq -r --arg id "$2" '[.[] | select(.properties.outputs.deploymentId.value == $id)]
-      | sort_by(.properties.timestamp) | last | .name // empty' <<<"${found:-[]}"
+    # releaseTag: the modules' own deployments are in the group too, and some take the ID.
+    jq -r --arg id "$2" 'sort_by(.properties.timestamp)
+      | (map(select(.properties.outputs.deploymentId.value == $id)) | last)
+        // (map(select(.properties.parameters | .deploymentId.value == $id and .releaseTag != null)) | last)
+      | .name // empty' <<<"${found:-[]}"
   fi
+}
+
+# bb_outputs GROUP NAME: the outputs of the Azure deployment NAME. Stops when
+# it recorded none: a run that failed replaces the record of the one before it.
+bb_outputs() {
+  local outputs
+  outputs=$(az deployment group show -g "$1" -n "$2" --query properties.outputs -o json) ||
+    bb_die "Could not read the deployment $2 in $1; see the message above."
+  [[ -n $outputs && $outputs != null && $outputs != '{}' ]] ||
+    bb_die "The last run of the deployment $2 in $1 did not finish, so it recorded no addresses or names. Run deploy.sh again with the same --name and settings, then try again."
+  printf '%s' "$outputs"
 }

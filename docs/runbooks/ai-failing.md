@@ -10,9 +10,11 @@ Pricing does not depend on AI and is unaffected. While Foundry fails, users get 
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. The **AI** dashboard: requests by role and outcome. `throttled` is Foundry's rate limit; `refused` is a rejected request, often sign-in or a deployment that does not exist; `unknown` is anything else.
 2. **Status** in administration: a sign-in warning means no one is signed in to Foundry.
-3. `kubectl exec deployment/<api deployment> -- dotnet BreakingB.Worker.dll ai check` reports each role's deployment as the pod's identity sees it.
+3. `kubectl exec deployment/<api deployment> -n breaking-b -- dotnet BreakingB.Worker.dll ai check` reports each role's deployment as the pod's identity sees it.
 4. Azure status and the Foundry resource's quotas in the Azure portal.
 
 ## Fix

@@ -9,8 +9,8 @@
 # waits for its ci.yml run, host test included, to pass, then checks the commit out by
 # SHA and builds the image from an exported snapshot (scripts/build/image.sh), scans
 # it, pushes it, attests it and verifies the attestation before naming its
-# digest anywhere, then publishes the signed Helm chart and attaches the
-# release assets.
+# digest anywhere, then publishes the signed Helm chart, attaches the
+# release assets and adds the digest to the release notes.
 #
 # Run it by hand from main (workflow_dispatch) with a release tag to publish
 # that release again after a partial failure: what is already published is
@@ -332,6 +332,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      # Where deploy.sh sends an operator who installs a release other than its
+      # own. A rerun replaces the section instead of adding another.
+      - name: Name the image's digest in the release notes (SEC-13)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body |
+            scripts/build/release-notes.sh "$IMAGE" "$DIGEST" >"$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
 
   mapping-pack:
     name: Release the mapping pack alone

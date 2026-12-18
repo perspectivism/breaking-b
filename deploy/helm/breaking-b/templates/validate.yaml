@@ -20,3 +20,11 @@ Settings the application would refuse at start, refused at render time instead
 {{- if and (eq .Values.database.authentication "Entra") (ne .Values.database.sslMode "VerifyFull") }}
 {{- fail "Entra tokens are sent only to a verified server: database.sslMode must be VerifyFull" }}
 {{- end }}
+{{- /* Kubernetes and KEDA refuse such a range only once the rest of the release is applied. */}}
+{{- $api := .Values.api.autoscaling }}
+{{- if gt (max 1 (int $api.minReplicas)) (max 0 (int $api.maxReplicas)) }}
+{{- fail (printf "api.autoscaling.minReplicas (%d) is above maxReplicas (%d)" (int $api.minReplicas) (int $api.maxReplicas)) }}
+{{- end }}
+{{- if gt (int .Values.worker.minReplicas) (int .Values.worker.maxReplicas) }}
+{{- fail (printf "worker.minReplicas (%d) is above maxReplicas (%d)" (int .Values.worker.minReplicas) (int .Values.worker.maxReplicas)) }}
+{{- end }}

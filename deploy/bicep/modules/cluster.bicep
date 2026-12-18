@@ -51,6 +51,10 @@ resource subnetAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+// AKS's DNS proxy on each node stays off. From Kubernetes 1.37.2, AKS turns it on in a node pool that says nothing, when
+// the cluster has no network policy yet, as on a first deployment; pods then ask a node address that the chart's DNS
+// policy, which names the kube-dns pods, refuses (https://learn.microsoft.com/azure/aks/localdns-custom, retrieved
+// 2026-12-18). Written out in each pool, as check-azure-settings.mjs reads it.
 resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
   name: 'aks-${name}'
   location: location
@@ -106,6 +110,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         vnetSubnetID: subnet.id
         availabilityZones: zones
         nodeTaints: ['CriticalAddonsOnly=true:NoSchedule']
+        localDNSProfile: { mode: 'Disabled' }
       }
       {
         name: 'user'
@@ -119,6 +124,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         osSKU: 'AzureLinux'
         vnetSubnetID: subnet.id
         availabilityZones: zones
+        localDNSProfile: { mode: 'Disabled' }
       }
     ]
   }

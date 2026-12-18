@@ -20,7 +20,7 @@ Abbreviations: application programming interface (API), architecture decision re
 | --- | --- |
 | Any | The **Status** page (Admins): data in use, checks and warnings; `/health/ready` |
 | Azure | `deploy.sh --show-endpoints`: the summary and **Needs attention**; Grafana's dashboards and alerts |
-| Kubernetes | `kubectl get pods,jobs -n breaking-b` and `kubectl logs` for the failing pod |
+| Kubernetes | `kubectl get pods,jobs -n breaking-b` and `kubectl logs <pod> -n breaking-b`; on Azure, [reach the cluster](../runbooks/README.md#reaching-the-cluster) first |
 | Docker Compose | `docker compose ps` and `docker compose logs <service>` |
 
 Logs never contain uploaded claims or their contents (BULK-05); never share an uploaded file to report a problem.
@@ -31,6 +31,7 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 | --- | --- |
 | "Need admin approval" at sign-in | Consent was not granted for the organization. An administrator grants it in the Entra admin center (the app registration, **API permissions**, **Grant admin consent**); people cannot consent themselves, since the application requires assignment. |
 | Signed in, but refused | The person holds neither Admin nor User. Assign a role on the app registration's **Users and groups** page; group assignment needs Entra ID P1 or P2. |
+| The Roles page lists nobody | [Let Breaking B list its role holders](azure.md#let-breaking-b-list-its-role-holders). |
 | No Admin can sign in | See the [no Admin runbook](../runbooks/no-admin.md). |
 
 ## HTTPS and the address
@@ -49,7 +50,7 @@ On Azure, Flux installs and upgrades the release. To see its state without clust
 az k8s-configuration flux show -g rg-breaking-b -c <cluster name> -t managedClusters -n breaking-b
 ```
 
-`complianceState` is `Compliant` when the release is installed; otherwise `statuses` names the object that is not ready and why. With cluster access (`az aks get-credentials` and kubelogin), `kubectl get helmrelease,ocirepository -n flux-system` shows the same. A HelmRelease that failed three times is rolled back to the previous release, with the newer database schema kept ([upgrade](upgrade.md#going-back)).
+`complianceState` is `Compliant` when the release is installed; otherwise `statuses` names the object that is not ready and why. With [Cluster Admin on the cluster](../runbooks/README.md#reaching-the-cluster), `kubectl get helmrelease,ocirepository -n flux-system` shows the same. A HelmRelease that failed three times is rolled back to the previous release, with the newer database schema kept ([upgrade](upgrade.md#going-back)).
 
 ## Pods
 

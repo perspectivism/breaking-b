@@ -26,7 +26,7 @@ In US dollars, East US 2, pay as you go, 730 hours, with nodes at their starting
 | Load balancer and address | 22 | 22 | 22 |
 | **Total** | **about 420** | **about 770** | **about 1,180** |
 
-Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Autoscaling adds nodes under load, so a busy month costs more.
+Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
 
 **Uncertain:** Microsoft's documentation says the [Free tier has no cluster management charge](https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers), but its price list has, since October 2026, a meter named `FreeTierInfrastructureCost` at $0.05 an hour. If it applies, Small costs about $37 more. To be checked on a real bill in P5.
 

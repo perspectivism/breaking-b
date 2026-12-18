@@ -10,9 +10,11 @@ The `ingest` CronJob checked the dataset three times and each check failed befor
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. **Status** in administration: the dataset's last successful check, and open notices, such as a landing page that moved.
 2. **Releases**: any release of the dataset held, and why ([reasons](../data-pipeline.md#release-lifecycle)).
-3. The run's output: `kubectl logs job/<ingest job>`. A failure names the dataset and the exception types, never a message, which could quote licensed content.
+3. The run's output: `kubectl logs job/<ingest job> -n breaking-b`. A failure names the dataset and the exception types, never a message, which could quote licensed content.
 4. The **Data integrity** dashboard: failed checks since the last success, and checks by outcome.
 
 ## Fix
@@ -24,7 +26,7 @@ The `ingest` CronJob checked the dataset three times and each check failed befor
 | File refused or behind an agreement | Download it from CMS and supply it on **Releases** |
 | Unexpected error | Retry the release on **Releases**; if it fails again, keep the output and open an issue |
 
-To run a check at once instead of waiting: `kubectl create job --from=cronjob/<ingest cronjob> ingest-now`. A run stopped midway resumes at the next check. A successful check resets the count and resolves the alert.
+To run a check at once instead of waiting: `kubectl create job --from=cronjob/<ingest cronjob> ingest-now -n breaking-b`. A run stopped midway resumes at the next check. A successful check resets the count and resolves the alert.
 
 ## Related
 

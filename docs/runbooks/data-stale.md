@@ -8,13 +8,15 @@ Either checks are failing, which usually raises [Ingestion failing](ingestion-fa
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. The **Kubernetes** dashboard: job runs of the `ingest` CronJob. None recently means the schedule is not running.
-2. `kubectl get cronjob` and `kubectl get jobs`: whether the CronJob is suspended, or its jobs fail to start (image, identity or quota).
+2. `kubectl get cronjobs,jobs -n breaking-b`: whether the CronJob is suspended, or its jobs fail to start (image, identity or quota).
 3. **Settings** in administration: the check interval, and whether the dataset should be paused.
 
 ## Fix
 
-- Jobs not starting: fix what `kubectl describe job/<ingest job>` reports, then run a check at once with `kubectl create job --from=cronjob/<ingest cronjob> ingest-now`.
+- Jobs not starting: fix what `kubectl describe job/<ingest job> -n breaking-b` reports, then run a check at once with `kubectl create job --from=cronjob/<ingest cronjob> ingest-now -n breaking-b`.
 - Checks failing: follow [Ingestion failing](ingestion-failing.md).
 - A dataset no longer needed: pause it on **Settings**; paused datasets are not alerted on.
 

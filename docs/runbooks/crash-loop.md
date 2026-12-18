@@ -10,9 +10,11 @@ An image that cannot be pulled never starts, so it never restarts and does not r
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. The **Kubernetes** dashboard: restarts per pod and containers waiting by reason.
-2. `kubectl describe pod <pod>`: the last state and reason, such as `OOMKilled`.
-3. `kubectl logs <pod> --previous`: the output of the run that ended.
+2. `kubectl describe pod <pod> -n breaking-b`: the last state and reason, such as `OOMKilled`.
+3. `kubectl logs <pod> --previous -n breaking-b`: the output of the run that ended.
 
 ## Fix
 

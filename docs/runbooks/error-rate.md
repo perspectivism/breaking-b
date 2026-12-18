@@ -8,9 +8,11 @@ Users see failures. Common causes: the database is down or out of connections, a
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. The **Application** dashboard: which routes fail, database connections and operation time.
 2. The **Kubernetes** dashboard: restarts, and whether a rollout just happened.
-3. `kubectl logs deployment/<api deployment>`: exception types; logs never hold request contents.
+3. `kubectl logs deployment/<api deployment> -n breaking-b`: exception types; logs never hold request contents.
 
 ## Fix
 

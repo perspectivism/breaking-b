@@ -139,11 +139,36 @@ BUDGETS_READ=1
 if [[ $GROUP_EXISTS == true ]]; then
   BUDGETS=$(bb_budgets "$SCOPE" "$ID") || { BUDGETS_READ=0; BUDGETS='[]'; }
 fi
+# The budget on the subscription, when it counts the cluster's nodes too.
+# Someone who may not read the subscription's budgets could not have made one,
+# so that matters only when the record says it was made, or nothing does.
+SUB_SCOPE=${SCOPE%/resourceGroups/*}
+if SUB_BUDGETS=$(bb_budgets "$SUB_SCOPE" "$ID" "$GROUP" 2>/dev/null); then
+  SUB_BUDGETS=$(jq -c 'map(select(.ours) | .id)' <<<"$SUB_BUDGETS")
+else
+  SUB_BUDGETS='[]'
+  [[ $(jq -r '.budgetCoversNodes.value | tostring' <<<"$PARAMS") == false ]] || FAILED+=("the budget alert on the subscription (could not be read)")
+fi
 OWNED=$( (out owned | jq '.resources // []'; echo "$TAGGED") | jq -sc 'add | map(ascii_downcase) | unique' |
   jq -c --argjson listed "$LISTED" --arg id "$ID" --argjson budgets "$BUDGETS" 'map(. as $r | ($listed | map(select(.id == $r)) | first) as $live
     | select($live.tag == $id)) + ($budgets | map(select(.ours) | .id))')
 ROLE_ASSIGNMENTS=$(out owned | jq -c '.roleAssignments // []')
 [[ -n $ROLE_ASSIGNMENTS ]] || ROLE_ASSIGNMENTS='[]'
+# The gateway's role on the DNS zones, read live as well: the record of a run
+# that failed names no role assignment, and the zones outlive the group.
+GATEWAY_ID=$(jq -r 'map(select(test("/userassignedidentities/id-[^/]+-gateway$"; "i"))) | first // empty' <<<"$TAGGED")
+if [[ -n $GATEWAY_ID ]]; then
+  GATEWAY=$(bb_az_read identity show --ids "$GATEWAY_ID" --query principalId | jq -r '. // empty') ||
+    bb_die "Could not read the identity $GATEWAY_ID, whose role on a DNS zone would be left behind; nothing was deleted."
+  while IFS= read -r zone; do
+    [[ -n $zone && -n $GATEWAY ]] || continue
+    if roles=$(bb_zone_roles "$zone" "$GATEWAY"); then
+      ROLE_ASSIGNMENTS=$(jq -c --argjson r "$roles" '. + $r | unique_by(ascii_downcase)' <<<"$ROLE_ASSIGNMENTS")
+    else
+      bb_die "Could not read the role assignments on the DNS zone $zone, where this deployment's gateway may hold one; nothing was deleted."
+    fi
+  done < <({ printf '%s\n' "$ZONE_ID"; jq -r '.previousDnsZones.value[]?' <<<"$PARAMS"; } | tr '[:upper:]' '[:lower:]' | sort -u)
+fi
 
 # The applications, by their unique names, so they are found even without
 # outputs. The same ID in another subscription or resource group of the
@@ -295,7 +320,7 @@ report() {
   exit 1
 }
 
-if [[ $OWNED == '[]' && $APPS == '[]' && $ROLE_ASSIGNMENTS == '[]' && $OUR_IPS == '[]' && $WHOLE_GROUP == 0 ]]; then
+if [[ $OWNED == '[]' && $APPS == '[]' && $SUB_BUDGETS == '[]' && $ROLE_ASSIGNMENTS == '[]' && $OUR_IPS == '[]' && $WHOLE_GROUP == 0 ]]; then
   bb_info "Nothing to delete: no resource or app registration was found for deployment $ID in $GROUP."
   [[ $NODES_EXIST != true ]] || FAILED+=("node resource group $NODE_GROUP (Azure removes it with the cluster; run teardown.sh again later to check)")
   if ((PURGE)); then
@@ -318,6 +343,7 @@ fi
   fi
   [[ -z $NODE_GROUP ]] || echo "  - the cluster's node resource group $NODE_GROUP, which Azure removes with the cluster"
   jq -r '.[] | "  - app registration \(.displayName) (\(.appId)) and its service principal, federated credentials and consent"' <<<"$APPS"
+  jq -r '.[] | "  - the budget alert " + .' <<<"$SUB_BUDGETS"
   jq -r '.[] | "  - role assignment " + .' <<<"$ROLE_ASSIGNMENTS"
   if [[ -n $RECORD ]]; then
     if [[ $OUR_IPS != '[]' ]]; then
@@ -353,6 +379,9 @@ if [[ -n $CLUSTER_ID ]]; then
     [[ -z $assignment ]] || az role assignment delete --ids "$assignment" -o none || FAILED+=("role assignment $assignment")
   done < <(jq -r --arg d "breaking-b-deployment=$ID" '.[] | select(.description == $d) | .id' <<<"${NAMESPACE_ROLES:-[]}")
 fi
+while IFS= read -r budget; do
+  [[ -z $budget ]] || az rest --method delete --url "https://management.azure.com$budget?api-version=2024-08-01" -o none || FAILED+=("budget alert $budget")
+done < <(jq -r '.[]' <<<"$SUB_BUDGETS")
 # Role assignments outside the group (the DNS zone's) are not removed with it,
 # nor is the record: left behind, it would point at an address Azure may give
 # to someone else. Only the gateway's own addresses are removed; the record
@@ -427,6 +456,15 @@ while IFS= read -r app; do
   found=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications/$app?\$select=id") || found=unread
   [[ -z $found ]] || FAILED+=("app registration $app$([[ $found != unread ]] || echo " (could not be read)")")
 done < <(jq -r '.[].id' <<<"$APPS")
+if [[ $SUB_BUDGETS != '[]' ]]; then
+  if found=$(bb_budgets "$SUB_SCOPE" "$ID" "$GROUP"); then
+    while IFS= read -r budget; do
+      [[ -z $budget ]] || FAILED+=("budget alert $budget")
+    done < <(jq -r '.[] | select(.ours) | .id' <<<"$found")
+  else
+    FAILED+=("the budget alert on the subscription (could not be read)")
+  fi
+fi
 if ((WHOLE_GROUP)) && [[ $(az group exists -n "$GROUP" || echo true) != false ]]; then
   FAILED+=("resource group $GROUP")
 fi

@@ -8,8 +8,10 @@ Publication is one database transaction, so none of the release is in use: prici
 
 ## Check
 
+[Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
+
 1. Azure Database for PostgreSQL: its status, storage and connections in the Azure portal.
-2. The `ingest` job's output: `kubectl logs job/<ingest job>` names the exception types.
+2. The `ingest` job's output: `kubectl logs job/<ingest job> -n breaking-b` names the exception types.
 3. The **Application** dashboard: database operation time and connections.
 
 ## Fix
