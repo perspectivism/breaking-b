@@ -166,6 +166,9 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         var page = await PricedAsync(1280, "80.00");
         var line = page.Locator("app-estimate-set .summary").First;
+
+        // Bring the line to the top of the viewport, so the clip below, which is in viewport coordinates, holds the line and the popover under it.
+        await line.EvaluateAsync("e => e.scrollIntoView({ block: 'start' })");
         await line.GetByRole(AriaRole.Button, new() { Name = "Allowed amount", Exact = true }).ClickAsync();
         var popover = page.Locator("app-term [popover]:popover-open").First;
         await Expect(popover).ToBeVisibleAsync();
