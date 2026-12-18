@@ -18,6 +18,8 @@ FAILED=0
 readonly PROVISIONER=00000000-0000-0000-0000-00000000000a
 readonly RUNTIME=00000000-0000-0000-0000-00000000000b
 readonly ACCOUNT_ID=/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-synthetic/providers/Microsoft.CognitiveServices/accounts/synthetic-ai
+readonly SUB=00000000-0000-0000-0000-000000000000
+readonly OTHER=00000000-0000-0000-0000-000000000099
 
 # The fakes: each logs its arguments and answers from files in $FAKE.
 mkdir -p "$WORK/bin"
@@ -26,20 +28,29 @@ cat >"$WORK/bin/az" <<'EOF'
 printf '%s\n' "$*" >>"$FAKE/az.log"
 case "$*" in
   "account show") echo '{}' ;;
-  "account show --query id -o tsv") echo 00000000-0000-0000-0000-000000000000 ;;
+  "account show --query id -o tsv") cat "$FAKE/subscription" ;;
   "account show --query user.type -o tsv") echo user ;;
   "account set "*) ;;
   "ad signed-in-user show --query id -o tsv") cat "$FAKE/provisioner" ;;
   "group exists "*) cat "$FAKE/group-exists" ;;
+  "group show "*) cat "$FAKE/group.json" ;;
   "cognitiveservices account show "*) [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
+  "cognitiveservices account deployment show "*)
+    args="$*"; name=${args##*--deployment-name }; name=${name%% *}
+    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || exit 3
+    if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name //p" "$FAKE/deployments"; fi ;;
+  "cognitiveservices account deployment create "*)
+    args="$*"; name=${args##*--deployment-name }; name=${name%% *}; model=${args##*--model-name }; model=${model%% *}
+    echo "$name $model" >>"$FAKE/deployments" ;;
+  "cognitiveservices account deployment delete "*) [[ ! -f $FAKE/delete-fails ]] ;;
   "cognitiveservices model list "* | "cognitiveservices account list-models "*) cat "$FAKE/models.json" ;;
   "cognitiveservices usage list "*) cat "$FAKE/usage.json" ;;
-  "group create "* | "cognitiveservices account deployment create "*) ;;
+  "group create "*) echo true >"$FAKE/group-exists" ;;
   "cognitiveservices account create "*) cp "$FAKE/account.json" "$FAKE/account" ;;
   "rest --method get "*) cat "$FAKE/permissions.json" ;;
   "role assignment list "*) ;;
   "role assignment create "*) echo "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleAssignments/synthetic" ;;
-  "role assignment delete "* | "cognitiveservices account deployment delete "* | "cognitiveservices account delete "* | "group delete "*) ;;
+  "role assignment delete "* | "cognitiveservices account delete "* | "group delete "*) ;;
   "resource list "*) echo 0 ;;
   *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
 esac
@@ -48,7 +59,8 @@ cat >"$WORK/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE/docker.log"
 case "$*" in
-  *" ps --status running --quiet app") cat "$FAKE/running" 2>/dev/null || true ;;
+  *" ps --status running --services") cat "$FAKE/running" 2>/dev/null || true ;;
+  "volume rm "*) [[ ! -f $FAKE/volume-busy ]] ;;
   *" exec -T app dotnet BreakingB.Worker.dll ai check")
     n=$(($(cat "$FAKE/checks" 2>/dev/null || echo 0) + 1)); echo "$n" >"$FAKE/checks"
     cat "$FAKE/check-$n"; [[ $(tail -1 "$FAKE/check-$n") == "AI: available" ]] ;;
@@ -63,8 +75,11 @@ world() {
   FAKE=$(mktemp -d "$WORK/case.XXXXXX")
   export FAKE
   echo "$PROVISIONER" >"$FAKE/provisioner"
+  echo "$SUB" >"$FAKE/subscription"
   echo false >"$FAKE/group-exists"
-  jq -n --arg id "$ACCOUNT_ID" '{id: $id, location: "synthetic-region", properties: {endpoint: "https://synthetic-ai.cognitiveservices.azure.com/",
+  echo '{"tags": {"breakingb-tool": "ai-setup"}}' >"$FAKE/group.json"
+  jq -n --arg id "$ACCOUNT_ID" '{id: $id, location: "synthetic-region", tags: {"breakingb-tool": "ai-setup"},
+    properties: {endpoint: "https://synthetic-ai.cognitiveservices.azure.com/",
     endpoints: {"Azure OpenAI Legacy API - Latest moniker": "https://synthetic-ai.openai.azure.com/"}}}' >"$FAKE/account.json"
   jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m
     | {model: {name: $m, version: "1", format: "OpenAI", isDefaultVersion: true, skus: [{name: "DataZoneStandard", usageName: ("OpenAI.DataZoneStandard." + $m)}]}}]' >"$FAKE/models.json"
@@ -185,7 +200,7 @@ else
 fi
 
 world
-printf 'BREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier\nOTHER=kept\n' >"$ENV"
+printf 'BREAKINGB_FOUNDRY_ENDPOINT=https://synthetic-ai.openai.azure.com/\nBREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID=%s\nBREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier\nOTHER=kept\n' "$RUNTIME" >"$ENV"
 printf 'explanations (explanations-gpt-6-luna): available\nembeddings (embeddings-text-embedding-3-small): available\nproposals (proposals-gpt-6-sol): It did not return structured output that follows the schema.\nAI: not available\n' >"$FAKE/check-1"
 if ! run --runtime-object-id "$RUNTIME" && grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier" "$ENV" &&
   grep -qx "BREAKINGB_FOUNDRY_EXPLANATIONS=explanations-gpt-6-luna" "$ENV" && grep -qx "OTHER=kept" "$ENV" &&
@@ -207,18 +222,92 @@ fi
 
 world
 run --runtime-object-id "$RUNTIME" || true
-echo running >"$FAKE/running"
+printf 'app\ningest\n' >"$FAKE/running"
+echo "$OTHER" >"$FAKE/subscription"
 : >"$FAKE/az.log"
+: >"$FAKE/docker.log"
 if run --remove &&
   [[ $(grep -c "^role assignment delete --ids " "$FAKE/az.log") == 1 ]] &&
-  [[ $(grep -c "^cognitiveservices account deployment delete " "$FAKE/az.log") == 3 ]] &&
-  grep -q "^cognitiveservices account delete -g rg-synthetic -n synthetic-ai$" "$FAKE/az.log" &&
-  grep -q "^group delete -n rg-synthetic --yes$" "$FAKE/az.log" &&
-  grep -q " ai sign-out$" "$FAKE/docker.log" && grep -q "^volume rm --force breaking-b_foundry-sign-in$" "$FAKE/docker.log" &&
+  [[ $(grep -c "^cognitiveservices account deployment delete --subscription $SUB " "$FAKE/az.log") == 3 ]] &&
+  grep -q "^cognitiveservices account delete --subscription $SUB -g rg-synthetic -n synthetic-ai$" "$FAKE/az.log" &&
+  grep -q "^group delete --subscription $SUB -n rg-synthetic --yes$" "$FAKE/az.log" &&
+  ! grep -q "^account set " "$FAKE/az.log" &&
+  grep -q " ai sign-out$" "$FAKE/docker.log" &&
+  [[ $(grep -n " rm --stop --force app credentials ingest$" "$FAKE/docker.log" | cut -d: -f1) -lt $(grep -n "^volume rm --force breaking-b_foundry-sign-in$" "$FAKE/docker.log" | cut -d: -f1) ]] &&
+  [[ $(grep -n "^volume rm " "$FAKE/docker.log" | cut -d: -f1) -lt $(grep -n " --env-file $ENV up -d app ingest$" "$FAKE/docker.log" | cut -d: -f1) ]] &&
   ! grep -q "BREAKINGB_FOUNDRY_" "$ENV" && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"; then
-  pass "--remove deletes what earlier runs created, the sign-in and its volume, and the Compose settings"
+  pass "--remove deletes what earlier runs created in the subscription they were created in, removes every container using the sign-in volume before the volume, and restarts what was running (DS-18)"
 else
-  fail "--remove deletes what earlier runs created, the sign-in and its volume, and the Compose settings"
+  fail "--remove deletes what earlier runs created in the subscription they were created in, removes every container using the sign-in volume before the volume, and restarts what was running (DS-18)"
+fi
+
+world
+run --runtime-object-id "$RUNTIME" || true
+echo '{"tags": {"breakingb-tool": "something-else"}}' >"$FAKE/group.json"
+touch "$FAKE/delete-fails"
+: >"$FAKE/az.log"
+if ! run --remove && ! grep -q "^group delete" "$FAKE/az.log" && grep -q "no longer carries this script's tag" "$FAKE/out" &&
+  [[ $(grep -o "deployment=$SUB/rg-synthetic/synthetic-ai/[a-z0-9.-]*" "$CONFIG" | wc -l) == 3 ]] &&
+  ! grep -q "group=\|account=\|role-assignment=" "$CONFIG"; then
+  pass "--remove keeps a group no longer tagged as this script's, and a deletion that fails stays recorded and fails the run"
+else
+  fail "--remove keeps a group no longer tagged as this script's, and a deletion that fails stays recorded and fails the run"
+fi
+
+world
+run --runtime-object-id "$RUNTIME" || true
+echo app >"$FAKE/running"
+touch "$FAKE/volume-busy"
+: >"$FAKE/docker.log"
+if ! run --remove && grep -q "still in use" "$FAKE/out" && grep -q " up -d app$" "$FAKE/docker.log"; then
+  pass "--remove fails, and restarts the app, when the sign-in volume is still in use"
+else
+  fail "--remove fails, and restarts the app, when the sign-in volume is still in use"
+fi
+
+world
+echo true >"$FAKE/group-exists"
+cp "$FAKE/account.json" "$FAKE/account"
+echo "proposals-gpt-6-sol gpt-6-sol" >"$FAKE/deployments"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] &&
+  grep -q "proposals: synthetic-ai already has a deployment named proposals-gpt-6-sol that this script did not create" "$FAKE/out"; then
+  pass "a deployment with the name a run would use, which no earlier run created, is not taken over (DS-18)"
+else
+  fail "a deployment with the name a run would use, which no earlier run created, is not taken over (DS-18)"
+fi
+
+world
+echo true >"$FAKE/group-exists"
+cp "$FAKE/account.json" "$FAKE/account"
+run --runtime-object-id "$RUNTIME" || true
+: >"$FAKE/az.log"
+rm -f "$FAKE/checks"
+if run --runtime-object-id "$RUNTIME" && [[ $(grep -c "^cognitiveservices account deployment create " "$FAKE/az.log") == 3 ]]; then
+  pass "a run again updates the deployments an earlier run created"
+else
+  fail "a run again updates the deployments an earlier run created"
+fi
+
+world
+printf 'ingest\njobs\n' >"$FAKE/running"
+if run --runtime-object-id "$RUNTIME" && grep -q "^compose --project-directory .* --env-file $ENV up -d app ingest jobs$" "$FAKE/docker.log" &&
+  grep -q " --env-file $ENV exec -T app dotnet BreakingB.Worker.dll ai check$" "$FAKE/docker.log"; then
+  pass "the check uses the variables file written, and recreates every running service that reads the Foundry settings (AI-10)"
+else
+  fail "the check uses the variables file written, and recreates every running service that reads the Foundry settings (AI-10)"
+fi
+
+world
+printf 'BREAKINGB_FOUNDRY_ENDPOINT=https://earlier.example.com/\nBREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID=%s\nBREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier\nOTHER=kept\n' "$RUNTIME" >"$ENV"
+printf 'explanations (explanations-gpt-6-luna): available\nembeddings (embeddings-text-embedding-3-small): available\nproposals (proposals-gpt-6-sol): It did not return structured output that follows the schema.\nAI: not available\n' >"$FAKE/check-1"
+: >"$FAKE/docker.log"
+if ! run --runtime-object-id "$RUNTIME" && grep -qx "BREAKINGB_FOUNDRY_ENDPOINT=https://earlier.example.com/" "$ENV" &&
+  grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier" "$ENV" && ! grep -q "BREAKINGB_FOUNDRY_EXPLANATIONS" "$ENV" &&
+  grep -qx "OTHER=kept" "$ENV" && [[ $(grep -c " up -d app$" "$FAKE/docker.log") == 2 ]] &&
+  grep -q "previous Foundry settings were restored" "$FAKE/out"; then
+  pass "a new connection that fails the check gets every previous Foundry setting back, and the services restart with them (AI-11)"
+else
+  fail "a new connection that fails the check gets every previous Foundry setting back, and the services restart with them (AI-11)"
 fi
 
 world

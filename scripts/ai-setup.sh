@@ -58,6 +58,17 @@ readonly FOUNDRY_USER_ROLE=53ca6127-db72-4b80-b1b0-d745d6d5456d
 readonly COMPOSE_SERVICE=app
 readonly WORKER=(dotnet BreakingB.Worker.dll)
 readonly SIGN_IN_VOLUME=breaking-b_foundry-sign-in
+# The Compose services that read the Foundry settings, and those that
+# mount the sign-in volume (compose.yaml).
+readonly AI_SERVICES=(app ingest jobs)
+readonly SIGN_IN_SERVICES=(app credentials ingest)
+# Every Foundry setting this script writes to the Compose variables file.
+readonly FOUNDRY_KEYS=(BREAKINGB_FOUNDRY_CLIENT_ID BREAKINGB_FOUNDRY_EMBEDDINGS BREAKINGB_FOUNDRY_EMBEDDINGS_MODEL BREAKINGB_FOUNDRY_ENDPOINT
+  BREAKINGB_FOUNDRY_EXPLANATIONS BREAKINGB_FOUNDRY_EXPLANATIONS_MODEL BREAKINGB_FOUNDRY_PROPOSALS BREAKINGB_FOUNDRY_PROPOSALS_MODEL
+  BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID BREAKINGB_FOUNDRY_TENANT_ID)
+# The settings that say which resource and identity, as against which
+# deployment a role uses.
+readonly CONNECTION_KEYS=(BREAKINGB_FOUNDRY_CLIENT_ID BREAKINGB_FOUNDRY_ENDPOINT BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID BREAKINGB_FOUNDRY_TENANT_ID)
 
 usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
@@ -99,7 +110,9 @@ bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the 
 bb_require jq "Install jq."
 
 # What this script created, one entry a line in the config file, so
-# --remove deletes those and nothing else.
+# --remove deletes those and nothing else. Each entry names its
+# subscription: group=SUB/GROUP, account=SUB/GROUP/NAME,
+# deployment=SUB/GROUP/NAME/DEPLOYMENT, role-assignment=ID (DS-18).
 created() {
   {
     bb_config_get "$BB_CONFIG" BREAKINGB_AI_CREATED
@@ -112,64 +125,128 @@ record() {
   bb_config_set "$BB_CONFIG" BREAKINGB_AI_CREATED "$(printf '%s' "$list" | sort -u | paste -sd ';' -)"
 }
 
-compose() { docker compose --project-directory "$ROOT" "$@"; }
-running() { [[ -n $(compose ps --status running --quiet "$COMPOSE_SERVICE" 2>/dev/null) ]]; }
+# Compose reads the same variables file this script writes.
+compose() { docker compose --project-directory "$ROOT" --env-file "$ENV_FILE" "$@"; }
+running_services() { compose ps --status running --services 2>/dev/null || true; }
+# among LIST...: those of LIST that are running.
+among() {
+  local running service
+  running=$(running_services)
+  for service in "$@"; do
+    if grep -qxF "$service" <<<"$running"; then printf '%s\n' "$service"; fi
+  done
+}
+
+# tool_tag JSON: the breakingb-tool tag of a resource or group.
+tool_tag() { jq -r '.tags["breakingb-tool"] // empty' <<<"$1"; }
+
+# remove_entry KIND VALUE: deletes one recorded entry, in the subscription
+# it was created in. Fails when the entry should stay recorded: a failed
+# deletion, or an entry without its subscription. Something no longer
+# there, or no longer this script's, leaves the record with a warning.
+remove_entry() {
+  local kind=$1 value=$2 sub group name deployment json
+  if [[ $kind == role-assignment ]]; then
+    az role assignment delete --ids "$value" >/dev/null
+    return
+  fi
+  IFS=/ read -r sub group name deployment <<<"$value"
+  if [[ ! $sub =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
+    bb_warn "$kind=$value does not name its subscription; delete it yourself in the Azure portal."
+    return 1
+  fi
+  case $kind in
+    deployment)
+      if ! az cognitiveservices account deployment show --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null 2>&1; then
+        bb_warn "Deployment $deployment on $name was not found; nothing to delete."
+        return 0
+      fi
+      az cognitiveservices account deployment delete --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null ;;
+    account)
+      if ! json=$(az cognitiveservices account show --subscription "$sub" -g "$group" -n "$name" -o json 2>/dev/null); then
+        bb_warn "Foundry resource $name in $group was not found; nothing to delete."
+        return 0
+      fi
+      if [[ $(tool_tag "$json") != "$TOOL" ]]; then
+        bb_warn "Foundry resource $name in $group no longer carries this script's tag; it was kept."
+        return 0
+      fi
+      az cognitiveservices account delete --subscription "$sub" -g "$group" -n "$name" >/dev/null ;;
+    group)
+      if [[ $(az group exists --subscription "$sub" -n "$group") != true ]]; then
+        bb_warn "Resource group $group was not found; nothing to delete."
+        return 0
+      fi
+      json=$(az group show --subscription "$sub" -n "$group" -o json) || return 1
+      if [[ $(tool_tag "$json") != "$TOOL" ]]; then
+        bb_warn "Resource group $group no longer carries this script's tag; it was kept."
+      elif [[ $(az resource list --subscription "$sub" -g "$group" --query 'length(@)' -o tsv) != 0 ]]; then
+        bb_warn "Resource group $group now holds resources this script did not create; it was kept."
+      else
+        az group delete --subscription "$sub" -n "$group" --yes >/dev/null
+      fi ;;
+    *)
+      bb_warn "Unknown entry $kind=$value; it was kept."
+      return 1 ;;
+  esac
+}
 
 remove_all() {
   bb_step "Removing what ai-setup.sh created"
-  local entries
+  local entries failed=0 left=()
   entries=$(created)
   if [[ -z $entries ]]; then
     bb_info "This config file records nothing created: $BB_CONFIG"
   else
     bb_info "$entries"
     bb_confirm "Delete these?" || bb_die "Nothing was removed."
-    local kind value group name
+    local kind value rank
     # Reverse order of creation: role assignment, deployments, resource, group.
+    for rank in role-assignment deployment account group; do
+      while IFS='=' read -r kind value; do
+        [[ $kind == "$rank" ]] || continue
+        remove_entry "$kind" "$value" || left+=("$kind=$value")
+      done <<<"$entries"
+    done
     while IFS='=' read -r kind value; do
-      [[ $kind == role-assignment ]] && az role assignment delete --ids "$value" >/dev/null
+      [[ $kind == role-assignment || $kind == deployment || $kind == account || $kind == group ]] || left+=("$kind=$value")
     done <<<"$entries"
-    while IFS='=' read -r kind value; do
-      if [[ $kind == deployment ]]; then
-        IFS=/ read -r group name deployment <<<"$value"
-        az cognitiveservices account deployment delete -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null
-      fi
-    done <<<"$entries"
-    while IFS='=' read -r kind value; do
-      if [[ $kind == account ]]; then
-        IFS=/ read -r group name <<<"$value"
-        az cognitiveservices account delete -g "$group" -n "$name" >/dev/null
-      fi
-    done <<<"$entries"
-    while IFS='=' read -r kind value; do
-      if [[ $kind == group ]]; then
-        if [[ $(az resource list -g "$value" --query 'length(@)' -o tsv) == 0 ]]; then
-          az group delete -n "$value" --yes >/dev/null
-        else
-          bb_warn "Resource group $value now holds resources this script did not create; it was kept."
-        fi
-      fi
-    done <<<"$entries"
-    bb_config_unset "$BB_CONFIG" BREAKINGB_AI_CREATED
+    if ((${#left[@]})); then
+      # What failed stays recorded, so --remove can try it again.
+      bb_config_set "$BB_CONFIG" BREAKINGB_AI_CREATED "$(printf '%s\n' "${left[@]}" | paste -sd ';' -)"
+      bb_warn "Not removed, still recorded in $BB_CONFIG: ${left[*]}"
+      failed=1
+    else
+      bb_config_unset "$BB_CONFIG" BREAKINGB_AI_CREATED
+    fi
   fi
 
   local key
-  for key in BREAKINGB_FOUNDRY_CLIENT_ID BREAKINGB_FOUNDRY_EMBEDDINGS BREAKINGB_FOUNDRY_EMBEDDINGS_MODEL BREAKINGB_FOUNDRY_ENDPOINT \
-    BREAKINGB_FOUNDRY_EXPLANATIONS BREAKINGB_FOUNDRY_EXPLANATIONS_MODEL BREAKINGB_FOUNDRY_PROPOSALS BREAKINGB_FOUNDRY_PROPOSALS_MODEL \
-    BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID BREAKINGB_FOUNDRY_TENANT_ID; do
+  for key in "${FOUNDRY_KEYS[@]}"; do
     bb_config_unset "$ENV_FILE" "$key"
   done
 
   if command -v docker >/dev/null 2>&1; then
-    # The sign-in and its token cache go too (ADR 0029).
-    local was_running=0
-    if running; then
-      was_running=1
+    # The sign-in and its token cache go too (ADR 0029). Docker removes a
+    # volume only when no container, running or stopped, uses it, so every
+    # service that mounts it is removed first; those that were running,
+    # and the others that read the Foundry settings, start again without AI.
+    local restart=()
+    mapfile -t restart < <(among "${AI_SERVICES[@]}")
+    if grep -qx "$COMPOSE_SERVICE" <(printf '%s\n' "${restart[@]}"); then
       compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-out || true
-      compose rm --stop --force "$COMPOSE_SERVICE" >/dev/null
     fi
-    docker volume rm --force "$SIGN_IN_VOLUME" >/dev/null
-    ((was_running)) && compose up -d "$COMPOSE_SERVICE" >/dev/null
+    compose rm --stop --force "${SIGN_IN_SERVICES[@]}" >/dev/null || failed=1
+    if ! docker volume rm --force "$SIGN_IN_VOLUME" >/dev/null; then
+      bb_warn "The sign-in volume $SIGN_IN_VOLUME is still in use; stop what uses it (docker ps --all --filter volume=$SIGN_IN_VOLUME) and run --remove again."
+      failed=1
+    fi
+    if ((${#restart[@]})); then
+      compose up -d "${restart[@]}" >/dev/null || failed=1
+    fi
+  fi
+  if ((failed)); then
+    bb_die "Partly removed: see the warnings above."
   fi
   bb_info "Removed. AI is not connected on this instance."
 }
@@ -273,6 +350,12 @@ for role in "${ROLES[@]}"; do
   fi
   # Model status (AI-12): the committed default keeps its status; an override
   # is compatible once the check in step 7 passes.
+  # The name this run would deploy as: one that exists and that no earlier
+  # run of this script created is not taken over (DS-18).
+  if [[ -n $ACCOUNT_JSON ]] && ! grep -qxF "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/$role-$model" <(created) &&
+    az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$role-$model" >/dev/null 2>&1; then
+    bb_die "$role: $RESOURCE already has a deployment named $role-$model that this script did not create. Use it with --$role-deployment $role-$model, or choose another model. Nothing was changed."
+  fi
   if [[ $wanted == "$(bb_model_default "$role" model)" ]]; then
     status=$(bb_model_default "$role" status)
   else
@@ -316,12 +399,12 @@ if [[ $GROUP_EXISTS != true ]]; then
     az group delete -n "$GROUP" --yes >/dev/null
     bb_die "$CANNOT_ASSIGN The empty resource group this run created was deleted."
   fi
-  record "group=$GROUP"
+  record "group=$SUBSCRIPTION/$GROUP"
 fi
 if [[ -z $ACCOUNT_JSON ]]; then
   az cognitiveservices account create -n "$RESOURCE" -g "$GROUP" -l "$LOCATION" --kind AIServices --sku S0 \
     --custom-domain "$RESOURCE" --tags "${TAGS[@]}" --yes >/dev/null
-  record "account=$GROUP/$RESOURCE"
+  record "account=$SUBSCRIPTION/$GROUP/$RESOURCE"
   ACCOUNT_JSON=$(az cognitiveservices account show -g "$GROUP" -n "$RESOURCE" -o json)
 fi
 
@@ -335,7 +418,7 @@ for role in "${ROLES[@]}"; do
   deployment_var="DEPLOYMENT_$ROLE_KEY"
   az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
     --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$CAPACITY" >/dev/null
-  record "deployment=$GROUP/$RESOURCE/${!deployment_var}"
+  record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}"
 done
 
 # 5. Only the model-calling role, for the runtime identity, on this resource.
@@ -386,7 +469,10 @@ if ((!VERIFY)); then
 fi
 bb_step "7. Check"
 bb_require docker "Install Docker to run the check, or pass --skip-check."
-compose up -d "$COMPOSE_SERVICE" >/dev/null
+# Every running service that reads the Foundry settings is recreated with
+# them, so no unit keeps the previous ones (AI-10).
+mapfile -t ACTIVATE < <(printf '%s\n' "$COMPOSE_SERVICE"; among "${AI_SERVICES[@]}" | grep -vxF "$COMPOSE_SERVICE")
+compose up -d "${ACTIVATE[@]}" >/dev/null
 if [[ $LIMITS != '{}' ]]; then
   compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai limits "$LIMITS"
 fi
@@ -402,8 +488,29 @@ printf '%s\n' "$OUTPUT"
 if grep -q '^AI: available$' <<<"$OUTPUT"; then
   exit 0
 fi
-# A role that failed keeps the deployment it had (AI-11).
-if [[ -n $PREVIOUS ]]; then
+previous() { sed -n "s/^$1=//p" <<<"$PREVIOUS" | tail -n 1; }
+CHANGED=0
+for key in "${CONNECTION_KEYS[@]}"; do
+  [[ $(previous "$key") == "$(bb_config_get "$ENV_FILE" "$key")" ]] || CHANGED=1
+done
+if [[ -z $(previous BREAKINGB_FOUNDRY_ENDPOINT) ]]; then
+  # A first setup has nothing to go back to; the settings stay so that
+  # ai check can run again once the cause is fixed.
+  :
+elif ((CHANGED)); then
+  # Another resource, identity or sign-in: the previous deployments do not
+  # belong with it, so every Foundry setting goes back as it was (AI-11).
+  for key in "${FOUNDRY_KEYS[@]}"; do
+    if grep -q "^$key=" <<<"$PREVIOUS"; then
+      bb_config_set "$ENV_FILE" "$key" "$(previous "$key")"
+    else
+      bb_config_unset "$ENV_FILE" "$key"
+    fi
+  done
+  bb_info "The previous Foundry settings were restored, since the new connection failed the check."
+  compose up -d "${ACTIVATE[@]}" >/dev/null
+else
+  # Same connection: a role that failed keeps the deployment it had (AI-11).
   for role in "${ROLES[@]}"; do
     ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
     if grep -q "^$role .*: " <<<"$OUTPUT" && ! grep -q "^$role .*: available$" <<<"$OUTPUT"; then
@@ -420,6 +527,6 @@ if [[ -n $PREVIOUS ]]; then
       fi
     fi
   done
-  compose up -d "$COMPOSE_SERVICE" >/dev/null
+  compose up -d "${ACTIVATE[@]}" >/dev/null
 fi
 exit 1

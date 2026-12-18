@@ -18,7 +18,7 @@ Pricing does not depend on AI and is unaffected. While Foundry fails, users get 
 ## Fix
 
 - Throttled: raise the deployment's quota in Foundry, or lower the AI limits on **Settings**.
-- Refused: run `ai-setup.sh` or `deploy.sh` again with the right `--<role>-deployment` (or its environment variable or configuration file entry, [AI features](../ai-features.md#local-setup)), or fix the identity's role on the Foundry resource. Deployment names are not on **Settings**.
+- Refused: on a local instance, run `ai-setup.sh` again with the right `--<role>-deployment` (or its environment variable or configuration file entry, [AI features](../ai-features.md#local-setup)); on Azure, run `deploy.sh` again, with `--<role>-model` to deploy another model for the role. Or fix the identity's role on the Foundry resource. Deployment names are not on **Settings**.
 - Foundry down: nothing; features return when it does. To stop the attempts, turn AI off on **Settings**.
 
 ## Related

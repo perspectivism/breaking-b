@@ -33,10 +33,10 @@ The script:
    The model catalog has no documented capability names, so step 7, a real call, is the capability check ([open item 38](open-items.md)).
 
 3. Creates the resource group and Foundry resource, tagged `managed-by=breaking-b`, unless you named existing ones.
-4. Deploys each role's model (10 thousand tokens per minute each unless `--capacity` says otherwise).
+4. Deploys each role's model (10 thousand tokens per minute each unless `--capacity` says otherwise). On an existing resource it stops before changing anything if a deployment with the name it would use exists and no earlier run created it; name that deployment with `--<role>-deployment` instead.
 5. Gives the runtime identity the Foundry User role on that one resource, and nothing else. It refuses your own account as the runtime identity.
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
-7. Starts the app container and runs `ai check` in it. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. A role whose new deployment fails keeps the deployment it had.
+7. Starts the app container, recreates every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
 
 Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes.
 
@@ -48,7 +48,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--<role>-model ID[@VERSION]` | Deploy another model for the role; it shows as _compatible_ until evaluated |
 | `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered, if it blocks the default one |
 | `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits; kept only if no Admin has saved AI settings |
-| `--remove` | Delete what earlier runs created, the sign-in and its volume, and the `.env` settings |
+| `--remove` | Delete what earlier runs created, in the subscription each was created in and only while it still carries the script's tag; the sign-in and its volume; and the `.env` settings. Anything it could not delete stays recorded, and the run fails |
 | `--skip-check` | Stop after step 6 and print the commands to run later |
 | `--yes` | Ask nothing; use defaults |
 
