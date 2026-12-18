@@ -54,14 +54,21 @@ public sealed class IdempotencyKeys(NpgsqlDataSource database, TimeProvider cloc
             "DELETE FROM ops.idempotency_key WHERE identity = @identity AND key = @key AND (expires_at <= @now OR lease_until <= @now)",
             new { identity, key, now },
             transaction);
-        var claimed = await connection.ExecuteAsync(
-            """
-            INSERT INTO ops.idempotency_key (identity, key, fingerprint, attempt, lease_until, expires_at)
-            VALUES (@identity, @key, @fingerprint, @attempt, @lease, @expires) ON CONFLICT DO NOTHING
-            """,
-            new { identity, key, fingerprint, attempt, lease = now + Lease, expires = now + keep },
-            transaction);
-        var claim = claimed == 1 ? new KeyClaim(KeyState.Proceed, Attempt: attempt) : await ReadAsync();
+        // A key held by another request is read; one released between the two statements is free, so it is claimed again.
+        int claimed;
+        KeyClaim? claim;
+        do
+        {
+            claimed = await connection.ExecuteAsync(
+                """
+                INSERT INTO ops.idempotency_key (identity, key, fingerprint, attempt, lease_until, expires_at)
+                VALUES (@identity, @key, @fingerprint, @attempt, @lease, @expires) ON CONFLICT DO NOTHING
+                """,
+                new { identity, key, fingerprint, attempt, lease = now + Lease, expires = now + keep },
+                transaction);
+            claim = claimed == 1 ? new KeyClaim(KeyState.Proceed, Attempt: attempt) : await ReadAsync();
+        }
+        while (claim is null);
 
         // Other expired keys go now and then, by whichever new key comes; there are few, so no index.
         if (claimed == 1 && Random.Shared.Next(20) == 0)
@@ -72,15 +79,16 @@ public sealed class IdempotencyKeys(NpgsqlDataSource database, TimeProvider cloc
         await transaction.CommitAsync(cancellationToken);
         return claim;
 
-        async Task<KeyClaim> ReadAsync()
+        async Task<KeyClaim?> ReadAsync()
         {
-            var row = await connection.QuerySingleAsync<(byte[] Fingerprint, DateTimeOffset? LeaseUntil, string? Location)>(
+            var row = await connection.QuerySingleOrDefaultAsync<(byte[] Fingerprint, DateTimeOffset? LeaseUntil, string? Location)?>(
                 "SELECT fingerprint, lease_until, location FROM ops.idempotency_key WHERE identity = @identity AND key = @key FOR UPDATE",
                 new { identity, key },
                 transaction);
-            return !row.Fingerprint.AsSpan().SequenceEqual(fingerprint) ? new KeyClaim(KeyState.Mismatch)
-                : row.Location is { } location ? new KeyClaim(KeyState.Done, location)
-                : new KeyClaim(KeyState.InProgress, RetryAfter: TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((row.LeaseUntil!.Value - now).TotalSeconds))));
+            return row is not { } found ? null
+                : !found.Fingerprint.AsSpan().SequenceEqual(fingerprint) ? new KeyClaim(KeyState.Mismatch)
+                : found.Location is { } location ? new KeyClaim(KeyState.Done, location)
+                : new KeyClaim(KeyState.InProgress, RetryAfter: TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((found.LeaseUntil!.Value - now).TotalSeconds))));
         }
     }
 

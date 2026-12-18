@@ -242,6 +242,40 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal((HttpStatusCode.OK, kept.Headers.Location), (again.StatusCode, again.Headers.Location));
     }
 
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_retry_whose_key_is_released_while_it_reads_it_proceeds()
+    {
+        var key = Guid.NewGuid().ToString();
+        var release = await api.ReleaseAsync("Released meanwhile", 2015);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.idempotency_key (identity, key, fingerprint, attempt, lease_until, expires_at) VALUES ('releaser', @key, @fingerprint, uuidv7(), now() + interval '5 minutes', now() + interval '1 day')",
+            new { key, fingerprint = Hosting.IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", JsonSerializer.SerializeToUtf8Bytes(new[] { release })) });
+
+        // The retry finds the first request's reservation, and the first request releases it before the retry reads it.
+        Task<HttpResponseMessage> retry;
+        await using (var first = await connection.BeginTransactionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("SELECT FROM ops.idempotency_key WHERE identity = 'releaser' AND key = @key FOR UPDATE", new { key }, first);
+            retry = PostWithKeyAsync(api.As("releaser"), key, release);
+            await using (var watcher = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+            {
+                for (var tries = 0; await watcher.ExecuteScalarAsync<int>(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0; tries++)
+                {
+                    Assert.True(tries < 200, "The retry never waited for the key.");
+                    await Task.Delay(50, Http.Cancel);
+                }
+            }
+
+            await connection.ExecuteAsync("DELETE FROM ops.idempotency_key WHERE identity = 'releaser' AND key = @key", new { key }, first);
+            await first.CommitAsync(Http.Cancel);
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, (await retry).StatusCode);
+    }
+
     /// <summary>Waits until the key is held by an attempt other than <paramref name="other"/>, and returns it.</summary>
     private async Task<string> KeyAttemptAsync(string key, string? other)
     {
