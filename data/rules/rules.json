@@ -937,12 +937,12 @@
       "system": "physician-fee-schedule",
       "name": "Bilateral procedures",
       "status": "implemented",
-      "limits": "The bilateral modifier an Admin confirmed (ADR 0021) reports both sides on one line of 1 unit; RT and LT lines and 2 units are priced too.",
+      "limits": "The bilateral modifier an Admin confirmed (ADR 0021) reports both sides on one line of 1 unit; RT and LT lines and 2 units are priced too. A return to the operating room is taken as on a later day than its original surgery, where the bilateral rules do not apply, unless a surgery of the same practitioner is entered for its date; the check says so.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-12",
-          "section": "40.7"
+          "section": "40.4.C, 40.7"
         },
         {
           "document": "rvu-layout",

@@ -116,7 +116,21 @@ internal sealed class BilateralRule(int position) : Adjustment
 
     public override int Position => position;
 
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        LaterReturn(line, encounter) ? null : Pairs(line, encounter);
+
+    public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        LaterReturn(line, encounter) && Pairs(line, encounter) is not null ? new Reason(ReasonCodes.ReturnLaterDay) : null;
+
+    // Chapter 12, 40.4.C: a return to the operating room "not on the same day of the original surgery, for bilateral
+    // procedures ... the complication rules would apply. The bilateral rules would not apply." The original surgery's date
+    // is known only when it is entered: a surgery of the same practitioner on the return's date, not itself a return.
+    private static bool LaterReturn(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom)
+        && !encounter.Any(o => o.Line.Id != line.Line.Id && o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line)
+            && !PaymentModifierRoles.Has(o, PaymentModifierRoles.ReturnToOperatingRoom) && PhysicianSystem.RateOf(o)?.MultipleProcedure is "2" or "3");
+
+    private static string? Pairs(LineContext line, IReadOnlyList<LineContext> encounter)
     {
         if (PhysicianLines.Indicated(line) is not { } rate)
         {

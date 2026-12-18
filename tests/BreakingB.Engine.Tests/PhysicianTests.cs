@@ -863,6 +863,28 @@ public sealed class PhysicianTests
         Assert.Equal([ReasonCodes.InputInvalid], AllowedConfirming(Surgical(MajorSurgery, "1", Bilaterally) with { Units = 2 }));
     }
 
+    // Chapter 12, 40.4.C: a return to the operating room "not on the same day of the original surgery, for bilateral
+    // procedures ... the complication rules would apply. The bilateral rules would not apply." Without the original
+    // surgery on its date, the return is taken as a later day's: 270.00 at its intraoperative 70 percent, 189.00. With
+    // one entered for the same day, the bilateral rules apply: 270.00 x 150 percent x 70 percent = 283.50.
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void A_bilateral_return_to_the_operating_room_on_a_later_day_is_paid_for_one_side()
+    {
+        var later = Price(Request(Surgical(MajorSurgery, "1", Returned, Bilaterally)), World with { PaymentModifiers = Confirmed }).Requested!;
+        var line = later.Estimate("1");
+        Assert.Equal("189.00", line.Amounts[AmountKind.Allowed].Show());
+        var check = Assert.Single(line.Checks, c => c.Rule == "physician-fee-schedule.bilateral");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.ReturnLaterDay), (check.Status, check.Reasons[0].Code));
+
+        Assert.Equal("283.50", AllowedConfirming(Surgical(MajorSurgery, "1", Returned, Bilaterally), Surgical(MinorProcedure, "2"))[0]);
+
+        // An original surgery of another practitioner, or another day, is not this return's.
+        Assert.Equal("189.00", AllowedConfirming(Surgical(MajorSurgery, "1", Returned, Bilaterally), Surgical(MinorProcedure, "2", "AS"))[0]);
+        Assert.Equal("189.00", AllowedConfirming(Surgical(MajorSurgery, "1", Returned, Bilaterally), Surgical(MinorProcedure, "2") with { DateOfService = Day.AddDays(-1) })[0]);
+    }
+
     [Fact]
     [Trait("Req", "ADJ-01")]
     [Trait("Rule", "physician-fee-schedule.assistant")]

@@ -205,6 +205,7 @@ public static class ReasonCodes
     public const string RequiresClaimHistory = "requires_claim_history";
     public const string RestrictedCoverage = "restricted_coverage";
     public const string ReturnFullValue = "return_full_value";
+    public const string ReturnLaterDay = "return_later_day";
     public const string SettingRarelyPerformed = "setting_rarely_performed";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";
