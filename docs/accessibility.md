@@ -16,7 +16,7 @@ Breaking B's web app targets the Web Content Accessibility Guidelines (WCAG) 2.2
 
 | Check | State |
 | --- | --- |
-| Automated axe checks on every screen, both themes, four widths | Pass locally; run in continuous integration (CI) on every push and pull request |
+| Automated axe checks on every screen, both themes, four widths | Pass locally; run in continuous integration (CI) on every pull request and every push to `main` |
 | Keyboard-only estimate, from search to the math | Tested |
 | Lighthouse accessibility score of the worksheet | 100 locally; checked in CI |
 | Manual review against each WCAG 2.2 AA success criterion, with a screen reader | Not done yet; planned before the first release |
