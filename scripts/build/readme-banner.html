@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The README banner (docs/brand/banner-light.png and banner-dark.png), in the
+     web app's theme colors (src/web/src/tokens.scss), on a transparent
+     background. scripts/build/brand-images.mjs puts the icon in place of the
+     comment below, sets the theme, and renders it at 1280 by 256, twice the
+     size the README shows. -->
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <title>Breaking B</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1280px;
+        height: 256px;
+        overflow: hidden;
+        background: transparent;
+      }
+      html {
+        --accent: #0b5c7a;
+        --muted: #4e5a6b;
+        --text: #1a2230;
+      }
+      html[data-theme="dark"] {
+        --accent: #6cc5e6;
+        --muted: #a9b4c3;
+        --text: #e8ecf2;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        gap: 48px;
+        font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
+      }
+      svg {
+        display: block;
+        width: 232px;
+        height: 232px;
+      }
+      .name {
+        color: var(--text);
+        font-size: 112px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: -2px;
+      }
+      .name span {
+        color: var(--accent);
+      }
+      .line {
+        margin-top: 20px;
+        color: var(--muted);
+        font-size: 38px;
+        line-height: 1.2;
+      }
+    </style>
+  </head>
+  <body>
+    <div><!-- icon --></div>
+    <div>
+      <div class="name">Breaking <span>B</span></div>
+      <div class="line">Medicare Part B estimates, with the math shown</div>
+    </div>
+  </body>
+</html>

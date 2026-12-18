@@ -1,11 +1,12 @@
-// Renders the web app's icons and the GitHub social preview from their
-// sources, with the headless Chrome the browser tests use, so no image is
+// Renders the web app's icons, the README banner and the GitHub social
+// preview from their sources, with the headless Chrome the browser tests use, so no image is
 // edited by hand:
 //   src/web/public/favicon.svg            the source of every icon
 //   src/web/public/favicon.ico            16, 32 and 48 pixels, for browsers that ask for it
 //   src/web/public/apple-touch-icon.png   180 pixels, square: the device rounds the corners
+//   docs/brand/banner-{light,dark}.png    1280 by 256, from scripts/build/readme-banner.html
 //   docs/brand/social-preview.png         1280 by 640, from scripts/build/social-preview.html
-// Run it after changing either source, and commit what it writes.
+// Run it after changing a source, and commit what it writes.
 //
 // Usage: node scripts/build/brand-images.mjs
 // CHROME names the browser; by default the one scripts/build/install-browser.sh
@@ -79,6 +80,15 @@ try {
     join(root, "src/web/public/apple-touch-icon.png"),
     render(svgPage(square, 180), 180, 180),
   );
+
+  const banner = readFileSync(join(root, "scripts/build/readme-banner.html"), "utf8").replace(
+    "<!-- icon -->",
+    icon,
+  );
+  for (const theme of ["light", "dark"]) {
+    const page = banner.replace('data-theme="light"', `data-theme="${theme}"`);
+    writeFileSync(join(root, `docs/brand/banner-${theme}.png`), render(page, 1280, 256));
+  }
 
   const social = readFileSync(join(root, "scripts/build/social-preview.html"), "utf8").replace(
     "<!-- icon -->",

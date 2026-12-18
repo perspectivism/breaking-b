@@ -1,4 +1,9 @@
-# Breaking B
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png">
+    <img src="docs/brand/banner-light.png" alt="Breaking B: Medicare Part B estimates, with the math shown" width="640">
+  </picture>
+</h1>
 
 <!-- Badges activate once the repository is pushed and each workflow has run once. -->
 <!-- prettier-ignore-start -->
@@ -10,7 +15,7 @@
 [![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
 <!-- prettier-ignore-end -->
 
-**Open-source Medicare Part B estimates with the math shown.** Search a code or description, enter a date of service and location, and Breaking B finds every Medicare payment system that applies, applies the Centers for Medicare & Medicaid Services (CMS) payment rules, and shows the estimated Medicare payment and patient responsibility, with every step of the calculation and the CMS source of each value.
+**Breaking B is an open-source calculator for Medicare Part B.** Search a code or description, enter a date of service and location, and it finds every Medicare payment system that applies, applies the Centers for Medicare & Medicaid Services (CMS) payment rules, and shows the estimated Medicare payment and patient responsibility, with every step of the calculation and the CMS source of each value.
 
 Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
 

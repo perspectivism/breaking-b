@@ -159,9 +159,9 @@ Bulk tests never use real protected health information (PHI). `tests/BreakingB.A
 
 The images in `docs/screenshots` are generated, never captured by hand. `tests/BreakingB.Web.Tests/ScreenshotTests.cs` takes each one in a set state on synthetic data with HCPCS Level II codes only, at a fixed viewport, in the light theme, with the Liberation fonts the container and CI install, on 2026-05-01 by the browser clock. In `make test` it compares each with the committed copy and fails when more than 0.1 percent of the pixels differ; after a deliberate UI change, run `npm --prefix src/web run screenshots`, look at every changed image, and commit them with the change. `docs/screenshots/manifest.yaml` lists each image's page, state, viewport, theme, alt text and the docs that show it; `make lint` checks it both ways: every listed image exists and appears with its alt text in each doc named, and every image in the folder or shown by a doc is listed. Add a screenshot only where a doc needs one.
 
-### Icons and social preview
+### Icons, banner and social preview
 
-`src/web/public/favicon.svg` is the source of the web app's icons, and `scripts/build/social-preview.html` of the GitHub [social preview](brand/social-preview.png), both in the web app's theme colors. After changing either, run `node scripts/build/brand-images.mjs`, look at what it wrote, and commit it: it renders `favicon.ico` (16, 32 and 48 pixels), `apple-touch-icon.png` (180 pixels) and `docs/brand/social-preview.png` (1280 by 640 pixels) with the headless Chrome of the browser tests.
+`src/web/public/favicon.svg` is the source of the web app's icons, `scripts/build/readme-banner.html` of the README's banner, which follows the reader's light or dark theme, and `scripts/build/social-preview.html` of the GitHub [social preview](brand/social-preview.png), all in the web app's theme colors. After changing one, run `node scripts/build/brand-images.mjs`, look at what it wrote, and commit it: it renders `favicon.ico` (16, 32 and 48 pixels), `apple-touch-icon.png` (180 pixels), [banner-light.png](brand/banner-light.png) and [banner-dark.png](brand/banner-dark.png) (1280 by 256 pixels) and `docs/brand/social-preview.png` (1280 by 640 pixels) with the headless Chrome of the browser tests.
 
 ### Dependency licenses
 
