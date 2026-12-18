@@ -158,6 +158,27 @@ public sealed class WebFindingsTests
         Assert.Equal((123.45m, "per unit"), (found.Amount, found.Found.Unit));
     }
 
+    // A quote of two rows names the code and the amount, but not that the amount is the code's: it may be the other
+    // row's (AI-04). Only a quote that names no other code ties them.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_rate_whose_quote_names_another_code_is_unverified()
+    {
+        const string rows = "E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit. E0105 NU XX 2026-07-01 to 2026-12-31 $45.00 per unit.";
+        foreach (var amount in new[] { "45.00", "123.45" })
+        {
+            var found = WebFindings.Check(Rate(rows, amount), NewCane, "Synthetic fee schedule for state XX, locality 01. " + rows, Contractor);
+            Assert.False(found!.Verified);
+            Assert.Contains("The quoted text names another code as well, so the amount may be that code's.", found.Failed);
+        }
+
+        // Dates and money are no codes, five digits before the cents included.
+        Assert.True(WebFindings.Check(Rate(), NewCane, FeePage, Contractor)!.Verified);
+        const string dear = "E0100 NU XX 2026-07-01 to 2026-12-31 12345.67 per unit";
+        var large = WebFindings.Check(Rate(dear, "12345.67"), NewCane, "Synthetic fee schedule for state XX, locality 01. " + dear, Contractor)!;
+        Assert.True(large.Verified, string.Join(" ", large.Failed));
+    }
+
     // The model quotes the rented row faithfully but says it is for new equipment from July: the quote and the page,
     // not the model, decide.
     [Fact]

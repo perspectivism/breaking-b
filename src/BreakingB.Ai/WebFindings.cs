@@ -312,6 +312,13 @@ public static partial class WebFindings
             failed.Add("The quoted text does not state the amount as money.");
         }
 
+        // A quote that names another code does not tie the amount to this one: it may be the other's row (AI-04). The
+        // other code is not named, as it may be a Level I code.
+        if (CodeWords(quote).Any(c => c != code))
+        {
+            failed.Add("The quoted text names another code as well, so the amount may be that code's.");
+        }
+
         var (from, to) = Dates(found, wanted, page, failed);
         Place(found, wanted, page, failed);
 
@@ -561,6 +568,12 @@ public static partial class WebFindings
 
     private static DateOnly? Day(string? text) =>
         DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+    // Words shaped as HCPCS codes: a letter and four digits, or four digits and a digit or letter, but no part of an
+    // amount ("12345.67", "$12345") or a longer number.
+    private static IEnumerable<string> CodeWords(string text) =>
+        Regex.Matches(text, @"(?<![0-9A-Za-z$.,])(?:[A-Va-v][0-9]{4}|[0-9]{4}[0-9A-Za-z])(?![0-9A-Za-z]|[.,][0-9])", RegexOptions.CultureInvariant)
+            .Select(m => m.Value.ToUpperInvariant());
 
     private static bool HasWord(string text, string word) =>
         Regex.IsMatch(text, $@"(?<![0-9A-Za-z]){Regex.Escape(word)}(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
