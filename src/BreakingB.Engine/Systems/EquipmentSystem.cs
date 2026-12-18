@@ -28,6 +28,8 @@ public sealed class EquipmentSystem : PaymentSystem
     private const int RentalMonths = 13;
     private const int OxygenMonths = 36;
     private const string Oxygen = "OX";
+    private const string FrequentlyServiced = "FS";
+    private const string KneeMotion = "E0935";
     private const string NerveStimulator = "TE";
     private const string Rental = "RR";
 
@@ -185,7 +187,9 @@ public sealed class EquipmentSystem : PaymentSystem
     {
         // Earlier rent limits a rental, and the purchase of an inexpensive or routinely purchased item rented before: used,
         // the purchase fee less the rent paid; new, at least the new purchase fee in all (S5, 30.1.1 and its Used Rental Equipment subsection).
-        if (line.Line.Modifiers.Contains(Rental) || (line.Line.Modifiers.Any(m => m is "NU" or "UE") && IsInexpensive(line)))
+        // An item that needs frequent servicing is rented for as long as it is needed (30.2), so only the 21 days of a knee
+        // motion device (30.2.1) depend on earlier rent.
+        if ((line.Line.Modifiers.Contains(Rental) && (line.Line.Code == KneeMotion || !Is(line, FrequentlyServiced))) || (line.Line.Modifiers.Any(m => m is "NU" or "UE") && IsInexpensive(line)))
         {
             draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
@@ -356,14 +360,14 @@ public sealed class EquipmentSystem : PaymentSystem
             ? item.Any(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental))
             : null;
 
-    private static bool IsInexpensive(LineContext line) =>
-        line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == "IN") == true;
+    private static bool IsInexpensive(LineContext line) => Is(line, "IN");
 
-    private static bool IsOxygenRental(LineContext line) =>
-        line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == Oxygen) == true;
+    private static bool IsOxygenRental(LineContext line) => line.Line.Modifiers.Contains(Rental) && Is(line, Oxygen);
 
-    private static bool IsNerveStimulatorRental(LineContext line) =>
-        line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == NerveStimulator) == true;
+    private static bool IsNerveStimulatorRental(LineContext line) => line.Line.Modifiers.Contains(Rental) && Is(line, NerveStimulator);
+
+    private static bool Is(LineContext line, string category) =>
+        line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == category) == true;
 
     // K0010 to K0012 and K0813 to K0864 are the power wheelchairs.
     private static bool IsPowerWheelchair(string code) => Between(code, "K0010", "K0012") || Between(code, "K0813", "K0864");

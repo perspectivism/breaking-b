@@ -16,7 +16,7 @@ How Medicare Part B pays for durable medical equipment, prosthetics, orthotics a
 
 ## Sources
 
-Retrieved 2026-12-08.
+Retrieved 2026-12-08; S1 to S7 read again on 2026-12-18.
 
 | Ref | Source |
 | --- | --- |
@@ -31,7 +31,7 @@ Retrieved 2026-12-08.
 
 ## Release files
 
-The landing page links one page per release, and the DME26-D page has one direct ZIP link. No license page was found on that route; the terms of each file are still to be recorded (ING-20). The 2027 release was not listed on 2026-12-08.
+The landing page links one page per release, and the DME26-D page has one direct ZIP link. No license page was found on that route; the terms of each file are still to be recorded (ING-20). On 2026-12-18 it listed [DME27](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme27), for January 2027.
 
 CMS says the January release is the primary update, with later ones in July and, as necessary, in April and October, each a complete replacement (S3). DME26-D contains:
 
@@ -42,7 +42,7 @@ CMS says the January release is the primary update, with later ones in July and,
 | `Former CBA Fee Schedule File`, `Former CBA ZIP Code File` | Amounts and ZIP codes for former competitive bidding areas (CBAs) |
 | `Former CBA National Mail-Order DTS Fee Schedule` | Mail-order diabetic testing supplies (KL modifier) |
 
-Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is in the January 2025, July 2025 and January 2026 archives and not in this one.
+Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is in the January 2025, July 2025, January 2026 and January 2027 archives and not in this one.
 
 **Loaded:** the text file, because it has the rural and gap-fill indicators the grid lacks; the ZIP code files; and the former CBA and mail-order amounts. In the former CBA file, a cell holding only a period means the area has no amount for that item.
 
@@ -81,7 +81,7 @@ Category names are from S3, payment rules from S4.
 | Code | Category | Rule |
 | --- | --- | --- |
 | CR | Capped rental | Rental for up to 13 months of continuous use, then the beneficiary owns the item. Months 1 to 3: the fee schedule amount. From month 4: 75 percent of it, or 40 percent for power wheelchairs. Complex rehabilitative power wheelchairs can be purchased in month 1, at the months 1 to 3 rental fee divided by 0.15 |
-| FS | Frequently serviced | Rental while medically necessary |
+| FS | Frequently serviced | Rental while medically necessary; never bought. A knee motion device (E0935) is paid by the day, for at most 21 days after surgery (S5, 30.2 and 30.2.1) |
 | IL | Intraocular lenses | National amounts for certain lenses |
 | IN | Inexpensive or routinely purchased | New, used or rental; total payments cannot exceed the new purchase fee |
 | LC | Lymphedema compression | National amounts |
@@ -115,7 +115,7 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 ## Inputs, limits and validation
 
 - **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
-- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, whether oxygen use was continuous, and the rent already paid for an inexpensive or routinely purchased item later bought: used (UE), it is paid the lower of the charge and the used purchase fee less that rent (S5, 30.1.1, Used Rental Equipment); new (NU), enough that rent and purchase together reach the new purchase fee, at most the charge (S5, 30.1.1). The purchase is priced at its fee, and the check says so. An oxygen equipment rental (RR) for a rental month after the 36th is paid nothing (S7, 414.226(a)(1)); contents are paid apart only in a month with no stationary rent (S8).
+- **Needs claim history (PS-05):** months already rented, days already paid for a knee motion device, earlier payments toward a purchase cap, whether oxygen use was continuous, and the rent already paid for an inexpensive or routinely purchased item later bought: used (UE), it is paid the lower of the charge and the used purchase fee less that rent (S5, 30.1.1, Used Rental Equipment); new (NU), enough that rent and purchase together reach the new purchase fee, at most the charge (S5, 30.1.1). The purchase is priced at its fee, and the check says so. An oxygen equipment rental (RR) for a rental month after the 36th is paid nothing (S7, 414.226(a)(1)); contents are paid apart only in a month with no stationary rent (S8).
 - **History:** S1 lists earlier releases; how far back is not checked.
 - **Rounding:** to the cent after each calculated step; no CMS source states it. Charges are in dollars and cents.
 - **Units:** the amount for one, times the units.
@@ -131,7 +131,7 @@ Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-
 3. Whether the permanent residence also decides the former CBA. Breaking B uses the one ZIP code entered, where the patient lives.
 4. The rules for combining modifiers that have no published amount together.
 5. Which dates a PEN file covers, when a later archive has none.
-6. The 2027 release files. S6 gives changes from January 1, 2027, including: 2.5 percent for certain amounts not adjusted with competitive bidding information; 3.4 percent in former CBAs and for mail-order diabetic testing supplies; 3.5 percent for lymphedema items and labor codes; a $91.82 oxygen maintenance fee; revised amounts for A5503 to A5507; and no codes added or deleted. Coverage of certain infusion pumps expands on April 1, 2027.
+6. The infusion pumps and drugs whose coverage expands on April 1, 2027 (S6): the DME MACs are to list them before that date.
 
 ## Related
 

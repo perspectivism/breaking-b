@@ -21,6 +21,8 @@ public sealed class EquipmentTests
     private const string Strips = "A4253";
     private const string Lens = "V2630";
     private const string Stimulator = "E0720";
+    private const string Ventilator = "E0465";
+    private const string KneeMotion = "E0935";
 
     // In state XX: plain, rural, in a former bidding area, and both. In state GG, for which there are no amounts.
     private static readonly string Plain = Zip(1);
@@ -43,6 +45,8 @@ public sealed class EquipmentTests
         Item(ComplexChair, "RR", "CR", 150),
         Item(Concentrator, "RR", "OX", 80),
         Item(Concentrator, "RR QF", "OX", 130),
+        Item(Ventilator, "RR", "FS", 900),
+        Item(KneeMotion, "RR", "FS", 25),
         Item(Portable, "RR", "OX", 20),
         Item(Portable, "RR QF", "OX", 40),
         .. new[] { "E0424", "E0439", "E1391" }.Select(c => Item(c, "RR", "OX", 80)),
@@ -218,6 +222,17 @@ public sealed class EquipmentTests
         Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "UE")), "dmepos.rental-history").Reasons[0].Code);
         Assert.DoesNotContain(Estimate(Item(Strips, "NU")).Checks, c => c.Rule == "dmepos.rental-history");
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU") with { Charge = 5 }), "dmepos.lesser-of").Status);
+    }
+
+    // Chapter 20, 30.2 and 30.2.1: rent for an item that needs frequent servicing lasts as long as the need does, except a
+    // knee motion device's, which ends 21 days after surgery.
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "dmepos.rental-history")]
+    public void Rent_without_a_limit_needs_no_history()
+    {
+        Assert.DoesNotContain(Estimate(Item(Ventilator, "RR")).Checks, c => c.Rule == "dmepos.rental-history");
+        Assert.Equal(CheckStatus.Skipped, Check(Estimate(Item(KneeMotion, "RR")), "dmepos.rental-history").Status);
     }
 
     [Theory]

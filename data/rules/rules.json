@@ -799,7 +799,7 @@
       "system": "dmepos",
       "name": "Limits that depend on earlier rentals",
       "status": "not_implemented",
-      "limits": "Needs claims history: rental payments toward a purchase price, the 36 months of oxygen equipment, and the rent already paid for an inexpensive or routinely purchased item bought new (NU) or used (UE), which sets or reduces its purchase amount.",
+      "limits": "Needs claims history: rental payments toward a purchase price, the 36 months of oxygen equipment, the 21 days of a knee motion device, and the rent already paid for an inexpensive or routinely purchased item bought new (NU) or used (UE), which sets or reduces its purchase amount.",
       "evidence": "unverified",
       "sources": [
         {
