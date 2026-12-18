@@ -264,20 +264,24 @@ export function columnSummary(columns: readonly Column[]): { kept: string[]; dro
 
 /**
  * The last priced estimate as CSV (WS-05): each line's inputs and amounts, with its primary description (DESC-05)
- * and CMS's coverage indicator with its source (CODE-06).
+ * and CMS's coverage indicator with its source (CODE-06). Every estimate on screen is a row, told apart by its setting
+ * and qualifying status (PS-04, ADJ-10) and by whether it is for the requested date, provisional (ENG-12) or priced
+ * with a supplied rate (ENG-13).
  * Codes, modifiers and ZIP codes stay text; a value a spreadsheet would run as a formula is escaped (BULK-07).
  */
 export function exportCsv(
-  lines: readonly Schemas['LineBodyResult'][],
+  result: Pick<Schemas['PriceResponse'], 'lines' | 'note'> &
+    Partial<Pick<Schemas['PriceResponse'], 'provisional' | 'supplied'>>,
   describe: (code: string) => string,
-  note: string,
   label: string,
 ): string {
+  const note = result.note;
   // Column names are a file layout: they stay fixed when the on-screen labels change.
   const scenarios = ['met', 'notMet'] as const;
   const column = { met: 'deductible_met', notMet: 'deductible_not_met' } as const;
   const header = [
     'line',
+    'estimate',
     'code',
     'description',
     'modifiers',
@@ -288,6 +292,8 @@ export function exportCsv(
     'coverage',
     'coverage_source',
     'payment_system',
+    'setting',
+    'qp_status',
     'fee_schedule_amount',
     'allowed_amount',
     'medicare_payment',
@@ -310,10 +316,28 @@ export function exportCsv(
     return amount.scenarios?.find((s) => s.deductible === scenario)?.value ?? '';
   };
   const rows: string[][] = [];
-  for (const line of lines) {
+  const sets = [
+    ['requested', result.lines],
+    ['provisional', result.provisional?.lines ?? []],
+    ['supplied', result.supplied?.lines ?? []],
+  ] as const;
+  for (const [estimate, lines] of sets) {
+    for (const line of lines) {
+      // A line the other estimates do not price is already a row of the requested one.
+      if (estimate !== 'requested' && line.estimates.length === 0) {
+        continue;
+      }
+      rows.push(...lineRows(line, estimate));
+    }
+  }
+  return `${Papa.unparse({ fields: header, data: rows }, { escapeFormulae: true, newline: '\r\n' })}\r\n`;
+
+  function lineRows(line: Schemas['LineBodyResult'], estimate: string): string[][] {
+    const rows: string[][] = [];
     const input = line.input;
     const base = [
       line.id,
+      estimate,
       input.code ?? '',
       describe(input.code ?? ''),
       (input.modifiers ?? []).join(' '),
@@ -327,7 +351,7 @@ export function exportCsv(
     if (line.estimates.length === 0) {
       rows.push([
         ...base,
-        ...Array<string>(9).fill(''),
+        ...Array<string>(11).fill(''),
         line.dateBasis.text,
         line.unavailable?.text ?? '',
         // With no estimate to carry the not-covered item, the status comes from the coverage (CODE-06, DSN-06).
@@ -346,6 +370,8 @@ export function exportCsv(
       rows.push([
         ...base,
         e.paymentSystem,
+        e.setting ?? '',
+        e.qpStatus ?? '',
         value(e.amounts['feeSchedule'], null),
         value(e.amounts['allowed'], null),
         value(e.amounts['medicarePayment'], null),
@@ -359,6 +385,6 @@ export function exportCsv(
         note,
       ]);
     }
+    return rows;
   }
-  return `${Papa.unparse({ fields: header, data: rows }, { escapeFormulae: true, newline: '\r\n' })}\r\n`;
 }

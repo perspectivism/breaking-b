@@ -102,6 +102,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         var stale = await ExportAsync(page);
         Assert.Equal("120.00", stale["charge"]);
         Assert.Equal("Last priced estimate", stale["label"]);
+        Assert.Equal("requested", stale["estimate"]);
         await Expect(page.GetByText("Exported 1 line.")).ToBeVisibleAsync();
     }
 

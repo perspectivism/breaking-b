@@ -454,7 +454,7 @@ export class Results {
       return item ? this.preference.primary(item) : '';
     };
     const label = this.current() ? '' : 'Last priced estimate';
-    const text = exportCsv(result.lines, describe, result.note, label);
+    const text = exportCsv(result, describe, label);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
     const link = this.document.createElement('a');
     link.href = url;

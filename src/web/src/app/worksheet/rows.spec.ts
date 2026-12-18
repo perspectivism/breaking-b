@@ -90,7 +90,7 @@ describe('parseRows [WS-05]', () => {
   });
 });
 
-describe('exportCsv [WS-05] [BULK-07] [CODE-06]', () => {
+describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () => {
   // A minimal priced line; only the fields the export reads are set.
   const line = {
     id: '1',
@@ -128,7 +128,11 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06]', () => {
   } as unknown as Schemas['LineBodyResult'];
 
   it('writes inputs, amounts, blanks for unavailable amounts and the label', () => {
-    const text = exportCsv([line], () => '=cane', 'Estimate only.', 'Last priced estimate');
+    const text = exportCsv(
+      { lines: [line], note: 'Estimate only.' },
+      () => '=cane',
+      'Last priced estimate',
+    );
     expect(text.endsWith('\r\n')).toBe(true);
     const [header, row] = Papa.parse<string[]>(text, { skipEmptyLines: true }).data;
     const cell = (name: string) => row[header.indexOf(name)];
@@ -158,12 +162,59 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06]', () => {
       estimates: [],
     } as unknown as Schemas['LineBodyResult'];
     const [header, row] = Papa.parse<string[]>(
-      exportCsv([unpriced], () => '', '', ''),
+      exportCsv({ lines: [unpriced], note: '' }, () => '', ''),
       {
         skipEmptyLines: true,
       },
     ).data;
     expect(row[header.indexOf('attention')]).toBe('Not covered; Synthetic attention item');
     expect(row[header.indexOf('unavailable')]).toBe('No fee schedule lists the code.');
+  });
+
+  it('tells apart the settings, qualifying statuses and estimates shown side by side', () => {
+    const [base] = line.estimates;
+    const alternatives = (['facility', 'nonFacility'] as const).flatMap((setting) =>
+      (['qp', 'notQp'] as const).map((qpStatus) => ({
+        ...base,
+        paymentSystem: 'pfs',
+        setting,
+        qpStatus,
+      })),
+    );
+    const requested = { ...line, estimates: alternatives } as unknown as Schemas['LineBodyResult'];
+    const provisional = {
+      ...line,
+      estimates: [
+        { ...base, facts: { dateBasis: { text: 'Provisional estimate as of 2026-06-30' } } },
+      ],
+    } as unknown as Schemas['LineBodyResult'];
+    const text = exportCsv(
+      {
+        lines: [requested],
+        note: '',
+        provisional: { lines: [provisional], totals: [], labels: [] },
+        supplied: { lines: [line, { ...line, id: '2', estimates: [] }], totals: [], labels: [] },
+      },
+      () => '',
+      '',
+    );
+    const [header, ...rows] = Papa.parse<string[]>(text, { skipEmptyLines: true }).data;
+    const cells = (name: string) => rows.map((r) => r[header.indexOf(name)]);
+    expect(cells('estimate')).toEqual([
+      'requested',
+      'requested',
+      'requested',
+      'requested',
+      'provisional',
+      'supplied',
+    ]);
+    expect(cells('setting').slice(0, 4)).toEqual([
+      'facility',
+      'facility',
+      'nonFacility',
+      'nonFacility',
+    ]);
+    expect(cells('qp_status').slice(0, 4)).toEqual(['qp', 'notQp', 'qp', 'notQp']);
+    expect(cells('date_basis')[4]).toBe('Provisional estimate as of 2026-06-30');
   });
 });
