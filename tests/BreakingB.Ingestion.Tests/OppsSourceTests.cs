@@ -24,6 +24,9 @@ public sealed class OppsSourceTests
     internal const string CompositeMember = "2026 NFRM Addendum M.11.20.2025.csv";
     internal const string OffsetMember = "2026 NFRM Addendum R.11.20.2025.csv";
     internal const string ImpactMember = "2026 NFRM OPPS Hospital Impact File.12.15.25.csv";
+    internal const string NextImpactMember = "FR27 OPPS Impact File 10.28.26.csv";
+    internal const string RuleCodeMember = "2027 FR Addendum B.11.10.26.csv";
+    internal const string RuleApcMember = "2027 FR Addendum A.11.10.26.csv";
     internal const string ProviderMember = "OPSF_LRO_2026-07-01.parquet";
 
     [Fact]
@@ -124,7 +127,18 @@ public sealed class OppsSourceTests
                 "\"Providers that began billing Medicare under the OPPS after January 1, 2018 are not included in this list and will not be subject to the proposed reduction. \",,,,",
                 ",,,,",
                 "Provider CCN,Provider Name,State,,",
-                "990001,\"SYNTHETIC HOSPITAL, AN AFFILIATE\",XX,,")))));
+                "990001,\"SYNTHETIC HOSPITAL, AN AFFILIATE\",XX,,")),
+            (RuleCodeMember, Csv(
+                ",Addendum B.- OPPS Payment by HCPCS Code for CY 2027,,,,,,,,,,,",
+                "HCPCS Code,Short Descriptor,CI,SI,APC,Relative Weight,Payment Rate,National Unadjusted Copayment, Minimum Unadjusted Copayment,IRA Coinsurance Percentage,Adjusted Beneficiary Copayment,Drug and Device Pass-Through Expiration during Calendar Year,Note",
+                "C9600,Synthetic,CH,O1,1509,,$750.00,.,$150.00,,,,",
+                "J1100,Synthetic,,K,9001,,\"$1,350.845\",.,$270.17,,,,",
+                $"{one},Synthetic,,S,5521,1,$1.00,.,$0.20,,,,")),
+            (RuleApcMember, Csv(
+                ",Addendum A.- OPPS APCs for CY 2027,,,,,,,,,",
+                "APC,Group Title,SI,Relative Weight,Payment Rate,National Unadjusted Copayment,Minimum Unadjusted Copayment,IRA Coinsurance percentage,Adjusted Beneficiary Copayment,Drug and Device Pass-Through Expiration during Calendar Year,Note",
+                "1509,Synthetic Software,O1,,$750.00,.,$150.00,,,,",
+                "2030,Synthetic Device,H,,,.,.,,,12/31/2027,")))));
         var files = Definition("opps-rule").Files;
         var read = files.Select(f => new MappedFile(archive, f, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
 
@@ -132,7 +146,11 @@ public sealed class OppsSourceTests
         Assert.Equal(["C9600|C9601|5194"], read[1].Read().Select(Flat));
         Assert.Equal(["C8901|8007 or 8008", "G0451|8010"], read[2].Read().Select(Flat));
         Assert.Equal(["990001"], read[3].Read().Select(Flat));
-        Assert.Equal([1, 1, 1, 0], read.Select(r => r.LevelOneRowsDropped));
+
+        // Addenda A and B, which price January to March until CMS posts that quarter's.
+        Assert.Equal(["C9600|O1|1509|750.00||150.00|", "J1100|K|9001|1350.845||270.17|"], read[4].Read().Select(Flat));
+        Assert.Equal(["1509|Synthetic Software|O1|750.00||150.00|", "2030|Synthetic Device|H||||"], read[5].Read().Select(Flat));
+        Assert.Equal([1, 1, 1, 0, 1, 0], read.Select(r => r.LevelOneRowsDropped));
     }
 
     [Fact]
@@ -154,22 +172,33 @@ public sealed class OppsSourceTests
         Assert.Equal(2, Read(Row, Row.Replace("Synthetic,J1,5192", "Other,J1,5192", StringComparison.Ordinal)).Count);
     }
 
+    // The 2027 file adds the cost-of-living factor, which the 2026 file, replaced before the factor existed, has no column for.
     [Theory]
     [Trait("Req", "PS-06")]
     [Trait("Req", "GEO-03")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_impact_file_gives_each_hospitals_name_area_wage_index_and_rural_adjustment(bool withCostOfLiving)
+    [InlineData(ImpactMember, false)]
+    [InlineData(NextImpactMember, true)]
+    public void The_impact_file_gives_each_hospitals_name_area_wage_index_rural_adjustment_and_cost_of_living(string member, bool withCostOfLiving)
     {
         var living = withCostOfLiving ? "Cost of Living Adjustment," : "";
-        var livingValue = withCostOfLiving ? "1," : "";
+        var livingValue = withCostOfLiving ? "1.25," : "";
         var file = Impact(
             living,
             $"990001,Synthetic Medical Center,{Area},\"539,111.7\",0,{livingValue}0.9049,1,OURBAN,ESC,27.52%,0.142,\"$1.00\",\"$1.00\",\"$1.00\",296,MINOR,3,N,\"137,245\"",
             $"990002,Synthetic Rural Hospital,   99,\"1.0\",1,{livingValue}0.7393,1,RURAL,ESC,1%,0.2,$1.00,$1.00,$1.00,1,NONE,3,N,1");
-        using var archive = new SourceArchive(new MemoryStream(Files.Zip(("508 Version OPPS Hospital Impact File/" + ImpactMember, file), ("2026 NFRM OPPS Hospital Impact File.12.15.25.xlsx", [1]))));
-        var mapped = new MappedFile(archive, Definition("opps-hospitals").Files[0], keepLevelOne: false, mayHoldLevelOne: false);
-        Assert.Equal([$"990001|Synthetic Medical Center|{Area}|N|0.9049|N", "990002|Synthetic Rural Hospital|99|Y|0.7393|N"], mapped.Read().Select(Flat));
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip(("508 Version OPPS Hospital Impact File/" + member, file), ("2026 NFRM OPPS Hospital Impact File.12.15.25.xlsx", [1]))));
+        var mapped = new MappedFile(archive, Definition("opps-hospitals").Files[withCostOfLiving ? 1 : 0], keepLevelOne: false, mayHoldLevelOne: false);
+        var factor = withCostOfLiving ? "1.25" : "";
+        Assert.Equal([$"990001|Synthetic Medical Center|{Area}|N|0.9049|N|{factor}", $"990002|Synthetic Rural Hospital|99|Y|0.7393|N|{factor}"], mapped.Read().Select(Flat));
+    }
+
+    // From 2027 a file without the factor would price hospitals in Alaska and Hawaii too low, so its layout is refused.
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void An_impact_file_from_2027_without_the_cost_of_living_factor_is_a_layout_change()
+    {
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip((NextImpactMember, Impact("")))));
+        Assert.Throws<LayoutException>(() => new MappedFile(archive, Definition("opps-hospitals").Files[1], keepLevelOne: false, mayHoldLevelOne: false));
     }
 
     [Fact]
@@ -351,6 +380,24 @@ public sealed class OppsSourceTests
         "HCPCS Code\tShort Descriptor\tSI\tAPC\tRelative Weight\tPayment Rate\tNational Unadjusted Copayment\t Minimum Unadjusted Copayment\tIRA Coinsurance Percentage\tAdjusted Beneficiary Copayment\tDrug and Device Pass-Through Expiration during Calendar Year\tNote\t* Indicates a Change",
         .. rows,
     ]) + "\r\n");
+
+    /// <summary>A final rule's addenda, with one code and its APC at the rate given; enough to load.</summary>
+    internal static byte[] RuleAddenda(string year, string rate) => Files.Zip(
+        ($"{year} FR Addendum J - Rank for Primary Assignment.11.10.26.csv", Csv(
+            "HCPCS Code,Short Descriptor,SI,APC Assignment,APC Geometric Mean Cost of Single J1 Unit Claims,Full Claim Population Service Frequency,Single J1 Unit Claim Service Frequency,Geometric Mean Cost of Single J1 Unit Claims,Rank Used for Primary Assignment,Deleted Code",
+            "C9600,Synthetic,J1,5193,1.00,1,1,1.00,1,")),
+        ($"{year} FR Addendum J - Complexity Adjustments.11.10.26.csv", Csv(
+            "Primary HCPCS Code,Primary Short Descriptor,Primary SI,Primary APC Assignment,Secondary J1 or Add-on HCPCS Code,Secondary Short Descriptor,Secondary SI,Secondary APC Assignment,Complexity Adjusted HCPCS Assignment,Complexity Adjusted APC Assignment",
+            "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194")),
+        ($"{year} FR Addendum M.10.27.26.csv", Csv("HCPCS Code,Short Descriptor, CI, SI,Single Code APC Assignment ,Composite APC Assignment ", "G0451,Synthetic,,Q3,5822,8010")),
+        ($"{year} FR Addendum R.11.02.2026.csv", Csv("Provider CCN,Provider Name,State", "990001,Synthetic Hospital,XX")),
+        ($"{year} FR Addendum B.11.10.26.csv", Csv(
+            "HCPCS Code,Short Descriptor,CI,SI,APC,Relative Weight,Payment Rate,National Unadjusted Copayment, Minimum Unadjusted Copayment,IRA Coinsurance Percentage,Adjusted Beneficiary Copayment,Drug and Device Pass-Through Expiration during Calendar Year,Note",
+            $"G0463,Synthetic,,J2,5012,1,${rate},.,$20.00,,,,")),
+        ($"{year} FR Addendum A.11.10.26.csv", Csv(
+            "APC,Group Title,SI,Relative Weight,Payment Rate,National Unadjusted Copayment,Minimum Unadjusted Copayment,IRA Coinsurance percentage,Adjusted Beneficiary Copayment,Drug and Device Pass-Through Expiration during Calendar Year,Note",
+            $"5012,Synthetic Visit,J2,1,${rate},.,$20.00,,,,")),
+        ("padding", new byte[1_000_000]));
 
     // A five-digit CBSA, built at run time so no file holds a string shaped like a ZIP code.
     private static readonly string Area = $"1{new string('0', 4)}";

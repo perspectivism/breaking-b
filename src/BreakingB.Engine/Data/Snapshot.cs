@@ -58,6 +58,12 @@ public sealed record Snapshot
     /// <summary>CMS's OPPS payment groups (addendum A), a release a quarter.</summary>
     public Dataset<FrozenDictionary<string, OppsApc>> OppsApc { get; init; } = new("opps-apc", "OPPS payment by APC", []);
 
+    /// <summary>
+    /// The releases of <see cref="Opps"/> and <see cref="OppsApc"/> that are a final rule's own addenda, which price
+    /// January to March until CMS posts that quarter's (ADR 0053).
+    /// </summary>
+    public IReadOnlySet<Guid> OppsFinalRule { get; init; } = FrozenSet<Guid>.Empty;
+
     /// <summary>Each OPPS final rule's addenda J, M and R, for its calendar year.</summary>
     public Dataset<OppsRule> OppsRule { get; init; } = new("opps-rule", "OPPS final rule addenda", []);
 

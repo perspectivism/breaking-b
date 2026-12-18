@@ -1,5 +1,5 @@
 dataset: part-b-drugs
-version: 3
+version: 4
 title: Part B drug payment limits
 landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
@@ -44,11 +44,12 @@ files:
         type: number
         blankIsMissing: true
         absentBefore: 2023-04-01
+      # How the limit was set, such as "8% of reference add-on applied" for a biosimilar.
+      notes: { column: Notes, type: text, blankIsMissing: true }
     ignore:
       - Blood AWP%
       - Blood limit
       - Clotting Factor
-      - Notes
       - Short Description
       - Vaccine AWP%
       - Vaccine Limit

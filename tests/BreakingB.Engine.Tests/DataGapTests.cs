@@ -227,10 +227,11 @@ public sealed class DataGapTests
         var data = new Snapshot
         {
             Codes = Dataset("hcpcs", Release(new CodeSet([], []), Span("2026-01-01", "2028-01-01"))),
-            Opps = Dataset("opps", Release(new OppsRelease(FrozenDictionary<string, OppsRate>.Empty), Span("2026-01-01", "2028-01-01"))),
         };
-        var opps = Assert.Single(new PricingEngine([new OppsSystem()]).PricingDates(data));
-        Assert.Equal([Span("2026-01-01", "2027-01-01")], opps.Ranges);
+        List<DateRange> Dates(bool implemented) =>
+            [.. Assert.Single(new PricingEngine([new SyntheticSystem { Methods = [new(On("2027-01-01"), "a synthetic change", implemented)] }]).PricingDates(data)).Ranges];
+        Assert.Equal([Span("2026-01-01", "2027-01-01")], Dates(implemented: false));
+        Assert.Equal([Span("2026-01-01", "2028-01-01")], Dates(implemented: true));
     }
 
     // One load brings every dataset a line's payment system reads for its date (ING-23): each named is one the engine

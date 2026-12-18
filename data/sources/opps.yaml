@@ -1,5 +1,5 @@
 dataset: opps
-version: 1
+version: 2
 title: Hospital outpatient payment by HCPCS code
 # The quarterly addenda page links a page for each quarter's Addendum A, B and Q; Addendum B's page links its file through
 # CMS's license page, as "Addendum B", "Addendum B - Updated 10/15/2026" or "July 2026 OPPS Addendum B - Updated July
@@ -60,6 +60,7 @@ files:
             "L": "L",
             "M": "M",
             "N": "N",
+            "O1": "O1",
             "P": "P",
             "Q1": "Q1",
             "Q2": "Q2",
@@ -87,6 +88,7 @@ files:
           column: Minimum Unadjusted Copayment,
           type: money,
           blankIsMissing: true,
+          notApplicable: ".",
         }
       adjusted_copayment:
         {

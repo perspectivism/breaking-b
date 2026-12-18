@@ -666,18 +666,18 @@ Hospital outpatient payment by HCPCS code.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `[^/]*Web[ _]Addendum[ _]B[ ._0-9]*\.(csv|txt)`, separated by commas, tabs or `|`, fills `ref.rate_opps`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
 | `HCPCS Code` | `code` | code |  |
-| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `O1` is O1; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
 | `APC` | `apc` | text | blank is missing |
 | `Payment Rate` | `rate` | money | blank is missing |
 | `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
-| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing; `.` is not applicable |
 | `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
 
 Not used: `Short Descriptor`, `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
@@ -694,7 +694,7 @@ Hospital outpatient payment by APC.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | no |
 | Needs | opps |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `[^/]*Web[ _]Addendum[ _]A[ ._0-9]*\.(csv|txt)`, separated by commas, tabs or `|`, fills `ref.opps_apc`. Service dates: the quarter that the month its link names starts.
 
@@ -702,10 +702,10 @@ Hospital outpatient payment by APC.
 | --- | --- | --- | --- |
 | `APC` | `apc` | text |  |
 | `Group Title` | `title` | text |  |
-| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `O1` is O1; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
 | `Payment Rate` | `rate` | money | blank is missing |
 | `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
-| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing; `.` is not applicable |
 | `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
 
 Not used: `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
@@ -720,9 +720,9 @@ Hospitals paid under the outpatient payment system.
 | Link text | `(?<year>20(2[6-9]\|[3-9]\d)) (NFRM\|FR) OPPS Facility Specific Impacts( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?` |
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
-`[^/]*Impact File[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_hospital`. Service dates: the calendar year its link names.
+`2026 [^/]*Impact File[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_hospital`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -732,8 +732,23 @@ Hospitals paid under the outpatient payment system.
 | `Rural Sole Community and Essential Access Hospitals` | `rural_sch` | choice | `0` is N; `1` is Y |
 | `Post Reclassification Wage Index` | `wage_index` | number |  |
 | `CMHC` | `cmhc` | choice | `N` is N; `Y` is Y |
+| `Cost of Living Adjustment` | `cost_of_living` | number | blank is missing; absent before 2027-01-01 |
 
-Not used: `Total Discounted Units`, `All Rural`, `Urban/Rural Geographic Location`, `Region`, `Disproportionate Share Patient Percentage`, `Outpatient Cost-to-Charge Ratio`, `Number of Beds`, `Teaching Hospitals`, `Ownership`, `Provider Lines`, `Cost of Living Adjustment`.
+Not used: `Total Discounted Units`, `All Rural`, `Urban/Rural Geographic Location`, `Region`, `Disproportionate Share Patient Percentage`, `Outpatient Cost-to-Charge Ratio`, `Number of Beds`, `Teaching Hospitals`, `Ownership`, `Provider Lines`.
+
+`([^2/]|2[^0/]|20[^2/]|202[^6/])[^/]*Impact File[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_hospital`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Provider Number` | `ccn` | text |  |
+| `Provider Name` | `name` | text |  |
+| `CBSA Code` | `cbsa` | text |  |
+| `Rural Sole Community and Essential Access Hospitals` | `rural_sch` | choice | `0` is N; `1` is Y |
+| `Post Reclassification Wage Index` | `wage_index` | number |  |
+| `CMHC` | `cmhc` | choice | `N` is N; `Y` is Y |
+| `Cost of Living Adjustment` | `cost_of_living` | number |  |
+
+Not used: `Total Discounted Units`, `All Rural`, `Urban/Rural Geographic Location`, `Region`, `Disproportionate Share Patient Percentage`, `Outpatient Cost-to-Charge Ratio`, `Number of Beds`, `Teaching Hospitals`, `Ownership`, `Provider Lines`.
 
 ## opps-rule
 
@@ -747,7 +762,7 @@ Hospital outpatient payment rule addenda.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | opps |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_rank`. Service dates: the calendar year its link names.
 
@@ -784,6 +799,34 @@ Not used: `Short Descriptor`, `CI`, `SI`, `Single Code APC Assignment`.
 | `Provider CCN` | `ccn` | text |  |
 
 Not used: `Provider Name`, `State`.
+
+`\d{4} (NFRM|FR) Addendum B[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_opps`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `O1` is O1; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `APC` | `apc` | text | blank is missing |
+| `Payment Rate` | `rate` | money | blank is missing |
+| `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing; `.` is not applicable |
+| `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
+
+Not used: `Short Descriptor`, `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `CI`.
+
+`\d{4} (NFRM|FR) Addendum A[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_apc`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `APC` | `apc` | text |  |
+| `Group Title` | `title` | text |  |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `O1` is O1; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `Payment Rate` | `rate` | money | blank is missing |
+| `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing; `.` is not applicable |
+| `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
+
+Not used: `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
 
 ## opsf
 
@@ -832,7 +875,7 @@ Part B drug payment limits.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 3 |
+| Definition | version 4 |
 
 `.*(ASP Pricing|Payment Limit) File.*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})`).
 
@@ -842,8 +885,9 @@ Part B drug payment limits.
 | `HCPCS Code Dosage` | `dosage` | text | blank is missing |
 | `Payment Limit` | `payment_limit` | money | blank is missing; zero is missing; `N/A` is not applicable |
 | `Co-insurance Percentage` | `coinsurance_percent` | number | blank is missing; absent before 2023-04-01 |
+| `Notes` | `notes` | text | blank is missing |
 
-Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Notes`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
+Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
 
 `.*Drugs Not Payable Under Part B.*\.csv`, separated by commas, tabs or `|`, fills `ref.drug_not_payable`. Service dates: those of the release's other files.
 

@@ -49,6 +49,9 @@ public static class PricingData
     {
         var reference = await ReferenceData.ReadAsync(releases);
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);
+        var opps = await releases.EachAsync("opps", ReadOppsAsync);
+        var oppsApc = await releases.EachAsync("opps-apc", ReadOppsApcAsync);
+        var (finalRule, finalRuleApc) = await ReadFinalRuleRatesAsync(releases, opps);
         var modifiers = (await connection.QueryAsync<(string Role, string[] Modifiers, bool Changed)>("SELECT role, modifiers, changed FROM release.payment_modifier")).ToList();
         return new Snapshot
         {
@@ -72,8 +75,9 @@ public static class PricingData
             HospitalEnrollments = await releases.EachAsync("hospital-enrollments", ReadHospitalEnrollmentsAsync),
             IppsWageIndex = await releases.EachAsync("ipps-wage-index", ReadIppsWageIndexAsync),
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
-            Opps = await releases.EachAsync("opps", ReadOppsAsync),
-            OppsApc = await releases.EachAsync("opps-apc", ReadOppsApcAsync),
+            Opps = With(opps, finalRule),
+            OppsApc = With(oppsApc, finalRuleApc),
+            OppsFinalRule = finalRule.Select(r => r.Release).ToFrozenSet(),
             OppsHospitals = await releases.EachAsync("opps-hospitals", ReadOppsHospitalsAsync),
             OppsProviders = await releases.EachAsync("opsf", ReadOppsProvidersAsync),
             OppsRule = await releases.EachAsync("opps-rule", ReadOppsRuleAsync),
@@ -297,14 +301,14 @@ public static class PricingData
     private static async Task<DrugRelease> ReadDrugsAsync(NpgsqlConnection connection, Guid release)
     {
         var files = new SourceFiles("rate_drug");
-        var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, Guid Artifact, string Member, int Number)>(
-            "SELECT code, dosage, payment_limit, coinsurance_percent, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
+        var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, string? Notes, Guid Artifact, string Member, int Number)>(
+            "SELECT code, dosage, payment_limit, coinsurance_percent, notes, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
             new { release });
         var listFiles = new SourceFiles("drug_not_payable");
         var notPayable = await connection.QueryAsync<(string Code, Guid Artifact, string Member, int Number)>(
             "SELECT code, artifact_id, source_member, source_row FROM ref.drug_not_payable WHERE release_id = @release", new { release });
         return new DrugRelease(
-            limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number))),
+            limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number)) { Notes = l.Notes }),
             notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)));
     }
 
@@ -358,6 +362,34 @@ public static class PricingData
         return rows.GroupBy(r => r.Zcta).ToFrozenDictionary(g => g.Key, g => (IReadOnlyList<ZctaCounty>)[.. g.Select(r => new ZctaCounty(r.County, files.Row(r.Artifact, r.Member, r.Number)))]);
     }
 
+    /// <summary>
+    /// Each final rule's own addenda A and B for January to March of its year, while no quarterly addendum B serves those
+    /// dates (ADR 0053): CMS posts January's around the turn of the year, and the rule's come out in November.
+    /// </summary>
+    private static async Task<(IReadOnlyList<Served<OppsRelease>> Codes, IReadOnlyList<Served<FrozenDictionary<string, OppsApc>>> Apcs)> ReadFinalRuleRatesAsync(BundledReleases releases, Dataset<OppsRelease> quarterly)
+    {
+        List<Served<OppsRelease>> codes = [];
+        List<Served<FrozenDictionary<string, OppsApc>>> apcs = [];
+        foreach (var rule in (await releases.EachAsync("opps-rule", (_, release) => Task.FromResult(release))).Releases)
+        {
+            foreach (var first in rule.Serves.Select(s => s.From).Where(day => day is { Month: 1, Day: 1 } && quarterly.On(day) is null))
+            {
+                IReadOnlyList<DateRange> quarter = [new DateRange(first, first.AddMonths(3))];
+                if (await releases.ReadAsync(rule.Release, ReadOppsAsync) is { Codes.Count: > 0 } rates)
+                {
+                    codes.Add(new(rule.Release, rule.Name, quarter, rates));
+                    apcs.Add(new(rule.Release, rule.Name, quarter, await releases.ReadAsync(rule.Release, ReadOppsApcAsync)));
+                }
+            }
+        }
+
+        return (codes, apcs);
+    }
+
+    // In order of date, with CMS's own quarterly release first for a date both serve.
+    private static Dataset<T> With<T>(Dataset<T> quarterly, IReadOnlyList<Served<T>> finalRule) =>
+        quarterly with { Releases = [.. quarterly.Releases.Concat(finalRule).OrderBy(r => r.Serves.Min(s => s.From))] };
+
     private static async Task<OppsRelease> ReadOppsAsync(NpgsqlConnection connection, Guid release)
     {
         var files = new SourceFiles("rate_opps");
@@ -397,9 +429,9 @@ public static class PricingData
     private static async Task<FrozenDictionary<string, OppsHospital>> ReadOppsHospitalsAsync(NpgsqlConnection connection, Guid release)
     {
         var files = new SourceFiles("opps_hospital");
-        var rows = await connection.QueryAsync<(string Ccn, string Name, string Cbsa, string RuralSch, decimal WageIndex, string Cmhc, Guid Artifact, string Member, int Number)>(
-            "SELECT ccn, name, cbsa, rural_sch, wage_index, cmhc, artifact_id, source_member, source_row FROM ref.opps_hospital WHERE release_id = @release", new { release });
-        return rows.ToFrozenDictionary(r => r.Ccn, r => new OppsHospital(r.Ccn, r.Name, r.Cbsa, r.RuralSch == "Y", r.WageIndex, r.Cmhc == "Y", files.Row(r.Artifact, r.Member, r.Number)));
+        var rows = await connection.QueryAsync<(string Ccn, string Name, string Cbsa, string RuralSch, decimal WageIndex, string Cmhc, decimal? CostOfLiving, Guid Artifact, string Member, int Number)>(
+            "SELECT ccn, name, cbsa, rural_sch, wage_index, cmhc, cost_of_living, artifact_id, source_member, source_row FROM ref.opps_hospital WHERE release_id = @release", new { release });
+        return rows.ToFrozenDictionary(r => r.Ccn, r => new OppsHospital(r.Ccn, r.Name, r.Cbsa, r.RuralSch == "Y", r.WageIndex, r.Cmhc == "Y", files.Row(r.Artifact, r.Member, r.Number)) { CostOfLiving = r.CostOfLiving });
     }
 
     private static async Task<FrozenDictionary<string, OppsProvider>> ReadOppsProvidersAsync(NpgsqlConnection connection, Guid release)

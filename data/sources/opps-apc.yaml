@@ -1,5 +1,5 @@
 dataset: opps-apc
-version: 1
+version: 2
 title: Hospital outpatient payment by APC
 # Addendum A, on the same quarterly pages as Addendum B (opps.yaml): the payment group of each code, with the rates that
 # composite and comprehensive payments use.
@@ -58,6 +58,7 @@ files:
             "L": "L",
             "M": "M",
             "N": "N",
+            "O1": "O1",
             "P": "P",
             "Q1": "Q1",
             "Q2": "Q2",
@@ -84,6 +85,7 @@ files:
           column: Minimum Unadjusted Copayment,
           type: money,
           blankIsMissing: true,
+          notApplicable: ".",
         }
       adjusted_copayment:
         {

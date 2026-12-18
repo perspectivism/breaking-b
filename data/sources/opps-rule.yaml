@@ -1,5 +1,5 @@
 dataset: opps-rule
-version: 2
+version: 3
 title: Hospital outpatient payment rule addenda
 # The addenda CMS publishes with each year's OPPS/ASC final rule, on that rule's page, through CMS's license page. A new
 # year's rule page is added as a landing page (ING-17).
@@ -26,7 +26,8 @@ terms:
 # The Section 508 copies, checked against the 2026 and 2027 final rules: addendum J's rank of comprehensive codes for
 # choosing the primary one and its complexity adjustments, addendum M's composite assignments, and addendum R's hospitals
 # subject to the 340B remedy offset. A title row, and in M CMS's copyright line, come above the column names. The ranks
-# are written with thousands separators.
+# are written with thousands separators. Addenda A and B, read as in opps-apc.yaml and opps.yaml, price January to March
+# until CMS posts that quarter's own (ADR 0053).
 files:
   - table: opps_rank
     member: '\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv'
@@ -81,3 +82,116 @@ files:
     fields:
       ccn: { column: Provider CCN, type: text }
     ignore: [Provider Name, State]
+  - table: rate_opps
+    member: '\d{4} (NFRM|FR) Addendum B[ .0-9]*\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      code: { column: HCPCS Code, type: code }
+      indicator:
+        column: SI
+        type: choice
+        values:
+          &indicators {
+            "A": "A",
+            "B": "B",
+            "C": "C",
+            "D": "D",
+            "E1": "E1",
+            "E2": "E2",
+            "F": "F",
+            "G": "G",
+            "H": "H",
+            "H1": "H1",
+            "J1": "J1",
+            "J2": "J2",
+            "K": "K",
+            "K1": "K1",
+            "L": "L",
+            "M": "M",
+            "N": "N",
+            "O1": "O1",
+            "P": "P",
+            "Q1": "Q1",
+            "Q2": "Q2",
+            "Q3": "Q3",
+            "Q4": "Q4",
+            "R": "R",
+            "S": "S",
+            "S1": "S1",
+            "T": "T",
+            "U": "U",
+            "V": "V",
+            "Y": "Y",
+          }
+      apc: { column: APC, type: text, blankIsMissing: true }
+      rate: { column: Payment Rate, type: money, blankIsMissing: true }
+      copayment:
+        {
+          column: National Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      minimum_copayment:
+        {
+          column: Minimum Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      adjusted_copayment:
+        {
+          column: Adjusted Beneficiary Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Short Descriptor,
+        Relative Weight,
+        IRA Coinsurance Percentage,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+        Note,
+        CI,
+      ]
+  - table: opps_apc
+    member: '\d{4} (NFRM|FR) Addendum A[ .0-9]*\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      apc: { column: APC, type: text }
+      title: { column: Group Title, type: text }
+      indicator:
+        column: SI
+        type: choice
+        values: *indicators
+      rate: { column: Payment Rate, type: money, blankIsMissing: true }
+      copayment:
+        {
+          column: National Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      minimum_copayment:
+        {
+          column: Minimum Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      adjusted_copayment:
+        {
+          column: Adjusted Beneficiary Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Relative Weight,
+        IRA Coinsurance Percentage,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+        Note,
+      ]
+    ignoreIfPresent: ["* Indicates a Change"]

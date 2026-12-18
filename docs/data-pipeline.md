@@ -155,7 +155,7 @@ Each field of a file has:
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
 | `blankIsNone` | A blank modifier means there is none |
 | `leadingZerosDropped` | For a code column saved from a spreadsheet as numbers: a code of 3 or 4 digits is read with its leading zeros back, before Level I rows are recognized |
-| `absentBefore` | Files for earlier dates lack the column |
+| `absentBefore` | Files for earlier dates lack the column. The file states its dates, or its own `absentFrom` is no later |
 | `values` | For a `choice`, what to store for each published value |
 
 A `code` or `modifier` value loses a trailing byte 0xFF, which three 2026 OPPS Addendum B files leave after two codes and no code has, so a Level I row is still recognized by its code.

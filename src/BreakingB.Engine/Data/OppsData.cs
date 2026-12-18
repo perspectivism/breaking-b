@@ -50,7 +50,11 @@ public sealed record OppsRule(
 /// <param name="Cbsa">Its core-based statistical area, or a two-digit state code for the state's rural areas.</param>
 /// <param name="RuralSch">Whether it is a rural sole community or essential access community hospital.</param>
 /// <param name="Cmhc">Whether it is a community mental health center.</param>
-public sealed record OppsHospital(string Ccn, string Name, string Cbsa, bool RuralSch, decimal WageIndex, bool Cmhc, FileRow Row);
+public sealed record OppsHospital(string Ccn, string Name, string Cbsa, bool RuralSch, decimal WageIndex, bool Cmhc, FileRow Row)
+{
+    /// <summary>The factor for the cost of living in Alaska and Hawaii, 1 elsewhere; null before 2027, when it starts.</summary>
+    public decimal? CostOfLiving { get; init; }
+}
 
 /// <summary>A provider's latest record in the outpatient Provider Specific File.</summary>
 /// <param name="ProviderType">The provider type code (Medicare Claims Processing Manual, chapter 4, 50.1).</param>

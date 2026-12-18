@@ -33,8 +33,10 @@ public sealed class OppsLicensedTests
 
     private static readonly DateOnly Day = new(2026, 10, 15);
 
+    private static readonly DateOnly NewYear = new(2027, 1, 4);
+
     // Paid at a rate of their own when alone on a claim (addendum D1).
-    private static readonly FrozenSet<string> Alone = FrozenSet.Create("G", "J2", "K", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
+    private static readonly FrozenSet<string> Alone = FrozenSet.Create("G", "J2", "K", "O1", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -47,14 +49,49 @@ public sealed class OppsLicensedTests
         LicensedFiles.Require(Path.Combine(Folder, Addendum));
         var data = await LoadAsync();
         var rows = data.Opps.Releases.Single().Data.Codes.Where(r => Alone.Contains(r.Value.Indicator) && r.Value.Rate is not null).ToList();
-        data = AtMadeUpHospital(data);
+        var mismatched = Differing(AtMadeUpHospital(data), Day, rows, []);
 
+        // Dental rows, under the ADA notice, priced like the others: the addendum publishes rates for some of them.
+        var dental = rows.Count(r => CodeShape.IsDental(r.Key));
+        TestContext.Current.SendDiagnosticMessage($"OPPS: {rows.Count} rows compared, {dental} of them dental, {mismatched.Count} differ");
+        Assert.True(dental > 0, "No dental row was compared.");
+        Assert.True(rows.Count > 2000, $"{rows.Count} rows compared");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
+    }
+
+    /// <summary>
+    /// The same for 2027, from the final rule's own addendum B, which prices January to March until CMS posts that
+    /// quarter's (ADR 0053). Drug lines carry modifier ND: the drug was not acquired under the 340B program, so its rate
+    /// is the published one. Expected amounts: 2027-fr-opps-addenda-updated-11-10-2026.zip, addendum B, column Payment
+    /// Rate, through the license page of https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc,
+    /// retrieved 2026-12-12.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Rule", "opps.rate")]
+    [Trait("Rule", "opps.drug-340b")]
+    public async Task Every_2027_row_paid_alone_prices_at_the_final_rules_rate_where_the_wage_index_is_1()
+    {
+        LicensedFiles.Require([.. Rules.Select(r => Path.Combine(Folder, r.File))]);
+        var data = await LoadRulesAsync();
+        var served = data.Opps.On(NewYear)!;
+        Assert.Contains(served.Release, data.OppsFinalRule);
+        var rows = served.Data.Codes.Where(r => Alone.Contains(r.Value.Indicator) && r.Value.Rate is not null).ToList();
+        var mismatched = Differing(AtMadeUpHospital(data with { Opps = data.Opps with { Releases = [served] } }), NewYear, rows, ["ND"]);
+        TestContext.Current.SendDiagnosticMessage($"OPPS 2027: {rows.Count} rows compared, {mismatched.Count} differ");
+        Assert.True(rows.Count > 2000 && rows.Any(r => r.Value.Indicator == "O1"), $"{rows.Count} rows compared");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
+    }
+
+    private static List<string> Differing(Snapshot data, DateOnly day, IEnumerable<KeyValuePair<string, OppsRate>> rows, string[] drugModifiers)
+    {
         var mismatched = new List<string>();
         foreach (var (code, row) in rows)
         {
             // A drug's rate has three decimals: a thousand units show them all, as for Part B drugs.
-            var units = row.Indicator is "G" or "K" ? 1000 : 1;
-            var line = new LineRequest { Id = "1", Code = code, DateOfService = Day, Units = units, Setting = OppsSystem.Setting, Ccn = Hospital };
+            var drug = row.Indicator is "G" or "K";
+            var units = drug ? 1000 : 1;
+            var line = new LineRequest { Id = "1", Code = code, Modifiers = drug ? drugModifiers : [], DateOfService = day, Units = units, Setting = OppsSystem.Setting, Ccn = Hospital };
             var estimate = Sample.Price(line, data);
             var fee = estimate.Amounts[AmountKind.FeeSchedule];
             if (estimate.System != "opps" || fee.Value != row.Rate * units)
@@ -64,12 +101,7 @@ public sealed class OppsLicensedTests
             }
         }
 
-        // Dental rows, under the ADA notice, priced like the others: the addendum publishes rates for some of them.
-        var dental = rows.Count(r => CodeShape.IsDental(r.Key));
-        TestContext.Current.SendDiagnosticMessage($"OPPS: {rows.Count} rows compared, {dental} of them dental, {mismatched.Count} differ");
-        Assert.True(dental > 0, "No dental row was compared.");
-        Assert.True(rows.Count > 2000, $"{rows.Count} rows compared");
-        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
+        return mismatched;
     }
 
     /// <summary>
@@ -165,7 +197,7 @@ public sealed class OppsLicensedTests
     // a claim no comprehensive, composite or complexity rule packages.
     private static Snapshot AtMadeUpHospital(Snapshot data) => data with
     {
-        Codes = Sample.Codes(data.Opps.Releases.Single().Data.Codes.Keys, []),
+        Codes = Sample.Codes(data.Opps.Releases.Single().Data.Codes.Keys, ["ND"]),
         OppsHospitals = Sample.MadeUp("opps-hospitals", new Dictionary<string, OppsHospital> { [Hospital] = new(Hospital, "Made-up hospital", "99", false, 1, false, Sample.MadeUpRow) }.ToFrozenDictionary()),
         OppsProviders = Sample.MadeUp("opsf", new Dictionary<string, OppsProvider> { [Hospital] = new(Hospital, null, new DateOnly(2020, 1, 1), null, "00", "1", Sample.MadeUpRow) }.ToFrozenDictionary()),
         OppsRule = Sample.MadeUp("opps-rule", new OppsRule(
@@ -208,15 +240,36 @@ public sealed class OppsLicensedTests
         return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
     }
 
-    private static async Task<Snapshot> LoadAsync()
+    private static readonly (string Page, string Link, string File)[] Rules =
+    [
+        ("cms-1834-fc", "2026 NFRM OPPS Addenda", "2026-nfrm-opps-addenda.zip"),
+        ("cms-1850-fc", "2027 FR OPPS Addenda - Updated 11/10/2026", "2027-fr-opps-addenda-updated-11-10-2026.zip"),
+    ];
+
+    // Both final rules' addenda. A year's changes pass the usual limits, so they are widened here as an Admin would
+    // approve the release.
+    private static async Task<Snapshot> LoadRulesAsync()
     {
-        await using var bench = await Bench.CreateAsync("opps");
-        var file = "/files/zip/" + Addendum;
-        bench.Cms.Page(Page, "<p><a href=\"/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates/october-2026-addendum-b\">October 2026 - Updated 10/15/2026</a></p>");
-        bench.Cms.Page(Page + "/october-2026-addendum-b", $"<p><a href=\"/license/ama?file={file}\">Addendum B - Updated 10/15/2026</a></p>");
-        bench.Cms.Page("https://www.cms.gov/license/ama?file=" + file, $"<h1>{Terms}</h1><form action=\"{file}\"><button>Accept</button></form>");
-        bench.Cms.File(file, await File.ReadAllBytesAsync(Path.Combine(Folder, Addendum), Cancel));
-        await bench.ExecuteAsync(
+        await using var bench = await Bench.CreateAsync("opps-rule");
+        await bench.SetAsync(new() { Bounds = new() { ExtremeShare = 100, LargeChangeShare = 100, RowChangePercent = 100 } });
+        foreach (var (page, link, name) in Rules)
+        {
+            var file = "/files/zip/" + name;
+            bench.Cms.Links($"https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/{page}", (link, "/license/ama?file=" + file));
+            bench.Cms.Page("https://www.cms.gov/license/ama?file=" + file, $"<h1>{Terms}</h1>");
+            bench.Cms.File(file, await File.ReadAllBytesAsync(Path.Combine(Folder, name), Cancel));
+        }
+
+        await AcceptAsync(bench);
+        await bench.CheckAsync();
+        var held = await bench.ListAsync<string>("SELECT concat_ws(': ', name, status, held_detail) FROM release.release WHERE status <> 'published'");
+        Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == 2, string.Join("; ", held));
+        await using var connection = await bench.Database.Source.OpenConnectionAsync(Cancel);
+        return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
+    }
+
+    private static Task AcceptAsync(Bench bench) =>
+        bench.ExecuteAsync(
             """
             INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')
@@ -225,6 +278,16 @@ public sealed class OppsLicensedTests
             INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @ada, 'x', 'admin');
             """,
             new { sha = PageText.Sha256(Terms), ada = BreakingB.Admin.DentalNotice.Sha256 });
+
+    private static async Task<Snapshot> LoadAsync()
+    {
+        await using var bench = await Bench.CreateAsync("opps");
+        var file = "/files/zip/" + Addendum;
+        bench.Cms.Page(Page, "<p><a href=\"/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates/october-2026-addendum-b\">October 2026 - Updated 10/15/2026</a></p>");
+        bench.Cms.Page(Page + "/october-2026-addendum-b", $"<p><a href=\"/license/ama?file={file}\">Addendum B - Updated 10/15/2026</a></p>");
+        bench.Cms.Page("https://www.cms.gov/license/ama?file=" + file, $"<h1>{Terms}</h1><form action=\"{file}\"><button>Accept</button></form>");
+        bench.Cms.File(file, await File.ReadAllBytesAsync(Path.Combine(Folder, Addendum), Cancel));
+        await AcceptAsync(bench);
         await bench.CheckAsync();
         var held = await bench.ListAsync<string>("SELECT concat_ws(': ', dataset_id, name, status, held_detail) FROM release.release WHERE status <> 'published' UNION ALL SELECT n::text FROM release.notice n");
         Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == 1, string.Join("; ", held));

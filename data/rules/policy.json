@@ -111,10 +111,25 @@
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates",
       "retrieved": "2026-12-12"
     },
+    "opps-drug-add-on": {
+      "title": "Change Request 13958, Transmittal 13958CP, January 2027 ASP pricing files: limits of 106 percent of the average sales price or wholesale acquisition cost, or 95 percent of the average wholesale price",
+      "url": "https://www.cms.gov/files/document/r13958cp.pdf",
+      "retrieved": "2026-12-18"
+    },
     "opps-rule-2026": {
       "title": "CY 2026 OPPS/ASC final rule with comment period, 90 FR 53448",
       "url": "https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
       "retrieved": "2026-12-12"
+    },
+    "opps-rule-2027": {
+      "title": "CY 2027 OPPS/ASC final rule with comment period, 91 FR 70284",
+      "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
+      "retrieved": "2026-12-18"
+    },
+    "opps-rule-addenda-2027": {
+      "title": "CMS-1850-FC: CY 2027 OPPS final rule addenda, updated 11/10/2026, addendum B notes",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc",
+      "retrieved": "2026-12-18"
     },
     "preventive-services": {
       "title": "Medicare Preventive Services (MLN006559, October 2026)",
@@ -240,6 +255,18 @@
       "source": "mm14683"
     },
     {
+      "name": "opps-drug-340b-share",
+      "from": "2027-01-01",
+      "value": 0.72,
+      "source": "opps-rule-2027"
+    },
+    {
+      "name": "opps-drug-add-on",
+      "from": "2027-01-01",
+      "value": 1.06,
+      "source": "opps-drug-add-on"
+    },
+    {
       "name": "opps-labor-share",
       "from": "2026-01-01",
       "value": 0.6,
@@ -259,11 +286,25 @@
       "source": "opps-addenda"
     },
     {
+      "name": "opps-remedy-offset",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 0.9804,
+      "source": "opps-rule-addenda-2027"
+    },
+    {
       "name": "opps-reporting-ratio",
       "from": "2026-01-01",
       "until": "2027-01-01",
       "value": 0.9805,
       "source": "opps-rule-2026"
+    },
+    {
+      "name": "opps-reporting-ratio",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 0.9804,
+      "source": "opps-rule-2027"
     },
     {
       "name": "opps-rural-adjustment",
@@ -283,6 +324,13 @@
       "until": "2027-01-01",
       "value": 0.95,
       "source": "opps-rule-2026"
+    },
+    {
+      "name": "opps-wage-index-cap",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 0.95,
+      "source": "opps-rule-2027"
     },
     {
       "name": "pfs-assistant",

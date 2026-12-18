@@ -58,6 +58,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `diagnostic_linked_ranked_lower` | This line ranks above {lines} in this file, on the same day: CMS would reduce the technical component there instead, which was estimated before this claim, in full. | A line of an earlier claim the same day ranks below this one, and was estimated in full before it. | check |  |
 | `discarded_drug_unpaired` | Medicare returns the claim unprocessed: the line for the discarded amount of {code} (modifier JW) needs a line for the amount given, with the same code and without JW or JZ. | A line for a discarded drug amount (modifier JW) needs a line for the amount given, with the same code. | amount, result | Enter |
+| `drug_340b_modifier_missing` | From 2027, CMS requires modifier JG, TB or ND on every drug it pays a hospital separately, and the line has none. The estimate takes the drug as not acquired under the 340B program. |  | label | Enter |
+| `drug_340b_rate_unknown` | Breaking B cannot work out the 340B rate of {code}: {why}. | The 340B rate of the drug cannot be worked out from what CMS publishes. | amount, result | Supply a rate |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
@@ -124,6 +126,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
+| `opps_final_rule_rates` | CMS has not posted its quarterly rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's rates until CMS's quarterly ones are loaded. | label |  |
 | `opps_not_paid` | The hospital outpatient prospective payment system does not pay this: {status}. | Not paid under the hospital outpatient prospective payment system. | amount, result |  |
 | `paid_at_cost` | Medicare pays this at the hospital's cost, from its charges and cost-to-charge ratio: {status}. | Paid at the hospital's cost. | amount, result | Supply a rate |
 | `paid_through_apc` | Paid once through {apc}, which covers the services it packages. | Paid once through another APC, which covers the services it packages. | label |  |

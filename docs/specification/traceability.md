@@ -61,7 +61,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | PS-03 | B4, C2, C4, E1 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-04 | B4, C1, E1, E2 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
 | PS-05 | B4, C2, E1 | Engine | engine | `docs/known-limitations.md` |
-| PS-06 | E2, F1 | Engine, Pricing, Api, Web, Ingestion | engine, API, browser | `docs/payment-systems/opps.md`, `docs/adr/0039-opps-pricing.md`, `docs/adr/0041-zip-code-areas.md`, `docs/adr/0044-hospitals-outside-the-impact-file.md`; the accuracy reference is open ([open items](../open-items.md)) |
+| PS-06 | E2, F1 | Engine, Pricing, Api, Web, Ingestion | engine, API, browser | `docs/payment-systems/opps.md`, `docs/adr/0039-opps-pricing.md`, `docs/adr/0041-zip-code-areas.md`, `docs/adr/0044-hospitals-outside-the-impact-file.md`, `docs/adr/0053-opps-2027.md`; the accuracy reference is open ([open items](../open-items.md)) |
 | PS-07 | E2 | tests | accuracy, gate review | `docs/specification/testing.md` (CMS pricer programs); the OPPS Pricer's outputs are not compared yet ([open item 77](../open-items.md)) |
 | PS-08 | B4, C1, E1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-09 | C4 | Ingestion, Engine | ingestion, engine, licensed tier | `docs/payment-systems/contractor-fees.md` |

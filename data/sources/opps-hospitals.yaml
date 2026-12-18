@@ -1,5 +1,5 @@
 dataset: opps-hospitals
-version: 1
+version: 2
 title: Hospitals paid under the outpatient payment system
 # The facility-specific impact file CMS publishes with each year's OPPS/ASC final rule, on that rule's page: every
 # hospital and community mental health center (CMHC) the rule's payments are modeled for, by CMS Certification Number
@@ -23,11 +23,12 @@ terms:
   levelOne: absent
 # The Section 508 copy, checked against the 2026 and 2027 final rules. The wage index is the one the rule applies to each
 # hospital after reclassification, CMS's cap and transition; the rural column marks the rural sole community and
-# essential access community hospitals that get the rural adjustment. The 2027 file adds a cost of living adjustment for
-# Alaska and Hawaii, which 2026 does not have. The rule's impact estimates are not read.
+# essential access community hospitals that get the rural adjustment. The 2027 file adds the cost-of-living factor of
+# hospitals in Alaska and Hawaii, 1 for every other. The rule's impact estimates are not read.
 files:
   - table: opps_hospital
-    member: '[^/]*Impact File[ .0-9]*\.csv'
+    member: '2026 [^/]*Impact File[ .0-9]*\.csv'
+    absentFrom: 2027-01-01
     format: csv
     dates: { linkYear: true }
     fields:
@@ -42,8 +43,15 @@ files:
         }
       wage_index: { column: Post Reclassification Wage Index, type: number }
       cmhc: { column: CMHC, type: choice, values: { "N": "N", "Y": "Y" } }
+      cost_of_living:
+        {
+          column: Cost of Living Adjustment,
+          type: number,
+          blankIsMissing: true,
+          absentBefore: 2027-01-01,
+        }
     ignore:
-      [
+      &ignore [
         Total Discounted Units,
         All Rural,
         Urban/Rural Geographic Location,
@@ -56,4 +64,24 @@ files:
         Provider Lines,
       ]
     ignoreLike: ['Estimated \d{4} (OPPS|Outlier) Payment']
-    ignoreIfPresent: [Cost of Living Adjustment]
+  - table: opps_hospital
+    # Any other year's: CMS names the 2027 file "FR27 Impact File".
+    member: '([^2/]|2[^0/]|20[^2/]|202[^6/])[^/]*Impact File[ .0-9]*\.csv'
+    absentBefore: 2027-01-01
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      ccn: { column: Provider Number, type: text }
+      name: { column: Provider Name, type: text }
+      cbsa: { column: CBSA Code, type: text }
+      rural_sch:
+        {
+          column: Rural Sole Community and Essential Access Hospitals,
+          type: choice,
+          values: { "0": "N", "1": "Y" },
+        }
+      wage_index: { column: Post Reclassification Wage Index, type: number }
+      cmhc: { column: CMHC, type: choice, values: { "N": "N", "Y": "Y" } }
+      cost_of_living: { column: Cost of Living Adjustment, type: number }
+    ignore: *ignore
+    ignoreLike: ['Estimated \d{4} (OPPS|Outlier) Payment']

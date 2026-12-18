@@ -167,9 +167,9 @@ public sealed class FileMapping
                 continue;
             }
 
-            if (field.AbsentBefore is not null && (Dates.Text is null || !field.BlankIsMissing))
+            if (field.AbsentBefore is not null && ((Dates.Text is null && !NeverHolds(field)) || !field.BlankIsMissing))
             {
-                throw new InvalidDataException($"{Table}.{name}: absentBefore needs dates.text and blankIsMissing.");
+                throw new InvalidDataException($"{Table}.{name}: absentBefore needs blankIsMissing, and dates.text or a file whose absentFrom is no later.");
             }
 
             if (field.Type == FieldType.Description && !field.BlankIsMissing)
@@ -229,6 +229,9 @@ public sealed class FileMapping
         Dates.Check(this);
         Storage.LoadTarget.Find(Table).Check(this);
     }
+
+    /// <summary>Whether a later file replaced this one before CMS added the field's column, so this one never has it.</summary>
+    internal bool NeverHolds(FieldMapping field) => AbsentFrom <= field.AbsentBefore;
 }
 
 /// <summary>The rows of a file a table takes.</summary>

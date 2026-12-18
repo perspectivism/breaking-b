@@ -20,6 +20,11 @@
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center",
       "retrieved": "2026-12-11"
     },
+    "asp-files-2027": {
+      "title": "Change Request 13958, Transmittal 13958CP, January 2027 ASP pricing files",
+      "url": "https://www.cms.gov/files/document/r13958cp.pdf",
+      "retrieved": "2026-12-18"
+    },
     "asc-addenda": {
       "title": "ASC payment rates and addenda",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda",
@@ -235,10 +240,20 @@
       "url": "https://www.cms.gov/pricersourcecodesoftware",
       "retrieved": "2026-12-13"
     },
+    "opps-rule-2027": {
+      "title": "CY 2027 OPPS/ASC final rule with comment period, 91 FR 70284",
+      "url": "https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
+      "retrieved": "2026-12-18"
+    },
     "opps-rule-files-2026": {
       "title": "CMS-1834-FC: CY 2026 OPPS final rule addenda and facility-specific impacts",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc",
       "retrieved": "2026-12-12"
+    },
+    "opps-rule-files-2027": {
+      "title": "CMS-1850-FC: CY 2027 OPPS final rule addenda and facility-specific impacts",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc",
+      "retrieved": "2026-12-18"
     },
     "pfs-2027": {
       "title": "CY 2027 Medicare Physician Fee Schedule final rule fact sheet",
@@ -1648,9 +1663,13 @@
       "system": "opps",
       "name": "National unadjusted OPPS rate by status indicator",
       "status": "partial",
-      "limits": "Priced in the outpatient hospital setting only. Status indicator N, and Q4 when the claim packages it, pay nothing separately; D, E1 and E2 nothing; B, C and M are not paid under the OPPS; F, H, H1 and L are paid at cost, which is not calculated; P and K1 are not priced, nor modifiers FB and FC. Dates of service from 2027 are not priced.",
+      "limits": "Priced in the outpatient hospital setting only. Status indicator N, and Q4 when the claim packages it, pay nothing separately; D, E1 and E2 nothing; B, C and M are not paid under the OPPS; F, H, H1 and L are paid at cost, which is not calculated; P and K1 are not priced, nor modifiers FB and FC. Until CMS's quarterly rates for January to March are loaded, the final rule's own rates price those months, with a label.",
       "evidence": "unverified",
       "sources": [
+        {
+          "document": "opps-rule-files-2027",
+          "section": "addenda A and B"
+        },
         {
           "document": "opps-addenda"
         },
@@ -1688,6 +1707,41 @@
         {
           "document": "chapter-4",
           "section": "50.1"
+        }
+      ]
+    },
+    {
+      "id": "opps.cost-of-living",
+      "system": "opps",
+      "name": "Cost-of-living factor in Alaska and Hawaii",
+      "status": "partial",
+      "limits": "From 2027. Raises the portion of the rate that is not wage adjusted, or the whole rate of a drug, blood product, brachytherapy source or skin substitute. The factor is the one the final rule's impact file lists; a hospital in those states that it leaves out is not priced. Without a CCN, the estimate leaves it out and says so.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "opps-rule-2027",
+          "section": "section X.C"
+        },
+        {
+          "document": "opps-rule-files-2027",
+          "section": "facility-specific impacts"
+        }
+      ]
+    },
+    {
+      "id": "opps.drug-340b",
+      "system": "opps",
+      "name": "Drugs acquired under the 340B program",
+      "status": "partial",
+      "limits": "From 2027. A drug with status indicator K and modifier JG is paid 28 percent less than its average sales price instead of 6 percent more. Not worked out for a biosimilar, a drug whose limit comes from the average manufacturer price, a Level I code, or a drug CMS's price file does not list: addendum B does not say what those rates come from. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked either, so its 340B rate is 2.8 percent too low. A line without modifier JG, TB or ND is taken as not acquired under the program, with a label.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "opps-rule-2027",
+          "section": "section V.C"
+        },
+        {
+          "document": "asp-files-2027"
         }
       ]
     },
@@ -1825,7 +1879,7 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; other Level II modifiers, such as JG and TB, are reported as partly checked. JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b); other Level II modifiers are reported as partly checked. JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {

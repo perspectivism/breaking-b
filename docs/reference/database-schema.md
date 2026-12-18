@@ -1130,6 +1130,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `cost_of_living` | numeric |  |  |
 
 - `PRIMARY KEY (release_id, ccn)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
@@ -1137,6 +1138,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((cbsa ~ '^([0-9]{2}|[0-9]{5})$'::text))`
 - `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
 - `CHECK ((cmhc = ANY (ARRAY['Y'::text, 'N'::text])))`
+- `CHECK ((cost_of_living > (0)::numeric))`
 - `CHECK ((rural_sch = ANY (ARRAY['Y'::text, 'N'::text])))`
 - `CHECK ((wage_index > (0)::numeric))`
 
@@ -1461,6 +1463,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `notes` | text |  |  |
 
 - `EXCLUDE USING gist (release_id WITH =, code WITH =, service_dates WITH &&)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`

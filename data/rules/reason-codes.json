@@ -326,6 +326,19 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "drug_340b_modifier_missing",
+      "text": "From 2027, CMS requires modifier JG, TB or ND on every drug it pays a hospital separately, and the line has none. The estimate takes the drug as not acquired under the 340B program.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "drug_340b_rate_unknown",
+      "text": "Breaking B cannot work out the 340B rate of {code}: {why}.",
+      "summary": "The 340B rate of the drug cannot be worked out from what CMS publishes.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
       "code": "drug_not_payable",
       "text": "Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement.",
       "appliesTo": ["amount", "charge"],
@@ -760,6 +773,13 @@
       "code": "observed_after_cutoff",
       "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
       "summary": "A release with no publication date was left out.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "opps_final_rule_rates",
+      "text": "CMS has not posted its quarterly rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all.",
+      "summary": "Uses the final rule's rates until CMS's quarterly ones are loaded.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

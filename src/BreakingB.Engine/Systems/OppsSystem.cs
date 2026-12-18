@@ -16,6 +16,7 @@ public sealed class OppsSystem : PaymentSystem
     public const string Setting = "outpatientHospital";
 
     internal const string CodingEdits = "opps.coding-edits";
+    internal const string CostOfLiving = "opps.cost-of-living";
     internal const string CostSharing = "opps.cost-sharing";
     internal const string Modifiers = "opps.modifiers";
     internal const string MultipleProcedures = "opps.multiple-procedures";
@@ -36,10 +37,11 @@ public sealed class OppsSystem : PaymentSystem
     internal const string RuralFactor = "opps-rural-adjustment";
 
     // Status indicators (addendum D1) whose rate a hospital is paid, adjusted as the final rule's steps say.
-    internal static readonly FrozenSet<string> Priced = FrozenSet.Create("G", "J1", "J2", "K", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
+    internal static readonly FrozenSet<string> Priced = FrozenSet.Create("G", "J1", "J2", "K", "O1", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
 
-    // Wage adjusted: R, U, drugs and skin substitutes are not (CY 2026 final rule, 90 FR 53448, steps 1 to 7).
-    private static readonly FrozenSet<string> Wage = FrozenSet.Create("J1", "J2", "P", "Q1", "Q2", "Q3", "S", "T", "V");
+    // Wage adjusted: R, U, drugs and skin substitutes are not (CY 2026 final rule, 90 FR 53448, steps 1 to 7). Software as a
+    // medical service (O1), from 2027, is paid as S is (91 FR 70284, sections X.B and X.C).
+    private static readonly FrozenSet<string> Wage = FrozenSet.Create("J1", "J2", "O1", "P", "Q1", "Q2", "Q3", "S", "T", "V");
 
     // The reduction for failing quality reporting: not for New Technology APCs, drugs or skin substitutes (chapter 4, 10.6.2.2; 90 FR 53448).
     private static readonly FrozenSet<string> Reduced = FrozenSet.Create("J1", "J2", "P", "Q1", "Q2", "Q3", "R", "S", "T", "U", "V");
@@ -55,8 +57,9 @@ public sealed class OppsSystem : PaymentSystem
     // Pricer 2026.2 leaves out of the adjustment (calculateWageAdjustedPaymentAndSchAdj).
     private static bool RuralRaises(string indicator) => !NotRural.Contains(indicator) && indicator != "S1";
 
-    // Not packaged into a comprehensive APC, by status indicator (addendum J, C-APC exclusions; chapter 4, 10.2.3).
-    internal static readonly FrozenSet<string> Excluded = FrozenSet.Create("F", "G", "H", "H1", "K1", "L", "U");
+    // Not packaged into a comprehensive APC, by status indicator (addendum J, C-APC exclusions; chapter 4, 10.2.3). O1 is
+    // always a New Technology APC, which addendum J excludes (91 FR 70284, section X.B).
+    internal static readonly FrozenSet<string> Excluded = FrozenSet.Create("F", "G", "H", "H1", "K1", "L", "O1", "U");
 
     // Unclassified drugs and biologicals, excluded from comprehensive APC packaging by code.
     internal const string UnclassifiedDrug = "C9399";
@@ -174,7 +177,7 @@ public sealed class OppsSystem : PaymentSystem
     // The hospitals, the final rule's addenda and the Provider Specific File are no base: a missing one is reported where needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "opps"];
 
-    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ioce", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "zcta-county"];
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ioce", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "zcta-county"];
 
     // Packaging across the claim first, then the multiple procedure discount on what is still paid (chapter 4, 10.4, 10.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new OppsPackagingRule(1), new OppsMultipleProcedureRule(2)];
@@ -182,10 +185,13 @@ public sealed class OppsSystem : PaymentSystem
     // The NCCI tables for outpatient hospital claims are not loaded; see Check.
     public override EditSetting? EditSetting => null;
 
-    // CMS's fact sheet for the CY 2027 final rule lists changes whose inputs this version does not ask for.
+    // The CY 2027 final rule (91 FR 70284, sections V.C and X.C). Its change for imaging without contrast is only for
+    // excepted off-campus departments (modifier PO), which PaymentChanging leaves unpriced.
+    private static readonly DateOnly CostOfLivingStart = new(2027, 1, 1);
+
     public override IReadOnlyList<MethodChange> MethodChanges { get; } =
     [
-        new(new DateOnly(2027, 1, 1), "the calendar year 2027 OPPS changes: 340B drug payment, off-campus imaging, the cost-of-living adjustment in Alaska and Hawaii, and the conversion factor by hospital enrollment", false),
+        new(CostOfLivingStart, "the calendar year 2027 OPPS changes: 340B drug payment, and the cost-of-living adjustment in Alaska and Hawaii", true),
     ];
 
     /// <summary>The OPPS row of the code: on the date, or, without a release for it, in the latest loaded one.</summary>
@@ -413,7 +419,24 @@ public sealed class OppsSystem : PaymentSystem
             return null;
         }
 
+        var drug = OppsDrug340B.Decide(line, row);
+        if (drug.Problem is { } acquired)
+        {
+            draft.Unavailable(acquired);
+            return null;
+        }
+
         draft.RateSource = line.Data.Opps.Rate(release, line.Day);
+        if (line.Data.OppsFinalRule.Contains(release.Release))
+        {
+            draft.Label(new Reason(ReasonCodes.OppsFinalRuleRates, ("year", line.Day.Year.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        if (drug.Label is { } assumed)
+        {
+            draft.Label(assumed);
+        }
+
         var national = new TraceValue("National unadjusted OPPS rate", amount, Source(line, release, row.Row, "rate"));
         var apc = row.Apc is { } group ? new TraceFact("APC", group, Source(line, release, row.Row, "apc")) : null;
         if (HospitalOf(line, row.Indicator, row.Apc) is { Problem: { } problem })
@@ -422,7 +445,20 @@ public sealed class OppsSystem : PaymentSystem
             return null;
         }
 
-        return Adjust(line, draft, national, row.Indicator, row.Apc, [indicator, .. apc is null ? Array.Empty<TraceFact>() : [apc]]);
+        IReadOnlyList<TraceFact> facts = [indicator, .. apc is null ? Array.Empty<TraceFact>() : [apc]];
+        if (drug.Reduced)
+        {
+            if (line.Data.Policy.Find(OppsDrug340B.AddOn, line.Day) is not { } addOn || line.Data.Policy.Find(OppsDrug340B.Share, line.Day) is not { } share)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "340B drug payment share"), ("date", Reason.Day(line.Day))));
+                return null;
+            }
+
+            national = OppsDrug340B.Reduce(line, draft, national, addOn, share, facts);
+            facts = [];
+        }
+
+        return Adjust(line, draft, national, row.Indicator, row.Apc, facts);
     }
 
     /// <summary>What the hospital's rate is adjusted with, or why it cannot be.</summary>
@@ -446,10 +482,12 @@ public sealed class OppsSystem : PaymentSystem
     /// <summary>The hospital and the facts a rate with the status indicator is adjusted by, or the reason they are missing.</summary>
     internal static Hospital HospitalOf(LineContext line, string indicator, string? apc)
     {
-        // Drugs are paid at the national rate everywhere.
+        // Drugs are paid at the national rate everywhere but, from 2027, in Alaska and Hawaii.
+        var (living, unknown) = LivingFactor(line);
         if (indicator is "G" or "K")
         {
-            return new Hospital(null, null, null, null, false, null);
+            var none = new Hospital(null, null, null, null, false, null) { Problem = unknown };
+            return living is null ? none : none with { Row = line.Data.OppsHospitals.On(line.Day)!.Data[line.Line.Ccn!], Release = line.Data.OppsHospitals.On(line.Day) };
         }
 
         if (line.Line.Ccn is not { } ccn)
@@ -471,18 +509,20 @@ public sealed class OppsSystem : PaymentSystem
         {
             if (line.Data.OppsProviders.On(line.Day) is not { } providers || providers.Data.GetValueOrDefault(ccn) is not { } provider)
             {
-                return new Hospital(null, hospitals, null, null, false, null)
-                {
-                    Problem = new Reason(ReasonCodes.InputInvalid, ("input", "The CCN"), ("problem", $"neither CMS's outpatient Provider Specific File nor its OPPS impact file for {line.Day.Year} lists hospital {ccn}"), ("field", "ccn")),
-                };
+                return new Hospital(null, hospitals, null, null, false, null) { Problem = UnknownHospital(line, ccn) };
             }
 
             (psf, var problem) = OppsProviderHospital.Find(line, providers, provider);
-            problem ??= Wage.Contains(indicator) ? psf!.Unworkable(line) : null;
+            problem ??= (Wage.Contains(indicator) ? psf!.Unworkable(line) : null) ?? unknown;
             if (problem is not null)
             {
                 return new Hospital(null, hospitals, null, null, false, null) { Problem = problem };
             }
+        }
+
+        if (unknown is not null)
+        {
+            return new Hospital(hospital, hospitals, null, null, false, null) { Psf = psf, Problem = unknown };
         }
 
         if (line.Data.OppsRule.On(line.Day) is not { } rule)
@@ -506,6 +546,36 @@ public sealed class OppsSystem : PaymentSystem
         }
 
         return result;
+    }
+
+    internal static Reason UnknownHospital(LineContext line, string ccn) =>
+        new(ReasonCodes.InputInvalid, ("input", "The CCN"), ("problem", $"neither CMS's outpatient Provider Specific File nor its OPPS impact file for {line.Day.Year} lists hospital {ccn}"), ("field", "ccn"));
+
+    // What the CCNs of the hospitals with a factor in the 2027 impact file begin with, and how CMS's ASC wage index
+    // names their areas.
+    private static readonly string[] FarStates = ["02", "12"];
+    private static readonly string[] FarAreas = [", AK", ", HI", "ALASKA", "HAWAII"];
+
+    /// <summary>
+    /// From 2027, the cost-of-living factor of a hospital in Alaska or Hawaii, which the impact file lists (91 FR 70284,
+    /// section X.C; 42 CFR 419.43(l)); nothing for any other; or why it is not known.
+    /// </summary>
+    private static (TraceValue? Factor, Reason? Problem) LivingFactor(LineContext line)
+    {
+        if (line.Day < CostOfLivingStart || line.Line.Ccn is not { } ccn)
+        {
+            return (null, null);
+        }
+
+        var far = FarStates.Any(s => ccn.StartsWith(s, StringComparison.Ordinal));
+        if (line.Data.OppsHospitals.On(line.Day) is not { } hospitals)
+        {
+            return (null, far ? line.Data.Missing(line.Data.OppsHospitals, line.Day) : null);
+        }
+
+        return hospitals.Data.GetValueOrDefault(ccn) is { CostOfLiving: { } factor } row
+            ? (factor == 1 ? null : new TraceValue("Cost-of-living factor", factor, line.Data.OppsHospitals.Source(hospitals, row.Row, "cost_of_living", line.Day), ValueFormat.Number), null)
+            : (null, far ? new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"the cost-of-living factor of hospital {ccn} in Alaska or Hawaii, which CMS's OPPS impact file for {line.Day.Year} does not list")) : null);
     }
 
     // Without a hospital, a labeled fallback estimate from the wage index of the area entered, or else of the area the
@@ -598,6 +668,7 @@ public sealed class OppsSystem : PaymentSystem
         }
 
         draft.Geography = Geography.Local;
+        var living = LivingFactor(line).Factor;
         var policy = line.Data.Policy;
         var rate = national;
         var row = hospital.Row;
@@ -641,7 +712,15 @@ public sealed class OppsSystem : PaymentSystem
             var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [rate, new TraceValue("Labor-related share", share.Value, new PolicySource(share), ValueFormat.Percent)], facts: [.. facts, named, .. worked]);
             var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, index]);
             var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [rate, new TraceValue("Other share", 1 - share.Value, new PolicySource(share), ValueFormat.Percent)]);
+            other = living is null ? other : draft.Trace.Add(CostOfLiving, "Other portion, raised for the cost of living", Operation.Multiply, [other, living]);
             rate = draft.Trace.Add(WageIndex, "Wage-adjusted rate", Operation.Add, [adjusted, other]);
+            facts = [];
+        }
+
+        else if (living is not null)
+        {
+            // A payment with no wage-adjusted portion is raised whole (91 FR 70284, section X.C).
+            rate = draft.Trace.Add(CostOfLiving, "Rate raised for the cost of living", Operation.Multiply, [rate, living], facts: facts);
             facts = [];
         }
 
@@ -655,7 +734,8 @@ public sealed class OppsSystem : PaymentSystem
             facts = [];
         }
 
-        return draft.Trace.Add(Rate, "OPPS rate for one unit at the hospital", Operation.Take, [rate], true, [.. facts, named]);
+        // CMS lists drug rates to a tenth of a cent, so only the line's amount is rounded.
+        return draft.Trace.Add(Rate, "OPPS rate for one unit at the hospital", Operation.Take, [rate], indicator is not ("G" or "K"), [.. facts, named]);
     }
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
@@ -785,6 +865,8 @@ public sealed class OppsSystem : PaymentSystem
             }
         }
 
+        CheckDrugAndLiving(line, draft, row);
+
         // An outlier payment needs the hospital's charges and cost-to-charge ratio (chapter 4, 10.7; PS-06).
         draft.Check(Outliers, CheckStatus.Skipped, new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the hospital's charges and cost-to-charge ratio, which decide an outlier payment")), Draft.AfterFee);
 
@@ -807,7 +889,7 @@ public sealed class OppsSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with status indicator G or K, not to packaged ones (N), and change no rate.
         var drug = RowOf(line)?.Indicator is "G" or "K" or "N";
-        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -815,6 +897,40 @@ public sealed class OppsSystem : PaymentSystem
         else
         {
             draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    // The 2027 rules: the 340B modifier of a separately paid drug, and the cost of living in Alaska and Hawaii.
+    private static void CheckDrugAndLiving(LineContext line, Draft draft, OppsRate? row)
+    {
+        if (row is null || !Priced.Contains(row.Indicator) || line.Day < CostOfLivingStart)
+        {
+            return;
+        }
+
+        if (OppsDrug340B.Covers(line, row.Indicator))
+        {
+            if (OppsDrug340B.Decide(line, row).Unchecked is { } exempt)
+            {
+                draft.Check(OppsDrug340B.Rule, CheckStatus.Skipped, exempt, [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+            }
+            else
+            {
+                draft.Check(OppsDrug340B.Rule, CheckStatus.Checked);
+            }
+        }
+
+        if (line.Line.Ccn is not null)
+        {
+            draft.Check(CostOfLiving, CheckStatus.Checked);
+        }
+        else if (AreaOf(line).Area is not { } area || FarAreas.Any(a => area.Index.Name.Contains(a, StringComparison.OrdinalIgnoreCase)))
+        {
+            draft.Check(CostOfLiving, CheckStatus.Skipped, ByArea("whether the hospital is in Alaska or Hawaii, and its cost-of-living factor, which raises the rate there"), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+        }
+        else
+        {
+            draft.Check(CostOfLiving, CheckStatus.Checked);
         }
     }
 
@@ -842,12 +958,15 @@ public sealed class OppsSystem : PaymentSystem
 
         // Below the copayment and other than the cap, the adjusted copayment is the one the Inflation Reduction Act lowers;
         // equal to the cap, it is the national copayment capped, which the cap below applies to the hospital's amount instead.
+        // A final rule's own addenda cap it at the year before's deductible, the one known when they were made. A drug at the
+        // 340B rate does not take the lowered one (91 FR 70284, section V.C.7).
         TraceValue share;
-        if (adjusted is { } lower && lower < listed && lower != cap?.Value)
+        var reduced = paidAs is null && OppsDrug340B.Decide(line, row!).Reduced;
+        if (!reduced && adjusted is { } lower && lower < listed && lower != cap?.Value && lower != line.Data.Policy.Find(CopaymentCap, line.Day.AddYears(-1))?.Value)
         {
             share = new TraceValue("Coinsurance, as the adjusted copayment's share of the rate", lower / rate.Value, source("adjusted_copayment"), ValueFormat.Percent);
         }
-        else if (copayment is { } national)
+        else if (!reduced && copayment is { } national)
         {
             share = new TraceValue("Coinsurance, as the national copayment's share of the rate", national / rate.Value, source("copayment"), ValueFormat.Percent);
         }

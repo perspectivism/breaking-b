@@ -65,6 +65,10 @@ public sealed class LicensedSourceTests
         { "2027-fr-opps-addenda-updated-11-10-2026.zip", "opps_complexity|opps-rule", 400 },
         { "2027-fr-opps-addenda-updated-11-10-2026.zip", "opps_composite|opps-rule", 150 },
         { "2027-fr-opps-addenda-updated-11-10-2026.zip", "opps_remedy_offset|opps-rule", 3000 },
+        { "2026-nfrm-opps-addenda.zip", "rate_opps|opps-rule", 17000 },
+        { "2026-nfrm-opps-addenda.zip", "opps_apc|opps-rule", 900 },
+        { "2027-fr-opps-addenda-updated-11-10-2026.zip", "rate_opps|opps-rule", 17000 },
+        { "2027-fr-opps-addenda-updated-11-10-2026.zip", "opps_apc|opps-rule", 900 },
 
         // Public files in the same layouts, kept with the licensed ones so their layouts are checked whole too.
         { "2026-nfrm-opps-facility-specific-impacts.zip", "opps_hospital|opps-hospitals", 3000 },

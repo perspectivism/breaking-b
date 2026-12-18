@@ -48,6 +48,9 @@ public sealed class BundledReleases
         return new Dataset<T>(dataset, _titles.GetValueOrDefault(dataset, dataset), releases);
     }
 
+    /// <summary>Reads one of the releases again, as another dataset's data.</summary>
+    public Task<T> ReadAsync<T>(Guid release, Func<NpgsqlConnection, Guid, Task<T>> read) => read(_connection, release);
+
     private static async Task<BundledReleases> ReadAsync(NpgsqlConnection connection, string query, object parameters)
     {
         var entries = await connection.QueryAsync<Entry>(query, parameters);

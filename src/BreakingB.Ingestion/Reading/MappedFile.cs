@@ -563,7 +563,7 @@ public sealed class MappedFile
                 _columns[name] = index;
                 positions.Add(new FieldPosition(name, Clean(header[index]), index + 1, null, only.Name != field.Column));
             }
-            else if (candidates.Count > 0 || field.AbsentBefore is not { } day || StatedDates().From >= day)
+            else if (candidates.Count > 0 || field.AbsentBefore is not { } day || (!_mapping.NeverHolds(field) && StatedDates().From >= day))
             {
                 // Absent, or ambiguous: two columns that could each be it.
                 missing.Add(field.Column!);

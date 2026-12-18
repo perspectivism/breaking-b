@@ -8,7 +8,7 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 | [Ambulatory surgical centers](asc.md) | Yes |
 | [Anesthesia](anesthesia.md) | Yes |
 | [Clinical laboratory](clinical-lab.md) | Yes |
-| [Hospital outpatient](opps.md) | Yes, for services through December 31, 2026; [2027](opps.md#changes-in-2027) not yet |
+| [Hospital outpatient](opps.md) | Yes, with the [2027 changes](opps.md#changes-in-2027) |
 | [Medical equipment and supplies](dmepos.md) | Yes |
 | [Part B drugs](part-b-drugs.md) | Yes |
 | [Physician services](physician-fee-schedule.md) | Yes |

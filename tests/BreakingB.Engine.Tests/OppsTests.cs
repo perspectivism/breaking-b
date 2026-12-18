@@ -703,16 +703,12 @@ public sealed class OppsTests
         Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Procedure, modifiers: "KX")).Checks, c => c.Rule == "opps.modifiers").Status);
     }
 
-    // PS-04: the OPPS pays only in the outpatient hospital setting; the CY 2027 changes are not priced (ENG-12).
+    // PS-04: the OPPS pays only in the outpatient hospital setting.
     [Fact]
     [Trait("Req", "PS-04")]
-    [Trait("Req", "ENG-12")]
     [Trait("Rule", "opps.rate")]
-    public void Only_the_outpatient_hospital_setting_and_dates_before_2027_are_priced()
-    {
+    public void Only_the_outpatient_hospital_setting_is_priced() =>
         Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(Procedure) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure) with { DateOfService = On("2027-01-04") }).Show()[0]);
-    }
 
     // Chapter 4, 30.2, example 1: a $300 rate, a 70 percent program payment percentage and $100 of deductible left:
     // Medicare pays $140 and the patient $160; with the deductible met, $210 and $90.

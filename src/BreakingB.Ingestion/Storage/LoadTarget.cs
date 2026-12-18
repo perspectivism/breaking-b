@@ -194,6 +194,7 @@ public sealed class LoadTarget
             new("rural_sch", ColumnKind.Text),
             new("wage_index", ColumnKind.Number),
             new("cmhc", ColumnKind.Text),
+            new("cost_of_living", ColumnKind.Number, Optional: true),
         ]),
         new("opps_provider",
         [
@@ -368,6 +369,7 @@ public sealed class LoadTarget
             new("dosage", ColumnKind.Text, Optional: true),
             new("payment_limit", ColumnKind.Amount, Optional: true),
             new("coinsurance_percent", ColumnKind.Number, Optional: true),
+            new("notes", ColumnKind.Text, Optional: true),
         ]),
         new("zcta_county",
         [

@@ -102,6 +102,8 @@ public static class ReasonCodes
     public const string DiagnosticLinkedRankedLower = "diagnostic_linked_ranked_lower";
     public const string DiscardedDrugUnpaired = "discarded_drug_unpaired";
     public const string DrugNotPayable = "drug_not_payable";
+    public const string Drug340BModifierMissing = "drug_340b_modifier_missing";
+    public const string Drug340BRateUnknown = "drug_340b_rate_unknown";
     public const string EstimateNotComparable = "estimate_not_comparable";
     public const string FirstRentalMonths = "first_rental_months";
     public const string HospitalNotKnown = "hospital_not_known";
@@ -167,6 +169,7 @@ public static class ReasonCodes
     public const string NotPublishedByCms = "not_published_by_cms";
     public const string NotQpEstimate = "not_qp_estimate";
     public const string ObservedAfterCutoff = "observed_after_cutoff";
+    public const string OppsFinalRuleRates = "opps_final_rule_rates";
     public const string OppsNotPaid = "opps_not_paid";
     public const string PaidAtCost = "paid_at_cost";
     public const string PaidThroughApc = "paid_through_apc";

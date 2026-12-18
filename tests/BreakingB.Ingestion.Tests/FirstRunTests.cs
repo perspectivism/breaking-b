@@ -89,7 +89,7 @@ public sealed class FirstRunTests
             var addenda = $"/files/zip/{year}-opps-addenda.zip";
             bench.Cms.Page($"https://www.cms.gov/license/ama?file={addenda}", "<h1>The terms.</h1>");
             bench.Cms.File($"/files/zip/{year}-impacts.zip", Files.Zip(
-                ($"{year} {kind} OPPS Hospital Impact File.csv", OppsSourceTests.Impact("", "990001,Synthetic Medical Center,99,1,0,1.0,1,RURAL,ESC,1%,0.2,$1.00,$1.00,$1.00,1,NONE,3,N,1")),
+                ($"{year} {kind} OPPS Hospital Impact File.csv", OppsSourceTests.Impact(year == "2027" ? "Cost of Living Adjustment," : "", $"990001,Synthetic Medical Center,99,1,0,{(year == "2027" ? "1," : "")}1.0,1,RURAL,ESC,1%,0.2,$1.00,$1.00,$1.00,1,NONE,3,N,1")),
                 ("padding", new byte[100_000])));
             bench.Cms.Links($"{OppsRules}/{rule}", ($"{year} {kind} OPPS Addenda", $"/license/ama?file={addenda}"), ($"{year} {kind} OPPS Facility Specific Impacts", $"/files/zip/{year}-impacts.zip"));
         }
