@@ -56,7 +56,7 @@ public sealed class PhysicianSystem : PaymentSystem
     private static readonly FrozenSet<string> TherapyPlans = new[] { "GN", "GO", "GP" }.ToFrozenSet();
 
     private static readonly FrozenSet<string> KnownModifiers =
-        new[] { AssistantModifier, Left, Right, ShortageModifier, TechnicalComponent }.Concat(TherapyAssistants).Concat(TherapyPlans).ToFrozenSet();
+        new[] { AssistantModifier, Left, PreventiveServices.BecameDiagnostic, Right, ShortageModifier, TechnicalComponent }.Concat(TherapyAssistants).Concat(TherapyPlans).ToFrozenSet();
 
     // Practitioners whose claims are always assigned (chapter 12, 110.4, 120.3, 130.1, 150, 170.1, 240 and 250).
     private static readonly FrozenSet<ProviderType> AlwaysAssigned = Enum.GetValues<ProviderType>().Where(t => t != ProviderType.Physician).ToFrozenSet();
@@ -343,7 +343,13 @@ public sealed class PhysicianSystem : PaymentSystem
         {
             draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
         }
+
+        PreventiveServices.Check(draft, CostShare(line));
     }
+
+    // A surgical procedure has a global period of days (RVU file layout, global surgery).
+    public override CostShare CostShare(LineContext line) =>
+        PreventiveServices.CostShare(line, base.CostShare(line), RateOf(line)?.GlobalDays is "000" or "010" or "090");
 
     // The therapy assistant's 15 percent "is taken last ... right before sequestration" (chapter 5, 20.1).
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)

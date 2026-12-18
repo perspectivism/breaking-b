@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "name": "Alcohol Misuse Screening & Counseling",
+      "codes": ["G0442", "G0443"]
+    },
+    {
+      "name": "Annual Wellness Visit (AWV)",
+      "codes": ["G0438", "G0439", "G0468"]
+    },
+    { "name": "Bone Mass Measurement", "codes": ["G0130"] },
+    {
+      "name": "Cervical Cancer Screening with Human Papillomavirus (HPV) Test",
+      "codes": ["G0476"]
+    },
+    {
+      "name": "Colorectal Cancer Screening Tests",
+      "codes": ["G0104", "G0105", "G0121", "G0327", "G0328"]
+    },
+    { "name": "Depression Screening", "codes": ["G0444"] },
+    { "name": "Flu Shot", "codes": ["G0008", "M0201", "Q2039"] },
+    { "name": "Hepatitis B Screening", "codes": ["G0499"] },
+    { "name": "Hepatitis B Shot", "codes": ["G0010"] },
+    { "name": "Hepatitis C Screening", "codes": ["G0472", "G0567"] },
+    { "name": "HIV Screening", "codes": ["G0432", "G0433", "G0435", "G0475"] },
+    { "name": "Initial Preventive Physical Exam (IPPE)", "codes": ["G0402"] },
+    {
+      "name": "Intensive Behavioral Therapy (IBT) for Cardiovascular Disease (CVD)",
+      "codes": ["G0446"]
+    },
+    {
+      "name": "Intensive Behavioral Therapy (IBT) for Obesity",
+      "codes": ["G0447", "G0473"]
+    },
+    { "name": "Lung Cancer Screening", "codes": ["G0296"] },
+    { "name": "Medical Nutrition Therapy (MNT)", "codes": ["G0270", "G0271"] },
+    {
+      "name": "Medicare Diabetes Prevention Program (MDPP)",
+      "codes": ["G9871", "G9880", "G9881", "G9886", "G9887", "G9888"]
+    },
+    { "name": "Pneumococcal Shot", "codes": ["G0009"] },
+    {
+      "name": "Pre-Exposure Prophylaxis (PrEP) Using Antiretroviral Therapy to Prevent HIV Infection",
+      "codes": [
+        "G0011",
+        "G0012",
+        "G0013",
+        "J0738",
+        "J0739",
+        "J0750",
+        "J0751",
+        "J0752",
+        "J0799",
+        "Q0521"
+      ]
+    },
+    { "name": "Prolonged Preventive Services", "codes": ["G0513", "G0514"] },
+    { "name": "Prostate Cancer Screening", "codes": ["G0103"] },
+    {
+      "name": "Screening Pap Test",
+      "codes": [
+        "G0123",
+        "G0124",
+        "G0141",
+        "G0143",
+        "G0144",
+        "G0145",
+        "G0147",
+        "G0148",
+        "P3000",
+        "P3001",
+        "Q0091"
+      ]
+    },
+    {
+      "name": "Screening Pelvic Exam (includes a clinical breast exam)",
+      "codes": ["G0101"]
+    },
+    {
+      "name": "Sexually Transmitted Infection (STI) Screening & High Intensity Behavioral Counseling (HIBC) to Prevent STIs",
+      "codes": ["G0445"]
+    }
+  ]
+}

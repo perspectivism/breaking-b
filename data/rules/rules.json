@@ -120,6 +120,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf",
       "retrieved": "2026-12-08"
     },
+    "chapter-18": {
+      "title": "Medicare Claims Processing Manual, chapter 18, preventive and screening services",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf",
+      "retrieved": "2026-12-18"
+    },
     "chapter-20": {
       "title": "Medicare Claims Processing Manual, chapter 20",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
@@ -245,6 +250,11 @@
       "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
       "retrieved": "2026-12-08"
     },
+    "preventive-services": {
+      "title": "Medicare Preventive Services (MLN006559, October 2026)",
+      "url": "https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/mps-quickreferencechart-1.html",
+      "retrieved": "2026-12-18"
+    },
     "psf-parquet": {
       "title": "Provider Specific Data for Public Use in Parquet format",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format",
@@ -366,6 +376,31 @@
         {
           "document": "cfr-410-152",
           "section": "(b)"
+        }
+      ]
+    },
+    {
+      "id": "common.preventive-services",
+      "system": "common",
+      "name": "Preventive services without deductible or coinsurance",
+      "status": "partial",
+      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit, and the coinsurance for anesthesia and sedation when a screening became diagnostic.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-410-152",
+          "section": "(l)"
+        },
+        {
+          "document": "cfr-410-160",
+          "section": "(b)"
+        },
+        {
+          "document": "chapter-18",
+          "section": "60.1.1"
+        },
+        {
+          "document": "preventive-services"
         }
       ]
     },

@@ -42,7 +42,7 @@ public sealed class AscSystem : PaymentSystem
 
     // The device credit modifiers (chapter 14, 40.8) and the colorectal screening modifier (chapter 18).
     private static readonly FrozenSet<string> DeviceCredit = FrozenSet.Create("FB", "FC");
-    private const string ScreeningBecameDiagnostic = "PT";
+    private const string ScreeningBecameDiagnostic = PreventiveServices.BecameDiagnostic;
 
     public override string Id => "asc";
 

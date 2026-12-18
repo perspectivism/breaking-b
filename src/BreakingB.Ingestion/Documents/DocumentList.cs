@@ -36,6 +36,11 @@ public sealed class DocumentList
                 throw new InvalidDataException($"{document.Id} needs either a url, or a dataset and a member.");
             }
 
+            if (document is { Part: not null } and not { Url: not null, Sections: false })
+            {
+                throw new InvalidDataException($"{document.Id}: a part is of a web page, which has a url and no numbered sections.");
+            }
+
             if (document.Review is { } review && (document.Sections ? review is not { Revisions: not null, Sha256: null } : review is not { Revisions: null, Except.Count: 0, Sha256: not null }))
             {
                 throw new InvalidDataException($"{document.Id}: a review of sections lists revisions, and any other gives a checksum.");
@@ -69,6 +74,9 @@ public sealed class DocumentDefinition
 
     /// <summary>Whether it has numbered sections, each with its own revision, as CMS manuals do.</summary>
     public bool Sections { get; init; }
+
+    /// <summary>For a web page: a CSS selector for the part that is the document, without the site around it.</summary>
+    public string? Part { get; init; }
 
     public ReviewRule? Review { get; init; }
 

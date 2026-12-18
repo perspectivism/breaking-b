@@ -159,7 +159,8 @@ public sealed record BonusRule(string Rule, Reason Label, TraceValue? Share, IRe
 /// <param name="Coinsurance">Null when the parameter is missing for the date.</param>
 /// <param name="Cap">The most the coinsurance can be.</param>
 /// <param name="Unknown">Why the patient's share is unknown, if it is.</param>
-public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null);
+/// <param name="Label">What to say about the patient's share, if it is not the standard one.</param>
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null, Reason? Label = null);
 
 /// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
 /// <param name="Each">For one of what it limits, such as a month or a service, in dollars.</param>

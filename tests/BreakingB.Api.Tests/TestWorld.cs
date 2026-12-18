@@ -187,7 +187,7 @@ public static class TestWorld
     /// a facility, indices of 1 in state XX's locality, so 2 x $30.00 = $60.00, or 2 x $31.00 = $62.00 for a qualifying
     /// APM participant (synthetic).
     /// </summary>
-    public const string PhysicianService = "G0402";
+    public const string PhysicianService = "G0108";
 
     /// <summary><see cref="Snapshot"/> with <see cref="PhysicianService"/> in the physician fee schedule (ADJ-10).</summary>
     public static readonly Snapshot ForQualifyingStatus = Snapshot with

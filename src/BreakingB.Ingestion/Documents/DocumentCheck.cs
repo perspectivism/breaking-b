@@ -11,6 +11,8 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
 {
     private static readonly ExpectedFile Expected = new(FileFormat.Pdf, 1000, 50 * 1024 * 1024);
 
+    private static readonly ExpectedFile ExpectedPage = new(FileFormat.Html, 1000, 2 * 1024 * 1024);
+
     private string? _termsProblem;
     private bool _termsRead;
 
@@ -50,14 +52,14 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
         var withheld = keepsCpt && current is not null && await store.WithholdsTextAsync(document.Id);
         var again = unread || withheld;
         var (file, content) = document.Url is { } url
-            ? await DownloadAsync(list, new Uri(url), again ? null : known, cancellationToken)
+            ? await DownloadAsync(list, new Uri(url), document.Part is null ? Expected : ExpectedPage, again ? null : known, cancellationToken)
             : await FromReleaseAsync(store, document, cancellationToken);
         if (file is null || (file.Sha256 == known?.Sha256 && !again))
         {
             return;
         }
 
-        var lines = DocumentText.Read(content!, document.Title);
+        var lines = document.Part is { } part ? DocumentText.Page(content!, part, document.Title) : DocumentText.Read(content!, document.Title);
         var chunks = Chunk.Split(lines, document.Sections);
         if (chunks.Count == 0)
         {
@@ -93,12 +95,12 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
             ? $"{document.Title} names the payment modifiers of {count} {(count == 1 ? "rule" : "rules")} otherwise than an Admin confirmed: check them on the CPT content page."
             : null;
 
-    private async Task<(DocumentFile?, byte[]?)> DownloadAsync(DocumentList list, Uri address, DocumentVersion? known, CancellationToken cancellationToken)
+    private async Task<(DocumentFile?, byte[]?)> DownloadAsync(DocumentList list, Uri address, ExpectedFile expected, DocumentVersion? known, CancellationToken cancellationToken)
     {
         await CheckTermsAsync(list, cancellationToken);
         using var content = new MemoryStream();
         var modified = known?.LastModified is { } m ? new DateTimeOffset(m, TimeSpan.Zero) : (DateTimeOffset?)null;
-        var file = await downloader.DownloadIfChangedAsync(address, Expected, content, known?.Etag, modified, cancellationToken);
+        var file = await downloader.DownloadIfChangedAsync(address, expected, content, known?.Etag, modified, cancellationToken);
         return file is null
             ? (null, null)
             : (new DocumentFile(file.Address.AbsoluteUri, null, null, file.Sha256, file.Length, file.ETag, file.LastModified, file.RetrievedAt), content.ToArray());

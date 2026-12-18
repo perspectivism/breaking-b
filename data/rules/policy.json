@@ -116,6 +116,11 @@
       "url": "https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
       "retrieved": "2026-12-12"
     },
+    "preventive-services": {
+      "title": "Medicare Preventive Services (MLN006559, October 2026)",
+      "url": "https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/mps-quickreferencechart-1.html",
+      "retrieved": "2026-12-18"
+    },
     "rvu-layout": {
       "title": "PFS relative value file record layout (RVU27A.pdf), multiple procedure indicator",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files",
@@ -398,6 +403,32 @@
       "from": "2026-01-01",
       "value": 0.5,
       "source": "rvu-layout"
+    },
+    {
+      "name": "preventive-coinsurance",
+      "from": "2026-01-01",
+      "value": 0,
+      "source": "preventive-services"
+    },
+    {
+      "name": "screening-became-diagnostic",
+      "from": "2023-01-01",
+      "until": "2027-01-01",
+      "value": 0.15,
+      "source": "cfr-410-152"
+    },
+    {
+      "name": "screening-became-diagnostic",
+      "from": "2027-01-01",
+      "until": "2030-01-01",
+      "value": 0.1,
+      "source": "cfr-410-152"
+    },
+    {
+      "name": "screening-became-diagnostic",
+      "from": "2030-01-01",
+      "value": 0,
+      "source": "cfr-410-152"
     },
     {
       "name": "sequestration",

@@ -1076,6 +1076,13 @@ What answers can cite, and where each is [treated as holding](../data-pipeline.m
 | Equipment fee schedule readme: `DMEREAD \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027](https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Learning Network article MM14697: equipment fee schedule for 2027](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
+| [Medicare Preventive Services (MLN006559): Ultrasound Abdominal Aortic Aneurysm (AAA) Screening](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/ULTRASOUND.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Bone Mass Measurement](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/BONE_MASS.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Colorectal Cancer Screening Tests](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/COLO_CAN.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Lung Cancer Screening](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/LUNG_CAN.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Mammography Screening](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/MAMMO.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Medical Nutrition Therapy (MNT)](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/MNT.html) | Not reviewed, so treated as yes |
+| [Medicare Preventive Services (MLN006559): Counseling to Prevent Tobacco Use](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/TOBACCO.html) | Not reviewed, so treated as yes |
 | [CMS Transmittal R14071OTN, change request 14517, same-day visit reduction](https://www.cms.gov/files/document/r14071otn.pdf) | Not reviewed, so treated as yes |
 | Record layout of the ZIP code file: `ZIP5lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
 | Record layout of the ZIP+4 file: `ZIP9lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |

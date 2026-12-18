@@ -131,6 +131,10 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
 | `potential_overpayment` | Potential overpayment: the remittance reports more than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
 | `potential_underpayment` | Potential underpayment: the remittance reports less than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
+| `preventive_became_diagnostic` | A colorectal cancer screening that became diagnostic or therapeutic (modifier PT): no deductible, and a lower coinsurance. |  | label |  |
+| `preventive_codes_unconfirmed` | Medicare pays some preventive services in full, and an Admin has not confirmed which of CMS's CPT codes they are. This code could be one of them, so what Medicare and the patient pay is unknown. |  | amount, check |  |
+| `preventive_service` | CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service. |  | label |  |
+| `preventive_support_unsettled` | A colorectal cancer screening became diagnostic or therapeutic (modifier PT). No deductible applies, but CMS does not say whether this service has the lower coinsurance of the procedure. |  | amount, check |  |
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |
 | `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |

@@ -91,7 +91,7 @@ PTP pairs are not listed per code: a code can have thousands, and one matters on
 
 ## Limits
 
-- Outpatient hospital PTP edits and MUEs are loaded but applied only once outpatient hospital claims are priced (milestone E1).
+- Outpatient hospital PTP edits and MUEs are loaded but not applied: a hospital outpatient estimate says so, and its amounts are marked as before those edits.
 - Units on claims Breaking B cannot see are not counted. In an uploaded file, earlier claims for the same patient and billing provider are counted, in file order; later claims are not, as claims processing would not have them yet.
 - In an uploaded file, a practitioner's claims are not denied across claims, since the rendering provider is not read ([open items](../open-items.md)).
 - Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.

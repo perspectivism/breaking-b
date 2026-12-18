@@ -174,6 +174,10 @@ public static class ReasonCodes
     public const string PostoperativeShared = "postoperative_shared";
     public const string PotentialOverpayment = "potential_overpayment";
     public const string PotentialUnderpayment = "potential_underpayment";
+    public const string PreventiveBecameDiagnostic = "preventive_became_diagnostic";
+    public const string PreventiveCodesUnconfirmed = "preventive_codes_unconfirmed";
+    public const string PreventiveService = "preventive_service";
+    public const string PreventiveSupportUnsettled = "preventive_support_unsettled";
     public const string PricedByReport = "priced_by_report";
     public const string PricedClaimUnanswered = "priced_claim_unanswered";
     public const string PricedLineUnmatched = "priced_line_unmatched";

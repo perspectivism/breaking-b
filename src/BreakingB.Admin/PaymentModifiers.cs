@@ -5,7 +5,7 @@ using Npgsql;
 namespace BreakingB.Admin;
 
 /// <summary>
-/// What a modifier tells a payment rule (ADR 0021), and where CMS's manual names the modifier. The code holds each
+/// What a modifier, or a list of codes, tells a payment rule (ADR 0021 and 0052), and where CMS names it. The code holds each
 /// rule's percentages and sources; the modifiers come from the manual and an Admin's confirmation.
 /// </summary>
 /// <param name="Role">The key the engine looks the modifiers up by.</param>
@@ -57,6 +57,13 @@ public static partial class PaymentModifiers
         new("no-adjustment", "No change to the fee schedule amount", "physician-fee-schedule.modifiers", "claims-manual-12", "20.5", Several: true),
         new("postoperative-only", "Postoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("preoperative-only", "Preoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
+        new("preventive-aortic-aneurysm", "Preventive: abdominal aortic aneurysm screening (codes)", "common.preventive-services", "preventive-aortic-aneurysm", null, Several: true, Codes: true),
+        new("preventive-bone-mass", "Preventive: bone mass measurement (codes)", "common.preventive-services", "preventive-bone-mass", null, Several: true, Codes: true),
+        new("preventive-colorectal", "Preventive: colorectal cancer screening (codes)", "common.preventive-services", "preventive-colorectal", null, Several: true, Codes: true),
+        new("preventive-lung-cancer", "Preventive: lung cancer screening (codes)", "common.preventive-services", "preventive-lung-cancer", null, Several: true, Codes: true),
+        new("preventive-mammography", "Preventive: mammography screening (codes)", "common.preventive-services", "preventive-mammography", null, Several: true, Codes: true),
+        new("preventive-nutrition-therapy", "Preventive: medical nutrition therapy (codes)", "common.preventive-services", "preventive-nutrition-therapy", null, Several: true, Codes: true),
+        new("preventive-tobacco", "Preventive: counseling to prevent tobacco use (codes)", "common.preventive-services", "preventive-tobacco", null, Several: true, Codes: true),
         new("reduced-services", "Reduced services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
         new("repeat-by-other-practitioner", "Hospital outpatient procedure repeated by another practitioner", "opps.multiple-procedures", "claims-manual-04", "20.6.5"),
         new("repeat-by-same-practitioner", "Hospital outpatient procedure repeated by the same practitioner", "opps.multiple-procedures", "claims-manual-04", "20.6.5"),

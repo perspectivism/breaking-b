@@ -9,6 +9,14 @@ type Role = Schemas['PaymentModifierState'];
 const manualNames: Readonly<Record<string, string>> = {
   'claims-manual-12': 'Claims Processing Manual, chapter 12',
   'claims-manual-23': 'Claims Processing Manual, chapter 23',
+  'preventive-aortic-aneurysm':
+    'Medicare Preventive Services, Ultrasound Abdominal Aortic Aneurysm (AAA) Screening',
+  'preventive-bone-mass': 'Medicare Preventive Services, Bone Mass Measurement',
+  'preventive-colorectal': 'Medicare Preventive Services, Colorectal Cancer Screening Tests',
+  'preventive-lung-cancer': 'Medicare Preventive Services, Lung Cancer Screening',
+  'preventive-mammography': 'Medicare Preventive Services, Mammography Screening',
+  'preventive-nutrition-therapy': 'Medicare Preventive Services, Medical Nutrition Therapy (MNT)',
+  'preventive-tobacco': 'Medicare Preventive Services, Counseling to Prevent Tobacco Use',
   'transmittal-14517': 'Transmittal R14071OTN',
 };
 
@@ -27,7 +35,8 @@ const manualNames: Readonly<Record<string, string>> = {
         <p class="hint">
           Read from CMS’s manuals and instructions when they change. Check each against CMS’s words,
           then confirm them all; pricing uses only confirmed modifiers. Separate modifiers or codes
-          with commas; leave a field empty for none.
+          with commas; leave a field empty for none. Until every list of preventive services has its
+          codes, what Medicare and the patient pay stays unknown for other CPT codes.
         </p>
         <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
           <table>

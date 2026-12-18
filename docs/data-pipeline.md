@@ -258,7 +258,7 @@ A file of CPT rows only, such as the anesthesia base units, leaves no rows in st
 
 ## CMS documents
 
-Answers about a price will cite CMS's own words (DOC-01): manual chapters, notices, and the notes inside a release. `data/documents/documents.yaml` lists them, and [the inventory](reference/dataset-inventory.md#documents) shows the list. At each check a changed document replaces its last version in `search.document_chunk`, as passages of at most about 4,000 characters that keep to one section of a manual. The record of each version stays: its address, checksum, revision and when it was retrieved. A document that cannot be read leaves a notice, and its last version in use.
+Answers about a price will cite CMS's own words (DOC-01): manual chapters, notices, and the notes inside a release. `data/documents/documents.yaml` lists them, and [the inventory](reference/dataset-inventory.md#documents) shows the list. At each check a changed document replaces its last version in `search.document_chunk`, as passages of at most about 4,000 characters that keep to one section of a manual. The record of each version stays: its address, checksum, revision and when it was retrieved. A document that cannot be read leaves a notice, and its last version in use. A document can also be one part of a web page, named in the list by a CSS selector, without the site around it.
 
 **Licensed content (DOC-02).** Manuals quote CPT codes. While CPT content is kept (Download from CMS files or Upload your own), every passage keeps its words, and one put in use before then gets them at the next check. Otherwise a passage keeps its words only if both are true:
 

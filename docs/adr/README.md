@@ -57,6 +57,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0049: The outpatient multiple procedure discount from CMS's code editor files](0049-outpatient-code-editor.md) | Accepted | PS-OPPS, ENG-09, ING-20, ING-21, CPT-04, CPT-09; F1 |
 | [0050: A contractor's files are used only under its accepted terms](0050-contractor-terms-before-use.md) | Accepted | CPT-12, PS-09, ING-20; F1 |
 | [0051: A web finding outlasts its lookup only under recorded terms](0051-web-finding-terms.md) | Accepted | AI-04, AI-16, ENG-13, ING-20, PS-11; F1 |
+| [0052: Preventive services without cost sharing](0052-preventive-services.md) | Accepted | ADJ-06, MOD-03, CPT-01, CPT-06, DOC-01, EXP-08; F1 |
 
 ## Related
 

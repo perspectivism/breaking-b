@@ -52,6 +52,7 @@ public static class CommonRules
 {
     public const string Coinsurance = "common.coinsurance";
     public const string Deductible = "common.deductible";
+    public const string PreventiveServices = "common.preventive-services";
     public const string Sequestration = "common.sequestration";
     public const string SuppliedRate = "common.supplied-rate";
     public const string Validity = "common.validity";

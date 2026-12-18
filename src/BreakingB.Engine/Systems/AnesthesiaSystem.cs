@@ -170,7 +170,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -179,7 +179,11 @@ public sealed class AnesthesiaSystem : PaymentSystem
         {
             draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
         }
+
+        PreventiveServices.Check(draft, CostShare(line));
     }
+
+    public override CostShare CostShare(LineContext line) => PreventiveServices.CostShare(line, base.CostShare(line), surgical: false);
 
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
     {

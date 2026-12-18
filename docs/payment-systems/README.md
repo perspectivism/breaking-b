@@ -2,16 +2,16 @@
 
 How Medicare Part B pays for each kind of service, from Centers for Medicare & Medicaid Services (CMS) sources, and what Breaking B does with it.
 
-| System                                          | Priced by this version |
-| ----------------------------------------------- | ---------------------- |
-| [Ambulance](ambulance.md)                       | Yes                    |
-| [Ambulatory surgical centers](asc.md)           | Yes                    |
-| [Anesthesia](anesthesia.md)                     | Yes                    |
-| [Clinical laboratory](clinical-lab.md)          | Yes                    |
-| [Hospital outpatient](opps.md)                  | Not yet                |
-| [Medical equipment and supplies](dmepos.md)     | Yes                    |
-| [Part B drugs](part-b-drugs.md)                 | Yes                    |
-| [Physician services](physician-fee-schedule.md) | Yes                    |
+| System | Priced by this version |
+| --- | --- |
+| [Ambulance](ambulance.md) | Yes |
+| [Ambulatory surgical centers](asc.md) | Yes |
+| [Anesthesia](anesthesia.md) | Yes |
+| [Clinical laboratory](clinical-lab.md) | Yes |
+| [Hospital outpatient](opps.md) | Yes, for services through December 31, 2026; [2027](opps.md#changes-in-2027) not yet |
+| [Medical equipment and supplies](dmepos.md) | Yes |
+| [Part B drugs](part-b-drugs.md) | Yes |
+| [Physician services](physician-fee-schedule.md) | Yes |
 
 Other Part B systems, such as dialysis and opioid treatment, are [out of scope](../adr/0016-payment-scope.md). A code that only they pay is unsupported, never $0.
 

@@ -103,6 +103,29 @@ public sealed class PaymentModifierReaderTests
         Assert.Equal(["QN"], read["repeat-by-other-practitioner"].Modifiers);
     }
 
+    // Synthetic: the form of CMS's preventive services pages, whose heading is "CPT Code" or "CPT Codes".
+    [Theory]
+    [Trait("Req", "DOC-01")]
+    [Trait("Req", "ADJ-06")]
+    [InlineData("CPT Codes", "ICD-10 Codes")]
+    [InlineData("CPT Code", "ICD-10 Code")]
+    public void A_preventive_services_page_gives_the_codes_it_lists_where_the_patient_pays_nothing(string heading, string end)
+    {
+        var (first, second, noted) = (Files.LevelOneShape, Files.LevelOneShape[1..] + "T", Files.LevelOneShape[1..] + "7");
+        Chunk[] Page(string pays) =>
+        [
+            new(null, null, null, 1, 1, $"HCPCS Codes\nG0438 — A visit\n{heading}\n{first}\n— A service\n{second} — Another (report with {noted})"),
+            new(null, null, null, 1, 1, $"{end}\n{noted} — A diagnosis\nWhat’s Covered\nPatient Pays\n{pays}"),
+        ];
+
+        var read = Assert.Single(PaymentModifierReader.Read("preventive-tobacco", Page("No copayment, coinsurance, or deductible")));
+        Assert.Equal("preventive-tobacco", read.Role);
+        Assert.Equal([first, second], read.Modifiers);
+
+        // Where the page says the patient pays, none of its codes is free.
+        Assert.Empty(Assert.Single(PaymentModifierReader.Read("preventive-tobacco", Page("Copayment or coinsurance and the deductible apply"))).Modifiers);
+    }
+
     [Fact]
     [Trait("Req", "DOC-01")]
     public void A_document_without_payment_modifiers_is_not_read() =>

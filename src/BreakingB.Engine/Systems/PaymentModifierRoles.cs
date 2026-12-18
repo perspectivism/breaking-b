@@ -13,6 +13,13 @@ internal static class PaymentModifierRoles
     public const string NoAdjustment = "no-adjustment";
     public const string PostoperativeOnly = "postoperative-only";
     public const string PreoperativeOnly = "preoperative-only";
+    public const string PreventiveAorticAneurysm = "preventive-aortic-aneurysm";
+    public const string PreventiveBoneMass = "preventive-bone-mass";
+    public const string PreventiveColorectal = "preventive-colorectal";
+    public const string PreventiveLungCancer = "preventive-lung-cancer";
+    public const string PreventiveMammography = "preventive-mammography";
+    public const string PreventiveNutritionTherapy = "preventive-nutrition-therapy";
+    public const string PreventiveTobacco = "preventive-tobacco";
     public const string ReducedServices = "reduced-services";
     public const string RepeatByOtherPractitioner = "repeat-by-other-practitioner";
     public const string RepeatBySamePractitioner = "repeat-by-same-practitioner";

@@ -70,7 +70,7 @@ Full text: [Spec 2, section 5](../../specs/02-application/spec.md#5-part-b-adjus
 | ADJ-03 | HPSA bonus shown separately as a quarterly payment | Listed ZIP, undetermined and claimed-by-modifier outcomes each shown |
 | ADJ-04 | Optional user-entered MIPS percentage | Applied only when entered and labeled user-provided |
 | ADJ-05 | Sequestration on Medicare's portion only | Patient responsibility is equal with and without it |
-| ADJ-06 | Deductible and coinsurance rules per payment system, as data | Laboratory, preventive and outpatient rules, and the exemptions in 42 CFR 410.160(b), come from loaded parameters, not code |
+| ADJ-06 | Deductible and coinsurance rules per payment system, as data | Laboratory, preventive and outpatient rules, and the exemptions in 42 CFR 410.160(b), come from loaded parameters, not code; which codes are preventive comes from CMS's pages ([ADR 0052](../adr/0052-preventive-services.md)) |
 | ADJ-07 | Deductible status, scenarios and drawdown across lines | Spec tests: partly met, exempt lines, two years, each scenario, the "For priced lines only" label; an excess balance is rejected. Reordering lines with one coinsurance rate and no cap leaves totals unchanged apart from rounding; with mixed rates, totals follow the labeled order |
 | ADJ-08 | Breakdown in the verified order for each payment system | The trace order matches the payment-system document, with its CMS source |
 | ADJ-09 | Lesser-of rules with an optional submitted charge | A lower charge caps the allowed amount in the trace; with none, the assumption is labeled |

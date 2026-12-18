@@ -13,9 +13,9 @@ namespace BreakingB.Engine.Tests;
 /// </summary>
 public sealed class PhysicianTests
 {
-    private const string Visit = "G0402";
+    private const string Visit = "G0245";
     private const string Restricted = "G0127";
-    private const string Injection = "G0008";
+    private const string Injection = "G0259";
     private const string Bundled = "G0181";
     private const string ByContractor = "G0068";
 
@@ -38,14 +38,14 @@ public sealed class PhysicianTests
     private const string Surgery = "G0268";
     private const string SmallSurgery = "G0269";
     private const string NoAssistant = "G0289";
-    private const string Imaging = "G0130";
+    private const string Imaging = "G0278";
     private const string LargeImaging = "G0279";
     private const string Therapy = "G0283";
 
     // Synthetic endoscopy family (the rows, not the codes, are made up): a base whose row names itself, and two members.
-    private const string EndoscopyBase = "G0104";
-    private const string Endoscopy = "G0105";
-    private const string LargeEndoscopy = "G0121";
+    private const string EndoscopyBase = "G0276";
+    private const string Endoscopy = "G0277";
+    private const string LargeEndoscopy = "G0281";
 
     // Synthetic rows for the other bilateral indicators: 0, 2 and 3.
     private const string OneSideOnly = "G0247";
@@ -77,9 +77,9 @@ public sealed class PhysicianTests
 
     // Synthetic rows for the payment modifiers (ADR 0021): a major surgery with a 90-day period and shares of 10, 70 and
     // 20 percent, one whose second surgeon or team needs documentation or is not paid, and a minor procedure without shares.
-    private const string MajorSurgery = "G0101";
+    private const string MajorSurgery = "G0339";
     private const string DocumentedSurgery = "G0102";
-    private const string MinorProcedure = "G0103";
+    private const string MinorProcedure = "G0340";
     private const string LargeMinorProcedure = "G0129";
 
     // Synthetic 0-day rows: a bilateral procedure, and a status C surgery the contractor lists no fee for.
@@ -1074,7 +1074,7 @@ public sealed class PhysicianTests
     [Theory]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
-    // Facility: the base (1 + 1 + 0) x 30 = 60.00, G0105 (2 + 2) x 30 = 120.00, G0121 (3 + 2) x 30 = 150.00 (synthetic rows).
+    // Facility: the base (1 + 1 + 0) x 30 = 60.00, G0277 (2 + 2) x 30 = 120.00, G0281 (3 + 2) x 30 = 150.00 (synthetic rows).
     [InlineData(new[] { EndoscopyBase }, new[] { "60.00" })] // A base alone pays in full.
     [InlineData(new[] { EndoscopyBase, Endoscopy }, new[] { "0.00", "120.00" })] // With a member of its family, the base pays nothing (40.6.C.14).
     [InlineData(new[] { Endoscopy, LargeEndoscopy }, new[] { "60.00", "150.00" })] // The highest in full; the other what it adds to the base: 120.00 - 60.00.
@@ -1089,7 +1089,7 @@ public sealed class PhysicianTests
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
     // Each unit is an endoscopy of its own (chapter 12, 40.6.C): the highest unit pays in full, each other what it adds to
-    // the base of 60.00. Units: G0105 at 120.00, G0121 at 150.00 (synthetic rows, as above).
+    // the base of 60.00. Units: G0277 at 120.00, G0281 at 150.00 (synthetic rows, as above).
     [InlineData(1, 2, "150.00", "120.00")] // 150.00 in full; the member's two units each add 120.00 - 60.00.
     [InlineData(2, 1, "240.00", "60.00")] // The larger's first unit 150.00 and its second 90.00; the member adds 60.00.
     public void Each_unit_of_an_endoscopy_is_ranked_and_reduced_on_its_own(int largeUnits, int memberUnits, string large, string member)
@@ -1381,7 +1381,7 @@ public sealed class PhysicianTests
     public void Imaging_reduces_the_lesser_technical_and_professional_components()
     {
         // G0279 is 2.6 x 30 = 78.00, its technical component 1.85 x 30 = 55.50 and so its professional one 22.50.
-        // G0130 is 1.25 x 30 = 37.50: technical 0.93 x 30 = 27.90, less half (13.95); professional 9.60, less 5 percent (0.48).
+        // G0278 is 1.25 x 30 = 37.50: technical 0.93 x 30 = 27.90, less half (13.95); professional 9.60, less 5 percent (0.48).
         var encounter = Price(Request(Imaged(Imaging, "1"), Imaged(LargeImaging, "2"))).Requested;
         Assert.Equal(["23.07", "78.00"], encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
 

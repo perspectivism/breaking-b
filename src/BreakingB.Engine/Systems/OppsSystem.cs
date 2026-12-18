@@ -862,7 +862,13 @@ public sealed class OppsSystem : PaymentSystem
 
         if (share.Value == 0)
         {
-            // No copayment: most such services are preventive, for which the deductible is waived, but the addenda do not say which.
+            // No copayment: most such services are preventive, for which the deductible is waived. The addenda do not say
+            // which, so only CMS's own list of them tells.
+            if (PreventiveServices.Lists(line) == true && paidAs is null)
+            {
+                return new CostShare(false, share, Label: new Reason(ReasonCodes.PreventiveService));
+            }
+
             return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the deductible applies to a service without a copayment")));
         }
 

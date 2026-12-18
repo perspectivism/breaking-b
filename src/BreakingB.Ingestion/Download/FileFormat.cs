@@ -6,6 +6,7 @@ public sealed record ExpectedFile(FileFormat Format, long MinimumBytes, long Max
 public enum FileFormat
 {
     Csv,
+    Html,
     Pdf,
     Text,
     Xlsx,
@@ -20,6 +21,11 @@ public static class FileFormats
     /// <summary>Why a response is not the expected file, or null when it is plausible.</summary>
     public static string? Mismatch(FileFormat format, string? mediaType, ReadOnlySpan<byte> head)
     {
+        if (format == FileFormat.Html)
+        {
+            return mediaType is "text/html" && LooksLikeHtml(head) ? null : "the content is not a web page";
+        }
+
         // A license or error page served with status 200 is the usual impostor.
         if (mediaType is "text/html" or "application/xhtml+xml" || LooksLikeHtml(head))
         {

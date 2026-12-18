@@ -809,6 +809,30 @@
       "nextSteps": []
     },
     {
+      "code": "preventive_became_diagnostic",
+      "text": "A colorectal cancer screening that became diagnostic or therapeutic (modifier PT): no deductible, and a lower coinsurance.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "preventive_codes_unconfirmed",
+      "text": "Medicare pays some preventive services in full, and an Admin has not confirmed which of CMS's CPT codes they are. This code could be one of them, so what Medicare and the patient pay is unknown.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
+      "code": "preventive_service",
+      "text": "CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "preventive_support_unsettled",
+      "text": "A colorectal cancer screening became diagnostic or therapeutic (modifier PT). No deductible applies, but CMS does not say whether this service has the lower coinsurance of the procedure.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
       "code": "priced_by_report",
       "text": "Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim.",
       "summary": "A modifier's service is priced from its documentation.",

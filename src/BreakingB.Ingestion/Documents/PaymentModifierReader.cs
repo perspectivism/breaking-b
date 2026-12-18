@@ -27,6 +27,13 @@ public static partial class PaymentModifierReader
         ["no-adjustment"] = new(@"(?<words>CPT modifiers (?<list>(?:-[0-9A-Z]{2} \([^)]{1,60}\)[,;]? ?(?:and )?)+))", RegexOptions.CultureInvariant),
         ["postoperative-only"] = Field("Postoperative Percentage"),
         ["preoperative-only"] = Field("Preoperative Percentage"),
+        ["preventive-aortic-aneurysm"] = CodesWithoutCostSharing(),
+        ["preventive-bone-mass"] = CodesWithoutCostSharing(),
+        ["preventive-colorectal"] = CodesWithoutCostSharing(),
+        ["preventive-lung-cancer"] = CodesWithoutCostSharing(),
+        ["preventive-mammography"] = CodesWithoutCostSharing(),
+        ["preventive-nutrition-therapy"] = CodesWithoutCostSharing(),
+        ["preventive-tobacco"] = CodesWithoutCostSharing(),
         ["reduced-services"] = Quoted("significantly less than usually required may be billed with the {0} modifier"),
         // Chapter 4 heads each repeat modifier's definition the same way (section 20.6.5).
         ["repeat-by-other-practitioner"] = Defined("Repeat procedure by another physician or other qualified health care professional"),
@@ -81,6 +88,7 @@ public static partial class PaymentModifierReader
 
     private static List<string> Modifiers(Match match) =>
         match.Groups["ranges"].Success ? Expand(match.Groups["ranges"].Value)
+        : match.Groups["codes"].Success ? [.. ListedCode().Matches(match.Groups["codes"].Value).Select(m => m.Groups["code"].Value).Distinct()]
         : match.Groups["modifier"].Success ? [match.Groups["modifier"].Value]
         : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
 
@@ -124,6 +132,15 @@ public static partial class PaymentModifierReader
 
     [GeneratedRegex("(?<first>[0-9]{5}) ?[-–] ?(?<last>[0-9]{5})", RegexOptions.CultureInvariant)]
     private static partial Regex Range();
+
+    // A preventive services page lists its CPT codes under a heading of their own, before the diagnosis codes, and counts
+    // only where the patient pays nothing (ADR 0052).
+    [GeneratedRegex("(?<words>CPT Codes? (?<codes>.*?)) ICD-10 Codes? .*?Patient Pays No copayment, coinsurance, or deductible", RegexOptions.CultureInvariant)]
+    private static partial Regex CodesWithoutCostSharing();
+
+    // A Level I code and the dash before its description; a code mentioned in a note has none.
+    [GeneratedRegex("(?<![0-9A-Za-z])(?<code>[0-9]{4}[0-9A-Z]) ?—", RegexOptions.CultureInvariant)]
+    private static partial Regex ListedCode();
 
     // A modifier in a list: on its own, after a hyphen, or in quotes, never inside a longer word.
     [GeneratedRegex(@"(?<![0-9A-Za-z])-?(?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z])", RegexOptions.CultureInvariant)]

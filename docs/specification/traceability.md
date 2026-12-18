@@ -77,7 +77,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ADJ-03 | C1 | Engine | engine | `docs/payment-systems/physician-fee-schedule.md` |
 | ADJ-04 | C1 | Engine | engine | `docs/payment-systems/physician-fee-schedule.md` |
 | ADJ-05 | B4 | Engine | engine | `docs/pricing-explanations.md` |
-| ADJ-06 | B4, C2, E1, E2 | Engine | engine, accuracy | `docs/pricing-explanations.md` |
+| ADJ-06 | B4, C2, E1, E2, F1 | Engine, Ingestion, Admin | engine, ingestion, accuracy | `docs/pricing-explanations.md`, `docs/adr/0052-preventive-services.md` |
 | ADJ-07 | B4, B6 | Engine | engine, API | `docs/pricing-explanations.md` |
 | ADJ-08 | B4, B5, C1, C2, E1, E2 | Engine | engine | `docs/pricing-explanations.md` |
 | ADJ-09 | B4, B5, C1, C2, E1 | Engine | engine | `docs/pricing-explanations.md` |

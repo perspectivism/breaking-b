@@ -95,6 +95,10 @@ internal static class CostSharing
         {
             draft.Medicare = draft.Patient = Amount.None(unknown);
         }
+        else if (share.Label is { } label)
+        {
+            draft.Label(label);
+        }
 
         if (!share.Deductible || entered.Status == DeductibleStatus.Met)
         {

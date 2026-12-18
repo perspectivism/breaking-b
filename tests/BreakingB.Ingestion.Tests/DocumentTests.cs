@@ -338,6 +338,8 @@ public sealed class DocumentTests : IAsyncLifetime
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, sections: true, review: { on: 2026-12-08, except: [a] } }")]
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08, sha256: a, revisions: a } }")]
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08 } }")]
+    [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.html, part: main, sections: true }")]
+    [InlineData("  - { id: a, title: A, dataset: a, member: a, part: main }")]
     public void List_that_makes_no_sense_is_refused(string document) => Assert.Throws<InvalidDataException>(() => Parse(1, document));
 
     [Fact]
@@ -381,6 +383,48 @@ public sealed class DocumentTests : IAsyncLifetime
         await CheckAsync(list);
         Assert.Equal(2, Cms.FilesSent);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL"));
+    }
+
+    // Synthetic: a web page in the form of CMS's preventive services pages, with a made-up code shape (ADR 0052).
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "ADJ-06")]
+    public async Task Part_of_a_web_page_is_read_as_a_document_and_gives_its_codes()
+    {
+        const string Address = "https://www.cms.gov/services/TOBACCO.html";
+        var list = $"#1\n  - id: preventive-tobacco\n    title: A page\n    url: {Address}\n    part: '#WRAPPER'\n";
+        var padding = string.Concat(Enumerable.Repeat("<li>menu</li>", 100));
+        string Page(string pays) =>
+            $"<ul>{padding}</ul><div id=\"WRAPPER\"><h2>CPT Codes</h2><dl><dt><b>{Files.LevelOneShape}</b></dt><dd>— A service</dd></dl><h2>ICD-10 Codes</h2><h2>Patient Pays</h2><ul><li>{pays}</li></ul><script>x</script></div>";
+
+        await _bench.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')");
+        Cms.Page(Address, Page("No copayment, coinsurance, or deductible"));
+        await CheckAsync(list);
+        Assert.Equal(
+            $"CPT Codes\n{Files.LevelOneShape}\n— A service\nICD-10 Codes\nPatient Pays\nNo copayment, coinsurance, or deductible",
+            await _bench.QueryAsync<string>("SELECT text FROM search.document_chunk"));
+        Assert.Equal("unknown", await _bench.QueryAsync<string>("SELECT level_one::text FROM search.document_chunk"));
+        Assert.Equal([Files.LevelOneShape], await _bench.QueryAsync<string[]>("SELECT modifiers FROM release.payment_modifier_reading WHERE role = 'preventive-tobacco'"));
+
+        // A page without the part, or a file that is no page, leaves the last version and says so.
+        foreach (var broken in new Action[] { () => Cms.Page(Address, padding), () => Cms.Pdf("/services/TOBACCO.html", Pdf(Words())) })
+        {
+            broken();
+            await CheckAsync(list);
+            Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL AND kind = 'document' AND document_id = 'preventive-tobacco'"));
+            Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.document_version"));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    public void Web_page_text_has_a_line_for_each_block_and_none_of_the_site_around_it()
+    {
+        var page = "<nav>Menu</nav><div id='a'>One <b>and\n the</b> same<br>Two<ul><li>Three</li></ul><button>Print</button><style>x{}</style></div>"u8.ToArray();
+        Assert.Equal(["One and the same", "Two", "Three"], DocumentText.Page(page, "#a", "x").Select(l => l.Text));
+        Assert.Throws<ContentException>(() => DocumentText.Page(page, "#b", "x"));
+        Assert.Throws<ContentException>(() => DocumentText.Page("<div id='a'><script>x</script></div>"u8.ToArray(), "#a", "x"));
     }
 
     [Fact]

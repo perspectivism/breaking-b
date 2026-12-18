@@ -51,6 +51,9 @@ public sealed class OppsTests
     private const string Ranked = "C9765";
     private const string AddOn = "C9767";
     private const string Preventive = "G0008";
+
+    // Synthetic: a service without a copayment that CMS does not list as preventive.
+    private const string NoCopayment = "C9768";
     private const string Angiography = "C8900";
     private const string OtherAngiography = "C8901";
     private const string WithContrast = "C8902";
@@ -95,6 +98,7 @@ public sealed class OppsTests
         [Ranked] = Rate("J1", "5193", 8000),
         [AddOn] = Rate("N", null, null),
         [Preventive] = Rate("S", "5691", 40) with { Copayment = 0, MinimumCopayment = 0 },
+        [NoCopayment] = Rate("S", "5691", 40) with { Copayment = 0, MinimumCopayment = 0 },
         [Angiography] = Rate("Q3", "5572", 400),
         [OtherAngiography] = Rate("Q3", "5571", 300),
         [WithContrast] = Rate("Q3", "5572", 450),
@@ -752,7 +756,8 @@ public sealed class OppsTests
     }
 
     // Where addendum B lists only a minimum, the copayment is 20 percent (90 FR 53448, section II.I.3); an adjusted
-    // copayment below it is the Inflation Reduction Act's, 10 of 100; without a copayment the deductible is unknown.
+    // copayment below it is the Inflation Reduction Act's, 10 of 100. Without a copayment, a service CMS lists as preventive
+    // has no deductible either, and for any other the deductible is unknown.
     [Fact]
     [Trait("Req", "ADJ-06")]
     [Trait("Rule", "opps.cost-sharing")]
@@ -761,7 +766,9 @@ public sealed class OppsTests
         Assert.Equal(["1120.00", "1120.00", "878.08", "224.00"], Estimate(Done(Procedure), DeductibleStatus.Met).Show());
         Assert.Equal(["100.00", "100.00", "88.20", "10.00"], Estimate(Done(Lowered), DeductibleStatus.Met).Show());
         var preventive = Estimate(Done(Preventive), DeductibleStatus.NotMet);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, preventive.Show()[3]);
+        Assert.Equal("0.00", preventive.Show()[3]);
+        Assert.Contains(ReasonCodes.PreventiveService, preventive.Facts.Labels.Codes());
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
     }
 
     // Chapter 4, 10.4: a Q1 service is packaged with S, T or V on the claim, a Q2 service with T; 200 x 0.6 x 1.2 + 80.

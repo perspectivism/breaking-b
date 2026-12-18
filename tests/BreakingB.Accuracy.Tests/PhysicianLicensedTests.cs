@@ -102,6 +102,31 @@ public sealed class PhysicianLicensedTests
     }
 
     /// <summary>
+    /// A first annual wellness visit in Florida locality 99, at CMS's published amount (PFALL26AR.txt, nonqualifying: 173.61),
+    /// costs the patient nothing and leaves the deductible as it was (42 CFR 410.152(l) and 410.160(b)): Medicare pays all of
+    /// it less 2 percent of sequestration, 173.61 x 0.98 = 170.14.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "common.preventive-services")]
+    public async Task A_wellness_visit_costs_the_patient_nothing_at_the_published_amount()
+    {
+        var quarter = Quarters.Single(q => q.Name == "26D");
+        var relative = Path.Combine(LicensedFiles.Folder, quarter.RelativeValues);
+        LicensedFiles.Require(relative);
+        var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
+        var (data, _) = await LoadAsync(quarter, relative, zips, levelOne: false, dental: false);
+        data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, []) };
+
+        var line = new LineRequest { Id = "1", Code = "G0438", DateOfService = quarter.Service, Zip = zips[("09102", "99")], Setting = PhysicianSystem.NonFacility, Qualifying = false };
+        var request = new PricingRequest { Lines = [line], Deductibles = new Dictionary<int, Deductible> { [2026] = new(DeductibleStatus.NotMet) } };
+        var result = PricingEngine.Standard.Price(request, data).Requested!;
+        var amounts = Assert.Single(Assert.Single(result.Lines).Estimates).Amounts;
+        Assert.Equal([173.61m, 170.14m, 0m], new[] { AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility }.Select(k => amounts[k].Value!.Value));
+    }
+
+    /// <summary>
     /// Under an accepted ADA license (CPT-11), every dental row of the relative value file loads with its status and
     /// description, and none is priced from relative values: CMS gives dental rows status R, I or N and no relative values,
     /// its layout says a covered status R service is contractor priced (RVU26D.pdf, RVU27A.pdf), and the national payment
