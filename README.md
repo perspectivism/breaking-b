@@ -6,7 +6,7 @@
 [![Accuracy (HCPCS Level II)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/perspectivism/breaking-b)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/perspectivism/breaking-b)](https://github.com/perspectivism/breaking-b/releases)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/perspectivism/breaking-b/badge)](https://securityscorecards.dev/viewer/?uri=github.com/perspectivism/breaking-b)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/perspectivism/breaking-b/badge)](https://scorecard.dev/viewer/?uri=github.com/perspectivism/breaking-b)
 [![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
 <!-- prettier-ignore-end -->
 
