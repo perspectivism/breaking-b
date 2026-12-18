@@ -441,6 +441,7 @@ NAME=$(bb_value NAME "$NAME_DEFAULT" "Name prefix")
 [[ $NAME =~ ^[a-z][a-z0-9]{2,15}$ ]] || bb_die "The name prefix is 3 to 16 lowercase letters and digits, starting with a letter: $NAME"
 # An update starts from the settings the deployment last ran with; a flag,
 # variable or config file still changes one (DEP-02).
+previous=""
 PREVIOUS='{}'
 if [[ $(az group exists -n "$GROUP") == true ]]; then
   previous=$(bb_optional DEPLOYMENT_ID)
@@ -854,6 +855,21 @@ if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
   az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" "breaking-b-created-by=$ID" -o none
 fi
 
+# A new DNS zone or hostname (INF-02, TDN-02): the gateway's role on the
+# previous zone is removed once the deployment stands, and the previous
+# record, which nothing here can tell from another host's, is named for the
+# operator to delete.
+OLD_ZONE=$(was dnsZoneResourceId "")
+OLD_HOST=$(was hostname "")
+OLD_ZONE_ROLES='[]'
+if [[ -n $OLD_ZONE && ( $(lower "$OLD_ZONE") != $(lower "$DNS_ZONE") || $OLD_HOST != "$HOST" ) ]]; then
+  attend "The A record for $OLD_HOST in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
+  if [[ $(lower "$OLD_ZONE") != $(lower "$DNS_ZONE") && -n $previous ]]; then
+    OLD_ZONE_ROLES=$(az deployment group show -g "$GROUP" -n "$previous" --query properties.outputs.owned.value.roleAssignments -o json 2>/dev/null |
+      jq -c --arg zone "$(lower "$OLD_ZONE")/" 'map(select(ascii_downcase | startswith($zone)))' 2>/dev/null || echo '[]')
+  fi
+fi
+
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
   --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --argjson verified "$HOSTNAME_VERIFIED" \
@@ -888,5 +904,12 @@ bb_step "6. Deployment (about 20 minutes)"
 az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
   bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
+
+while IFS= read -r assignment; do
+  [[ -z $assignment ]] && continue
+  bb_info "Removing the gateway's role on the previous DNS zone: $assignment"
+  az role assignment delete --ids "$assignment" -o none ||
+    bb_warn "Could not remove the role assignment $assignment on the previous DNS zone; remove it: az role assignment delete --ids $assignment"
+done < <(jq -r '.[]' <<<"$OLD_ZONE_ROLES")
 
 after_deployment

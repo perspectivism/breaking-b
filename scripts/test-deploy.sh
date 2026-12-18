@@ -130,21 +130,29 @@ case "$*" in
   "aks get-credentials "*) ;;
   "role assignment list --scope "*"--assignee "*) ;;
   "role assignment list --scope "*) cat "$FAKE/namespace-assignments.json" 2>/dev/null || echo '[]' ;;
-  "role assignment create "* | "role assignment delete "*) ;;
+  "role assignment create "*) ;;
+  "role assignment delete "*) echo "${args#*--ids }" | cut -d' ' -f1 >>"$FAKE/roles-deleted"; [[ ! -f $FAKE/role-delete-fails ]] ;;
+  "rest --method get --url https://management.azure.com/"*"/roleAssignments/"*) [[ -f $FAKE/role-delete-fails ]] ;;
+  "deployment group show "*"--query properties.outputs.owned.value.roleAssignments -o json") jq .owned.value.roleAssignments "$FAKE/deployed" ;;
   "resource show --ids "*"/fluxConfigurations/"*) echo Compliant ;;
   "resource list --resource-type Microsoft.ContainerService/managedClusters -o json") cat "$FAKE/clusters.json" ;;
-  "resource list -g rg-synthetic -o json") jq -c 'map({id, name: (.id | split("/") | last),
+  "resource list -g rg-synthetic -o json") jq -c 'map(select(.id | ascii_downcase | contains("/resourcegroups/rg-synthetic/"))) | map({id, name: (.id | split("/") | last),
       tags: (if .tagged then {"breaking-b-deployment": (.deployment // "breakingbsyn")} else {} end)})' "$FAKE/resources.json" 2>/dev/null || echo '[]' ;;
   "resource list --tag "*) jq -c '[.[] | select(.tagged)] | map(.id)' "$FAKE/resources.json" | {
       if [[ $* == *"-o tsv"* ]]; then jq -r '.[]'; else cat; fi; } ;;
   "resource list -g rg-synthetic --query [].id -o json") jq -c 'map(.id)' "$FAKE/resources.json" ;;
   "resource delete --ids "*) id=$4; echo "$id" >>"$FAKE/deleted"
     jq -c --arg id "$id" 'map(select((.id | ascii_downcase) != ($id | ascii_downcase)))' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json" ;;
-  "resource show --ids "*"/dnszones/"*"--query name -o tsv") echo example.com ;;
+  "resource show --ids "*"/dnszones/"*"--query name -o tsv") n=${args#*/dnszones/}; echo "${n%% *}" ;;
   "resource show --api-version "*"isConfigPendingRestart"*) cat "$FAKE/pending" 2>/dev/null || echo false ;;
   "postgres flexible-server restart "*) ;;
   "network dns record-set a delete "*) n=${args#*-n }; n=${n%% *}; jq -c --arg n "$n" 'map(select(.name != $n or (.type | endswith("/A") | not)))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
   "network dns record-set list "*) cat "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
+  "network dns record-set a show "*) n=${args#*-n }; n=${n%% *}
+    jq -e --arg n "$n" 'first(.[] | select(.name == $n and (.type | endswith("/A"))) | {aRecords: [(.ips // [])[] | {ipv4Address: .}]})' "$FAKE/records.json" 2>/dev/null || exit 3 ;;
+  "network dns record-set a remove-record "*) n=${args#*-n }; n=${n%% *}; ip=${args#*-a }; ip=${ip%% *}
+    jq -c --arg n "$n" --arg ip "$ip" 'map(if .name == $n and (.type | endswith("/A")) then .ips -= [$ip] else . end)
+      | map(select((.name == $n and (.type | endswith("/A")) and (.ips | length) == 0) | not))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
   "network public-ip list "*) jq -n '[{ipAddress: "203.0.113.10", tags: {"k8s-azure-service": "breaking-b/breaking-b-approuting-istio"}}]' ;;
   *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
 esac
@@ -504,7 +512,7 @@ check "more database readers than the chart takes stop the run before anything i
 world
 t15m() {
   deploy --yes --name breakingbsyn --subscription "$OTHER_SUB" &&
-    grep -q "^account set --subscription "$OTHER_SUB"" "$FAKE/az.log" &&
+    grep -q "^account set --subscription $OTHER_SUB" "$FAKE/az.log" &&
     [[ $(cat "$FAKE/subscription") == "$SUB" ]]
 }
 check "the Azure CLI's subscription is set back to the caller's when the run ends" t15m
@@ -668,17 +676,65 @@ owned_world
 echo breakingbsyn >"$FAKE/created-by"
 zone=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.com
 deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
-jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A"}, {name: "a-bb", type: "Microsoft.Network/dnszones/TXT"},
-  {name: "bb-staging", type: "Microsoft.Network/dnszones/A"}]' >"$FAKE/records.json"
+jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}, {name: "a-bb", type: "Microsoft.Network/dnszones/TXT"},
+  {name: "bb-staging", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
 rm -f "$FAKE/az.log"
 t20b() {
   teardown --yes &&
-    grep -q "the A record bb.example.com in the DNS zone example.com" "$FAKE/out" &&
-    grep -q "^network dns record-set a delete -n bb --yes -o none --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
+    grep -q "the gateway's address 203.0.113.10 in the A record bb.example.com in the DNS zone example.com" "$FAKE/out" &&
+    grep -q "^network dns record-set a remove-record -n bb -a 203.0.113.10 -o none --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
     grep -q "Other records for bb.example.com remain .*TXT a-bb" "$FAKE/out" &&
-    grep -q "Nothing left" "$FAKE/out" && jq -e 'any(.name == "bb-staging")' "$FAKE/records.json" >/dev/null
+    grep -q "Nothing left" "$FAKE/out" && jq -e 'any(.name == "bb-staging") and (any(.name == "bb") | not)' "$FAKE/records.json" >/dev/null
 }
-check "teardown deletes the gateway's A record in the operator's DNS zone, leaves another host's, and names the records it leaves (TDN-02, TDN-03)" t20b
+check "teardown removes the gateway's address from its A record in the operator's DNS zone, leaves another host's, and names the records it leaves (TDN-02, TDN-03)" t20b
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
+jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["198.51.100.5"]}]' >"$FAKE/records.json"
+rm -f "$FAKE/az.log"
+t20c() {
+  teardown --yes && grep -q "The A record bb.example.com in the DNS zone example.com is kept: it holds no address of this deployment's gateway" "$FAKE/out" &&
+    ! grep -q "record-set a remove-record\|record-set a delete" "$FAKE/az.log" && jq -e '.[0].ips == ["198.51.100.5"]' "$FAKE/records.json" >/dev/null
+}
+check "teardown keeps an A record that points somewhere else now, such as a replacement service (TDN-02)" t20c
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+touch "$FAKE/role-delete-fails"
+t20d() {
+  ! teardown --yes && grep -q "Still present:" "$FAKE/out" && grep -q "role assignment /subscriptions/synthetic-dns/" "$FAKE/out"
+}
+check "a role assignment teardown could not delete is reported as still present, and teardown fails (TDN-03)" t20d
+
+world
+echo true >"$FAKE/group-exists"
+printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
+jq -n '[{id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-live/providers/Microsoft.ContainerService/managedClusters/aks-breakingbsyn", tagged: true}]' >"$FAKE/resources.json"
+t20e() {
+  teardown --yes && grep -q "are kept: breaking-b-breakingbsyn" "$FAKE/out" && grep -q "rg-live" "$FAKE/out" &&
+    ! grep -q "^ad app delete " "$FAKE/az.log"
+}
+check "with no deployment record in the group named and the ID in use in another group, teardown keeps the app registrations (INF-02, TDN-01)" t20e
+
+owned_world
+jq 'map(if (.id | test("flexibleServers")) then .tagged = false else . end)' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json"
+t20f() {
+  teardown --yes && grep -q "kept: .*flexibleservers/psql-synthetic" "$FAKE/out" && ! grep -qi "flexibleservers/psql-synthetic" "$FAKE/deleted"
+}
+check "a recorded resource that no longer carries the deployment's tag is kept, not deleted (INF-02)" t20f
+
+world
+zone2=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.org
+t20g() {
+  deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
+  jq --arg r "$zone/providers/Microsoft.Authorization/roleAssignments/old" '.owned.value.roleAssignments = [$r]' "$FAKE/deployed" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployed"
+  rm -f "$FAKE/roles-deleted"
+  deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org &&
+    grep -qx "$zone/providers/Microsoft.Authorization/roleAssignments/old" "$FAKE/roles-deleted" &&
+    [[ $(param attention) == *"The A record for bb.example.com in the DNS zone example.com pointed at this deployment before"* ]]
+}
+check "moving to another DNS zone removes the gateway's role on the previous one and names its old record (INF-02, TDN-02)" t20g
 
 owned_world
 t21() {
@@ -691,7 +747,7 @@ owned_world
 jq --arg rg "$RG_ID" '. + [{id: ($rg + "/providers/Microsoft.Storage/storageAccounts/unrelated"), tagged: false}]' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json"
 t22() {
   teardown --yes &&
-    grep -q "kept: .*/storageAccounts/unrelated" "$FAKE/out" &&
+    grep -qi "kept: .*/storageAccounts/unrelated" "$FAKE/out" &&
     ! grep -q "^group delete" "$FAKE/az.log" &&
     ! grep -qi "unrelated" "$FAKE/deleted" &&
     grep -qi "managedclusters/aks-synthetic" "$FAKE/deleted" && grep -qi "flexibleservers/psql-synthetic" "$FAKE/deleted"

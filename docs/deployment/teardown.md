@@ -13,16 +13,16 @@ Removing an Azure deployment of Breaking B with `teardown.sh`: only what that de
 
 ## What it deletes
 
-`teardown.sh` finds what the deployment owns from the deployment's recorded outputs and from the `breaking-b-deployment` tag in its resource group. It never deletes anything else.
+`teardown.sh` finds what the deployment owns from the deployment's recorded outputs and from the `breaking-b-deployment` tag in its resource group. A resource counts as the deployment's only while it still carries that tag with the deployment ID. It never deletes anything else.
 
 | What | How |
 | --- | --- |
 | The resource group | Deleted whole only if this deployment created it and nothing it does not own is in it |
 | Otherwise, each owned resource | Deleted one by one, in dependency order, with retries; the group and everything else in it stay |
 | The Azure Kubernetes Service (AKS) node resource group | Azure deletes it with the cluster; `teardown.sh` waits until it is gone |
-| Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted; they live outside the resource group |
+| Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted when the deployment's record names them, or when there is no record and nothing outside this group carries the deployment ID; otherwise kept and listed |
 | Role assignments outside the group | Deleted: for example on an Azure Domain Name System (DNS) zone, and the namespace role `deploy.sh` gave the person deploying |
-| The gateway's A record in your Azure DNS zone (with `--dns-zone`) | Deleted, since the cluster's external-dns leaves it behind; any other record for the host name, such as external-dns's ownership records, is listed for you to remove |
+| The gateway's address in your Azure DNS zone's A record (with `--dns-zone`) | Removed, since the cluster's external-dns leaves it behind; a record that now points somewhere else is kept, and any other record for the host name, such as external-dns's ownership records, is listed for you to remove |
 
 **The database and its backups are deleted permanently.** Before confirming, export the settings if you may want them again: sign in as an Admin, open **Settings**, and choose **Export settings**. `teardown.sh` prints the address.
 
@@ -45,7 +45,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
    With a single deployment in the subscription, the ID is found from the tags.
 
 2. Read the list of what it will delete and what it will keep, then type the deployment ID to confirm. `--yes` skips this confirmation.
-3. At the end it looks again for anything tagged with the deployment ID and prints **Nothing left**, or lists what remains and exits with status 1.
+3. At the end it checks again: resources tagged with the deployment ID, the app registrations, the resource group it created, the node resource group, the role assignments and the gateway's address in the A record. It prints **Nothing left**, or lists every deletion that failed and everything still present, and exits with status 1.
 
 ## Purging soft-deleted resources
 
@@ -61,7 +61,7 @@ After the deletion it lists the deployment's soft-deleted Key Vault, Foundry res
 | --- | --- |
 | "Nothing left" is not printed | A deletion failed or is still running; run `teardown.sh` again, which deletes only what is left. |
 | The resource group stays | It holds something this deployment does not own, or it existed before; the list shows what was kept. |
-| An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. |
+| An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. Or `teardown.sh` could not show it is this deployment's (the list says so): the group has no deployment record and the deployment ID is in use elsewhere. Check the app's `breaking-b-deployment` tag in the Entra admin center and delete it there. |
 | A new deployment says the name is taken | The soft-deleted Key Vault or Foundry resource still holds it; purge it as above, or choose another `--name`. |
 
 ## Related
