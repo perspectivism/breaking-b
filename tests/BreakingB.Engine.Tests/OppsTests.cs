@@ -127,7 +127,7 @@ public sealed class OppsTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "KX", "PN", "PO" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PN", "PO" }.Select(m => Code(m))))),
         Opps = Dataset("opps", Release(new OppsRelease(Rows.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
         OppsApc = Dataset("opps-apc", Release(AllGroups().ToFrozenDictionary())),
         OppsRule = Dataset("opps-rule", Release(new OppsRule(
@@ -1485,6 +1485,24 @@ public sealed class OppsTests
     private static OppsProvider Provider(string ccn, string? quality) => new(ccn, null, On("2020-01-01"), null, "00", quality, Row("opps_provider", 2));
 
     private static PolicyParameter Parameter(string name, decimal value) => new(name, On("2006-01-01"), null, null, value, Source);
+
+    // JW and JZ FAQ, answer 21: the modifiers apply to separately payable drugs with status indicator G or K; answer 23:
+    // not to those with N. Answers 15 and 16: a discarded amount (JW) is billed beside a line for the amount given, with
+    // neither modifier, and from October 1, 2023 a claim without one is returned unprocessed (answer 5).
+    [Fact]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "opps.modifiers")]
+    public void A_discarded_amount_of_a_separately_paid_drug_is_billed_beside_the_amount_given_never_with_JZ()
+    {
+        Assert.Equal(ReasonCodes.ModifiersConflict, Estimate(Done(Lowered, "1", Urban, "JW", "JZ")).Show()[0]);
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Estimate(Done(Drug, "1", Urban, "JW")).Show()[0]);
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Encounter(Done(Drug, "1", Urban, "JZ"), Done(Drug, "2", Urban, "JW")).Estimate("2").Show()[0]);
+
+        var paired = Encounter(Done(Drug), Done(Drug, "2", Urban, "JW"));
+        Assert.Equal(paired.Estimate("1").Show()[0], paired.Estimate("2").Show()[0]);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(paired.Estimate("2").Checks, c => c.Rule == "opps.modifiers").Status);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(Estimate(Done(Drug, "1", Urban, "JZ")).Checks, c => c.Rule == "opps.modifiers").Status);
+    }
 
     private static LineRequest Done(string code, string id = "1", string? ccn = Urban, params string[] modifiers) =>
         new() { Id = id, Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Setting = Hospital, Ccn = ccn };

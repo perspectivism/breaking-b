@@ -64,9 +64,9 @@ One unit is the dosage in the code's descriptor. Units are whole multiples of it
 The amount discarded from a single-dose container is paid on a separate line with modifier JW, beside a line for the amount given with the same code. Modifier JZ attests that nothing was discarded. JW is not permitted when one billing unit already covers the dose and the discarded amount (S2, 40; S7, answers 1, 2, 11, 15 and 16).
 
 - JW with JZ on one line says both that an amount was discarded and that none was, so Breaking B does not price it.
-- From October 1, 2023, a claim that does not use the modifiers as CMS describes may be returned unprocessed (S7, answers 5 and 13), including one whose JW line has no line for the amount given with neither modifier, even beside a JZ line (S7, answer 16). Breaking B then does not price the JW line, and says why. S7 says the line for the amount given has no modifier; Breaking B accepts one with other modifiers, such as a line both carry. Before that date, the JW line is priced.
+- From October 1, 2023, a claim that does not use the modifiers as CMS describes may be returned unprocessed (S7, answers 5 and 13), including one whose JW line has no line for the amount given with neither modifier, even beside a JZ line (S7, answer 16). Breaking B then does not price the JW line, and says why. A line refused for a fraction of a unit bills no amount given (S7, answer 15: "the number of units administered"), so it does not count. S7 says the line for the amount given has no modifier; Breaking B accepts one with other modifiers, such as a line both carry. Before that date, the JW line is priced.
 - Whether one billing unit already covered the dose and the discarded amount cannot be seen on a claim, so it is not checked.
-- On a hospital outpatient or ambulatory surgical center (ASC) claim, JW and JZ are reported, not evaluated.
+- On a hospital outpatient or ambulatory surgical center (ASC) claim, the same two checks apply to the separately paid drugs S7 names, with OPPS status indicator G or K, or ASC payment indicator K2 (answer 21), against the lines of the same hospital's or ASC's claim. Packaged drugs, status indicator N or payment indicator N1, need neither modifier (answer 23). JW and JZ change no rate there.
 
 ## What the file does not say
 

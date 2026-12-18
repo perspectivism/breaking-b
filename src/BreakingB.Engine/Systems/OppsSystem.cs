@@ -672,6 +672,12 @@ public sealed class OppsSystem : PaymentSystem
     // CMS returns such a claim to the hospital, or rejects the lines, so they have no estimate as billed.
     internal static Reason? Edited(LineContext line, OppsRate? row)
     {
+        // JW and JZ FAQ, answer 21: the discarded drug modifiers apply to separately paid drugs, status indicator G or K.
+        if (row?.Indicator is "G" or "K" && DrugSystem.Waste(line, ClaimOf(line), _ => true) is { } waste)
+        {
+            return waste;
+        }
+
         var terminated = PaymentModifierRoles.On(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) ?? PaymentModifierRoles.On(line, PaymentModifierRoles.ReducedServices);
         if (terminated is not null && line.Units > 1)
         {
@@ -792,7 +798,9 @@ public sealed class OppsSystem : PaymentSystem
             draft.Check(CostSharing, CheckStatus.Checked);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
+        // Answers 21 and 23: JW and JZ apply to drugs with status indicator G or K, not to packaged ones (N), and change no rate.
+        var drug = RowOf(line)?.Indicator is "G" or "K" or "N";
+        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

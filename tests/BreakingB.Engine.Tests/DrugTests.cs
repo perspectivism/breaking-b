@@ -384,7 +384,8 @@ public sealed class DrugTests
         // Another modifier on the line for the amount given still pairs it.
         Assert.Equal("20.25", Price(Dose(Drug, "KX") with { Units = 2 }, discarded).Estimate("2").Show()[1]);
 
-        foreach (var others in new[] { Array.Empty<LineRequest>(), [Dose(Drug, "JZ") with { Units = 2 }], [Dose(Pump) with { Units = 2 }] })
+        // A line refused for its units bills no amount given (FAQ, answer 15: "the number of units administered").
+        foreach (var others in new[] { Array.Empty<LineRequest>(), [Dose(Drug, "JZ") with { Units = 2 }], [Dose(Pump) with { Units = 2 }], [Dose(Drug) with { Units = 1.5m }] })
         {
             var alone = Price([.. others, discarded]).Estimate("2").Amounts[AmountKind.Allowed].Reason!;
             Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, alone.Code);

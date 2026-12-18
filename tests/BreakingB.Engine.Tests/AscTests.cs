@@ -53,7 +53,7 @@ public sealed class AscTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "PT", "KX" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PT" }.Select(m => Code(m))))),
         Asc = Dataset("asc", Release(Rates)),
         Policy = new Policy(
         [
@@ -303,6 +303,21 @@ public sealed class AscTests
     private static AscRate Surgical(string indicator, decimal rate) => new(true, indicator, "none", rate, true, null, Row("rate_asc_surgical", 5));
 
     private static AscRate Ancillary(string indicator, decimal? rate) => new(false, indicator, "none", rate, false, null, Row("rate_asc_ancillary", 5));
+
+    // JW and JZ FAQ, answer 21: the modifiers apply to drugs with ASC payment indicator K2; answers 5, 15 and 16: a
+    // discarded amount is billed beside the amount given, never with JZ.
+    [Fact]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "asc.modifiers")]
+    public void A_discarded_amount_of_a_drug_is_billed_beside_the_amount_given_never_with_JZ()
+    {
+        Assert.Equal(ReasonCodes.ModifiersConflict, Estimate(Done(Drug, "1", "JW", "JZ")).Show()[0]);
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Estimate(Done(Drug, "1", "JW")).Show()[0]);
+
+        var paired = Price(Request(Done(Drug), Done(Drug, "2", "JW"), Done(Surgery, "3")), World, new AscSystem()).Requested;
+        Assert.Equal(paired.Estimate("1").Show()[0], paired.Estimate("2").Show()[0]);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(paired.Estimate("2").Checks, c => c.Rule == "asc.modifiers").Status);
+    }
 
     private static LineRequest Done(string code, string id = "1", params string[] modifiers) =>
         new() { Id = id, Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Setting = Asc, Cbsa = Urban };

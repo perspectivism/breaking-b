@@ -864,7 +864,7 @@
       "system": "part-b-drugs",
       "name": "Drug modifiers",
       "status": "partial",
-      "limits": "JW with JZ on one line is refused. From October 1, 2023, a JW line is refused unless the claim has a line with the same code and neither JW nor JZ; the FAQ says that line has no modifier, so one with other modifiers counts. Whether one billing unit already covered the dose and the discarded amount is not seen. Other modifiers are reported, not evaluated.",
+      "limits": "JW with JZ on one line is refused. From October 1, 2023, a JW line is refused unless the claim has a line with the same code and neither JW nor JZ; the FAQ says that line has no modifier, so one with other modifiers counts; a line refused for a fraction of a unit does not. The same checks apply on OPPS claims to drugs with status indicator G or K and on ASC claims to payment indicator K2. Whether one billing unit already covered the dose and the discarded amount is not seen. Other modifiers are reported, not evaluated.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1470,12 +1470,16 @@
       "system": "asc",
       "name": "Payment rules for modifiers",
       "status": "partial",
-      "limits": "Level II modifiers other than FB, FC and PT are reported as not checked; Level I modifiers leave the line unpriced.",
+      "limits": "Level II modifiers other than FB, FC, JW, JZ and PT are reported as not checked; JW and JZ are checked on drugs with payment indicator K2, as for Part B drugs, and need none on packaged drugs (N1). Level I modifiers leave the line unpriced.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-14",
           "section": "40.4, 40.8"
+        },
+        {
+          "document": "jw-jz-faq",
+          "section": "answers 21 and 23"
         }
       ]
     },
@@ -1786,12 +1790,16 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; other Level II modifiers, such as JG and TB, are reported as partly checked.",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; other Level II modifiers, such as JG and TB, are reported as partly checked. JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-4",
           "section": "20.6"
+        },
+        {
+          "document": "jw-jz-faq",
+          "section": "answers 21 and 23"
         }
       ]
     },

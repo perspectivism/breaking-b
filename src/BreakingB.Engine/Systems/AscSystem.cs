@@ -206,6 +206,13 @@ public sealed class AscSystem : PaymentSystem
             return;
         }
 
+        // JW and JZ FAQ, answer 21: the discarded drug modifiers apply to drugs with payment indicator K2.
+        if (RateOf(line)?.Indicator == "K2" && DrugSystem.Waste(line, line.Claim.Where(l => l.Setting == Setting), _ => true) is { } waste)
+        {
+            draft.Unavailable(waste);
+            return;
+        }
+
         draft.Found(draft.Trace.Add(Rate, "ASC payment amount", Operation.Multiply, [rate, line.UnitsValue], true));
     }
 
@@ -235,7 +242,9 @@ public sealed class AscSystem : PaymentSystem
             draft.Check(CostSharing, CheckStatus.Checked);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
+        // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
+        var drug = RateOf(line)?.Indicator is "K2" or "N1";
+        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
