@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BreakingB.Bulk.Data;
 using BreakingB.Engine;
 using BreakingB.Pricing;
 using Dapper;
@@ -436,6 +437,54 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Equal("failed", summary.GetProperty("state").GetString());
         Assert.Contains("The job failed before it was priced", summary.GetProperty("failure").GetString(), StringComparison.Ordinal);
     }
+
+    // BULK-10: deleting a reconciliation ends every hold on it. A worker still comparing it, or a reader still reading
+    // one of its files, writes nothing into the reconciliation and files attached after it.
+    [Fact]
+    [Trait("Req", "BULK-10")]
+    [Trait("Req", "RCN-01")]
+    public async Task A_worker_or_reader_of_a_deleted_reconciliation_writes_nothing_into_the_next()
+    {
+        var client = api.As("owner-reconcile-replaced");
+        var location = await PricedJobAsync(client, [Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var job = Guid.Parse(location.Split('/')[^1]);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Cancel);
+        var now = DateTimeOffset.UtcNow;
+
+        // A reader is still reading the first file, and a worker holds the reconciliation of the second, when it is deleted.
+        var reading = await ReconciliationStore.StartFileAsync(connection, job, "owner-reconcile-replaced", now);
+        var first = Synthetic835.File(23.52m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)]);
+        Assert.Equal(HttpStatusCode.Accepted, (await AttachAsync(client, location, first)).StatusCode);
+        var stale = await HoldAsync(connection, job);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(new Uri(location + "/reconciliation", UriKind.Relative), Cancel)).StatusCode);
+
+        // Another 835 is attached, and another worker holds its reconciliation.
+        var second = Synthetic835.File(19.60m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 19.60m, 5m), .. Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)])]);
+        var attached = await AttachAsync(client, location, second);
+        Assert.Equal(HttpStatusCode.Accepted, attached.StatusCode);
+        var file = Assert.Single((await attached.JsonAsync()).GetProperty("files").EnumerateArray()).GetProperty("file").GetInt32();
+        var current = await HoldAsync(connection, job);
+
+        // The first worker can neither keep its hold nor publish; the reader's file is gone, so it finishes nothing.
+        Assert.False(await ReconciliationStore.RenewAsync(connection, stale, now, TimeSpan.FromMinutes(5)));
+        Assert.False(await ReconciliationStore.PublishAsync(connection, stale, 0, [new("matched", "matches_estimate", "{}")], now, complete: true));
+        Assert.NotEqual(reading, file);
+        Assert.Equal("notOpen", await ReconciliationStore.FinishFileAsync(connection, job, reading!.Value, new byte[32], [], 0, 0, now));
+        Assert.Equal(0, await api.CountAsync("job.reconciliation_line", location));
+
+        // The current worker still can.
+        Assert.True(await ReconciliationStore.PublishAsync(connection, current, 0, [new("matched", "matches_estimate", "{}")], now, complete: true));
+    }
+
+    /// <summary>Holds the job's queued reconciliation as a worker would, whichever other test's is queued first.</summary>
+    private static async Task<ReconciliationLease> HoldAsync(Npgsql.NpgsqlConnection connection, Guid job) =>
+        await connection.QuerySingleAsync<ReconciliationLease>(
+            """
+            UPDATE job.reconciliation r SET state = 'running', lease_number = r.lease_number + 1, lease_expires = now() + interval '1 hour', attempts = 1
+            FROM job.job j WHERE j.id = r.job_id AND r.job_id = @job AND r.state = 'queued'
+            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
+            """,
+            new { job });
 
     // RCN-02: with no allowed amount, or adjustments that do not add up to the charge less the payment, the amounts that
     // cannot be relied on are not compared, and each reason is given.

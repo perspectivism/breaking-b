@@ -14,8 +14,11 @@ public sealed record ReconciliationRow(
 /// <summary>An attached 835 file: when, how many claims were read and skipped, and each transaction's payment.</summary>
 public sealed record RemittanceFileRow(int File, DateTime AttachedAt, int ClaimsRead, int ClaimsSkipped, IReadOnlyList<RemittancePayment> Payments);
 
-/// <summary>A worker's hold on a reconciliation (BULK-10), with the data it compares with (ING-19).</summary>
-public sealed record ReconciliationLease(Guid Job, int Number, long? BundleId, DateOnly? PublishedAsOf, DateTime Expires)
+/// <summary>
+/// A worker's hold on a reconciliation (BULK-10), with the data it compares with (ING-19). <paramref name="Run"/> names
+/// the reconciliation itself: one created after a delete numbers its leases from the start again.
+/// </summary>
+public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? BundleId, DateOnly? PublishedAsOf, DateTime Expires)
 {
     /// <summary>The job lease shape the claim pricer takes; a reconciliation never prices provisional estimates.</summary>
     public Lease AsJobLease() => new(Job, Number, BundleId, false, Expires);
@@ -41,7 +44,8 @@ public static class ReconciliationStore
 
     /// <summary>
     /// Starts attaching a file to the owner's 837 job: null when the job is not the owner's, not an 837 job, refused,
-    /// failed or still being read; 0 when it already holds <see cref="MostFiles"/> files; else the file's number.
+    /// failed or still being read; 0 when it already holds <see cref="MostFiles"/> files; else the file's number, never
+    /// one an earlier file of the job had, so a reader of a deleted file writes into no other (BULK-10).
     /// </summary>
     public static async Task<int?> StartFileAsync(NpgsqlConnection connection, Guid job, string owner, DateTimeOffset now)
     {
@@ -67,8 +71,10 @@ public static class ReconciliationStore
 
         var file = await connection.ExecuteScalarAsync<int>(
             """
+            WITH started AS (
+              UPDATE job.job SET remittance_files_started = remittance_files_started + 1 WHERE id = @job RETURNING remittance_files_started)
             INSERT INTO job.remittance_file (job_id, file, attached_at, payments, claims_read, claims_skipped)
-            VALUES (@job, (SELECT coalesce(max(file), 0) + 1 FROM job.remittance_file WHERE job_id = @job), @now, '[]', 0, 0)
+            SELECT @job, remittance_files_started, @now, '[]', 0, 0 FROM started
             RETURNING file
             """,
             new { job, now },
@@ -235,7 +241,7 @@ public static class ReconciliationStore
               WHERE k.state = 'complete' AND k.expires_at > @now
                 AND (q.state = 'queued' OR (q.state = 'running' AND q.lease_expires <= @now AND q.attempts < @attempts))
               ORDER BY q.queued_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
-            RETURNING r.job_id AS Job, r.lease_number AS Number, j.bundle_id AS BundleId, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
+            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
             """,
             new { now, expires = now + length, attempts },
             transaction);
@@ -253,9 +259,9 @@ public static class ReconciliationStore
         await connection.ExecuteAsync(
             """
             UPDATE job.reconciliation SET lease_expires = @expires
-            WHERE job_id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now
+            WHERE job_id = @Job AND run = @Run AND lease_number = @Number AND state = 'running' AND lease_expires > @now
             """,
-            new { lease.Job, lease.Number, now, expires = now + length }) == 1;
+            new { lease.Job, lease.Run, lease.Number, now, expires = now + length }) == 1;
 
     /// <summary>
     /// Stores report rows under the lease, numbered after <paramref name="after"/>, in one transaction that first checks
@@ -267,9 +273,10 @@ public static class ReconciliationStore
         var holds = await connection.ExecuteScalarAsync<bool>(
             """
             SELECT EXISTS (
-              SELECT FROM job.reconciliation WHERE job_id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now FOR UPDATE)
+              SELECT FROM job.reconciliation
+              WHERE job_id = @Job AND run = @Run AND lease_number = @Number AND state = 'running' AND lease_expires > @now FOR UPDATE)
             """,
-            new { lease.Job, lease.Number, now },
+            new { lease.Job, lease.Run, lease.Number, now },
             transaction);
         if (!holds)
         {

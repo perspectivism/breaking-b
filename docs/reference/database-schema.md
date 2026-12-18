@@ -42,6 +42,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `lines_done` | integer | yes | `0` |
 | `upload_key` | bytea | yes |  |
 | `upload_digest` | bytea |  |  |
+| `remittance_files_started` | integer | yes | `0` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
@@ -50,6 +51,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text, '837i'::text])))`
 - `CHECK ((length(upload_digest) = 32))`
 - `CHECK ((length(upload_key) = 32))`
+- `CHECK ((remittance_files_started >= 0))`
 - `CHECK ((state = ANY (ARRAY['validating'::text, 'rejected'::text, 'review'::text, 'queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
 
 ### job.job_claim
@@ -154,6 +156,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `lease_expires` | timestamp with time zone |  |  |
 | `attempts` | integer | yes | `0` |
 | `failure` | text |  |  |
+| `run` | uuid | yes | `uuidv7()` |
 
 - `PRIMARY KEY (job_id)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`

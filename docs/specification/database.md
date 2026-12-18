@@ -151,6 +151,7 @@ erDiagram
     int lease_number
     timestamptz lease_expires
     int attempts
+    int remittance_files_started "numbers 835 files"
     bytea upload_key "random, per job"
     bytea upload_digest "keyed by upload_key"
     timestamptz expires_at
@@ -216,6 +217,7 @@ erDiagram
   }
   RECONCILIATION {
     uuid job_id PK
+    uuid run "new after a delete"
     text state
     date published_as_of
     int lease_number
@@ -231,7 +233,7 @@ erDiagram
   }
 ```
 
-A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner and held by one attempt at a time; an upload's job becomes reviewable or queued in the transaction that records it under the key (API-03). The view `job.waiting` counts queued jobs and running jobs whose lease expired, and the same for the payment reconciliations of complete jobs, for the autoscaler (BULK-04). An 835 attached to a job keeps only the fields [ADR 0009](../adr/0009-upload-privacy.md#decision-outcome) lists for it; a reconciliation runs under its own lease, and a new file or cutoff starts it again with a new lease number ([ADR 0042](../adr/0042-payment-reconciliation.md)). An 837P claim keeps the ZIP codes that locate its lines ([ADR 0027](../adr/0027-claim-locations.md)) and the numbers of its patient and billing provider, which count from 1 within the job and link claims for rules that span them (EDI-14); `unlinked` marks a claim that could not be matched reliably. The identifiers themselves are never stored ([ADR 0009](../adr/0009-upload-privacy.md#linking-claims)).
+A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner and held by one attempt at a time; an upload's job becomes reviewable or queued in the transaction that records it under the key (API-03). The view `job.waiting` counts queued jobs and running jobs whose lease expired, and the same for the payment reconciliations of complete jobs, for the autoscaler (BULK-04). An 835 attached to a job keeps only the fields [ADR 0009](../adr/0009-upload-privacy.md#decision-outcome) lists for it; a reconciliation runs under its own lease, and a new file or cutoff starts it again with a new lease number ([ADR 0042](../adr/0042-payment-reconciliation.md)). A reconciliation deleted and attached again gets a new `run`, which its leases carry too, and its 835 files never reuse a deleted file's number, so a worker or reader of the deleted one writes nothing into it. An 837P claim keeps the ZIP codes that locate its lines ([ADR 0027](../adr/0027-claim-locations.md)) and the numbers of its patient and billing provider, which count from 1 within the job and link claims for rules that span them (EDI-14); `unlinked` marks a claim that could not be matched reliably. The identifiers themselves are never stored ([ADR 0009](../adr/0009-upload-privacy.md#linking-claims)).
 
 ## Publication
 
