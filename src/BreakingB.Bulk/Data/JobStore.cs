@@ -203,8 +203,11 @@ public static class JobStore
     public static async Task SetFormatAsync(NpgsqlConnection connection, Guid job, string format) =>
         await connection.ExecuteAsync("UPDATE job.job SET format = @format WHERE id = @job", new { format, job });
 
-    /// <summary>The file was read: the job waits for review, or is queued at once with the data then in use pinned.</summary>
-    public static async Task FinishReadingAsync(
+    /// <summary>
+    /// The file was read: the job waits for review, or is queued at once with the data then in use pinned. False when
+    /// the job is no longer being read, as when it was deleted meanwhile.
+    /// </summary>
+    public static async Task<bool> FinishReadingAsync(
         NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid job, byte[] digest, int claims, int lines, int skipped, int flagged, bool queue, long? bundle, DateTimeOffset now) =>
         await connection.ExecuteAsync(
             """
@@ -214,7 +217,7 @@ public static class JobStore
             WHERE id = @job AND state = 'validating'
             """,
             new { job, digest, claims, lines, skipped, flagged, queue, bundle, now },
-            transaction);
+            transaction) == 1;
 
     /// <summary>
     /// The file was refused: nothing read from it stays (BULK-01), including the batches saved before the refusal: lines,

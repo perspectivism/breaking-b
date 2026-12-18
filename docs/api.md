@@ -167,7 +167,7 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `400` | Invalid input; `errors[]` names each field, up to 20. Also a Level I code or modifier on a channel that does not serve CPT content, and a refused administration change |
 | `401`, `403` | Not signed in; a role without access |
 | `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
-| `404` | Unknown, or another identity's load or job; an archived copy this instance does not hold; a job deleted or expired (`/problems/job-gone`) |
+| `404` | Unknown, or another identity's load or job; an archived copy this instance does not hold; a job deleted or expired, or deleted while its upload was read (`/problems/job-gone`) |
 | `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`); an 835 the job cannot take (`/problems/remittance-not-attachable`), or a reconciliation report asked for before it is complete (`/problems/reconciliation-not-complete`); a lookup approval already confirmed or expired (`/problems/lookup-not-pending`) |
 | `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB); a bulk job file declaring more than 100 MB |
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |

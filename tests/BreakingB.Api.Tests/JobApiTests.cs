@@ -405,6 +405,53 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(1, await api.CountJobsAsync(owner));
     }
 
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "BULK-05")]
+    public async Task An_upload_whose_job_is_deleted_before_it_is_recorded_leaves_its_key_free()
+    {
+        const string owner = "owner-deleted-reading";
+        var client = api.Streaming(owner);
+        var file = Encoding.UTF8.GetBytes(Synthetic837.File(Synthetic837.OneDrugClaim()));
+
+        // The file is read and its job is about to be made reviewable when the job is deleted.
+        var paused = new PausedContent(file, file.Length / 2);
+        using var first = KeyedUpload(paused);
+        var sending = client.SendAsync(first, Cancel);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Cancel);
+        for (var waited = 0; await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM job.job WHERE owner = @owner AND format = '837p'", new { owner }) == 0; waited++)
+        {
+            Assert.True(waited < 600, "The upload never started its job.");
+            await Task.Delay(50, Cancel);
+        }
+
+        await using (var deleting = await connection.BeginTransactionAsync(Cancel))
+        {
+            await connection.ExecuteAsync("SELECT FROM job.job WHERE owner = @owner FOR NO KEY UPDATE", new { owner }, deleting);
+            paused.Resume.SetResult();
+            await using (var watcher = await api.Database.Source.OpenConnectionAsync(Cancel))
+            {
+                for (var waited = 0; await watcher.ExecuteScalarAsync<int>(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0; waited++)
+                {
+                    Assert.True(waited < 600, "The upload never waited for its job.");
+                    await Task.Delay(50, Cancel);
+                }
+            }
+
+            await connection.ExecuteAsync("DELETE FROM job.job WHERE owner = @owner", new { owner }, deleting);
+            await deleting.CommitAsync(Cancel);
+        }
+
+        using var gone = await sending;
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+        Assert.Equal("/problems/job-gone", (await gone.JsonAsync()).GetProperty("type").GetString());
+
+        // Nothing was recorded under the key: the same upload again makes a job.
+        using var again = await client.SendAsync(KeyedUpload(new ByteArrayContent([.. file, .. "\n\n"u8])), Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+    }
+
     private async Task HeldAsync(string owner, Task<HttpResponseMessage> sending)
     {
         for (var waited = 0; !await api.KeyHeldAsync(owner, "together-1"); waited++)

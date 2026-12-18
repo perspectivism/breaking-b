@@ -13,7 +13,10 @@ namespace BreakingB.Bulk.Jobs;
 /// <summary>What the caller chose when uploading (BULK-01, ENG-12).</summary>
 public sealed record UploadOptions(bool PriceAll, bool Provisional);
 
-/// <summary>How an upload ended: its job's state (review, queued or rejected), or superseded when its job was dropped.</summary>
+/// <summary>
+/// How an upload ended: its job's state (review, queued or rejected), superseded when its job was dropped, or deleted
+/// when the job was deleted while its file was read.
+/// </summary>
 public sealed record IntakeResult(Guid Job, string State);
 
 /// <summary>How attaching an 835 ended (RCN-01): attached, repeated (the same file was already attached), rejected, notOpen or full.</summary>
@@ -88,8 +91,14 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                 return new IntakeResult(job, "superseded");
             }
 
-            await JobStore.FinishReadingAsync(
-                connection, transaction, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow());
+            // A job deleted meanwhile is not recorded under the key either.
+            if (!await JobStore.FinishReadingAsync(
+                connection, transaction, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow()))
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                return new IntakeResult(job, "deleted");
+            }
+
             await transaction.CommitAsync(CancellationToken.None);
             return new IntakeResult(job, queue ? "queued" : "review");
         }

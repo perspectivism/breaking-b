@@ -189,10 +189,22 @@ public static class JobEndpoints
                 "Another upload with this key took over while this one was read. Send it again to get that upload's job.");
         }
 
+        await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+        if (made.State == "deleted" || await JobStore.FindAsync(connection, made.Job, caller.Id, clock.GetUtcNow()) is not { } job)
+        {
+            // The job was deleted while its file was read: nothing is kept, and the key is free for the upload again.
+            if (key is not null)
+            {
+                await keys.ReleaseAsync(caller.Id, key, attempt);
+            }
+
+            return TypedResults.Problem(
+                title: "Job deleted", detail: "The job was deleted while its file was read. Upload the file again.",
+                statusCode: StatusCodes.Status404NotFound, type: "/problems/job-gone");
+        }
+
         var location = $"{Path}/{made.Job}";
         context.Response.Headers.Location = location;
-        await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
-        var job = (await JobStore.FindAsync(connection, made.Job, caller.Id, clock.GetUtcNow()))!;
         if (made.State == "rejected")
         {
             // A file that cannot be read made nothing to return: the key is free for the fixed file.
