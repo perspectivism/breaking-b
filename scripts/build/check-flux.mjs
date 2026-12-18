@@ -48,6 +48,30 @@ export function placeholder(name) {
   return `example-${name.replaceAll("_", "-")}`;
 }
 
+/**
+ * AI-11: every container given a Foundry endpoint is also given each role's deployment, since the Azure deployment
+ * names them after their role and the application would otherwise call a deployment named after the model.
+ */
+export function missingRoleSettings(objects, roles) {
+  const out = [];
+  for (const o of objects) {
+    const spec =
+      o?.spec?.template?.spec ??
+      o?.spec?.jobTemplate?.spec?.template?.spec ??
+      o?.spec?.jobTargetRef?.template?.spec;
+    for (const c of spec?.containers ?? []) {
+      const env = new Map((c.env ?? []).map((e) => [e.name, e.value]));
+      if (!env.get("Foundry__Endpoint")) continue;
+      for (const role of roles)
+        if (!env.get(`Foundry__Roles__${role}__Deployment`))
+          out.push(
+            `${o.kind}/${o.metadata?.name} ${c.name} has a Foundry endpoint but no ${role} deployment`,
+          );
+    }
+  }
+  return out;
+}
+
 function main() {
   const dir = join(root, "deploy/flux");
   const text = readdirSync(dir)
@@ -69,7 +93,7 @@ function main() {
   const work = mkdtempSync(join(tmpdir(), "bb-flux-"));
   try {
     writeFileSync(join(work, "values.yaml"), dump(release.spec.values));
-    execFileSync(
+    const rendered = execFileSync(
       "helm",
       [
         "template",
@@ -80,9 +104,14 @@ function main() {
       ],
       {
         cwd: root,
-        stdio: ["ignore", "ignore", "inherit"],
+        stdio: ["ignore", "pipe", "inherit"],
+        encoding: "utf8",
       },
     );
+    const roles = Object.keys(
+      JSON.parse(readFileSync(join(root, "data/ai/models.json"), "utf8")).roles,
+    );
+    problems.push(...missingRoleSettings(loadAll(rendered), roles));
   } catch {
     problems.push("the chart refuses the HelmRelease's values");
   } finally {

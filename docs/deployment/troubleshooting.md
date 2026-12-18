@@ -29,7 +29,7 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 
 | Symptom | Cause and fix |
 | --- | --- |
-| "Need admin approval" at sign-in | Consent was not granted for the organization. Grant it in the Entra admin center (the app registration, **API permissions**, **Grant admin consent**), or let each person consent. |
+| "Need admin approval" at sign-in | Consent was not granted for the organization. An administrator grants it in the Entra admin center (the app registration, **API permissions**, **Grant admin consent**); people cannot consent themselves, since the application requires assignment. |
 | Signed in, but refused | The person holds neither Admin nor User. Assign a role on the app registration's **Users and groups** page; group assignment needs Entra ID P1 or P2. |
 | No Admin can sign in | See the [no Admin runbook](../runbooks/no-admin.md). |
 

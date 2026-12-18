@@ -23,6 +23,41 @@ bb_warn() { printf 'Warning: %s\n' "$*" >&2; }
 bb_die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 bb_step() { printf '\n== %s\n' "$*" >&2; }
 
+# bb_at_exit PATH: remove PATH, a directory this run created, when the
+# script exits. One EXIT trap runs every removal, so a bundled release
+# asset and the script inside it each remove only their own directory.
+BB_REMOVE_AT_EXIT=()
+bb_on_exit() {
+  local status=$? path
+  for path in ${BB_REMOVE_AT_EXIT[@]+"${BB_REMOVE_AT_EXIT[@]}"}; do rm -rf -- "$path"; done
+  bb_restore_subscription
+  exit "$status"
+}
+bb_at_exit() {
+  [[ -n $1 && -d $1 ]] || return 0
+  BB_REMOVE_AT_EXIT+=("$1")
+  trap bb_on_exit EXIT
+}
+
+# bb_use_subscription ID: make ID the Azure CLI's subscription for this
+# run. The CLI keeps it as the default for later commands too, so the one
+# the caller had is set again when the script exits.
+BB_CALLER_SUBSCRIPTION=""
+bb_use_subscription() {
+  local current
+  current=$(az account show --query id -o tsv)
+  [[ $current != "$1" ]] || return 0
+  [[ -n $BB_CALLER_SUBSCRIPTION ]] || BB_CALLER_SUBSCRIPTION=$current
+  trap bb_on_exit EXIT
+  az account set --subscription "$1"
+}
+bb_restore_subscription() {
+  [[ -n $BB_CALLER_SUBSCRIPTION ]] || return 0
+  az account set --subscription "$BB_CALLER_SUBSCRIPTION" 2>/dev/null ||
+    bb_warn "Could not set the Azure CLI back to subscription $BB_CALLER_SUBSCRIPTION; run: az account set --subscription $BB_CALLER_SUBSCRIPTION"
+  BB_CALLER_SUBSCRIPTION=""
+}
+
 # The repository root: the directory above scripts/.
 bb_root() { (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); }
 
@@ -229,10 +264,13 @@ bb_find_deployment() {
   local id group found
   id=$(bb_optional DEPLOYMENT_ID)
   group=$(bb_optional RESOURCE_GROUP)
-  found=$(az resource list --resource-type Microsoft.ContainerService/managedClusters --tag app=breaking-b -o json |
-    jq -c --arg id "$id" --arg group "$group" '[.[] | select(($id == "" or .tags["breaking-b-deployment"] == $id)
+  # The Azure CLI refuses --tag with --resource-type, so the tags are read here.
+  found=$(az resource list --resource-type Microsoft.ContainerService/managedClusters -o json |
+    jq -c --arg id "$id" --arg group "$group" '[.[] | select(.tags.app == "breaking-b")
+      | select(($id == "" or .tags["breaking-b-deployment"] == $id)
       and ($group == "" or (.resourceGroup | ascii_downcase) == ($group | ascii_downcase)))
-      | {group: .resourceGroup, id: .tags["breaking-b-deployment"]}]')
+      | {group: .resourceGroup, id: .tags["breaking-b-deployment"]}]') ||
+    bb_die "Could not list the AKS clusters in this subscription; see the message above."
   case $(jq length <<<"$found") in
     0) bb_die "No Breaking B deployment found in this subscription. Check --subscription, --resource-group and --deployment-id." ;;
     1) jq -r '.[0] | "\(.group) \(.id)"' <<<"$found" ;;

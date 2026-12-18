@@ -72,7 +72,8 @@
 #   --release TAG              RELEASE: the release to install, such as v1.2.0
 #   --image-digest DIGEST      IMAGE_DIGEST: that release's image digest
 #   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
-#                              for your organization; people consent instead
+#                              for your organization; nobody can sign in
+#                              until an administrator grants it
 #   --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints
 #   --what-if                  preview the changes; create nothing
 #   --yes                      ask nothing; use defaults
@@ -220,7 +221,8 @@ summary() {
   out() { jq -r --arg k "$1" '.[$k].value' <<<"$outputs"; }
   par() { jq -r --arg k "$1" '.[$k].value | if . == null then empty else . end' <<<"$details"; }
   sub=$(az account show --query id -o tsv)
-  location=$(az group show -n "$group" --query location -o tsv)
+  location=$(par location)
+  [[ -n $location ]] || location=$(az group show -n "$group" --query location -o tsv)
   size=$(out size)
   host=$(par hostname)
   cluster=$(out clusterName)
@@ -239,10 +241,17 @@ summary() {
     fi
   done < <(missing_groups "$outputs" "$details")
   [[ $(par grantConsent) == false ]] &&
-    attention+=("Sign-in consent was not granted for your organization: each person consents at first sign-in, or an administrator grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions.")
+    attention+=("Sign-in consent was not granted for your organization, and nobody can sign in until it is: Breaking B requires assignment, so people cannot consent themselves. An administrator who may grant consent grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions, Grant admin consent.")
   if ! az keyvault certificate show --vault-name "$vault" -n "$CERTIFICATE" --query id -o tsv >/dev/null 2>&1; then
     attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. HTTPS starts once it is there (ADR 0031).")
   fi
+  # Flux's state: whether the requested release is what runs (DEP-06, DEP-07).
+  local flux release
+  release=$(par releaseTag)
+  flux=$(az resource show --ids "$(az aks show -g "$group" -n "$cluster" --query id -o tsv 2>/dev/null)/providers/Microsoft.KubernetesConfiguration/fluxConfigurations/breaking-b" \
+    --api-version 2025-04-01 --query properties.complianceState -o tsv 2>/dev/null || true)
+  [[ $flux == Compliant ]] ||
+    attention+=("Flux reports ${flux:-no state} for release $release, so that release may not be running yet. Check again later with deploy.sh --show-endpoints; if it stays so, see Troubleshooting in the deployment docs.")
   ip=$(gateway_address "$node_rg" || true)
   if [[ -z $(par dnsZoneResourceId) ]]; then
     if [[ -n $ip ]]; then
@@ -281,6 +290,7 @@ Breaking B is deployed.
    Resource group: $group
    Region: $location
    Size: $size
+   Release: $release (Flux: ${flux:-unknown})
    Name prefix: $(par name) (deploy.sh --name, to update this deployment)
    Deployment ID: $id
 
@@ -311,7 +321,9 @@ after_deployment() {
 
   # The person deploying may open db-connect.sh's tunnel in the app's
   # namespace (DB-09); teardown finds this assignment by its description.
-  if ! az role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE" --assignee "$DEPLOYER" \
+  # Never a service principal: the role runs pods as any service account
+  # there, migrate's among them, the database administrator (IAM-08).
+  if [[ $DEPLOYER_TYPE == User ]] && ! az role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE" --assignee "$DEPLOYER" \
     --role "Azure Kubernetes Service RBAC Writer" --query "[0].id" -o tsv | grep -q .; then
     az role assignment create --scope "$CLUSTER_ID/namespaces/$NAMESPACE" --assignee-object-id "$DEPLOYER" \
       --assignee-principal-type "$DEPLOYER_TYPE" --role "Azure Kubernetes Service RBAC Writer" \
@@ -321,17 +333,25 @@ after_deployment() {
 
   PARAMETERS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.parameters -o json)
   assign_groups "$OUTPUTS" "$PARAMETERS"
+  # IAM-04: someone holds the Admin role when the deployment ends. A user
+  # always does (Bicep assigns users); a group only once its assignment held.
+  local admin_groups held
+  NO_ADMIN=0
+  if ! jq -e 'any(.admins.value[]?; .type != "Group")' <<<"$PARAMETERS" >/dev/null; then
+    admin_groups=$(jq '[.admins.value[]? | select(.type == "Group")] | length' <<<"$PARAMETERS")
+    held=$((admin_groups - $(missing_groups "$OUTPUTS" "$PARAMETERS" | grep -c '^Admin .* missing$' || true)))
+    ((held > 0)) || NO_ADMIN=1
+  fi
 
-  # Audit logging's preload setting takes effect only at a restart (SEC-15).
-  if [[ $(jq -r '.auditLogs.value // false' <<<"$PARAMETERS") == true ]]; then
-    SERVER=psql-$(jq -r .name.value <<<"$PARAMETERS")
-    if [[ $(az resource show --api-version 2025-08-01 --query properties.isConfigPendingRestart -o tsv --ids \
-      "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.DBforPostgreSQL/flexibleServers/$SERVER/configurations/shared_preload_libraries" \
-      2>/dev/null) == true ]]; then
-      bb_info "Restarting the database server so that audit logging starts (a few minutes)."
-      az postgres flexible-server restart -g "$GROUP" -n "$SERVER" -o none ||
-        bb_warn "Could not restart $SERVER; audit logging starts at its next restart: az postgres flexible-server restart -g $GROUP -n $SERVER"
-    fi
+  # Audit logging's preload setting takes effect only at a restart, when it
+  # is turned on and when it is turned off (SEC-15).
+  SERVER=psql-$(jq -r .name.value <<<"$PARAMETERS")
+  if [[ $(az resource show --api-version 2025-08-01 --query properties.isConfigPendingRestart -o tsv --ids \
+    "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.DBforPostgreSQL/flexibleServers/$SERVER/configurations/shared_preload_libraries" \
+    2>/dev/null) == true ]]; then
+    bb_info "Restarting the database server so that the audit logging setting takes effect (a few minutes)."
+    az postgres flexible-server restart -g "$GROUP" -n "$SERVER" -o none ||
+      bb_warn "Could not restart $SERVER; the audit logging setting takes effect at its next restart: az postgres flexible-server restart -g $GROUP -n $SERVER"
   fi
 
   if [[ -n $CERTIFICATE_FILE ]]; then
@@ -359,6 +379,8 @@ after_deployment() {
   printf '%s\n' "$SUMMARY"
   SAVED=$HOME/breaking-b-$ID.txt
   printf '%s\n' "$SUMMARY" >"$SAVED" && bb_info "Saved to $SAVED. Run deploy.sh --show-endpoints to see it again from any machine."
+  ((!NO_ADMIN)) ||
+    bb_die "Nobody holds the Admin role: no Admin group could be given it. Give a user the Admin role (Microsoft Entra admin center, Enterprise applications, Breaking B ($ID), Users and groups), or run deploy.sh again with --admins naming a user (IAM-04)."
 }
 
 # ---------------------------------------------------------------------
@@ -377,7 +399,7 @@ az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login (or 
 ENABLED=$(az account list --query "[?state=='Enabled'].id" -o tsv)
 if [[ -n $(bb_optional SUBSCRIPTION) || $(wc -l <<<"$ENABLED") -gt 1 ]]; then
   SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
-  az account set --subscription "$SUBSCRIPTION"
+  bb_use_subscription "$SUBSCRIPTION"
 fi
 SUBSCRIPTION=$(az account show --query id -o tsv)
 
@@ -458,7 +480,17 @@ DEFENDER=$(opt DEFENDER "$(was defender off)")
 AUDIT_LOGS=$(opt AUDIT_LOGS "$(was auditLogs off)")
 RELEASE=$(bb_value RELEASE "$STAMPED_RELEASE" "Release to install, such as v1.2.0")
 [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || bb_die "Not a release tag: $RELEASE"
-DIGEST=$(bb_value IMAGE_DIGEST "$STAMPED_IMAGE_DIGEST" "Image digest of $RELEASE (sha256:...)")
+# The chart, its commit and the image digest are one release (SEC-13): a
+# digest is offered only for the release it was stamped or last deployed
+# with, so naming another release never keeps the first one's image.
+DIGEST_DEFAULT=""
+if [[ $RELEASE == "$STAMPED_RELEASE" ]]; then
+  DIGEST_DEFAULT=$STAMPED_IMAGE_DIGEST
+elif [[ $RELEASE == "$(was releaseTag "")" ]]; then
+  DIGEST_DEFAULT=$(was imageDigest "")
+fi
+DIGEST=$(bb_value IMAGE_DIGEST "$DIGEST_DEFAULT" "Image digest of $RELEASE (sha256:..., from its release notes)")
+[[ -n $DIGEST ]] || bb_die "Give the image digest of $RELEASE with --image-digest: it is in that release's notes. Or run that release's own deploy.sh, which has it."
 [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || bb_die "Not an image digest: $DIGEST"
 # Flux reads deploy/flux at the stamped release's commit, which a moved tag
 # cannot change; another release, or a checkout, is read at its tag.
@@ -503,11 +535,33 @@ offers Microsoft.ContainerService managedClusters || bb_die "AKS is not offered 
 offers Microsoft.DBforPostgreSQL flexibleServers ||
   bb_die "Azure Database for PostgreSQL flexible server is not offered in $LOCATION. Choose another --location."
 
+# Whether this is an update: anything in the group tagged with the
+# deployment's ID, not only its cluster, so a deployment that stopped
+# partway is retried rather than refused for its own names (DEP-04, INF-02).
+# A resource with one of the names this deployment uses that carries no such
+# tag belongs to something else, and nothing is changed (INF-02).
+OWN_ID=${ID:-$NAME}
+REDEPLOY=0
+if [[ $(az group exists -n "$GROUP") == true ]]; then
+  IN_GROUP=$(az resource list -g "$GROUP" -o json)
+  if jq -e --arg id "$OWN_ID" 'any(.[]; .tags["breaking-b-deployment"] == $id)' <<<"$IN_GROUP" >/dev/null; then
+    REDEPLOY=1
+    bb_info "Updating the existing deployment $OWN_ID in $GROUP."
+  fi
+  KV_NAME=kv-$NAME
+  CLASHES=$(jq -r --arg id "$OWN_ID" --arg n "$NAME" --arg kv "${KV_NAME:0:24}" '
+    .[] | select(.name as $r | [("aks-" + $n), ("vnet-" + $n), ("psql-" + $n), $kv, ("ai-" + $n), ($n + ".private.postgres.database.azure.com")]
+      | index($r) or ($r | startswith("id-" + $n + "-")))
+    | select(.tags["breaking-b-deployment"] != $id) | .id' <<<"$IN_GROUP")
+  [[ -z $CLASHES ]] ||
+    bb_die "These resources in $GROUP have names this deployment uses but do not belong to deployment $OWN_ID; nothing was changed. Choose another --name or resource group:
+$CLASHES"
+fi
+
 # Node size, zones and vCPU quota, from the size preset in the template.
 TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
 WORK=$(mktemp -d)
-# The release asset's own files go too (scripts/build/bundle-deploy.sh).
-trap 'rm -rf -- "${WORK:?}" ${BB_BUNDLE_DIR:+"$BB_BUNDLE_DIR"}' EXIT
+bb_at_exit "$WORK"
 if [[ $TEMPLATE == *.bicep ]]; then
   AZURE_BICEP_CHECK_VERSION=false az bicep build --file "$TEMPLATE" --outfile "$WORK/main.json" ||
     bb_die "The template $TEMPLATE does not build."
@@ -529,8 +583,16 @@ FAMILY=$(jq -r .family <<<"$SKU")
 START_VCPUS=$(((1 + $(jq -r .userMin <<<"$PRESET")) * VCPUS))
 MAX_VCPUS=$(((SYSTEM_MAX_NODES + $(jq -r .userMax <<<"$PRESET")) * VCPUS))
 USAGE=$(az vm list-usage -l "$LOCATION" -o json)
+# An update already holds its nodes, which the usage counts: they are free
+# for it (DEP-04).
+HELD_VCPUS=0
+if ((REDEPLOY)); then
+  HELD_VCPUS=$(az aks show -g "$GROUP" -n "aks-$NAME" --query 'agentPoolProfiles[].count' -o json 2>/dev/null | jq 'add // 0')
+  HELD_VCPUS=$((HELD_VCPUS * VCPUS))
+fi
 for quota in "$FAMILY" cores; do
   free=$(jq -r --arg name "$quota" '[.[] | select(.name.value == $name) | ((.limit | tonumber) - (.currentValue | tonumber))] | first // 0' <<<"$USAGE")
+  free=$((free + HELD_VCPUS))
   label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$FAMILY vCPU")
   ((free >= START_VCPUS)) ||
     bb_die "The $SIZE size needs $START_VCPUS $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
@@ -564,13 +626,6 @@ name_free() {
     [[ -z $(az cognitiveservices account list-deleted --query "[?name=='$ai'].name" -o tsv) ]] || return 1
   fi
 }
-REDEPLOY=0
-if [[ $(az group exists -n "$GROUP") == true ]] &&
-  [[ -n $(az resource list -g "$GROUP" --resource-type Microsoft.ContainerService/managedClusters \
-    --query "[?name=='aks-$NAME' && tags.\"breaking-b-deployment\"=='${ID:-$NAME}'].id" -o tsv) ]]; then
-  REDEPLOY=1
-  bb_info "Updating the existing deployment ${ID:-$NAME} in $GROUP."
-fi
 if ((!REDEPLOY)); then
   tries=0
   until name_free "$NAME"; do
@@ -616,7 +671,7 @@ if on "$(bb_optional SKIP_CONSENT)"; then
   CONSENT=false
 elif ! has_role '["AI Administrator","Application Administrator","Cloud Application Administrator","Global Administrator","Privileged Role Administrator"]'; then
   CONSENT=false
-  bb_warn "You may not grant sign-in consent for the organization; people will consent at first sign-in."
+  bb_warn "You may not grant sign-in consent for the organization. Nobody can sign in until an administrator grants it; the summary says how."
 fi
 
 # Entra accepts an https application ID URI only on a domain verified in the tenant, or a subdomain of one
@@ -628,7 +683,7 @@ VERIFIED_DOMAINS=$(az rest --method get --url "https://graph.microsoft.com/v1.0/
 HOSTNAME_VERIFIED=$(jq -r --arg host "$HOST" 'if type == "array" then any(.[]; ascii_downcase as $d | $host == $d or ($host | endswith("." + $d))) else "unknown" end' <<<"$VERIFIED_DOMAINS")
 if [[ $HOSTNAME_VERIFIED != true ]]; then
   [[ $HOSTNAME_VERIFIED == unknown ]] && bb_warn "Could not read this tenant's verified domains, so $HOST is treated as unverified."
-  bb_warn "$HOST is not on a domain verified in this Entra tenant: sign-in works, but MCP clients cannot sign in interactively. To allow it, verify the domain in Entra (Entra ID > Domain names) and run deploy.sh again."
+  attend "$HOST is not on a domain verified in this Entra tenant: sign-in works, but MCP clients cannot sign in interactively. To allow it, verify the domain in Entra (Entra ID > Domain names) and run deploy.sh again."
   HOSTNAME_VERIFIED=false
 fi
 
@@ -691,6 +746,12 @@ principals User "$(bb_optional USERS)"
 USERS=$PRINCIPALS
 principals "database reader" "$(bb_optional READERS)"
 READERS=$(jq -c 'map({name, objectId, objectType: (.type | ascii_downcase)})' <<<"$PRINCIPALS")
+# The chart and the database take at most 20 readers, each a login name of
+# at most 63 characters (values.schema.json, Logins.cs; DB-09).
+[[ $(jq length <<<"$READERS") -le 20 ]] ||
+  bb_die "At most 20 database readers; $(jq length <<<"$READERS") were given. Name a group instead of its members."
+LONG=$(jq -r '.[] | select(.name | length > 63) | .name' <<<"$READERS")
+[[ -z $LONG ]] || bb_die "A database reader's login is its sign-in or group name, at most 63 characters (PostgreSQL's limit); these are longer: $LONG"
 ADMINS_PARAM=$(jq -c 'map({objectId, type})' <<<"$ADMINS")
 USERS_PARAM=$(jq -c 'map({objectId, type})' <<<"$USERS")
 
@@ -728,6 +789,9 @@ if on "$AI"; then
     free=$(bb_model_free "$found" "$AI_USAGE" "$AI_SKU")
     [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $AI_SKU in $LOCATION. Choose another --ai-sku."
     free=$((free - $(jq -r --arg m "$model" '.[$m] // 0' <<<"$planned")))
+    # An update's deployments of this model already hold their capacity (DEP-04).
+    ((!REDEPLOY)) || free=$((free + $(jq -r --arg m "${found:+$(jq -r .name <<<"$found")}" --arg sku "$AI_SKU" \
+      '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
     planned=$(jq -c --arg m "$model" --argjson c "$AI_CAPACITY" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
     ((free >= AI_CAPACITY)) ||
       bb_die "$role: $wanted needs $AI_CAPACITY thousand tokens per minute of $AI_SKU quota in $LOCATION; $free are free. Lower --ai-capacity, or request quota in the Foundry portal."
@@ -737,6 +801,9 @@ if on "$AI"; then
     AI_PLAN+=("$role: $model version $(jq -r .version <<<"$found") ($AI_SKU, $AI_CAPACITY thousand tokens per minute)")
   done < <(bb_roles)
   LIMITS=$(bb_ai_limits)
+  # SEC-02: document attack detection is off by default in Foundry, and the
+  # template cannot turn it on yet (open item 37).
+  attend "Turn on Prompt Shields document attack detection for the three model deployments: Foundry portal, ai-$NAME, Guardrails, Create guardrail, Document attack, user input, Block; then assign it to each deployment."
 fi
 
 # ---------------------------------------------------------------------
@@ -763,7 +830,7 @@ Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, stora
                 managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month$(on "$AI" && echo ", Microsoft Foundry resource")
 Admins:         $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
 Users:          $(jq -r 'if length == 0 then "none yet" else map(.name) | join(", ") end' <<<"$USERS")
-Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted; people consent at first sign-in")
+Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted; nobody can sign in until an administrator grants it")
 Security:       Defender for the database $(on "$DEFENDER" && echo "on (billed separately; see the Costs page)" || echo off); audit logs $(on "$AUDIT_LOGS" && echo "on (restarts the database server once)" || echo off)
 EOF
 if on "$AI"; then

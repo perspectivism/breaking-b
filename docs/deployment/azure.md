@@ -20,13 +20,13 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 In one resource group (`rg-breaking-b` by default): an Azure Kubernetes Service (AKS) cluster with the application routing Gateway API, Azure Database for PostgreSQL flexible server (private, Entra sign-in only), a storage account for the archive of downloaded Centers for Medicare & Medicaid Services (CMS) files, a Key Vault for the gateway's certificate, managed identities, a budget alert and, with AI features on, a Microsoft Foundry resource with its model deployments. Outside the group: the Entra app registrations for sign-in and the Model Context Protocol (MCP) server. Flux in the cluster installs the release's Helm chart. The [deployment design](../specification/deployment.md) lists each resource, identity and network path; [costs](../specification/costs.md) explains the estimates.
 
-Two security features are off by default for their cost (SEC-15): `--defender on` turns on Microsoft Defender for Cloud threat protection for the database server, and `--audit-logs on` records schema and role changes with `pgaudit` in the server's logs, kept 7 days (`az postgres flexible-server server-logs list` and `download`). Turning audit logs on restarts the database server once. Neither records the data the application stores. [Costs](../specification/costs.md#optional-security-features) explains what each costs.
+Two security features are off by default for their cost (SEC-15): `--defender on` turns on Microsoft Defender for Cloud threat protection for the database server, and `--audit-logs on` records schema and role changes with `pgaudit` in the server's logs, kept 7 days (`az postgres flexible-server server-logs list` and `download`). Turning audit logs on or off restarts the database server once. Turning either off sets it back: `deploy.sh` writes both settings on every run. Neither records the data the application stores. [Costs](../specification/costs.md#optional-security-features) explains what each costs.
 
 ## Prerequisites
 
 - A published Breaking B release: the steps download its `deploy.sh`, which deploys its image and Helm chart. To publish one from your own repository, push to `main`, let CI pass, approve the release-please pull request's CI runs and merge it once they pass, and wait for the release workflow to publish the image, the Helm chart and the release assets ([Releases](../development.md#releases)).
 - An Azure subscription where you can create resources and assign roles: Owner, or Contributor with Role Based Access Control Administrator, on the resource group. In Entra ID, the right to create app registrations (Application Developer or an administrator role that includes it, unless your tenant lets every user create them).
-- Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention, and each person consents at first sign-in (`--skip-consent` does the same on purpose).
+- Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention (`--skip-consent` does the same on purpose). Nobody can sign in until an administrator grants it: Breaking B requires assignment, and Entra allows no user consent to such an application ([Manage access to an application](https://learn.microsoft.com/entra/identity/enterprise-apps/what-is-access-management), retrieved 2026-12-18).
 - A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider.
 - For interactive sign-in from MCP clients, that hostname on a domain verified in your Entra tenant, or a subdomain of one. `deploy.sh` checks; without it, everything else works and the summary warns that MCP clients cannot sign in interactively ([ADR 0011](../adr/0011-sign-in.md)).
 - A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file (`--certificate-file`), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
@@ -73,10 +73,12 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
    ![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 
 4. **Next step:** [first-run setup](first-run.md).
-5. **Deployment details:** subscription, resource group, region, size, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.
+5. **Deployment details:** subscription, resource group, region, size, the release with what Flux reports for it, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.
 6. **Cost and control:** estimated monthly cost, and the commands to stop and start the cluster and to tear down.
 7. **Database access:** the [`db-connect.sh`](database-access.md#azure) command.
-8. **Needs attention:** for example a certificate not yet in the Key Vault, an address record to add, a group that could not be given its role, or consent not granted.
+8. **Needs attention:** for example a certificate not yet in the Key Vault, an address record to add, a group that could not be given its role, consent not granted, a release Flux has not finished installing, or, with AI on, the Prompt Shields document attack detection to turn on in the Foundry portal ([open item 37](../open-items.md)).
+
+If every Admin you named is a group and none could be given the role, `deploy.sh` prints the summary and then stops with an error: nobody could finish setup. Give a user the Admin role, or run it again with `--admins` naming one.
 
 Run `deploy.sh --show-endpoints` from any signed-in machine to print it again from the deployment's outputs and tags.
 
@@ -84,7 +86,9 @@ Run `deploy.sh --show-endpoints` from any signed-in machine to print it again fr
 
 Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place, starting from the settings it last ran with; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
 
-The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag.
+The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag. The chart and the image digest are one release, so naming another release also needs its digest (`--image-digest`, from that release's notes), unless the deployment last ran with that release.
+
+If the resource group holds a resource with one of the deployment's names that does not carry its deployment ID, `deploy.sh` stops before changing anything. A run that stopped partway is retried with the same `--name`: whatever it created carries the deployment ID, so the rerun updates it. An update also counts the nodes and model capacity the deployment already holds as available to it, so it needs no extra quota. `--subscription` applies to the run only; the Azure CLI's own default is set back when it ends.
 
 ## Deploy from GitHub Actions
 

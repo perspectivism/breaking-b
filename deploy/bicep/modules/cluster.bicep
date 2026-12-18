@@ -18,17 +18,46 @@ param userMaxCount int
 @description('Zones for the node pools; empty keeps them in one (ADR 0019).')
 param zones array
 
-param nodeSubnetId string
+@description('The virtual network and subnet the nodes use, in this resource group.')
+param vnetName string
+param nodeSubnetName string
 
 @description('Addresses allowed to reach the API server. Empty holds AKS\'s placeholder, which allows only the cluster\'s own outbound address (ADR 0014).')
 param authorizedIpRanges array
+
+// A cluster in its own virtual network needs Network Contributor, or its permissions, on the node subnet for its
+// identity (https://learn.microsoft.com/azure/aks/concepts-network-cni-overview, AKS CNI networking prerequisites,
+// retrieved 2026-12-18). A system-assigned identity exists only once the cluster does, so the control plane uses a
+// user-assigned one, given the role on the subnet before the cluster is created.
+var networkContributor = '4d97b98b-1d4f-4787-a291-c67834d212e7'
+
+resource subnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = {
+  name: '${vnetName}/${nodeSubnetName}'
+}
+
+resource controlPlane 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: 'id-${name}-cluster'
+  location: location
+  tags: tags
+}
+
+resource subnetAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: subnet
+  name: guid(subnet.id, controlPlane.id, networkContributor)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', networkContributor)
+    principalId: controlPlane.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
 
 resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
   name: 'aks-${name}'
   location: location
   tags: tags
   sku: { name: 'Base', tier: tier }
-  identity: { type: 'SystemAssigned' }
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${controlPlane.id}': {} } }
+  dependsOn: [subnetAccess]
   properties: {
     dnsPrefix: name
     disableLocalAccounts: true
@@ -73,7 +102,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         maxCount: 2
         osType: 'Linux'
         osSKU: 'AzureLinux'
-        vnetSubnetID: nodeSubnetId
+        vnetSubnetID: subnet.id
         availabilityZones: zones
         nodeTaints: ['CriticalAddonsOnly=true:NoSchedule']
       }
@@ -87,7 +116,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         maxCount: userMaxCount
         osType: 'Linux'
         osSKU: 'AzureLinux'
-        vnetSubnetID: nodeSubnetId
+        vnetSubnetID: subnet.id
         availabilityZones: zones
       }
     ]
@@ -98,5 +127,5 @@ output id string = cluster.id
 output name string = cluster.name
 output oidcIssuer string = cluster.properties.oidcIssuerProfile.issuerURL
 output kubeletPrincipalId string = cluster.properties.identityProfile.kubeletidentity.objectId
-output principalId string = cluster.identity.principalId
+output identityId string = controlPlane.id
 output nodeResourceGroup string = cluster.properties.nodeResourceGroup

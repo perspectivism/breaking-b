@@ -76,8 +76,8 @@ stamp() {
   echo 'set -euo pipefail'
   body "$library"
   echo 'BB_BUNDLE_DIR=$(mktemp -d)'
-  # Removed on any exit; deploy.sh's own trap, set later, removes it too.
-  echo 'trap '"'"'rm -rf -- "$BB_BUNDLE_DIR"'"'"' EXIT'
+  # Removed on any exit, with deploy.sh's own directory, by the library's one EXIT trap.
+  echo 'bb_at_exit "$BB_BUNDLE_DIR"'
   echo "cat >\"\$BB_BUNDLE_DIR/main.json\" <<'$END'"
   cat "$template"
   echo "$END"

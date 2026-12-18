@@ -47,7 +47,8 @@ resource link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01'
 }
 
 output vnetId string = vnet.id
-output nodeSubnetId string = vnet.properties.subnets[0].id
+output vnetName string = vnet.name
+output nodeSubnetName string = vnet.properties.subnets[0].name
 output databaseSubnetId string = vnet.properties.subnets[1].id
 output databaseSubnetPrefix string = vnet.properties.subnets[1].properties.addressPrefix
 output databaseZoneId string = zone.id

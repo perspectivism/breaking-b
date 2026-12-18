@@ -81,7 +81,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited |
 | `database` | PostgreSQL flexible server | Password sign-in off; private access; backups; `vector`, `pg_trgm` and `btree_gist` allowed |
 | `storage` | Storage account | Shared keys off; no public blobs |
-| `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on |
+| `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on. Each deployment is named after its role and model, such as `explanations-<model>`, and the chart is given each name (AI-11) |
 | `keyvault` | Key Vault for the gateway's certificate ([ADR 0031](../adr/0031-gateway-certificate.md)) | Azure roles only; soft delete 7 days, purge protection off so teardown can purge |
 | `dns-role` | DNS Zone Contributor for the gateway's identity on the operator's zone | Only with `--dns-zone`; deployed at that zone's resource group |
 | `identity` | Managed identities, federated credentials, role assignments | Least privilege, below |
@@ -105,8 +105,9 @@ No passwords or keys.
 | `scaler` (KEDA) | Read the waiting counts (`queue_reader`) |
 | Grafana | Sign people in through the application registration |
 | GitHub, optional | Deploy from a protected environment, through OIDC |
+| Cluster control plane | Network Contributor on the node subnet, which AKS needs in a virtual network it did not create; a user-assigned identity, so it holds the role before the cluster exists |
 
-The person deploying gets Key Vault Certificates Officer on the vault and Azure Kubernetes Service RBAC Writer (RBAC: role-based access control) on the `breaking-b` namespace, for the certificate import and the [database tunnel](../deployment/database-access.md#azure). Writer also lets its holder run pods as any service account in that namespace, and so reach what those identities reach; it is for operators only, and `teardown.sh` removes it.
+The person deploying gets Key Vault Certificates Officer on the vault and Azure Kubernetes Service RBAC Writer (RBAC: role-based access control) on the `breaking-b` namespace, for the certificate import and the [database tunnel](../deployment/database-access.md#azure). A service principal deploying, such as the GitHub workflow's identity, gets no namespace role: it opens no tunnel, and the role would let it run a pod as `migrate`, the database administrator. Writer also lets its holder run pods as any service account in that namespace, and so reach what those identities reach; it is for operators only, and `teardown.sh` removes it.
 
 Graph needs `Application.Read.All`, granted once by a tenant administrator. Without it the roles screen says so and the no-Admin warning is unavailable; nothing else is affected.
 

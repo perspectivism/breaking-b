@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems, resources } from "./check-azure-settings.mjs";
 import { budget, count, poolOf } from "./check-connection-budget.mjs";
-import { placeholder, substituted, used } from "./check-flux.mjs";
+import { missingRoleSettings, placeholder, substituted, used } from "./check-flux.mjs";
 import { problems as scalingProblems } from "./check-scaling.mjs";
 
 const pod = (pool) => ({
@@ -180,4 +180,25 @@ test("api scales on processor use and requests, the worker from zero on its queu
     ),
     ["api: no HorizontalPodAutoscaler on processor use"],
   );
+});
+
+test("[AI-11] a container with a Foundry endpoint needs every role's deployment", () => {
+  const pod = (env) => ({
+    kind: "Deployment",
+    metadata: { name: "r-api" },
+    spec: { template: { spec: { containers: [{ name: "api", env }] } } },
+  });
+  const endpoint = { name: "Foundry__Endpoint", value: "https://ai-example.openai.azure.com/" };
+  const deployment = (role) => ({
+    name: `Foundry__Roles__${role}__Deployment`,
+    value: `${role}-model`,
+  });
+  assert.deepEqual(missingRoleSettings([pod([endpoint, deployment("a")])], ["a", "b"]), [
+    "Deployment/r-api api has a Foundry endpoint but no b deployment",
+  ]);
+  assert.deepEqual(
+    missingRoleSettings([pod([endpoint, deployment("a"), deployment("b")])], ["a", "b"]),
+    [],
+  );
+  assert.deepEqual(missingRoleSettings([pod([])], ["a"]), []);
 });

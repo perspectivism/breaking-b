@@ -82,7 +82,8 @@ file; flags win, then the environment, then the file, then a prompt):
   --release TAG              RELEASE: the release to install, such as v1.2.0
   --image-digest DIGEST      IMAGE_DIGEST: that release's image digest
   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
-                             for your organization; people consent instead
+                             for your organization; nobody can sign in
+                             until an administrator grants it
   --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints
   --what-if                  preview the changes; create nothing
   --yes                      ask nothing; use defaults

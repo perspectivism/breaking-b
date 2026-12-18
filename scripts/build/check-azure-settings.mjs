@@ -54,6 +54,8 @@ export const RULES = [
     true,
   ],
   ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.minCount", 1],
+  // A user-assigned control-plane identity, given Network Contributor on the node subnet before the cluster exists.
+  ["Microsoft.ContainerService/managedClusters", "identity.type", "UserAssigned"],
   ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.1.mode", "User"],
   [
     "Microsoft.ContainerService/managedClusters",
@@ -93,6 +95,23 @@ export function problems(template) {
       if (value !== want)
         out.push(`${type} ${path} is ${JSON.stringify(value)}, not ${JSON.stringify(want)}`);
     }
+  }
+  // SEC-15: an incremental deployment leaves a setting it no longer declares as it was, so the settings that turn
+  // Defender and audit logging on are declared every time, with their off values when off.
+  for (const setting of [
+    "advancedThreatProtectionSettings",
+    "'shared_preload_libraries'",
+    "'logfiles.download_enable'",
+  ]) {
+    const found = all.filter(
+      (r) =>
+        (r.type.startsWith("Microsoft.DBforPostgreSQL/flexibleServers/") &&
+          String(r.name).includes(setting)) ||
+        r.type.endsWith(`/${setting}`),
+    );
+    if (!found.length) out.push(`no PostgreSQL ${setting} in the template`);
+    for (const r of found)
+      if ("condition" in r) out.push(`PostgreSQL ${setting} is declared only conditionally`);
   }
   // The API server is never open to every address (SEC-12): an empty list falls back to AKS's placeholder.
   for (const r of all.filter((r) => r.type === "Microsoft.ContainerService/managedClusters")) {

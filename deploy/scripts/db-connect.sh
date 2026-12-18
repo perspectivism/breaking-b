@@ -80,7 +80,7 @@ bb_version_at_least "$PSQL_VERSION" 16 ||
   bb_die "psql $PSQL_VERSION is too old: certificate checks against the system's trusted roots (sslrootcert=system) need 16 or later."
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login"
 SUBSCRIPTION=$(bb_optional SUBSCRIPTION)
-[[ -z $SUBSCRIPTION ]] || az account set --subscription "$SUBSCRIPTION"
+[[ -z $SUBSCRIPTION ]] || bb_use_subscription "$SUBSCRIPTION"
 
 found=$(bb_find_deployment)
 read -r GROUP ID <<<"$found"
@@ -133,6 +133,7 @@ cleanup() {
     set_ranges "$now" || bb_warn "Could not remove $CIDR from the cluster's allowed addresses. Remove it: az aks update -g $GROUP -n $CLUSTER --api-server-authorized-ip-ranges <the others>"
   fi
   rm -rf -- "${WORK:?}"
+  bb_restore_subscription
   exit "$status"
 }
 trap cleanup EXIT

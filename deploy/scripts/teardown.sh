@@ -57,7 +57,7 @@ bb_require az "Install the Azure CLI, or use Azure Cloud Shell."
 bb_require jq "Install jq."
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login"
 SUBSCRIPTION=$(bb_optional SUBSCRIPTION)
-[[ -z $SUBSCRIPTION ]] || az account set --subscription "$SUBSCRIPTION"
+[[ -z $SUBSCRIPTION ]] || bb_use_subscription "$SUBSCRIPTION"
 
 GROUP=$(bb_optional RESOURCE_GROUP)
 ID=$(bb_optional DEPLOYMENT_ID)

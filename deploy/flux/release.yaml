@@ -77,6 +77,23 @@ spec:
     foundry:
       endpoint: "${foundry_endpoint}"
       runtimeObjectId: "${api_object_id}"
+      # The deployments deploy.sh created, by role (AI-11); empty when AI is off.
+      roles:
+        embeddings:
+          {
+            deployment: "${ai_embeddings_deployment}",
+            model: "${ai_embeddings_model}",
+          }
+        explanations:
+          {
+            deployment: "${ai_explanations_deployment}",
+            model: "${ai_explanations_model}",
+          }
+        proposals:
+          {
+            deployment: "${ai_proposals_deployment}",
+            model: "${ai_proposals_model}",
+          }
       # Single quotes: the substituted value is JSON, with double quotes of its own.
       # prettier-ignore
       limits: '${ai_limits}'

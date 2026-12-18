@@ -183,7 +183,7 @@ fi
 bb_step "1. Azure sign-in"
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login --use-device-code"
 SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
-az account set --subscription "$SUBSCRIPTION"
+bb_use_subscription "$SUBSCRIPTION"
 if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
   PROVISIONER=$(az ad sp show --id "$(az account show --query user.name -o tsv)" --query id -o tsv)
 else

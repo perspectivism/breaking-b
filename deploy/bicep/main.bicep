@@ -115,15 +115,17 @@ var presets = {
   }
 }
 var preset = presets[size]
+// Each AI role's deployment and model, for the chart (AI-11); empty when AI is off.
+var aiRoles = toObject(aiDeployments, d => d.role, d => d)
 var zones = zoneRedundant && size != 'small' ? ['1', '2', '3'] : []
 
 module network 'modules/network.bicep' = {
-  name: 'network'
+  name: 'network-${deploymentId}'
   params: { name: name, location: location, tags: tags }
 }
 
 module cluster 'modules/cluster.bicep' = {
-  name: 'cluster'
+  name: 'cluster-${deploymentId}'
   params: {
     name: name
     location: location
@@ -134,13 +136,14 @@ module cluster 'modules/cluster.bicep' = {
     userMinCount: preset.userMin
     userMaxCount: preset.userMax
     zones: zones
-    nodeSubnetId: network.outputs.nodeSubnetId
+    vnetName: network.outputs.vnetName
+    nodeSubnetName: network.outputs.nodeSubnetName
     authorizedIpRanges: apiServerAllowedCidrs
   }
 }
 
 module identity 'modules/identity.bicep' = {
-  name: 'identity'
+  name: 'identity-${deploymentId}'
   params: {
     name: name
     location: location
@@ -154,7 +157,7 @@ module identity 'modules/identity.bicep' = {
 var ids = toObject(identity.outputs.identities, i => i.unit, i => i)
 
 module database 'modules/database.bicep' = {
-  name: 'database'
+  name: 'database-${deploymentId}'
   params: {
     name: name
     location: location
@@ -173,7 +176,7 @@ module database 'modules/database.bicep' = {
 }
 
 module storage 'modules/storage.bicep' = {
-  name: 'storage'
+  name: 'storage-${deploymentId}'
   params: {
     name: name
     location: location
@@ -184,7 +187,7 @@ module storage 'modules/storage.bicep' = {
 }
 
 module vault 'modules/keyvault.bicep' = {
-  name: 'keyvault'
+  name: 'keyvault-${deploymentId}'
   params: {
     name: name
     location: location
@@ -211,7 +214,7 @@ module dns 'modules/dns-role.bicep' = if (!empty(dnsZoneResourceId)) {
 }
 
 module foundry 'modules/foundry.bicep' = if (aiEnabled) {
-  name: 'foundry'
+  name: 'foundry-${deploymentId}'
   params: {
     name: name
     location: location
@@ -222,7 +225,7 @@ module foundry 'modules/foundry.bicep' = if (aiEnabled) {
 }
 
 module directory 'modules/directory.bicep' = {
-  name: 'directory'
+  name: 'directory-${deploymentId}'
   params: {
     uniqueName: 'breaking-b-${deploymentId}'
     displayName: 'Breaking B (${deploymentId})'
@@ -237,7 +240,7 @@ module directory 'modules/directory.bicep' = {
 }
 
 module budget 'modules/budget.bicep' = {
-  name: 'budget'
+  name: 'budget-${deploymentId}'
   params: {
     name: name
     amount: budgetAmount
@@ -250,14 +253,20 @@ var publicUrl = 'https://${hostname}'
 var certificateName = 'breaking-b'
 
 module gitops 'modules/gitops.bicep' = {
-  name: 'gitops'
+  name: 'gitops-${deploymentId}'
   params: {
     clusterName: cluster.outputs.name
     repositoryUrl: repositoryUrl
     tag: releaseTag
     commit: releaseCommit
     substitute: {
+      ai_embeddings_deployment: aiRoles.?embeddings.?deployment ?? ''
+      ai_embeddings_model: aiRoles.?embeddings.?model ?? ''
+      ai_explanations_deployment: aiRoles.?explanations.?deployment ?? ''
+      ai_explanations_model: aiRoles.?explanations.?model ?? ''
       ai_limits: aiLimits
+      ai_proposals_deployment: aiRoles.?proposals.?deployment ?? ''
+      ai_proposals_model: aiRoles.?proposals.?model ?? ''
       api_client_id: ids.api.clientId
       api_max_replicas: string(preset.chart.api.autoscaling.maxReplicas)
       api_min_replicas: string(preset.chart.api.autoscaling.minReplicas)
@@ -325,6 +334,7 @@ output owned object = {
     [
       budget.outputs.id
       cluster.outputs.id
+      cluster.outputs.identityId
       database.outputs.id
       network.outputs.databaseZoneId
       network.outputs.vnetId

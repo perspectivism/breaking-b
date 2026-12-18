@@ -49,11 +49,12 @@ resource extensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@20
 // Audit logging (SEC-15; Microsoft Learn: security-audit, how-to-load-libraries, how-to-configure-server-logs, retrieved
 // 2026-12-11). PostgreSQL 18's default preload list plus pgaudit; the setting is static, so deploy.sh restarts the server
 // when it is pending. Only DDL and role statements: never the data the application writes. Server parameters change
-// one at a time.
-resource preload 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2025-08-01' = if (auditLogs) {
+// one at a time. The preload list and log download are written whether audit logging is on or off: an incremental
+// deployment leaves a setting it no longer declares as it was, so turning audit logging off must set them back.
+resource preload 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2025-08-01' = {
   parent: server
   name: 'shared_preload_libraries'
-  properties: { value: 'pg_cron,pg_stat_statements,pgaudit', source: 'user-override' }
+  properties: { value: auditLogs ? 'pg_cron,pg_stat_statements,pgaudit' : 'pg_cron,pg_stat_statements', source: 'user-override' }
   dependsOn: [extensions]
 }
 
@@ -64,11 +65,11 @@ resource auditClasses 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   dependsOn: [preload]
 }
 
-resource logDownload 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2025-08-01' = if (auditLogs) {
+resource logDownload 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2025-08-01' = {
   parent: server
   name: 'logfiles.download_enable'
-  properties: { value: 'on', source: 'user-override' }
-  dependsOn: [auditClasses]
+  properties: { value: auditLogs ? 'on' : 'off', source: 'user-override' }
+  dependsOn: [preload, auditClasses]
 }
 
 resource logRetention 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2025-08-01' = if (auditLogs) {
@@ -78,10 +79,11 @@ resource logRetention 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   dependsOn: [logDownload]
 }
 
-resource threatProtection 'Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings@2026-10-01' = if (defender) {
+// Written on and off, for the same reason.
+resource threatProtection 'Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings@2026-10-01' = {
   parent: server
   name: 'Default'
-  properties: { state: 'Enabled' }
+  properties: { state: defender ? 'Enabled' : 'Disabled' }
 }
 
 resource admin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2025-08-01' = {
