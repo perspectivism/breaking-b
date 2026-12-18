@@ -136,14 +136,20 @@ public sealed partial class WebLookup(
     public const int MostFetched = 3;
     public const int MostTried = 5;
 
-    /// <summary>How long findings are kept, by kind (AI-16 defaults, non-functional requirements).</summary>
-    public static readonly IReadOnlyDictionary<string, TimeSpan> Kept = new Dictionary<string, TimeSpan>
+    /// <summary>
+    /// How long a finding lasts when its source's recorded terms do not permit storing it: long enough for the person who
+    /// ran the lookup to use it, never reused by another lookup, and then deleted (AI-16, ADR 0051).
+    /// </summary>
+    public static readonly TimeSpan LookupOnlyKept = TimeSpan.FromHours(24);
+
+    /// <summary>How long a finding of a kind is kept when its source's terms permit storing it: the Admin's setting (AI-16).</summary>
+    public static TimeSpan Kept(string kind, AiSettings settings) => TimeSpan.FromDays(kind switch
     {
-        [LookupFields.Code] = TimeSpan.FromDays(90),
-        [LookupFields.Description] = TimeSpan.FromDays(90),
-        [LookupFields.PriceReference] = TimeSpan.FromDays(30),
-        [LookupFields.Rate] = TimeSpan.FromDays(30),
-    };
+        LookupFields.Code => settings.CodeFindingDays,
+        LookupFields.Description => settings.DescriptionFindingDays,
+        LookupFields.PriceReference => settings.PriceFindingDays,
+        _ => settings.RateFindingDays,
+    });
 
     public static readonly LookupBackendBody Backend = new(
         "Web IQ, through Foundry's web search tool",
@@ -217,6 +223,12 @@ public sealed partial class WebLookup(
                 errors.Add(new FieldError($"items[{i}].provider", $"Name a provider, in 1 to {MostPhrase} characters, only for a price reference."));
             }
 
+            // Words the caller wrote are sent as written, so a dental code in them needs the ADA license too (CPT-11).
+            if (!dental && (CodeShape.MayQuoteDental(item.Provider ?? "") || CodeShape.MayQuoteDental(item.Phrase ?? "")))
+            {
+                errors.Add(new FieldError($"items[{i}].{(CodeShape.MayQuoteDental(item.Provider ?? "") ? "provider" : "phrase")}", DentalNotEnabled));
+            }
+
             if (item.Fields.Contains(LookupFields.Code))
             {
                 if (item.Fields.Count > 1 || string.IsNullOrWhiteSpace(item.Phrase) || item.Phrase.Length > MostPhrase)
@@ -262,14 +274,12 @@ public sealed partial class WebLookup(
         }
 
         var planned = new List<PlannedField>();
-        var levelOne = false;
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         foreach (var item in body.Items)
         {
             if (item.Fields.Contains(LookupFields.Code))
             {
                 var phrase = WebFindings.Clean(item.Phrase!);
-                levelOne |= WebFindings.MayHoldLevelOne(phrase);
                 planned.Add(new PlannedField(item.Line, LookupFields.Code, new Wanted(LookupFields.Code, null, phrase, item.DateOfService ?? today), null));
                 continue;
             }
@@ -277,7 +287,6 @@ public sealed partial class WebLookup(
             var line = lines.First(l => l.Id == item.Line);
             var code = line.Code.Trim().ToUpperInvariant();
             var date = line.DateOfService ?? today;
-            levelOne |= CodeShape.IsLevelOne(code);
             var fact = facts.GetValueOrDefault(line.Id) ?? LineFacts.None;
             foreach (var field in item.Fields)
             {
@@ -292,11 +301,11 @@ public sealed partial class WebLookup(
             // Only where loaded data answers the line: not for a line still waiting on a load.
             if (facts.ContainsKey(line.Id) && !fact.CodeUnknown && fact.Load is null)
             {
-                await RetireAsync(connection, code, date, fact.Priced, cancellationToken);
+                await RetireAsync(connection, line, date, fact, rights, today, cancellationToken);
             }
         }
 
-        return new LookupPlan(planned, [], levelOne);
+        return new LookupPlan(planned, [], planned.Any(p => p.Wanted?.MaySendLevelOne() == true));
     }
 
     /// <summary>Renders a plan as the preview: every field with what would be sent.</summary>
@@ -781,6 +790,9 @@ public sealed partial class WebLookup(
     /// <summary>What pricing says a line lacks.</summary>
     private sealed record LineFacts(bool CodeUnknown, bool Priced, string? RateSystem, bool RateOffered, string? Load, string? Other, bool NotPaid)
     {
+        /// <summary>The payment systems whose rate loaded data gives.</summary>
+        public IReadOnlyList<string> PricedSystems { get; init; } = [];
+
         public static readonly LineFacts None = new(false, false, null, false, null, null, false);
     }
 
@@ -800,7 +812,10 @@ public sealed partial class WebLookup(
         {
             var attention = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).ToList();
             var priced = line.Estimates.Any(e => e.Amounts.TryGetValue("feeSchedule", out var fee) && fee.Status == "available");
-            facts[line.Id] = Fact(attention, priced, line.Coverage?.NotCovered == true);
+            facts[line.Id] = Fact(attention, priced, line.Coverage?.NotCovered == true) with
+            {
+                PricedSystems = [.. line.Estimates.Where(e => e.Amounts.TryGetValue("feeSchedule", out var fee) && fee.Status == "available").Select(e => e.PaymentSystem).Distinct()],
+            };
         }
 
         return facts;
@@ -1005,9 +1020,7 @@ public sealed partial class WebLookup(
 
         var data = new AiPart("lookup", JsonSerializer.Serialize(new { field = wanted.Field, sent }, Json));
         var price = wanted.Field == LookupFields.PriceReference;
-        // A numeric modifier is Level I content too, and a rate lookup sends the line's modifiers (CPT-05).
-        var levelOne = (wanted.Code is { } c && CodeShape.IsLevelOne(c)) || (wanted.Phrase is { } p && WebFindings.MayHoldLevelOne(p))
-            || wanted.Modifiers.Any(CodeShape.IsLevelOneModifier);
+        var levelOne = wanted.MaySendLevelOne();
         var search = await gate.SearchAsync(
             new WebSearchRequest(Feature, PromptVersion, price ? PriceSearchInstructions : SearchInstructions, [data], batch)
             {
@@ -1039,7 +1052,7 @@ public sealed partial class WebLookup(
         var keepLevelOne = await LevelOneKeptAsync(cancellationToken);
         var keepDental = await DentalKeptAsync(cancellationToken);
         var checkedFindings = extracted.Findings
-            .Select(x => (x.Page, Checked: WebFindings.Check(x.Found, wanted, x.Page.Page.Text, x.Page.Publisher)))
+            .Select(x => (x.Page, Checked: WebFindings.Check(x.Found, wanted, x.Page.Evidence, x.Page.Publisher)))
             .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)) && (keepDental || !CodeShape.IsDental(x.Checked.Found.Code)))
             .OrderByDescending(x => x.Checked!.Verified && x.Page.Publisher.MayVerify)
             .DistinctBy(x => (x.Checked!.Found.Code, x.Checked.Amount))
@@ -1056,9 +1069,10 @@ public sealed partial class WebLookup(
         {
             var verified = found!.Verified && page.Publisher.MayVerify;
 
-            // Shared only when verified on a CMS page: works of the United States government, which any user may reuse.
-            // Contractors' terms are not recorded, so their findings stay with the user who ran the lookup (AI-16, ING-20).
-            ids.Add(await SaveAsync(connection, wanted, owner, page, new Saving(verified ? "verified" : "unverified", verified && page.Publisher.Kind == Publisher.Cms, found), extracted.Model, cancellationToken));
+            // Stored past the lookup, and shared when verified, only where the publisher's recorded terms permit each (AI-16,
+            // ING-20): CMS's do; contractors' are not recorded.
+            var terms = Publishers.TermsOf(page.Publisher.Kind);
+            ids.Add(await SaveAsync(connection, wanted, owner, page, new Saving(verified ? "verified" : "unverified", verified && terms.MayShare, terms.MayStore, found), extracted.Model, cancellationToken));
         }
 
         return new LookupFieldBody(wanted.Field, "found", null, sent, ids, false);
@@ -1099,7 +1113,7 @@ public sealed partial class WebLookup(
 
         var keepLevelOne = await LevelOneKeptAsync(cancellationToken);
         var prices = extracted.Findings
-            .Select(x => (x.Page, Checked: WebFindings.CheckPrice(x.Found, wanted, x.Page.Page.Text)))
+            .Select(x => (x.Page, Checked: WebFindings.CheckPrice(x.Found, wanted, x.Page.Evidence)))
             .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)))
             .Select(x => (x.Page, Checked: x.Checked!, Own: x.Checked!.Found.Provider is { } provider
                 && PriceIndex.Listing(indexes.GetValueOrDefault(x.Page.Page.Address.Host) ?? [], x.Page.Page.Address, provider) is not null))
@@ -1110,8 +1124,9 @@ public sealed partial class WebLookup(
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         foreach (var (page, found, own) in standing)
         {
-            // Only verified prices are shared through the lookup cache (PS-11, AI-16).
-            ids.Add(await SaveAsync(connection, wanted, owner, page, new Saving(own ? "verified" : "unverified", own, found), extracted.Model, cancellationToken));
+            // Only verified prices, from the publication the hospital must make public, are stored and shared (PS-11, AI-16).
+            var terms = Publishers.TermsOf(own ? Publisher.PriceFile : page.Publisher.Kind);
+            ids.Add(await SaveAsync(connection, wanted, owner, page, new Saving(own ? "verified" : "unverified", own && terms.MayShare, terms.MayStore, found), extracted.Model, cancellationToken));
         }
 
         if (ids.Count > 0)
@@ -1131,7 +1146,7 @@ public sealed partial class WebLookup(
 
         IReadOnlyList<string> because = conflicting.Page is null ? ["No page Breaking B fetched shows the amount."] : conflicting.Checked.Failed;
         var linkOnly = new Checked(new Extracted { Code = wanted.Code! }, null, null, null, "", because);
-        ids.Add(await SaveAsync(connection, wanted, owner, link, new Saving("linkOnly", false, linkOnly), extracted.Model, cancellationToken));
+        ids.Add(await SaveAsync(connection, wanted, owner, link, new Saving("linkOnly", false, Publishers.TermsOf(link.Publisher.Kind).MayStore, linkOnly), extracted.Model, cancellationToken));
         return new LookupFieldBody(wanted.Field, "found", null, sent, ids, false);
     }
 
@@ -1200,7 +1215,13 @@ public sealed partial class WebLookup(
         }
     }
 
-    private sealed record Fetched(FetchedPage Page, Publisher Publisher, Guid Id);
+    private sealed record Fetched(FetchedPage Page, Publisher Publisher, Guid Id)
+    {
+        private readonly Lazy<PageEvidence> _evidence = new(() => PageEvidence.Read(Page.Text));
+
+        /// <summary>The page as rows, read once for every finding on it.</summary>
+        public PageEvidence Evidence => _evidence.Value;
+    }
 
     /// <summary>
     /// Fetches the candidate pages, CMS and contractor pages first, and records each fetch; a page whose words changed
@@ -1276,8 +1297,8 @@ public sealed partial class WebLookup(
             cancellationToken: cancellationToken));
     }
 
-    /// <summary>A checked finding to keep, with its status and whether every user may see it.</summary>
-    private sealed record Saving(string Status, bool Shared, Checked Found);
+    /// <summary>A checked finding to keep, with its status, whether every user may see it, and whether it outlasts its lookup.</summary>
+    private sealed record Saving(string Status, bool Shared, bool Stored, Checked Found);
 
     // The locality the page gives, written as the request writes it when they are the same locality; null for a name or
     // anything else a locality number is not, which a finding never stores (migration 0017).
@@ -1295,14 +1316,15 @@ public sealed partial class WebLookup(
         var found = saving.Found;
         var priced = kind is LookupFields.Rate or LookupFields.PriceReference;
         var linkOnly = saving.Status == "linkOnly";
+        var kept = saving.Stored ? Kept(kind, await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key)) : LookupOnlyKept;
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
             """
             INSERT INTO search.lookup_finding (kind, owner, status, shared, code, date_of_service, description, amount, amount_type, unit,
               effective_from, effective_to, payment_system, state, contractor, locality, setting, modifiers, provider, quote, unverified_because,
-              page_id, model_version, prompt_version, created_at, expires_at, level_one)
+              page_id, model_version, prompt_version, created_at, expires_at, lookup_only, level_one)
             VALUES (@kind, @owner, @Status, @Shared, @Code, @DateOfService, @description, @Amount, @AmountType, @Unit,
               @From, @To, @PaymentSystem, @State, @Contractor, @Locality, @Setting, @Modifiers, @Provider, @Quote, @Failed,
-              @Page, @model, @PromptVersion, @now, @expires, @levelOne)
+              @Page, @model, @PromptVersion, @now, @expires, @lookupOnly, @levelOne)
             RETURNING id
             """,
             new
@@ -1334,7 +1356,8 @@ public sealed partial class WebLookup(
                 model,
                 PromptVersion,
                 now,
-                expires = now + Kept[kind],
+                expires = now + kept,
+                lookupOnly = !saving.Stored,
                 levelOne = LevelOne(found),
             },
             cancellationToken: cancellationToken));
@@ -1343,10 +1366,8 @@ public sealed partial class WebLookup(
     /// <summary>
     /// Findings already kept for the same key (AI-16): a code and a date its effective dates cover, and for a rate the
     /// same state, contractor, locality, setting and modifiers; for a price reference the same state and setting, and the
-    /// provider named, if any. The caller's own, or shared ones; and only what the source's terms permit keeping: a
-    /// shared finding, or one from a CMS page (works of the United States government). Other publishers' terms are not
-    /// recorded, so their unshared findings serve the lookup that found them, and Use this rate on its line, and are
-    /// never reused (ING-20).
+    /// provider named, if any. The caller's own, or shared ones; and never one whose source's terms do not permit storing
+    /// it, which serves the lookup that found it, and Use this rate on its line (ING-20).
     /// </summary>
     private async Task<List<Guid>> CachedAsync(Wanted wanted, string owner, CancellationToken cancellationToken)
     {
@@ -1355,7 +1376,7 @@ public sealed partial class WebLookup(
             """
             SELECT id FROM search.lookup_finding
             WHERE retired_at IS NULL AND expires_at > @now AND kind = @Field AND code = @Code AND (owner = @owner OR shared)
-              AND (shared OR EXISTS (SELECT FROM search.fetched_page p WHERE p.id = page_id AND p.publisher_kind = 'cms'))
+              AND NOT lookup_only
               AND (NOT level_one OR @levelOne) AND (code !~ '^D[0-9]{4}$' OR (SELECT enabled FROM release.dental_content))
               AND CASE WHEN effective_from IS NULL AND effective_to IS NULL THEN date_of_service = @DateOfService
                        ELSE coalesce(effective_from, '-infinity'::date) <= @DateOfService AND coalesce(effective_to, 'infinity'::date) >= @DateOfService END
@@ -1385,19 +1406,81 @@ public sealed partial class WebLookup(
         return [.. ids];
     }
 
+    // Loaded data answers a rate finding only if it prices every quarter the finding covers; one covering more is kept.
+    private const int MostRetireDates = 12;
+
     /// <summary>
     /// Retires findings that loaded CMS data now covers (AI-16): a code or description once the code set has the code,
-    /// and a rate once the engine prices the line. Price references stay: CMS data never holds a provider's price.
+    /// and a rate once the engine prices the same state, contractor, locality, setting and modifiers for the whole time
+    /// the finding is for. Whose finding it is does not matter: loaded data answers everyone alike. A rate for anywhere
+    /// or anything else stays. Price references stay: CMS data never holds a provider's price.
     /// </summary>
-    private async Task RetireAsync(NpgsqlConnection connection, string code, DateOnly date, bool priced, CancellationToken cancellationToken) =>
+    private async Task RetireAsync(NpgsqlConnection connection, LineBody line, DateOnly date, LineFacts fact, LoadRights rights, DateOnly today, CancellationToken cancellationToken)
+    {
+        var code = line.Code.Trim().ToUpperInvariant();
+        var now = clock.GetUtcNow();
         await connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE search.lookup_finding SET retired_at = @now, retired_reason = 'release_loaded'
-            WHERE retired_at IS NULL AND code = @code AND (kind IN ('code', 'description') OR (kind = 'rate' AND @priced))
+            WHERE retired_at IS NULL AND code = @code AND kind IN ('code', 'description')
               AND coalesce(effective_from, date_of_service) <= @date AND coalesce(effective_to, date_of_service) >= @date
             """,
-            new { now = clock.GetUtcNow(), code, date, priced },
+            new { now, code, date },
             cancellationToken: cancellationToken));
+        if (!fact.Priced)
+        {
+            return;
+        }
+
+        var (state, contractor, locality) = Place(line, date, today);
+        var modifiers = line.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0).Order(StringComparer.Ordinal).ToArray();
+        var systems = fact.PricedSystems.ToArray();
+        var candidates = (await connection.QueryAsync<(Guid Id, string? System, string Setting, DateTime From, DateTime To)>(new CommandDefinition(
+            """
+            SELECT id, payment_system, setting, coalesce(effective_from, date_of_service), coalesce(effective_to, greatest(date_of_service, @date))
+            FROM search.lookup_finding
+            WHERE retired_at IS NULL AND expires_at > @now AND kind = 'rate' AND code = @code AND modifiers = @modifiers
+              AND state IS NOT DISTINCT FROM @state AND contractor IS NOT DISTINCT FROM @contractor
+              AND (payment_system IS NULL OR payment_system = ANY(@systems))
+              AND (locality IS NOT DISTINCT FROM @locality OR (locality IS NULL AND NOT coalesce(payment_system, @systems[1]) = ANY(@byLocality)))
+              AND coalesce(effective_from, date_of_service) <= @date AND coalesce(effective_to, greatest(date_of_service, @date)) >= @date
+            """,
+            new { now, code, date, state, contractor, locality, modifiers, systems, byLocality = WebFindings.ByLocality },
+            cancellationToken: cancellationToken)))
+            .Where(c => c.Setting == LookupSetting(line.Setting, c.System)).ToList();
+        var priced = new Dictionary<DateOnly, bool> { [date] = true };
+        foreach (var (id, _, _, starts, ends) in candidates)
+        {
+            var (from, to) = (DateOnly.FromDateTime(starts), DateOnly.FromDateTime(ends));
+            var dates = new List<DateOnly> { from, to };
+            for (var day = new DateOnly(from.Year, (((from.Month - 1) / 3) * 3) + 1, 1).AddMonths(3); day < to && dates.Count <= MostRetireDates; day = day.AddMonths(3))
+            {
+                dates.Add(day);
+            }
+
+            var covered = dates.Count <= MostRetireDates;
+            foreach (var day in dates.Distinct())
+            {
+                if (covered && !priced.TryGetValue(day, out covered))
+                {
+                    var outcome = await pricing.PriceAsync(new PriceRequestBody { Lines = [line with { DateOfService = day, SuppliedRate = null }] }, rights, today, Channels.Ai);
+                    priced[day] = covered = Facts(outcome).GetValueOrDefault(line.Id) is { Priced: true };
+                }
+            }
+
+            if (covered)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "UPDATE search.lookup_finding SET retired_at = @now, retired_reason = 'release_loaded' WHERE id = @id AND retired_at IS NULL",
+                    new { now, id },
+                    cancellationToken: cancellationToken));
+            }
+        }
+    }
+
+    /// <summary>Deletes findings whose source's terms do not permit storing them once their lookup is over (AI-16, ING-20).</summary>
+    public static Task<int> DeleteLookupOnlyAsync(NpgsqlConnection connection, DateTimeOffset now) =>
+        connection.ExecuteAsync("DELETE FROM search.lookup_finding WHERE lookup_only AND (expires_at <= @now OR retired_at IS NOT NULL)", new { now });
 
     /// <summary>Whether a finding is Level I content or its words may hold some: its code, quote or description (CPT-07).</summary>
     public static bool LevelOne(Checked found) =>

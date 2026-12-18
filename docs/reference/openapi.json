@@ -7939,6 +7939,42 @@
             "description": "Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.",
             "format": "int32"
           },
+          "codeFindingDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them.",
+            "format": "int32"
+          },
+          "descriptionFindingDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Days a description found by web lookup is kept, from 1 to 365 (AI-16).",
+            "format": "int32"
+          },
+          "priceFindingDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Days a provider\u0027s price found by web lookup is kept, from 1 to 365 (AI-16).",
+            "format": "int32"
+          },
+          "rateFindingDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16).",
+            "format": "int32"
+          },
           "lookupApplications": {
             "type": "array",
             "items": {

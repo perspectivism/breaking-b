@@ -1,5 +1,5 @@
 {
-  "$comment": "Who may publish a verified web lookup finding (AI-04): CMS, and the Medicare Administrative Contractors (MACs) on the hosts CMS lists for them. Each host covers its subdomains. Change only from the source page, and record when it was read.",
+  "$comment": "Who may publish a verified web lookup finding (AI-04): CMS, and the Medicare Administrative Contractors (MACs) on the hosts CMS lists for them. Each host covers its subdomains. Change only from the source page, and record when it was read. terms records what may be done with findings from each kind of publisher (AI-16, ING-20); a kind without terms, such as contractors, may be neither stored past its lookup nor shared.",
   "source": "https://www.cms.gov/mac-info",
   "retrieved": "2026-12-10",
   "cms": ["cms.gov"],
@@ -11,5 +11,23 @@
     { "name": "Novitas", "host": "novitas-solutions.com" },
     { "name": "Palmetto GBA", "host": "palmettogba.com" },
     { "name": "WPS", "host": "wpsgha.com" }
+  ],
+  "terms": [
+    {
+      "kind": "cms",
+      "mayStore": true,
+      "mayShare": true,
+      "source": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+      "quote": "It is a public domain web site.",
+      "verifiedOn": "2026-12-08"
+    },
+    {
+      "kind": "priceFile",
+      "mayStore": true,
+      "mayShare": true,
+      "source": "https://www.govinfo.gov/content/pkg/CFR-2025-title45-vol2/xml/CFR-2025-title45-vol2-sec180-50.xml",
+      "quote": "The hospital must ensure that the standard charge information is easily accessible, without barriers, including but not limited to ensuring the information is accessible: (i) Free of charge; [...] and (iv) To automated searches and direct file downloads through a link posted on a publicly available website.",
+      "verifiedOn": "2026-12-18"
+    }
   ]
 }

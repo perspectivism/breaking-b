@@ -679,26 +679,79 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.Equal(4, Responses);
     }
 
-    [Fact]
+    // Loaded data answers a finding only for the same place, modifiers and the whole time it covers, whoever's it is.
+    [Theory]
     [Trait("Req", "AI-16")]
-    public async Task A_finding_retires_once_a_loaded_release_prices_its_line()
+    [InlineData("", true)]
+    [InlineData("owner = 'someone-else'", true)]
+    [InlineData("locality = NULL", true)]
+    [InlineData("state = 'TX'", false)]
+    [InlineData("contractor = '9'", false)]
+    [InlineData("locality = '9'", false)]
+    [InlineData("modifiers = ARRAY['RR']", false)]
+    [InlineData("setting = 'facility'", false)]
+    [InlineData("payment_system = 'clinical-lab'", false)]
+    [InlineData("effective_from = DATE '2026-04-01', effective_to = DATE '2026-06-30'", true)]
+    [InlineData("effective_from = DATE '2026-04-01', effective_to = DATE '2026-12-31'", false)]
+    public async Task A_finding_retires_only_once_a_loaded_release_covers_all_it_is_for(string change, bool retired)
     {
         await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
         await connection.ExecuteAsync(
             """
             INSERT INTO search.fetched_page (id, url, publisher_kind, publisher, content_type, sha256, byte_length, level_one, retrieved_at)
             VALUES ('00000000-0000-7000-8000-0000000000f1', @ContractorPage, 'contractor', 'CGS', 'text/html', repeat('a', 64), 10, 'absent', now());
-            INSERT INTO search.lookup_finding (kind, owner, status, code, date_of_service, amount, amount_type, payment_system, setting, modifiers, quote,
-              unverified_because, page_id, prompt_version, created_at, expires_at)
-            VALUES ('rate', 'lookup-tester', 'verified', @Cane, DATE '2026-05-01', 1.00, 'feeSchedule', 'dmepos', 'notApplicable', ARRAY['NU'],
+            INSERT INTO search.lookup_finding (kind, owner, status, code, date_of_service, amount, amount_type, payment_system, state, contractor, locality, setting,
+              modifiers, quote, unverified_because, page_id, prompt_version, created_at, expires_at)
+            VALUES ('rate', 'lookup-tester', 'verified', @Cane, DATE '2026-05-01', 1.00, 'feeSchedule', 'dmepos', @State, '0', '0', 'notApplicable', ARRAY['NU'],
               'Synthetic quote', '{}', '00000000-0000-7000-8000-0000000000f1', 'web-lookup-1', now(), now() + interval '1 day');
             """,
-            new { ContractorPage, Cane });
+            new { ContractorPage, Cane, State });
+        if (change.Length > 0)
+        {
+            await connection.ExecuteAsync("UPDATE search.lookup_finding SET " + change);
+        }
 
         // Planning a lookup for the line, which loaded data now prices, retires the finding.
         await _client.Post(Path, Lookup(false, [PricedCane], Item("2", RateField)));
 
-        Assert.Equal("release_loaded", await connection.ExecuteScalarAsync<string>("SELECT retired_reason FROM search.lookup_finding"));
+        Assert.Equal(retired ? "release_loaded" : null, await connection.ExecuteScalarAsync<string?>("SELECT retired_reason FROM search.lookup_finding"));
+    }
+
+    // A finding whose source's terms are not recorded serves its lookup for a day, and is then deleted; one from CMS is
+    // kept for the time the Admin sets for its kind.
+    [Fact]
+    [Trait("Req", "AI-16")]
+    [Trait("Req", "ING-20")]
+    public async Task A_finding_outlasts_its_lookup_only_where_its_sources_terms_permit_for_the_time_the_Admin_sets()
+    {
+        await SaveAsync(new AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = LookupTerms.Id, DescriptionFindingDays = 7 });
+        await RateFoundAsync(_client);
+        Foundry.Searched([CmsPage]).Answer(Description());
+        await _client.Post(Path, Lookup(true, [MissingCode], Item("3", DescriptionField)));
+
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var kept = (await connection.QueryAsync<(string, bool, TimeSpan)>("SELECT kind, lookup_only, expires_at - created_at FROM search.lookup_finding ORDER BY kind")).ToList();
+        Assert.Equal([("description", false, TimeSpan.FromDays(7)), ("rate", true, TimeSpan.FromHours(24))], kept);
+
+        Assert.Equal(0, await WebLookup.DeleteLookupOnlyAsync(connection, DateTimeOffset.UtcNow));
+        Assert.Equal(1, await WebLookup.DeleteLookupOnlyAsync(connection, DateTimeOffset.UtcNow.AddHours(25)));
+        Assert.Equal("description", await connection.ExecuteScalarAsync<string>("SELECT kind FROM search.lookup_finding"));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-16")]
+    [Trait("Req", "ING-20")]
+    public void Only_publishers_with_recorded_terms_have_findings_stored_or_shared()
+    {
+        foreach (var kind in new[] { Publisher.Cms, Publisher.PriceFile })
+        {
+            var terms = Publishers.TermsOf(kind);
+            Assert.True(terms is { MayStore: true, MayShare: true, Source.Length: > 0, Quote.Length: > 0, VerifiedOn: not null });
+        }
+
+        Assert.All([Publisher.Contractor, Publisher.Other], kind => Assert.False(Publishers.TermsOf(kind).MayStore || Publishers.TermsOf(kind).MayShare));
+        Assert.NotNull(new AiSettings { RateFindingDays = 0 }.Problem());
+        Assert.NotNull(new AiSettings { CodeFindingDays = 366 }.Problem());
     }
 
     [Fact]

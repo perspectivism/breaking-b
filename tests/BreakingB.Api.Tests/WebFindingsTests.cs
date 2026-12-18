@@ -190,7 +190,7 @@ public sealed class WebFindingsTests
 
         Assert.False(found!.Verified);
         Assert.Contains("The quoted text does not show the modifiers.", found.Failed);
-        Assert.Contains("The amount's dates are not on the page.", found.Failed);
+        Assert.Contains("The page gives other dates for the amount.", found.Failed);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class WebFindingsTests
     [Trait("Req", "AI-04")]
     [InlineData("facility", "E0101 facility $50.00", "50.00", null)]
     [InlineData("nonFacility", "non-facility $60.00", "60.00", null)]
-    [InlineData("facility", "non-facility $60.00", "60.00", "The quoted text does not state the setting.")]
+    [InlineData("facility", "non-facility $60.00", "60.00", "The quoted text does not tie the amount to the setting asked for.")]
     [InlineData("nonFacility", "E0101 facility $50.00, non-facility $60.00", "60.00", null)]
     [InlineData("facility", "E0101 facility $50.00, non-facility $60.00", "50.00", null)]
     [InlineData("facility", "E0101 facility $50.00, non-facility $60.00", "60.00", "The quoted text does not tie the amount to the setting asked for.")]
@@ -247,22 +247,152 @@ public sealed class WebFindingsTests
 
         Assert.Contains("The page gives no locality for the amount.", WebFindings.Check(Rate(), local, FeePage, Contractor)!.Failed);
         Assert.True(WebFindings.Check(Rate() with { Locality = "1" }, local, FeePage, Contractor)!.Verified);
-        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate() with { Locality = "1" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal), Contractor)!.Failed);
-        Assert.True(WebFindings.Check(Rate("01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45") with { Locality = "01" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " 01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45", Contractor)!.Verified);
+        Assert.Contains("The page does not give the amount for the locality.", WebFindings.Check(Rate() with { Locality = "1" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal), Contractor)!.Failed);
+        Assert.True(WebFindings.Check(Rate("01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45") with { Locality = "01", Unit = null }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " 01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45", Contractor)!.Verified);
 
         // The cents of an amount are not a locality.
         const string Cents = "E0100 NU XX 2026-07-01 to 2026-12-31 $45.01";
-        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate(Cents, "45.01") with { Locality = "01" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + Cents, Contractor)!.Failed);
+        Assert.Contains("The page does not give the amount for the locality.", WebFindings.Check(Rate(Cents, "45.01") with { Locality = "01" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + Cents, Contractor)!.Failed);
 
         // Nor is a day, before the code or after it, or a count.
         foreach (var quote in new[] { "XX July 1, 2026 E0100 NU $123.45", "XX 2026 E0100 NU 1 unit $123.45" })
         {
-            Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate(quote) with { Locality = "1" }, local with { Locality = "1" }, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + quote, Contractor)!.Failed);
+            Assert.Contains("The page does not give the amount for the locality.", WebFindings.Check(Rate(quote) with { Locality = "1" }, local with { Locality = "1" }, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + quote, Contractor)!.Failed);
         }
 
         // A locality of zeros is named only by a zero, not by any word after "locality".
-        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate() with { Locality = "00" }, local with { Locality = "00" }, FeePage.Replace("locality 01", "locality name Rest of State", StringComparison.Ordinal), Contractor)!.Failed);
+        Assert.Contains("The page does not give the amount for the locality.", WebFindings.Check(Rate() with { Locality = "00" }, local with { Locality = "00" }, FeePage.Replace("locality 01", "locality name Rest of State", StringComparison.Ordinal), Contractor)!.Failed);
         Assert.True(WebFindings.Check(Rate() with { Locality = "00" }, local with { Locality = "00" }, FeePage.Replace("locality 01", "locality 00", StringComparison.Ordinal), Contractor)!.Verified);
+    }
+
+    // The independent review's cases: what the model says an amount is counts only where the page says it too (AI-04).
+    private static Checked? Florida(string page, string quote, string amount, string type = "feeSchedule") => WebFindings.Check(
+        new Extracted
+        {
+            Passage = "P1",
+            Code = "E0100",
+            Amount = amount,
+            AmountType = type,
+            EffectiveFrom = "2026-01-01",
+            EffectiveTo = "2026-12-31",
+            State = "FL",
+            Setting = Wanted.Settings.NotApplicable,
+            Modifiers = ["NU"],
+            Quote = quote,
+        },
+        NewCane with { State = "FL", DateOfService = new DateOnly(2026, 7, 2) }, page, Contractor);
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "ENG-13")]
+    [InlineData("2026 FL E0100 NU fee $29.00 copay $13.00", "13.00")]
+    [InlineData("2026 FL E0100 NU fee $29.00 copay $13.00", "29.00")]
+    [InlineData("2026 FL E0100 NU self-pay price $13.00 for a pair", "13.00")]
+    [InlineData("2026 FL E0100 NU fee $13.00 for a pair", "13.00")]
+    [InlineData("2026 FL E0100 NU fee $13.00 per box", "13.00")]
+    [InlineData("2026 FL E0100 NU monthly fee $13.00", "13.00")]
+    [InlineData("2026 FL E0100 NU fee $29.00 or $13.00", "13.00")]
+    [InlineData("2026 FL E0100 NU $13.00", "13.00")]
+    [InlineData("2026 FL E0100 NU payment limit $13.00", "13.00")]
+    public void An_amount_the_page_does_not_call_a_rate_for_one_unit_is_never_usable_as_one(string quote, string amount)
+    {
+        var found = Florida(quote, quote, amount)!;
+
+        Assert.False(found.Verified);
+        Assert.Null(found.Found.AmountType);
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("2026 FL E0100 NU fee $29.00 each", "2026 FL E0100 NU fee $29.00", "29.00")]
+    [InlineData("2026 Florida fee schedule\nE0110 NU $56.00\nE0100 NU $29.00", "E0100 NU $29.00", "29.00")]
+    [InlineData("2026 fee schedule\nCode\tMod\tState\tFee\tCopayment\nE0100\tNU\tFL\t29.00\t13.00", "E0100 NU FL 29.00", "29.00")]
+    [InlineData("2026 fee schedule\nCode\tMod\tTX\tFL\nE0100\tNU\t13.00\t29.00", "E0100 NU 13.00 29.00", "29.00")]
+    [InlineData("2025 fee schedule, Texas\nE0100 NU $29.00\n2026 fee schedule, Florida\nE0100 NU $29.00", "E0100 NU $29.00", "29.00")]
+    public void An_amounts_own_row_column_or_heading_establishes_its_qualifiers(string page, string quote, string amount)
+    {
+        var found = Florida(page, quote, amount)!;
+
+        Assert.True(found.Verified, string.Join(" ", found.Failed));
+        Assert.Equal("feeSchedule", found.Found.AmountType);
+    }
+
+    // Words elsewhere on the page are about another amount: another row, column, year or state never lends them.
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("Fees. 2025 TX E0100 NU $13.00 | 2026 FL E0110 NU $56.00", "2025 TX E0100 NU $13.00")]
+    [InlineData("Fees. 2025 TX E0100 NU $13.00 | 2026 FL E0110 NU $56.00", "E0100 NU $13.00")]
+    [InlineData("Fees\n2026 FL E0110 NU $56.00\n2025 TX E0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, 2026\nE0110 NU $56.00\nFees for Texas, 2025\nE0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, 2026\nE0100 NU $13.00 TX 2025\nE0110 NU $56.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, 2026\nE0100 NU $13.00\nTX 2025\nE0110 NU $56.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, 2026\nTX 2025 E0110 E0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida and Texas, 2026\nE0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, 2026 and 2025\nE0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, first quarter 2026\nE0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Fees for Florida, January 1, 2026 to June 30, 2026\nE0100 NU $13.00", "E0100 NU $13.00")]
+    [InlineData("Copayments for Florida, 2026\nE0100 NU $13.00\nFees for Florida, 2026", "E0100 NU $13.00")]
+    [InlineData("2026 fee schedule\nCode\tMod\tTX\tFL\nE0100\tNU\t13.00\t29.00", "E0100 NU 13.00 29.00")]
+    [InlineData("2026 fee schedule\nCode\tMod\tState\tFee\tCopayment\nE0100\tNU\tFL\t29.00\t13.00", "E0100 NU FL 29.00 13.00")]
+    [InlineData("Code,Year,State,Fee\nE0100 NU,2025,FL,13.00\nFees for 2026", "E0100 NU,2025,FL,13.00")]
+    [InlineData("Fees for Florida, 2026\nRR E0100 $13.00", "E0100 $13.00")]
+    [InlineData("Rental fees (RR) for Florida, 2026\nE0100 $13.00", "E0100 $13.00")]
+    [InlineData("Fees for Florida, 2026\nE0100 NU $13.005", "E0100 NU $13.00")]
+    public void Qualifiers_from_elsewhere_on_the_page_never_verify_a_rate(string page, string quote) =>
+        Assert.False(Florida(page, quote, "13.00")?.Verified ?? false);
+
+    // A page that says the amount is for another place or time makes it unusable, not only unverified.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "ENG-13")]
+    public void A_rate_the_page_gives_for_another_state_or_year_keeps_no_kind()
+    {
+        var found = Florida("Fees. 2025 TX E0100 NU $13.00 | 2026 FL E0110 NU $56.00", "2025 TX E0100 NU $13.00", "13.00")!;
+
+        Assert.Null(found.Found.AmountType);
+        Assert.Contains("The page gives the amount for another state.", found.Failed);
+        Assert.Contains("The page gives other dates for the amount.", found.Failed);
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("E0100 Alpha E0110 Beta", "E0100 Alpha", "Alpha", true)]
+    [InlineData("E0100 Alpha E0110 Beta", "E0100 Alpha", "Beta", false)]
+    [InlineData("E0100 Alpha E0110 Beta", "E0100 Alpha E0110 Beta", "Beta", false)]
+    [InlineData("E0100\tAlpha\nE0110\tBeta", "E0100 Alpha", "Alpha", true)]
+    public void A_description_is_the_codes_only_beside_it(string page, string quote, string description, bool verified)
+    {
+        var asked = new Wanted(LookupFields.Description, "E0100", null, new DateOnly(2026, 7, 2));
+        var found = WebFindings.Check(new Extracted { Passage = "P1", Code = "E0100", Description = description, Quote = quote }, asked, page, Contractor);
+
+        Assert.Equal(verified, found!.Verified);
+    }
+
+    private static Checked? Cash(string page, string quote, string amount) => WebFindings.CheckPrice(
+        new Extracted { Passage = "P1", Code = "E0100", Amount = amount, AmountType = "selfPayPrice", EffectiveFrom = "2026-01-01", EffectiveTo = "2026-12-31", State = "FL", Provider = "Test Hospital", Quote = quote },
+        Asked with { Code = "E0100", State = "FL" }, page);
+
+    [Theory]
+    [Trait("Req", "PS-11")]
+    [InlineData("Test Hospital 2026 FL E0100 $24.00 E0110 $13.00", "Test Hospital 2026 FL E0100 $24.00 E0110 $13.00")]
+    [InlineData("Test Hospital 2026 FL cash prices: E0100 $24.00 E0110 $13.00", "E0100 $24.00 E0110 $13.00")]
+    [InlineData("Test Hospital 2026 FL E0100 Medicare copayment $13.00", "E0100 Medicare copayment $13.00")]
+    [InlineData("Test Hospital 2026 FL E0100 $13.00", "E0100 $13.00")]
+    [InlineData("Test Hospital, FL, 2026\ncode,description,standard_charge|gross,standard_charge|discounted_cash\nE0100,Cane,13.00,9.00", "E0100,Cane,13.00,9.00")]
+    [InlineData("Test Hospital, FL, 2026\n\"code\" : \"E0100\", \"gross_charge\" : 13.00, \"discounted_cash\" : 9.00", "\"E0100\", \"gross_charge\" : 13.00, \"discounted_cash\" : 9.00")]
+    public void Another_services_amount_or_another_kind_never_stands_as_a_cash_price(string page, string quote) =>
+        Assert.False(Cash(page, quote, "13.00")?.Verified ?? false);
+
+    [Theory]
+    [Trait("Req", "PS-11")]
+    [InlineData("Test Hospital, FL, 2026\ncode,description,standard_charge|gross,standard_charge|discounted_cash\nE0100,Cane,13.00,9.00", "E0100,Cane,13.00,9.00")]
+    [InlineData("Test Hospital, FL, 2026\n\"code\" : \"E0100\", \"gross_charge\" : 13.00, \"discounted_cash\" : 9.00", "\"E0100\", \"gross_charge\" : 13.00, \"discounted_cash\" : 9.00")]
+    [InlineData("Test Hospital, FL. 2026 cash prices: E0100 $9.00", "E0100 $9.00")]
+    public void A_price_files_own_heading_or_key_says_which_amount_is_the_cash_price(string page, string quote)
+    {
+        var found = Cash(page, quote, "9.00")!;
+
+        Assert.True(found.Verified, string.Join(" ", found.Failed));
     }
 
     // A page names the state in words: the model may give the name, which is the state asked for.
@@ -310,7 +440,7 @@ public sealed class WebFindingsTests
         var page = $"{text} E0100 NU XX $123.45 per unit";
         var found = WebFindings.Check(Rate("E0100 NU XX $123.45 per unit") with { EffectiveFrom = from, EffectiveTo = to }, NewCane, page, Contractor);
 
-        Assert.Equal(written, !found!.Failed.Contains("The amount's dates are not on the page."));
+        Assert.Equal(written, !found!.Failed.Contains("The page does not give the amount these dates."));
     }
 
     // A finding's amount is told only beside the finding: cited with a calculation step alone, it reads as the engine's.
@@ -337,7 +467,7 @@ public sealed class WebFindingsTests
         var found = WebFindings.Check(Rate() with { Unit = "per unit, see https://example.invalid/rates" }, NewCane, FeePage, Contractor);
 
         Assert.Null(found!.Found.Unit);
-        Assert.Contains("The unit is not on the page as given.", found.Failed);
+        Assert.Contains("The unit is not beside the amount as given.", found.Failed);
     }
 
     [Theory]

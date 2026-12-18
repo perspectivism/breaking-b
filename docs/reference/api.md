@@ -3194,6 +3194,10 @@ Response `200`:
     "dailyRequests": 100,
     "batchSearches": 60,
     "dailySearches": 300,
+    "codeFindingDays": 90,
+    "descriptionFindingDays": 90,
+    "priceFindingDays": 30,
+    "rateFindingDays": 30,
     "lookupApplications": []
   },
   "foundryConnected": false,
@@ -3405,6 +3409,10 @@ Response `200`:
       "dailyRequests": 100,
       "batchSearches": 60,
       "dailySearches": 300,
+      "codeFindingDays": 90,
+      "descriptionFindingDays": 90,
+      "priceFindingDays": 30,
+      "rateFindingDays": 30,
       "lookupApplications": []
     },
     "cpt": {
@@ -3493,6 +3501,10 @@ Response `200`:
       "dailyRequests": 100,
       "batchSearches": 60,
       "dailySearches": 300,
+      "codeFindingDays": 90,
+      "descriptionFindingDays": 90,
+      "priceFindingDays": 30,
+      "rateFindingDays": 30,
       "lookupApplications": []
     },
     "cpt": {
@@ -3567,6 +3579,10 @@ Response `200`:
       "dailyRequests": 100,
       "batchSearches": 60,
       "dailySearches": 300,
+      "codeFindingDays": 90,
+      "descriptionFindingDays": 90,
+      "priceFindingDays": 30,
+      "rateFindingDays": 30,
       "lookupApplications": []
     },
     "cpt": {
@@ -3630,6 +3646,10 @@ Apply settings from an exported file (ADM-01)
       "dailyRequests": 100,
       "batchSearches": 60,
       "dailySearches": 300,
+      "codeFindingDays": 90,
+      "descriptionFindingDays": 90,
+      "priceFindingDays": 30,
+      "rateFindingDays": 30,
       "lookupApplications": []
     },
     "cpt": {
@@ -6431,6 +6451,10 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `dailyRequests` | integer |  | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | integer |  | Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it. |
 | `dailySearches` | integer |  | Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold. |
+| `codeFindingDays` | integer |  | Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them. |
+| `descriptionFindingDays` | integer |  | Days a description found by web lookup is kept, from 1 to 365 (AI-16). |
+| `priceFindingDays` | integer |  | Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16). |
+| `rateFindingDays` | integer |  | Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16). |
 | `lookupApplications` | string[] |  | Object IDs of application identities that may run paid web lookups (IAM-02). |
 
 ### AiState

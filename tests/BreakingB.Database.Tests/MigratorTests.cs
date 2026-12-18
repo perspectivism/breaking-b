@@ -96,11 +96,15 @@ public sealed class MigratorTests
                 """);
         }
 
-        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..(before + 1)], Wait, Cancel);
         await using var after = await database.Source.OpenConnectionAsync(Cancel);
         Assert.Equal(
             [("E0100", null, true), ("E0105", "feeSchedule", true)],
             (await after.QueryAsync<(string, string?, bool)>("SELECT code, amount_type, expires_at <= now() FROM search.lookup_finding ORDER BY code")).ToList());
+
+        // Migration 0059: findings kept before it were checked against words anywhere on the page, so none is kept.
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        Assert.Equal(0, await after.ExecuteScalarAsync<int>("SELECT count(*)::int FROM search.lookup_finding"));
     }
 
     // Migration 0052: a file published before it is taken to have had its Level I rows loaded when its release holds a

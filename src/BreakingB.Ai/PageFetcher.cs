@@ -32,7 +32,7 @@ public sealed class FetchException(FetchFailure failure, string message) : Excep
     public FetchFailure Failure { get; } = failure;
 }
 
-/// <summary>A page Breaking B fetched itself: its address after redirects, its words, and links on it.</summary>
+/// <summary>A page Breaking B fetched itself: its address after redirects, its text with rows kept, and links on it.</summary>
 public sealed record FetchedPage(Uri Address, string ContentType, string Text, string Sha256, long Length, DateTimeOffset RetrievedAt, IReadOnlyList<Uri> Links)
 {
     /// <summary>A web page's markup, for reading its links as ingestion does (AI-15); null for other content.</summary>
@@ -245,7 +245,7 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             try
             {
                 using var pdf = PdfDocument.Open(bytes);
-                return (Clean(string.Join(' ', pdf.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)))), []);
+                return (Lines(string.Join('\n', pdf.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)))), []);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -257,7 +257,7 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         // Hospital price files are CSV or JSON (PS-11): read as text, like a plain text page.
         if (type is "text/plain" or "text/csv" or "application/json")
         {
-            return (Clean(text), []);
+            return (Lines(text), []);
         }
 
         var document = new HtmlParser().ParseDocument(text);
@@ -273,12 +273,108 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             part.Remove();
         }
 
-        // Each text node is a word boundary, so a table cell or link never runs into the next.
-        var words = document.Body?.Descendants<IText>().Select(t => t.Data) ?? [];
-        return (Clean(string.Join(' ', words)), links);
+        return (Lines(Rows(document.Body)), links);
     }
 
-    internal static string Clean(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    /// <summary>
+    /// A page's text with its rows kept: one line per paragraph, heading or table row, with a tab between cells, so a
+    /// check can tell what belongs to an amount (AI-04). Spaces are folded and empty lines dropped.
+    /// </summary>
+    internal static string Lines(string text) => string.Join('\n', text.ReplaceLineEndings("\n").Split('\n')
+        .Select(line => string.Join('\t', line.Split('\t').Select(cell => string.Join(' ', cell.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))))
+        .Where(line => line.AsSpan().Trim('\t').Length > 0));
+
+    private static readonly HashSet<string> Blocks = new(StringComparer.Ordinal)
+    {
+        "address", "article", "aside", "blockquote", "br", "caption", "dd", "div", "dl", "dt", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5",
+        "h6", "header", "hr", "li", "main", "nav", "ol", "option", "p", "pre", "section", "summary", "table", "tbody", "tfoot", "thead", "tr", "ul",
+    };
+
+    // Walks the page without recursion, since its depth is the page's to choose. Each text node is a word boundary, so a
+    // link never runs into the next; inside a cell, blocks are spaces, unless it holds a table of its own.
+    private static string Rows(INode? body)
+    {
+        var text = new System.Text.StringBuilder();
+        var cells = new Stack<bool>([false]);
+        var node = body;
+        while (node is not null)
+        {
+            if (node is IText words)
+            {
+                text.Append(' ').Append(words.Data.ReplaceLineEndings(" ").Replace('\t', ' '));
+            }
+            else if (node is IElement opened)
+            {
+                if (opened.LocalName is "table")
+                {
+                    cells.Push(false);
+                }
+
+                if (Blocks.Contains(opened.LocalName))
+                {
+                    text.Append(cells.Peek() ? ' ' : '\n');
+                }
+
+                if (opened.LocalName is "td" or "th")
+                {
+                    cells.Push(true);
+                }
+            }
+
+            if (node.FirstChild is { } child)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node is not null)
+            {
+                Close(node);
+                if (node == body)
+                {
+                    return text.ToString();
+                }
+
+                if (node.NextSibling is { } next)
+                {
+                    node = next;
+                    break;
+                }
+
+                node = node.Parent;
+            }
+        }
+
+        return text.ToString();
+
+        void Close(INode closed)
+        {
+            if (closed is not IElement element)
+            {
+                return;
+            }
+
+            if (element.LocalName is "td" or "th")
+            {
+                cells.Pop();
+
+                // A cell spanning several columns counts as that many, so a row lines up with its heading.
+                var span = int.TryParse(element.GetAttribute("colspan"), out var columns) ? Math.Clamp(columns, 1, 50) : 1;
+                var last = element.NextElementSibling is null;
+                text.Append('\t', last ? span - 1 : span);
+            }
+
+            if (element.LocalName is "table")
+            {
+                cells.Pop();
+            }
+
+            if (Blocks.Contains(element.LocalName))
+            {
+                text.Append(cells.Peek() ? ' ' : '\n');
+            }
+        }
+    }
 
     /// <summary>
     /// The site's robots.txt rules (RFC 9309), kept for a day. A missing file allows everything; a server error or no

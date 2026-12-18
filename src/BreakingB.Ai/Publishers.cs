@@ -11,22 +11,31 @@ public sealed record Publisher(string Kind, string Name)
     public const string Contractor = "contractor";
     public const string Other = "other";
 
+    /// <summary>A page a hospital's own price file index lists: the publication it must make public (PS-11). Terms only.</summary>
+    public const string PriceFile = "priceFile";
+
     /// <summary>Only CMS and Medicare contractors can publish a verified finding (AI-04).</summary>
     public bool MayVerify => Kind is Cms or Contractor;
 }
+
+/// <summary>What the recorded terms of a kind of publisher permit for findings read from its pages (AI-16, ING-20).</summary>
+public sealed record PublisherTerms(string Kind, bool MayStore, bool MayShare, string? Source, string? Quote, DateOnly? VerifiedOn);
 
 /// <summary>The publishers in <c>data/ai/publishers.json</c>, matched by host and its subdomains.</summary>
 public static class Publishers
 {
     private sealed record Entry(string Name, string Host);
 
-    private sealed record PublisherFile(IReadOnlyList<string> Cms, IReadOnlyList<Entry> Contractors);
+    private sealed record PublisherFile(IReadOnlyList<string> Cms, IReadOnlyList<Entry> Contractors, IReadOnlyList<PublisherTerms> Terms);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly PublisherFile File = Load();
 
     private static ImmutableList<Entry> synthetic = [];
+
+    /// <summary>The terms recorded for a kind of publisher; a kind with none may be neither stored nor shared.</summary>
+    public static PublisherTerms TermsOf(string kind) => File.Terms.FirstOrDefault(t => t.Kind == kind) ?? new(kind, false, false, null, null, null);
 
     public static Publisher Of(Uri address)
     {

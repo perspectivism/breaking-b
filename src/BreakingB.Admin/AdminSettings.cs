@@ -89,13 +89,25 @@ public sealed record AiSettings
     [Description("Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.")]
     public int DailySearches { get; init; } = 300;
 
+    [Description("Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them.")]
+    public int CodeFindingDays { get; init; } = 90;
+
+    [Description("Days a description found by web lookup is kept, from 1 to 365 (AI-16).")]
+    public int DescriptionFindingDays { get; init; } = 90;
+
+    [Description("Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16).")]
+    public int PriceFindingDays { get; init; } = 30;
+
+    [Description("Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16).")]
+    public int RateFindingDays { get; init; } = 30;
+
     [Description("Object IDs of application identities that may run paid web lookups (IAM-02).")]
     public IReadOnlyList<string> LookupApplications { get; init; } = [];
 
     /// <summary>
     /// First-install usage limits from a setup script (ADM-11): a JSON object with any of maxOutputTokens,
-    /// batchRequests, dailyRequests, batchSearches and dailySearches, over the defaults. It never turns AI or web
-    /// lookup on; an Admin does that.
+    /// batchRequests, dailyRequests, batchSearches, dailySearches and the days findings are kept, over the defaults. It
+    /// never turns AI or web lookup on; an Admin does that.
     /// </summary>
     public static (AiSettings? Settings, string? Problem) Limits(string json)
     {
@@ -123,6 +135,7 @@ public sealed record AiSettings
         : BatchRequests is < 1 or > 500 ? "Allow from 1 to 500 web lookup requests a batch."
         : DailyRequests is < 1 or > 100_000 ? "Allow from 1 to 100,000 web lookup requests a day."
         : BatchSearches < 1 || DailySearches < 1 ? "Search thresholds must be at least 1."
+        : new[] { CodeFindingDays, DescriptionFindingDays, PriceFindingDays, RateFindingDays }.Any(d => d is < 1 or > 365) ? "Keep web findings from 1 to 365 days."
         : BatchRequests > DailyRequests || BatchSearches > DailySearches ? "A batch cannot be allowed more than a day."
         : null;
 }

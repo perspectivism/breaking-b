@@ -6273,6 +6273,10 @@
           "dailyRequests": 100,
           "batchSearches": 60,
           "dailySearches": 300,
+          "codeFindingDays": 90,
+          "descriptionFindingDays": 90,
+          "priceFindingDays": 30,
+          "rateFindingDays": 30,
           "lookupApplications": []
         },
         "foundryConnected": false,
@@ -6948,6 +6952,10 @@
             "dailyRequests": 100,
             "batchSearches": 60,
             "dailySearches": 300,
+            "codeFindingDays": 90,
+            "descriptionFindingDays": 90,
+            "priceFindingDays": 30,
+            "rateFindingDays": 30,
             "lookupApplications": []
           },
           "cpt": {
@@ -7028,6 +7036,10 @@
             "dailyRequests": 100,
             "batchSearches": 60,
             "dailySearches": 300,
+            "codeFindingDays": 90,
+            "descriptionFindingDays": 90,
+            "priceFindingDays": 30,
+            "rateFindingDays": 30,
             "lookupApplications": []
           },
           "cpt": {
@@ -7103,6 +7115,10 @@
             "dailyRequests": 100,
             "batchSearches": 60,
             "dailySearches": 300,
+            "codeFindingDays": 90,
+            "descriptionFindingDays": 90,
+            "priceFindingDays": 30,
+            "rateFindingDays": 30,
             "lookupApplications": []
           },
           "cpt": {
@@ -7161,6 +7177,10 @@
             "dailyRequests": 100,
             "batchSearches": 60,
             "dailySearches": 300,
+            "codeFindingDays": 90,
+            "descriptionFindingDays": 90,
+            "priceFindingDays": 30,
+            "rateFindingDays": 30,
             "lookupApplications": []
           },
           "cpt": {
@@ -8983,8 +9003,12 @@
               "dailyRequests": 100,
               "dailySearches": 300,
               "webLookupTerms": null,
+              "codeFindingDays": 90,
               "maxOutputTokens": 1500,
-              "lookupApplications": []
+              "rateFindingDays": 30,
+              "priceFindingDays": 30,
+              "lookupApplications": [],
+              "descriptionFindingDays": 90
             }
           },
           {

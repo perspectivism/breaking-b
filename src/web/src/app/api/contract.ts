@@ -7654,6 +7654,11 @@ export interface components {
       batchSearches?: number | string;
       /**
        * Format: int32
+       * @description Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them.
+       */
+      codeFindingDays?: number | string;
+      /**
+       * Format: int32
        * @description Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC).
        */
       dailyRequests?: number | string;
@@ -7662,6 +7667,11 @@ export interface components {
        * @description Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.
        */
       dailySearches?: number | string;
+      /**
+       * Format: int32
+       * @description Days a description found by web lookup is kept, from 1 to 365 (AI-16).
+       */
+      descriptionFindingDays?: number | string;
       /** @description Whether AI features are on. Needs a Foundry endpoint. */
       enabled?: boolean;
       /** @description Object IDs of application identities that may run paid web lookups (IAM-02). */
@@ -7672,6 +7682,16 @@ export interface components {
        * @description The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).
        */
       maxOutputTokens?: number | string;
+      /**
+       * Format: int32
+       * @description Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16).
+       */
+      priceFindingDays?: number | string;
+      /**
+       * Format: int32
+       * @description Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16).
+       */
+      rateFindingDays?: number | string;
       /** @description Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms. */
       webLookup?: boolean;
       /** @description The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. */

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using BreakingB.Admin;
+using ModelContextProtocol.Client;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
 
@@ -97,6 +98,36 @@ public sealed class PriceReferenceTests : IAsyncLifetime
 
         var nowhere = new { id = "1", code = Unpriced, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" };
         Assert.Equal("Enter a ZIP code or state to look for a provider's price.", Field(await LookUpAsync(Lookup(false, nowhere))).GetProperty("reason").GetString());
+        Assert.Empty(_api.Foundry.Requests);
+    }
+
+    // The provider's name is the caller's own words, sent as written: a code in it needs the license its kind needs.
+    [Fact]
+    [Trait("Req", "CPT-05")]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "PS-11")]
+    public async Task A_code_in_the_providers_name_is_never_sent_without_its_license()
+    {
+        // Built at run time, so no file holds one.
+        var levelOne = Hospital + " " + new string('9', 5);
+        var response = await LookUpAsync(Lookup(true, NotPaid, levelOne));
+        Assert.Equal("failed", Field(response).GetProperty("status").GetString());
+        Assert.Contains("CPT", Field(response).GetProperty("reason").GetString(), StringComparison.Ordinal);
+
+        // The same through MCP, whose person confirms it in the web app.
+        var http = _api.As("price-tester");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var asked = await agent.CallToolAsync(
+            "web_lookup",
+            new Dictionary<string, object?> { ["lines"] = new[] { NotPaid }, ["items"] = new[] { new { line = "1", fields = PriceField, provider = levelOne } } },
+            cancellationToken: Http.Cancel);
+        var id = asked.StructuredContent!.Value.GetProperty("approvalId").GetString();
+        var confirmed = await (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).JsonAsync();
+        Assert.Equal("failed", Field(confirmed).GetProperty("status").GetString());
+
+        var dental = await _client.Post(Path, Lookup(true, NotPaid, Hospital + " D" + new string('0', 3) + "1"));
+        Assert.Equal(HttpStatusCode.BadRequest, dental.StatusCode);
         Assert.Empty(_api.Foundry.Requests);
     }
 

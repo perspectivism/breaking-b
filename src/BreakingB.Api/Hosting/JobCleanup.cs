@@ -5,7 +5,8 @@ namespace BreakingB.Api.Hosting;
 
 /// <summary>
 /// Deletes bulk jobs at the end of their retention (ADM-09, BULK-05), and uploads left half read by an instance that
-/// stopped (BULK-01). Every instance runs it; the deletes are idempotent.
+/// stopped (BULK-01); and web findings whose source's terms do not permit storing them, once their lookup is over
+/// (AI-16). Every instance runs it; the deletes are idempotent.
 /// </summary>
 public sealed partial class JobCleanup(NpgsqlDataSource database, TimeProvider clock, ILogger<JobCleanup> logger) : BackgroundService
 {
@@ -37,6 +38,7 @@ public sealed partial class JobCleanup(NpgsqlDataSource database, TimeProvider c
     {
         var deleted = 0;
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await BreakingB.Ai.WebLookup.DeleteLookupOnlyAsync(connection, clock.GetUtcNow());
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = clock.GetUtcNow();
@@ -51,6 +53,6 @@ public sealed partial class JobCleanup(NpgsqlDataSource database, TimeProvider c
         return deleted;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not delete expired jobs: {Error}.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not delete expired jobs and findings: {Error}.")]
     private static partial void Failed(ILogger logger, string error);
 }

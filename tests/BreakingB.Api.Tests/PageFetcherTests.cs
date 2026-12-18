@@ -148,6 +148,25 @@ public sealed class PageFetcherTests
         Assert.Equal(FetchFailure.TooLarge, (await Assert.ThrowsAsync<FetchException>(() => Fetcher(unstated).FetchAsync(Page, TestContext.Current.CancellationToken))).Failure);
     }
 
+    // Rows and cells are kept, so a check can tell what belongs to an amount; a layout table's cell is no row of data.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_tables_rows_and_cells_are_kept()
+    {
+        var site = new Site
+        {
+            [Page.AbsolutePath] = _ => Html(
+                """
+                <html><body><table><tr><td><h1>Synthetic fees</h1><table><tr><th>Code</th><th colspan="2">Amount</th></tr>
+                <tr><td><p>E0100</p><p>NU</p></td><td></td><td>$1.00</td></tr></table></td></tr></table></body></html>
+                """),
+        };
+
+        var page = await Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Synthetic fees", "Code\tAmount\t", "E0100 NU\t\t$1.00"], page.Text.Split('\n'));
+    }
+
     [Fact]
     [Trait("Req", "AI-04")]
     public async Task Only_pages_text_price_files_and_PDFs_are_read()
@@ -174,7 +193,7 @@ public sealed class PageFetcherTests
 
         var page = await Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken);
 
-        Assert.Equal("Synthetic fee schedule Next Plain Other", page.Text);
+        Assert.Equal("Synthetic fee schedule\nNext Plain Other", page.Text);
         Assert.Equal(["https://www.example.com/next.html", "https://www.example.org/other"], page.Links.Select(l => l.AbsoluteUri));
         Assert.Equal(64, page.Sha256.Length);
     }

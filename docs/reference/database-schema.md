@@ -2135,6 +2135,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `retired_reason` | text |  |  |
 | `provider` | text |  |  |
 | `level_one` | boolean | yes | `false` |
+| `lookup_only` | boolean | yes | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (page_id) REFERENCES search.fetched_page(id)`
@@ -2149,6 +2150,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((retired_at IS NULL) = (retired_reason IS NULL)))`
 - `CHECK (((status <> 'linkOnly'::text) OR ((kind = 'priceReference'::text) AND (amount IS NULL))))`
 - `CHECK (((status = 'linkOnly'::text) = (quote IS NULL)))`
+- `CHECK ((NOT (lookup_only AND shared)))`
 - `CHECK ((amount > (0)::numeric))`
 - `CHECK ((amount_type = ANY (ARRAY['contractorFee'::text, 'feeSchedule'::text, 'paymentLimit'::text, 'selfPayPrice'::text])))`
 - `CHECK ((code ~ '^[A-Z0-9]{5}$'::text))`
@@ -2165,6 +2167,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 - `CHECK ((status = ANY (ARRAY['linkOnly'::text, 'unverified'::text, 'verified'::text])))`
 - `INDEX btree (code, kind) WHERE (retired_at IS NULL)`
+- `INDEX btree (expires_at) WHERE lookup_only`
 
 ## Related
 

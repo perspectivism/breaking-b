@@ -5,16 +5,27 @@ import { nextUtcDay, when } from '../shared/when';
 
 type Ai = Schemas['AiSettings'];
 type Limit =
-  'maxOutputTokens' | 'batchRequests' | 'dailyRequests' | 'batchSearches' | 'dailySearches';
+  | 'maxOutputTokens'
+  | 'batchRequests'
+  | 'dailyRequests'
+  | 'batchSearches'
+  | 'dailySearches'
+  | 'codeFindingDays'
+  | 'descriptionFindingDays'
+  | 'rateFindingDays'
+  | 'priceFindingDays';
 
-/** The usage limits an Admin sets (ADM-11), with the ranges the server checks. */
-const limits: readonly {
+/** A number an Admin sets, with the range the server checks. */
+interface Setting {
   readonly key: Limit;
   readonly text: string;
   readonly min: number;
   readonly max: number;
   readonly fallback: number;
-}[] = [
+}
+
+/** The usage limits (ADM-11). */
+const limits: readonly Setting[] = [
   {
     key: 'maxOutputTokens',
     text: 'Most output tokens one AI answer may use (100 to 16,000)',
@@ -52,9 +63,41 @@ const limits: readonly {
   },
 ];
 
+/** How long web findings are kept, by kind (AI-16). */
+const kept: readonly Setting[] = [
+  {
+    key: 'codeFindingDays',
+    text: 'Codes found, in days (1 to 365)',
+    min: 1,
+    max: 365,
+    fallback: 90,
+  },
+  {
+    key: 'descriptionFindingDays',
+    text: 'Descriptions found, in days (1 to 365)',
+    min: 1,
+    max: 365,
+    fallback: 90,
+  },
+  {
+    key: 'rateFindingDays',
+    text: 'Medicare rates found, in days (1 to 365)',
+    min: 1,
+    max: 365,
+    fallback: 30,
+  },
+  {
+    key: 'priceFindingDays',
+    text: 'Provider prices found, in days (1 to 365)',
+    min: 1,
+    max: 365,
+    fallback: 30,
+  },
+];
+
 /**
  * The AI section of first-run setup and Settings (ADM-10, ADM-11, AI-04): AI on or off; web lookup, only with the
- * search backend's terms shown and confirmed here; the usage limits; and the application identities that may run
+ * search backend's terms shown and confirmed here; the usage limits; how long web findings are kept; and the application identities that may run
  * paid lookups (IAM-02).
  */
 @Component({
@@ -140,6 +183,24 @@ const limits: readonly {
       Billable-search thresholds are soft: requests already sent can pass them. The daily limits
       reset at 00:00 Coordinated Universal Time (UTC); the next reset is {{ reset }}.
     </p>
+    <h3>How long web findings are kept</h3>
+    @for (l of kept; track l.key) {
+      <div class="field">
+        <label [for]="prefix() + '-' + l.key">{{ l.text }}</label>
+        <input
+          [id]="prefix() + '-' + l.key"
+          type="number"
+          [min]="l.min"
+          [max]="l.max"
+          [value]="a[l.key] ?? l.fallback"
+          (input)="setLimit(l.key, +$any($event.target).value)"
+        />
+      </div>
+    }
+    <p class="hint">
+      A change applies to findings saved from then on. A finding from a site whose terms Breaking B
+      has not recorded, such as a Medicare contractor's, lasts 24 hours.
+    </p>
     <div class="field">
       <label [for]="prefix() + '-apps'">
         Application identities that may run paid web lookups: object IDs, one a line
@@ -160,6 +221,7 @@ export class AiSettingsForm {
   /** Makes the element IDs unique where two forms could share a page. */
   readonly prefix = input('ai');
   protected readonly limits = limits;
+  protected readonly kept = kept;
   /** The next daily reset, in the Admin's time zone (ADM-11); read on each render, so an open page never shows a past one. */
   protected get reset(): string {
     return when(nextUtcDay(new Date()));

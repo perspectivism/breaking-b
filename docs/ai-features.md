@@ -110,7 +110,7 @@ _Screenshots use synthetic test data, not CMS or contractor amounts: the page an
   - keeps only its own findings and the addresses of the pages it fetched;
   - shows at most 200 characters from any one source.
 
-  The cache (AI-16) shares two kinds of finding: one verified on a CMS page, and a provider's price verified on a page its own price file index lists. Others stay with the person who asked. One from a non-CMS page, whose terms Breaking B does not record, is never reused. The terms bind whoever operates the instance. Searches count toward the request limits and billable-search thresholds in **Settings → AI** ([usage limits](specification/ai.md#web-lookup)).
+  The cache (AI-16) shares two kinds of finding: one verified on a CMS page, and a provider's price verified on a page its own price file index lists. Others stay with the person who asked. One from any other page, whose terms Breaking B does not record, is never reused and is deleted after 24 hours ([ADR 0051](adr/0051-web-finding-terms.md)). **Settings → AI** sets how long the rest are kept, for codes, descriptions, rates and prices. The terms bind whoever operates the instance. Searches count toward the request limits and billable-search thresholds in **Settings → AI** ([usage limits](specification/ai.md#web-lookup)).
 
 - **Known limits** ([open item 40](open-items.md)). A lookup from words finds the code only; its description and rate come from loaded data or a second lookup from the result. Candidates show no price until one is added to a worksheet and priced.
 

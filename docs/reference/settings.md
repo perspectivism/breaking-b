@@ -67,6 +67,10 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `dailyRequests` | whole number | `100` | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | whole number | `60` | Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it. |
 | `dailySearches` | whole number | `300` | Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold. |
+| `codeFindingDays` | whole number | `90` | Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them. |
+| `descriptionFindingDays` | whole number | `90` | Days a description found by web lookup is kept, from 1 to 365 (AI-16). |
+| `priceFindingDays` | whole number | `30` | Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16). |
+| `rateFindingDays` | whole number | `30` | Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16). |
 | `lookupApplications` | list of text | `[]` | Object IDs of application identities that may run paid web lookups (IAM-02). |
 
 ## cpt

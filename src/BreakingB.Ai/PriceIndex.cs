@@ -21,7 +21,7 @@ public static partial class PriceIndex
     public static Uri Of(Uri page) => new UriBuilder(Uri.UriSchemeHttps, page.Host) { Path = Path }.Uri;
 
     /// <summary>
-    /// Reads the entries. Fetched text has its line breaks folded into spaces, so fields are found by their names; each
+    /// Reads the entries. Fields are found by their names, whatever the line breaks; each
     /// <c>location-name</c> starts an entry. Addresses that are not absolute HTTPS are left out.
     /// </summary>
     public static IReadOnlyList<PriceIndexEntry> Parse(string text)
