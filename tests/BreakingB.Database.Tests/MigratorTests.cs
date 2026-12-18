@@ -207,6 +207,25 @@ public sealed class MigratorTests
         Assert.Equal([1], (await after.QueryAsync<int>("SELECT line FROM job.job_input WHERE restriction IS NOT NULL")).ToList());
     }
 
+    // DB-05: migrations run before a rolling update, so instances of the previous version keep writing to the new
+    // schema: a column they do not name gets a default.
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Writes_from_instances_started_before_a_migration_still_succeed()
+    {
+        await using var database = await TestDatabase.CreateMigratedAsync();
+        await using var connection = await database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ops.idempotency_key (identity, key, fingerprint, lease_until, expires_at)
+            VALUES ('owner', 'key', decode(repeat('ab', 32), 'hex'), now() + interval '5 minutes', now() + interval '1 day');
+            INSERT INTO job.job (id, owner, format, state, created_at, expires_at, upload_key)
+            VALUES ('00000000-0000-0000-0000-000000000001', 'owner', '837p', 'complete', now(), now() + interval '1 day', decode(repeat('ab', 32), 'hex'));
+            INSERT INTO job.reconciliation (job_id, state, published_as_of, queued_at) VALUES ('00000000-0000-0000-0000-000000000001', 'queued', NULL, now());
+            """);
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.idempotency_key WHERE attempt IS NOT NULL"));
+    }
+
     private static async Task<int> CountAppliedAsync(TestDatabase database)
     {
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
