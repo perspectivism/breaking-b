@@ -80,7 +80,7 @@ public sealed class PricingEngine
             return result with { Problems = problems };
         }
 
-        var dates = new ReferenceDates(_systems, data);
+        var dates = new ReferenceDates(_systems, data, request);
         var requested = Evaluation.Of(_systems, request, data);
         var offer = dates.Offer(requested);
         var presentation = new Presentation(data, dates, offer);

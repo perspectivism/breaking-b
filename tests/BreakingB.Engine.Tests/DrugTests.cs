@@ -469,6 +469,20 @@ public sealed class DrugTests
         Assert.Equal(On("2026-06-30"), Assert.Single(PricingEngine.Standard.Price(Request(Dose(Drug)), data).Offer!.Sets).Date);
     }
 
+    // A reference date is offered for the claim as it is (ENG-12): a line held out of it still gives the discarded amount
+    // its line for the amount given (EDI-07; JW and JZ FAQ, answers 15 and 16).
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "EDI-07")]
+    public void A_reference_date_is_offered_for_the_claim_with_its_held_lines()
+    {
+        var data = World with { Drugs = Dataset("part-b-drugs", Release(Drugs, Span("2026-04-01", "2026-07-01"))) };
+        var request = Request(Dose(Drug, "JW")) with { HeldOut = [new HeldLine("2", Drug, [])] };
+        var result = PricingEngine.Standard.Price(request, data);
+        Invariants.Hold(result);
+        Assert.Equal(On("2026-06-30"), Assert.Single(result.Offer!.Sets).Date);
+    }
+
     private static DrugLimit Limit(decimal? limit, decimal? coinsurance) => new("10 MG", limit, coinsurance, Row("rate_drug", 1));
 
     private static LineRequest Dose(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1 };

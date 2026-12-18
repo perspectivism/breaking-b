@@ -2,8 +2,12 @@ using System.Collections.Frozen;
 
 namespace BreakingB.Engine;
 
-/// <summary>Finds the days that the loaded data can price lines on (ENG-11, ENG-12).</summary>
-internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snapshot data)
+/// <summary>
+/// Finds the days that the loaded data can price lines on (ENG-11, ENG-12), for the lines of the request given, with the
+/// rest of it as it is: the earlier claims linked to it, the lines held out of it, and the estimates withheld (EDI-07,
+/// EDI-14).
+/// </summary>
+internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snapshot data, PricingRequest? request = null)
 {
     // The reasons that hold whatever the reference date.
     private static readonly FrozenSet<string> Refusals = new[]
@@ -141,7 +145,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
         Evaluate(lines, new EvaluationOptions { ReferenceDates = lines.ToDictionary(l => l.Id, _ => day) }).Lines;
 
     private Evaluation Evaluate(IReadOnlyList<LineRequest> lines, EvaluationOptions options) =>
-        Evaluation.Of(systems, new PricingRequest { Lines = lines }, data, options);
+        Evaluation.Of(systems, request is null ? new PricingRequest { Lines = lines } : request with { Lines = lines }, data, options);
 
     private IEnumerable<DateOnly> Changes(IReadOnlyList<LineRequest> lines)
     {
