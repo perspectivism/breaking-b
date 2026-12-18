@@ -35,6 +35,7 @@ internal static class Validation
             }
         }
 
+        results.AddRange(await FormulaChecks.RunAsync(connection, dataset, tables, dates));
         return results;
     }
 

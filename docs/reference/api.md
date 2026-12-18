@@ -4055,7 +4055,7 @@ Response `200`:
     {
       "dataset": "anesthesia",
       "title": "Anesthesia conversion factors",
-      "version": 2,
+      "version": 3,
       "origin": "built_in",
       "approvedBy": null,
       "landingPages": [
@@ -4111,7 +4111,7 @@ Response `200`:
     {
       "dataset": "anesthesia",
       "title": "Anesthesia conversion factors",
-      "version": 2,
+      "version": 3,
       "origin": "built_in",
       "approvedBy": null,
       "landingPages": [

@@ -163,8 +163,12 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         await bench.CheckAsync();
 
         Assert.Equal(
-            ["CONTR|01|20.10|20.30|[2027-01-01,2028-01-01)", "CONTR|02|19.90|20.05|[2027-01-01,2028-01-01)"],
+            ["CONTR|01|20.10|20.30|[2027-01-01,2028-01-01)", "CONTR|02|19.76|19.95|[2027-01-01,2028-01-01)"],
             await bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, conversion_factor, qp_conversion_factor, service_dates) FROM ref.anesthesia_conversion ORDER BY source_row"));
+        Assert.Equal(["0.500|0.300|0.200"], await bench.ListAsync<string>("SELECT concat_ws('|', work, pe, mp) FROM ref.anesthesia_share"));
+        Assert.Equal(
+            "All 2 localities fit one national factor each: between 20.0966 and 20.1050, and between 20.2950 and 20.3001 for qualifying APM participants.",
+            await bench.QueryAsync<string>("SELECT detail FROM release.validation_result WHERE check_name = 'anesthesia_conversion: formula'"));
 
         // Named for 2022 and read, since it holds until the next; without a license no row is kept, and the Admin is told why.
         Assert.Equal("held file", await bench.StatusAsync("2022 Anesthesia base units by CPT code (ZIP)"));
@@ -315,9 +319,43 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Equal([0.31m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-20"));
     }
 
-    internal static byte[] AnesthesiaRelease() => Files.Zip(
-        ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", System.Text.Encoding.UTF8.GetBytes(PhysicianSourceTests.Anesthesia(2027, ""))),
-        ("padding", new byte[10_000]));
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_anesthesia_factor_the_shares_do_not_reproduce_waits_for_an_admin(bool withShares)
+    {
+        await using var bench = await Bench.CreateAsync("anesthesia", "zip-locality");
+        bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
+        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        bench.Cms.Links(AnesthesiaPage, ("2027 Anesthesia Conversion Factors", "/files/zip/2027-anesthesia-conversion-factors.zip"));
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease(withShares, PhysicianSourceTests.Anesthesia(2027, "").Replace("19.95", "19.97", StringComparison.Ordinal)));
+        await bench.CheckAsync();
+
+        if (withShares)
+        {
+            Assert.Equal("held validation", await bench.StatusAsync("2027 Anesthesia Conversion Factors"));
+            Assert.Contains(
+                "1 of 2 factors for qualifying APM participants do not fit the national factor",
+                await bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE dataset_id = 'anesthesia'"),
+                StringComparison.Ordinal);
+        }
+        else
+        {
+            // Without its own shares sheet, as the 2026 file, the factors are not recomputed, and the result says so.
+            Assert.Equal("published", await bench.StatusAsync("2027 Anesthesia Conversion Factors"));
+            Assert.Equal(
+                "The release has no shares sheet of its own, so the factors were not recomputed.",
+                await bench.QueryAsync<string>("SELECT detail FROM release.validation_result WHERE check_name = 'anesthesia_conversion: formula'"));
+        }
+    }
+
+    internal static byte[] AnesthesiaRelease(bool withShares = true, string? factors = null) => Files.Zip(
+    [
+        ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", System.Text.Encoding.UTF8.GetBytes(factors ?? PhysicianSourceTests.Anesthesia(2027, ""))),
+        .. withShares ? new[] { ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet2_508.csv", System.Text.Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")) } : [],
+        ("padding", new byte[10_000]),
+    ]);
 
     // RVU27A and the releases that replace it, below it as CMS's 2024 page lists them or above it as older years do, each
     // with the sentence its page states the day in, if any.

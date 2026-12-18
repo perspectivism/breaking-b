@@ -1,5 +1,5 @@
 dataset: anesthesia
-version: 2
+version: 3
 title: Anesthesia conversion factors
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
@@ -20,6 +20,7 @@ terms:
 files:
   # The comma-separated copy of the first sheet. The second sheet holds the shares the factors were calculated with.
   # Since the CY 2027 file updated on December 16, 2026, the sheet's number follows "_508", as in "_508 sheet 1.csv".
+  # The GPCIs and the shares are read only to recompute the factors (ING-05); prices use the published factors.
   - table: anesthesia_conversion
     member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv'
     format: csv
@@ -36,6 +37,20 @@ files:
         column: Qualifying APM National Anes CF
         pattern: 'Qualifying APM National Anes CF.* of \d+\.\d+'
         type: number
+      # The year's geographic practice cost indices, as in the physician fee schedule release.
+      work_gpci:
+        { column: 2027 Work GPCI, pattern: '\d{4} Work GPCI', type: number }
+      pe_gpci: { column: 2027 PE GPCI, pattern: '\d{4} PE GPCI', type: number }
+      mp_gpci: { column: 2027 MP GPCI, pattern: '\d{4} MP GPCI', type: number }
     ignore: [Locality Name]
-    # The year's geographic practice cost indices, also in the physician fee schedule release.
-    ignoreLike: ['\d{4} (Work|PE|MP) GPCI']
+  # The shares, where CMS publishes the second sheet as its own comma-separated file: from the CY 2027 file on, as
+  # "_Sheet2_508.csv" and then "_508 sheet 2.csv". The CY 2026 file has them only in its workbook.
+  - table: anesthesia_share
+    member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet2_508|_508 sheet 2)\.csv'
+    optional: true
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      work: { column: Work, type: number }
+      pe: { column: PE, type: number }
+      mp: { column: MP, type: number }

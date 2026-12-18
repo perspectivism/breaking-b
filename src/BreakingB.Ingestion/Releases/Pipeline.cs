@@ -545,7 +545,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne, bool keepDental = false)
     {
         var mappings = run.Active.Definition.Files;
-        var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null) || source.Has(m.Member))
+        var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null && !m.Optional) || source.Has(m.Member))
             .Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne, keepDental))).ToList();
         if (files.GroupBy(f => f.Mapping.Table).FirstOrDefault(g => g.Count() > 1) is { } twice)
         {
@@ -573,7 +573,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
 
         // A file that comes and goes with the dates must be there for the dates it is for.
-        return mappings.FirstOrDefault(m => (m.AbsentBefore ?? DateOnly.MinValue) <= dates.From && dates.From < (m.AbsentFrom ?? DateOnly.MaxValue)
+        return mappings.FirstOrDefault(m => !m.Optional && (m.AbsentBefore ?? DateOnly.MinValue) <= dates.From && dates.From < (m.AbsentFrom ?? DateOnly.MaxValue)
             && files.All(f => f.Mapping != m)) is { } absent
             ? throw new ContentException($"The archive has no file named like {absent.Member}.")
             : (files, dates);

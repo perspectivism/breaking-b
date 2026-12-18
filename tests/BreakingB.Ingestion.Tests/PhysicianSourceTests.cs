@@ -163,7 +163,15 @@ public sealed class PhysicianSourceTests
             ("Anesthesia CY 2027 locality adjusted CF with work floor and update factors 16DEC26 .xlsx", [0]));
         foreach (var zip in new[] { factors2026, factors2027, updated2027 })
         {
-            Assert.Equal(["CONTR|01|20.10|20.30", "CONTR|02|19.90|20.05"], Read(zip, 0, definition).Select(Flat));
+            Assert.Equal(["CONTR|01|20.10|20.30|1.000|1.000|1.000", "CONTR|02|19.76|19.95|0.990|0.980|0.970"], Read(zip, 0, definition).Select(Flat));
+        }
+
+        // The shares, where the file has them as their own sheet; the 2026 file has them only in its workbook.
+        Assert.Equal(["0.500|0.300|0.200"], Read(factors2027, 1, definition).Select(Flat));
+        Assert.Equal(["0.500|0.300|0.200"], Read(updated2027, 1, definition).Select(Flat));
+        using (var archive = new SourceArchive(new MemoryStream(factors2026)))
+        {
+            Assert.False(archive.Has(definition.Files[1].Member));
         }
 
         // Another unused column is a layout change.
@@ -239,7 +247,7 @@ public sealed class PhysicianSourceTests
         ,,,,,,,
         Contractor,Locality,Locality Name,{year} Work GPCI,{year} PE GPCI,{year} MP GPCI,Non-Qualifying APM National Anes CF {increase}of 20.1000,Qualifying APM National Anes CF {increase}of 20.3000
         CONTR ,01 ,SOMEWHERE,1.000 ,1.000 ,1.000 ,20.10 ,20.30
-        CONTR ,02 ,ELSEWHERE*,0.990 ,0.980 ,0.970 ,19.90 ,20.05
+        CONTR ,02 ,ELSEWHERE*,0.990 ,0.980 ,0.970 ,19.76 ,19.95
         """;
 
     private static byte[] Lines(params string[] lines) =>

@@ -359,7 +359,7 @@ public sealed class PipelineTests : IAsyncLifetime
     public async Task Reordered_and_known_renamed_columns_publish_and_are_recorded()
     {
         var header = "HCPCS," + Files.AmbulanceHeader.Replace("HCPCS,", string.Empty, StringComparison.Ordinal).TrimEnd('*');
-        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, $"{header}\nA0428,CONTR,01,1.00,1.000,$10.00,$1234.50,$20.00,n/a,n/a\nA0429,CONTR,01,1.00,1.000,$10.00,$1234.50,$20.00,n/a,n/a\n"));
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, $"{header}\nA0428,CONTR,01,1.00,1.000,$1210.29,$1234.50,$1246.60,n/a,n/a\nA0429,CONTR,01,1.00,1.000,$1210.29,$1234.50,$1246.60,n/a,n/a\n"));
         await _bench.CheckAsync();
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
         Assert.Equal(("alias", "rural_miles_1_to_17 as \"RURAL GROUND MILES 1-17\""), await _bench.QueryAsync<(string, string)>("SELECT source, detail FROM release.adaptation"));
@@ -629,6 +629,16 @@ public sealed class PipelineTests : IAsyncLifetime
         Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(row[..^"n/a".Length] + "$5.00", Files.AmbulanceRow("A0429"))));
         await _bench.CheckAsync();
         Assert.Contains("1 of", await HeldDetailAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public async Task Amount_the_fee_schedule_formula_does_not_reproduce_waits_for_an_admin()
+    {
+        var row = Files.AmbulanceRow("A0429").Replace("\"$1,234.50\"", "\"$1,234.60\"", StringComparison.Ordinal);
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"), row)));
+        await _bench.CheckAsync();
+        Assert.Contains("rate_ambulance: formula: 1 of 4 amounts differ from the fee schedule formula, such as CONTR 01 A0429 urban: 1234.60, formula 1234.50", await HeldDetailAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

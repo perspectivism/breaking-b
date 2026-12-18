@@ -55,7 +55,8 @@ public sealed class ApprovalTests : IAsyncLifetime
     [Fact]
     public async Task Check_that_fails_by_more_is_not_overruled()
     {
-        Publish(2027, "$9,000.00", "A0428", "A0429");
+        // Large changes, not extreme ones, until the rural amounts it is compared with drop to $1.
+        Publish(2027, "$1,500.00", "A0428", "A0429");
         await _bench.CheckAsync();
         await _bench.ExecuteAsync("UPDATE ref.rate_ambulance SET rural = 1");
         Assert.Contains("extreme amounts", await _bench.ApproveAsync(Cy2027), StringComparison.Ordinal);

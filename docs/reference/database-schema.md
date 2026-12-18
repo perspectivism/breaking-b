@@ -625,12 +625,39 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `work_gpci` | numeric |  |  |
+| `pe_gpci` | numeric |  |  |
+| `mp_gpci` | numeric |  |  |
 
 - `PRIMARY KEY (release_id, contractor, locality)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((conversion_factor > (0)::numeric))`
+- `CHECK ((mp_gpci > (0)::numeric))`
+- `CHECK ((pe_gpci > (0)::numeric))`
 - `CHECK ((qp_conversion_factor > (0)::numeric))`
+- `CHECK ((work_gpci > (0)::numeric))`
+
+### ref.anesthesia_share
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `work` | numeric | yes |  |
+| `pe` | numeric | yes |  |
+| `mp` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK (((mp > (0)::numeric) AND (mp < (1)::numeric)))`
+- `CHECK (((pe > (0)::numeric) AND (pe < (1)::numeric)))`
+- `CHECK (((work > (0)::numeric) AND (work < (1)::numeric)))`
 
 ### ref.asc_county_cbsa
 

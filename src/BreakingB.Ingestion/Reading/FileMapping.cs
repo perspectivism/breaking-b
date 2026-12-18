@@ -15,6 +15,12 @@ public sealed class FileMapping
     /// <summary>Releases for this date and later lack the file, because another one replaced it.</summary>
     public DateOnly? AbsentFrom { get; init; }
 
+    /// <summary>
+    /// Some releases have the file and some do not, with no date to tell; it is read when there. Only for a table no price
+    /// reads, such as the inputs a check recomputes published amounts from.
+    /// </summary>
+    public bool Optional { get; init; }
+
     public required MappedFormat Format { get; init; }
 
     /// <summary>The record layout published beside a fixed-width file, which its fields must agree with.</summary>
@@ -121,6 +127,11 @@ public sealed class FileMapping
         if ((AbsentBefore is not null || AbsentFrom is not null) && (Dates.Text is not null || Dates.Quarter || Dates.YearToQuarter))
         {
             throw new InvalidDataException($"The mapping for {Table}: absentBefore and absentFrom need dates from the link or the other files.");
+        }
+
+        if (Optional && (AbsentBefore is not null || AbsentFrom is not null || Dates.Text is not null || Dates.Quarter || Dates.YearToQuarter))
+        {
+            throw new InvalidDataException($"The mapping for {Table}: an optional file has no absentBefore or absentFrom, and takes its dates from the link or the other files.");
         }
 
         if (AbsentBefore >= AbsentFrom)

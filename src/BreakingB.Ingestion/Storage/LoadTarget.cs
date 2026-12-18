@@ -21,8 +21,18 @@ public sealed class LoadTarget
             new("locality", ColumnKind.Text, Key: true),
             new("conversion_factor", ColumnKind.Number),
             new("qp_conversion_factor", ColumnKind.Number),
+            new("mp_gpci", ColumnKind.Number),
+            new("pe_gpci", ColumnKind.Number),
+            new("work_gpci", ColumnKind.Number),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        // The shares the year's anesthesia factors were calculated with; only FormulaChecks reads them.
+        new("anesthesia_share",
+        [
+            new("mp", ColumnKind.Number),
+            new("pe", ColumnKind.Number),
+            new("work", ColumnKind.Number),
+        ], isShortList: true),
         new("asc_county_cbsa",
         [
             new("fips", ColumnKind.Text, Key: true),

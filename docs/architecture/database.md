@@ -56,6 +56,7 @@ erDiagram
   "ops.webhook" ||--o{ "ops.alert_delivery" : webhook_id
   "release.artifact" ||--o{ "ref.anesthesia_base_units" : artifact_id
   "release.artifact" ||--o{ "ref.anesthesia_conversion" : artifact_id
+  "release.artifact" ||--o{ "ref.anesthesia_share" : artifact_id
   "release.artifact" ||--o{ "ref.asc_county_cbsa" : artifact_id
   "release.artifact" ||--o{ "ref.asc_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.dental_description" : artifact_id
@@ -113,6 +114,7 @@ erDiagram
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.anesthesia_base_units" : release_id
   "release.release" ||--o{ "ref.anesthesia_conversion" : release_id
+  "release.release" ||--o{ "ref.anesthesia_share" : release_id
   "release.release" ||--o{ "ref.asc_county_cbsa" : release_id
   "release.release" ||--o{ "ref.asc_wage_index" : release_id
   "release.release" ||--o{ "ref.dental_description" : release_id

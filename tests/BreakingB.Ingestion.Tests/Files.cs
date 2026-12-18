@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 
@@ -57,8 +58,23 @@ internal static class Files
     public static string Ambulance(params string[] rows) =>
         string.Join('\n', [AmbulanceHeader, .. rows.Length > 0 ? rows : [AmbulanceRow("A0428"), AmbulanceRow("A0429")]]) + "\n";
 
-    public static string AmbulanceRow(string code, string urban = "$1,234.50", string locality = "01") =>
-        $"CONTR,{locality},{code},1.00,1.000,$10.00,\"{urban}\",$20.00,n/a,n/a";
+    /// <summary>
+    /// A row whose amounts follow the fee schedule formula (FormulaChecks.Ambulance) with a relative value and a GPCI of
+    /// 1: its base rate is the urban amount without the urban increase, for a ground code, or the urban amount itself.
+    /// </summary>
+    public static string AmbulanceRow(string code, string urban = "$1,234.50", string locality = "01")
+    {
+        // An amount that is not one, for the reader's tests, keeps fixed neighbors.
+        if (!decimal.TryParse(urban.Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || amount < 0)
+        {
+            return $"CONTR,{locality},{code},1.00,1.000,$10.00,\"{urban}\",$20.00,n/a,n/a";
+        }
+
+        var air = code is "A0430" or "A0431" or "A0435" or "A0436";
+        var rate = air ? amount : Math.Round(amount / 1.02m, 2, MidpointRounding.AwayFromZero);
+        var rural = Math.Round(air ? rate * 1.5m : rate * 1.03m, 2, MidpointRounding.AwayFromZero);
+        return string.Create(CultureInfo.InvariantCulture, $"CONTR,{locality},{code},1.00,1.000,\"${rate:#,0.00}\",\"{urban}\",\"${rural:#,0.00}\",n/a,n/a");
+    }
 
     public static string Drugs(string rows, string header = DrugHeader, string dates = "Effective October 1, 2026 through December 31, 2026") =>
         $"Payment Allowance Limits,,\n\"{dates}\",,\n,,\n{header}\n{rows}";

@@ -78,7 +78,7 @@ Anesthesia conversion factors.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | zip-locality |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
 
@@ -88,8 +88,19 @@ Anesthesia conversion factors.
 | `Locality` | `locality` | text |  |
 | `Non-Qualifying APM National Anes CF` | `conversion_factor` | number |  |
 | `Qualifying APM National Anes CF` | `qp_conversion_factor` | number |  |
+| `2027 Work GPCI` | `work_gpci` | number |  |
+| `2027 PE GPCI` | `pe_gpci` | number |  |
+| `2027 MP GPCI` | `mp_gpci` | number |  |
 
 Not used: `Locality Name`.
+
+`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet2_508|_508 sheet 2)\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_share`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Work` | `work` | number |  |
+| `PE` | `pe` | number |  |
+| `MP` | `mp` | number |  |
 
 ## anesthesia-base-units
 

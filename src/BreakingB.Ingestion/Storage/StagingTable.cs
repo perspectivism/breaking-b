@@ -87,13 +87,17 @@ internal sealed class StagingTable
         }
     }
 
-    /// <summary>Builds the index that refuses two rows for one key. They all cover the same dates.</summary>
+    /// <summary>
+    /// Builds the index that refuses two rows for one key. They all cover the same dates. A table without key columns holds
+    /// one row a release.
+    /// </summary>
     public async Task IndexAsync()
     {
         try
         {
+            var keys = Target.Keys.Any() ? Target.Keys : ["release_id"];
             await _connection.ExecuteAsync(
-                $"ALTER TABLE {Name} ADD UNIQUE NULLS NOT DISTINCT ({string.Join(", ", Target.Keys)}); ANALYZE {Name}",
+                $"ALTER TABLE {Name} ADD UNIQUE NULLS NOT DISTINCT ({string.Join(", ", keys)}); ANALYZE {Name}",
                 commandTimeout: 0);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)

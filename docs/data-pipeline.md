@@ -121,7 +121,7 @@ A fixed-width file can also have:
 | `layout` | The layout CMS ships beside it, which must agree with the fields and contain the words listed under `says` |
 | `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error. Without `first`, every line it does not skip is a row |
 
-A file that older releases lack has `absentBefore`: from that date on, a release without it is held. One that a later file replaced has `absentFrom`: releases for dates from then on lack it. A table may be filled from different files over the years, as long as their dates do not overlap; a release with two files for one table is held.
+A file that older releases lack has `absentBefore`: from that date on, a release without it is held. One that a later file replaced has `absentFrom`: releases for dates from then on lack it. A table may be filled from different files over the years, as long as their dates do not overlap; a release with two files for one table is held. A file with `optional: true` fills a table only a check reads, such as the anesthesia shares; a release without it is not held. It takes neither `absentBefore` nor `absentFrom`, nor dates from its text or quarter.
 
 When no file at the top of the release's archive matches, a file's `member` pattern also finds one inside a ZIP archive within it, one level deep, such as the 2027 ambulatory surgical center (ASC) wage index; it is named `outer.zip!inner.csv` in messages. Those inner archives are held in memory, within one size limit for all of them, and their files count toward the limit on files. Copies with the same size and checksum, as some archives repeat in an accessible folder or under the final rule's and the correction notice's names, are read once; copies that differ are an error.
 
@@ -221,6 +221,7 @@ An approval covers the file reviewed and the failed checks shown. If the release
 | Extreme amounts | Any amount more than doubles or halves |
 | Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
 | References | An ambulance locality is not in the ZIP code file |
+| Formula | An [ambulance amount](payment-systems/ambulance.md#formula-check) differs from what the fee schedule formula makes of its row's inputs, or the [anesthesia conversion factors](payment-systems/anesthesia.md#formula-check) do not fit one national factor under the release's own shares |
 
 Rows and amounts are compared with the release in use before it; a revision, with its own earlier revision in use. A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken. A release before it with no rows in a table has nothing to compare there. The limits are settings; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved. These checks find anomalies. They cannot prove that a column still means what it did.
 

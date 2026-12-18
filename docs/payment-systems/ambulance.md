@@ -98,7 +98,7 @@ S2 (20.1.4) gives the formulas; the increases of 2 percent (urban) and 3 percent
 | Ground base rates | Within $0.02 on all 763 rows |
 | Air base rates | Within $0.01 on all 218 rows |
 
-So the 2027 file already includes the increases. Breaking B uses the published amounts and never recomputes base rates, because CMS's intermediate rounding is not documented in S2.
+So the 2027 file already includes the increases; the same formulas hold for every file from 2018 to 2027. Breaking B prices from the published amounts. Before using a release, it recomputes each amount from the same row's conversion factor, relative value and GPCI, within $0.02 for base rates and $0.01 for the rest, since S2 does not document CMS's intermediate rounding; a release with any other difference waits for an Admin ([Checks](../data-pipeline.md#checks)). For dates after 2027, when the increases end unless the law extends them, amounts with or without them pass.
 
 ## Inputs, limits and validation
 
@@ -107,7 +107,7 @@ So the 2027 file already includes the increases. Breaking B uses the published a
 - **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1); and critical access hospitals that CMS pays outside the fee schedule (S4, (a)).
 - **Not implemented:** the 10 percent reduction for organizations CMS told that they did not report cost data (S4, (c)(9)).
 - **History:** yearly files from 2018 (S1).
-- **Validation:** CMS's published amounts and the formula check above.
+- **Validation:** CMS's published amounts, and the formula check above on each new release.
 
 ## Open questions
 

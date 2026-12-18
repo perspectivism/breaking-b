@@ -56,7 +56,7 @@ For nonphysician anesthetists, the usual Part B deductible and coinsurance apply
 
 ## Formula check
 
-Each file's second sheet gives the work, practice expense and malpractice shares: 0.787, 0.147 and 0.066 in 2026; 0.784, 0.152 and 0.064 in 2027. The national factor times the sum of share times GPCI, rounded to the cent, reproduces both published factors on all 109 rows in both years. **Proposed for the engine:** use the published locality factors; keep this calculation as a validation check on each new file.
+Each file's second sheet gives the work, practice expense and malpractice shares: 0.787, 0.147 and 0.066 in 2026; 0.784, 0.152 and 0.064 in 2027. The national factor times the sum of share times GPCI, rounded to the cent, reproduces both published factors on all 109 rows in both years. Breaking B prices from the published locality factors. Before using a release, it checks that every row's factors fit one national factor under that release's shares; a release where some do not waits for an Admin ([Checks](../data-pipeline.md#checks)). A release without its own shares sheet, such as 2026's, whose shares are only in the workbook, is not recomputed, since each year's shares differ.
 
 No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law could make CMS republish the 2027 file.
 
@@ -77,7 +77,7 @@ No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law
 - **Inputs:** base units (from the code), minutes, date of service, ZIP code, payment modifier, QP status, charge, MIPS adjustment.
 - **Needs claim information (PS-05):** concurrent procedures, when no modifier states them.
 - **History:** one conversion factor file per year; only 2026 and 2027 were opened.
-- **Validation:** the formula check above covers the factors only. No published amounts per service were found.
+- **Validation:** the formula check above, on each new release, covers the factors only. No published amounts per service were found.
 
 ## Open questions
 
