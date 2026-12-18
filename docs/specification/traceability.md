@@ -363,7 +363,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | LIC-04 | F1 | docs | gate review | `README.md` |
 | LIC-05 | B8 | docs | gate review | `docs/data-licensing.md` |
 | LIC-06 | B7 | Web | gate review | `README.md` |
-| LIC-07 | B6, B7, B13 | Api, Web, scripts | API, browser, script, host test | `docs/deployment/README.md` |
+| LIC-07 | B6, B7, B13 | Api, Web, scripts | API, browser, script, host test | `docs/deployment/README.md`, `docs/specification/user-interface.md` |
 | LIC-08 | B1, B13 | all modules | CI check | `docs/development.md` |
 
 ## Architecture and code quality

@@ -25,6 +25,11 @@ footer.bar {
   font-size: var(--font-size-small);
 }
 
+footer .disclaimer {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .brand {
   color: var(--color-text);
   font-size: var(--font-size-large);

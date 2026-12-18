@@ -47,6 +47,17 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "License text" })).ToContainTextAsync("GNU AFFERO GENERAL PUBLIC LICENSE");
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/about")]
+    [InlineData("/glossary")]
+    [Trait("Req", "LIC-07")]
+    public async Task Every_screen_says_in_its_footer_that_results_are_estimates_provided_as_is(string path)
+    {
+        var page = await OpenAsync(path);
+        await Expect(page.GetByRole(AriaRole.Contentinfo)).ToContainTextAsync("Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk.");
+    }
+
     [Fact]
     [Trait("Req", "GLOS-02")]
     [Trait("Req", "EXP-04")]

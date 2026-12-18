@@ -88,6 +88,10 @@
   @if (about(); as build) {
     <span>Version {{ build.version }}</span>
   }
+  <!-- On every screen, since Breaking B runs on other operators' instances (LIC-07). -->
+  <p class="disclaimer">
+    Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk.
+  </p>
 </footer>
 <app-help-panel />
 @if (lookupStart(); as start) {

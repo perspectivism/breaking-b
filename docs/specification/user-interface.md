@@ -82,7 +82,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Admin: status, releases, mappings, CPT content, settings, roles, audit | `/admin/...` | Admin |
 | Style guide | `/style-guide` | Development builds |
 
-Every screen has the same header (name, search, theme switch, account) and footer (About, version). Empty, loading and error states are designed: an empty worksheet says "Search for a code or a service to begin"; loading shows placeholders of the final size; an error says what happened and what to do.
+Every screen has the same header (name, search, theme switch, account) and footer (links, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Empty, loading and error states are designed: an empty worksheet says "Search for a code or a service to begin"; loading shows placeholders of the final size; an error says what happened and what to do.
 
 ## Search and worksheet
 
@@ -455,6 +455,12 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 | License   CPT licensing notice                     |
 | Results are estimates, not adjudicated payments.   |
 +----------------------------------------------------+
+
++-- Footer, every screen --------------------------------------------+
+| Medicare data  About  Glossary  ...           Version <version>    |
+| Estimates only, not Medicare payments. Provided as is, without     |
+| warranty; use at your own risk.                                    |
++--------------------------------------------------------------------+
 ```
 
 Both are one column, so phones show the same.
