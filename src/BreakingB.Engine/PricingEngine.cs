@@ -125,12 +125,17 @@ public sealed class PricingEngine
             own.Add(new InputNeed("setting", false, "An ambulatory surgical center or a hospital outpatient department is paid an amount of its own.", settings));
         }
 
-        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available)
+        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap ?? Refused(evaluated), available)
         {
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSettingOf(context)).OfType<EditSetting>(), data),
         };
     }
+
+    // Why every payment system for the line refuses it as entered, such as for modifiers that conflict or a fraction of a
+    // unit, which only an edit to the line can change (EDI-07); null when one can price it.
+    private static Reason? Refused(EvaluatedLine line) =>
+        line.Drafts.Count > 0 && line.Drafts.All(d => d.FeeGap?.Code is ReasonCodes.InputInvalid or ReasonCodes.ModifiersConflict) ? line.Drafts[0].FeeGap : null;
 
     // The facility settings whose payment systems list the code, where no other input offers them (PS-ASC, PS-06): a code
     // only they pay, such as a drug or a clinic visit, is otherwise priced as if in an office.

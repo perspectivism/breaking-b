@@ -451,6 +451,18 @@ public sealed class DrugTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(alike.Checks, c => c.Rule == "common.mue").Status);
     }
 
+    // A refusal of the line's own inputs by its payment system is said with its inputs, as one the request makes, so a
+    // bulk job's review flags it before pricing (EDI-07, MOD-03).
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Req", "EDI-07")]
+    public void Inputs_say_when_the_payment_system_refuses_the_line_as_entered()
+    {
+        Assert.Equal(ReasonCodes.ModifiersConflict, PricingEngine.Standard.Inputs(Dose(Drug, "JW", "JZ"), World, dates: false).Unavailable?.Code);
+        Assert.Equal(ReasonCodes.InputInvalid, PricingEngine.Standard.Inputs(Dose(Drug) with { Units = 1.5m }, World, dates: false).Unavailable?.Code);
+        Assert.Null(PricingEngine.Standard.Inputs(Dose(Drug, "JZ"), World, dates: false).Unavailable);
+    }
+
     [Fact]
     [Trait("Req", "ENG-06")]
     public void Inputs_say_what_one_unit_is()
