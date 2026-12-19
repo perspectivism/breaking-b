@@ -211,6 +211,11 @@ app.Use(async (context, next) =>
 
     await next();
 });
+if (scheme == DevelopmentSignIn.Name)
+{
+    app.UseLocalRequestsOnly();
+}
+
 app.Use(RequestLimits.LimitBodyAsync);
 
 // The page is served only with its policy, never as a plain file.

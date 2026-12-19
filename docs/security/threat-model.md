@@ -178,6 +178,7 @@ Denial of service and repudiation: see the API.
 | A-11 | I | `GET /api/v1/account` names someone other than the caller | No parameters: the ID and roles come from the caller's own token | API: `CatalogApiTests` |
 | A-12 | D, I | An Admin's CPT upload is made to exhaust the instance, or its content leaks through errors | Admin and the web app's token only; 50 MB and 200,000 rows; read by a CSV library in memory; a problem names the line, never its content; nothing logged | API: `AdminTests`, the format, size and line refusals |
 | A-13 | E | The instance is used before an Admin has chosen its CPT content, schedule and AI settings | Until first-run setup is finished, everything but the account and administration answers `503` | API: `SetupTests` |
+| A-14 | S, E | A web page open in the same browser uses an instance with development sign-in: by a request to `localhost`, or by pointing its own name at this computer (DNS rebinding) | With development sign-in, only requests addressed to `localhost`, an IP address or a configured name are answered, and none with another site's `Origin`; no cross-origin permission is ever given. With Entra, every request needs a token a page cannot obtain | API: `HostTests`, foreign hosts and origins refused on the API, MCP and the web app |
 
 ### Uploads and workers
 

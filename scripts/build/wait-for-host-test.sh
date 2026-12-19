@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
 # Waits until CI passed for a commit (Spec 2 CI-10): the release workflow
-# publishes nothing for a commit unless every job of ci.yml's run on its push
-# to main passed or was skipped, and the "Host test (Compose and kind)" job
-# passed, with the path PREVIOUS calls for: once a release exists, the
-# upgrade from that very release and the rollback (DB-05), else the first
-# release's. A
-# release is tagged on the commit that merged its release pull request, and
-# CI starts on that push at the same time, so this polls until the run
-# finishes, or stops at the first job that fails.
+# publishes nothing for a commit unless, on its push to main,
+#   - every job of ci.yml passed or was skipped;
+#   - the "Host test (Compose and kind)" job passed, with the path PREVIOUS
+#     calls for: once a release exists, the upgrade from that very release
+#     and the rollback (DB-05), else the first release's;
+#   - accuracy.yml, docs.yml and guards.yml passed.
+# A release is tagged on the commit that merged its release pull request, and
+# these runs start on that push at the same time, so this polls until they
+# finish, or stops at the first failure.
 #
 # Usage: scripts/build/wait-for-host-test.sh COMMIT MINUTES PREVIOUS
 #   MINUTES   how long to wait
 #   PREVIOUS  the release before this one (X.Y.Z), or none
 #             (scripts/build/previous-release.sh)
 # Needs gh with GH_TOKEN and GITHUB_REPOSITORY (set on a runner).
-# Exit 0 when CI passed, 1 when a job failed or was cancelled, the host
-# test did not pass or did not run the path PREVIOUS calls for, or the run
-# did not finish in time; 2 on a usage error.
+# Exit 0 when CI passed, 1 when a job or workflow failed or was cancelled,
+# the host test did not pass or did not run the path PREVIOUS calls for, or
+# a run did not finish in time; 2 on a usage error.
 set -euo pipefail
 
 readonly JOB="Host test (Compose and kind)"
+# The other workflows a push to main runs whose pass a release needs.
+readonly OTHERS="accuracy.yml docs.yml guards.yml"
 # The host test job's two steps (ci.yml); exactly one of them runs, the
 # second named after the release it upgraded from.
 readonly FIRST="Host test: first release (K8S-03)"
@@ -31,29 +34,48 @@ required=$FIRST
 poll="${WAIT_POLL_SECONDS:-60}"
 deadline=$((SECONDS + minutes * 60))
 
-# The jobs of the newest ci.yml run on a push of the commit to main, one
-# "<status> <conclusion> <name>" line each, then a "step <conclusion> <name>"
-# line for each step of the host test job; or nothing when there is no such
-# run yet.
+# runs FILE JQ: JQ's answer about a workflow's newest run on a push of the
+# commit to main.
+runs() {
+  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$commit&event=push&branch=main&per_page=1" --jq "$2"
+}
+
+# A "workflow <status> <file>" line for each of the other workflows, its
+# conclusion once it finished; the jobs of ci.yml's run, one "<status>
+# <conclusion> <name>" line each; then a "step <conclusion> <name>" line for
+# each step of the host test job. Nothing for ci.yml while it has no run.
 state() {
-  local run
-  run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push&branch=main&per_page=1" \
-    --jq '.workflow_runs[0].id // empty')
+  local run file status
+  for file in $OTHERS; do
+    status=$(runs "$file" '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end') || return 1
+    echo "workflow $status $file"
+  done
+  run=$(runs ci.yml '.workflow_runs[0].id // empty') || return 1
   [ -n "$run" ] || return 0
   gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --paginate \
     --jq ".jobs[] | \"\(.status) \(.conclusion // \"none\") \(.name)\",
       (select(.name == \"$JOB\") | .steps[]? | \"step \(.conclusion // \"none\") \(.name)\")"
 }
 
-# "passed", "failed: <why>" or "waiting: <what>" for the jobs on stdin.
+# "passed", "failed: <why>" or "waiting: <what>" for state's lines on stdin.
 verdict() {
-  local status conclusion name host="" pending="" path=""
+  local status conclusion name host="" pending="" path="" jobs=""
   while read -r status conclusion name; do
     [ -n "$name" ] || continue
     if [ "$status" = step ]; then
       [ "$name" != "$required" ] || path=$conclusion
       continue
     fi
+    if [ "$status" = workflow ]; then
+      case "$conclusion" in
+        success) ;;
+        missing) pending="${pending:-no $name run yet}" ;;
+        running) pending="${pending:-$name still runs}" ;;
+        *) echo "failed: the workflow $name ended $conclusion"; return ;;
+      esac
+      continue
+    fi
+    jobs=yes
     if [ "$status" = completed ]; then
       case "$conclusion" in
         success | skipped) ;;
@@ -64,7 +86,8 @@ verdict() {
     fi
     [ "$name" != "$JOB" ] || host="$status $conclusion"
   done
-  if [ -n "$pending" ]; then echo "waiting: $pending"
+  if [ -z "$jobs" ]; then echo "waiting: no ci.yml run yet"
+  elif [ -n "$pending" ]; then echo "waiting: $pending"
   elif [ "$host" = "completed success" ] && [ "$path" = success ]; then echo passed
   elif [ "$host" = "completed success" ]; then echo "failed: the host test did not pass the step \"$required\""
   # GitHub may list a job that waits on another only once it is queued.
@@ -75,14 +98,14 @@ verdict() {
 
 while :; do
   # A failed API call is retried until the deadline, not taken as a result.
-  if jobs=$(state); then
-    if [ -n "$jobs" ]; then current=$(verdict <<<"$jobs"); else current="waiting: no CI run yet"; fi
+  if found=$(state); then
+    current=$(verdict <<<"$found")
   else
     current="waiting: no answer from GitHub (retrying)"
   fi
   case "$current" in
     passed)
-      echo "wait-for-host-test: CI passed for $commit, the host test included"
+      echo "wait-for-host-test: CI passed for $commit: ci.yml with its host test, $OTHERS"
       exit 0 ;;
     failed:*)
       echo "wait-for-host-test: CI for $commit ${current#failed: }; nothing is published." >&2

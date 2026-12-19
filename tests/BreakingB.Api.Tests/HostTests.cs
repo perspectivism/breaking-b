@@ -110,6 +110,49 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Contains("Development sign-in is on, and this is Production", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [Trait("Req", "IAM-07")]
+    [InlineData("localhost:8080", null, true)]
+    [InlineData("127.0.0.1:8080", null, true)]
+    [InlineData("[::1]:8080", null, true)]
+    [InlineData("192.0.2.7:8080", null, true)]
+    [InlineData("localhost:8080", "http://localhost:8080", true)]
+    [InlineData("127.0.0.1:8080", "http://127.0.0.1:8080", true)]
+    [InlineData("rebound.example.net:8080", null, false)]
+    [InlineData("rebound.example.net:8080", "http://rebound.example.net:8080", false)]
+    [InlineData("localhost.example.net", null, false)]
+    [InlineData("localhost:8080", "https://other.example.net", false)]
+    [InlineData("localhost:8080", "http://localhost:3000", false)]
+    [InlineData("localhost:8080", "null", false)]
+    public async Task Development_sign_in_answers_only_this_computers_own_pages(string host, string? origin, bool answered)
+    {
+        foreach (var path in (string[])["/api/about", "/mcp", "/"])
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Host = host;
+            if (origin is not null)
+            {
+                request.Headers.Add("Origin", origin);
+            }
+
+            var response = await api.CreateClient().SendAsync(request, Http.Cancel);
+            var body = await response.Content.ReadAsStringAsync(Http.Cancel);
+            Assert.Equal(!answered, response.StatusCode == HttpStatusCode.Forbidden && body.Contains("signs every request in", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "IAM-07")]
+    public void Development_sign_in_answers_to_a_name_the_settings_allow()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Host = new HostString("app", 8080);
+        Assert.NotNull(LocalRequests.Refusal(context.Request, []));
+        Assert.Null(LocalRequests.Refusal(context.Request, ["app"]));
+        context.Request.Headers.Origin = "http://other.example.net";
+        Assert.NotNull(LocalRequests.Refusal(context.Request, ["app"]));
+    }
+
     [Fact]
     [Trait("Req", "LOC-03")]
     public void A_database_password_file_refuses_to_start_in_production()

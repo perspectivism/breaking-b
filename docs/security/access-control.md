@@ -17,7 +17,7 @@ Who can sign in to Breaking B, what each role may do, and how administration is 
 
 A deployment signs people and programs in with Microsoft Entra ID (IAM-01): the web app through the Microsoft Authentication Library (MSAL), and the application programming interface (API) and Model Context Protocol (MCP) server by checking each token's signature, issuer, audience and lifetime. A person signs in and out on Microsoft's page; the web app keeps tokens for the browser tab's session only. The API writes the authority, client ID and scope into the page it serves, and the page's Content Security Policy lets it connect to and frame only that authority. Programs use their own identity with a federated credential or certificate, never a secret: a program's token that Entra marks as obtained with a client secret (`azpacr` or `appidacr` of `1`) is refused. Settings: [Development](../development.md#development-sign-in).
 
-Development sign-in, for Docker Compose and the dev container, signs every request in as one user. The API refuses to start in Production with it (IAM-07).
+Development sign-in, for Docker Compose and the dev container, signs every request in as one user, and [refuses requests from other web pages](../development.md#development-sign-in). The API refuses to start in Production with it (IAM-07).
 
 ## Roles
 

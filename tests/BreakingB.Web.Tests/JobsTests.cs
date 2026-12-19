@@ -94,6 +94,9 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await AddAsync(page, Synthetic837.File(body), "claims.txt");
         await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+
+        // The job is queued only once the page has its answer.
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
         await page.ReloadAsync();
 

@@ -49,7 +49,7 @@ To use other ports, put any of these in `.env` beside `compose.yaml`: `BREAKINGB
 
 Every published port listens on `127.0.0.1` only. The database and Prometheus sit on internal networks that only the services using them join. PostgreSQL and Grafana each publish their port from a network of their own, so neither can reach the other.
 
-Development sign-in signs every request in without Microsoft Entra ID. The app refuses to start with it in Production, and refuses password-file database authentication there too (LOC-03).
+Development sign-in signs every request in without Microsoft Entra ID, so the app answers only at `localhost` or an IP address and refuses requests that other web pages send. To reach it by another name, set `Authentication__Development__Hosts__0` to that name on `app`. The app refuses to start with it in Production, and refuses password-file database authentication there too (LOC-03).
 
 ## Local credentials
 

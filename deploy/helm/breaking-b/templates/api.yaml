@@ -52,6 +52,14 @@ spec:
             - name: Authentication__Entra__WebScope
               value: {{ . | quote }}
             {{- end }}
+            {{- else }}
+            {{- /* Development sign-in answers only to the names listed here, besides localhost and addresses (IAM-07). */}}
+            - name: Authentication__Development__Hosts__0
+              value: {{ printf "%s-api" (include "bb.name" .) | quote }}
+            {{- with .Values.publicUrl }}
+            - name: Authentication__Development__Hosts__1
+              value: {{ (urlParse .).hostname | quote }}
+            {{- end }}
             {{- end }}
             {{- with .Values.publicUrl }}
             - name: Mcp__Resource

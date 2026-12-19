@@ -323,7 +323,7 @@ Full text: [Spec 2, section 15](../../specs/02-application/spec.md#15-identity-a
 | IAM-04 | The deployer is the first Admin | The script refuses to leave no Admin |
 | IAM-05 | Admin and user lists | Ambiguous names stop; a group failure is explained |
 | IAM-06 | No-Admin warning | Banner and alert appear |
-| IAM-07 | Development sign-in refused in Production | Startup fails |
+| IAM-07 | Development sign-in refused in Production and to other web pages | Startup fails; foreign hosts and origins get `403` |
 | IAM-08 | Workload and managed identities, no keys | Bicep holds no password or key |
 
 ## Related

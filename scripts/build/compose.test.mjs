@@ -15,6 +15,19 @@ test("Grafana and PostgreSQL share no network", () => {
   assert.deepEqual(shared, []);
 });
 
+test("the host test's smoke client calls the app by a name development sign-in answers to (IAM-07)", () => {
+  // js-yaml knows nothing of Compose's !reset tag.
+  const text = readFileSync(
+    new URL("../dev/host-test/compose.host-test.yaml", import.meta.url),
+    "utf8",
+  ).replaceAll("!reset ", "");
+  const { app, smoke } = load(text).services;
+  assert.equal(
+    app.environment.Authentication__Development__Hosts__0,
+    new URL(smoke.command.at(-1)).hostname,
+  );
+});
+
 test("the database and metrics networks are internal", () => {
   for (const name of ["data", "telemetry"])
     assert.equal(compose.networks[name].internal, true, name);

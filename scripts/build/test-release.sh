@@ -57,9 +57,11 @@ check "the release notes name the image's digest once, also after a rerun (SEC-1
 mkdir "$work/bin"
 cat >"$work/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
-# A fake gh: runs?head_sha answers from $GH_RUN, jobs from $GH_JOBS (one
-# line per call, the last one repeating, of "<status> <conclusion> <name>"
-# jobs separated by ";"; a line "error" fails that call).
+# A fake gh: ci.yml's runs?head_sha answers from $GH_RUN, jobs from $GH_JOBS
+# (one line per call, the last one repeating, of "<status> <conclusion>
+# <name>" jobs separated by ";"; a line "error" fails that call). The other
+# workflows answer success, or as the newest "<file>=<answers>" in
+# $GH_OTHERS says, the answers separated by "," and the last one repeating.
 case "$1 $2" in
   "api repos/"*"/git/ref/heads/main") [ "${GH_MAIN:-}" != error ] || exit 1; printf 'c%.0s' {1..40}; echo ;;
   "api repos/"*"/compare/"*)
@@ -69,7 +71,14 @@ case "$1 $2" in
     [[ $3 =~ ^oci://.+@sha256:[0-9a-f]{64}$ && " $* " == *" --signer-workflow example/breaking-b/.github/workflows/release.yml "* &&
       " $* " == *" --source-ref refs/heads/main "* ]] || { echo "unexpected verification: $*" >&2; exit 9; }
     [ "${GH_ATTESTED:-yes}" = yes ] || { echo "no attestation" >&2; exit 1; } ;;
-  *"/actions/workflows/ci.yml/runs?head_sha="*) [ -z "${GH_RUN:-}" ] || echo "$GH_RUN" ;;
+  *"/actions/workflows/ci.yml/runs?head_sha="*"&event=push&branch=main&"*) [ -z "${GH_RUN:-}" ] || echo "$GH_RUN" ;;
+  *"/actions/workflows/"*"/runs?head_sha="*"&event=push&branch=main&"*)
+    file=${2#*/actions/workflows/}; file=${file%%/*}; answers=success
+    for o in ${GH_OTHERS:-}; do [ "${o%%=*}" != "$file" ] || answers=${o#*=}; done
+    n=$(cat "$GH_STATE/calls-$file" 2>/dev/null || echo 0); echo $((n + 1)) >"$GH_STATE/calls-$file"
+    IFS=, read -ra answer <<<"$answers"; [ "$n" -lt "${#answer[@]}" ] || n=$((${#answer[@]} - 1))
+    [ "${answer[n]}" != error ] || { echo "HTTP 502" >&2; exit 1; }
+    echo "${answer[n]}" ;;
   *"/jobs?"*)
     n=$(cat "$GH_STATE/calls" 2>/dev/null || echo 0); echo $((n + 1)) >"$GH_STATE/calls"
     line=$(sed -n "$((n + 1))p" "$GH_JOBS"); [ -n "$line" ] || line=$(tail -n 1 "$GH_JOBS")
@@ -86,7 +95,7 @@ wait_for() {
   local run="$1" minutes="$2"
   shift 2
   printf '%s\n' "$@" >"$work/jobs"
-  rm -f "$work/calls"
+  rm -f "$work"/calls*
   PATH="$work/bin:$PATH" GH_RUN="$run" GH_JOBS="$work/jobs" GH_STATE="$work" GITHUB_REPOSITORY=example/breaking-b \
     WAIT_POLL_SECONDS=0 "$root/scripts/build/wait-for-host-test.sh" "$commit" "$minutes" "${PREVIOUS:-none}"
 }
@@ -116,6 +125,19 @@ check "a commit that is not a full SHA is a usage error" \
   refused env GITHUB_REPOSITORY=example/breaking-b "$root/scripts/build/wait-for-host-test.sh" main
 check "the previous release is a required argument (CI-10)" \
   refused env GITHUB_REPOSITORY=example/breaking-b "$root/scripts/build/wait-for-host-test.sh" "$commit" 1
+# The other workflows a release needs.
+passing="$build;completed success $host;$first"
+with_others() { local others=$1; shift; GH_OTHERS=$others "$@"; }
+for file in accuracy.yml docs.yml guards.yml; do
+  for ended in failure cancelled skipped; do
+    check "a run of $file that ended $ended stops publishing (CI-10)" \
+      refused_because "the workflow $file ended $ended" with_others "$file=$ended" wait_for 17 1 "$passing"
+  done
+  check "publishing waits for $file to start, run and pass, past an API error (CI-10)" \
+    with_others "$file=missing,running,error,success" wait_for 17 1 "$passing"
+  check "no run of $file within the wait stops publishing (CI-10)" \
+    refused_because "no $file run yet" with_others "$file=missing" wait_for 17 0 "$passing"
+done
 # wait_after_release: wait_for, when release 1.0.0 came before.
 wait_after_release() { PREVIOUS=1.0.0 wait_for "$@"; }
 check "once a release exists, a host test that passed only the first release's path stops publishing (CI-10, DB-05)" \

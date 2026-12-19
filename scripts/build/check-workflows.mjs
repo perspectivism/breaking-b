@@ -191,9 +191,10 @@ function longest(jobs, id) {
 /**
  * Findings for the release jobs' wait for CI (CI-10): each publishing job passes the commit, a wait and the
  * previous release to wait-for-host-test.sh; the wait outlasts CI's own time limits, with 15 minutes for queues,
- * and the job outlasts the wait by 30; and the host test's steps are named as that script looks for them.
+ * and the job outlasts the wait by 30; the host test's steps are named as that script looks for them; and each
+ * other workflow it waits for runs on every push to main, or it would wait for nothing.
  */
-export function checkReleaseGate(ciText, releaseText, gateText) {
+export function checkReleaseGate(ciText, releaseText, gateText, readWorkflow) {
   const findings = [];
   const ci = load(ciText).jobs ?? {};
   const limit = Math.max(...Object.keys(ci).map((id) => longest(ci, id))) + 15;
@@ -233,6 +234,21 @@ export function checkReleaseGate(ciText, releaseText, gateText) {
     .filter((n) => n.startsWith("Host test:"));
   if (names.length !== 2 || !names.every((n) => gateText.includes(`"${n}"`)))
     findings.push("ci.yml: wait-for-host-test.sh looks for other host test steps than CI runs");
+  const others = /^readonly OTHERS="([^"]+)"$/m.exec(gateText)?.[1].split(" ") ?? [];
+  for (const name of ["accuracy.yml", "docs.yml", "guards.yml"])
+    if (!others.includes(name))
+      findings.push(`${name}: wait-for-host-test.sh does not wait for it`);
+  for (const name of others) {
+    const on = load(readWorkflow(name)).on ?? {};
+    const push = on.push;
+    if (
+      !("push" in on) ||
+      push?.paths ||
+      push?.["paths-ignore"] ||
+      (push?.branches && !push.branches.includes("main"))
+    )
+      findings.push(`${name}: a release waits for it, and it does not run on every push to main`);
+  }
   return findings;
 }
 
@@ -288,6 +304,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       readFileSync(join(dir, "ci.yml"), "utf8"),
       readFileSync(join(dir, "release.yml"), "utf8"),
       readFileSync(join(root, "scripts/build/wait-for-host-test.sh"), "utf8"),
+      (name) => readFileSync(join(dir, name), "utf8"),
     ),
   );
   for (const finding of findings) console.error(finding);

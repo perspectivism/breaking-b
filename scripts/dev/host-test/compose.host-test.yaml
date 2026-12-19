@@ -4,6 +4,9 @@
 # smoke client on the project's network.
 services:
   app:
+    environment:
+      # The smoke client calls the app by its service name (IAM-07).
+      Authentication__Development__Hosts__0: app
     image: breaking-b:${HOST_TEST_TAG:?}
     ports: !reset []
   grafana:

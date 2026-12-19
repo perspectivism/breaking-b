@@ -44,6 +44,9 @@ public sealed class DevelopmentSignIn(IOptionsMonitor<DevelopmentSignInOptions> 
 
 public sealed class DevelopmentSignInOptions : AuthenticationSchemeOptions
 {
+    /// <summary>Names the instance answers to besides localhost and IP addresses (<see cref="LocalRequests"/>).</summary>
+    public string[] Hosts { get; set; } = [];
+
     public string Identity { get; set; } = "00000000-0000-0000-0000-000000000001";
 
     public string[] Roles { get; set; } = [BreakingB.Identity.Roles.User];

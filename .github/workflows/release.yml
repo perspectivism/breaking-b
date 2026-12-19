@@ -6,7 +6,7 @@
 # the publish job, in this same run, publishes it: a release made with the
 # default GITHUB_TOKEN starts no other workflow. Publishing checks, with
 # the scripts of this run's own revision, that the commit is on main and
-# waits for its ci.yml run, host test included, to pass, then checks the commit out by
+# waits for its CI, host test included, to pass, then checks the commit out by
 # SHA and builds the image from an exported snapshot (scripts/build/image.sh), scans
 # it, pushes it, attests it and verifies the attestation before naming its
 # digest anywhere, then publishes the signed Helm chart, attaches the

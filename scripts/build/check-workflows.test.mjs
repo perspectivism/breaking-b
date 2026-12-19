@@ -250,7 +250,8 @@ test("each publishing job passes the gate all it needs and outlasts CI (CI-10)",
   const ci = read(".github/workflows/ci.yml");
   const release = read(".github/workflows/release.yml");
   const gate = read("scripts/build/wait-for-host-test.sh");
-  assert.deepEqual(checkReleaseGate(ci, release, gate), []);
+  const workflow = (f) => read(`.github/workflows/${f}`);
+  assert.deepEqual(checkReleaseGate(ci, release, gate, workflow), []);
   const broken = [
     [ci, release.replace(' "${PREVIOUS:-none}"', ""), /mapping-pack must call/],
     [ci, release.replace('150 "$PREVIOUS"', '90 "$PREVIOUS"'), /publish waits 90 minutes/],
@@ -261,6 +262,21 @@ test("each publishing job passes the gate all it needs and outlasts CI (CI-10)",
   ];
   for (const [c, r, why] of broken) {
     assert.ok(c !== ci || r !== release, String(why));
-    assert.match(checkReleaseGate(c, r, gate).join("\n"), why);
+    assert.match(checkReleaseGate(c, r, gate, workflow).join("\n"), why);
   }
+  assert.match(
+    checkReleaseGate(
+      ci,
+      release,
+      gate.replace("accuracy.yml docs.yml", "accuracy.yml"),
+      workflow,
+    ).join(),
+    /docs\.yml: wait-for/,
+  );
+  for (const on of [
+    "pull_request:",
+    "push: { branches: [other] }",
+    "push: { branches: [main], paths: [docs] }",
+  ])
+    assert.equal(checkReleaseGate(ci, release, gate, () => `on:\n  ${on}\n`).length, 3, on);
 });
