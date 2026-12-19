@@ -1,6 +1,6 @@
 # The licensed tier's files (TST-04): path under data/licensed/, address, SHA-256. scripts/dev/fetch-licensed.sh
 # downloads them and refuses any whose hash differs. Each address was read from its CMS or First Coast page and its
-# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18, RVU27A and PFREV27A on 2026-12-19). When a publisher replaces a file, review the new one, then change its line here,
+# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18, RVU27A, PFREV27A and Transmittal R11772OTN on 2026-12-19). When a publisher replaces a file, review the new one, then change its line here,
 # the test that reads it, and the licensed artifacts table in docs/specification/dataset-inventory.md together.
 2010anesbase.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2010anesbase.zip	19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b
 2011anesbasefin.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2011anesbasefin.zip	4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9
@@ -45,6 +45,7 @@ july-2026-opps-addendum.zip	https://www.cms.gov/files/zip/july-2026-opps-addendu
 manuals/clm104c04.pdf	https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/clm104c04.pdf	807c7b346a8bfe2dab2e5a0db22d1193adcea4d2c5adf796bccdc71784a03885
 manuals/clm104c12.pdf	https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/clm104c12.pdf	71689eed983a6ef4a5a5d9313655ea732ff0329adf03b85183e9755f025e74a8
 manuals/clm104c23.pdf	https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/clm104c23.pdf	f6410f29928a35d580936a6f3cf32a1317ca8a90a9dd1f1ffe46c3e6c8a61286
+manuals/r11772otn.pdf	https://www.cms.gov/files/document/r11772otn.pdf	a22794df4c1de4d734c42b64475d9078d30bd213b92963c93e9e76687507c279
 manuals/r13910otn.pdf	https://www.cms.gov/files/document/r13910otn.pdf	70cfb74157d39c8c351d59196112ef381cd614b2192537a1bccf4bb185a5a81f
 manuals/r14071otn.pdf	https://www.cms.gov/files/document/r14071otn.pdf	ddd290f59c1a992a6e384aad5429fab229d229d4fee2cbede3e07a8ca48ca571
 medicare-ncci-2026-q4-hospital-ptp-edits-ccioph-v323r0-f1.zip	https://www.cms.gov/files/zip/medicare-ncci-2026-q4-hospital-ptp-edits-ccioph-v323r0-f1.zip	fdf7651190e17f601e9a7112ea9a3107d078469c3bb49a42a79785afc4e83fe6

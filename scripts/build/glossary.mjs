@@ -27,7 +27,7 @@ const FOOTER = `## Related
 `;
 
 // CMS publishes its rules in the Federal Register.
-const HOSTS = ["www.cms.gov", "www.federalregister.gov"];
+const HOSTS = ["www.cms.gov", "www.federalregister.gov", "www.govinfo.gov"];
 const FIELDS = ["term", "fullName", "definition", "explanation", "sources"];
 
 const order = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });

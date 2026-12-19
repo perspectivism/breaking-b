@@ -50,6 +50,7 @@ public static partial class PaymentModifiers
     /// <summary>Every role, by its key (sorted).</summary>
     public static readonly IReadOnlyList<PaymentModifierRole> Roles =
     [
+        new("anesthesia-without-time", "Anesthesia paid without time units (codes)", "anesthesia.time-units", "claims-manual-12", "50", Several: true, Codes: true),
         new("assistant-at-surgery", "Assistant at surgery", "physician-fee-schedule.assistant", "claims-manual-23", "50.6", Several: true),
         new("bilateral", "Bilateral procedure", "physician-fee-schedule.bilateral", "claims-manual-23", "50.6"),
         new("co-surgeons", "Two surgeons", "physician-fee-schedule.co-surgeons", "claims-manual-23", "50.6"),
@@ -71,6 +72,7 @@ public static partial class PaymentModifiers
         new("return-to-operating-room", "Return to the operating room for a related procedure", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.2"),
         new("same-day-visit-codes", "Visits reduced with a 0-day surgery on the same day, from 2027 (codes)", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null, Several: true, Codes: true),
         new("same-day-visit-modifier", "Visit billed with a 0-day surgery on the same day, from 2027", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null),
+        new("screening-support", "Anesthesia and sedation of a colorectal screening that became diagnostic (codes)", "common.preventive-services", "transmittal-12656", null, Several: true, Codes: true),
         new("separate-payment", "Paid apart from the global surgical package", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.4", Several: true),
         new("surgical-care-only", "Surgical care only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("team-surgeons", "Team surgery", "physician-fee-schedule.co-surgeons", "claims-manual-23", "50.6"),

@@ -68,8 +68,12 @@ public sealed class PhysicianLicensedTests
         data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, modifiers) };
 
         // Pricing only reads the snapshot, so the rows are priced in parallel; a race would show as a mismatch.
+        // The file also lists a non-facility amount for an interpretation of an abnormal smear (PC/TC indicator 8), which the
+        // relative value file's layout says is paid for a hospital's inpatients alone: "No payment is recognized" for "hospital
+        // outpatients or non-hospital patients" (RVU27A.pdf, attachment A). There the estimate must refuse it, with the reason.
+        var rates = data.Physician.Releases.Single().Data;
         var mismatched = new ConcurrentBag<string>();
-        var compared = 0;
+        var (compared, refused) = (0, 0);
         Parallel.ForEach(rows, row =>
         {
             foreach (var (setting, expected) in new[] { (PhysicianSystem.NonFacility, row.NonFacility), (PhysicianSystem.Facility, row.Facility) })
@@ -88,6 +92,15 @@ public sealed class PhysicianLicensedTests
                 var allowed = priced.Estimates.Count > 0 ? priced.Estimates[0].Amounts[AmountKind.Allowed] : null;
                 var actual = allowed?.Value;
                 Interlocked.Increment(ref compared);
+                if (setting == PhysicianSystem.NonFacility && rates.Find(row.Code, row.Modifier)?.Pctc == "8")
+                {
+                    Interlocked.Increment(ref refused);
+                    if (actual is null && allowed?.Reason?.Code == ReasonCodes.MedicareDoesNotPay)
+                    {
+                        continue;
+                    }
+                }
+
                 if (actual != expected)
                 {
                     mismatched.Add($"{(row.LevelOne ? $"Level I row at line {row.Line} of {row.File}" : $"{row.Code} {row.Modifier}")} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? allowed?.Reason?.Code ?? priced.Unavailable?.Code ?? "none"}");
@@ -97,7 +110,7 @@ public sealed class PhysicianLicensedTests
 
         Assert.Equal(rows.Count * 2, compared);
         Assert.True(compared >= quarter.Least, $"{compared} amounts compared");
-        TestContext.Current.SendDiagnosticMessage($"{quarter.Name} {(levelOne ? "Level I" : "Level II")}: {compared} amounts compared, {mismatched.Count} differ");
+        TestContext.Current.SendDiagnosticMessage($"{quarter.Name} {(levelOne ? "Level I" : "Level II")}: {compared} amounts compared, {refused} of them not payable outside a hospital, {mismatched.Count} differ");
         Assert.True(mismatched.IsEmpty, $"{quarter.Name}: {mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Order(StringComparer.Ordinal).Take(20))}");
     }
 

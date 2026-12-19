@@ -24,14 +24,16 @@ An independent review (2026-12-19) found that the Centers for Medicare & Medicai
 
 Chosen: option 2. The transmittal names the sedation codes among those that get the lower coinsurance, and the law covers any service furnished in connection with the screening in the same encounter. The manual's sentence is read as saying that the coinsurance is not waived in full, which is so until 2030.
 
-- **Practitioners and ambulatory surgical centers:** PT on a line of the same practitioner's, or the same center's, claim covers that day's CPT codes that start with 1 to 6 and G0500. A line with PT of its own also gets it when it is another surgical procedure, anesthesia, or a CPT code in the section that holds sedation.
+- **Practitioners and ambulatory surgical centers:** PT on a listed line of the same practitioner's, or the same center's, claim covers that day's listed services: CPT codes that start with 1 to 6, G0500, and the anesthesia and second sedation code. PT on any other service counts for no line but its own.
+- **The two codes** are read from the transmittal while CPT content is enabled and confirmed by an Admin, as [decision 0021](0021-payment-modifiers.md) has it. Until then, what Medicare and the patient pay is unknown for a CPT code that could be one of them on a day with PT, and where PT is only on such a code.
+- **Level II procedures:** the transmittal lists none, but the surgical center manual (chapter 14, 30) applies the rule "regardless of the code that is billed", so one with PT of its own gets it for that line alone.
 - **Hospital outpatient:** PT on any line of the date covers every service of the date paid under status indicator J1 or T. The line takes the lower of that percentage and its own copayment's share, and the inpatient deductible still caps it.
-- **Lines held out of pricing** count when they have PT and the date.
+- **Lines held out of pricing** count when they have PT and the date. When the only line with PT has no readable date, the split is unknown.
 
 ### Consequences
 
 - Good: the patient's share matches how CMS processes the claim.
-- Bad: the list's anesthesia and second sedation code cannot be named in public software, so a line with either and no PT of its own gets the usual coinsurance. The manual has both reported with PT.
+- Bad: an Admin has one more list to confirm.
 - Bad: PT on a service CMS does not list, such as a drug, still leaves who pays unknown.
 - Bad: Breaking B does not check that the claim has a colorectal procedure that day, without which the IOCE returns a hospital's claim (edit 120).
 

@@ -390,20 +390,23 @@ internal sealed class AscDeviceRule(int position) : Adjustment
         // Each pair's share is of the rate for one procedure, before any other pair's cut.
         var before = draft.Running!;
         var rate = draft.Line.Units == 1 ? before : draft.Trace.Add(Rule, "Amount for one procedure", Operation.Divide, [before, draft.Line.UnitsValue]);
+        // What is left of that one procedure, which its cuts together cannot exceed; the line's other units stay whole.
+        var left = rate;
         foreach (var (release, pair, device) in cuts)
         {
             var share = new TraceValue("Share CMS removes for the device and the procedure", pair.Share, draft.Line.Data.AscCodePairs.Source(release, pair.Row, "share", draft.Line.Day), ValueFormat.Percent);
             var cut = draft.Trace.Add(Rule, "Cut for the separately paid device", Operation.Multiply, [rate, share], true, facts: [new TraceFact("Device", $"{pair.Device}, line {device}", new EntrySource("code"))]);
-            if (cut.Value > draft.Running!.Value)
+            if (cut.Value > left.Value)
             {
-                cut = draft.Trace.Add(Rule, "Cut, no more than what is left", Operation.LesserOf, [cut, draft.Running]);
+                cut = draft.Trace.Add(Rule, "Cut, no more than what is left of the procedure", Operation.LesserOf, [cut, left]);
             }
 
             draft.Change(Rule, "After the cut for the separately paid device", Operation.Subtract, cut, true);
+            left = draft.Line.Units == 1 ? draft.Running! : cuts.Count == 1 ? left : draft.Trace.Add(Rule, "Left of the one procedure", Operation.Subtract, [left, cut]);
         }
 
         // The cuts are of one of the line's procedures, so the discount ranks the others at the whole rate.
-        if (draft.Line.Units > 1 && draft.Running!.Value >= rate.Value)
+        if (draft.Line.Units > 1)
         {
             draft.Whole = rate;
         }

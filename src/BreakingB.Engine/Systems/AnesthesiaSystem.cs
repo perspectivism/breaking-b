@@ -125,6 +125,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
         var policy = line.Data.Policy;
         var modifier = PaymentModifiers(line)[0];
+        var timed = modifier != Supervised && HasTime(line) != false;
         var parameter = modifier == Supervised ? "anesthesia-supervision-base-units" : "anesthesia-time-unit-minutes";
         if (policy.Find(parameter, line.Day) is not { } stated)
         {
@@ -145,6 +146,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
         var trace = draft.Trace;
         var facts = new List<TraceFact> { new("Payment modifier", modifier, new EntrySource("modifiers")) };
         facts.AddRange(placeFacts);
+        var published = new TraceValue("Base units", baseUnits.Units, line.Data.BaseUnits.Source(unitsRelease, baseUnits.Row, "base_units", line.Day), ValueFormat.Number);
         TraceValue units;
         if (modifier == Supervised)
         {
@@ -152,12 +154,16 @@ public sealed class AnesthesiaSystem : PaymentSystem
             draft.Label(new Reason(ReasonCodes.AnesthesiaSupervised, ("units", stated.Value.ToString("0.##", CultureInfo.InvariantCulture))));
             units = trace.Add(Supervision, "Allowable units", Operation.Take, [new TraceValue("Base units for medical supervision", stated.Value, new PolicySource(stated), ValueFormat.Number)]);
         }
+        else if (!timed)
+        {
+            draft.Label(new Reason(ReasonCodes.AnesthesiaWithoutTime));
+            units = trace.Add(TimeUnits, "Allowable units, without time units", Operation.Take, [published]);
+        }
         else
         {
             // Anesthesia minutes divided by 15, rounded to one decimal (50.G).
             var minutes = new TraceValue("Anesthesia time in minutes", line.Line.Units!.Value, new EntrySource("units"), ValueFormat.Number);
             var time = trace.AddRoundedToTenths(TimeUnits, "Time units", Operation.Divide, [minutes, new TraceValue("Minutes per time unit", stated.Value, new PolicySource(stated), ValueFormat.Number)]);
-            var published = new TraceValue("Base units", baseUnits.Units, line.Data.BaseUnits.Source(unitsRelease, baseUnits.Row, "base_units", line.Day), ValueFormat.Number);
             units = trace.Add(Formula, "Allowable units", Operation.Add, [published, time]);
         }
 
@@ -180,10 +186,15 @@ public sealed class AnesthesiaSystem : PaymentSystem
             draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
         }
 
+        if (PaymentModifiers(line) is [not Supervised] && HasTime(line) is null)
+        {
+            draft.Check(TimeUnits, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.AnesthesiaTimeUnconfirmed), Draft.AfterFee);
+        }
+
         PreventiveServices.Check(draft, CostShare(line));
     }
 
-    public override CostShare CostShare(LineContext line) => PreventiveServices.CostShare(line, base.CostShare(line), supported: true);
+    public override CostShare CostShare(LineContext line) => PreventiveServices.CostShare(line, base.CostShare(line), surgical: false);
 
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
     {
@@ -207,6 +218,8 @@ public sealed class AnesthesiaSystem : PaymentSystem
         yield return new InputNeed("modifiers", true, "A payment modifier says who furnished the service and whether a physician directed it.", [.. Payment.Order(StringComparer.Ordinal)]) { Rule = Formula };
         yield return PaymentModifiers(line).Contains(Supervised)
             ? new InputNeed("units", false, "Medical supervision is paid in base units, so the anesthesia time is not used.", []) { Rule = Supervision }
+            : HasTime(line) == false
+            ? new InputNeed("units", false, "Medicare pays this service in base units, so the anesthesia time is not used.", []) { Rule = TimeUnits }
             : new InputNeed("units", true, "The anesthesia time in minutes; Medicare counts a time unit for each 15.", []) { Rule = TimeUnits };
         yield return new InputNeed("participation", false, "Only payment to a provider who participates is implemented for anesthesia.", ["participating"]) { Rule = Formula };
 
@@ -216,8 +229,12 @@ public sealed class AnesthesiaSystem : PaymentSystem
         }
     }
 
-    // Medical supervision is paid in base units alone (chapter 12, 50.D).
-    public override bool UsesUnits(LineContext line) => !PaymentModifiers(line).Contains(Supervised);
+    // Medical supervision is paid in base units alone (chapter 12, 50.D), and so is the one code without time units (50.G).
+    public override bool UsesUnits(LineContext line) => !PaymentModifiers(line).Contains(Supervised) && HasTime(line) != false;
+
+    // Whether the code is paid for its time: the manual names one that is not, which an Admin confirms; null until then.
+    private static bool? HasTime(LineContext line) =>
+        line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.AnesthesiaWithoutTime, out var codes) && codes.Count > 0 ? !codes.Contains(line.Line.Code) : null;
 
     // A supplied rate is for one unit, and the units of an anesthesia line are minutes.
     public override Reason? Refuses(SuppliedRate rate, LineContext line) => new(ReasonCodes.RateMismatch, ("what", "type of amount"));
@@ -241,7 +258,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
             return new Reason(ReasonCodes.InputInvalid, ("input", "The set of modifiers"), ("problem", $"enter only one of {string.Join(", ", modifiers)}"), ("field", "modifiers"));
         }
 
-        if (modifiers[0] != Supervised)
+        if (modifiers[0] != Supervised && HasTime(line) != false)
         {
             if (line.Line.Units is not { } minutes)
             {

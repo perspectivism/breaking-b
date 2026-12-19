@@ -380,6 +380,30 @@ public sealed class AmbulanceTests
         Assert.Equal("450.00", result.Requested.Estimate("2").Show()[1]);
     }
 
+    // Chapter 15, 20.3: "Air ambulance services may be paid only for ambulance services to a hospital."
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "ambulance.air-destination")]
+    [InlineData("SH", "SH", "5000.00", "300.50", null)]
+    [InlineData("SI", "SI", "5000.00", "300.50", null)]
+    [InlineData("SX", "SX", "5000.00", "300.50", null)]
+    [InlineData("HN", "HN", ReasonCodes.MedicareDoesNotPay, ReasonCodes.MedicareDoesNotPay, null)]
+    [InlineData("HR", null, ReasonCodes.MedicareDoesNotPay, ReasonCodes.MedicareDoesNotPay, null)]
+    [InlineData("SH", null, "5000.00", "300.50", null)]
+    [InlineData(null, null, "5000.00", "300.50", ReasonCodes.MissingInput)]
+    public void An_air_ambulance_is_paid_only_to_a_hospital(string? transport, string? mileage, string flight, string miles, string? asks)
+    {
+        var result = PricingEngine.Standard.Price(Request(Trip(Helicopter, transport is null ? [] : [transport]), Trip(AirMiles, mileage is null ? [] : [mileage]) with { Id = "2", Units = 10 }), World);
+        Invariants.Hold(result);
+        Assert.Equal([flight, miles], [result.Requested.Estimate("1").Show()[1], result.Requested.Estimate("2").Show()[1]]);
+        Assert.Equal(asks, result.Requested.Estimate("1").Checks.SingleOrDefault(c => c.Rule == "ambulance.air-destination" && c.Status == CheckStatus.Skipped)?.Reasons.Single().Code);
+        Assert.Equal("0.00", Estimate(Trip(Helicopter, "SP")).Show()[2]);
+
+        // A ground ambulance may go elsewhere, and a patient who died was taken nowhere.
+        Assert.Equal("400.00", Estimate(Trip(Basic, "HN")).Show()[1]);
+        Assert.Equal("5000.00", Estimate(Trip(Helicopter, "QL")).Show()[1]);
+    }
+
     [Fact]
     [Trait("Rule", "ambulance.dialysis")]
     public void Dialysis_reduction_was_smaller_before_october_2018()

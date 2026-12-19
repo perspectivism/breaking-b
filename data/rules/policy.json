@@ -147,9 +147,9 @@
       "retrieved": "2026-12-11"
     },
     "sequestration": {
-      "title": "2 U.S.C. 901a(6)",
-      "url": "https://www.govinfo.gov/link/uscode/2/901a",
-      "retrieved": "2026-12-09"
+      "title": "2 U.S.C. 901a(6), as amended by H.R. 1520, section 308: through the first 6 months of fiscal year 2033's order, which begins in April",
+      "url": "https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm",
+      "retrieved": "2026-12-19"
     },
     "transmittal-14517": {
       "title": "CMS Transmittal R14071OTN, change request 14517: reduction of payment for separately identifiable E/M services on the same day as a 0-day global surgical procedure",
@@ -522,7 +522,7 @@
     {
       "name": "sequestration",
       "from": "2022-07-01",
-      "until": "2033-03-01",
+      "until": "2033-10-01",
       "value": 0.02,
       "source": "sequestration"
     }

@@ -343,16 +343,18 @@ public sealed class AscTests
         Assert.Equal(["1100.00", "1100.00", "916.30", "165.00"], Estimate(Done(Surgery, modifiers: "PT"), DeductibleStatus.NotMet).Show());
 
         // Transmittal 11772: the modifier on one line covers the surgical procedures of the claim and date, whose codes
-        // Level I's surgery section holds; a drug is none of them, and another center's claim is another.
+        // Level I's surgery section holds; a drug is none of them, and another center's claim is another. On a Level II
+        // procedure, which the transmittal does not list, the modifier covers that line alone.
         var section = new string('2', 5);
         var data = World with
         {
             Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Append(section).Select(c => Code(c)), [Code("PT")]))),
             Asc = Dataset("asc", Release(new AscRelease(new Dictionary<string, AscRate>(Rates.Rates) { [section] = Surgical("G2", 1000) with { Discounted = false } }.ToFrozenDictionary()))),
         };
-        Assert.Equal(["165.00", "165.00", "10.00"], Patients(Done(Surgery, "1", "PT"), Done(section, "2"), Done(Drug, "3")));
-        Assert.Equal("220.00", Patients(Done(Surgery, "1", "PT") with { Cbsa = Rural }, Done(section, "2"), Done(Drug, "3"))[1]);
-        Assert.Equal("220.00", Patients(Done(Surgery, "1", "PT") with { DateOfService = Day.AddDays(1) }, Done(section, "2"), Done(Drug, "3"))[1]);
+        Assert.Equal(["165.00", "165.00", "10.00"], Patients(Done(section, "1", "PT"), Done(section, "2"), Done(Drug, "3")));
+        Assert.Equal(["165.00", "220.00", "10.00"], Patients(Done(Surgery, "1", "PT"), Done(section, "2"), Done(Drug, "3")));
+        Assert.Equal("220.00", Patients(Done(section, "1", "PT") with { Cbsa = Rural }, Done(section, "2"), Done(Drug, "3"))[1]);
+        Assert.Equal("220.00", Patients(Done(section, "1", "PT") with { DateOfService = Day.AddDays(1) }, Done(section, "2"), Done(Drug, "3"))[1]);
 
         string[] Patients(params LineRequest[] lines)
         {
@@ -494,8 +496,8 @@ public sealed class AscTests
         Assert.Equal("1200.00", Charged(1600));
         Assert.Equal("1430.00", Charged(1760));
 
-        // Two devices' cuts of 0.8 each leave less than one whole procedure: (2200 - 1760) x 0.75.
-        Assert.Equal("330.00", Beside([(PassThrough, Surgery, 0.8m), (Skin, Surgery, 0.8m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2"), Done(Skin, "3")).Estimate("1").Show()[1]);
+        // Two devices' cuts of 0.8 each take all of one procedure and nothing of the other: 1100 in full and half of 0.
+        Assert.Equal("1100.00", Beside([(PassThrough, Surgery, 0.8m), (Skin, Surgery, 0.8m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2"), Done(Skin, "3")).Estimate("1").Show()[1]);
 
         string Charged(decimal charge) => Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2, Charge = charge }, Done(PassThrough, "2")).Estimate("1").Show()[1];
     }

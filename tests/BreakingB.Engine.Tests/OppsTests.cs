@@ -121,6 +121,8 @@ public sealed class OppsTests
     private static readonly Dictionary<string, OppsApc> Groups = new()
     {
         ["1520"] = Group("1520", "New Technology - Level 20", "T", 2000),
+        ["5012"] = Group("5012", "Synthetic Clinic Visits", "V", 136.02m),
+        ["5025"] = Group("5025", "Synthetic Level 5 Visits", "V", 608.43m),
         ["5194"] = Group("5194", "Synthetic Level 5 Procedures", "J1", 12000),
         ["5864"] = Group("5864", "Synthetic Partial Hospitalization", "P", 418.45m),
         ["8007"] = Group("8007", "Synthetic Imaging Without Contrast Composite", "S", 700),
@@ -805,6 +807,23 @@ public sealed class OppsTests
         };
     }
 
+    // Chapter 4, 231.2: whole blood and packed red cells may carry the blood deductible, which needs the charges for the blood.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "opps.cost-sharing")]
+    [InlineData("P9010", true)] // Whole blood.
+    [InlineData("P9016", true)] // Red blood cells.
+    [InlineData("P9017", false)] // Plasma.
+    public void Blood_the_deductible_may_cover_says_so(string code, bool says)
+    {
+        var data = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([Code(code)], [Code("BL")]))),
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [code] = Rate("R", "9510", 200) }.ToFrozenDictionary()))),
+        };
+        Assert.Equal(says, Estimate(Done(code), data: data).Facts.Labels.Codes().Contains(ReasonCodes.BloodDeductible));
+    }
+
     // A part of a unit is not a service, whatever its status indicator; a drug's is rounded up (chapter 4, 20.4; JW and JZ
     // FAQ, answer 11).
     [Fact]
@@ -945,6 +964,52 @@ public sealed class OppsTests
         Assert.Equal("0.00", Encounter(Done(Admission, "2")).Estimate("2").Show()[2]);
         Assert.Equal("0.00", Encounter(hours with { DateOfService = Day.AddDays(1) }, Done(Admission, "2")).Estimate("2").Show()[2]);
         Assert.Equal("0.00", Encounter(hours, Done(Admission, "2"), Done(Procedure, "3")).Estimate("2").Show()[2]);
+
+        // Another visit that day is status indicator V when not paid through APC 8011 (IOCE specification, 5.6.4 part 1, item 6);
+        // one the day before does not count, and a second referral is packaged.
+        var encounter = Encounter(hours, Done(Admission, "2"), Done(Visit, "3"));
+        Assert.Equal(["0.00", "152.34"], [encounter.Estimate("2").Show()[2], encounter.Estimate("3").Show()[1]]);
+        Assert.Equal("681.44", Encounter(hours, Done(Admission, "2"), Done(Visit, "3") with { DateOfService = Day.AddDays(-1) }).Estimate("2").Show()[1]);
+        encounter = Encounter(hours, Done(Admission, "2"), Done(Admission, "3"));
+        Assert.Equal(["681.44", "0.00"], [encounter.Estimate("2").Show()[1], encounter.Estimate("3").Show()[2]]);
+
+        // Without addendum A, the other visit's status indicator is not known.
+        var noApcs = World with { OppsApc = Dataset<FrozenDictionary<string, OppsApc>>("opps-apc") };
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(hours, Done(Admission, "2"), Done(Visit, "3")), noApcs, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+        Assert.Equal("681.44", Price(Request(hours, Done(Admission, "2")), noApcs, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+    }
+
+    // IOCE specification, 5.6.4 part 1, item 7: a visit not paid through APC 8011 takes its standard APC and status indicator, V,
+    // which packages a Q1 service on the claim (5.4.1). A referral packaged itself packages nothing.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_visit_packages_a_conditionally_packaged_service()
+    {
+        var encounter = Encounter(Done(Visit), Done(Stv, "2"), Done(TPackaged, "3"));
+        Assert.Equal(["152.34", "89.60"], [encounter.Estimate("1").Show()[1], encounter.Estimate("3").Show()[1]]);
+        Assert.Equal("0.00", encounter.Estimate("2").Show()[2]);
+
+        var hours = Done(Observation, "1") with { Units = 2 };
+        Assert.Equal("0.00", Encounter(hours, Done(Admission, "2"), Done(Stv, "3")).Estimate("3").Show()[2]);
+        Assert.Equal("112.00", Encounter(Done(Admission, "2"), Done(Stv, "3")).Estimate("3").Show()[1]);
+
+        var noApcs = World with { OppsApc = Dataset<FrozenDictionary<string, OppsApc>>("opps-apc") };
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Done(Visit), Done(Stv, "2")), noApcs, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+    }
+
+    // IOCE specification, 5.6.4 part 1, item 3, and edit 51: all the hours are on one line, and CMS returns a claim with more. The
+    // estimate says so where it matters; with fewer than 8 hours in all, or a T procedure, APC 8011 is not at stake.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    public void Observation_hours_on_two_lines_are_not_added_up()
+    {
+        LineRequest[] hours = [Done(Observation, "1") with { Units = 5 }, Done(Observation, "2") with { Units = 4, DateOfService = Day.AddDays(1) }];
+        Assert.Equal(ReasonCodes.ObservationLines, Encounter([.. hours, Done(Visit, "3")]).Estimate("3").Show()[1]);
+
+        Assert.Equal("152.34", Encounter(hours[0], hours[1] with { Units = 2 }, Done(Visit, "3")).Estimate("3").Show()[1]);
+        Assert.Equal("152.34", Encounter([.. hours, Done(Visit, "3"), Done(Procedure, "4")]).Estimate("3").Show()[1]);
     }
 
     // 90 FR 53448, section II.A.2.c(2): more than one imaging procedure of a family on one date is one payment at the

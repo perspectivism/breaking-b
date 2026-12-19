@@ -136,6 +136,46 @@ public sealed record ReconciliationResult
 }
 
 /// <summary>
+/// The claim control numbers of a job and of its remittances. A remittance repeats the claim's number (RCN-02), but Medicare
+/// keeps and returns only its first 20 characters (docs/bulk-and-edi.md, Matching), so a longer one is also answered by
+/// those 20.
+/// </summary>
+internal sealed class ClaimNumbers
+{
+    private const int Kept = 20;
+
+    private readonly IReadOnlyDictionary<string, int> _claims;
+    private readonly IReadOnlyDictionary<string, int> _remittances;
+    private readonly Dictionary<string, (int Count, string Claim)> _shortened;
+
+    /// <param name="counts">How many claims have each number, in the job and in the remittances.</param>
+    public ClaimNumbers((IReadOnlyDictionary<string, int> Job, IReadOnlyDictionary<string, int> Remittance) counts)
+    {
+        (_claims, _remittances) = counts;
+        _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.First().Key), StringComparer.Ordinal);
+    }
+
+    /// <summary>How many remittance claims could answer a claim with this number.</summary>
+    public int Remittances(string claim) => _remittances.GetValueOrDefault(claim) + (claim.Length > Kept ? _remittances.GetValueOrDefault(Shorten(claim)) : 0);
+
+    /// <summary>How many of the job's claims a remittance claim with this number could answer.</summary>
+    public int Claims(string remittance) => _claims.GetValueOrDefault(remittance) + _shortened.GetValueOrDefault(remittance).Count;
+
+    /// <summary>The number of the one remittance claim that answers a claim with this one, when neither could match another; else null.</summary>
+    public string? Answer(string claim)
+    {
+        var number = _remittances.ContainsKey(claim) ? claim : Shorten(claim);
+        return Remittances(claim) == 1 && Claims(number) == 1 ? number : null;
+    }
+
+    /// <summary>Whether a remittance claim with this number answers one claim that no other could.</summary>
+    public bool Answers(string remittance) =>
+        Claims(remittance) == 1 && Remittances(_claims.ContainsKey(remittance) ? remittance : _shortened[remittance].Claim) == 1;
+
+    private static string Shorten(string number) => number.Length > Kept ? number[..Kept].TrimEnd() : number;
+}
+
+/// <summary>
 /// Runs payment reconciliations (RCN-01, RCN-02): takes one under a lease once its job is complete, matches the
 /// remittance claims and lines to the job's claims in memory, prices each matched claim again with the deductible and
 /// coinsurance the remittance reports, compares, and publishes the report a batch at a time while the lease holds.
@@ -155,8 +195,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     {
         ReconciliationLease? lease;
         bool levelOneServed;
-        IReadOnlyDictionary<string, int> jobNumbers;
-        IReadOnlyDictionary<string, int> remittanceNumbers;
+        ClaimNumbers numbers;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
         {
             lease = await ReconciliationStore.TakeAsync(connection, clock.GetUtcNow(), options.Length, options.Attempts);
@@ -166,7 +205,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             }
 
             levelOneServed = (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).Serving.Exports;
-            (jobNumbers, remittanceNumbers) = await ReconciliationStore.ControlNumbersAsync(connection, lease.Job);
+            numbers = new ClaimNumbers(await ReconciliationStore.ControlNumbersAsync(connection, lease.Job));
         }
 
         var written = 0;
@@ -181,7 +220,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             {
                 page = await JobStore.InputsAsync(connection, lease.Job, after, options.ClaimsPerBatch);
                 links = page.Count == 0 ? new Dictionary<int, ClaimLinks>() : await JobStore.LinksAsync(connection, lease.Job, after, page[^1].Claim);
-                var certain = page.Select(l => l.ControlNumber).OfType<string>().Distinct(StringComparer.Ordinal).Where(n => Certain(n, jobNumbers, remittanceNumbers)).ToList();
+                var certain = page.Select(l => l.ControlNumber).OfType<string>().Distinct(StringComparer.Ordinal).Select(numbers.Answer).OfType<string>().ToList();
                 // A file finished since the counts were read requeues the reconciliation, so this run publishes nothing;
                 // until it stops, a number now held twice is left unmatched rather than stopping the worker.
                 remittances = certain.Count == 0 ? [] : (await ReconciliationStore.RemittancesAsync(connection, lease.Job, certain))
@@ -192,7 +231,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             var rows = new List<ReconciliationResult>();
             foreach (var claim in page.GroupBy(r => r.Claim))
             {
-                rows.AddRange(await ClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key), jobNumbers, remittanceNumbers, remittances));
+                rows.AddRange(await ClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key), numbers, remittances));
             }
 
             if (!await PublishAsync(lease, written, rows, complete: false, cancellationToken))
@@ -225,7 +264,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
                 page = await ReconciliationStore.AllRemittancesAsync(connection, lease.Job, cursor, RemittancePage);
             }
 
-            var rows = page.SelectMany(r => Unanswered(r, jobNumbers, remittanceNumbers, lease)).ToList();
+            var rows = page.SelectMany(r => Unanswered(r, numbers, lease)).ToList();
             var last = page.Count < RemittancePage;
             if (!await PublishAsync(lease, written, rows, last, cancellationToken) || last)
             {
@@ -242,10 +281,6 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             cursor = (page[^1].File, page[^1].Claim);
         }
     }
-
-    /// <summary>A claim matches only when one job claim and one remittance claim have its control number (RCN-02).</summary>
-    private static bool Certain(string number, IReadOnlyDictionary<string, int> job, IReadOnlyDictionary<string, int> remittance) =>
-        job.GetValueOrDefault(number) == 1 && remittance.GetValueOrDefault(number) == 1;
 
     private async Task<bool> PublishAsync(ReconciliationLease lease, int after, List<ReconciliationResult> rows, bool complete, CancellationToken cancellationToken)
     {
@@ -276,17 +311,16 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         IReadOnlyList<InputRow> lines,
         bool levelOneServed,
         ClaimLinks? links,
-        IReadOnlyDictionary<string, int> jobNumbers,
-        IReadOnlyDictionary<string, int> remittanceNumbers,
+        ClaimNumbers numbers,
         Dictionary<string, StoredRemittance> remittances)
     {
         var number = lines[0].ControlNumber;
-        if (number is null || remittanceNumbers.GetValueOrDefault(number) == 0)
+        if (number is null || numbers.Remittances(number) == 0)
         {
             return [.. lines.Select(l => Alone(l, ReasonCodes.Unmatched, Body(ReasonCodes.PricedClaimUnanswered), lease))];
         }
 
-        if (!Certain(number, jobNumbers, remittanceNumbers) || !remittances.TryGetValue(number, out var stored))
+        if (numbers.Answer(number) is not { } answer || !remittances.TryGetValue(answer, out var stored))
         {
             return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "remittance claim")), lease))];
         }
@@ -546,7 +580,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             : null;
 
     /// <summary>The rows for a remittance claim the claim pass did not cover: one that answers no claim, or no single one, or was not read.</summary>
-    private static IEnumerable<ReconciliationResult> Unanswered(StoredRemittance stored, IReadOnlyDictionary<string, int> jobNumbers, IReadOnlyDictionary<string, int> remittanceNumbers, ReconciliationLease lease)
+    private static IEnumerable<ReconciliationResult> Unanswered(StoredRemittance stored, ClaimNumbers numbers, ReconciliationLease lease)
     {
         if (stored.Skipped is { } skipped)
         {
@@ -561,12 +595,12 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         }
 
         var number = stored.ControlNumber!;
-        if (Certain(number, jobNumbers, remittanceNumbers))
+        if (numbers.Answers(number))
         {
             yield break;
         }
 
-        var (status, why) = jobNumbers.GetValueOrDefault(number) == 0
+        var (status, why) = numbers.Claims(number) == 0
             ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceClaimUnmatched))
             : (ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "claim")));
         foreach (var line in stored.Fields!.Lines)

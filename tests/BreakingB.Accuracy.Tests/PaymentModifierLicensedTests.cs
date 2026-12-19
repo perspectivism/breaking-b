@@ -29,6 +29,7 @@ public sealed class PaymentModifierLicensedTests
     // How many modifiers each role's words name in these revisions.
     private static readonly Dictionary<string, int> Counts = new()
     {
+        ["anesthesia-without-time"] = 1,
         ["assistant-at-surgery"] = 4,
         ["bilateral"] = 1,
         ["co-surgeons"] = 1,
@@ -50,6 +51,7 @@ public sealed class PaymentModifierLicensedTests
         ["return-to-operating-room"] = 1,
         ["same-day-visit-codes"] = 9,
         ["same-day-visit-modifier"] = 1,
+        ["screening-support"] = 2,
         ["separate-payment"] = 6,
         ["surgical-care-only"] = 1,
         ["team-surgeons"] = 1,
@@ -64,6 +66,7 @@ public sealed class PaymentModifierLicensedTests
     [InlineData("claims-manual-04", "clm104c04.pdf", true)]
     [InlineData("claims-manual-12", "clm104c12.pdf", true)]
     [InlineData("claims-manual-23", "clm104c23.pdf", true)]
+    [InlineData("transmittal-12656", "r11772otn.pdf", false)]
     [InlineData("transmittal-14464", "r13910otn.pdf", false)]
     [InlineData("transmittal-14517", "r14071otn.pdf", false)]
     [InlineData("preventive-aortic-aneurysm", "preventive-ULTRASOUND.html", false)]
@@ -97,7 +100,7 @@ public sealed class PaymentModifierLicensedTests
     public void The_lists_hold_every_paid_code_the_outpatient_code_editor_marks_as_free()
     {
         var (editor, relative) = (Path.Combine(LicensedFiles.Folder, "i-oce-quarterly-data-files-v273-r0.zip"), Path.Combine(LicensedFiles.Folder, "rvu26d-updated-08-26-2026.zip"));
-        var documents = PaymentModifiers.Roles.Where(r => r.Rule == "common.preventive-services").Select(r => DocumentList.BuiltIn.Documents.Single(d => d.Id == r.Document))
+        var documents = PaymentModifiers.Roles.Where(r => r.Role.StartsWith("preventive-", StringComparison.Ordinal)).Select(r => DocumentList.BuiltIn.Documents.Single(d => d.Id == r.Document))
             .ToDictionary(d => d.Id, d => (d.Part is null ? string.Empty : "preventive-") + d.Url!.Split('/')[^1]);
         LicensedFiles.Require([editor, relative, .. documents.Values.Select(f => Path.Combine(Folder, f))]);
 

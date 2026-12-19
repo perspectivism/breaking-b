@@ -88,6 +88,36 @@ public sealed class AnesthesiaTests
         Assert.True(minutes != false || fee.Reason!.Text.Contains("not in minutes", StringComparison.Ordinal), fee.Reason?.Text);
     }
 
+    // Chapter 12, 50.G: Medicare does not recognize time units for one code. 5 base units x 20 = 100.00, whatever the time
+    // or the kind of count, and half of it medically directed. Until an Admin confirms which code, the line says so.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "EDI-12")]
+    [Trait("Rule", "anesthesia.time-units")]
+    public void The_code_without_time_units_is_paid_in_base_units_alone()
+    {
+        static LineEstimate Priced(string code, LineRequest line) => Assert.IsType<Encounter>(Synthetic.Price(
+            Request(line), World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>> { ["anesthesia-without-time"] = [code] } }, new AnesthesiaSystem()).Requested).Estimate();
+
+        foreach (var line in new[] { Case(null, "AA"), Case(60, "AA"), Case(1, "AA") with { CountsMinutes = false } })
+        {
+            var estimate = Priced(Anesthesia, line);
+            Assert.Equal("100.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+            Assert.Contains(ReasonCodes.AnesthesiaWithoutTime, estimate.Facts.Labels.Codes());
+            Assert.DoesNotContain(ReasonCodes.DefaultUnits, estimate.Facts.Labels.Codes());
+        }
+
+        Assert.Equal("50.00", Priced(Anesthesia, Case(60, "QK")).Amounts[AmountKind.Allowed].Show());
+
+        var other = Priced("TEST-0002", Case(60, "AA"));
+        Assert.Equal("180.00", other.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.DoesNotContain(other.Checks, c => c.Rule == "anesthesia.time-units");
+
+        var unconfirmed = Single(Case(60, "AA"));
+        Assert.Equal("180.00", unconfirmed.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal([ReasonCodes.AnesthesiaTimeUnconfirmed], unconfirmed.Checks.Single(c => c.Rule == "anesthesia.time-units").Reasons.Codes());
+    }
+
     // A medically unlikely edit limits units of service, so minutes are not held to it (synthetic limit of 1 a day).
     [Fact]
     [Trait("Req", "ENG-10")]

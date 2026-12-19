@@ -248,6 +248,30 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             rows.Select(r => r.GetProperty("reasons")[0].GetProperty("text").GetString()!.Split("More than one ")[1].Split(" could")[0]).Order(StringComparer.Ordinal));
     }
 
+    // Medicare keeps and returns the first 20 characters of a claim control number (CMS 837P companion guide, CLM01). A
+    // payer that returns all of it is matched on all of it.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task A_control_number_longer_than_Medicare_returns_matches_on_its_first_20_characters()
+    {
+        const string alone = "TESTCLAIM-ALONE-0001-LONGER";
+        const string whole = "TESTCLAIM-WHOLE-0001-LONGER";
+        const string shared = "TESTCLAIM-SHARE-0001";
+        var client = api.As("owner-reconcile-long");
+        var location = await PricedJobAsync(client, [.. new[] { alone, whole, shared + "-A", shared + "-B" }.SelectMany(n => (string[])[Synthetic837.Claim(n), .. Synthetic837.Line(1, TestWorld.Drug)])]);
+        await AttachAsync(client, location, Synthetic835.File(94.08m,
+            [.. new[] { alone[..20], whole, shared, whole[..20] + "-OTHER" }.SelectMany(n => Synthetic835.Claim(n, 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)))]));
+        await api.RunJobsAsync();
+
+        var rows = await RowsAsync(client, location);
+        Assert.Equal(
+            [
+                (shared, "remittance", "needs_review"), (shared + "-A", "priced", "needs_review"), (shared + "-B", "priced", "needs_review"),
+                (alone, "matched", "matches_estimate"), (whole, "matched", "matches_estimate"), (whole[..20] + "-OTHER", "remittance", "unmatched"),
+            ],
+            rows.Select(r => (r.GetProperty("controlNumber").GetString()!, r.GetProperty("kind").GetString()!, Status(r)!)).OrderBy(r => !r.Item1.StartsWith(shared, StringComparison.Ordinal)).ThenBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
     [Fact]
     [Trait("Req", "RCN-02")]
     [Trait("Req", "EDI-02")]

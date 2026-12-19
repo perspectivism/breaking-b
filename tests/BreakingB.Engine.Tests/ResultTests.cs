@@ -219,6 +219,10 @@ public sealed class ResultTests
         Assert.Equal(0.2m, Engine.Policy.BuiltIn.Find(Engine.Policy.Coinsurance, On(day))!.Value);
         Assert.Equal(0.02m, Engine.Policy.BuiltIn.Find(Engine.Policy.Sequestration, On(day))!.Value);
         Assert.Null(Engine.Policy.BuiltIn.Find(Engine.Policy.Deductible, On("2028-01-01")));
+
+        // H.R. 1520, section 308: the first 6 months of the order for fiscal year 2033, which begins April 1, 2033.
+        Assert.Equal(0.02m, Engine.Policy.BuiltIn.Find(Engine.Policy.Sequestration, On("2033-09-30"))!.Value);
+        Assert.Null(Engine.Policy.BuiltIn.Find(Engine.Policy.Sequestration, On("2033-10-01")));
     }
 
     [Fact]

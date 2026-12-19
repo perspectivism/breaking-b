@@ -63,6 +63,8 @@ public static class ReasonCodes
     public const string AmountUnavailable = "amount_unavailable";
     public const string AmountsDifferBothWays = "amounts_differ_both_ways";
     public const string AnesthesiaSupervised = "anesthesia_supervised";
+    public const string AnesthesiaTimeUnconfirmed = "anesthesia_time_unconfirmed";
+    public const string AnesthesiaWithoutTime = "anesthesia_without_time";
     public const string AreaWageIndex = "area_wage_index";
     public const string AscFinalRuleRates = "asc_final_rule_rates";
     public const string AssistantDocumentation = "assistant_documentation";
@@ -70,6 +72,7 @@ public static class ReasonCodes
     public const string BeforeEdits = "before_edits";
     public const string BeforeFirstRelease = "before_first_release";
     public const string BetweenAlternatives = "between_alternatives";
+    public const string BloodDeductible = "blood_deductible";
     public const string ByReport = "by_report";
     public const string CbsaFromZip = "cbsa_from_zip";
     public const string ChangedInAdjudication = "changed_in_adjudication";
@@ -110,6 +113,7 @@ public static class ReasonCodes
     public const string EstimateNotComparable = "estimate_not_comparable";
     public const string FirstRentalMonths = "first_rental_months";
     public const string HospitalNotKnown = "hospital_not_known";
+    public const string HospitalPatient = "hospital_patient";
     public const string HpsaBonus = "hpsa_bonus";
     public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
@@ -172,6 +176,7 @@ public static class ReasonCodes
     public const string NotImplementedInRelease = "not_implemented_in_release";
     public const string NotPublishedByCms = "not_published_by_cms";
     public const string NotQpEstimate = "not_qp_estimate";
+    public const string ObservationLines = "observation_lines";
     public const string ObservedAfterCutoff = "observed_after_cutoff";
     public const string OppsFinalRuleRates = "opps_final_rule_rates";
     public const string OppsNotPaid = "opps_not_paid";
@@ -184,6 +189,7 @@ public static class ReasonCodes
     public const string PreventiveBecameDiagnostic = "preventive_became_diagnostic";
     public const string PreventiveCodesUnconfirmed = "preventive_codes_unconfirmed";
     public const string PreventiveService = "preventive_service";
+    public const string PreventiveSupportUnconfirmed = "preventive_support_unconfirmed";
     public const string PreventiveSupportUnsettled = "preventive_support_unsettled";
     public const string PricedByReport = "priced_by_report";
     public const string PricedClaimUnanswered = "priced_claim_unanswered";

@@ -82,6 +82,18 @@
       "nextSteps": []
     },
     {
+      "code": "anesthesia_time_unconfirmed",
+      "text": "Medicare pays one anesthesia code without time units, and an Admin has not confirmed which. If this is that code, the amount is too high.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "anesthesia_without_time",
+      "text": "Medicare pays this anesthesia service in base units alone, so its time is not used.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "area_wage_index",
       "text": "Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate.",
       "summary": "Estimated with an area's wage index, not the hospital's own.",
@@ -125,6 +137,12 @@
       "code": "between_alternatives",
       "text": "The verdict depends on the setting or qualifying Alternative Payment Model participant status, which the file does not give, so each comparison is shown.",
       "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "blood_deductible",
+      "text": "If the hospital charges for the blood itself and not only for processing and storing it (modifier BL), Medicare pays only for the processing and storage until the patient has met the year's blood deductible or replaced the blood, and the patient owes the rest. This estimate does not include that.",
+      "appliesTo": ["label"],
       "nextSteps": []
     },
     {
@@ -383,6 +401,13 @@
       "text": "Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "hospital_patient",
+      "text": "For a hospital's patient, {what}.",
+      "summary": "Medicare pays a practitioner less, or nothing, for a hospital's patient.",
+      "appliesTo": ["label"],
+      "nextSteps": []
     },
     {
       "code": "hpsa_bonus",
@@ -798,6 +823,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "observation_lines",
+      "text": "The claim has more than one observation line ({code}), and Medicare returns such a claim. Enter all the hours on one line, with the date observation began.",
+      "summary": "Put all the observation hours on one line.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
       "code": "observed_after_cutoff",
       "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
       "summary": "A release with no publication date was left out.",
@@ -872,6 +904,12 @@
       "code": "preventive_service",
       "text": "CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service.",
       "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "preventive_support_unconfirmed",
+      "text": "A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and an Admin has not confirmed which CPT codes for anesthesia and sedation then have no deductible and a lower coinsurance, so what Medicare and the patient pay is unknown.",
+      "appliesTo": ["amount", "check"],
       "nextSteps": []
     },
     {

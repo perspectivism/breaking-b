@@ -20,6 +20,7 @@ public static partial class PaymentModifierReader
     // table's header on the next page (section 50.6).
     private static readonly Dictionary<string, Regex> Patterns = new()
     {
+        ["anesthesia-without-time"] = new(@"(?<words>does not recognize time units for CPT code (?<named>[0-9]{4}[0-9A-Z])(?![0-9A-Za-z]))", RegexOptions.CultureInvariant),
         ["assistant-at-surgery"] = Field("Assistant at Surgery"),
         ["bilateral"] = Field("Bilateral Surgery Indicator"),
         ["co-surgeons"] = Field("Co-Surgeons"),
@@ -45,6 +46,8 @@ public static partial class PaymentModifierReader
         // Transmittal R14071OTN's summary names the visits as ranges of codes, and the modifier.
         ["same-day-visit-codes"] = new(@"(?<words>office/outpatient Evaluation and Management \(E/M\) services, Current Procedural Technology \(CPT\) codes (?<ranges>[0-9]{5} ?[-–] ?[0-9]{5}(?:, ?[0-9]{5} ?[-–] ?[0-9]{5})*))", RegexOptions.CultureInvariant),
         ["same-day-visit-modifier"] = new(@"(?<words>in conjunction with an E/M visit on the same day when billed with modifier (?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z]))", RegexOptions.CultureInvariant),
+        // Transmittal R11772OTN lists surgery as a range and G0500, which the engine knows, and these two by their codes.
+        ["screening-support"] = new(@"(?<words>submitted on the line item with HCPCS codes [0-9]{5} ?[-–] ?[0-9]{5}, G0500, (?<named>[0-9]{5}), or CPT code (?<named>[0-9]{5}) for diagnostic colonoscopy)", RegexOptions.CultureInvariant),
         ["separate-payment"] = new(@"(?<words>Separate payment is allowed for visits and procedures billed with modifier (?<list>[^.]{1,120})\.)", RegexOptions.CultureInvariant),
         ["surgical-care-only"] = Field("Intraoperative Percentage"),
         ["team-surgeons"] = Field("Team Surgeons"),
@@ -91,6 +94,7 @@ public static partial class PaymentModifierReader
     private static List<string> Modifiers(Match match) =>
         match.Groups["ranges"].Success ? Expand(match.Groups["ranges"].Value)
         : match.Groups["codes"].Success ? [.. ListedCode().Matches(match.Groups["codes"].Value).Select(m => m.Groups["code"].Value).Distinct()]
+        : match.Groups["named"].Success ? [.. match.Groups["named"].Captures.Select(c => c.Value).Distinct()]
         : match.Groups["modifier"].Success ? [match.Groups["modifier"].Value]
         : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
 

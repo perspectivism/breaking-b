@@ -4681,6 +4681,28 @@
       "body": {
         "rules": [
           {
+            "id": "ambulance.air-destination",
+            "system": "ambulance",
+            "name": "Air ambulance only to a hospital",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Decided by the origin and destination modifier. A trip that ends at a hospital (H) or at a physician\u0027s office on the way to one (X) is paid, and so is one that ends where another ambulance takes over (I), which neither manual mentions. Without the modifier the estimate takes the trip as one to a hospital and the check says what is missing.",
+            "sources": [
+              {
+                "title": "Medicare Benefit Policy Manual, chapter 10",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+                "section": "10.4.5",
+                "retrieved": "2026-12-09"
+              },
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "20.3",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
             "id": "ambulance.data-reporting",
             "system": "ambulance",
             "name": "Reduction for ambulance organizations that did not report cost data",

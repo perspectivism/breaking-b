@@ -123,6 +123,12 @@ sources:
       url: https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other,
       retrieved: 2026-12-08,
     }
+  sequestration-2033:
+    {
+      title: "H.R. 1520, section 308",
+      url: https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm,
+      retrieved: 2026-12-19,
+    }
   trustees-2026:
     {
       title: 2026 Medicare Trustees Report,
@@ -361,8 +367,12 @@ terms:
     sources: [{ document: physicians, section: "20.1" }]
   - term: Sequestration
     definition: An automatic cut in what Medicare pays, required by law.
-    explanation: It is 2 percent of Medicare's payment, under current law until the end of August 2033.
-    sources: [{ document: trustees-2026, section: "III.C" }]
+    explanation: It is 2 percent of Medicare's payment, under current law through September 30, 2033.
+    sources:
+      [
+        { document: sequestration-2033 },
+        { document: trustees-2026, section: "III.C" },
+      ]
   - term: Status indicator
     definition: A letter or code that says whether and how Medicare pays for a service.
     explanation: The hospital outpatient system gives one to every HCPCS code, for example to show that its payment is packaged. The physician fee schedule has its own.

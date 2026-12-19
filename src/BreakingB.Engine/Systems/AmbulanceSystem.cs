@@ -5,6 +5,7 @@ namespace BreakingB.Engine;
 /// <summary>Ambulance services (PS-AMB). See docs/payment-systems/ambulance.md.</summary>
 public sealed class AmbulanceSystem : PaymentSystem
 {
+    internal const string AirDestination = "ambulance.air-destination";
     internal const string DataReporting = "ambulance.data-reporting";
     internal const string Death = "ambulance.death";
     internal const string Dialysis = "ambulance.dialysis";
@@ -38,7 +39,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     // The fee schedule, and the ZIP code's locality and rural status.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["ambulance", "hcpcs", "zip-locality"];
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new InterceptMileageRule(1), new DeathRule(2), new SharedTripRule(3), new DialysisTripRule(4), new ChargeCap(LesserOf, 5)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new InterceptMileageRule(1), new AirDestinationRule(2), new DeathRule(3), new SharedTripRule(4), new DialysisTripRule(5), new ChargeCap(LesserOf, 6)];
 
     /// <summary>
     /// Whether a modifier says where an ambulance went from and to. The code set does not list these, and
@@ -173,6 +174,11 @@ public sealed class AmbulanceSystem : PaymentSystem
             yield return new InputNeed("modifiers", false, "Where the trip began and ended. Medicare pays less for trips to and from dialysis.", []) { Rule = Modifiers };
         }
 
+        if (IsAir(line) && !Died(line) && Trips(line).Count == 0)
+        {
+            yield return new InputNeed("modifiers", false, "Where the trip began and ended. Medicare pays an air ambulance only for a trip to a hospital.", []) { Rule = AirDestination };
+        }
+
         yield return new InputNeed("patients", line.Line.Modifiers.Contains(Shared), "Medicare pays less for each of several patients on one trip.", []) { Rule = SharedTrip };
     }
 
@@ -203,7 +209,10 @@ public sealed class AmbulanceSystem : PaymentSystem
     // transportation code, the reported modifiers can only indicate origin/destination" (chapter 15, 30 A).
     private static List<string> Trips(LineContext line) => [.. line.Line.Modifiers.Where(m => IsTrip(line.Line.Code, m)).Distinct()];
 
-    private static bool IsAir(LineContext line) => AirCodes.Contains(line.Line.Code) || AirMileageCodes.Contains(line.Line.Code);
+    /// <summary>What a line that does not say where its trip began and ended needs.</summary>
+    internal static Reason FromAndTo => new(ReasonCodes.MissingInput, ("input", "where the trip began and ended, as a modifier"), ("field", "modifiers"));
+
+    internal static bool IsAir(LineContext line) => AirCodes.Contains(line.Line.Code) || AirMileageCodes.Contains(line.Line.Code);
 
     // In rural and super rural areas alike.
     private static bool IsRuralGroundMileage(LineContext line, Place place) => line.Line.Code == GroundMileage && place.Area != "urban";
@@ -310,6 +319,55 @@ internal sealed class InterceptMileageRule(int position) : Adjustment
 }
 
 /// <summary>
+/// An air ambulance is paid only to a hospital (Claims Processing Manual, chapter 15, 20.3; Benefit Policy Manual, chapter
+/// 10, 10.4.5). The trip's second letter says where it went: a hospital (H), a stop on the way to one (X), or the place,
+/// such as an airport, where another ambulance took over (I), which is read as on the way to one too. Mileage that names
+/// no trip goes with the date's air transports that could be its own.
+/// </summary>
+internal sealed class AirDestinationRule(int position) : Adjustment
+{
+    public override string Rule => AmbulanceSystem.AirDestination;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => ToHospital(line, encounter) == false ? line.Line.Id : null;
+
+    public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AmbulanceSystem.IsAir(line) && !AmbulanceSystem.Died(line) && ToHospital(line, encounter) is null ? AmbulanceSystem.FromAndTo : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            draft.Change(Rule, "Not paid: an air ambulance to a place other than a hospital", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
+            draft.NotPaid(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", "an air ambulance is paid only to a hospital, and the modifier says the trip ended elsewhere")));
+        }
+    }
+
+    // Null when the lines do not say.
+    private static bool? ToHospital(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (!AmbulanceSystem.IsAir(line) || AmbulanceSystem.Died(line))
+        {
+            return null;
+        }
+
+        if (AmbulanceSystem.TripOf(line) is { } trip)
+        {
+            return trip[1] is 'H' or 'I' or 'X';
+        }
+
+        if (!AmbulanceSystem.IsMileage(line.Line.Code))
+        {
+            return null;
+        }
+
+        var transports = encounter.Where(o => !AmbulanceSystem.IsMileage(o.Line.Code) && !AmbulanceSystem.Died(o) && AmbulanceSystem.MayShareTrip(line, o)).Select(o => ToHospital(o, encounter)).Distinct().ToList();
+        return transports.Count == 1 ? transports[0] : null;
+    }
+}
+
+/// <summary>
 /// No mileage when the patient dies before being loaded (Medicare Benefit Policy Manual, chapter 10, 10.2.6
 /// and 10.4.9). A line that says so has no amount to change; this finds mileage that does not say so.
 /// </summary>
@@ -397,11 +455,11 @@ internal sealed class DialysisTripRule(int position) : Adjustment
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
         AmbulanceSystem.Died(line) ? null
         : Trip(line) is not null && IsReduced(line, encounter) is null ? new Reason(ReasonCodes.MissingInput, ("input", "the transport that the mileage is for, with the same date and modifier"), ("field", "lines"))
-        : Unstated(line) && encounter.Any(o => MayBeReduced(o) && Trip(o) is not null && AmbulanceSystem.MayShareTrip(line, o)) ? FromAndTo
+        : Unstated(line) && encounter.Any(o => MayBeReduced(o) && Trip(o) is not null && AmbulanceSystem.MayShareTrip(line, o)) ? AmbulanceSystem.FromAndTo
         : null;
 
     public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        Unstated(line) && !AmbulanceSystem.Died(line) && IsReduced(line, encounter) != false ? FromAndTo : null;
+        Unstated(line) && !AmbulanceSystem.Died(line) && IsReduced(line, encounter) != false ? AmbulanceSystem.FromAndTo : null;
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
@@ -412,8 +470,6 @@ internal sealed class DialysisTripRule(int position) : Adjustment
                 [new TraceFact("Modifier", Trip(draft.Line)!, new EntrySource("modifiers"))]);
         }
     }
-
-    private static Reason FromAndTo => new(ReasonCodes.MissingInput, ("input", "where the trip began and ended, as a modifier"), ("field", "modifiers"));
 
     private static bool MayBeReduced(LineContext line) => line.Line.Code is AmbulanceSystem.GroundMileage or AmbulanceSystem.BasicNonEmergency;
 

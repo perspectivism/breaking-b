@@ -363,7 +363,7 @@ public sealed class DocumentTests : IAsyncLifetime
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk WHERE text IS NULL OR heading IS NULL AND section IS NOT NULL"));
         Assert.Equal(
             [
-                "no-adjustment|QA,QB,QC|20.5|1", "reduced-services|QE|40.2|1", "return-to-operating-room|QF|40.2|1",
+                "anesthesia-without-time||50", "no-adjustment|QA,QB,QC|20.5|1", "reduced-services|QE|40.2|1", "return-to-operating-room|QF|40.2|1",
                 "separate-payment|QF,QG|40.4|1", "unusual-services||40.2",
             ],
             await _bench.ListAsync<string>(
@@ -371,7 +371,7 @@ public sealed class DocumentTests : IAsyncLifetime
         Assert.Contains("CPT modifiers -QA", await _bench.QueryAsync<string>("SELECT words FROM release.payment_modifier_reading WHERE role = 'no-adjustment'"), StringComparison.Ordinal);
 
         Assert.Equal(
-            ["Chapter 12 names the payment modifiers of 5 rules otherwise than an Admin confirmed: check them on the CPT content page."],
+            ["Chapter 12 names the payment modifiers of 6 rules otherwise than an Admin confirmed: check them on the CPT content page."],
             await _bench.ListAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL AND document_id = 'claims-manual-12'"));
 
         // Read once: the next check asks only whether the file changed. Once confirmed as read, the notice is resolved.

@@ -160,7 +160,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `NM101` `77` and its `N403` | The service facility's ZIP code, nine digits where CMS requires them: before the claim's first `LX` for the claim (loop 2310C), after it for that line (2420C), which takes precedence | S11 edits 2310C and 2420C; S8 section 10.1.1.1; S12 item 32; S13 |
 | `NM101` `PW` and its `N403` | The ambulance pickup point's ZIP code: for the claim (2310E) or for a line (2420G), which takes precedence | S11 edits 2310E and 2420G; S5 |
 | `NM1` and `N4` with other entity codes after `CLM` | Skipped, such as the drop-off point (`45`) | S11 |
-| `CLM01` | The claim control number, to match results to claims | S1 Table 19 |
+| `CLM01` | The claim control number, at most 38 characters, to match results and remittances to claims. Medicare stores and returns its first 20 | S1 Table 19 |
 | `CLM05-1` | The claim's place of service, used for a line that gives none | S11 edit 2300.CLM05-1; S12 item 24B; S13 |
 | `LX` | Starts a service line | S2 Figure 3 |
 | `SV101-1` | Must be `HC`: the code is a HCPCS code | S1 Table 35; S2 Figure 3 |
@@ -182,7 +182,7 @@ In an 837I file, the envelope, `HL`, `NM1*IL`, `DMG` and `N4` rules above apply 
 | `N403` after `NM1*85` | The billing provider's ZIP code; `9998` in the last four digits means they are not known | S9 Table 9 |
 | `NM101` `77` and its `N403`, before the first `LX` | The service facility's ZIP code (2310E), where the service was performed. An 837I has no line-level service facility | S9 Table 18 |
 | `NM109` after `NM1*IL`, `DMG02` | The Medicare Beneficiary Identifier, in the same format as for 837P, and the birth date: held in memory to link claims, never kept | S9 Table 11; S15 form locator 10 |
-| `CLM01` | The claim control number | S9 Table 13; S16 form locator 3a |
+| `CLM01` | The claim control number, as for 837P | S9 Table 13; S16 form locator 3a |
 | `CLM05-1` | The type of bill's facility type and classification: `13`, a hospital outpatient bill, is priced; any other is skipped. Its frequency is in `CLM05-3`, which is not used | S14 form locator 4; S15 form locator 4; S16 form locator 4 |
 | `LX` | Starts a service line | S9 Table 23 |
 | `SV201` | The revenue code, four digits: checked, not kept | S14 form locator 42; S16 form locator 42 |
@@ -204,7 +204,7 @@ The envelope (`ISA` to `IEA`, `GS`, `GE`, `ST`, `SE`) is checked as for an 837 f
 | --- | --- | --- |
 | `BPR02` | The transaction's total payment to the provider, shown as reported in the report's summary. Required | S19 |
 | `CLP` | Starts a remittance claim, which ends at the next `CLP`, `LX`, `PLB` or `SE` | S19 |
-| `CLP01` | The patient control number the 837 claim gave in `CLM01`, at most 38 characters. It matches the remittance claim to the job's claim, and is treated as protected health information (PHI) | S19; S21 section 50.4 |
+| `CLP01` | The patient control number the 837 claim gave in `CLM01`, or its first 20 characters. At most 38 characters. It matches the remittance claim to the job's claim, and is treated as protected health information (PHI) | S19; S21 section 50.4 |
 | `CLP02` | The claim status code: `1`, `2`, `3`, `4`, `19`, `20`, `21`, `22` or `23`. Shown as reported, never interpreted | S19 |
 | `CLP03`, `CLP04`, `CLP05` | The claim's charge, payment to the provider and patient responsibility, as reported, in the REST API rows and the JSON downloads. Lines are compared, not claims | S19; S20 section 30 |
 | `CAS01` | The group code, two characters; `CO`, `OA` and `PR` apply to Medicare | S18; S20 section 60.1 |
@@ -282,7 +282,7 @@ Payment reconciliation compares what Medicare reported paying in an 835 remittan
 
 **Attaching.** On an 837P or 837I job's page, **Attach 835** adds a remittance file while the job is ready for review, waiting, pricing or complete; dropping an 837 file and its 835 file together uploads the 837 file as a job and attaches the 835 to it. Over the REST API, `POST /api/v1/jobs/{id}/remittances` takes the file as the request body, with the same media types and limits as an upload. A job takes up to 10 files; attaching the same bytes again keeps one copy. The reconciliation runs once the job is complete, and again after each file; if pricing fails, a reconciliation waiting for it fails too, with the reason, and so does comparing again. A CSV job has no claim control numbers to match, so it takes no 835.
 
-**Matching.** A remittance claim answers the job's claim whose control number its patient control number repeats (S21 section 50.4), only when one job claim and one remittance claim have that number. A remittance line answers the priced line with the code and modifiers the claim gave (`SVC06` when Medicare changed them, else `SVC01`), the same charge, and a date of service within the line's dates when the remittance gives them, only when neither could answer another. A claim or line that could match more than one is listed as _Needs review_ with no comparison ([open item 84](open-items.md#decisions)); lines that answer nothing are listed on both sides as _Unmatched_.
+**Matching.** A remittance claim answers the job's claim whose control number its patient control number repeats (S21 section 50.4), only when one job claim and one remittance claim have that number. Medicare returns only the first 20 characters (S1 Table 19, S9 Table 13), so those also answer a longer number, when no other claim of the job has them. A remittance line answers the priced line with the code and modifiers the claim gave (`SVC06` when Medicare changed them, else `SVC01`), the same charge, and a date of service within the line's dates when the remittance gives them, only when neither could answer another. A claim or line that could match more than one is listed as _Needs review_ with no comparison ([open item 84](open-items.md#decisions)); lines that answer nothing are listed on both sides as _Unmatched_.
 
 **Comparison.** Like with like: the reported allowed amount (`AMT` `B6`) with the estimated allowed amount, and the reported payment (`SVC03`) with the estimated Medicare payment recalculated with the deductible and coinsurance the remittance reports: the allowed amount less both, then the same payment factors and sequestration as any estimate, so its steps show where each amount came from. A line whose estimate is a known $0, such as a packaged hospital outpatient service, is compared against $0. An 837I line is compared with the hospital's estimates only. Where a line has an estimate per setting or per qualifying APM participant status, each is compared and shown. Amounts within one cent match, a design value: CMS's Pricer and Breaking B can round a step differently by a cent ([open items 82 and 85](open-items.md#decisions)).
 

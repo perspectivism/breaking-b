@@ -36,6 +36,11 @@ public sealed class OppsSystem : PaymentSystem
     internal const string ReportingRatio = "opps-reporting-ratio";
     internal const string RuralFactor = "opps-rural-adjustment";
 
+    // Whole blood and packed red cells, which the blood deductible covers when the hospital charges for the blood itself
+    // (chapter 4, 231.2): the codes the CY 2026 OPPS Pricer applies it to (blood-rank-2026.csv, read 2026-12-19).
+    private static readonly FrozenSet<string> DeductibleBlood =
+        FrozenSet.Create("P9010", "P9016", "P9021", "P9022", "P9027", "P9038", "P9039", "P9040", "P9051", "P9054", "P9056", "P9057", "P9058");
+
     // Status indicators (addendum D1) whose rate a hospital is paid, adjusted as the final rule's steps say.
     internal static readonly FrozenSet<string> Priced = FrozenSet.Create("G", "J1", "J2", "K", "O1", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
 
@@ -430,6 +435,11 @@ public sealed class OppsSystem : PaymentSystem
         if (line.Data.OppsFinalRule.Contains(release.Release))
         {
             draft.Label(new Reason(ReasonCodes.OppsFinalRuleRates, ("year", line.Day.Year.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        if (DeductibleBlood.Contains(line.Line.Code))
+        {
+            draft.Label(new Reason(ReasonCodes.BloodDeductible));
         }
 
         if (drug.Label is { } assumed)
@@ -1003,7 +1013,15 @@ public sealed class OppsSystem : PaymentSystem
         // With modifier PT on the claim, the code editor waives the deductible and lowers the coinsurance of every service of
         // the date it pays under status indicator J1 or T (IOCE specification, 5.11; payment adjustment flag 25), and the
         // OPPS Pricer takes the lower of the two (ColonialProcedureCoinsuranceCheck).
-        if ((paidAs?.Indicator ?? PaidIndicator(line, row!)) is "J1" or "T" && PreventiveServices.OnClaim(line, o => o.Setting == Setting && o.Ccn == line.Line.Ccn))
+        var (screening, unread) = (paidAs?.Indicator ?? PaidIndicator(line, row!)) is "J1" or "T"
+            ? PreventiveServices.OnClaim(line, o => o.Setting == Setting && o.Ccn == line.Line.Ccn, _ => true)
+            : (false, null);
+        if (unread is not null)
+        {
+            return new CostShare(true, share, most, unread);
+        }
+
+        if (screening)
         {
             var became = PreventiveServices.Lower(line, standard);
             return became with { Coinsurance = became.Coinsurance is { } reducedShare && reducedShare.Value < share.Value ? reducedShare : share, Cap = most };
@@ -1269,9 +1287,13 @@ internal sealed class OppsClaim
     {
         var apcs = line.Data.OppsApc.On(line.Day)?.Data;
         var rule = line.Data.OppsRule.On(line.Day);
-        // A composite candidate counts under its APC's status indicator (IOCE specification, 5.4.1).
-        bool Has(params string[] indicators) => lines.Any(l => rows[l.Id] is { } row
-            && (indicators.Contains(row.Indicator) || (row.Indicator == "Q3" && row.Apc is { } own && apcs?.GetValueOrDefault(own)?.Indicator is { } standard && indicators.Contains(standard))));
+        // A composite candidate counts under its APC's status indicator (IOCE specification, 5.4.1), and so does a visit not
+        // paid through APC 8011 (5.6.4 part 1, item 7). A packaged service counts as none.
+        string? Standard(LineRequest l) => rows[l.Id] is not { } row ? null
+            : row.Indicator is not ("J2" or "Q3") ? row.Indicator
+            : _results.GetValueOrDefault(l.Id) is Packaged ? "N"
+            : row.Apc is { } own ? apcs?.GetValueOrDefault(own)?.Indicator : null;
+        bool Has(params string[] indicators) => lines.Any(l => Standard(l) is { } standard && indicators.Contains(standard));
         string Si(LineRequest l) => rows[l.Id]!.Indicator;
 
         // A J1 service makes the claim one comprehensive service (10.2.3).
@@ -1282,12 +1304,20 @@ internal sealed class OppsClaim
             return;
         }
 
-        // Observation: C-APC 8011 (90 FR 53448, section II.A.2.b(1)).
+        // Observation: C-APC 8011 (90 FR 53448, section II.A.2.b(1)), paid on the visit with the highest rate. All the hours
+        // are on one line; the code editor returns a claim with more (IOCE specification, 5.6.4 part 1, items 3 and 5; edit 51).
         if (!Has("T") && lines.Where(l => l.Code == Observation).Sum(l => l.Units ?? 1) >= 8)
         {
             var observed = lines.Where(l => l.Code == Observation).Select(l => l.DateOfService).ToList();
-            var visit = priced.FirstOrDefault(l =>
-                (l.Code == DirectAdmission && observed.Contains(l.DateOfService)) || (Visits.Contains(l.Code) && observed.Any(d => l.DateOfService == d || l.DateOfService == d.AddDays(-1))));
+            var visit = priced.Where(l =>
+                (l.Code == DirectAdmission && observed.Contains(l.DateOfService)) || (Visits.Contains(l.Code) && observed.Any(d => l.DateOfService == d || l.DateOfService == d.AddDays(-1))))
+                .OrderByDescending(l => rows[l.Id]!.Rate).FirstOrDefault();
+            if (visit is not null && observed.Count > 1)
+            {
+                Withhold(priced, rows, apcs, new Reason(ReasonCodes.ObservationLines, ("code", Observation)));
+                return;
+            }
+
             if (visit is not null)
             {
                 Package(line, visit, ObservationApc, priced, rows, apcs, "comprehensive APC 8011, observation services");
@@ -1304,13 +1334,24 @@ internal sealed class OppsClaim
         }
 
         // Direct referral for observation (chapter 4, 290.5.2): paid only with observation (G0378) on its date and no service
-        // with status indicator T or V, or critical care (APC 5041), that day; otherwise status indicator N, packaged.
-        foreach (var referral in priced.Where(l => l.Code == DirectAdmission && !_results.ContainsKey(l.Id)))
+        // with status indicator T or V, another visit among them, or critical care (APC 5041), that day; otherwise status
+        // indicator N, packaged. Only the first on the claim is paid (IOCE specification, 5.6.4 part 1, item 6).
+        var referrals = priced.Where(l => l.Code == DirectAdmission && !_results.ContainsKey(l.Id)).ToList();
+        foreach (var referral in referrals)
         {
-            var day = lines.Where(l => l.DateOfService == referral.DateOfService).ToList();
-            if (!day.Any(l => l.Code == Observation) || day.Any(l => rows[l.Id] is { Indicator: "T" or "V" } or { Apc: CriticalCareApc }))
+            var day = lines.Where(l => l.DateOfService == referral.DateOfService && l.Code != DirectAdmission).ToList();
+            if (!day.Any(l => l.Code == Observation) || day.Any(l => Standard(l) is "T" or "V" || rows[l.Id]?.Apc == CriticalCareApc))
             {
-                _results[referral.Id] = Packed("status indicator N: a direct referral for observation without observation on its date, or with a service with status indicator T or V or critical care that day");
+                _results[referral.Id] = Packed("status indicator N: a direct referral for observation without observation on its date, or with another visit, a service with status indicator T or V, or critical care that day");
+            }
+            else if (apcs is null && day.Any(l => rows[l.Id]?.Indicator is "J2" or "Q3"))
+            {
+                // The status indicator of another visit or a composite candidate comes from addendum A.
+                _results[referral.Id] = new Withheld(line.Data.Missing(line.Data.OppsApc, line.Day));
+            }
+            else if (referrals.Any(l => l != referral && _results.GetValueOrDefault(l.Id) is null && referrals.IndexOf(l) < referrals.IndexOf(referral)))
+            {
+                _results[referral.Id] = Packed("status indicator N: another direct referral for observation on the claim is paid");
             }
         }
 
@@ -1343,9 +1384,9 @@ internal sealed class OppsClaim
             {
                 _results[other.Id] = Packed($"status indicator {Si(other)}, packaged into the composite APC payment on the claim");
             }
-            else if (apcs is null && Has("Q3"))
+            else if (apcs is null && lines.Any(l => rows[l.Id]?.Indicator is "J2" or "Q3" && _results.GetValueOrDefault(l.Id) is not Packaged))
             {
-                // A composite candidate's status indicator, which could package this service, comes from addendum A.
+                // The status indicator of a visit or a composite candidate, which could package this service, comes from addendum A.
                 _results[other.Id] = new Withheld(line.Data.Missing(line.Data.OppsApc, line.Day));
             }
             else

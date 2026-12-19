@@ -6,6 +6,7 @@ namespace BreakingB.Engine;
 /// </summary>
 internal static class PaymentModifierRoles
 {
+    public const string AnesthesiaWithoutTime = "anesthesia-without-time";
     public const string AssistantAtSurgery = "assistant-at-surgery";
     public const string Bilateral = "bilateral";
     public const string CoSurgeons = "co-surgeons";
@@ -27,6 +28,7 @@ internal static class PaymentModifierRoles
     public const string ReturnToOperatingRoom = "return-to-operating-room";
     public const string SameDayVisitCodes = "same-day-visit-codes";
     public const string SameDayVisitModifier = "same-day-visit-modifier";
+    public const string ScreeningSupport = "screening-support";
     public const string SeparatePayment = "separate-payment";
     public const string SurgicalCareOnly = "surgical-care-only";
     public const string TeamSurgeons = "team-surgeons";

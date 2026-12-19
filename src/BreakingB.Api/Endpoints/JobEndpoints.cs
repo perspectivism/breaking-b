@@ -305,10 +305,11 @@ public static class JobEndpoints
 
         var errors = claims.SelectMany((c, i) => c.Lines.SelectMany((l, j) => Problem(l.Fields, $"claims[{i}].lines[{j}].fields"))).ToList();
 
-        // One hospital bills an 837I claim, which the OPPS prices as a whole, so its lines name one CCN or none (EDI-02).
+        // One hospital bills an 837I claim, which the OPPS prices as a whole, so its lines name one CCN or none (EDI-02). The
+        // lines an edit leaves out count too, when it is saved.
         errors.AddRange(claims.Select((c, i) => (Claim: c, Index: i))
             .Where(c => c.Claim.Lines.Select(l => l.Fields.Ccn?.Trim().ToUpperInvariant()).Distinct().Count() > 1)
-            .Select(c => new FieldError($"claims[{c.Index}].lines", "The lines of one claim are billed by one hospital: give them the same CCN.")));
+            .Select(c => TwoHospitals(c.Index)));
         if (errors.Count > 0)
         {
             return Problems.Invalid(errors);
@@ -329,18 +330,6 @@ public static class JobEndpoints
         foreach (var claim in claims.Where(c => job.Format != "csv").DistinctBy(c => c.Claim))
         {
             stored[claim.Claim] = await JobStore.PlacesAsync(connection, id, claim.Claim);
-        }
-
-        // An edit may send only some lines of a claim, so the lines it leaves out keep their CCN and count too.
-        var split = claims.Select((c, i) => (Claim: c, Index: i))
-            .Where(c => stored.GetValueOrDefault(c.Claim.Claim) is { } k && k.Lines.Values.Any(l => l.Fields.Setting is not null)
-                && k.Lines.Select(l => c.Claim.Lines.LastOrDefault(e => e.Line == l.Key) is { } edit ? edit.Fields.Ccn : l.Value.Fields.Ccn)
-                    .Select(ccn => ccn?.Trim().ToUpperInvariant()).Distinct().Count() > 1)
-            .Select(c => new FieldError($"claims[{c.Index}].lines", "The lines of one claim are billed by one hospital: give them the same CCN."))
-            .ToList();
-        if (split.Count > 0)
-        {
-            return Problems.Invalid(split);
         }
 
         var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
@@ -390,6 +379,11 @@ public static class JobEndpoints
                 statusCode: StatusCodes.Status409Conflict, type: "/problems/job-not-in-review");
         }
 
+        if (saved.Split is { } split)
+        {
+            return Problems.Invalid([TwoHospitals(claims.ToList().FindIndex(c => c.Claim == split))]);
+        }
+
         if (body.PriceAll == true)
         {
             context.Response.Headers.RetryAfter = "5";
@@ -397,6 +391,8 @@ public static class JobEndpoints
 
         return TypedResults.Ok(JobBody.Of((await JobStore.FindAsync(connection, id, caller.Id, clock.GetUtcNow()))!));
     }
+
+    private static FieldError TwoHospitals(int claim) => new($"claims[{claim}].lines", "The lines of one claim are billed by one hospital: give them the same CCN.");
 
     private static ProblemHttpResult StillReading() => TypedResults.Problem(
         title: "Still reading", detail: "Skipped claims are listed once the whole file is read.",

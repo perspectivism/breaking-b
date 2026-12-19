@@ -360,9 +360,9 @@ internal sealed class Evaluation
         {
             draft.Unavailable(new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers")));
         }
-        else if (context.Line.CountsMinutes is { } minutes && minutes != system.CountsMinutes)
+        else if (context.Line.CountsMinutes is { } minutes && minutes != system.CountsMinutes && (minutes || system.UsesUnits(context)))
         {
-            // Minutes are never priced as units, nor units as minutes.
+            // Minutes are never priced as units, nor units as minutes. Anesthesia paid without its time takes either.
             draft.Unavailable(new Reason(
                 ReasonCodes.InputInvalid, ("input", "The line's count"), ("problem", minutes ? "it is in minutes, and only anesthesia is paid by the minute" : "it is not in minutes, and anesthesia is paid by the minute"), ("field", "units")));
         }

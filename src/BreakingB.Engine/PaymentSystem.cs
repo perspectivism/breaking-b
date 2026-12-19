@@ -86,7 +86,7 @@ public abstract class PaymentSystem
     /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
     public virtual bool UsesUnits(LineContext line) => true;
 
-    /// <summary>Whether a line's units are minutes.</summary>
+    /// <summary>Whether a line's units, where they change its amount, are minutes.</summary>
     public virtual bool CountsMinutes => false;
 
     /// <summary>Whether every claim for the line is paid as assigned, so assignment is no assumption.</summary>

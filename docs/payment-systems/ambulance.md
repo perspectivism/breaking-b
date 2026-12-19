@@ -10,6 +10,8 @@ How Medicare Part B pays for ambulance transports, and how Breaking B prices the
 - [Mileage](#mileage)
 - [Several patients](#several-patients)
 - [Dialysis reduction](#dialysis-reduction)
+- [Paramedic intercept mileage](#paramedic-intercept-mileage)
+- [Air ambulance destination](#air-ambulance-destination)
 - [A patient who dies](#a-patient-who-dies)
 - [Modifiers](#modifiers)
 - [Cost sharing](#cost-sharing)
@@ -69,6 +71,10 @@ A0428 or A0425 without an origin and destination modifier is taken not to be for
 ## Paramedic intercept mileage
 
 The mileage rate applies to every ground ambulance service except paramedic intercept (S2, 20.1.4 A.4). Ground mileage (A0425) pays nothing when every ground transport of its date and trip, by the origin and destination modifiers or for lack of them, is paramedic intercept (A0432). Beside any other ground transport of that trip, the mileage is taken to be for that transport and priced as usual.
+
+## Air ambulance destination
+
+Medicare pays an air ambulance only to a hospital (S2, 20.3; S5, 10.4.5). An air transport (A0430, A0431) whose modifier says that the trip ended elsewhere, and its mileage (A0435, A0436), are paid nothing. Paid are trips ending at a hospital (`H`), at a physician's office on the way to one (`X`), and at a site where another ambulance takes over (`I`); neither manual mentions the last, which Breaking B reads as on the way to a hospital. Mileage without a trip of its own follows the day's air transports when they all agree. Where the lines do not say, the trip is taken as one to a hospital, and the check asks for the modifier. A patient who dies before being loaded (modifier QL) is [priced apart](#a-patient-who-dies).
 
 ## A patient who dies
 

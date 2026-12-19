@@ -5,7 +5,7 @@
 # section whose latest revision is listed, unless it is excepted, is free of it; in another, the file
 # with this checksum is. Everything else counts as holding it. The search was for code-shaped text,
 # mentions of CPT, and words that descriptions of procedures use; the chapters were not read whole.
-version: 4
+version: 5
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
   quote: It is a public domain web site.
@@ -133,6 +133,9 @@ documents:
     title: "Medicare Preventive Services (MLN006559): Counseling to Prevent Tobacco Use"
     url: https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/TOBACCO.html
     part: "#WRAPPER"
+  - id: transmittal-12656
+    title: CMS Transmittal R11772OTN, change request 12656, coinsurance of colorectal screenings that became diagnostic
+    url: https://www.cms.gov/files/document/r11772otn.pdf
   - id: transmittal-14464
     title: CMS Transmittal R13910OTN, change request 14464, coding revisions to national coverage determinations
     url: https://www.cms.gov/files/document/r13910otn.pdf

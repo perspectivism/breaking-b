@@ -17,6 +17,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string Injection = "physician-fee-schedule.injection";
     internal const string LesserOf = "physician-fee-schedule.lesser-of";
     internal const string Limiting = "physician-fee-schedule.limiting-charge";
+    internal const string HospitalPatients = "physician-fee-schedule.hospital-patients";
     internal const string Mips = "physician-fee-schedule.mips";
     internal const string Modifiers = "physician-fee-schedule.modifiers";
     internal const string MultipleProcedures = "physician-fee-schedule.multiple-procedures";
@@ -197,6 +198,19 @@ public sealed class PhysicianSystem : PaymentSystem
             return null;
         }
 
+        if (HospitalPatient(line, draft.Setting) is { } patient)
+        {
+            if (patient.Unpaid)
+            {
+                var component = Source(line, served, row.Row, "pctc");
+                draft.Trace.Add(HospitalPatients, "Estimated Medicare payment", Operation.Take, [new TraceValue("Under this PC/TC indicator", 0, component)], facts: [status, new TraceFact("PC/TC indicator", row.Pctc, component)]);
+                draft.NotPaid(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", patient.Why)));
+                return null;
+            }
+
+            draft.Label(new Reason(ReasonCodes.HospitalPatient, ("what", patient.Why)));
+        }
+
         if (row.ContractorPriced)
         {
             if (row.Status == "R")
@@ -239,6 +253,45 @@ public sealed class PhysicianSystem : PaymentSystem
         draft.RateSource = line.Data.Physician.Rate(served, line.Day);
         var (work, practice, malpractice) = (Rvu(line, served, row, "Work RVU", row.Work, "work"), PracticeRvu(line, draft, served, row), Rvu(line, served, row, "Malpractice RVU", row.Malpractice, "malpractice"));
         return Amount(line, draft, work, practice, malpractice, factor, "Amount for one unit", [status]);
+    }
+
+    /// <summary>
+    /// What Medicare does not pay a practitioner for a hospital's patient, and whether the line is known to be such a
+    /// service; null when nothing (RVU file layout, PC/TC indicators; Claims Processing Manual, chapter 13, 20.2.1). In a
+    /// facility that may be a hospital, the estimate stays and says so.
+    /// </summary>
+    internal static (bool Unpaid, string Why)? HospitalPatient(LineContext line, string? setting)
+    {
+        var (_, rate, modifier, _) = Find(line);
+
+        // An interpretation of an abnormal smear is paid for a hospital's inpatients alone.
+        var outpatient = line.Line.Setting == OppsSystem.Setting;
+        if (rate?.Pctc == "8")
+        {
+            return outpatient || setting == NonFacility || line.Line.Setting == AscSystem.Setting
+                ? (true, "a physician's interpretation paid only for an abnormal smear of a hospital inpatient (PC/TC indicator 8)")
+                : (false, "Medicare pays this interpretation only when a physician reads an inpatient's abnormal smear");
+        }
+
+        if (setting != Facility || line.Line.Setting == AscSystem.Setting)
+        {
+            return null;
+        }
+
+        // Where the OPPS leaves a service to this fee schedule (status indicator A), the hospital is paid its amount.
+        var hospitals = outpatient && OppsSystem.RowOf(line) is { Indicator: not "A" };
+        return (rate?.Pctc, modifier) switch
+        {
+            ("3", _) or (_, TechnicalComponent) => hospitals
+                ? (true, "the technical component for a hospital's patient, which Medicare pays the hospital for")
+                : (false, "Medicare pays the hospital, not a practitioner, for the technical component"),
+            ("5", _) => hospitals
+                ? (true, "a service incident to a physician's for a hospital's patient, which Medicare pays the hospital for (PC/TC indicator 5)")
+                : (false, "Medicare pays the hospital, not a practitioner, for a service incident to a physician's"),
+            ("7", _) => (false, "Medicare pays the hospital, not a therapist in independent practice, for this service"),
+            ("1", "") or ("4", _) => (false, "Medicare pays a practitioner only the professional component, and this amount includes the technical one"),
+            _ => null,
+        };
     }
 
     // What every priced line says about its modifiers and practitioner.

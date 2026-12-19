@@ -1618,6 +1618,37 @@ public sealed class PhysicianTests
     public void An_assistant_at_surgery_who_is_not_a_physician_earns_no_bonus() =>
         Assert.Empty(Single(Surgical(Surgery, "1", "AS") with { Zip = Listed }).Bonuses);
 
+    // RVU file layout, PC/TC indicators, and chapter 13, 20.2.1: for a hospital's patient, the hospital is paid for a technical
+    // component (TC, or indicator 3) and a service incident to a physician's (5), not a practitioner. Elsewhere in a facility
+    // the estimate says so. Every amount is synthetic, 1 x 30.
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.hospital-patients")]
+    [InlineData("3", "", "S", null, "30.00", "0.00")]
+    [InlineData("1", "TC", "S", null, "30.00", "0.00")]
+    [InlineData("5", "", "Q1", null, "30.00", "0.00")]
+    [InlineData("3", "", "A", null, "30.00", "30.00")] // Paid to the hospital under this schedule.
+    [InlineData("1", "", "S", null, "30.00", "30.00")] // The professional component within it is the practitioner's.
+    [InlineData("4", "", "S", null, "30.00", "30.00")]
+    [InlineData("7", "", "A", null, "30.00", "30.00")]
+    [InlineData("8", "", "S", "0.00", "30.00", "0.00")] // Only for an inpatient's abnormal smear.
+    public void What_a_practitioner_is_not_paid_for_a_hospitals_patient(string component, string modifier, string indicator, string? office, string facility, string hospital)
+    {
+        const string code = CardiovascularTechnical;
+        var data = World with
+        {
+            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease([(code, modifier, Rate("A", 0, 1, 1, 0, pctc: component))], [], []))),
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [code] = new(indicator, "5521", 100, 20, 20, null, Row("opps_rate", 1)) }.ToFrozenDictionary()))),
+        };
+        LineEstimate In(string setting) => Price(Request(Service(code, modifiers: modifier.Length == 0 ? [] : [modifier]) with { Setting = setting, Qualifying = false }).With(DeductibleStatus.Met), data).Requested.Estimate();
+
+        string Paid(string setting) => In(setting) is var estimate && estimate.Show() is var shown && shown[1] == ReasonCodes.MedicareDoesNotPay ? shown[2] : shown[1];
+        Assert.Equal([office ?? "30.00", facility, hospital], [Paid("nonFacility"), Paid("facility"), Paid("outpatientHospital")]);
+        Assert.Contains(ReasonCodes.HospitalPatient, In("facility").Facts.Labels.Codes());
+        Assert.Equal(hospital != "0.00", In("outpatientHospital").Facts.Labels.Codes().Contains(ReasonCodes.HospitalPatient));
+        Assert.DoesNotContain(ReasonCodes.HospitalPatient, In("nonFacility").Facts.Labels.Codes().Concat(In("asc").Facts.Labels.Codes()));
+    }
+
     private static PhysicianRate Rate(
         string status,
         decimal work,

@@ -38,7 +38,7 @@ Base units are in a separate file, keyed by CPT code and last posted for 2022; S
 
 `(base units + time units) x locality conversion factor` (S2, 50.A)
 
-- Time units are the reported minutes divided by 15, rounded to one decimal place (S2, 50.G).
+- Time units are the reported minutes divided by 15, rounded to one decimal place (S2, 50.G). One code has none: it is paid in base units alone (S2, 50.G).
 - With several procedures, only the highest base unit value counts, with the time for all of them (S2, 50.E).
 
 ## Who performs the service
@@ -58,7 +58,7 @@ QS (monitored anesthesia care) is informational and needs one of these modifiers
 
 For nonphysician anesthetists, the usual Part B deductible and coinsurance apply and assignment is mandatory (S2, 140.3).
 
-Anesthesia for a colorectal cancer screening has neither. When the screening becomes diagnostic (modifier PT on the anesthesia line), the deductible is waived and the coinsurance is the year's lower one, 15 percent through 2026 and 10 percent from 2027 through 2029 ([preventive services](physician-fee-schedule.md#preventive-services)).
+Anesthesia for a colorectal cancer screening has neither. When the screening becomes diagnostic (modifier PT), the one anesthesia code CMS lists has no deductible and the year's lower coinsurance, 15 percent through 2026 and 10 percent from 2027 through 2029 ([preventive services](physician-fee-schedule.md#preventive-services)).
 
 ## Formula check
 
@@ -73,11 +73,12 @@ No row of the 2026 file, or of the 2027 file for January to March, has a work GP
 
 - **Which codes.** Those in the base unit file, or with physician fee schedule (PFS) status J.
 - **Amount.** `(base units + time units) x the locality's conversion factor`, rounded to the cent once; S2 does not state the rounding. The units of a line are its minutes; the time units are minutes divided by 15, rounded to one decimal, which the trace shows as its own step.
+- **The code without time units.** Breaking B reads it from S2 (50.G) while CPT content is enabled, and an Admin confirms it ([decision 0021](../adr/0021-payment-modifiers.md)); it is then priced in base units alone, whatever the minutes, and labeled. Until then every code's minutes count, and the check says that the amount is too high if this is that code.
 - **In an 837P file.** A line is priced only when it says it counts minutes ([bulk jobs](../bulk-and-edi.md#837p-files)).
 - **Location.** A ZIP code is required: the factors are by locality, and CMS publishes no national one in these files.
 - **QP status.** From 2026, when unknown, both estimates, as for the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it).
 - **Modifiers.** One payment modifier is required. AA and QZ pay the full amount; QK, QY and QX 50 percent; AD three base units without time units, labeled that the contractor may allow one more for presence at induction. QS, G8, G9 and GC change nothing; AQ claims the shortage area bonus; PT marks a screening that became diagnostic. Of the CPT modifiers, only those an Admin confirmed as changing no amount ([decision 0021](../adr/0021-payment-modifiers.md); S2, 20.5) are taken; any other leaves the line unpriced with the reason.
-- **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider; several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered; and the code S2 (50.G) gives no time units, which public software cannot name, so its minutes count like any other's. A published medically unlikely edit (MUE) limits units of service, so it is not compared with minutes, and the amounts are marked as before that edit.
+- **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider, and several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered. A published medically unlikely edit (MUE) limits units of service, so it is not compared with minutes, and the amounts are marked as before that edit.
 - **Not used.** The practitioner type: the payment modifier says who furnished the service. A supplied rate: it is per unit, and an anesthesia line's units are minutes.
 - **After the amount:** the lesser of the charge, the deductible and coinsurance, an entered Merit-based Incentive Payment System (MIPS) adjustment and sequestration, as for the physician fee schedule. Which anesthesia has no cost sharing is known once an Admin confirms CMS's lists of preventive services ([decision 0052](../adr/0052-preventive-services.md)); until then, what Medicare and the patient pay is unknown.
 - **Shortage area bonus.** A physician's anesthesia (AA, AD, QK or QY) in a primary care Health Professional Shortage Area (HPSA) earns the [physician fee schedule's bonus](physician-fee-schedule.md#how-breaking-b-prices-it), shown apart from the totals (S2, 90.4.5.B). QX and QZ, an anesthetist's, earn none.

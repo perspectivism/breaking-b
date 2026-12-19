@@ -95,12 +95,12 @@ public static class JobLines
 
     /// <summary>
     /// Why a line whose count is not what its code is paid by waits for review (EDI-12), or null: minutes for a code only
-    /// other payment systems price, or a count that is not minutes for an anesthesia code.
+    /// other payment systems price, or a count that is not minutes for anesthesia paid by its time.
     /// </summary>
-    private static LineFlag? BasisFlag(LineFields fields, IReadOnlyList<string> systems) => fields.CountsMinutes switch
+    private static LineFlag? BasisFlag(LineFields fields, LineInputs needs) => fields.CountsMinutes switch
     {
-        true when systems.Count > 0 && !systems.Contains(Anesthesia) => new(ReasonCodes.InputInvalid, "The line counts minutes, and Medicare pays only anesthesia by the minute.", UnitBasis),
-        false when systems.Count > 0 && systems.All(s => s == Anesthesia) => new(ReasonCodes.InputInvalid, "The line does not count minutes, and Medicare pays anesthesia by the minute.", UnitBasis),
+        true when needs.PaymentSystems.Count > 0 && !needs.PaymentSystems.Contains(Anesthesia) => new(ReasonCodes.InputInvalid, "The line counts minutes, and Medicare pays only anesthesia by the minute.", UnitBasis),
+        false when needs.PaymentSystems.Count > 0 && needs.PaymentSystems.All(s => s == Anesthesia) && needs.Required.Any(n => n.Input == "units") => new(ReasonCodes.InputInvalid, "The line does not count minutes, and Medicare pays anesthesia by the minute.", UnitBasis),
         _ => null,
     };
 
@@ -154,7 +154,7 @@ public static class JobLines
                 return (fields, new LineFlag(ReasonCodes.InputInvalid, "The line could not be checked."));
             }
 
-            if (BasisFlag(fields, needs.PaymentSystems) is { } basis)
+            if (BasisFlag(fields, needs) is { } basis)
             {
                 return (fields, basis);
             }

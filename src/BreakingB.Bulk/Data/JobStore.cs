@@ -41,10 +41,11 @@ public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? 
 /// <param name="Restriction">Why the line cannot be priced as it was read; kept through every edit.</param>
 public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag, LinePlaces? Places = null, LineFlag? Restriction = null);
 
-/// <summary>What became of a review: everything was saved when the job was in review and no line was missing.</summary>
+/// <summary>What became of a review: everything was saved when the job was in review, no line was missing and no claim was split.</summary>
 /// <param name="InReview">Whether the job was still in review.</param>
 /// <param name="Missing">The claim without one of the lines edited; null when every line was found.</param>
-public sealed record ReviewOutcome(bool InReview, int? Missing);
+/// <param name="Split">The claim whose lines would name two hospitals; null when none would (EDI-02).</param>
+public sealed record ReviewOutcome(bool InReview, int? Missing, int? Split = null);
 
 /// <summary>What a line priced to, ready to store.</summary>
 public sealed record ResultRow(
@@ -367,6 +368,21 @@ public static class JobStore
 
         if (lines.Count > 0)
         {
+            // One hospital bills an 837I claim, which the OPPS prices as a whole. An edit may send only some lines of it, so
+            // the lines as they now stand are compared, with the job's row locked against another edit.
+            var split = await connection.ExecuteScalarAsync<int?>(
+                """
+                SELECT claim FROM job.job_input WHERE job_id = @job AND claim = ANY(@claims)
+                GROUP BY claim HAVING bool_or(fields ->> 'setting' IS NOT NULL) AND count(DISTINCT coalesce(upper(btrim(fields ->> 'ccn')), '')) > 1
+                ORDER BY claim LIMIT 1
+                """,
+                new { job, claims = lines.Select(l => l.Claim).Distinct().ToArray() },
+                transaction);
+            if (split is not null)
+            {
+                return new(true, null, split);
+            }
+
             await connection.ExecuteAsync(
                 """
                 UPDATE job.job SET claims_flagged = (SELECT count(DISTINCT claim) FROM job.job_input WHERE job_id = @job AND flag IS NOT NULL)

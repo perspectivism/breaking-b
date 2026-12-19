@@ -19,6 +19,7 @@ public sealed class PreventiveServiceTests
 
     private static readonly string Mammogram = new('9', 5);
     private static readonly string OfficeVisit = new('8', 5);
+    private static readonly string Surgery = new('6', 5);
 
     private static readonly string[] Roles =
     [
@@ -41,6 +42,8 @@ public sealed class PreventiveServiceTests
             .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name is "preventive-coinsurance" or "screening-became-diagnostic" || p.Name.StartsWith("pfs-", StringComparison.Ordinal)),
         ]),
     }.WithEmptyEdits();
+
+    private static Snapshot Claims => With(World) with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { ["screening-support"] = [new string('9', 4) + "1"] } };
 
     // Medicare pays 108.00 x 0.98 = 105.84, and the next line still has the whole deductible to meet: 100 + 8 x 0.2.
     [Fact]
@@ -149,35 +152,86 @@ public sealed class PreventiveServiceTests
     public void The_lower_coinsurance_steps_down_to_none_in_2030(string day, string rate) =>
         Assert.Equal(decimal.Parse(rate, CultureInfo.InvariantCulture), Engine.Policy.BuiltIn.Find("screening-became-diagnostic", On(day))!.Value);
 
-    // Transmittal 11772: with PT on a line, every service it lists that was performed that day and is on the claim has no
+    // Transmittal 11772: with PT on a line it lists, every service it lists that was performed that day and is on the claim has no
     // deductible and the lower coinsurance: the sedation G0500, and surgery, Level I codes that start with 1 to 6. 108 x 0.15
     // = 16.20. Another service keeps the standard one, and the whole deductible: 100 + 8 x 0.2. So does another day's.
     [Fact]
     [Trait("Req", "ADJ-06")]
     [Trait("Rule", "common.preventive-services")]
-    public void The_modifier_on_one_line_lowers_the_coinsurance_of_every_listed_service_of_the_day()
+    public void The_modifier_on_a_listed_service_lowers_the_coinsurance_of_every_listed_service_of_the_day()
     {
-        var surgery = new string('6', 5);
-        var data = World with
-        {
-            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
-                [.. new[] { Training, Sedation, OfficeVisit, surgery }.Select(c => (c, "", Rate("XXX"))), (Polypectomy, "", Rate("000"))], [], []), Always)),
-            Codes = Dataset("hcpcs", Release(new CodeSet([.. new[] { Training, Polypectomy, Sedation, OfficeVisit, surgery }.Select(c => Code(c, pricing: "11"))], [Code("AS"), Code("PT")]))),
-            PaymentModifiers = Confirmed,
-        };
-
-        LineRequest[] lines = [Of(Polypectomy, "1", "PT"), Of(Sedation, "2"), Of(surgery, "3"), Of(Training, "4"), Of(OfficeVisit, "5"), Of(surgery, "6") with { DateOfService = Of(surgery).DateOfService.AddDays(1) }];
-        var encounter = Encounter(data, DeductibleStatus.NotMet, lines);
+        LineRequest[] lines = [Of(Surgery, "1", "PT"), Of(Sedation, "2"), Of(Surgery, "3"), Of(Training, "4"), Of(OfficeVisit, "5"), Of(Surgery, "6") with { DateOfService = Of(Surgery).DateOfService.AddDays(1) }];
+        var encounter = Encounter(Claims, DeductibleStatus.NotMet, lines);
         Assert.Equal(["16.20", "16.20", "16.20", "101.60", "21.60", "21.60"], lines.Select(l => encounter.Estimate(l.Id).Show()[3]));
         Assert.Equal(["108.00", "108.00", "89.96", "16.20"], Encounter(World, DeductibleStatus.NotMet, Of(Sedation, modifiers: "PT")).Estimate("1").Show());
 
-        // An assistant's claim is another one; a line of the claim held out of pricing is on it.
-        Assert.Equal("21.60", Encounter(data, DeductibleStatus.Met, Of(Polypectomy, "1", "PT", "AS"), Of(surgery, "2")).Estimate("2").Show()[3]);
-        var held = Request(Of(surgery)).With(DeductibleStatus.Met) with { HeldOut = [new HeldLine("2", Polypectomy, ["PT"], Of(surgery).DateOfService)] };
-        Assert.Equal("16.20", Price(held, data, new PhysicianSystem()).Requested.Estimate().Show()[3]);
+        // An assistant's claim is another one.
+        Assert.Equal("21.60", Beside(Of(Surgery, "2", "PT", "AS")));
+    }
 
-        // CMS lists no other service, so what PT on one means is not settled.
+    // The transmittal: "at least one of the listed codes" has the modifier. On a Level II procedure, it covers that line alone.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "common.preventive-services")]
+    public void The_modifier_on_a_service_CMS_does_not_list_covers_no_other()
+    {
+        Assert.Equal("21.60", Beside(Of(Training, "2", "PT")));
+        Assert.Equal("21.60", Beside(Of(Polypectomy, "2", "PT")));
+        Assert.Equal("16.20", Encounter(Claims, DeductibleStatus.Met, Of(Polypectomy, modifiers: "PT")).Estimate("1").Show()[3]);
+
+        // What it means on a service that is neither listed nor a procedure is not settled.
         Assert.Equal(["preventive_support_unsettled", "preventive_support_unsettled"], Encounter(World, DeductibleStatus.NotMet, Of(Training, modifiers: "PT")).Estimate("1").Show()[2..]);
+    }
+
+    // A line of the claim held out of pricing is on it; one whose date could not be read may be of that day.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Rule", "common.preventive-services")]
+    public void A_held_line_with_the_modifier_counts_on_its_date()
+    {
+        var day = Of(Surgery).DateOfService;
+        Assert.Equal("16.20", Held(Surgery, day));
+        Assert.Equal("21.60", Held(Surgery, day.AddDays(1)));
+        Assert.Equal("21.60", Held(Training, null));
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, Held(Surgery, null));
+
+        static string Held(string code, DateOnly? on) =>
+            Price(Request(Of(Surgery)).With(DeductibleStatus.Met) with { HeldOut = [new HeldLine("2", code, ["PT"], on)] }, Claims, new PhysicianSystem()).Requested.Estimate().Show()[3];
+    }
+
+    // The transmittal lists one anesthesia and one other sedation code by number, which only an Admin's confirmation brings
+    // in. Until then a code with the shape of either may be one; after, a visit is not.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Req", "CPT-07")]
+    [Trait("Rule", "common.preventive-services")]
+    public void Anesthesia_and_sedation_are_covered_once_their_codes_are_confirmed()
+    {
+        var (sedation, visit) = (new string('9', 4) + "1", new string('9', 4) + "2");
+        var unread = With(World, sedation, visit);
+        var confirmed = unread with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { ["screening-support"] = [sedation] } };
+
+        Assert.Equal(["16.20", "21.60"], Shares(confirmed, Of(Surgery, "3", "PT")));
+        Assert.Equal([ReasonCodes.PreventiveSupportUnconfirmed, ReasonCodes.PreventiveSupportUnconfirmed], Shares(unread, Of(Surgery, "3", "PT")));
+        Assert.Equal(["21.60", "21.60"], Shares(unread));
+
+        // On the line itself.
+        Assert.Equal("16.20", Own(confirmed, sedation));
+        Assert.Equal(ReasonCodes.PreventiveSupportUnsettled, Own(confirmed, visit));
+        Assert.Equal(ReasonCodes.PreventiveSupportUnconfirmed, Own(unread, visit));
+
+        // As the only line with the modifier, it covers the procedure once it is known to be listed.
+        Assert.Equal("16.20", Encounter(confirmed, DeductibleStatus.Met, Of(Surgery), Of(sedation, "2", "PT")).Estimate("1").Show()[3]);
+        Assert.Equal("21.60", Encounter(confirmed, DeductibleStatus.Met, Of(Surgery), Of(visit, "2", "PT")).Estimate("1").Show()[3]);
+        Assert.Equal(ReasonCodes.PreventiveSupportUnconfirmed, Encounter(unread, DeductibleStatus.Met, Of(Surgery), Of(visit, "2", "PT")).Estimate("1").Show()[3]);
+
+        static string Own(Snapshot data, string code) => Encounter(data, DeductibleStatus.Met, Of(code, modifiers: "PT")).Estimate("1").Show()[3];
+
+        string[] Shares(Snapshot data, params LineRequest[] others)
+        {
+            var encounter = Encounter(data, DeductibleStatus.Met, [Of(sedation), Of(visit, "2"), .. others]);
+            return [encounter.Estimate("1").Show()[3], encounter.Estimate("2").Show()[3]];
+        }
     }
 
     // CMS's list was read for 2026 on; before, a listed service's cost sharing is not claimed either way.
@@ -205,6 +259,20 @@ public sealed class PreventiveServiceTests
 
     private static LineRequest Of(string code, string id = "1", params string[] modifiers) =>
         Line(id, code) with { Modifiers = modifiers, Setting = "nonFacility", Qualifying = false, ProviderType = ProviderType.Physician };
+
+    private static Snapshot With(Snapshot data, params string[] codes)
+    {
+        string[] all = [Training, Sedation, OfficeVisit, Surgery, .. codes];
+        return data with
+        {
+            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease([.. all.Select(c => (c, "", Rate("XXX"))), (Polypectomy, "", Rate("000"))], [], []), Always)),
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. all.Append(Polypectomy).Select(c => Code(c, pricing: "11"))], [Code("AS"), Code("PT")]))),
+            PaymentModifiers = Confirmed,
+        };
+    }
+
+    // What the patient owes for surgery without the modifier, beside another line.
+    private static string Beside(LineRequest other) => Encounter(Claims, DeductibleStatus.Met, Of(Surgery), other).Estimate("1").Show()[3];
 
     private static LineEstimate Met(string code, Dictionary<string, IReadOnlyList<string>> confirmed) =>
         Encounter(World with { PaymentModifiers = confirmed }, DeductibleStatus.Met, Of(code)).Estimate("1");

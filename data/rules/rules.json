@@ -115,6 +115,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-11"
     },
+    "chapter-13": {
+      "title": "Medicare Claims Processing Manual, chapter 13",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf",
+      "retrieved": "2026-12-19"
+    },
     "chapter-14": {
       "title": "Medicare Claims Processing Manual, chapter 14",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf",
@@ -446,7 +451,7 @@
       "system": "common",
       "name": "Preventive services without deductible or coinsurance",
       "status": "partial",
-      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit. When a screening became diagnostic, modifier PT on one line covers the claim's surgery and sedation (G0500) of the day; anesthesia and CPT-coded sedation need PT of their own, and for a service CMS does not list, PT leaves the split unknown.",
+      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit. When a screening became diagnostic, modifier PT on one listed line covers the claim's listed services of the day: surgery, sedation (G0500), and the anesthesia and sedation codes an Admin confirmed (ADR 0057); for a service CMS does not list, or until they are confirmed, PT leaves the split unknown.",
       "evidence": "unverified",
       "sources": [
         {
@@ -536,6 +541,24 @@
         {
           "document": "chapter-15",
           "section": "20.1.4 A.4"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.air-destination",
+      "system": "ambulance",
+      "name": "Air ambulance only to a hospital",
+      "status": "implemented",
+      "limits": "Decided by the origin and destination modifier. A trip that ends at a hospital (H) or at a physician's office on the way to one (X) is paid, and so is one that ends where another ambulance takes over (I), which neither manual mentions. Without the modifier the estimate takes the trip as one to a hospital and the check says what is missing.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "benefit-chapter-10",
+          "section": "10.4.5"
+        },
+        {
+          "document": "chapter-15",
+          "section": "20.3"
         }
       ]
     },
@@ -1020,6 +1043,24 @@
       ]
     },
     {
+      "id": "physician-fee-schedule.hospital-patients",
+      "system": "physician-fee-schedule",
+      "name": "What a practitioner is not paid for a hospital's patient",
+      "status": "implemented",
+      "limits": "Decided only in a hospital outpatient department (setting outpatientHospital) for a service the OPPS pays or packages: a technical component and an incident-to service are paid nothing. Where the facility may be a hospital or not, as from an 837P, the estimate stays and says so; so does a service with both components, whose amount includes the technical one, and a therapy service, as Breaking B has no therapist in independent practice among its practitioner types.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-13",
+          "section": "20.2.1"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "attachment A"
+        }
+      ]
+    },
+    {
       "id": "physician-fee-schedule.formula",
       "system": "physician-fee-schedule",
       "name": "Fee schedule amount from relative values, GPCIs and the conversion factor",
@@ -1313,7 +1354,7 @@
       "system": "anesthesia",
       "name": "Time units from anesthesia minutes",
       "status": "implemented",
-      "limits": "Every code gets time units, including the one that chapter 12, 50.G excludes, which public software cannot name.",
+      "limits": "The one code that chapter 12, 50.G gives no time units is read from the manual and confirmed by an Admin (ADR 0021). Until then every code gets them, and the check says so.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1957,12 +1998,12 @@
       "system": "opps",
       "name": "Copayment as a share of the rate, capped at the inpatient deductible",
       "status": "partial",
-      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. With modifier PT on the claim, the day's services paid under J1 or T have no deductible and the year's lower coinsurance; whether the claim has the colorectal procedure the code editor then requires is not checked.",
+      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. With modifier PT on the claim, the day's services paid under J1 or T have no deductible and the year's lower coinsurance; whether the claim has the colorectal procedure the code editor then requires is not checked. The blood deductible is not applied: a line of whole blood or packed red cells, by the list in CMS's OPPS Pricer, says that the patient may owe the blood itself.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-4",
-          "section": "30.2"
+          "section": "30.2 and 231.2"
         },
         {
           "document": "asc-rule-2026",
@@ -1985,7 +2026,7 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b), and PT in the cost sharing; other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself, of which the patient pays the first three units of a year (chapter 4, 231.2). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b), and PT in the cost sharing; other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself (opps.cost-sharing). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {

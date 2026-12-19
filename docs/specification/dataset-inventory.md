@@ -111,7 +111,7 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Part B coinsurance, 2027 | 20 percent | MM14683 |
 | Inpatient deductible, 2026 | $1,736 | The same fact sheet |
 | Inpatient deductible, 2027 (caps outpatient copayments) | $1,776 | MM14683 |
-| Sequestration | 2 percent of Medicare's payment; under current law, until partway through 2033 | [Budget office report for fiscal year 2027](https://www.whitehouse.gov/wp-content/uploads/2026/04/FY_2027_BBEDCA_Sequestration.pdf) |
+| Sequestration | 2 percent of Medicare's payment, through September 30, 2033: the order for a fiscal year begins in April, and covers the first 6 months of 2033's | [Budget office report for fiscal year 2027](https://www.whitehouse.gov/wp-content/uploads/2026/04/FY_2027_BBEDCA_Sequestration.pdf), which still says 5 months, and [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), section 308, which made it 6 |
 | Claim filing limit | One calendar year after the service, with exceptions | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), section 70 |
 
 Not yet read at a primary source: where sequestration falls in the order of adjustments.

@@ -20,6 +20,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
 | `amounts_differ_both_ways` | The reported allowed amount and payment differ from the estimate in opposite directions. |  | reconciliation |  |
 | `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
+| `anesthesia_time_unconfirmed` | Medicare pays one anesthesia code without time units, and an Admin has not confirmed which. If this is that code, the amount is too high. |  | check |  |
+| `anesthesia_without_time` | Medicare pays this anesthesia service in base units alone, so its time is not used. |  | label |  |
 | `area_wage_index` | Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate. | Estimated with an area's wage index, not the hospital's own. | label | Enter |
 | `asc_final_rule_rates` | CMS has not posted its quarterly surgical center rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's surgical center rates until CMS's quarterly ones are loaded. | label |  |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
@@ -27,6 +29,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
 | `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
 | `between_alternatives` | The verdict depends on the setting or qualifying Alternative Payment Model participant status, which the file does not give, so each comparison is shown. |  | reconciliation |  |
+| `blood_deductible` | If the hospital charges for the blood itself and not only for processing and storing it (modifier BL), Medicare pays only for the processing and storage until the patient has met the year's blood deductible or replaced the blood, and the patient owes the rest. This estimate does not include that. |  | label |  |
 | `by_report` | Medicare pays this procedure by report, from the contractor's review of the claim: {why}. | Medicare pays the procedure by report. | amount, result |  |
 | `cbsa_from_zip` | CBSA {area} was found from ZIP code {zip}: the Census Bureau's ZIP Code Tabulation Area of that number lies in its counties, by CMS's county to CBSA crosswalk. A ZIP code's area is approximate; enter the CBSA if it differs. | A CBSA found from the ZIP code, as an approximation. | label | Enter |
 | `changed_in_adjudication` | Medicare paid other inputs than the claim gave: {what}. The estimate prices the claim's. | Medicare changed the code, modifiers or units in adjudication. | reconciliation |  |
@@ -67,6 +70,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
+| `hospital_patient` | For a hospital's patient, {what}. | Medicare pays a practitioner less, or nothing, for a hospital's patient. | label |  |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
 | `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
@@ -129,6 +133,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | This version of Breaking B does not do this yet. | amount, check, offer, result |  |
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
+| `observation_lines` | The claim has more than one observation line ({code}), and Medicare returns such a claim. Enter all the hours on one line, with the date observation began. | Put all the observation hours on one line. | amount, check |  |
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
 | `opps_final_rule_rates` | CMS has not posted its quarterly rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's rates until CMS's quarterly ones are loaded. | label |  |
 | `opps_not_paid` | The hospital outpatient prospective payment system does not pay this: {status}. | Not paid under the hospital outpatient prospective payment system. | amount, result |  |
@@ -141,6 +146,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `preventive_became_diagnostic` | A colorectal cancer screening that became diagnostic or therapeutic (modifier PT): no deductible, and a lower coinsurance. |  | label |  |
 | `preventive_codes_unconfirmed` | Medicare pays some preventive services in full, and an Admin has not confirmed which of CMS's CPT codes they are. This code could be one of them, so what Medicare and the patient pay is unknown. |  | amount, check |  |
 | `preventive_service` | CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service. |  | label |  |
+| `preventive_support_unconfirmed` | A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and an Admin has not confirmed which CPT codes for anesthesia and sedation then have no deductible and a lower coinsurance, so what Medicare and the patient pay is unknown. |  | amount, check |  |
 | `preventive_support_unsettled` | A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and CMS's list of the services that then have no deductible and a lower coinsurance does not settle whether this one does, so what Medicare and the patient pay is unknown. |  | amount, check |  |
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |
 | `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |

@@ -310,9 +310,9 @@ Source: [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regu
 
 ## Sequestration
 
-An automatic cut in what Medicare pays, required by law. It is 2 percent of Medicare's payment, under current law until the end of August 2033.
+An automatic cut in what Medicare pays, required by law. It is 2 percent of Medicare's payment, under current law through September 30, 2033.
 
-Source: [2026 Medicare Trustees Report](https://www.cms.gov/oact/tr/2026), III.C (retrieved 2026-12-08)
+Source: [H.R. 1520, section 308](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm) (retrieved 2026-12-19); [2026 Medicare Trustees Report](https://www.cms.gov/oact/tr/2026), III.C (retrieved 2026-12-08)
 
 ## Status indicator
 

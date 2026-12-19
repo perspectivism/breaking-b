@@ -78,16 +78,17 @@ internal static class CodingEdits
                     .Where(b => setting == EditSetting.AmbulatorySurgicalCenter ? AscSystem.SameCenter(b.Context, context) : PhysicianLines.SamePractitioner(b.Context, context))
                     .Select(b => b.Context)
                     .ToList();
+                var minutes = drafts[0].System.CountsMinutes && context.Line.CountsMinutes != false;
                 // CMS publishes PTP and add-on code edits for practitioners, whose tables ASC claims use too, and outpatient
                 // hospitals; DME MACs use only their MUEs, so for a supplier's line those families do not apply and are not
                 // listed (EXP-08).
                 Outcome[] outcomes = setting != EditSetting.Supplier
-                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)]
-                    : [UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)];
+                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, minutes)]
+                    : [UnitOutcome(setting, context, sameDay, request, data, minutes)];
                 if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
                 {
                     var units = Array.FindIndex(outcomes, o => o.Rule == Units);
-                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data, drafts[0].System.CountsMinutes));
+                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data, minutes));
                 }
 
                 pending.Add((setting, context, sameDay, drafts, outcomes));

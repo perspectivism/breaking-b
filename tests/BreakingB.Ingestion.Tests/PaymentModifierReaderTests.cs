@@ -67,6 +67,22 @@ public sealed class PaymentModifierReaderTests
 
     [Fact]
     [Trait("Req", "DOC-01")]
+    public void Codes_named_in_a_sentence_are_read_from_it()
+    {
+        // Synthetic: the words of chapter 12, section 50, and of Transmittal R11772OTN, with codes built at run time.
+        static string Code(int last) => new string('9', 4) + last.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Chunk[] chapter = [new("50", "Payment for Anesthesiology Services", null, 2, 2, $"The contractor does not recognize time units for CPT\ncode {Code(1)}.")];
+        var untimed = PaymentModifierReader.Read("claims-manual-12", chapter).Single(r => r.Role == "anesthesia-without-time");
+        Assert.Equal((Code(1), 2, "50"), (Assert.Single(untimed.Modifiers), untimed.Page, untimed.Section));
+
+        Chunk[] transmittal = [new(null, null, null, 3, 3, $"the PT modifier is submitted on the line item with HCPCS codes {Code(2)}-{Code(9)}, G0500, {Code(3)}, or\nCPT code {Code(1)} for diagnostic colonoscopy")];
+        var support = Assert.Single(PaymentModifierReader.Read("transmittal-12656", transmittal));
+        Assert.Equal(("screening-support", 3), (support.Role, support.Page));
+        Assert.Equal([Code(1), Code(3)], support.Modifiers.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
     public void Chapter_four_heads_each_discontinued_procedure_modifiers_definition_with_it()
     {
         // Synthetic: chapter 4, section 20.6.4, with letter-first modifiers and a definition broken across lines.

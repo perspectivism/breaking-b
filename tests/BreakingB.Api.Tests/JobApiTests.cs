@@ -1072,6 +1072,29 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var oneLine = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-01", ccn = "SYN002" } } } } } };
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), oneLine, ApiFactory.Json, Cancel)).StatusCode);
 
+        // So is one that waits while another edit changes the claim's lines: it is checked against what that one saved.
+        oneLine = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-01", ccn = TestWorld.GeneralCcn } } } } } };
+        var job = new { job = Guid.Parse(location.Split('/')[^1]) };
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await using var held = await connection.BeginTransactionAsync(Cancel);
+            await connection.ExecuteAsync("SELECT FROM job.job WHERE id = @job FOR UPDATE", job, held);
+            await connection.ExecuteAsync("""UPDATE job.job_input SET fields = fields || '{"ccn":"SYN002"}' WHERE job_id = @job""", job, held);
+            var waiting = client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), oneLine, ApiFactory.Json, Cancel);
+            await using (var watcher = await api.Database.Source.OpenConnectionAsync(Cancel))
+            {
+                for (var waited = 0; await watcher.ExecuteScalarAsync<int>(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0; waited++)
+                {
+                    Assert.True(waited < 600 && !waiting.IsCompleted, "The edit never waited for the other.");
+                    await Task.Delay(50, Cancel);
+                }
+            }
+
+            await held.CommitAsync(Cancel);
+            Assert.Equal(HttpStatusCode.BadRequest, (await waiting).StatusCode);
+        }
+
         var cleared = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), Edit(null, null), ApiFactory.Json, Cancel)).JsonAsync();
         Assert.Equal(1, cleared.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
 

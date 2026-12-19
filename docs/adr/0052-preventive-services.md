@@ -30,7 +30,7 @@ Chosen: option 3, with CMS's Medicare Preventive Services guide (MLN006559) as t
 ### Consequences
 
 - Good: each free service traces to a CMS page, and the code editor's flags serve as an independent check in the local tier.
-- Bad: an operator with CPT content must confirm eight more lists before any CPT code's split is shown.
+- Bad: an operator with CPT content must confirm eight more lists before any CPT code's split is shown, and a ninth for anesthesia and sedation on a day with modifier PT ([decision 0057](0057-screening-became-diagnostic.md)).
 - Bad: the Level II list is kept by hand, and each year's rule needs a review.
 - Bad: a later transmittal that adds codes is not found by itself; the comparison with the editor's flags in the local tier shows the gap.
 
