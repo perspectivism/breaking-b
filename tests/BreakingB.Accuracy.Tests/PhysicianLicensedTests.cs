@@ -15,8 +15,8 @@ namespace BreakingB.Accuracy.Tests;
 /// name a Level I row by its line in the file, never by its code. Skipped where the files are not, as in CI; it writes
 /// nothing, so no amount or code from these files is committed.
 /// Expected amounts: the PFREV releases on https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file,
-/// retrieved 2026-12-16, with relative values from https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files,
-/// retrieved 2026-12-16.
+/// retrieved 2026-12-16 (27A on 2026-12-19), with relative values from https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files,
+/// retrieved 2026-12-16 (RVU27A on 2026-12-19).
 /// </summary>
 public sealed class PhysicianLicensedTests
 {
@@ -30,7 +30,7 @@ public sealed class PhysicianLicensedTests
         new("26B", "rvu26b-updated-05-01-2026.zip", "RVU26B - Updated 05/01/2026 (ZIP)", "pfrev26b-updated-03-10-2026.zip", new(2026, 4, 15), "20262"),
         new("26C", "rvu26c-updated-06-30-2026.zip", "RVU26C - Updated 06/30/2026 (ZIP)", "pfrev26c-posted-06-30-2026.zip", new(2026, 7, 15), "20263"),
         new("26D", "rvu26d-updated-08-26-2026.zip", "RVU26D - Updated 08/26/2026 (ZIP)", "pfrev26d-posted-08-25-2026.zip", new(2026, 10, 15), "20264"),
-        new("27A", "rvu27a-updated-12-08-2026.zip", "RVU27A - Updated 12/08/2026 (ZIP)", "pfrev27a-posted-12-08-2026.zip", new(2027, 1, 15), "20271"),
+        new("27A", "rvu27a-updated-12-17-2026.zip", "RVU27A - Updated 12/17/2026 (ZIP)", "pfrev27a-posted-12-17-2026.zip", new(2027, 1, 15), "20271"),
     ];
 
     public static TheoryData<string, bool> Cases()

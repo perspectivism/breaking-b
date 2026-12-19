@@ -24,9 +24,9 @@ public sealed class LicensedSourceTests
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs", 15000 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs_qp", 10000 },
         { "rvu26d-updated-08-26-2026.zip", "pfs_gpci", 100 },
-        { "rvu27a-updated-12-08-2026.zip", "rate_pfs", 15000 },
-        { "rvu27a-updated-12-08-2026.zip", "rate_pfs_qp", 15000 },
-        { "rvu27a-updated-12-08-2026.zip", "pfs_gpci", 100 },
+        { "rvu27a-updated-12-17-2026.zip", "rate_pfs", 15000 },
+        { "rvu27a-updated-12-17-2026.zip", "rate_pfs_qp", 15000 },
+        { "rvu27a-updated-12-17-2026.zip", "pfs_gpci", 100 },
         // Earlier years under other names; 2013's codes lost their leading zeros.
         { "2010anesbase.zip", "anesthesia_base_units", 200 },
         { "2011anesbasefin.zip", "anesthesia_base_units", 200 },
@@ -137,12 +137,24 @@ public sealed class LicensedSourceTests
         Assert.True(keys == licensed, $"{licensed - keys} rows repeat a key");
     }
 
+    // Whether the mapping is for the quarter a relative value release names, as rvu27a; any other release has one mapping.
+    private static bool Holds(FileMapping mapping, string file)
+    {
+        if (!file.StartsWith("rvu", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var day = new DateOnly(2000 + int.Parse(file.AsSpan(3, 2), System.Globalization.CultureInfo.InvariantCulture), 1 + (3 * (file[5] - 'a')), 1);
+        return mapping.Holds(day);
+    }
+
     // Counts only: the rows read, the Level I rows among them (dropped without a license), and the distinct keys.
     private static (int Rows, int Dropped, int Keys) Read(string path, SourceDefinition definition, string table, bool keepLevelOne)
     {
         using var stream = File.OpenRead(path);
         using var archive = new SourceArchive(stream);
-        var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member));
+        var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member) && Holds(m, Path.GetFileName(path)));
         // Dental rows kept: what is counted here is the Level I rows a license lets in (CPT-11 is tested apart).
         var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent, keepDental: true);
         var key = LoadTarget.Find(table).Keys.ToList();

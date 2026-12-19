@@ -139,7 +139,7 @@ files:
   - table: t
     member: 'a|b'
     format: fixed
-    dates: { linkYear: true }
+    dates: { linkYear: true, until: 2027-04-01 }
     records: { start: 1, first: "3", next: "4" }
     fields:
       f: { column: F, start: 3, length: 2, type: choice, values: { "": urban } }
@@ -175,7 +175,7 @@ files:
     "use: yes; serve the file: no",
     "| unknown, treated as yes |",
     "`a|b`, fixed-width",
-    "the calendar year its link names. A row starts with `3` at character 1 and goes on with `4`.",
+    "the calendar year its link names, up to but not including 2027-04-01. A row starts with `3` at character 1 and goes on with `4`.",
     "| `F`, characters 3 to 4 | `f` | choice | blank is urban |",
     "| `G`, character 5 | `g` | text | continues |",
     "| [A](https://www.cms.gov/a.pdf) | In sections revised after 2026-12-08, and 2.1 |",

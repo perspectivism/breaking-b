@@ -49,6 +49,7 @@ Retrieved 2026-12-08.
 | S16 | 42 CFR [410.152(l)](https://www.ecfr.gov/current/title-42/section-410.152) and [410.160(b)](https://www.ecfr.gov/current/title-42/section-410.160) (retrieved 2026-12-18): preventive services |
 | S17 | [Medicare Preventive Services](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/mps-quickreferencechart-1.html) (MLN006559; retrieved 2026-12-18) and [Transmittal R13910OTN](https://www.cms.gov/files/document/r13910otn.pdf), change request 14464 (2026-08-14; retrieved 2026-12-18) |
 | S18 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 60.1.1 (retrieved 2026-12-18) |
+| S19 | [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), as enrolled (retrieved 2026-12-17): payment from January 1 to March 31, 2027 |
 
 ## Release files
 
@@ -60,13 +61,13 @@ Each release is a ZIP archive with the relative value file in three formats, the
 | --- | --- | --- | --- |
 | Relative values, fixed-width text | Each code and modifier: status, the three relative value units (RVUs) and both "not applicable" (NA) indicators, the policy indicators, the shares of the global surgical package, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
 | Values for QPs | The QP conversion factor and the QP values for the imaging cap | `PPRRVU<year>_<month>_QPP.txt`: only the codes with status A, C, R or T | Columns of the same file |
-| `GPCI<year>.csv` | The three GPCIs of each contractor and locality | With the 1.0 work floor | Without it |
+| `GPCI<year>.csv` | The three GPCIs of each contractor and locality | With the 1.0 work floor | For January to March, with the floor; `RVU27A` also lists the work GPCI without it |
 
 - The fixed-width file is read rather than the comma-separated one, whose column names are spread over five rows and repeat. Its lines start with a few header lines (`HDR`) that state copyrights, including the American Dental Association's for the dental codes, which start with D. Dental rows, and the descriptions of dental codes, are read only while an Admin confirms the ADA license ([dental content](../data-licensing.md#dental-content)); no other description is read from it.
 - Each indicator must be one of the values the layout defines, so a shifted column is refused rather than read wrongly.
 - CMS lists some services before assigning their codes, under stand-ins such as a G followed by three X's; those rows are skipped.
 - Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain. With one, they load once an Admin accepts the license text CMS shows for the file ([decision 0046](../adr/0046-level-one-rows-of-directly-linked-files.md)).
-- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none. [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), enrolled in December 2026 after `RVU27A` was published, extends the floor through March 31, 2027 (Sec. 301). RVU26A, published while the floor ran only through January 31, 2026, lists the work GPCI both without and with it; Breaking B reads the floored one, which that extension makes right for every 2026 date.
+- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026). H.R. 1520 extends it through March 31, 2027 (S19, Sec. 301), and `RVU27A`, as updated 2026-12-17, lists the work GPCI both ways, though its note still says that 2027 has no floor; Breaking B reads the floored one for January to March. From April it reads the one column a file then has, and holds a file with both for an Admin. RVU26A, published while the floor ran only through January 31, 2026, lists the work GPCI both without and with it; Breaking B reads the floored one, which that extension makes right for every 2026 date.
 
 ## Formula
 
@@ -78,14 +79,13 @@ The worked example in S2 (20.1.B) contradicts its own formula, so it is never a 
 
 ## Conversion factors
 
-| Year | QP      | Not QP  |
-| ---- | ------- | ------- |
-| 2026 | 33.5675 | 33.4009 |
-| 2027 | 32.9548 | 32.6286 |
+| Dates of service | QP | Not QP | Source |
+| --- | --- | --- | --- |
+| 2026 | 33.5675 | 33.4009 | Every row of `RVU26D` |
+| January to March 2027 | 33.5691 | 33.4002 | Every row of `RVU27A`, as updated 2026-12-17 |
+| From April 2027 | 32.9548 | 32.6286 | S5, which calls them estimates |
 
-From S5, which calls the 2027 values estimates; the `RVU26D` and `RVU27A` files state the same values on every row. The engine uses the factor in the loaded release.
-
-H.R. 1520 raises payment for services from January 1 to March 31, 2027 by 1.864 percent for QPs and 2.365 percent for others (Sec. 304), and keeps the work GPCI floor for them (Sec. 301). `RVU27A`, dated 2026-12-08, predates it. Breaking B prices only from CMS's files, so until CMS publishes files that apply the law, estimates for those dates are lower than it provides; a replacing release such as `RVU27AR` loads as soon as CMS lists one ([open items](../open-items.md)).
+H.R. 1520 raises payment for services from January 1 to March 31, 2027 by 1.864 percent for QPs and 2.365 percent for others (S19, Sec. 304). The engine uses the factor in the loaded release, and a release serves only its quarter, so April 2027 has no price until `RVU27B` loads.
 
 ## Facility and non-facility rates
 

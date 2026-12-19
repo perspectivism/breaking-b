@@ -19,7 +19,7 @@ public sealed class PhysicianSourceTests
     internal static readonly string DentalShaped = "D" + new string('0', 3) + "1";
 
     // The definition's files, in order.
-    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Dental2026 = 4, Dental2027 = 5, Gpci = 6;
+    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Dental2026 = 4, Dental2027 = 5, Gpci2026 = 6, Gpci = 7, LaterGpci = 8;
 
     [Fact]
     [Trait("Req", "ING-04")]
@@ -134,13 +134,28 @@ public sealed class PhysicianSourceTests
     {
         Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(Rvu(Member2027, Rate2027("G0130")), Gpci).Select(Flat));
         var earlier = Files.Zip((NonQpp2026, Lines(Rate2026("G0130"))), ("GPCI2026.csv", Encoding.UTF8.GetBytes(GpciFile(2026, "with"))));
-        Assert.Equal(2, Read(earlier, Gpci).Count);
+        Assert.Equal(2, Read(earlier, Gpci2026).Count);
 
         // RVU26A lists the 2026 work GPCI without and with the 1.0 floor, which H.R. 7148 extended through 2026.
         var both = GpciFile(2026, "with").Replace("2026 PW GPCI (with 1.0 Floor)", "2026 PW GPCI (without 1.0 Floor),2026 PW GPCI (with 1.0 Floor)***", StringComparison.Ordinal)
             .Replace("XX,01,SOMEWHERE,1.025", "XX,01,SOMEWHERE,0.980,1.025", StringComparison.Ordinal).Replace("XX,02,ELSEWHERE**,1.000", "XX,02,ELSEWHERE**,1.000,1.000", StringComparison.Ordinal);
         var january = Files.Zip((NonQpp2026, Lines(Rate2026("G0130"))), ("GPCI2026.csv", Encoding.UTF8.GetBytes(both)));
-        Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(january, Gpci).Select(Flat));
+        Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(january, Gpci2026).Select(Flat));
+
+        // RVU27A as CMS updated it on December 17, 2026 lists both too, and the floor holds until April 1, 2027 (H.R. 1520,
+        // section 301). A later release with one is read; with both, it waits, since the law says which one applies.
+        var updated = Files.Zip((Member2027, Lines(Rate2027("G0130"))), ("GPCI2027.csv", Encoding.UTF8.GetBytes(both.Replace("2026", "2027", StringComparison.Ordinal))));
+        Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(updated, Gpci).Select(Flat));
+        Assert.Throws<LayoutException>(() => Read(updated, LaterGpci));
+        foreach (var floor in new[] { "with", "without" })
+        {
+            var april = Files.Zip((Member2027, Lines(Rate2027("G0130"))), ("GPCI2027.csv", Encoding.UTF8.GetBytes(GpciFile(2027, floor))));
+            Assert.Equal(2, Read(april, LaterGpci).Count);
+        }
+
+        // The file CMS published before the law, with the unfloored index alone, is not read for those three months.
+        var replaced = Files.Zip((Member2027, Lines(Rate2027("G0130"))), ("GPCI2027.csv", Encoding.UTF8.GetBytes(GpciFile(2027, "without"))));
+        Assert.Throws<LayoutException>(() => Read(replaced, Gpci));
     }
 
     [Fact]
@@ -153,30 +168,40 @@ public sealed class PhysicianSourceTests
             ("Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2026, "(with 2.5% Statutory increase)  "))),
             ("__MACOSX/._Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", [0]),
             ("Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25.xlsx", [0]));
-        var factors2027 = Files.Zip(
-            ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, ""))),
-            ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet2_508.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")));
+        // The names of CMS's first CY 2027 file, for a later year; 2027 itself takes only the file updated December 16, 2026.
+        var factors2028 = Files.Zip(
+            ("Anesthesia CY 2028 locality adjusted CF_28OCT27_Sheet1_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2028, ""))),
+            ("Anesthesia CY 2028 locality adjusted CF_28OCT27_Sheet2_508.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")));
         // As CMS named them in the CY 2027 file updated December 16, 2026.
         var updated2027 = Files.Zip(
             ("Anesthesia CY 2027 locality adjusted CF with work floor and update 12.16.26_508 sheet 1.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, ""))),
             ("Anesthesia CY 2027 locality adjusted CF with work floor and update 12.16.26_508 sheet 2.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")),
             ("Anesthesia CY 2027 locality adjusted CF with work floor and update factors 16DEC26 .xlsx", [0]));
-        foreach (var zip in new[] { factors2026, factors2027, updated2027 })
+        foreach (var (zip, file) in new[] { (factors2026, 0), (updated2027, 1), (factors2028, 2) })
         {
-            Assert.Equal(["CONTR|01|20.10|20.30|1.000|1.000|1.000", "CONTR|02|19.76|19.95|0.990|0.980|0.970"], Read(zip, 0, definition).Select(Flat));
+            Assert.Equal(["CONTR|01|20.10|20.30|1.000|1.000|1.000", "CONTR|02|19.76|19.95|0.990|0.980|0.970"], Read(zip, file, definition).Select(Flat));
         }
 
         // The shares, where the file has them as their own sheet; the 2026 file has them only in its workbook.
-        Assert.Equal(["0.500|0.300|0.200"], Read(factors2027, 1, definition).Select(Flat));
-        Assert.Equal(["0.500|0.300|0.200"], Read(updated2027, 1, definition).Select(Flat));
+        Assert.Equal(["0.500|0.300|0.200"], Read(factors2028, 3, definition).Select(Flat));
+        Assert.Equal(["0.500|0.300|0.200"], Read(updated2027, 3, definition).Select(Flat));
         using (var archive = new SourceArchive(new MemoryStream(factors2026)))
         {
-            Assert.False(archive.Has(definition.Files[1].Member));
+            Assert.False(archive.Has(definition.Files[3].Member));
         }
 
         // Another unused column is a layout change.
-        var extra = Files.Zip(("Anesthesia CY 2027 locality adjusted CF_28OCT26_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, "").Replace("MP GPCI,", "MP GPCI,Extra,", StringComparison.Ordinal))));
-        Assert.Throws<LayoutException>(() => Read(extra, 0, definition));
+        var extra = Files.Zip(("Anesthesia CY 2028 locality adjusted CF_28OCT27_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2028, "").Replace("MP GPCI,", "MP GPCI,Extra,", StringComparison.Ordinal))));
+        Assert.Throws<LayoutException>(() => Read(extra, 2, definition));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-11")]
+    [InlineData("linkYear: true, until: 2027-04-01", "otherFiles: true, until: 2027-04-01", "dates.until needs dates.linkYear")]
+    public void An_end_of_dates_without_the_year_it_is_in_is_refused(string from, string to, string reason)
+    {
+        var yaml = Repository.Source("anesthesia").Replace(from, to, StringComparison.Ordinal);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -211,7 +236,7 @@ public sealed class PhysicianSourceTests
     internal static byte[] Rvu(string member, params string[] lines) => Files.Zip(
         ("padding", new byte[100_000]),
         (member, Lines(lines)),
-        ("GPCI2027.csv", Encoding.UTF8.GetBytes(GpciFile(2027, "without"))),
+        ("GPCI2027.csv", Encoding.UTF8.GetBytes(GpciFile(2027, "with"))),
         ("RVU27A.pdf", [0]));
 
     internal static string GpciFile(int year, string floor) => $"""

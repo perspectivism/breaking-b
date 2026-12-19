@@ -163,7 +163,7 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         await bench.CheckAsync();
 
         Assert.Equal(
-            ["CONTR|01|20.10|20.30|[2027-01-01,2028-01-01)", "CONTR|02|19.76|19.95|[2027-01-01,2028-01-01)"],
+            ["CONTR|01|20.10|20.30|[2027-01-01,2027-04-01)", "CONTR|02|19.76|19.95|[2027-01-01,2027-04-01)"],
             await bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, conversion_factor, qp_conversion_factor, service_dates) FROM ref.anesthesia_conversion ORDER BY source_row"));
         Assert.Equal(["0.500|0.300|0.200"], await bench.ListAsync<string>("SELECT concat_ws('|', work, pe, mp) FROM ref.anesthesia_share"));
         Assert.Equal(
@@ -189,6 +189,33 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         await bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
         Assert.Equal("published", await bench.StatusAsync("2022 Anesthesia base units by CPT code (ZIP)", revision: 2));
         Assert.Equal(1, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
+    }
+
+    // The law gives the increase and the work floor in CMS's CY 2027 file only to services before April 1, 2027 (H.R. 1520,
+    // sections 301 and 304), so no later day takes its factors, and the next file for 2027 waits for a person.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task The_2027_anesthesia_factors_end_with_the_increase_and_the_next_file_waits()
+    {
+        await using var bench = await Bench.CreateAsync("anesthesia", "zip-locality");
+        bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
+        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        bench.Cms.Links(AnesthesiaPage, ("2027 Anesthesia Conversion Factors", "/files/zip/2027-anesthesia-conversion-factors.zip"));
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease());
+        await bench.CheckAsync();
+        Assert.Equal([20.10m, 19.76m], await Factors("2027-03-31"));
+        Assert.Empty(await Factors("2027-04-01"));
+
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease(update: "04.01.27", factors: PhysicianSourceTests.Anesthesia(2027, "").Replace("19.76 ,19.95", "19.78 ,19.97", StringComparison.Ordinal)));
+        await bench.CheckAsync();
+        Assert.StartsWith("held", await bench.StatusAsync("2027 Anesthesia Conversion Factors", revision: 2), StringComparison.Ordinal);
+        Assert.Equal([20.10m, 19.76m], await Factors("2027-03-31"));
+
+        Task<IReadOnlyList<decimal>> Factors(string day) => bench.ListAsync<decimal>(
+            $"""
+            SELECT f.conversion_factor FROM ref.anesthesia_conversion f JOIN release.bundle_release b ON b.release_id = f.release_id
+            WHERE bundle_id = (SELECT max(id) FROM release.bundle) AND b.serves @> '{day}'::date ORDER BY f.source_row
+            """);
     }
 
     // CMS lists a replacing release after the one it replaces (RVU24A, RVU24B, RVU24AR, ... on the relative value files page),
@@ -369,10 +396,10 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Contains("2 of 2 localities have factors that do not follow", await bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE dataset_id = 'anesthesia'"), StringComparison.Ordinal);
     }
 
-    internal static byte[] AnesthesiaRelease(bool withShares = true, string? factors = null) => Files.Zip(
+    internal static byte[] AnesthesiaRelease(bool withShares = true, string? factors = null, string update = "12.16.26") => Files.Zip(
     [
-        ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", System.Text.Encoding.UTF8.GetBytes(factors ?? PhysicianSourceTests.Anesthesia(2027, ""))),
-        .. withShares ? new[] { ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet2_508.csv", System.Text.Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")) } : [],
+        ($"Anesthesia CY 2027 locality adjusted CF with work floor and update {update}_508 sheet 1.csv", System.Text.Encoding.UTF8.GetBytes(factors ?? PhysicianSourceTests.Anesthesia(2027, ""))),
+        .. withShares ? new[] { ($"Anesthesia CY 2027 locality adjusted CF with work floor and update {update}_508 sheet 2.csv", System.Text.Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")) } : [],
         ("padding", new byte[10_000]),
     ]);
 

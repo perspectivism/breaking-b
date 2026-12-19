@@ -1,6 +1,6 @@
 # The licensed tier's files (TST-04): path under data/licensed/, address, SHA-256. scripts/dev/fetch-licensed.sh
 # downloads them and refuses any whose hash differs. Each address was read from its CMS or First Coast page and its
-# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18). When a publisher replaces a file, review the new one, then change its line here,
+# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18, RVU27A and PFREV27A on 2026-12-19). When a publisher replaces a file, review the new one, then change its line here,
 # the test that reads it, and the licensed artifacts table in docs/specification/dataset-inventory.md together.
 2010anesbase.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2010anesbase.zip	19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b
 2011anesbasefin.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2011anesbasefin.zip	4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9
@@ -75,10 +75,10 @@ pfrev26a-updated-12-29-2025.zip	https://www.cms.gov/files/zip/pfrev26a-updated-1
 pfrev26b-updated-03-10-2026.zip	https://www.cms.gov/files/zip/pfrev26b-updated-03-10-2026.zip	5366677e02e7050d8520f4d3045e4f14682de1718b9fd4647a7d70098298b647
 pfrev26c-posted-06-30-2026.zip	https://www.cms.gov/files/zip/pfrev26c-posted-06-30-2026.zip	be1222dcf3967fcd22846cd2e043ec91f00c5b089bbc0f4ca9a693072b5fefbf
 pfrev26d-posted-08-25-2026.zip	https://www.cms.gov/files/zip/pfrev26d-posted-08-25-2026.zip	4a6130bcceb35932cb5fb22966108c5b844fa5e87de8b1c5a9e7b3cb5cdfb85f
-pfrev27a-posted-12-08-2026.zip	https://www.cms.gov/files/zip/pfrev27a-posted-12-08-2026.zip	7a5140ece7edcfcde799c136f3fbbd5a419656b2393f5e89ef6aba18e50f333c
+pfrev27a-posted-12-17-2026.zip	https://www.cms.gov/files/zip/pfrev27a-posted-12-17-2026.zip	bbfacdfd98b873f01f62d33c26506bb54f1350db9b8164ebb8a9a680d7afebdc
 psf-parquet-july-2026.zip	https://www.cms.gov/files/zip/psf-parquet-july-2026.zip	bf9788c1f5293dad8aa1108805fd0040293b25f2bab0934a23e4f9d13efb6e0c
 rvu26a.zip	https://www.cms.gov/files/zip/rvu26a.zip	91b9bdd5459bc4c19d4f8203410b29a672db37def2e70f01ef627b8b18fc7482
 rvu26b-updated-05-01-2026.zip	https://www.cms.gov/files/zip/rvu26b-updated-05-01-2026.zip	7d9a398769fc4da406aa99284f3ab1a56eb609696fcf2f6f166387574edd5728
 rvu26c-updated-06-30-2026.zip	https://www.cms.gov/files/zip/rvu26c-updated-06-30-2026.zip	d45a158e02694c1539e7f88192c611883e377181eda86dc213359707bcacbacb
 rvu26d-updated-08-26-2026.zip	https://www.cms.gov/files/zip/rvu26d-updated-08-26-2026.zip	521ff0f4ecbf13b5d99dc1dc04d9f82e5361e55c6b4b6b3033043598bf8406e6
-rvu27a-updated-12-08-2026.zip	https://www.cms.gov/files/zip/rvu27a-updated-12-08-2026.zip	52e4d65aedac384ad69d95aff57ae24a86511fc41d60a1a779b10f03ef28bab6
+rvu27a-updated-12-17-2026.zip	https://www.cms.gov/files/zip/rvu27a-updated-12-17-2026.zip	7e6f24001f3c96e71db07073796121f74be303a4b8abad227313d7f8a70c87bb

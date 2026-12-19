@@ -190,7 +190,10 @@ public sealed class MappedFile
 
         if (_mapping.Dates.LinkYear)
         {
-            return new DateSpan(new DateOnly(link.Year, 1, 1), new DateOnly(link.Year + 1, 1, 1));
+            var full = new DateSpan(new DateOnly(link.Year, 1, 1), new DateOnly(link.Year + 1, 1, 1));
+            return _mapping.Dates.Until is not { } end ? full
+                : end > full.From && end < full.Until ? full with { Until = end }
+                : throw new ContentException($"{Member}: its dates end on a day outside {link.Year}.");
         }
 
         if (_mapping.Dates.LinkYearOnward)

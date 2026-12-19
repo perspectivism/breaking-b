@@ -112,7 +112,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on, read from its `main` element or the part `terms.part` names; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages); `ownLicense` when that page shows a license of the dataset's own rather than the AMA's |
 | `files` | For each table: the archive member, its format (separated by commas, tabs or ` | `, Excel, Parquet or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
-Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year, quarter or month onward (`linkYearOnward`, `linkQuarterOnward`, `linkMonthOnward`): until a later release covers the date.
+Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year, quarter or month onward (`linkYearOnward`, `linkQuarterOnward`, `linkMonthOnward`): until a later release covers the date. `until`, with `linkYear`, ends them before the year does, for a file whose amounts a law gives only part of the year and which does not say so, such as the January to March 2027 anesthesia factors. A table may name one archive member twice, with different columns for different dates; only the entry that covers the release's dates reads it.
 
 A fixed-width file can also have:
 

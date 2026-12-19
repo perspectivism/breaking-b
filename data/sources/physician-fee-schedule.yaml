@@ -1,5 +1,5 @@
 dataset: physician-fee-schedule
-version: 6
+version: 7
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
@@ -583,23 +583,70 @@ files:
         }
   - table: pfs_gpci
     member: 'GPCI\d{4}\.csv'
+    absentFrom: 2027-01-01
     format: csv
     dates: { linkQuarter: true }
     # The notes below the rows start with the date of the contractor assignments, then explain the floors.
-    notes: "MAC Assignments as of .*"
+    notes: &gpciNotes "MAC Assignments as of .*"
     fields:
       contractor:
-        { column: Medicare Administrative Contractor (MAC), type: text }
-      locality: { column: Locality Number, type: text }
-      # From 2026 the name says whether the 1.0 floor applies: with it in 2026, without it in 2027. RVU26A, published
-      # while the floor ran only through January 31, 2026, lists both; Section 6208 of H.R. 7148 then extended it through
+        &contractor {
+          column: Medicare Administrative Contractor (MAC),
+          type: text,
+        }
+      locality: &locality { column: Locality Number, type: text }
+      # From 2026 the name says whether the 1.0 floor applies. RVU26A, published while the floor ran only through
+      # January 31, 2026, lists the index with it and without it; Section 6208 of H.R. 7148 then extended it through
       # January 1, 2027, as RVU26B and later state, so every 2026 work GPCI is the floored one.
       work:
         column: PW GPCI
-        pattern: '(2026 PW GPCI \(with 1\.0 Floor\)|20(2[0-57-9]|[3-9]\d) PW GPCI \(with(out)? 1\.0 Floor\))\**'
+        pattern: '2026 PW GPCI \(with 1\.0 Floor\)\**'
         type: number
       practice_expense:
-        { column: PE GPCI, pattern: '\d{4} PE GPCI', type: number }
-      malpractice: { column: MP GPCI, pattern: '\d{4} MP GPCI', type: number }
-    ignore: [State, Locality Name]
+        &practice { column: PE GPCI, pattern: '\d{4} PE GPCI', type: number }
+      malpractice:
+        &malpractice { column: MP GPCI, pattern: '\d{4} MP GPCI', type: number }
+    ignore: &gpciIgnore [State, Locality Name]
     ignoreIfPresent: [2026 PW GPCI (without 1.0 Floor)]
+  # January to March 2027: H.R. 1520 (section 301) extended the floor to April 1, 2027, after CMS first published RVU27A.
+  # The file CMS updated on December 17, 2026 lists both, though its note still says the 2027 index has no floor; CMS's
+  # payment amounts for the quarter (PFREV27A) use the floored one.
+  - table: pfs_gpci
+    member: 'GPCI\d{4}\.csv'
+    absentBefore: 2027-01-01
+    absentFrom: 2027-04-01
+    format: csv
+    dates: { linkQuarter: true }
+    notes: *gpciNotes
+    fields:
+      contractor: *contractor
+      locality: *locality
+      work:
+        {
+          column: PW GPCI,
+          pattern: '2027 PW GPCI \(with 1\.0 Floor\)\**',
+          type: number,
+        }
+      practice_expense: *practice
+      malpractice: *malpractice
+    ignore: *gpciIgnore
+    ignoreIfPresent: [2027 PW GPCI (without 1.0 Floor)]
+  # Later, whichever the file lists. One that lists both waits for a person: the law says which one applies.
+  - table: pfs_gpci
+    member: 'GPCI\d{4}\.csv'
+    absentBefore: 2027-04-01
+    format: csv
+    dates: { linkQuarter: true }
+    notes: *gpciNotes
+    fields:
+      contractor: *contractor
+      locality: *locality
+      work:
+        {
+          column: PW GPCI,
+          pattern: '\d{4} PW GPCI \(with(out)? 1\.0 Floor\)\**',
+          type: number,
+        }
+      practice_expense: *practice
+      malpractice: *malpractice
+    ignore: *gpciIgnore

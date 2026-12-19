@@ -95,7 +95,7 @@ function file(f) {
   const format = FORMATS[f.format];
   const dates = f.dates.text
     ? `stated in the file (${code(f.dates.text)})`
-    : DATES[Object.keys(f.dates)[0]];
+    : `${DATES[Object.keys(f.dates)[0]]}${f.dates.until ? `, up to but not including ${day(f.dates.until)}` : ""}`;
   const rows = Object.entries(f.fields).map(([name, field]) => {
     const names = [field.column, ...(field.aliases ?? [])].map(code).join(" or ");
     const last = field.start + field.length - 1;

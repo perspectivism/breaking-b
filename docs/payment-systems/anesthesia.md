@@ -26,7 +26,11 @@ Retrieved 2026-12-08.
 
 ## Release files
 
-S1 links one conversion factor file per year. The 2026 and 2027 files have 109 rows, one per contractor and locality, with the three Geographic Practice Cost Indices (GPCIs) and two conversion factors: one for Qualifying Alternative Payment Model (APM) Participants (QPs) and one for everyone else. They contain no procedure codes. Breaking B loads them from 2026, the first year with two factors, reading the comma-separated copy of the first sheet ([source definition](../../data/sources/anesthesia.yaml)). The column headings state the year and the national factors, and change each year, so they are matched by pattern, as are the GPCI columns. From 2027, CMS also posts the second sheet, the shares, as its own comma-separated file, which Breaking B reads where present; the 2026 shares are only in the workbook.
+S1 links one conversion factor file per year. The 2026 and 2027 files have 109 rows, one per contractor and locality, with the three Geographic Practice Cost Indices (GPCIs) and two conversion factors: one for Qualifying Alternative Payment Model (APM) Participants (QPs) and one for everyone else. They contain no procedure codes. Breaking B loads them from 2026, the first year with two factors, reading the comma-separated copy of the first sheet ([source definition](../../data/sources/anesthesia.yaml)). The column headings state the year and the national factors, and change each year, so they are matched by pattern, as are the GPCI columns.
+
+CMS replaced the 2027 file on 2026-12-16 with factors that apply H.R. 1520, which raises payment and keeps the 1.0 floor of the work GPCI only through March 31, 2027 ([physician fee schedule](physician-fee-schedule.md#conversion-factors)). The file does not say that it ends, so the source definition does: its factors, 20.5811 and 20.6853 nationally, price January to March. The definition names that one file; any other for 2027, such as one for April on, is held until an Admin approves a definition that gives its dates ([open items](../open-items.md), 92).
+
+From 2027, CMS also posts the second sheet, the shares, as its own comma-separated file, which Breaking B reads where present; the 2026 shares are only in the workbook.
 
 Base units are in a separate file, keyed by CPT code and last posted for 2022; S1 says they are unchanged through 2027. Breaking B reads its tab-separated copy, whose column names take three rows ([source definition](../../data/sources/anesthesia-base-units.yaml)). The release prices from the year in its link until a later one, since CMS posts the file again only when it changes. Every row is CPT content, so without an accepted license nothing is loaded and the release is held, until an Admin who holds a license uploads the file (CPT-09).
 
@@ -63,7 +67,7 @@ Each file's second sheet gives the work, practice expense and malpractice shares
 - **Columns.** Each column's name states its national factor, such as 20.5811 and 20.6853 in 2027. One locality adjustment must give both of a row's factors from those two, within rounding, which swapped columns do not: all 109 rows pass in 2026 and 2027, and none would with the columns swapped.
 - **Formula.** Every row must fit one national factor under that release's shares, the one its column's name states. A release without its own shares sheet, such as 2026's, whose shares are only in the workbook, is not recomputed, since each year's shares differ, and the check's result says so.
 
-No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law could make CMS republish the 2027 file.
+No row of the 2026 file, or of the 2027 file for January to March, has a work GPCI below 1.0.
 
 ## How Breaking B prices it
 

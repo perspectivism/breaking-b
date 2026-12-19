@@ -9,11 +9,17 @@ public sealed class FileMapping
     /// <summary>Pattern for the archive member's whole name.</summary>
     public required string Member { get; init; }
 
-    /// <summary>Releases for earlier dates lack the file.</summary>
+    /// <summary>
+    /// Releases for earlier dates lack the file, or, where another mapping of the table has the same <see cref="Member"/>,
+    /// read it as that one says.
+    /// </summary>
     public DateOnly? AbsentBefore { get; init; }
 
     /// <summary>Releases for this date and later lack the file, because another one replaced it.</summary>
     public DateOnly? AbsentFrom { get; init; }
+
+    /// <summary>Whether releases for the day have the file.</summary>
+    public bool Holds(DateOnly day) => (AbsentBefore ?? DateOnly.MinValue) <= day && day < (AbsentFrom ?? DateOnly.MaxValue);
 
     /// <summary>
     /// Some releases have the file and some do not, with no date to tell; it is read when there. Only for a table no price
@@ -336,6 +342,12 @@ public sealed class DateRule
     public bool LinkYear { get; init; }
 
     /// <summary>
+    /// With <see cref="LinkYear"/>: the day in that year the file's values end before, for a file a law makes right for only
+    /// part of the year its link names.
+    /// </summary>
+    public DateOnly? Until { get; init; }
+
+    /// <summary>
     /// The year in the release's link: the file covers that year and every later one, until a later release does. For
     /// data the publisher posts again only when it changes, as CMS does anesthesia base units.
     /// </summary>
@@ -370,6 +382,11 @@ public sealed class DateRule
         if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkQuarterOnward ? 1 : 0) + (LinkMonthOnward ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
         {
             throw new InvalidDataException($"{mapping.Table} needs exactly one rule for its dates.");
+        }
+
+        if (Until is not null && !LinkYear)
+        {
+            throw new InvalidDataException($"The mapping for {mapping.Table}: dates.until needs dates.linkYear.");
         }
 
         if (Text is not null)

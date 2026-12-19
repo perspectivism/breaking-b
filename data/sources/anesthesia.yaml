@@ -1,5 +1,5 @@
 dataset: anesthesia
-version: 3
+version: 4
 title: Anesthesia conversion factors
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
@@ -19,13 +19,13 @@ terms:
   levelOne: absent
 files:
   # The comma-separated copy of the first sheet. The second sheet holds the shares the factors were calculated with.
-  # Since the CY 2027 file updated on December 16, 2026, the sheet's number follows "_508", as in "_508 sheet 1.csv".
   # The GPCIs and the shares are read only to recompute the factors (ING-05); prices use the published factors.
   - table: anesthesia_conversion
-    member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv'
+    member: 'Anesthesia CY 2026 locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv'
+    absentFrom: 2027-01-01
     format: csv
     dates: { linkYear: true }
-    fields:
+    fields: &fields
       contractor: { column: Contractor, type: text }
       locality: { column: Locality, type: text }
       # The names state the national factor, so they change each year; the order of the two changed in 2027.
@@ -42,14 +42,32 @@ files:
         { column: 2027 Work GPCI, pattern: '\d{4} Work GPCI', type: number }
       pe_gpci: { column: 2027 PE GPCI, pattern: '\d{4} PE GPCI', type: number }
       mp_gpci: { column: 2027 MP GPCI, pattern: '\d{4} MP GPCI', type: number }
-    ignore: [Locality Name]
+    ignore: &ignore [Locality Name]
+  # The CY 2027 file updated on December 16, 2026 applies the statutory increase and the work GPCI floor, which the law
+  # gives only to services before April 1, 2027 (H.R. 1520, sections 301 and 304), and the file does not say so. It is
+  # matched by its own name: whatever CMS posts next for 2027 waits until someone has read which dates it is for.
+  - table: anesthesia_conversion
+    member: 'Anesthesia CY 2027 locality adjusted CF with work floor and update 12\.16\.26_508 sheet 1\.csv'
+    absentBefore: 2027-01-01
+    absentFrom: 2028-01-01
+    format: csv
+    dates: { linkYear: true, until: 2027-04-01 }
+    fields: *fields
+    ignore: *ignore
+  - table: anesthesia_conversion
+    member: 'Anesthesia CY 20(2[89]|[3-9]\d) locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv'
+    absentBefore: 2028-01-01
+    format: csv
+    dates: { linkYear: true }
+    fields: *fields
+    ignore: *ignore
   # The shares, where CMS publishes the second sheet as its own comma-separated file: from the CY 2027 file on, as
   # "_Sheet2_508.csv" and then "_508 sheet 2.csv". The CY 2026 file has them only in its workbook.
   - table: anesthesia_share
     member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet2_508|_508 sheet 2)\.csv'
     optional: true
     format: csv
-    dates: { linkYear: true }
+    dates: { otherFiles: true }
     fields:
       work: { column: Work, type: number }
       pe: { column: PE, type: number }
