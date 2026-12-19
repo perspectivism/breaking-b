@@ -28,7 +28,8 @@ jobs:
     name: Per-commit checks
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The first push to a new repository checks the whole history.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

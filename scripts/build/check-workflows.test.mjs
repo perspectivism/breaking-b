@@ -1,8 +1,11 @@
 // Tests for check-workflows.mjs (Spec 2 CI-04, CI-07).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { checkReleaseConfig, checkWorkflow } from "./check-workflows.mjs";
+import { checkBootstrapSha, checkReleaseConfig, checkWorkflow } from "./check-workflows.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const good = `
@@ -78,6 +81,42 @@ test("signing in to Azure outside an environment is a finding", () => {
     checkWorkflow("w.yml", azure.replace("    runs-on:", "    environment: azure\n    runs-on:")),
     [],
   );
+});
+
+test("[CI-04] bootstrap-sha must name a commit in this history", () => {
+  const top = mkdtempSync(join(tmpdir(), "bootstrap-sha-"));
+  try {
+    const repo = join(top, "repo");
+    const git = (cwd, ...args) =>
+      execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+        cwd,
+        encoding: "utf8",
+      }).trim();
+    const commit = (message) => {
+      git(repo, "commit", "--quiet", "--allow-empty", "-m", message);
+      return git(repo, "rev-parse", "HEAD");
+    };
+    git(top, "init", "--quiet", "--initial-branch=main", repo);
+    const first = commit("feat: first");
+    const second = commit("feat: second");
+    const check = (sha, cwd = repo) => checkBootstrapSha({ "bootstrap-sha": sha }, cwd);
+
+    assert.deepEqual(check(first), []);
+    assert.match(check(SHA)[0], /not a commit in this history/);
+    assert.match(check(first.slice(0, 7))[0], /full commit ID/);
+    assert.match(check(undefined)[0], /full commit ID/);
+
+    // A commit on another branch.
+    git(repo, "checkout", "--quiet", "--detach", first);
+    assert.match(check(second)[0], /not a commit in this history/);
+
+    git(repo, "checkout", "--quiet", "main");
+    const shallow = join(top, "shallow");
+    git(top, "clone", "--quiet", "--depth=1", `file://${repo}`, shallow);
+    assert.match(check(first, shallow)[0], /shallow/);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });
 
 test("checkpoint commits must stay out of the changelog, and versioned files need the marker", () => {

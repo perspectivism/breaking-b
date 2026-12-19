@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.12.0/schemas/config.json",
-  "bootstrap-sha": "6efaf20a4e32cc0ca45a9dbc9abe3ea2c7158e6c",
+  "bootstrap-sha": "1765771cb8618fdf5bc92917c5ead128333234e7",
   "bump-minor-pre-major": true,
   "changelog-sections": [
     { "type": "feat", "section": "Features" },

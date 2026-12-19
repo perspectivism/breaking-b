@@ -10,7 +10,8 @@
 // .json, .yaml, .yml, .toml or .xml file named by its path alone goes through
 // release-please's structured updater, which rewrites the file and drops its
 // comments (release-please 17.12.0, src/strategies/base.ts), so such files
-// must be listed as {"type": "generic", "path": ...}. Finally, the identity
+// must be listed as {"type": "generic", "path": ...}. bootstrap-sha must name
+// a commit in this history. Finally, the identity
 // Flux requires of the chart's signature (deploy/flux/release.yaml, or the
 // main.bicep variable it is substituted from) must be a GitHub repository's
 // release.yml at main, and the jobs that sign must run only from main, a
@@ -19,6 +20,7 @@
 //
 // Usage: node scripts/build/check-workflows.mjs [WORKFLOW_DIR]
 // Exit 1 on a finding.
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -284,6 +286,23 @@ export function checkReleaseConfig(config, readFile) {
   return findings;
 }
 
+/**
+ * Findings for `bootstrap-sha`, the commit the first changelog starts after (CI-04), looked up in the history of
+ * HEAD in the repository at `cwd`.
+ */
+export function checkBootstrapSha(config, cwd) {
+  const sha = config["bootstrap-sha"];
+  if (!/^[0-9a-f]{40}$/.test(sha ?? ""))
+    return ["release-please-config.json: bootstrap-sha must be a full commit ID"];
+  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (git("merge-base", "--is-ancestor", sha, "HEAD").status === 0) return [];
+  return [
+    git("rev-parse", "--is-shallow-repository").stdout?.trim() === "true"
+      ? "release-please-config.json: this clone is shallow, so bootstrap-sha cannot be checked: fetch full history"
+      : `release-please-config.json: bootstrap-sha ${sha} is not a commit in this history; name the commit the first changelog starts after`,
+  ];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2] ?? join(root, ".github/workflows");
   const findings = [];
@@ -292,6 +311,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const config = JSON.parse(readFileSync(join(root, "release-please-config.json"), "utf8"));
   findings.push(...checkReleaseConfig(config, (file) => readFileSync(join(root, file), "utf8")));
+  findings.push(...checkBootstrapSha(config, root));
   findings.push(
     ...checkSigningIdentity(
       readFileSync(join(root, "deploy/flux/release.yaml"), "utf8"),
