@@ -125,6 +125,8 @@ test("checkpoint commits must stay out of the changelog, and versioned files nee
     "Chart.yaml": "version: 0.1.0",
   };
   const config = (sections, extra) => ({
+    draft: true,
+    "force-tag-creation": true,
     "changelog-sections": sections,
     packages: { ".": { "extra-files": extra } },
   });
@@ -163,6 +165,24 @@ test("checkpoint commits must stay out of the changelog, and versioned files nee
     ),
     [],
   );
+});
+
+test("a release starts as a draft with its tag, and becomes public in the last step (SEC-13)", async () => {
+  const { checkReleaseOrder } = await import("./check-workflows.mjs");
+  const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+  const config = JSON.parse(read("release-please-config.json"));
+  assert.deepEqual(checkReleaseConfig(config, read), []);
+  for (const key of ["draft", "force-tag-creation"])
+    assert.match(checkReleaseConfig({ ...config, [key]: false }, read).join(), /start as a draft/);
+
+  const job = (...runs) =>
+    `jobs:\n  publish:\n    steps:\n${runs.map((r) => `      - run: ${r}\n`).join("")}`;
+  const upload = "gh release upload v1.0.0 assets/*";
+  const open = "gh release edit v1.0.0 --draft=false";
+  assert.deepEqual(checkReleaseOrder(read(".github/workflows/release.yml")), []);
+  assert.deepEqual(checkReleaseOrder(job(upload, open)), []);
+  for (const broken of [job(upload), job(open, upload), job(open, upload, open)])
+    assert.match(checkReleaseOrder(broken).join(), /in its last step/);
 });
 
 test("the release gates run from the workflow's own revision, before the released commit", async () => {

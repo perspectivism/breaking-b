@@ -2,18 +2,19 @@
 #
 # On each push to main, release-please opens or updates the release pull
 # request from Conventional Commits. When the maintainer merges it,
-# release-please tags the merge commit and creates the GitHub release, and
-# the publish job, in this same run, publishes it: a release made with the
-# default GITHUB_TOKEN starts no other workflow. Publishing checks, with
+# release-please tags the merge commit and creates the GitHub release as a
+# draft, and the publish job, in this same run, publishes it: a release made
+# with the default GITHUB_TOKEN starts no other workflow. Publishing checks, with
 # the scripts of this run's own revision, that the commit is on main and
 # waits for its CI, host test included, to pass, then checks the commit out by
 # SHA and builds the image from an exported snapshot (scripts/build/image.sh), scans
 # it, pushes it, attests it and verifies the attestation before naming its
 # digest anywhere, then publishes the signed Helm chart, attaches the
-# release assets and adds the digest to the release notes.
+# release assets, adds the digest to the release notes and, last, makes the
+# draft public, since an immutable release takes no file after that.
 #
-# Run it by hand from main (workflow_dispatch) with a release tag to publish
-# that release again after a partial failure: what is already published is
+# Run it by hand from main (workflow_dispatch) with a release tag to finish
+# a release still in draft after a partial failure: what is already published is
 # kept when it checks out, and the rest is redone. A rerun scans the image
 # again, adds attestations and signs the chart again. With
 # "mapping-pack-only", it releases only the mapping pack from main, for a
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "A release tag to publish again, such as v1.2.3 (empty with mapping-pack-only)"
+        description: "The tag of a draft release to finish, such as v1.2.3 (empty with mapping-pack-only)"
         required: false
         type: string
       mapping-pack-only:
@@ -108,13 +109,19 @@ jobs:
           sparse-checkout: scripts/build
           persist-credentials: false
 
+      # release-please keeps a tag that already exists, so the commit must name
+      # this version itself: an older one, tagged beforehand, names another.
       - name: Find the release and its commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          [ "$draft" = true ] || { echo "$TAG is already public, and complete: publish a new release instead." >&2; exit 1; }
           commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "No commit for $TAG." >&2; exit 1; }
+          released=$(gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json?ref=$commit" | jq -r '.["."]')
+          [ "$released" = "$VERSION" ] || { echo "$TAG is on $commit, which is version $released." >&2; exit 1; }
           echo "COMMIT=$commit" >>"$GITHUB_ENV"
 
       - name: The commit is on main
@@ -123,13 +130,14 @@ jobs:
         run: gates/scripts/build/on-main.sh "$COMMIT"
 
       # The release before this one: CI's host test must have upgraded from
-      # it and rolled back (DB-05), unless this is the first release.
+      # it and rolled back (DB-05), unless this is the first release. Found
+      # from the tags, as CI does, so a release left in draft counts for both.
       - name: Find the previous release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease \
-            --jq '.[] | select((.isDraft or .isPrerelease) | not) | .tagName' | gates/scripts/build/previous-release.sh --before "$TAG")
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
+            --jq '.[].ref | ltrimstr("refs/tags/")' | gates/scripts/build/previous-release.sh --before "$TAG")
           echo "PREVIOUS=${previous:-none}" >>"$GITHUB_ENV"
 
       - name: Wait for the commit's CI, host test included, to pass (CI-10)
@@ -327,7 +335,7 @@ jobs:
         id: attest-assets
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+          subject-path: ${{ runner.temp }}/assets/*
 
       # The attestation goes beside the files it signs, so a download can be
       # checked from the release alone (SEC-13).
@@ -348,6 +356,12 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body |
             scripts/build/release-notes.sh "$IMAGE" "$DIGEST" >"$RUNNER_TEMP/notes.md"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+
+      # Last: with immutable releases on, no file can be added after this.
+      - name: Make the release public (SEC-13)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
   mapping-pack:
     name: Release the mapping pack alone
@@ -389,15 +403,19 @@ jobs:
         id: attest-pack
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/assets/mapping-pack.zip
+          subject-path: ${{ runner.temp }}/assets/*
 
       # The same pack again is no change; a different pack needs a new version.
+      # gh creates the release as a draft and makes it public once it has the files.
       - name: Release it
         env:
           BUNDLE: ${{ steps.attest-pack.outputs.bundle-path }}
         run: |
           cp "$BUNDLE" "$RUNNER_TEMP/assets/mapping-pack.intoto.jsonl"
-          if gh release view "$PACK_TAG" >/dev/null 2>&1; then
+          draft=$(gh release view "$PACK_TAG" --json isDraft --jq .isDraft 2>/dev/null) || draft=none
+          if [ "$draft" = true ]; then
+            echo "$PACK_TAG is an unfinished draft; delete it, then run this again." >&2; exit 1
+          elif [ "$draft" = false ]; then
             gh release download "$PACK_TAG" --pattern mapping-pack.zip.sha256 --dir "$RUNNER_TEMP/published"
             cmp "$RUNNER_TEMP/published/mapping-pack.zip.sha256" "$RUNNER_TEMP/assets/mapping-pack.zip.sha256" ||
               { echo "$PACK_TAG holds another pack; raise version in data/mapping-pack/pack.yaml." >&2; exit 1; }

@@ -11,7 +11,8 @@
 // release-please's structured updater, which rewrites the file and drops its
 // comments (release-please 17.12.0, src/strategies/base.ts), so such files
 // must be listed as {"type": "generic", "path": ...}. bootstrap-sha must name
-// a commit in this history. Finally, the identity
+// a commit in this history, and a release must start as a draft that the
+// publish job makes public in its last step (SEC-13). Finally, the identity
 // Flux requires of the chart's signature (deploy/flux/release.yaml, or the
 // main.bicep variable it is substituted from) must be a GitHub repository's
 // release.yml at main, and the jobs that sign must run only from main, a
@@ -254,9 +255,25 @@ export function checkReleaseGate(ciText, releaseText, gateText, readWorkflow) {
   return findings;
 }
 
+/**
+ * Findings for the order a release is published in (SEC-13): the publish job makes the draft public in its last
+ * step, since an immutable release takes no file after that.
+ */
+export function checkReleaseOrder(releaseText) {
+  const steps = load(releaseText).jobs?.publish?.steps ?? [];
+  const makesPublic = steps.flatMap((s, i) => (/--draft=false/.test(s.run ?? "") ? [i] : []));
+  return makesPublic.length === 1 && makesPublic[0] === steps.length - 1
+    ? []
+    : ["release.yml: job publish must make the draft release public once, in its last step"];
+}
+
 /** Findings for the release-please configuration. */
 export function checkReleaseConfig(config, readFile) {
   const findings = [];
+  if (config.draft !== true || config["force-tag-creation"] !== true)
+    findings.push(
+      "release-please-config.json: a release must start as a draft with its tag (draft, force-tag-creation)",
+    );
   const sections = config["changelog-sections"] ?? [];
   const checkpoint = sections.find((s) => s.type === "checkpoint");
   if (!checkpoint?.hidden)
@@ -312,6 +329,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = JSON.parse(readFileSync(join(root, "release-please-config.json"), "utf8"));
   findings.push(...checkReleaseConfig(config, (file) => readFileSync(join(root, file), "utf8")));
   findings.push(...checkBootstrapSha(config, root));
+  findings.push(...checkReleaseOrder(readFileSync(join(dir, "release.yml"), "utf8")));
   findings.push(
     ...checkSigningIdentity(
       readFileSync(join(root, "deploy/flux/release.yaml"), "utf8"),
