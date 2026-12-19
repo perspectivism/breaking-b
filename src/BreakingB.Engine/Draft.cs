@@ -43,6 +43,12 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>The amount a charge cap compared with the charge (CHG-01); null until one has.</summary>
     internal decimal? BeforeCap { get; set; }
 
+    /// <summary>
+    /// At an ASC, the amount of one procedure of a line whose units include one cut for a separately paid device; null
+    /// otherwise. The multiple procedure discount ranks each unit.
+    /// </summary>
+    internal TraceValue? Whole { get; set; }
+
     internal Amount? Medicare { get; set; }
 
     /// <summary>
@@ -97,6 +103,7 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         PaysNothing = PaysNothing,
         Denied = Denied,
         BeforeCap = BeforeCap,
+        Whole = Whole,
     };
 
     /// <summary>The fee schedule amount for the line, units included.</summary>

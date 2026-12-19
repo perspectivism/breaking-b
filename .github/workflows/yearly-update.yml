@@ -1,7 +1,8 @@
 # The fall reminder (Spec 2 CI-11): fails weekly while a yearly value or a
 # final rule page is missing for the year, from November 20 for the next one.
-# GitHub emails a failed scheduled run to whoever created the workflow. It
-# never runs on a push or pull request, so a date blocks no build.
+# GitHub emails a failed scheduled run to whoever created the workflow, last
+# changed its cron line, or enabled it again after it was disabled. It never
+# runs on a push or pull request, so a date blocks no build.
 name: Yearly update
 
 on:

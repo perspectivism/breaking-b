@@ -215,7 +215,7 @@ public sealed class OppsSystem : PaymentSystem
 
         // Without addendum B, whether the OPPS pays the line or packages it is not known, so no other system takes it:
         // the OPPS says what is missing (chapter 4, 10.1.1).
-        if (line.Data.Opps.Releases.Count == 0)
+        if (line.Data.Opps.On(line.Day) is null && RowOf(line) is null)
         {
             return true;
         }
@@ -740,12 +740,10 @@ public sealed class OppsSystem : PaymentSystem
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
     {
-        // Each unit of a discounted procedure is one procedure, as CMS's OPPS Pricer discounts the units after the first
-        // (CalculateDiscountRate), so only whole ones can be ranked.
-        if (RowOf(line) is { } row && (row.Indicator == "T" || (row.Indicator == "Q3" && OppsClaim.Of(line).Outcome(line.Line.Id) is null && PaidIndicator(line, row) == "T"))
-            && decimal.Truncate(line.Units) != line.Units)
+        // Units are the number of times a service was performed (chapter 4, 20.4), or multiples of a drug's dosage, rounded up.
+        if ((RowOf(line)?.Indicator is "G" or "K" ? DrugSystem.PartOfUnit(line) : PartOfService(line)) is { } part)
         {
-            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "each unit of this procedure is one procedure, so it must be a whole number"), ("field", "units")));
+            draft.Unavailable(part);
             return;
         }
 
@@ -760,7 +758,7 @@ public sealed class OppsSystem : PaymentSystem
     internal static Reason? Edited(LineContext line, OppsRate? row)
     {
         // JW and JZ FAQ, answer 21: the discarded drug modifiers apply to separately paid drugs, status indicator G or K.
-        if (row?.Indicator is "G" or "K" && DrugSystem.Waste(line, ClaimOf(line), _ => true) is { } waste)
+        if (row?.Indicator is "G" or "K" && DrugSystem.Waste(line, ClaimOf(line), l => l.Units is not { } units || decimal.IsInteger(units)) is { } waste)
         {
             return waste;
         }
@@ -889,7 +887,7 @@ public sealed class OppsSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with status indicator G or K, not to packaged ones (N), and change no rate.
         var drug = RowOf(line)?.Indicator is "G" or "K" or "N";
-        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -999,13 +997,19 @@ public sealed class OppsSystem : PaymentSystem
         // The cap is for each procedure or service (chapter 4, 30.2): CMS's OPPS Pricer caps a line at the inpatient
         // deductible times its units times its discount rate (AdjustMaximumNationalReducedCoinsurance), drugs included.
         // A composite is one service.
-        var services = paidAs is not null ? 1 : PaidUnits(line);
-        if (decimal.Truncate(services) != services)
+        // A part of a unit has no amount.
+        var most = new CoinsuranceCap(CostSharing, new TraceValue("Inpatient hospital deductible", cap.Value, new PolicySource(cap)), paidAs is not null ? 1 : (int)PaidUnits(line), "Procedures or services", "units");
+
+        // With modifier PT on the claim, the code editor waives the deductible and lowers the coinsurance of every service of
+        // the date it pays under status indicator J1 or T (IOCE specification, 5.11; payment adjustment flag 25), and the
+        // OPPS Pricer takes the lower of the two (ColonialProcedureCoinsuranceCheck).
+        if ((paidAs?.Indicator ?? PaidIndicator(line, row!)) is "J1" or "T" && PreventiveServices.OnClaim(line, o => o.Setting == Setting && o.Ccn == line.Line.Ccn))
         {
-            return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the copayment cap for part of a procedure or service")));
+            var became = PreventiveServices.Lower(line, standard);
+            return became with { Coinsurance = became.Coinsurance is { } reducedShare && reducedShare.Value < share.Value ? reducedShare : share, Cap = most };
         }
 
-        return new CostShare(true, share, new CoinsuranceCap(CostSharing, new TraceValue("Inpatient hospital deductible", cap.Value, new PolicySource(cap)), (int)services, "Procedures or services", "units"));
+        return new CostShare(true, share, most);
     }
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)

@@ -24,7 +24,7 @@ Chosen: option 3. Addendum FF does not say which devices go with a procedure, an
 - **A year's files are parts of one whole.** January's file has the year's pairs; a later quarter's adds some, and a quarter without any has no file. Breaking B uses a year's pairs only when every file CMS lists for it is loaded. Each pair applies on the dates its row gives.
 - **Matching** follows the manual: the same center and day; for a device that fits several procedures, the first pair in the file's order; one pair for each unit of a device, and each pair once.
 - **Order.** The cut is in the payment rate, so it comes before the lesser of the charge and the rate, and before the multiple procedure discount.
-- **Where the manual is silent.** A procedure billed twice is cut once for a device. Two devices used in one procedure are two pairs, each cut taken from the full rate, and the payment is never below zero.
+- **Where the manual is silent.** A procedure billed twice is cut once for a device, in one of the two: the multiple procedure discount ranks each unit, so the whole one is paid in full. Every cut of a line is taken from the same unit. Two devices used in one procedure are two pairs, each cut taken from the full rate, and the payment is never below zero.
 - **Without a file for the date,** the warning stays. CMS has not listed one for 2027.
 
 ### Consequences

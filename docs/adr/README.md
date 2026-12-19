@@ -57,11 +57,12 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0049: The outpatient multiple procedure discount from CMS's code editor files](0049-outpatient-code-editor.md) | Accepted | PS-OPPS, ENG-09, ING-20, ING-21, CPT-04, CPT-09; F1 |
 | [0050: A contractor's files are used only under its accepted terms](0050-contractor-terms-before-use.md) | Accepted | CPT-12, PS-09, ING-20; F1 |
 | [0051: A web finding outlasts its lookup only under recorded terms](0051-web-finding-terms.md) | Accepted | AI-04, AI-16, ENG-13, ING-20, PS-11; F1 |
-| [0052: Preventive services without cost sharing](0052-preventive-services.md) | Accepted | ADJ-06, MOD-03, CPT-01, CPT-06, DOC-01, EXP-08; F1 |
+| [0052: Preventive services without cost sharing](0052-preventive-services.md) | Accepted; partly superseded by [ADR 0057](0057-screening-became-diagnostic.md) | ADJ-06, MOD-03, CPT-01, CPT-06, DOC-01, EXP-08; F1 |
 | [0053: Hospital outpatient payment in 2027](0053-opps-2027.md) | Accepted | PS-06, PS-08, MOD-03, ADJ-06, ENG-11, ENG-12; F1 |
 | [0054: Ambulatory surgical center payment in 2027, and its coding edits](0054-asc-2027.md) | Accepted; partly superseded by [ADR 0056](0056-asc-device-cut.md) | PS-08, ENG-10, ENG-11, ADJ-06, EXP-08, MOD-03, TST-04; F1 |
 | [0055: Vaccine administration as a payment system of its own](0055-vaccine-administration.md) | Accepted | PS-01, PS-05, ADJ-06, CPT-09, ING-04, ING-05, ING-20; F1 |
 | [0056: The cut in a surgical center procedure's payment beside a pass-through device](0056-asc-device-cut.md) | Accepted | PS-08, ENG-03, ENG-11, ING-04, ING-20, CPT-09; F1 |
+| [0057: The lower coinsurance when a colorectal screening became diagnostic](0057-screening-became-diagnostic.md) | Accepted | ADJ-06, MOD-03, EXP-08; F1 |
 
 ## Related
 

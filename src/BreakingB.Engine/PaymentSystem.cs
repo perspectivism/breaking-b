@@ -113,6 +113,10 @@ public abstract class PaymentSystem
     /// <summary>The rate for one unit. Null after telling the draft why there is none, or that Medicare pays nothing.</summary>
     public abstract TraceValue? FindRate(LineContext line, Draft draft);
 
+    /// <summary>Why a facility's service billed in part of a unit has no price: each unit is one time it was performed.</summary>
+    protected static Reason? PartOfService(LineContext line) =>
+        decimal.IsInteger(line.Units) ? null : new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "each unit is one service, so it must be a whole number"), ("field", "units"));
+
     /// <summary>The fee schedule amount from the rate, whoever published or supplied it.</summary>
     public abstract void Calculate(LineContext line, Draft draft, TraceValue rate);
 

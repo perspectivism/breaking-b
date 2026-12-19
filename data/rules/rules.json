@@ -145,6 +145,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-08"
     },
+    "chapter-23": {
+      "title": "Medicare Claims Processing Manual, chapter 23, fee schedule administration and coding requirements",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
+      "retrieved": "2026-12-19"
+    },
     "chapter-4": {
       "title": "Medicare Claims Processing Manual, chapter 4",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
@@ -310,6 +315,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf",
       "retrieved": "2026-12-17"
     },
+    "transmittal-11772": {
+      "title": "CMS Transmittal R11772OTN: coinsurance of additional procedures during a colorectal cancer screening",
+      "url": "https://www.cms.gov/files/document/r11772otn.pdf",
+      "retrieved": "2026-12-19"
+    },
     "transmittal-14517": {
       "title": "CMS Transmittal R14071OTN, change request 14517",
       "url": "https://www.cms.gov/files/document/r14071otn.pdf",
@@ -344,7 +354,7 @@
       "system": "common",
       "name": "Procedure-to-procedure edits",
       "status": "partial",
-      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one, and XE, XP, XS or XU does on either line from July 1, 2019; a CPT modifier, or an anatomic one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
+      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on either line bypasses an edit that allows one, except an anatomic one both lines have; a CPT modifier leaves the edit undetermined, and so does, before June 3, 2025, an anatomic one on the column one line. XE, XP, XS and XU count on evaluation and management services too, where CMS ignores them. Only the lines of the request are seen.",
       "evidence": "unverified",
       "sources": [
         {
@@ -353,6 +363,10 @@
         {
           "document": "ncci-manual-1",
           "section": "E"
+        },
+        {
+          "document": "chapter-23",
+          "section": "20.9.1, part 1"
         },
         {
           "document": "transmittal-2259"
@@ -432,7 +446,7 @@
       "system": "common",
       "name": "Preventive services without deductible or coinsurance",
       "status": "partial",
-      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit, and the coinsurance for anesthesia and sedation when a screening became diagnostic.",
+      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit. When a screening became diagnostic, modifier PT on one line covers the claim's surgery and sedation (G0500) of the day; anesthesia and CPT-coded sedation need PT of their own, and for a service CMS does not list, PT leaves the split unknown.",
       "evidence": "unverified",
       "sources": [
         {
@@ -449,6 +463,9 @@
         },
         {
           "document": "preventive-services"
+        },
+        {
+          "document": "transmittal-11772"
         }
       ]
     },
@@ -902,7 +919,7 @@
       "system": "part-b-drugs",
       "name": "Pharmacy supplying and dispensing fees",
       "status": "partial",
-      "limits": "The fixed fees of G0333 and Q0510 to Q0514. Only Q0512 is paid more than once a line; a second fee for the same days among the lines entered is refused, with the 7 days allowed for a refill. Fees paid on earlier claims, the limit of 12 a year and whether the drug is on the same claim are not checked.",
+      "limits": "The fixed fees of G0333 and Q0510 to Q0514. Only Q0512 is paid more than once a line; a second fee for the same days among the lines entered is refused, with the 7 days allowed for a refill, and so is G0333 after any earlier inhalation fee. Fees paid on earlier claims, the limit of 12 a year and whether the drug is on the same claim are not checked.",
       "evidence": "unverified",
       "sources": [
         {
@@ -975,7 +992,7 @@
       "system": "part-b-drugs",
       "name": "Drug modifiers",
       "status": "partial",
-      "limits": "JW with JZ on one line is refused. From October 1, 2023, a JW line is refused unless the claim has a line with the same code and neither JW nor JZ; the FAQ says that line has no modifier, so one with other modifiers counts; a line refused for a fraction of a unit does not. The same checks apply on OPPS claims to drugs with status indicator G or K and on ASC claims to payment indicator K2. Whether one billing unit already covered the dose and the discarded amount is not seen. Other modifiers are reported, not evaluated.",
+      "limits": "JW with JZ on one line is refused. From October 1, 2023, a JW line is refused unless the claim has a line with the same code and neither JW nor JZ; the FAQ says that line has no modifier, so one with other modifiers counts; it must have the same date of service, since both amounts come from one container, which the FAQ does not say in words; a line refused for a fraction of a unit does not. The same checks apply on OPPS claims to drugs with status indicator G or K and on ASC claims to payment indicator K2. Whether one billing unit already covered the dose and the discarded amount is not seen. Other modifiers are reported, not evaluated.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1528,7 +1545,7 @@
       "system": "asc",
       "name": "Multiple procedure discount: 100 percent of the highest, 50 percent of the others",
       "status": "partial",
-      "limits": "Ranked by the lower of the charge and the amount, as the manual says; 42 CFR 416.172(e) ranks by the national unadjusted rate. Terminated procedures, marked by CPT modifiers, are not priced. A discounted procedure needs whole units.",
+      "limits": "Ranked by the lower of the charge and the amount, as the manual says; 42 CFR 416.172(e) ranks by the national unadjusted rate. Terminated procedures, marked by CPT modifiers, are not priced.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1560,7 +1577,7 @@
       "system": "asc",
       "name": "Deductible and 20 percent coinsurance, none for preventive services, the adjusted copayment for some drugs",
       "status": "partial",
-      "limits": "A surgical procedure with modifier PT, a colorectal screening that became diagnostic, has no deductible and the year's lower coinsurance; an ancillary service with PT has no estimate of who pays, since CMS does not say whether it has the same coinsurance.",
+      "limits": "With modifier PT, a colorectal screening that became diagnostic, on any line of the center's claim, the surgical procedures of the day have no deductible and the year's lower coinsurance; an ancillary service with PT has no estimate of who pays, since CMS does not say whether it has the same coinsurance.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1573,6 +1590,9 @@
         },
         {
           "document": "asc-addenda"
+        },
+        {
+          "document": "transmittal-11772"
         }
       ]
     },
@@ -1613,7 +1633,7 @@
       "system": "asc",
       "name": "Cut in a procedure's payment beside a separately paid pass-through device",
       "status": "partial",
-      "limits": "CMS's code pair file gives the share removed, from 2026, under the AMA license; without a file for the date, such as 2027's until CMS posts it, the estimate says no cut is taken. Only the request's lines are seen. A procedure billed twice, or on two lines, is one pair with a device and is cut once; two devices with the same procedure are two pairs and cut it twice. Both are Breaking B's reading of the manual.",
+      "limits": "CMS's code pair file gives the share removed, from 2026, under the AMA license; without a file for the date, such as 2027's until CMS posts it, the estimate says no cut is taken. Only the request's lines are seen. A procedure billed twice, or on two lines, is one pair with a device and is cut once, and the multiple procedure discount pays the one not cut in full; two devices with the same procedure are two pairs and cut it twice. Both are Breaking B's reading of the manual.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1912,7 +1932,7 @@
       "system": "opps",
       "name": "Multiple procedure discount: 100 percent of the highest, 50 percent of the others",
       "status": "partial",
-      "limits": "T procedures on one date for one hospital, ranked by APC payment, with the code editor's formulas for bilateral, discontinued and repeat procedures, and its edits 17, 37 and 74. A discontinued device-intensive procedure is not priced: its device offset is not loaded. Nor are both sides of a repeat T procedure, which has no formula, an inherently bilateral visit billed twice, which condition code G0 decides, or a discontinued service paid through observation APC 8011. Under edits 37 and 74 the claim's other lines are estimated as if the returned line were corrected. A discounted procedure needs whole units. Without the code editor's files, edit 17 is not made.",
+      "limits": "T procedures on one date for one hospital, ranked by APC payment, with the code editor's formulas for bilateral, discontinued and repeat procedures, and its edits 17, 37 and 74. A discontinued device-intensive procedure is not priced: its device offset is not loaded. Nor are both sides of a repeat T procedure, which has no formula, an inherently bilateral visit billed twice, which condition code G0 decides, or a discontinued service paid through observation APC 8011. Under edits 37 and 74 the claim's other lines are estimated as if the returned line were corrected. Without the code editor's files, edit 17 is not made.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1937,7 +1957,7 @@
       "system": "opps",
       "name": "Copayment as a share of the rate, capped at the inpatient deductible",
       "status": "partial",
-      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. The patient's share of a fraction of a unit is not estimated.",
+      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. With modifier PT on the claim, the day's services paid under J1 or T have no deductible and the year's lower coinsurance; whether the claim has the colorectal procedure the code editor then requires is not checked.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1950,6 +1970,13 @@
         },
         {
           "document": "opps-addenda"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "5.11"
+        },
+        {
+          "document": "opps-pricer-2026"
         }
       ]
     },
@@ -1958,7 +1985,7 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b); other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself, of which the patient pays the first three units of a year (chapter 4, 231.2). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b), and PT in the cost sharing; other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself, of which the patient pays the first three units of a year (chapter 4, 231.2). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {

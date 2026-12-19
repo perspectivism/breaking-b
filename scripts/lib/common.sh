@@ -282,13 +282,18 @@ bb_budgets() {
            and ($group == "" or any(.properties.filter | .. | objects | select(.name? == "ResourceGroupName") | .values[]?; ascii_downcase == ($group | ascii_downcase)))),
          start: (.properties.timePeriod.startDate // "" | .[0:10])}]' <<<"${answer:-"{}"}"
 }
-# bb_zone_roles ZONE PRINCIPAL: the IDs of the role assignments PRINCIPAL, an
-# object ID, holds on the DNS zone ZONE, a resource ID, as a JSON array. Read
-# live: a deployment run that failed records no outputs.
+# bb_zone_roles ZONE PRINCIPAL: the ID of the role assignment the deployment
+# (modules/dns-role.bicep) gave PRINCIPAL, an object ID, on the DNS zone ZONE,
+# a resource ID, as a JSON array: DNS Zone Contributor on the zone itself,
+# which Azure allows once. A role the operator added, or one on a record set in
+# the zone, is not the deployment's to remove. Read live: a deployment run that
+# failed records no outputs.
 bb_zone_roles() {
   local answer
   answer=$(bb_az_read rest --method get --url "https://management.azure.com$1/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=principalId%20eq%20'$2'") || return 1
-  jq -c --arg zone "$1/" '[.value[]?.id | select(ascii_downcase | startswith($zone | ascii_downcase))]' <<<"${answer:-"{}"}"
+  jq -c --arg zone "$1" '
+    [.value[]? | select((.properties.scope // "" | ascii_downcase) == ($zone | ascii_downcase)
+      and (.properties.roleDefinitionId // "" | ascii_downcase | endswith("/befefa01-2a29-4197-83a8-272ff33ce314"))) | .id]' <<<"${answer:-"{}"}"
 }
 
 # bb_id_ok ID: whether ID can be a deployment ID: it is part of tags, names,

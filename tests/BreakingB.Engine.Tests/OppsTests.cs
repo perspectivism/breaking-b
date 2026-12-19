@@ -131,7 +131,7 @@ public sealed class OppsTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PN", "PO" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PN", "PO", "PT" }.Select(m => Code(m))))),
         Opps = Dataset("opps", Release(new OppsRelease(Rows.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
         OppsApc = Dataset("opps-apc", Release(AllGroups().ToFrozenDictionary())),
         OppsRule = Dataset("opps-rule", Release(new OppsRule(
@@ -765,6 +765,72 @@ public sealed class OppsTests
         Assert.Equal("0.00", preventive.Show()[3]);
         Assert.Contains(ReasonCodes.PreventiveService, preventive.Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
+    }
+
+    // IOCE specification, 5.11 (payment adjustment flag 25): with PT on the claim, every service of the date paid under
+    // status indicator J1 or T has no deductible and the lower coinsurance, 15 percent here: 1120 x 0.15 = 168 and, after
+    // the discount, 280 x 0.15 = 42. One paid under S, and one on another date, keep theirs: 224 x 0.2 and 560 x 0.2.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "opps.cost-sharing")]
+    [Trait("Rule", "opps.modifiers")]
+    public void A_screening_that_became_a_procedure_lowers_the_coinsurance_of_the_days_procedures()
+    {
+        foreach (var marked in new[] { "1", "3" })
+        {
+            LineRequest[] lines = [Done(Procedure), Done(Smaller, "2"), Done(Service, "3"), Done(Smaller, "4") with { DateOfService = Day.AddDays(1) }];
+            lines = [.. lines.Select(l => l.Id == marked ? l with { Modifiers = ["PT"] } : l)];
+            var encounter = Price(Request(lines).With(DeductibleStatus.Met), Screened(0.15m), new OppsSystem()).Requested;
+            Assert.Equal(["168.00", "42.00", "44.80", "112.00"], lines.Select(l => encounter.Estimate(l.Id).Show()[3]));
+            Assert.Contains(ReasonCodes.PreventiveBecameDiagnostic, encounter.Estimate("2").Facts.Labels.Codes());
+            Assert.Equal(CheckStatus.Checked, Assert.Single(encounter.Estimate(marked).Checks, c => c.Rule == "opps.modifiers").Status);
+        }
+
+        Assert.Equal("168.00", Marked(Procedure, Screened(0.15m)));
+        Assert.Equal("0.00", Marked(Procedure, Screened(0)));
+        Assert.Equal("840.00", Marked(Primary, Screened(0.15m)));
+
+        // The OPPS Pricer takes the lower of the two shares, and caps the copayment as any other: 1120 x 0.05, and 22400 x
+        // 0.15 = 3360 at the inpatient deductible.
+        Assert.Equal("56.00", Marked(Procedure, With(Rate("T", "5112", 1000) with { Copayment = 50 })));
+        Assert.Equal("1736.00", Marked(Procedure, With(Rate("T", "5112", 20000))));
+
+        string Marked(string code, Snapshot data) => Estimate(Done(code, "1", Urban, "PT"), DeductibleStatus.NotMet, data).Show()[3];
+
+        Snapshot With(OppsRate rate) => Screened(0.15m) with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [Procedure] = rate }.ToFrozenDictionary()))) };
+
+        Snapshot Screened(decimal share) => World with
+        {
+            Policy = new Policy([.. World.Policy.Parameters.Where(p => p.Name != "screening-became-diagnostic"), Parameter("screening-became-diagnostic", share)]),
+        };
+    }
+
+    // A part of a unit is not a service, whatever its status indicator; a drug's is rounded up (chapter 4, 20.4; JW and JZ
+    // FAQ, answer 11).
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "opps.rate")]
+    public void Units_are_whole()
+    {
+        Assert.All([Procedure, Service, Primary, Brachytherapy], c => Assert.Equal("The number of units is not valid: each unit is one service, so it must be a whole number.", Half(c)));
+        Assert.Equal("The number of units is not valid: round it up to a whole unit.", Half(Drug));
+
+        static string Half(string code) => Estimate(Done(code) with { Units = 1.5m }).Amounts[AmountKind.Allowed].Reason!.Text;
+    }
+
+    // Chapter 4, 10.1.1: with addendum B loaded for other dates only, a drug it does not list is not priced as Part B's.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "opps.rate")]
+    public void Without_addendum_B_for_the_date_a_drug_has_no_price_from_another_system()
+    {
+        var data = World with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(Rows.Where(r => r.Key != Drug).ToFrozenDictionary()), Span("2025-01-01", "2026-01-01"))),
+            Drugs = Dataset("part-b-drugs", Release(new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 40, 0.2m, Row("drug_limit", 2)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty))),
+        };
+        var estimate = Assert.Single(PricingEngine.Standard.Price(Request(Done(Drug)), data).Requested!.Lines[0].Estimates);
+        Assert.Equal(("opps", ReasonCodes.NoDataForDate), (estimate.System, estimate.Amounts[AmountKind.Allowed].Reason!.Code));
     }
 
     // Chapter 4, 10.4: a Q1 service is packaged with S, T or V on the claim, a Q2 service with T; 200 x 0.6 x 1.2 + 80.

@@ -333,7 +333,7 @@ Most of a new year's data loads by itself, but a few things need a person each f
 
 - **The reminder.** `yearly-update.yml` runs `node scripts/build/check-yearly.mjs` every week. From November 20 it fails while a value or a rule page for the next year is missing, and names each one. It cannot see rule changes. To look at a year yourself, add a date: `node scripts/build/check-yearly.mjs 2028-01-01`.
 - **The work.** Follow [specs/yearly-update/spec.md](../specs/yearly-update/spec.md) as a checklist, or have an AI coding agent do it: paste its [starter prompt](../specs/yearly-update/starter-prompt.md) with the year filled in, then review the commits before you push.
-- **Keep it running.** GitHub emails a failed scheduled run to whoever created the workflow, and in a public repository disables scheduled workflows after [60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). In a quiet year, check in November that **Yearly update** is still enabled on the Actions tab.
+- **Keep it running.** GitHub emails a failed scheduled run to [whoever created the workflow, last changed its cron line, or enabled it again](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs) after it was disabled, so one of those must be someone who reads the email. In a public repository GitHub disables scheduled workflows after [60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). In a quiet year, check in November that **Yearly update** is still enabled on the Actions tab.
 
 ## Azure and Model Context Protocol servers
 

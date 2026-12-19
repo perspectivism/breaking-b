@@ -53,6 +53,9 @@ public sealed class DrugSystem : PaymentSystem
         ["Q0514"] = new("inhalation", 90),
     }.ToFrozenDictionary();
 
+    // The fee for a patient's first inhalation drugs.
+    private const string FirstInhalation = "G0333";
+
     // A refill's fee is paid from 7 days before the last one's days end (chapter 17, 80.7).
     private const int RefillDays = 7;
 
@@ -87,7 +90,7 @@ public sealed class DrugSystem : PaymentSystem
     public override bool Applies(LineContext line)
     {
         // In an ASC, a drug on its lists is paid to the ASC with the procedure (chapter 14, 40), not as a Part B drug.
-        if (line.Line.Setting == AscSystem.Setting && AscSystem.Lists(line))
+        if (AscSystem.Takes(line))
         {
             return false;
         }
@@ -314,11 +317,18 @@ public sealed class DrugSystem : PaymentSystem
 
     // Why a line has no price whatever its rate. Units are multiples of the dosage, rounded up (Claims Processing Manual, chapter 17, 10 and 70).
     private static Reason? NotPriced(LineContext line) =>
-        !decimal.IsInteger(line.Units) ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"))
+        PartOfUnit(line) is { } part ? part
         : OneMonthOnly(line) && line.Line.Modifiers.Contains(ThreeMonths)
             ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {ThreeMonths}"), ("problem", $"for May or June 2023, insulin for a pump is billed a month or less at a time, with {OneMonth}; CMS returns a claim with {ThreeMonths} as unprocessable"), ("field", "modifiers"))
         : FeeProblem(line) is { } fee ? fee
-        : Waste(line, line.Claim, l => l.Units is not { } units || decimal.IsInteger(units));
+        : Waste(line, line.Claim.Where(l => l.Setting == line.Line.Setting || (!IsFacility(l.Setting) && !IsFacility(line.Line.Setting))), l => l.Units is not { } units || decimal.IsInteger(units));
+
+    /// <summary>Why a drug billed in part of a unit has no price: CMS "does not use fractional billing units" (JW and JZ FAQ, answer 11).</summary>
+    internal static Reason? PartOfUnit(LineContext line) =>
+        decimal.IsInteger(line.Units) ? null : new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"));
+
+    // A surgical center's or a hospital outpatient department's lines are on its own claim.
+    private static bool IsFacility(string? setting) => setting is AscSystem.Setting or OppsSystem.Setting;
 
     // Why a pharmacy's fee is not paid beside the rest of the claim (chapter 17, 80.7): one fee after a transplant; one first
     // prescription in 30 days; and one fee for inhalation drugs at a time, whether for 30 days or 90.
@@ -335,10 +345,25 @@ public sealed class DrugSystem : PaymentSystem
         }
 
         var day = line.Line.DateOfService;
+        if (line.Line.Code == FirstInhalation)
+        {
+            // One fee, for a patient's first 30 days of inhalation drugs, so none after any other fee for them.
+            if (Before(line.Line) is { } before)
+            {
+                return new Reason(ReasonCodes.InputInvalid, ("input", "This line"), ("problem", $"line {before.Id} bills {before.Code}, and {FirstInhalation} is paid once, for a patient's first inhalation drugs"), ("field", "code"));
+            }
+        }
+
         var other = line.Claim.TakeWhile(o => o.Id != line.Line.Id).FirstOrDefault(o => Fees.GetValueOrDefault(o.Code) is { } theirs && theirs.Kind == fee.Kind
+            && !(o.Code == FirstInhalation && Before(o) is not null)
             && (o.DateOfService <= day ? Covers(theirs, o.DateOfService, day) : Covers(fee, day, o.DateOfService)));
         return other is null ? null
             : new Reason(ReasonCodes.InputInvalid, ("input", "This line"), ("problem", $"line {other.Id} bills {other.Code}, and Medicare does not pay both {(fee.Days is null ? "to one patient" : "for the same days")}{(line.Line.Code == "Q0511" ? "; a later prescription in the 30 days is Q0512" : "")}"), ("field", "code"));
+
+        // A fee for inhalation drugs before this one: on an earlier date, or entered before it on the same date.
+        LineRequest? Before(LineRequest first) => line.Claim.TakeWhile(o => o.Id != first.Id).Where(o => o.DateOfService == first.DateOfService)
+            .Concat(line.Claim.Where(o => o.DateOfService < first.DateOfService))
+            .FirstOrDefault(o => Fees.GetValueOrDefault(o.Code)?.Kind == Fees[FirstInhalation].Kind);
 
         static bool Covers(PharmacyFee fee, DateOnly from, DateOnly day) => fee.Days is not { } days || day < from.AddDays(days - RefillDays);
     }
@@ -346,15 +371,18 @@ public sealed class DrugSystem : PaymentSystem
     /// <summary>
     /// JW reports a discarded amount and JZ attests that none was discarded, so one line cannot have both; a discarded
     /// amount is billed on its own line beside one for the amount given, with the same code and neither modifier, or from
-    /// October 1, 2023 the claim is returned unprocessed (JW and JZ FAQ, answers 1, 2, 5, 15 and 16). A line refused for
-    /// its units bills no amount given; a line held out of an uploaded claim is still on it (EDI-07).
+    /// October 1, 2023 the claim is returned unprocessed (JW and JZ FAQ, answers 1, 2, 5, 15 and 16). Both are of one
+    /// container, so of one date. A line refused for its units bills no amount given; a line held out of an uploaded claim
+    /// is still on it (EDI-07), and one without a date may be the one.
     /// </summary>
+    /// <param name="claim">The lines of the provider's own claim.</param>
     internal static Reason? Waste(LineContext line, IEnumerable<LineRequest> claim, Func<LineRequest, bool> billable)
     {
         var modifiers = line.Line.Modifiers;
         return modifiers.Contains(Discarded) && modifiers.Contains(NoneDiscarded) ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{Discarded} and {NoneDiscarded}"), ("field", "modifiers"))
             : modifiers.Contains(Discarded) && line.Line.DateOfService >= ModifiersEnforced
-                && !claim.Any(l => Given(l.Code, l.Modifiers) && billable(l)) && !line.HeldOut.Any(l => Given(l.Code, l.Modifiers))
+                && !claim.Any(l => l.DateOfService == line.Line.DateOfService && Given(l.Code, l.Modifiers) && billable(l))
+                && !line.HeldOut.Any(l => (l.DateOfService ?? line.Line.DateOfService) == line.Line.DateOfService && Given(l.Code, l.Modifiers))
                 ? new Reason(ReasonCodes.DiscardedDrugUnpaired, ("code", line.Line.Code), ("field", "modifiers"))
             : null;
 

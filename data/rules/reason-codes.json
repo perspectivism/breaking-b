@@ -876,7 +876,7 @@
     },
     {
       "code": "preventive_support_unsettled",
-      "text": "A colorectal cancer screening became diagnostic or therapeutic (modifier PT). No deductible applies, but CMS does not say whether this service has the lower coinsurance of the procedure.",
+      "text": "A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and CMS's list of the services that then have no deductible and a lower coinsurance does not settle whether this one does, so what Medicare and the patient pay is unknown.",
       "appliesTo": ["amount", "check"],
       "nextSteps": []
     },
@@ -931,6 +931,13 @@
       "code": "ptp_denied",
       "text": "Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}, and no modifier bypasses this edit. The patient cannot be billed for it ({release}).",
       "summary": "Denied by a procedure-to-procedure edit.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "ptp_denied_same_modifier",
+      "text": "Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}. Both lines have modifier {modifier}, and the same anatomic modifier on both does not bypass the edit. The patient cannot be billed for it ({release}).",
+      "summary": "Denied by a procedure-to-procedure edit: both codes have the same anatomic modifier.",
       "appliesTo": ["charge", "finding", "label"],
       "nextSteps": []
     },

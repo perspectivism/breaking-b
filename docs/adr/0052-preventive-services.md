@@ -1,6 +1,6 @@
 # 0052: Preventive services without cost sharing
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by [ADR 0057](0057-screening-became-diagnostic.md)
 - **Date:** 2026-12-18
 - **Affected scope:** ADJ-06, MOD-03, CPT-01, CPT-06, DOC-01, EXP-08; F1
 
@@ -22,7 +22,7 @@ Chosen: option 3, with CMS's Medicare Preventive Services guide (MLN006559) as t
 - **CPT codes** come from the seven of the guide's pages that list a code practitioners are paid for, each a role of [decision 0021](0021-payment-modifiers.md): read only while CPT content is enabled, confirmed with the payment modifiers, and never in the source code. A page counts only if it says the patient pays "No copayment, coinsurance, or deductible".
 - **Bone strength and fracture risk:** five more codes, on no page of the guide, come from [Transmittal R13910OTN](https://www.cms.gov/files/document/r13910otn.pdf) (2026-08-14), which waives their deductible and coinsurance from 2024-01-01 under national coverage determination 150.3. It replaced Transmittal 13752, which the 2027 hospital outpatient final rule (section III.E.60) cites. They are a role of their own, confirmed the same way.
 - **Until every list is confirmed,** what Medicare and the patient pay for a CPT code in no confirmed list is unknown, with the reason, and the allowed amount is still shown. A code could be on the list that is missing, and unknown is better than wrong.
-- **A colorectal screening that became diagnostic** (modifier PT) has no deductible. The procedure's coinsurance is 15 percent through 2026, 10 percent from 2027 through 2029 and none from 2030 (42 CFR 410.152(l)(5)(i)). For anesthesia and sedation, chapter 18 of the Claims Processing Manual (60.1.1) says only that the deductible is waived, so their coinsurance is unknown.
+- **A colorectal screening that became diagnostic** (modifier PT) has no deductible. The procedure's coinsurance is 15 percent through 2026, 10 percent from 2027 through 2029 and none from 2030 (42 CFR 410.152(l)(5)(i)). For anesthesia and sedation, chapter 18 of the Claims Processing Manual (60.1.1) says only that the deductible is waived, so their coinsurance was left unknown until [decision 0057](0057-screening-became-diagnostic.md).
 - **Dates:** the guide describes the present, so the list applies from 2026-01-01. Before that, the split of a listed service is unavailable.
 - **Hospital outpatient:** Addendum B gives these services a copayment of zero. One that CMS also lists as preventive has no deductible; for any other, whether the deductible applies stays unknown.
 - **Coverage conditions,** such as how often Medicare pays for the service, are not checked, and the estimate's label says so.

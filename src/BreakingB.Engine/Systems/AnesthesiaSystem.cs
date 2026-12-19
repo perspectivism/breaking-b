@@ -183,7 +183,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
         PreventiveServices.Check(draft, CostShare(line));
     }
 
-    public override CostShare CostShare(LineContext line) => PreventiveServices.CostShare(line, base.CostShare(line), surgical: false);
+    public override CostShare CostShare(LineContext line) => PreventiveServices.CostShare(line, base.CostShare(line), supported: true);
 
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
     {

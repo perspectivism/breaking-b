@@ -47,7 +47,8 @@ public sealed record PricingRequest
 public sealed record ReportedShare(decimal Deductible, decimal Coinsurance);
 
 /// <summary>A line of the claim held out of pricing, as reported (EDI-07).</summary>
-public sealed record HeldLine(string Id, string Code, IReadOnlyList<string> Modifiers);
+/// <param name="DateOfService">Null when the line has none that can be read.</param>
+public sealed record HeldLine(string Id, string Code, IReadOnlyList<string> Modifiers, DateOnly? DateOfService = null);
 
 /// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
 /// <param name="Claim">The claim's number in the file.</param>

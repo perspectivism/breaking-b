@@ -118,7 +118,8 @@ case "$*" in
   "rest --method get --url https://management.azure.com/"*"/dnszones/"*"/roleAssignments?"*"principalId%20eq%20'gateway-principal' -o json")
     [[ ! -f $FAKE/zone-roles-denied ]] || denied
     zone=${args#*https://management.azure.com}; zone=${zone%%/providers/Microsoft.Authorization*}
-    jq --arg z "$zone" --rawfile gone <(cat "$FAKE/roles-deleted" 2>/dev/null) '{value: [.[] | select((ascii_downcase | startswith($z + "/")) and (. as $r | $gone | split("\n") | index($r) | not)) | {id: .}]}' "$FAKE/zone-roles.json" ;;
+    jq --arg z "$zone" --rawfile gone <(cat "$FAKE/roles-deleted" 2>/dev/null) '{value: [.[] | select((ascii_downcase | startswith($z + "/")) and (. as $r | $gone | split("\n") | index($r) | not))
+      | {id: ., properties: {scope: split("/providers/Microsoft.Authorization/")[0], roleDefinitionId: ("/providers/Microsoft.Authorization/roleDefinitions/" + (if endswith("/reader") then "acdd72a7-3385-48ef-bd42-f606fba81ae7" else "befefa01-2a29-4197-83a8-272ff33ce314" end))}}]}' "$FAKE/zone-roles.json" ;;
   *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
   *"authorizationPolicy"*) echo true ;;
   *"/v1.0/organization?"*) cat "$FAKE/domains.json" 2>/dev/null || exit 1 ;;
@@ -1064,7 +1065,7 @@ world
 zone2=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.org
 t20g() {
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg r "${zone,,}/providers/Microsoft.Authorization/roleAssignments/old" --arg s "${zone2,,}/providers/Microsoft.Authorization/roleAssignments/new" '[$r, $s]' >"$FAKE/zone-roles.json"
+  jq -n --arg z "${zone,,}" --arg s "${zone2,,}" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/reader", $z + "/a/www" + $a + "/record", $z + $a + "/old", $s + $a + "/new"]' >"$FAKE/zone-roles.json"
   # The move fails, and the retry knows only the new zone's settings: the old zone is not forgotten.
   touch "$FAKE/deploy-fails"
   ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org || return 1
@@ -1074,20 +1075,20 @@ t20g() {
     [[ $(cat "$FAKE/roles-deleted") == "${zone,,}/providers/Microsoft.Authorization/roleAssignments/old" && $(param previousDnsZones) == "[\"${zone,,}\"]" ]] || return 1
   deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param previousDnsZones) == '[]' ]]
 }
-check "moving to another DNS zone removes the gateway's role on the previous one, after a failed run too, and names its old record (INF-02, TDN-02)" t20g
+check "moving to another DNS zone removes the gateway's role on the previous one, after a failed run too, keeps roles the operator added, and names its old record (INF-02, TDN-02)" t20g
 
 owned_world
 t20o() {
   echo breakingbsyn >"$FAKE/created-by"
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg r "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" '[$r]' >"$FAKE/zone-roles.json"
+  jq -n --arg z "${zone,,}" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/live", $z + $a + "/reader", $z + "/a/www" + $a + "/record"]' >"$FAKE/zone-roles.json"
   touch "$FAKE/deploy-fails"
   ! deploy --yes --name breakingbsyn || return 1
   touch "$FAKE/zone-roles-denied"
   : >"$FAKE/az.log"
   ! teardown --yes && grep -q "Could not read the role assignments on the DNS zone ${zone,,}" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
   rm "$FAKE/zone-roles-denied"
-  teardown --yes && grep -qx "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
+  teardown --yes && grep -qx "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && ! grep -Eq "/(reader|record)$" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
 }
 check "teardown after a failed run, whose record names no role assignment, still finds the gateway's role on the DNS zone (TDN-02, TDN-03)" t20o
 

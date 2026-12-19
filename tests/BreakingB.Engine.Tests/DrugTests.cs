@@ -381,6 +381,11 @@ public sealed class DrugTests
         Assert.Equal(["20.25", "20.25"], [paired.Estimate("1").Show()[1], paired.Estimate("2").Show()[1]]);
         Assert.Equal(CheckStatus.Checked, Assert.Single(paired.Estimate("2").Checks, c => c.Rule == "part-b-drugs.modifiers").Status);
 
+        // Both come from one container, so the amount given on another day is another's; and a surgical center's or a
+        // hospital's line is on its own claim.
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Price(given with { DateOfService = Day.AddDays(1) }, discarded).Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Price(given with { Setting = AscSystem.Setting }, discarded).Estimate("2").Show()[1]);
+
         // Another modifier on the line for the amount given still pairs it.
         Assert.Equal("20.25", Price(Dose(Drug, "KX") with { Units = 2 }, discarded).Estimate("2").Show()[1]);
 
@@ -502,10 +507,18 @@ public sealed class DrugTests
     public void A_reference_date_is_offered_for_the_claim_with_its_held_lines()
     {
         var data = World with { Drugs = Dataset("part-b-drugs", Release(Drugs, Span("2026-04-01", "2026-07-01"))) };
-        var request = Request(Dose(Drug, "JW")) with { HeldOut = [new HeldLine("2", Drug, [])] };
-        var result = PricingEngine.Standard.Price(request, data);
-        Invariants.Hold(result);
-        Assert.Equal(On("2026-06-30"), Assert.Single(result.Offer!.Sets).Date);
+        foreach (var day in new DateOnly?[] { null, Day })
+        {
+            var result = PricingEngine.Standard.Price(Held(day), data);
+            Invariants.Hold(result);
+            Assert.Equal(On("2026-06-30"), Assert.Single(result.Offer!.Sets).Date);
+        }
+
+        // Held out without a date, it may be the one; on another date, it is not.
+        Assert.NotEqual(ReasonCodes.DiscardedDrugUnpaired, PricingEngine.Standard.Price(Held(null), World).Requested.Estimate().Show()[1]);
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, PricingEngine.Standard.Price(Held(Day.AddDays(1)), World).Requested.Estimate().Show()[1]);
+
+        static PricingRequest Held(DateOnly? day) => Request(Dose(Drug, "JW")) with { HeldOut = [new HeldLine("2", Drug, [], day)] };
     }
 
     // Chapter 17, 50: from February 1, 2001, "payment for any drug or biological covered under Part B of Medicare may be
@@ -645,7 +658,8 @@ public sealed class DrugTests
     }
 
     // 80.7: one first prescription, and one fee for inhalation drugs, for the same 30 or 90 days, with a refill's paid from
-    // 7 days before their end; and one fee after a transplant.
+    // 7 days before their end; one fee after a transplant; and G0333 once, for a patient's first inhalation drugs, so never
+    // after another fee for them.
     [Theory]
     [Trait("Req", "ENG-09")]
     [Trait("Rule", "part-b-drugs.pharmacy-fees")]
@@ -655,6 +669,11 @@ public sealed class DrugTests
     [InlineData("Q0511", "Q0512", 0, "16.00")]
     [InlineData("G0333", "Q0513", 22, ReasonCodes.InputInvalid)]
     [InlineData("G0333", "Q0513", 23, "33.00")]
+    [InlineData("G0333", "G0333", 300, ReasonCodes.InputInvalid)]
+    [InlineData("Q0513", "G0333", 300, ReasonCodes.InputInvalid)]
+    [InlineData("Q0514", "G0333", 0, ReasonCodes.InputInvalid)]
+    [InlineData("G0333", "G0333", -300, "57.00")]
+    [InlineData("Q0513", "G0333", -23, "57.00")]
     [InlineData("Q0514", "Q0513", 82, ReasonCodes.InputInvalid)]
     [InlineData("Q0514", "Q0513", 83, "33.00")]
     [InlineData("Q0514", "Q0513", -23, "33.00")]
@@ -665,6 +684,17 @@ public sealed class DrugTests
         var result = PricingEngine.Standard.Price(Request(Dose(first), Dose(second) with { Id = "2", DateOfService = Day.AddDays(days) }), Pharmacy);
         Invariants.Hold(result);
         Assert.Equal(expected, result.Requested.Estimate("2").Show()[1]);
+    }
+
+    // A first fee refused for an earlier one pays for no days, so it takes none from a later refill.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "part-b-drugs.pharmacy-fees")]
+    public void A_refused_first_fee_blocks_no_other()
+    {
+        var lines = new[] { Dose("Q0513"), Dose("G0333") with { Id = "2", DateOfService = Day.AddDays(10) }, Dose("Q0513") with { Id = "3", DateOfService = Day.AddDays(30) } };
+        var result = PricingEngine.Standard.Price(Request(lines), Pharmacy).Requested;
+        Assert.Equal(["33.00", ReasonCodes.InputInvalid, "33.00"], lines.Select(l => result.Estimate(l.Id).Show()[1]));
     }
 
     [Theory]

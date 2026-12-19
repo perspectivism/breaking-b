@@ -344,6 +344,7 @@ public static class JobEndpoints
         }
 
         var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
+        var edits = new List<(int Claim, int Line, LineFields Fields, LineFlag? Flag)>();
         foreach (var claim in claims)
         {
             // An 837 line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
@@ -372,22 +373,25 @@ public static class JobEndpoints
                     && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
                 : null;
             var checkedLines = await JobLines.CheckAsync(pricing, lines, kept?.Claim, levelOne, entered);
-            var edits = lines.Select((l, i) => (l.Number, checkedLines[i].Fields, checkedLines[i].Flag)).ToList();
-            if (!await JobStore.EditAsync(connection, id, caller.Id, claim.Claim, edits, clock.GetUtcNow()))
-            {
-                return TypedResults.Problem(
-                    title: "No such line", detail: $"Claim {claim.Claim} has no line with one of these numbers, or the job left review.",
-                    statusCode: StatusCodes.Status409Conflict, type: "/problems/job-not-in-review");
-            }
+            edits.AddRange(lines.Select((l, i) => (claim.Claim, l.Number, checkedLines[i].Fields, checkedLines[i].Flag)));
+        }
+
+        // Every edit and the move to pricing are saved together, or none is.
+        var saved = await JobStore.ReviewAsync(connection, id, caller.Id, edits, body.PriceAll == true, snapshots.Current?.Bundle, clock.GetUtcNow());
+        if (!saved.InReview)
+        {
+            return NotInReview("changed");
+        }
+
+        if (saved.Missing is { } missing)
+        {
+            return TypedResults.Problem(
+                title: "No such line", detail: $"Claim {missing} has no line with one of these numbers. Nothing was saved.",
+                statusCode: StatusCodes.Status409Conflict, type: "/problems/job-not-in-review");
         }
 
         if (body.PriceAll == true)
         {
-            if (!await JobStore.QueueAsync(connection, id, caller.Id, snapshots.Current?.Bundle, clock.GetUtcNow()))
-            {
-                return NotInReview("changed");
-            }
-
             context.Response.Headers.RetryAfter = "5";
         }
 

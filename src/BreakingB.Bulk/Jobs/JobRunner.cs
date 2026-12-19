@@ -203,7 +203,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             {
                 Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine),
                 Reported = reported ?? new Dictionary<string, ReportedShare>(),
-                HeldOut = [.. held.Values.Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers))],
+                HeldOut = [.. held.Values.Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers, l.Fields.DateOfService))],
             };
         }
 

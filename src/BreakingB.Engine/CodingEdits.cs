@@ -34,6 +34,10 @@ internal static class CodingEdits
     private static readonly FrozenSet<string> BypassFromEither = new[] { "XE", "XP", "XS", "XU" }.ToFrozenSet();
     private static readonly DateOnly EitherFrom = new(2019, 7, 1);
 
+    // From this date of service, an associated modifier on either code bypasses an edit, except an anatomic one that both
+    // codes have (Claims Processing Manual, chapter 23, 20.9.1, part 1.A).
+    private static readonly DateOnly AnyFromEither = new(2025, 6, 3);
+
     // A line that is not valid on its date is not on a claim the edits could see.
     private static readonly FrozenSet<string> Invalid = new[]
     {
@@ -132,6 +136,14 @@ internal static class CodingEdits
         }
     }
 
+    // The Level II modifier that bypasses an edit whose indicator allows one, if either line has one.
+    private static string? Bypassing(LineRequest two, LineRequest one)
+    {
+        return two.Modifiers.FirstOrDefault(Counts) ?? one.Modifiers.FirstOrDefault(m => Counts(m) && two.DateOfService >= (BypassFromEither.Contains(m) ? EitherFrom : AnyFromEither));
+
+        bool Counts(string m) => Bypass.Contains(m) && (BypassFromEither.Contains(m) || !(one.Modifiers.Contains(m) && two.Modifiers.Contains(m)));
+    }
+
     private static Outcome PairOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {
         const string name = PairsName;
@@ -166,15 +178,20 @@ internal static class CodingEdits
                 reason = new Reason(ReasonCodes.PtpDenied, details);
                 denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 0, source, ValueFormat.Number));
             }
-            else if ((line.Line.Modifiers.FirstOrDefault(Bypass.Contains) ?? (line.Line.DateOfService >= EitherFrom ? other.Line.Modifiers.FirstOrDefault(BypassFromEither.Contains) : null)) is { } modifier)
+            else if (Bypassing(line.Line, other.Line) is { } modifier)
             {
                 reason = new Reason(ReasonCodes.PtpBypassed, [.. details, ("modifier", modifier)]);
             }
-            else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) || Bypass.Contains(m)) is { } open)
+            else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) || (line.Line.DateOfService < AnyFromEither && Bypass.Contains(m))) is { } open)
             {
-                // A CPT modifier, or an anatomic one only on the column one line: its effect is not settled here.
+                // A CPT modifier, or, before the manual settled it, an anatomic one on the column one line or on both.
                 reason = new Reason(ReasonCodes.PtpUndetermined, [.. details, ("modifier", open)]);
                 unsettled ??= open;
+            }
+            else if (line.Line.Modifiers.FirstOrDefault(Bypass.Contains) is { } shared)
+            {
+                reason = new Reason(ReasonCodes.PtpDeniedSameModifier, [.. details, ("modifier", shared)]);
+                denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 1, source, ValueFormat.Number));
             }
             else
             {

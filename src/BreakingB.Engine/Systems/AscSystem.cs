@@ -68,9 +68,15 @@ public sealed class AscSystem : PaymentSystem
     public static bool Lists(LineContext line) =>
         line.Data.Asc.On(line.Day) is { } release ? release.Data.Find(line.Line.Code) is not null : line.Data.Asc.Releases.Any(r => r.Data.Find(line.Line.Code) is not null);
 
-    // Only in an ASC, for a code on its lists, or a Level I code a release left out without CPT content.
-    public override bool Applies(LineContext line) =>
-        line.Line.Setting == Setting && (Lists(line) || (CodeShape.IsLevelOne(line.Line.Code) && line.Data.Asc.On(line.Day) is { } release && line.Data.WithoutLevelOne.Contains(release.Release)));
+    public override bool Applies(LineContext line) => Takes(line);
+
+    /// <summary>
+    /// Whether the line is the ASC's, so no other system pays it as a drug: in an ASC, a code on CMS's lists, or one that
+    /// may be, because the lists for the date are not loaded or leave out Level I codes. The ASC then says what is missing.
+    /// </summary>
+    internal static bool Takes(LineContext line) =>
+        line.Line.Setting == Setting && (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not null
+            || (CodeShape.IsLevelOne(line.Line.Code) && line.Data.WithoutLevelOne.Contains(release.Release)));
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
@@ -210,16 +216,17 @@ public sealed class AscSystem : PaymentSystem
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
     {
-        // Each unit of a discounted procedure is one procedure (chapter 14, 40.5), so only whole ones can be ranked,
-        // whoever gave the rate.
-        if (RateOf(line) is { } row && Discounted(row) && decimal.Truncate(line.Units) != line.Units)
+        // Whoever gave the rate: units are the number of times a service was performed (chapter 4, 20.4), or multiples of a
+        // drug's dosage, rounded up.
+        var drug = RateOf(line)?.Indicator == "K2";
+        if ((drug ? DrugSystem.PartOfUnit(line) : PartOfService(line)) is { } part)
         {
-            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "each unit of this procedure is one procedure, so it must be a whole number"), ("field", "units")));
+            draft.Unavailable(part);
             return;
         }
 
         // JW and JZ FAQ, answer 21: the discarded drug modifiers apply to drugs with payment indicator K2.
-        if (RateOf(line)?.Indicator == "K2" && DrugSystem.Waste(line, line.Claim.Where(l => l.Setting == Setting), _ => true) is { } waste)
+        if (drug && DrugSystem.Waste(line, line.Claim.Where(l => SameCenter(l, line.Line)), l => l.Units is not { } units || decimal.IsInteger(units)) is { } waste)
         {
             draft.Unavailable(waste);
             return;
@@ -268,25 +275,26 @@ public sealed class AscSystem : PaymentSystem
         }
     }
 
-    // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark; for a
-    // colorectal cancer screening that became diagnostic or therapeutic, no deductible and the year's lower coinsurance
-    // (chapter 14, 30 and 40.2); and for a drug whose coinsurance the Inflation Reduction Act lowers, the copayment the
+    // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark; for the
+    // procedures of a colorectal cancer screening that became diagnostic or therapeutic, no deductible and the year's lower
+    // coinsurance (chapter 14, 30 and 40.2); and for a drug whose coinsurance the Inflation Reduction Act lowers, the copayment the
     // addendum lists.
     public override CostShare CostShare(LineContext line)
     {
-        if (line.Line.Modifiers.Contains(ScreeningBecameDiagnostic))
+        var row = RateOf(line);
+        if (row?.Marks == AscRate.Preventive && !line.Line.Modifiers.Contains(ScreeningBecameDiagnostic))
         {
-            return PreventiveServices.CostShare(line, base.CostShare(line), RateOf(line) is { Surgical: true });
+            return new CostShare(false, new TraceValue("Coinsurance for a preventive service", 0, Source(line, line.Data.Asc.On(line.Day)!, row.Row, "marks"), ValueFormat.Percent));
         }
 
-        if (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not { } row)
+        if (PreventiveServices.Became(line, base.CostShare(line), row is { Surgical: true }, o => SameCenter(o, line.Line)) is { } became)
+        {
+            return became;
+        }
+
+        if (line.Data.Asc.On(line.Day) is not { } release || row is null)
         {
             return base.CostShare(line);
-        }
-
-        if (row.Marks == AscRate.Preventive)
-        {
-            return new CostShare(false, new TraceValue("Coinsurance for a preventive service", 0, Source(line, release, row.Row, "marks"), ValueFormat.Percent));
         }
 
         var standard = base.CostShare(line);
@@ -380,7 +388,8 @@ internal sealed class AscDeviceRule(int position) : Adjustment
         var draft = linked[0];
 
         // Each pair's share is of the rate for one procedure, before any other pair's cut.
-        var rate = draft.Line.Units == 1 ? draft.Running! : draft.Trace.Add(Rule, "Amount for one procedure", Operation.Divide, [draft.Running!, draft.Line.UnitsValue]);
+        var before = draft.Running!;
+        var rate = draft.Line.Units == 1 ? before : draft.Trace.Add(Rule, "Amount for one procedure", Operation.Divide, [before, draft.Line.UnitsValue]);
         foreach (var (release, pair, device) in cuts)
         {
             var share = new TraceValue("Share CMS removes for the device and the procedure", pair.Share, draft.Line.Data.AscCodePairs.Source(release, pair.Row, "share", draft.Line.Day), ValueFormat.Percent);
@@ -391,6 +400,12 @@ internal sealed class AscDeviceRule(int position) : Adjustment
             }
 
             draft.Change(Rule, "After the cut for the separately paid device", Operation.Subtract, cut, true);
+        }
+
+        // The cuts are of one of the line's procedures, so the discount ranks the others at the whole rate.
+        if (draft.Line.Units > 1 && draft.Running!.Value >= rate.Value)
+        {
+            draft.Whole = rate;
         }
     }
 
@@ -468,13 +483,20 @@ internal sealed class AscMultipleProcedureRule(int position) : Adjustment
         var share = new TraceValue("Share paid for each procedure after the first", parameter.Value, new PolicySource(parameter), ValueFormat.Percent);
 
         // Each unit is a procedure, at its line's amount for one unit. Of equal amounts, as entered.
-        var first = linked.Select((d, i) => (Draft: d, Index: i)).OrderByDescending(x => x.Draft.Running!.Value / x.Draft.Line.Units).ThenBy(x => x.Index).First().Draft;
+        var first = linked.Select((d, i) => (Draft: d, Index: i)).OrderByDescending(x => Whole(x.Draft)?.Value ?? (x.Draft.Running!.Value / x.Draft.Line.Units)).ThenBy(x => x.Index).First().Draft;
         foreach (var draft in linked)
         {
             var units = draft.Line.Units;
             if (draft != first)
             {
                 draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, share, true);
+            }
+            else if (Whole(draft) is { } whole)
+            {
+                // A procedure not cut for a device in full, the others, the cut one among them, at the discount.
+                draft.Change(Rule, "Amount of the other procedures on the line", Operation.Subtract, whole);
+                draft.Change(Rule, "The other procedures at the discount", Operation.Multiply, share, true);
+                draft.Change(Rule, "After the multiple procedure discount", Operation.Add, whole, true);
             }
             else if (units > 1)
             {
@@ -484,6 +506,10 @@ internal sealed class AscMultipleProcedureRule(int position) : Adjustment
             }
         }
     }
+
+    // The amount of one of the line's procedures beside another cut for a device. A charge below the line's amount is the
+    // line's, not a procedure's, so it is shared equally.
+    private static TraceValue? Whole(Draft draft) => draft.BeforeCap is { } amount && draft.Running!.Value < amount ? null : draft.Whole;
 }
 
 /// <summary>

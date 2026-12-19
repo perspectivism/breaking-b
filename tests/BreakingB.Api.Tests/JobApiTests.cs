@@ -106,6 +106,26 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.True(result.GetProperty("editedBeforePricing").GetBoolean());
     }
 
+    // One request is saved as a whole or not at all: a claim that does not exist leaves the first claim's edit unsaved and
+    // the job in review.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task A_review_that_names_a_missing_line_saves_and_prices_nothing()
+    {
+        var client = api.As("owner-review-whole");
+        var csv = $"claim,code,modifier,units,date\nTESTCLAIM1,{TestWorld.Cane},NU,1,2026-05-01\n";
+        var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
+        var lines = new[] { new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "2", dateOfService = "2026-05-01", zip = TestWorld.Zip } } };
+        var answer = await client.PatchAsJsonAsync(
+            new Uri(location, UriKind.Relative), new { priceAll = true, claims = new[] { new { claim = 1, lines }, new { claim = 2, lines } } }, ApiFactory.Json, Cancel);
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+
+        var job = await (await client.Get(location)).JsonAsync();
+        Assert.Equal(("review", 1), (job.GetProperty("state").GetString(), job.GetProperty("progress").GetProperty("claimsFlagged").GetInt32()));
+        var kept = Assert.Single(Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("1", kept.GetProperty("fields").GetProperty("units").GetString());
+    }
+
     [Fact]
     [Trait("Req", "EDI-07")]
     public async Task A_line_counting_minutes_for_a_code_not_paid_by_them_stays_unpriced_whatever_count_review_types()

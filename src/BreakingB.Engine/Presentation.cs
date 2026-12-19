@@ -9,7 +9,8 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
     private static readonly FrozenSet<string> ForAttention =
         new[]
         {
-            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied, ReasonCodes.PtpDeniedWithoutModifier,
+            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied,
+            ReasonCodes.PtpDeniedSameModifier, ReasonCodes.PtpDeniedWithoutModifier,
             ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate,
         }.ToFrozenSet();
 

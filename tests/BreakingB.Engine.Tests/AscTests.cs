@@ -14,6 +14,7 @@ public sealed class AscTests
     private const string Surgery = "C9600";
     private const string Smaller = "C9601";
     private const string NotDiscounted = "C9602";
+    private const string Other = "C9603";
     private const string Screening = "G0105";
     private const string Drug = "J1100";
     private const string Lowered = "J9035";
@@ -34,6 +35,7 @@ public sealed class AscTests
         [Surgery] = Surgical("G2", 1000),
         [Smaller] = Surgical("A2", 500),
         [NotDiscounted] = Surgical("G2", 400) with { Discounted = false },
+        [Other] = Surgical("G2", 820),
         [Screening] = Surgical("A2", 600) with { Marks = AscRate.Preventive },
         [Drug] = Ancillary("K2", 50),
         [Lowered] = Ancillary("K2", 100) with { IraCopayment = 10 },
@@ -259,11 +261,50 @@ public sealed class AscTests
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Rule", "asc.multiple-procedures")]
-    public void A_discounted_procedure_is_counted_in_whole_units()
+    [Trait("Rule", "asc.rate")]
+    public void Every_service_is_counted_in_whole_units()
     {
-        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Surgery) with { Units = 1.5m }).Show()[0]);
-        // A drug's units are amounts of it: 50 x 1.5 = 75.
-        Assert.Equal("75.00", Estimate(Done(Drug) with { Units = 1.5m }).Show()[0]);
+        foreach (var code in new[] { Surgery, NotDiscounted, Skin })
+        {
+            Assert.Equal("The number of units is not valid: each unit is one service, so it must be a whole number.", Estimate(Done(code) with { Units = 1.5m }).Amounts[AmountKind.Allowed].Reason!.Text);
+        }
+
+        // Chapter 17, 10 and 70, and JW and JZ FAQ, answer 11: "CMS does not use fractional billing units."
+        Assert.Equal("The number of units is not valid: round it up to a whole unit.", Estimate(Done(Drug) with { Units = 1.5m }).Amounts[AmountKind.Allowed].Reason!.Text);
+    }
+
+    // Chapter 14, 40: what the lists do not show for the date, they may still have, so a drug is never priced as Part B's
+    // in its place.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "asc.rate")]
+    public void Without_the_lists_for_the_date_a_drug_has_no_price_from_another_system()
+    {
+        var limits = Dataset("part-b-drugs", Release(new DrugRelease(
+            new Dictionary<string, DrugLimit> { [Drug] = new(null, 40, 0.2m, Row("drug_limit", 2)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty)));
+        Assert.Equal("40.00", Assert.Single(PricingEngine.Standard.Price(Request(Done(Drug) with { Setting = null }), World with { Drugs = limits }).Requested!.Lines[0].Estimates).Show()[1]);
+        foreach (var lists in new[] { Dataset<AscRelease>("asc"), Dataset("asc", Release(Rates, Span("2025-01-01", "2026-01-01"))), Dataset("asc", Release(new AscRelease(FrozenDictionary<string, AscRate>.Empty), Span("2025-01-01", "2026-01-01"))) })
+        {
+            var estimate = Assert.Single(PricingEngine.Standard.Price(Request(Done(Drug)), World with { Asc = lists, Drugs = limits }).Requested!.Lines[0].Estimates);
+            Assert.Equal((AscSystem.Setting, ReasonCodes.NoDataForDate), (estimate.System, estimate.Amounts[AmountKind.Allowed].Reason!.Code));
+        }
+    }
+
+    // JW and JZ FAQ, answers 15 and 16: the discarded amount is billed beside the amount given from the same container, so
+    // on the same center's claim and date.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "part-b-drugs.modifiers")]
+    public void A_discarded_amount_needs_the_amount_given_by_the_same_center_on_the_same_day()
+    {
+        var discarded = Done(Drug, "2", "JW");
+        Assert.Equal("50.00", Second(Done(Drug)));
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Second(Done(Drug) with { Cbsa = Rural }));
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Second(Done(Drug) with { DateOfService = Day.AddDays(1) }));
+        Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, Second(Done(Drug) with { Units = 1.5m }));
+
+        string Second(LineRequest given) => Price(Request(given, discarded), World, new AscSystem()).Requested.Estimate("2").Show()[1];
     }
 
     // The drug's rate, 50, is not wage adjusted; the pass-through device beside it is contractor priced.
@@ -300,6 +341,24 @@ public sealed class AscTests
     public void A_screening_that_became_a_procedure_has_no_deductible_and_the_lower_coinsurance()
     {
         Assert.Equal(["1100.00", "1100.00", "916.30", "165.00"], Estimate(Done(Surgery, modifiers: "PT"), DeductibleStatus.NotMet).Show());
+
+        // Transmittal 11772: the modifier on one line covers the surgical procedures of the claim and date, whose codes
+        // Level I's surgery section holds; a drug is none of them, and another center's claim is another.
+        var section = new string('2', 5);
+        var data = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Append(section).Select(c => Code(c)), [Code("PT")]))),
+            Asc = Dataset("asc", Release(new AscRelease(new Dictionary<string, AscRate>(Rates.Rates) { [section] = Surgical("G2", 1000) with { Discounted = false } }.ToFrozenDictionary()))),
+        };
+        Assert.Equal(["165.00", "165.00", "10.00"], Patients(Done(Surgery, "1", "PT"), Done(section, "2"), Done(Drug, "3")));
+        Assert.Equal("220.00", Patients(Done(Surgery, "1", "PT") with { Cbsa = Rural }, Done(section, "2"), Done(Drug, "3"))[1]);
+        Assert.Equal("220.00", Patients(Done(Surgery, "1", "PT") with { DateOfService = Day.AddDays(1) }, Done(section, "2"), Done(Drug, "3"))[1]);
+
+        string[] Patients(params LineRequest[] lines)
+        {
+            var encounter = Price(Request(lines).With(DeductibleStatus.Met), data, new AscSystem()).Requested;
+            return [.. lines.Select(l => encounter.Estimate(l.Id).Show()[3])];
+        }
 
         // A drug or device billed with it: CMS does not say which coinsurance it has.
         Assert.Equal(ReasonCodes.PreventiveSupportUnsettled, Estimate(Done(Drug, modifiers: "PT"), DeductibleStatus.Met).Amounts[AmountKind.PatientResponsibility].Reason!.Code);
@@ -416,15 +475,29 @@ public sealed class AscTests
         Assert.Equal((surgery, smaller), (encounter.Estimate("1").Show()[1], encounter.Estimate("2").Show()[1]));
     }
 
-    // One pair, one cut: of two units of a procedure, one is cut. (2200 - 440) x 0.75 = 1320.
+    // One pair, one cut: of two units of a procedure, one is cut, and the whole one is paid in full and the other at half
+    // (40.5): 1100 + 660 x 0.5 = 1430. Two lines, one for each side, pay the same.
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Rule", "asc.device-offset")]
     public void A_procedure_billed_twice_is_cut_once()
     {
-        Assert.Equal("1320.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2") with { Units = 2 }).Estimate("1").Show()[1]);
+        Assert.Equal("1430.00", Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2") with { Units = 2 }).Estimate("1").Show()[1]);
         var sides = Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery, "1", "LT"), Done(Surgery, "2", "RT"), Done(PassThrough, "3") with { Units = 2 });
         Assert.Equal(["330.00", "1100.00"], new[] { sides.Estimate("1"), sides.Estimate("2") }.Select(e => e.Show()[1]));
+
+        // The whole unit, not the line's average, is ranked: 1100 in full beside a procedure of 820 x 1.1 = 902, and 660 and 902 at half.
+        var other = Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2"), Done(Other, "3"));
+        Assert.Equal(["1430.00", "451.00"], new[] { other.Estimate("1"), other.Estimate("3") }.Select(e => e.Show()[1]));
+
+        // A charge below the line's amount is the line's, shared equally: 1600 x 0.75. One above it changes nothing.
+        Assert.Equal("1200.00", Charged(1600));
+        Assert.Equal("1430.00", Charged(1760));
+
+        // Two devices' cuts of 0.8 each leave less than one whole procedure: (2200 - 1760) x 0.75.
+        Assert.Equal("330.00", Beside([(PassThrough, Surgery, 0.8m), (Skin, Surgery, 0.8m)], Done(Surgery) with { Units = 2 }, Done(PassThrough, "2"), Done(Skin, "3")).Estimate("1").Show()[1]);
+
+        string Charged(decimal charge) => Beside([(PassThrough, Surgery, 0.4m)], Done(Surgery) with { Units = 2, Charge = charge }, Done(PassThrough, "2")).Estimate("1").Show()[1];
     }
 
     // The cut is of the payment rate, so the charge is compared with what is left; and two devices' pairs are two cuts,

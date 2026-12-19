@@ -56,6 +56,8 @@ public sealed class CodingEditTests
         Assert.Equal(ReasonCodes.NoEditMatched, Assert.Single(Assert.Single(result.Estimate("1").Checks, c => c.Rule == "common.ptp-edits").Findings).Reason.Code);
     }
 
+    // Claims Processing Manual, chapter 23, 20.9.1, part 1.A: an associated modifier on either code bypasses an edit that
+    // allows one; the same anatomic modifier on both does not, unless one of them has another associated modifier too.
     [Theory]
     [Trait("Req", "ENG-10")]
     [Trait("Rule", "common.ptp-edits")]
@@ -63,7 +65,12 @@ public sealed class CodingEditTests
     [InlineData(new string[0], new[] { "XU" }, ReasonCodes.PtpBypassed, "200.00")]
     [InlineData(new string[0], new[] { "LT" }, ReasonCodes.PtpBypassed, "200.00")]
     [InlineData(new[] { "XU" }, new string[0], ReasonCodes.PtpBypassed, "200.00")]
-    [InlineData(new[] { "LT" }, new string[0], ReasonCodes.PtpUndetermined, "200.00")]
+    [InlineData(new[] { "LT" }, new string[0], ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "LT" }, new[] { "LT" }, ReasonCodes.PtpDeniedSameModifier, "0.00")]
+    [InlineData(new[] { "LT" }, new[] { "RT" }, ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "LT" }, new[] { "LT", "XS" }, ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "LT", "XS" }, new[] { "LT" }, ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "XS" }, new[] { "XS" }, ReasonCodes.PtpBypassed, "200.00")]
     [InlineData(new string[0], new[] { "ZA" }, ReasonCodes.PtpDeniedWithoutModifier, "0.00")]
     public void Associated_modifier_bypasses_an_edit_that_allows_one(string[] one, string[] two, string finding, string allowed)
     {
@@ -72,30 +79,39 @@ public sealed class CodingEditTests
         var check = Assert.Single(estimate.Checks, c => c.Rule == "common.ptp-edits");
         Assert.Equal(finding, Assert.Single(check.Findings).Reason.Code);
         Assert.Equal(allowed, estimate.Amounts[AmountKind.Allowed].Show());
-
-        // A modifier whose effect is not settled leaves the edit undetermined: the amounts are before edits.
-        var undetermined = finding == ReasonCodes.PtpUndetermined;
-        Assert.Equal(undetermined ? CheckStatus.PartiallyChecked : CheckStatus.Checked, check.Status);
-        Assert.Equal(undetermined ? [ReasonCodes.ModifierRuleUnconfirmed] : [], check.Reasons.Codes());
-        Assert.Equal(undetermined ? ["Procedure-to-procedure edits"] : [], estimate.Amounts[AmountKind.Allowed].BeforeEdits);
+        Assert.Equal(CheckStatus.Checked, check.Status);
+        Assert.Empty(estimate.Amounts[AmountKind.Allowed].BeforeEdits);
     }
 
     // Transmittal 2259: XE, XP, XS and XU bypass an edit from the column one code too, for dates of service from July 1,
-    // 2019; until then they had to be on the column two code.
+    // 2019; until then they had to be on the column two code. Chapter 23, 20.9.1, part 1.A, says the same of an anatomic
+    // modifier, and what the same one on both codes does, from June 3, 2025. Before, a modifier whose effect is not settled
+    // leaves the edit undetermined: the amounts are before edits.
     [Theory]
     [Trait("Req", "ENG-10")]
     [Trait("Rule", "common.ptp-edits")]
-    [InlineData("2019-06-30", ReasonCodes.PtpUndetermined)]
-    [InlineData("2019-07-01", ReasonCodes.PtpBypassed)]
-    public void Separate_service_modifier_on_column_one_bypasses_an_edit_from_July_2019(string day, string expected)
+    [InlineData("2019-06-30", "XS", null, ReasonCodes.PtpUndetermined)]
+    [InlineData("2019-07-01", "XS", null, ReasonCodes.PtpBypassed)]
+    [InlineData("2025-06-02", "LT", null, ReasonCodes.PtpUndetermined)]
+    [InlineData("2025-06-03", "LT", null, ReasonCodes.PtpBypassed)]
+    [InlineData("2025-06-02", "LT", "LT", ReasonCodes.PtpUndetermined)]
+    [InlineData("2025-06-03", "LT", "LT", ReasonCodes.PtpDeniedSameModifier)]
+    public void What_a_modifier_on_column_one_does_depends_on_the_date(string day, string one, string? two, string expected)
     {
         var years = Span("2018-01-01", "2028-01-01");
         var pairs = new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "ptp.txt"), [(A, B, years.From, null, '1', "Synthetic rationale", 1)], false);
         var data = Data(codes: years, policy: Policy(years));
-        data = data with { Codes = Dataset("hcpcs", Release(new CodeSet(data.Codes.Releases[0].Data.Codes.Values, [Code("XS")]), years)) };
+        data = data with { Codes = Dataset("hcpcs", Release(new CodeSet(data.Codes.Releases[0].Data.Codes.Values, [Code("LT"), Code("XS")]), years)) };
         var rates = new SyntheticSystem((A, 100, years), (B, 200, years)) { Edits = EditSetting.Practitioner };
-        var result = Price(Request(Line("1", A, On(day), modifiers: "XS"), Line("2", B, On(day))), data.WithEdits(pairs, NoLimits, NoLimits, NoAddOns, years), rates).Requested;
-        Assert.Equal(expected, Assert.Single(Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Findings).Reason.Code);
+        var result = Price(Request(Line("1", A, On(day), modifiers: one), Line("2", B, On(day), modifiers: two is null ? [] : [two])), data.WithEdits(pairs, NoLimits, NoLimits, NoAddOns, years), rates).Requested;
+        var estimate = result.Estimate("2");
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal(expected, Assert.Single(check.Findings).Reason.Code);
+
+        var undetermined = expected == ReasonCodes.PtpUndetermined;
+        Assert.Equal(undetermined ? CheckStatus.PartiallyChecked : CheckStatus.Checked, check.Status);
+        Assert.Equal(undetermined ? [ReasonCodes.ModifierRuleUnconfirmed] : [], check.Reasons.Codes());
+        Assert.Equal(undetermined ? ["Procedure-to-procedure edits"] : [], estimate.Amounts[AmountKind.Allowed].BeforeEdits);
     }
 
     [Fact]
@@ -507,7 +523,7 @@ public sealed class CodingEditTests
         var codes = data.Codes.Releases[0].Data;
         return data with
         {
-            Codes = Dataset("hcpcs", Release(new CodeSet(codes.Codes.Values, [.. codes.Modifiers.Values, Code("LT"), Code("XU")]))),
+            Codes = Dataset("hcpcs", Release(new CodeSet(codes.Codes.Values, [.. codes.Modifiers.Values, Code("LT"), Code("RT"), Code("XS"), Code("XU")]))),
         };
     }
 }

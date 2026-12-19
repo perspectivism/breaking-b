@@ -41,6 +41,11 @@ public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? 
 /// <param name="Restriction">Why the line cannot be priced as it was read; kept through every edit.</param>
 public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag, LinePlaces? Places = null, LineFlag? Restriction = null);
 
+/// <summary>What became of a review: everything was saved when the job was in review and no line was missing.</summary>
+/// <param name="InReview">Whether the job was still in review.</param>
+/// <param name="Missing">The claim without one of the lines edited; null when every line was found.</param>
+public sealed record ReviewOutcome(bool InReview, int? Missing);
+
 /// <summary>What a line priced to, ready to store.</summary>
 public sealed record ResultRow(
     int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result,
@@ -321,11 +326,14 @@ public static class JobStore
             new { job, afterClaim, count })];
 
     /// <summary>
-    /// Saves review edits to a claim's lines (BULK-01, EXP-09). The place of service stays as read. A line keeps the
-    /// values first read while its values differ from them, so a line sent back unchanged is not marked edited; the
-    /// line's flag is replaced. Only while the job is in review.
+    /// Saves review edits to claims' lines and, when asked, queues the job (BULK-01, EXP-09, ING-19): all of it or none.
+    /// The place of service stays as read. A line keeps the values first read while its values differ from them, so a line
+    /// sent back unchanged is not marked edited; the line's flag is replaced. Queueing freezes the inputs and pins the
+    /// data then in use. Only while the job is in review.
     /// </summary>
-    public static async Task<bool> EditAsync(NpgsqlConnection connection, Guid job, string owner, int claim, IReadOnlyList<(int Line, LineFields Fields, LineFlag? Flag)> lines, DateTimeOffset now)
+    /// <param name="queue">Whether to queue the job, with <paramref name="bundle"/>, the data then in use.</param>
+    public static async Task<ReviewOutcome> ReviewAsync(
+        NpgsqlConnection connection, Guid job, string owner, IReadOnlyList<(int Claim, int Line, LineFields Fields, LineFlag? Flag)> lines, bool queue, long? bundle, DateTimeOffset now)
     {
         await using var transaction = await connection.BeginTransactionAsync();
         var inReview = await connection.ExecuteScalarAsync<bool>(
@@ -334,10 +342,10 @@ public static class JobStore
             transaction);
         if (!inReview)
         {
-            return false;
+            return new(false, null);
         }
 
-        foreach (var (line, fields, flag) in lines)
+        foreach (var (claim, line, fields, flag) in lines)
         {
             var updated = await connection.ExecuteAsync(
                 """
@@ -353,29 +361,30 @@ public static class JobStore
                 transaction);
             if (updated != 1)
             {
-                return false;
+                return new(true, claim);
             }
         }
 
-        await connection.ExecuteAsync(
-            """
-            UPDATE job.job SET claims_flagged = (SELECT count(DISTINCT claim) FROM job.job_input WHERE job_id = @job AND flag IS NOT NULL)
-            WHERE id = @job
-            """,
-            new { job },
-            transaction);
-        await transaction.CommitAsync();
-        return true;
-    }
+        if (lines.Count > 0)
+        {
+            await connection.ExecuteAsync(
+                """
+                UPDATE job.job SET claims_flagged = (SELECT count(DISTINCT claim) FROM job.job_input WHERE job_id = @job AND flag IS NOT NULL)
+                WHERE id = @job
+                """,
+                new { job },
+                transaction);
+        }
 
-    /// <summary>Queues a job in review: its inputs are frozen and the data then in use is pinned (BULK-01, ING-19).</summary>
-    public static async Task<bool> QueueAsync(NpgsqlConnection connection, Guid job, string owner, long? bundle, DateTimeOffset now) =>
-        await connection.ExecuteAsync(
-            """
-            UPDATE job.job SET state = 'queued', bundle_id = @bundle, queued_at = @now
-            WHERE id = @job AND owner = @owner AND state = 'review' AND expires_at > @now
-            """,
-            new { job, owner, bundle, now }) == 1;
+        if (queue)
+        {
+            await connection.ExecuteAsync(
+                "UPDATE job.job SET state = 'queued', bundle_id = @bundle, queued_at = @now WHERE id = @job", new { job, bundle, now }, transaction);
+        }
+
+        await transaction.CommitAsync();
+        return new(true, null);
+    }
 
     /// <summary>
     /// Takes the oldest job that waits, or whose lease expired with attempts left, with a new lease (BULK-10). A job

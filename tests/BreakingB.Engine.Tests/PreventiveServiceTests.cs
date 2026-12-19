@@ -149,15 +149,35 @@ public sealed class PreventiveServiceTests
     public void The_lower_coinsurance_steps_down_to_none_in_2030(string day, string rate) =>
         Assert.Equal(decimal.Parse(rate, CultureInfo.InvariantCulture), Engine.Policy.BuiltIn.Find("screening-became-diagnostic", On(day))!.Value);
 
-    // Chapter 18, 60.1.1: for sedation "only the deductible is waived", so the next line meets all of it: 100 + 8 x 0.2.
+    // Transmittal 11772: with PT on a line, every service it lists that was performed that day and is on the claim has no
+    // deductible and the lower coinsurance: the sedation G0500, and surgery, Level I codes that start with 1 to 6. 108 x 0.15
+    // = 16.20. Another service keeps the standard one, and the whole deductible: 100 + 8 x 0.2. So does another day's.
     [Fact]
     [Trait("Req", "ADJ-06")]
     [Trait("Rule", "common.preventive-services")]
-    public void Sedation_for_a_screening_that_became_diagnostic_has_no_deductible_and_an_unsettled_coinsurance()
+    public void The_modifier_on_one_line_lowers_the_coinsurance_of_every_listed_service_of_the_day()
     {
-        var encounter = Encounter(World, DeductibleStatus.NotMet, Of(Sedation, modifiers: "PT"), Of(Training, "2"));
-        Assert.Equal(["108.00", "108.00", "preventive_support_unsettled", "preventive_support_unsettled"], encounter.Estimate("1").Show());
-        Assert.Equal("101.60", encounter.Estimate("2").Show()[3]);
+        var surgery = new string('6', 5);
+        var data = World with
+        {
+            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
+                [.. new[] { Training, Sedation, OfficeVisit, surgery }.Select(c => (c, "", Rate("XXX"))), (Polypectomy, "", Rate("000"))], [], []), Always)),
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. new[] { Training, Polypectomy, Sedation, OfficeVisit, surgery }.Select(c => Code(c, pricing: "11"))], [Code("AS"), Code("PT")]))),
+            PaymentModifiers = Confirmed,
+        };
+
+        LineRequest[] lines = [Of(Polypectomy, "1", "PT"), Of(Sedation, "2"), Of(surgery, "3"), Of(Training, "4"), Of(OfficeVisit, "5"), Of(surgery, "6") with { DateOfService = Of(surgery).DateOfService.AddDays(1) }];
+        var encounter = Encounter(data, DeductibleStatus.NotMet, lines);
+        Assert.Equal(["16.20", "16.20", "16.20", "101.60", "21.60", "21.60"], lines.Select(l => encounter.Estimate(l.Id).Show()[3]));
+        Assert.Equal(["108.00", "108.00", "89.96", "16.20"], Encounter(World, DeductibleStatus.NotMet, Of(Sedation, modifiers: "PT")).Estimate("1").Show());
+
+        // An assistant's claim is another one; a line of the claim held out of pricing is on it.
+        Assert.Equal("21.60", Encounter(data, DeductibleStatus.Met, Of(Polypectomy, "1", "PT", "AS"), Of(surgery, "2")).Estimate("2").Show()[3]);
+        var held = Request(Of(surgery)).With(DeductibleStatus.Met) with { HeldOut = [new HeldLine("2", Polypectomy, ["PT"], Of(surgery).DateOfService)] };
+        Assert.Equal("16.20", Price(held, data, new PhysicianSystem()).Requested.Estimate().Show()[3]);
+
+        // CMS lists no other service, so what PT on one means is not settled.
+        Assert.Equal(["preventive_support_unsettled", "preventive_support_unsettled"], Encounter(World, DeductibleStatus.NotMet, Of(Training, modifiers: "PT")).Estimate("1").Show()[2..]);
     }
 
     // CMS's list was read for 2026 on; before, a listed service's cost sharing is not claimed either way.

@@ -193,6 +193,7 @@ public static class ReasonCodes
     public const string PsfWageIndex = "psf_wage_index";
     public const string PtpBypassed = "ptp_bypassed";
     public const string PtpDenied = "ptp_denied";
+    public const string PtpDeniedSameModifier = "ptp_denied_same_modifier";
     public const string PtpDeniedWithoutModifier = "ptp_denied_without_modifier";
     public const string PtpUndetermined = "ptp_undetermined";
     public const string PublishedAsOf = "published_as_of";

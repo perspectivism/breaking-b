@@ -58,7 +58,7 @@ QS (monitored anesthesia care) is informational and needs one of these modifiers
 
 For nonphysician anesthetists, the usual Part B deductible and coinsurance apply and assignment is mandatory (S2, 140.3).
 
-Anesthesia for a colorectal cancer screening has neither. When the screening becomes diagnostic (modifier PT), CMS's manual says only that the deductible is waived, so Breaking B leaves the coinsurance unknown ([preventive services](physician-fee-schedule.md#preventive-services)).
+Anesthesia for a colorectal cancer screening has neither. When the screening becomes diagnostic (modifier PT on the anesthesia line), the deductible is waived and the coinsurance is the year's lower one, 15 percent through 2026 and 10 percent from 2027 through 2029 ([preventive services](physician-fee-schedule.md#preventive-services)).
 
 ## Formula check
 
