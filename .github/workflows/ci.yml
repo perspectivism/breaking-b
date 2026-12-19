@@ -62,7 +62,11 @@ jobs:
       - name: Test
         run: make test
 
+      # Shared runners differ in speed, so a missed page time warns here and
+      # fails only in make check on the maintainer's machine (DSN-04).
       - name: Performance budgets
+        env:
+          BREAKINGB_PAGE_SPEED: warn
         run: make budgets
 
       - name: Lint, formatting and generated docs

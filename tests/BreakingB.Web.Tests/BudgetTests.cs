@@ -12,7 +12,8 @@ namespace BreakingB.Web.Tests;
 /// The performance budgets (DSN-04), from docs/specification/non-functional-requirements.md#design-values, on the
 /// production build served with synthetic data. Lab measurements on this machine, not field data. The measuring tests
 /// run only in `make budgets` (BREAKINGB_BUDGETS=1), alone, because other tests running at the same time slow the CPU
-/// they measure.
+/// they measure. CI's shared machines differ in speed from run to run, so there (BREAKINGB_PAGE_SPEED=warn) a missed time
+/// is a warning on the run; what does not depend on the machine, such as compression and layout shift, still fails.
 /// </summary>
 public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests.App>
 {
@@ -23,6 +24,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
     private const double InteractionToNextPaint = 200;
 
     private static readonly bool Measuring = Environment.GetEnvironmentVariable("BREAKINGB_BUDGETS") == "1";
+    private static readonly bool TimesOnlyWarn = Environment.GetEnvironmentVariable("BREAKINGB_PAGE_SPEED") == "warn";
 
     /// <summary>
     /// Lighthouse on the worksheet as it loads, the median of three runs: its defaults emulate a phone on a slow
@@ -37,11 +39,11 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         var report = await LighthouseAsync(url, $"{Identity.DevelopmentSignIn.IdentityHeader}: budget");
 
         var failed = string.Join(", ", report.GetProperty("failed").EnumerateArray().Select(a => a.GetString()));
-        Assert.True(
+        Timed(
             report.GetProperty("performance").GetDouble() >= Performance,
             $"Performance {report.GetProperty("performance")}: {report.GetProperty("metrics")}; largest element: {report.GetProperty("largestElement")}; savings: {report.GetProperty("opportunities")}");
         Assert.True(report.GetProperty("accessibility").GetDouble() >= Accessibility, $"Accessibility {report.GetProperty("accessibility")}; failed: {failed}");
-        Assert.True(report.GetProperty("largestContentfulPaint").GetDouble() <= LargestContentfulPaint, $"Largest Contentful Paint {report.GetProperty("largestContentfulPaint")} ms");
+        Timed(report.GetProperty("largestContentfulPaint").GetDouble() <= LargestContentfulPaint, $"Largest Contentful Paint {report.GetProperty("largestContentfulPaint")} ms, over {LargestContentfulPaint}");
         Assert.True(report.GetProperty("cumulativeLayoutShift").GetDouble() <= CumulativeLayoutShift, $"Cumulative Layout Shift {report.GetProperty("cumulativeLayoutShift")}; moved: {report.GetProperty("moved")}");
     }
 
@@ -84,7 +86,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         await page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 100)))");
         var slowest = await page.EvaluateAsync<double>("window.__slowest");
         var shift = await page.EvaluateAsync<double>("window.__shift");
-        Assert.True(slowest <= InteractionToNextPaint, $"Interaction to Next Paint {slowest} ms");
+        Timed(slowest <= InteractionToNextPaint, $"Interaction to Next Paint {slowest} ms, over {InteractionToNextPaint}");
         Assert.True(shift <= CumulativeLayoutShift, $"Cumulative Layout Shift {shift}");
     }
 
@@ -115,6 +117,19 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
                 Assert.True(sent <= size * 0.35, $"{path}: {sent} of {size} bytes sent");
             }
         }
+    }
+
+    /// <summary>A budget that depends on the machine's speed: a failure, or on CI a warning GitHub shows on the run.</summary>
+    private static void Timed(bool met, string missed)
+    {
+        if (TimesOnlyWarn && !met)
+        {
+            // On a line of its own, as GitHub reads a command only at the start of one.
+            Console.Out.Write($"\n::warning title=Page speed (DSN-04)::{missed.ReplaceLineEndings(" ")}\n");
+            return;
+        }
+
+        Assert.True(met, missed);
     }
 
     private static async Task<JsonElement> LighthouseAsync(string url, string header)

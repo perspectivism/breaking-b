@@ -30,7 +30,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Latency (SCL-10), _approved_ | At the 95th percentile on the server: one line 200 ms, search 300 ms without semantic matching. The simulated pauses are not counted | Feels immediate |
 | Bulk throughput (SCL-10), _approved_ | The 10,000 lines finish within 5 minutes of queuing, worker start included | Short enough to wait for |
 | Availability (SCL-14), _approve_ | No promise for Small. Standard and Large: 99.9 percent a month, zone redundant only if the maintainer accepts its cost | Needs a cost decision |
-| Lighthouse budgets (DSN-04) | Performance 90, accessibility 100 | Regressions fail the build |
+| Lighthouse budgets (DSN-04) | Performance 90, accessibility 100 | Regressions fail `make check`; times only warn in CI, whose machines differ in speed |
 | Core Web Vitals budgets (DSN-04) | Largest Contentful Paint 2.5 s, Cumulative Layout Shift 0.1, Interaction to Next Paint 200 ms | The "good" limits in [Web Vitals](https://web.dev/articles/vitals) |
 | Motion and progress delay (DSN-07, WS-07) | 120 ms small, 200 ms large, ease-out; progress after 300 ms | Brief; no flicker on fast answers |
 | Publication bounds (ING-13) | Hold if over 10 percent of rows are added or removed, any amount more than doubles or halves, or over 5 percent of amounts move over 25 percent; per-dataset overrides. Drugs: over 4 percent double or halve, or over 15 percent move over 25 percent | Holding costs a review, a wrong publication costs wrong prices. Drug limits move more: in the 15 quarterly changes to October 2026, up to 2.8 and 11 percent |
@@ -64,7 +64,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | DSN-01 | One design system, themes and style guide | Stylelint passes; the theme persists with no flash |
 | DSN-02 | Visual priorities | Visual checklist at each UI gate |
 | DSN-03 | Feels fast | Skeletons, no layout shift, listed shortcuts |
-| DSN-04 | Performance budgets in CI | CI fails below the budgets in Design values |
+| DSN-04 | Performance budgets in CI | `make check` fails below the budgets in Design values; in CI, accessibility and layout shift fail and times warn |
 | DSN-05 | Design direction and review | Direction recorded; every UI gate reviewed against it |
 | DSN-06 | Semantic status colors | Each status has color, icon and text; contrast passes in both themes |
 | DSN-07 | Motion that never delays information | With reduced motion, no animation runs |
