@@ -324,14 +324,20 @@ jobs:
           (cd "$RUNNER_TEMP/assets" && sha256sum -- * >SHA256SUMS)
 
       - name: Attest the release assets
+        id: attest-assets
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
 
+      # The attestation goes beside the files it signs, so a download can be
+      # checked from the release alone (SEC-13).
       - name: Attach the assets to the release
         env:
+          BUNDLE: ${{ steps.attest-assets.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          cp "$BUNDLE" "$RUNNER_TEMP/assets/breaking-b-$VERSION.intoto.jsonl"
+          gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --clobber
 
       # Where deploy.sh sends an operator who installs a release other than its
       # own. A rerun replaces the section instead of adding another.
@@ -380,13 +386,17 @@ jobs:
           echo "PACK_TAG=mapping-pack-v$version" >>"$GITHUB_ENV"
 
       - name: Attest the pack
+        id: attest-pack
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/assets/mapping-pack.zip
 
       # The same pack again is no change; a different pack needs a new version.
       - name: Release it
+        env:
+          BUNDLE: ${{ steps.attest-pack.outputs.bundle-path }}
         run: |
+          cp "$BUNDLE" "$RUNNER_TEMP/assets/mapping-pack.intoto.jsonl"
           if gh release view "$PACK_TAG" >/dev/null 2>&1; then
             gh release download "$PACK_TAG" --pattern mapping-pack.zip.sha256 --dir "$RUNNER_TEMP/published"
             cmp "$RUNNER_TEMP/published/mapping-pack.zip.sha256" "$RUNNER_TEMP/assets/mapping-pack.zip.sha256" ||
