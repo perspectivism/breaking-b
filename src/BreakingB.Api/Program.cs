@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using BreakingB.Admin;
 using BreakingB.Api.Endpoints;
 using BreakingB.Api.Hosting;
@@ -8,6 +9,7 @@ using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.ResponseCompression;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -29,6 +31,10 @@ builder.Services.AddResponseCompression(o =>
     o.EnableForHttps = true;
     o.MimeTypes = ["text/css", "text/javascript"];
 });
+
+// The default level, the fastest, sends about a quarter more, which a phone on a slow network waits for.
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
 {
     document.Info = new()

@@ -107,6 +107,13 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
             Assert.True(response.IsSuccessStatusCode, $"{path}: {response.StatusCode}");
             Assert.True(response.Content.Headers.ContentEncoding.Count > 0 == compressed, $"{path}: {string.Join(", ", response.Content.Headers.ContentEncoding)}");
+            if (path == $"/{script}")
+            {
+                // The fastest compression level leaves 40 percent of the script, and the page then loads over its budget.
+                var sent = (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Length;
+                var size = new FileInfo(Path.Combine(WebApp.WebRoot, script!)).Length;
+                Assert.True(sent <= size * 0.35, $"{path}: {sent} of {size} bytes sent");
+            }
         }
     }
 
