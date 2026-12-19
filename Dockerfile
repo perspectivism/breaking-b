@@ -2,14 +2,14 @@
 # app and API; the other runtime units override it with
 # ["dotnet", "BreakingB.Worker.dll", "<command>"].
 
-FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 WORKDIR /src/web
 COPY src/web/package.json src/web/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY src/web/ ./
 RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:8e275ae10c1e25bad09a33afd15ae38a96fb8c7b7183b3a158a35d58e4dd46da AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
 WORKDIR /repo
 COPY Directory.Build.props Directory.Packages.props global.json nuget.config .editorconfig LICENSE NOTICE ./
 COPY data/ai/ data/ai/
