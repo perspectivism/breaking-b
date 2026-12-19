@@ -124,7 +124,7 @@ In [Azure Cloud Shell](https://shell.azure.com) (Bash), run:
 <!-- x-release-please-start-version -->
 
 ```bash
-curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/deploy.sh | bash
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/deploy.sh | bash
 ```
 
 <!-- x-release-please-end -->
@@ -198,7 +198,7 @@ In Azure Cloud Shell:
 <!-- x-release-please-start-version -->
 
 ```bash
-curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/teardown.sh | bash
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/teardown.sh | bash
 ```
 
 <!-- x-release-please-end -->
