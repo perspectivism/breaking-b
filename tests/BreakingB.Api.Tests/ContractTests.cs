@@ -365,7 +365,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
     {
         var http = api.As("example-agent");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        return await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
     }
 
     [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]

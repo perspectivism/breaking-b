@@ -8,6 +8,7 @@ using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
 using Npgsql;
 using Xunit;
 
@@ -105,6 +106,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 public static class Http
 {
     public static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>For an MCP client: its first request may take longer than the default 5 seconds on a busy machine.</summary>
+    public static McpClientOptions Mcp => new() { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan };
 
     public static Task<HttpResponseMessage> Post(this HttpClient client, string path, object body) =>
         client.PostAsJsonAsync(new Uri(path, UriKind.Relative), body, ApiFactory.Json, Cancel);

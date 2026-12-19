@@ -762,7 +762,7 @@ public sealed class WebLookupTests : IAsyncLifetime
         var second = new { id = "5", code = Cane, modifiers = NewEquipment, dateOfService = "2026-08-01", location = new { zip = Zip } };
         var http = _api.As("lookup-tester");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var agent = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
         var id = (await CallAsync(agent, new { items = new[] { Item("1", RateField), Item("5", RateField) }, lines = new object[] { LateCane, second } }))
             .GetProperty("approvalId").GetString();
         Foundry.Searched([ContractorPage]).Answer(Fee());
@@ -783,7 +783,7 @@ public sealed class WebLookupTests : IAsyncLifetime
     {
         var http = _api.As("lookup-tester");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var agent = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
         var id = (await CallAsync(agent, new { items = new[] { Item("1", RateField) }, lines = new[] { LateCane } })).GetProperty("approvalId").GetString();
 
         await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
@@ -921,7 +921,7 @@ public sealed class WebLookupTests : IAsyncLifetime
     {
         var http = _api.As("lookup-tester");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var agent = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
 
         var asked = await CallAsync(agent, new { items = new[] { Item("1", RateField) }, lines = new[] { LateCane } });
         Assert.Equal("pending", asked.GetProperty("status").GetString());
@@ -1002,7 +1002,7 @@ public sealed class WebLookupTests : IAsyncLifetime
         // An agent asks; its person confirms in the web app and sees the finding; MCP, without its own line, never does.
         var http = _api.As("lookup-tester");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var agent = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
         var id = (await CallAsync(agent, new { items = new[] { Item("p", CodeField, "synthetic service in words") } })).GetProperty("approvalId").GetString();
         Foundry.Searched([CmsPage]).Answer(Named());
         var shown = await (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).JsonAsync();

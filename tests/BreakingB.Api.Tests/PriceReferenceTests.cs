@@ -117,7 +117,7 @@ public sealed class PriceReferenceTests : IAsyncLifetime
         // The same through MCP, whose person confirms it in the web app.
         var http = _api.As("price-tester");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var agent = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
         var asked = await agent.CallToolAsync(
             "web_lookup",
             new Dictionary<string, object?> { ["lines"] = new[] { NotPaid }, ["items"] = new[] { new { line = "1", fields = PriceField, provider = levelOne } } },

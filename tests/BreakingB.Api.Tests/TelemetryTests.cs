@@ -73,7 +73,7 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
 
         var mcp = api.As("telemetry-agent", Roles.User);
         await using (var agent = await McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(mcp.BaseAddress!, "/mcp") }, mcp, ownsHttpClient: true), cancellationToken: cancel))
+            new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(mcp.BaseAddress!, "/mcp") }, mcp, ownsHttpClient: true), Http.Mcp, cancellationToken: cancel))
         {
             await agent.CallToolAsync("search_codes", new Dictionary<string, object?> { ["q"] = mark, ["date"] = "2026-05-01" }, cancellationToken: cancel);
             var priced = await agent.CallToolAsync("price", new Dictionary<string, object?> { ["lines"] = JsonSerializer.SerializeToElement(new[] { line }) }, cancellationToken: cancel);

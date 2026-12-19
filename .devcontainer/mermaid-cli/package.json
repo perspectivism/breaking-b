@@ -6,6 +6,7 @@
     "puppeteer": "25.16.0"
   },
   "overrides": {
+    "katex": "0.18.10",
     "mermaid": "12.2.0"
   }
 }

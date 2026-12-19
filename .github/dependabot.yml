@@ -1,5 +1,7 @@
-# Weekly, grouped version updates (Spec 2 CI-06), one pull request per
-# ecosystem. Commit messages follow Conventional Commits: "build(deps): ...".
+# Version updates are off: open-pull-requests-limit is 0 for every ecosystem,
+# so packages are updated by hand (Spec 2 CI-06). Remove those lines to get
+# weekly, grouped updates, one pull request per ecosystem. Commit messages
+# follow Conventional Commits: "build(deps): ...".
 # The Docker updates cover the Dockerfile's base images, pinned by digest.
 version: 2
 updates:
@@ -7,6 +9,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       include: scope
@@ -19,6 +22,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       include: scope
@@ -31,6 +35,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       include: scope
@@ -43,6 +48,7 @@ updates:
     directory: "/src/web"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       include: scope
@@ -50,11 +56,19 @@ updates:
       npm:
         patterns:
           - "*"
+    # Angular sets the TypeScript versions it accepts, so a new one comes with
+    # an Angular update, by hand; only patch updates are proposed.
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
 
   - package-ecosystem: nuget
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
       include: scope

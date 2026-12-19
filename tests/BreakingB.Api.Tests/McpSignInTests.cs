@@ -37,7 +37,7 @@ public sealed class McpSignInTests(EntraTests.Factory api) : IClassFixture<Entra
         var transport = new HttpClientTransport(
             new HttpClientTransportOptions { Endpoint = new Uri(EntraTests.McpResource), TransportMode = HttpTransportMode.StreamableHttp, OAuth = options },
             http);
-        await using var client = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var client = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
 
         var tools = await client.ListToolsAsync(cancellationToken: Http.Cancel);
         Assert.Contains(tools, t => t.Name == "get_glossary");

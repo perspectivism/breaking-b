@@ -220,7 +220,7 @@ Full text: [Spec 2, section 23](../../specs/02-application/spec.md#23-continuous
 | CI-03 | CodeQL and Scorecard | Both run |
 | CI-04 | Releases | Publishing is idempotent and maintainer-started |
 | CI-05 | Optional deploy workflow | Federated, protected environment only |
-| CI-06 | Dependabot | NuGet, npm and Docker, weekly |
+| CI-06 | Dependabot | NuGet, npm and Docker, weekly when on; version updates are turned off |
 | CI-07 | Pinned, least-privilege actions | Every action is a commit SHA |
 | CI-08 | Pull request template | Has the checkboxes |
 | CI-09 | README badges | Each resolves after publishing |

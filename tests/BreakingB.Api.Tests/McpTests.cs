@@ -149,7 +149,8 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         // CPT content is enabled on the instance, but neither channel here serves it. A Level I shape built here. Synthetic.
         var levelOne = 1.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + "Z";
         var snapshots = api.Services.GetRequiredService<BreakingB.Pricing.Snapshots>();
-        snapshots.Use(WithAddOnPrimaries(levelOne));
+        var catalog = snapshots.Catalog;
+        snapshots.Use(WithAddOnPrimaries(levelOne), catalog);
         try
         {
             var lines = new[] { new { id = "1", code = Drug, dateOfService = "2026-08-01" } };
@@ -169,7 +170,8 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         }
         finally
         {
-            snapshots.Use(TestWorld.Snapshot);
+            // With the catalog the factory read: the tests share it, in any order.
+            snapshots.Use(TestWorld.Snapshot, catalog);
         }
     }
 
@@ -429,7 +431,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     {
         var http = api.As(identity, roles.Length == 0 ? [Roles.User] : roles);
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        return await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
     }
 
     private static Dictionary<string, object?> Arguments(object arguments) =>
@@ -521,7 +523,7 @@ public sealed class LoadingTests(LoadingTests.Factory api) : IClassFixture<Loadi
     {
         var http = api.As("early-agent");
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var client = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        await using var client = await McpClient.CreateAsync(transport, Http.Mcp, cancellationToken: Http.Cancel);
         var line = new Dictionary<string, object?> { ["id"] = "1", ["code"] = Cane, ["dateOfService"] = "2026-05-01" };
         var result = await client.CallToolAsync("price", new Dictionary<string, object?> { ["lines"] = new[] { line } }, cancellationToken: Http.Cancel);
         Assert.True(result.IsError);
