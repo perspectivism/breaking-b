@@ -8,7 +8,7 @@
 <!-- Badges activate once the repository is pushed and each workflow has run once. -->
 <!-- prettier-ignore-start -->
 [![Continuous integration](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml)
-[![Accuracy (HCPCS Level II)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
+[![Accuracy (HCPCS Level II)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](docs/accuracy.md)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/perspectivism/breaking-b)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/perspectivism/breaking-b)](https://github.com/perspectivism/breaking-b/releases)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/perspectivism/breaking-b/badge)](https://scorecard.dev/viewer/?uri=github.com/perspectivism/breaking-b)

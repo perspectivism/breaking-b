@@ -4,6 +4,8 @@
 
 Where Breaking B's prices are compared with amounts published by the Centers for Medicare & Medicaid Services (CMS). Every amount below must match to the cent, or the build fails. To change an entry, edit `tests/BreakingB.Accuracy.Tests/accuracy.json` and run `make docs`.
 
+The comparisons run automatically on every pull request and every change to `main`: [latest runs](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml).
+
 **Independent:** could the comparison catch a wrong calculation? Where it says _no_, CMS's amount and Breaking B's come from the same published table, so a match shows only that the right amount was loaded and chosen.
 
 The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What cannot be compared is under [where accuracy cannot be proven](specification/testing.md#where-accuracy-cannot-be-proven).
