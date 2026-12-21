@@ -3,7 +3,8 @@
 //   Prometheus name under the default OTLP translation (ADR 0030);
 // - the alerts match the alert table in docs/specification/operations.md, with its severities, and each
 //   names a runbook in docs/runbooks/ that exists; so does the budget alert, which Azure raises;
-// - each dashboard in the operations dashboard table is provisioned, against the provisioned data source;
+// - each dashboard in the operations dashboard table is provisioned, against the provisioned data source, with the
+//   menu that links every Breaking B dashboard;
 // - grafana.ini keeps Entra-only sign-in for Admins, at /grafana, and opens on a provisioned dashboard.
 //
 // Usage: node scripts/build/check-observability.mjs
@@ -287,6 +288,11 @@ function main() {
     if (uids.has(dashboard.uid)) problems.push(`${file}: duplicate uid ${dashboard.uid}`);
     uids.add(dashboard.uid);
     titles.add(dashboard.title);
+    const menu = (dashboard.links ?? []).some(
+      (l) => l.type === "dashboards" && l.asDropdown && l.tags?.includes("breakingb"),
+    );
+    if (!dashboard.tags?.includes("breakingb") || !menu)
+      problems.push(`${file}: needs the breakingb tag and the Breaking B dashboards menu`);
     for (const query of dashboardQueries(dashboard)) {
       if (query.uid !== datasource)
         problems.push(`${query.where}: not on the ${datasource} data source`);
