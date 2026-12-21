@@ -546,6 +546,73 @@ public sealed class BulkReaderTests
         Assert.Contains("institutional service (SV2)", Assert.IsType<SkippedClaim>(Assert.Single(await ReadAsync(Synthetic837.File(professional)))).Reason, StringComparison.Ordinal);
     }
 
+    // CLM05-3, the claim frequency code: only original claims are priced, so a replacement (7) is never counted twice
+    // and a void (8) or no-payment bill (0) never counted (S27 section 170.2.2; S8 section 60.3.2). An 837P claim must
+    // be 1 (S2 Table 18); an outpatient bill may also be 2, 3 or 4, one bill of a series for its own dates (S8 section
+    // 50.2.2). A skipped claim says why, and the next claim is read.
+    public static TheoryData<bool, string, string?> Claim_frequencies => new()
+    {
+        { false, "1", null },
+        { false, "7", "replaces an earlier claim (claim frequency code 7)" },
+        { false, "8", "cancels an earlier claim (claim frequency code 8)" },
+        { false, "2", "Only original claims (code 1) are priced" },
+        { false, "0", "Only original claims (code 1) are priced" },
+        { false, string.Empty, "frequency code is missing" },
+        { true, "1", null },
+        { true, "2", null },
+        { true, "3", null },
+        { true, "4", null },
+        { true, "7", "To price it, send it as an original claim (code 1)" },
+        { true, "8", "so there is nothing to price" },
+        { true, "0", "no-payment bill (claim frequency code 0)" },
+        { true, "5", "one bill of a series (2, 3 or 4)" },
+        { true, string.Empty, "frequency code is missing" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Claim_frequencies))]
+    [Trait("Req", "EDI-01")]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "EDI-07")]
+    public async Task Only_original_claims_are_priced_and_any_other_says_why(bool institutional, string frequency, string? reason)
+    {
+        var body = (IEnumerable<string>)(institutional
+            ?
+            [
+                .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", frequency: frequency), .. Synthetic837.OutpatientLine(1, TestWorld.Visit),
+                Synthetic837.InstitutionalClaim("TESTCLAIM2"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit),
+            ]
+            :
+            [
+                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", frequency: frequency), .. Synthetic837.Line(1, TestWorld.Drug),
+                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug),
+            ]);
+        var items = await ReadAsync(Synthetic837.File(body, version: institutional ? Synthetic837.Institutional : Synthetic837.Implementation));
+
+        if (reason is null)
+        {
+            Assert.IsType<ReadClaim>(items[0]);
+        }
+        else
+        {
+            var skipped = Assert.IsType<SkippedClaim>(items[0]);
+            Assert.Contains(reason, skipped.Reason, StringComparison.Ordinal);
+            Assert.StartsWith("claim 1, segment ", skipped.Position, StringComparison.Ordinal);
+        }
+
+        Assert.IsType<ReadClaim>(items[1]);
+    }
+
+    // A bill other than 13x keeps its own reason, whatever its frequency.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    public async Task An_837I_inpatient_replacement_is_skipped_as_inpatient()
+    {
+        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "11", "7"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)];
+        var skipped = Assert.IsType<SkippedClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body, version: Synthetic837.Institutional))));
+        Assert.Contains("type of bill is not 13x", skipped.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "BULK-03")]
     public async Task A_claim_over_the_line_limit_is_skipped()

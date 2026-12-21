@@ -10,6 +10,7 @@ HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for M
 - [CSV files](#csv-files)
 - [837P files](#837p-files)
 - [837I files](#837i-files)
+- [Claim frequency](#claim-frequency)
 - [835 remittance files](#835-remittance-files)
 - [Sources and field rules](#sources-and-field-rules)
 - [Facility and non-facility rates](#facility-and-non-facility-rates)
@@ -70,7 +71,7 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - **Provider type.** The rendering provider's taxonomy, given for the claim or for a line, sets the line's provider type for physician fee schedule pricing, such as a nurse practitioner's lower amount. CMS's [taxonomy crosswalk](reference/dataset-inventory.md#provider-taxonomy) for the date of service, loaded only while an Admin confirms Breaking B's notice about National Uniform Claim Committee (NUCC) taxonomy codes ([data licensing](data-licensing.md#licenses-page)), gives the taxonomy's Medicare specialty codes, and chapter 26 of the Claims Processing Manual gives the type each code bills as ([S12, S25](#sources-and-field-rules)). A taxonomy the crosswalk does not list, lists for more than one type, or lists for a specialty Breaking B does not price by, such as a psychologist billing independently, leaves the line priced as a physician's. The billing provider's taxonomy is not used: no source says it stands for the rendering provider's. The provider type is set when the file is read, from the crosswalk loaded then. The taxonomy is not kept; the provider type is, in the line's `input` in the JSON results, and a claim opened as a worksheet takes it when every line has the same one; otherwise a warning first says which line was priced as which. The same goes for the setting an 837P place of service sets.
 - Not read, so never used: the rendering provider's identifier, and national drug code quantities (drug lines use the HCPCS units).
 
-**Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date (including a range whose first date is after its second), units counted other than as units or minutes, a line without a date of service, or a service facility or pickup address without a usable ZIP code is skipped and listed with its position and reason; the rest of the file continues. Anesthesia is [priced from its minutes](payment-systems/anesthesia.md). A line counting minutes for a code Medicare does not pay by the minute, or an anesthesia line that does not count minutes, is flagged and stays unpriced until review changes the code to one its count fits: minutes are never priced as units, nor units as minutes. A line counting days or giving a HIPPS rate code (below) stays unpriced whatever is edited in review. An unpriced line is still on the claim: a rule that asks only whether the claim has a line, such as the line for the amount given that a discarded drug amount needs ([drugs](payment-systems/part-b-drugs.md#units-and-discarded-drugs)), counts it.
+**Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date (including a range whose first date is after its second), units counted other than as units or minutes, a line without a date of service, a claim that is not an original claim ([below](#claim-frequency)), or a service facility or pickup address without a usable ZIP code is skipped and listed with its position and reason; the rest of the file continues. Anesthesia is [priced from its minutes](payment-systems/anesthesia.md). A line counting minutes for a code Medicare does not pay by the minute, or an anesthesia line that does not count minutes, is flagged and stays unpriced until review changes the code to one its count fits: minutes are never priced as units, nor units as minutes. A line counting days or giving a HIPPS rate code (below) stays unpriced whatever is edited in review. An unpriced line is still on the claim: a rule that asks only whether the claim has a line, such as the line for the amount given that a discarded drug amount needs ([drugs](payment-systems/part-b-drugs.md#units-and-discarded-drugs)), counts it.
 
 **Out of scope.** Breaking B is not an EDI validator or clearinghouse. It does not check full conformance with the Health Insurance Portability and Accountability Act (HIPAA) transaction standards (the Workgroup for Electronic Data Interchange (WEDI) Strategic National Implementation Process (SNIP) levels) and produces no acknowledgment files (999, 277CA). It checks the envelopes, counts and control numbers it needs to read the file safely.
 
@@ -85,7 +86,21 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - The revenue code is checked and not kept: no rule in this release prices by it. A line with a revenue code and no HCPCS code is an uncoded line. CMS spreads the cost of such a line, where its revenue code has status indicator N, over the claim's separately paid services to work out outlier payments (S17), which this release does not calculate, so no estimate uses it: it is read and left out, the other lines keep their numbers in the file, and it does not count toward the 50 lines. A line counting days, or giving a Health Insurance Prospective Payment System (HIPPS) rate code, is flagged as not priced.
 - Not read, so never used: statement dates, condition, occurrence and value codes, diagnoses, attending and other physicians, and national drug code quantities.
 
-**Claims that cannot be priced.** Besides the 837P reasons that apply: a type of bill other than 13x or a missing one, no line with a HCPCS code, a line without an institutional service, a malformed revenue code, a code qualifier other than HCPCS or HIPPS, more than one decimal place in the units, a date range on a line, or a professional service in an institutional claim.
+**Claims that cannot be priced.** Besides the 837P reasons that apply: a type of bill other than 13x or a missing one, a bill that is neither an original bill nor one of a series ([claim frequency](#claim-frequency)), no line with a HCPCS code, a line without an institutional service, a malformed revenue code, a code qualifier other than HCPCS or HIPPS, more than one decimal place in the units, a date range on a line, or a professional service in an institutional claim.
+
+## Claim frequency
+
+Each 837 claim carries a claim frequency code (`CLM05-3`) that says whether it is new or changes a claim sent before. Breaking B prices only original claims, so that a corrected claim is not counted twice and a cancelled one is not counted at all ([S8, S27](#sources-and-field-rules)):
+
+| Code | Meaning | 837P | 837I |
+| --- | --- | --- | --- |
+| `1` | An original claim, or one bill for the whole course of treatment | Priced | Priced |
+| `2`, `3`, `4` | The first, a continuing or the last of a series of bills for one course of treatment, each for its own dates | Skipped: Medicare accepts only `1` on an 837P (S2) | Priced |
+| `7` | Replaces an earlier claim | Skipped | Skipped |
+| `8` | Cancels an earlier claim | Skipped | Skipped |
+| `0` | A bill for services Medicare does not cover | Skipped | Skipped |
+
+A skipped claim is listed in the report with its position and the reason; the rest of the file is priced. To price a corrected claim, send it as an original claim (code `1`), without the claim it corrects. Breaking B does not change the code itself: only the sender knows whether the original is also in the file.
 
 ## 835 remittance files
 
@@ -111,7 +126,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S5 | [Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), section 30.1.2 |
 | S6 | [Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), sections 10, 160.1 and 210 |
 | S7 | [CMS Pub. 100-04, Transmittal 2041](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/r2041cp.pdf), Change Request 6947, August 31, 2010, chapter 1 sections 10.1.1 and 10.1.1.1 |
-| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), revision 13725 (April 10, 2026), sections 10.1.1, 10.1.1.1 and 70.1 |
+| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), revision 13725 (April 10, 2026), sections 10.1.1, 10.1.1.1, 50.2.2 (a series of bills for one course of treatment), 60.3.2 (a bill with no covered services) and 70.1 |
 | S9 | [CMS 837I companion guide 10.0](https://www.cgsmedicare.com/pdf/edi/837I_compguide.pdf), August 2026, from CGS |
 | S10 | [CMS 835 companion guide 8.0](https://www.cgsmedicare.com/pdf/edi/835_compguide.pdf), August 2026, from CGS |
 | S11 | [CMS Pub. 100-20, Transmittal 11535](https://www.cms.gov/files/document/r11535otn.pdf), Change Request 12784, August 5, 2022: the Combined Common Edits and Enhancements Module edits the Medicare contractors apply to 837P claims |
@@ -130,6 +145,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S24 | [835 version 4010A1 to 5010 crosswalk](https://www.cms.gov/Medicare/Billing/ElectronicBillingEDITrans/downloads/remittance4010a1to5010.pdf), from CMS |
 | S25 | Medicare Provider and Supplier Taxonomy Crosswalk, from CMS, listed in the [data.cms.gov catalog](https://data.cms.gov/data.json): each Medicare specialty code with the provider taxonomy codes that go with it, releases of October 2021 to August 2026 checked ([decision 0043](adr/0043-catalog-discovery.md)) |
 | S26 | [Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), section 20.4.2, revision 12823 (effective October 8, 2024): the places of service paid at the facility and at the non-facility rate |
+| S27 | [Claims Processing Manual, chapter 3](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c03.pdf), revision 14000 (October 8, 2026), section 170.2.2: the claim frequency codes, including 7 for a replacement and 8 for a void |
 
 ### Field rules
 
@@ -162,6 +178,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `NM1` and `N4` with other entity codes after `CLM` | Skipped, such as the drop-off point (`45`) | S11 |
 | `CLM01` | The claim control number, at most 38 characters, to match results and remittances to claims. Medicare stores and returns its first 20 | S1 Table 19 |
 | `CLM05-1` | The claim's place of service, used for a line that gives none | S11 edit 2300.CLM05-1; S12 item 24B; S13 |
+| `CLM05-3` | The claim frequency code. Only `1`, an original claim, is priced, as Medicare requires; a replacement (`7`), a void (`8`) or any other value skips the claim with a message saying why, so a corrected claim is never counted twice | S2 Table 18; S27 |
 | `LX` | Starts a service line | S2 Figure 3 |
 | `SV101-1` | Must be `HC`: the code is a HCPCS code | S1 Table 35; S2 Figure 3 |
 | `SV101-2` | The code | S1 Table 35; S2 Figure 3 |
@@ -183,7 +200,8 @@ In an 837I file, the envelope, `HL`, `NM1*IL`, `DMG` and `N4` rules above apply 
 | `NM101` `77` and its `N403`, before the first `LX` | The service facility's ZIP code (2310E), where the service was performed. An 837I has no line-level service facility | S9 Table 18 |
 | `NM109` after `NM1*IL`, `DMG02` | The Medicare Beneficiary Identifier, in the same format as for 837P, and the birth date: held in memory to link claims, never kept | S9 Table 11; S15 form locator 10 |
 | `CLM01` | The claim control number, as for 837P | S9 Table 13; S16 form locator 3a |
-| `CLM05-1` | The type of bill's facility type and classification: `13`, a hospital outpatient bill, is priced; any other is skipped. Its frequency is in `CLM05-3`, which is not used | S14 form locator 4; S15 form locator 4; S16 form locator 4 |
+| `CLM05-1` | The type of bill's facility type and classification: `13`, a hospital outpatient bill, is priced; any other is skipped. Its frequency is in `CLM05-3` | S14 form locator 4; S15 form locator 4; S16 form locator 4 |
+| `CLM05-3` | The frequency, the last digit of the type of bill. An original bill is priced: `1` for one bill, or `2`, `3` or `4` for the first, a continuing or the last of a series of bills for one course of treatment, each for its own dates. A replacement (`7`), a void (`8`), a bill with no covered services (`0`) or any other value skips the claim with a message saying why | S8 sections 50.2.2 and 60.3.2; S27 |
 | `LX` | Starts a service line | S9 Table 23 |
 | `SV201` | The revenue code, four digits: checked, not kept | S14 form locator 42; S16 form locator 42 |
 | `SV202` empty | An uncoded line: left out, since only outlier payments use its cost | S17 |

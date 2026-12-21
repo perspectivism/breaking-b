@@ -197,14 +197,39 @@ public static partial class ProfessionalClaims
                 (number, clm, residenceState, patientZip, billingZip, parties, institutional);
 
             // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
-            // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02).
+            // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02), and only an original
+            // claim of either kind (FrequencyProblem).
             if (institutional && clm.Part(5, 1) != OutpatientHospital)
             {
                 Skip(clm.Part(5, 1).Length == 2 && clm.Part(5, 1).All(char.IsAsciiDigit)
                     ? "The claim's type of bill is not 13x, a hospital outpatient bill. Breaking B prices only those institutional claims; inpatient and other institutional bills cannot be priced yet."
                     : "The claim has a malformed or missing type of bill.");
             }
+
+            var frequency = FrequencyProblem(clm.Part(5, 3), institutional);
+            if (frequency is not null)
+            {
+                Skip(frequency);
+            }
         }
+
+        /// <summary>
+        /// CLM05-3, the claim frequency code, says whether a claim is new or changes one sent before: 7 replaces an
+        /// earlier claim, 8 cancels one, and 0 is a bill for services Medicare does not cover (S27 section 170.2.2; S8
+        /// section 60.3.2). Only original claims are priced, so a corrected claim is never counted twice and a cancelled
+        /// one never counted at all (EDI-07). An 837P claim must be 1 (S2 Table 18). An outpatient bill is 1, or 2, 3 or
+        /// 4 for the first, a continuing or the last of a series of bills for one course of treatment, each for its own
+        /// dates (S8 section 50.2.2).
+        /// </summary>
+        private static string? FrequencyProblem(string frequency, bool institutional) => (frequency, institutional) switch
+        {
+            ("1", _) or ("2" or "3" or "4", true) => null,
+            ("7", _) => "The claim replaces an earlier claim (claim frequency code 7). Only original claims are priced, so that a corrected claim is not counted twice. To price it, send it as an original claim (code 1).",
+            ("8", _) => "The claim cancels an earlier claim (claim frequency code 8), so there is nothing to price.",
+            ("0", true) => "The claim is a no-payment bill (claim frequency code 0), for services Medicare does not cover, so there is nothing to price.",
+            (_, true) => "The claim's frequency code is missing or not one Breaking B prices. Only an original bill (code 1) or one bill of a series (2, 3 or 4) is priced.",
+            _ => "The claim's frequency code is missing or not one Breaking B prices. Only original claims (code 1) are priced.",
+        };
 
         private string ServiceName => institutional ? "institutional service (SV2)" : "professional service (SV1)";
 

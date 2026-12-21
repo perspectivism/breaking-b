@@ -99,8 +99,8 @@ public static class Synthetic837
         $"PRV*{qualifier}*PXC*{taxonomy}",
     ];
 
-    /// <summary>A claim's CLM segment, with a control number and the facility code in CLM05.</summary>
-    public static string Claim(string controlNumber, string placeOfService = "11") => $"CLM*{controlNumber}*30***{placeOfService}:B:1*Y*A*Y*Y";
+    /// <summary>A claim's CLM segment, with a control number, the facility code in CLM05-1 and the claim frequency in CLM05-3.</summary>
+    public static string Claim(string controlNumber, string placeOfService = "11", string frequency = "1") => $"CLM*{controlNumber}*30***{placeOfService}:B:{frequency}*Y*A*Y*Y";
 
     /// <summary>One service line: its counter, its service and its date.</summary>
     public static IEnumerable<string> Line(int number, string code, string units = "3", string charge = "45", string modifiers = "", string date = "20260801", string unitBasis = "UN", string place = "") =>
@@ -112,9 +112,9 @@ public static class Synthetic837
 
     /// <summary>
     /// An 837I claim's CLM segment: a control number, and the type of bill's facility type and classification in CLM05-1
-    /// with its frequency, 1, in CLM05-3 (S14 form locator 4; S15; S16).
+    /// with its frequency, 1 unless given, in CLM05-3 (S14 form locator 4; S15; S16).
     /// </summary>
-    public static string InstitutionalClaim(string controlNumber, string typeOfBill = "13") => $"CLM*{controlNumber}*100***{typeOfBill}:A:1**A*Y*Y";
+    public static string InstitutionalClaim(string controlNumber, string typeOfBill = "13", string frequency = "1") => $"CLM*{controlNumber}*100***{typeOfBill}:A:{frequency}**A*Y*Y";
 
     /// <summary>
     /// One 837I service line: its counter, its revenue code, qualifier, code and modifiers, charge, unit basis and units
