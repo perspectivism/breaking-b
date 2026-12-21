@@ -237,8 +237,8 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var inputs = new List<InputRow>();
         var places = new List<ClaimRow>();
         var linker = new ClaimLinker();
-        var skips = new List<SkippedRow>();
-        var firstSkips = new List<SkippedRow>();
+        var skips = new List<SkippedToStore>();
+        var firstSkips = new List<SkippedToStore>();
         int claims = 0, lines = 0, skipped = 0, flagged = 0;
         var suggested = false;
         await foreach (var item in items)
@@ -253,7 +253,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     }
 
                     skipped++;
-                    skips.Add(new SkippedRow(skip.Claim, skip.Position, skip.Reason));
+                    skips.Add(new SkippedToStore(skip.Claim, skip.Position, skip.Reason, skip.ControlNumber));
                     if (firstSkips.Count < ShownSkips)
                     {
                         firstSkips.Add(skips[^1]);

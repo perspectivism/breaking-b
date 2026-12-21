@@ -124,11 +124,17 @@ public sealed record ClaimParties(string? Patient, string? BirthDate, string? Pr
     public override string ToString() => nameof(ClaimParties);
 }
 
-/// <summary>A claim that cannot be used: its position and why, with no value from it (BULK-02, EDI-07).</summary>
+/// <summary>
+/// A claim that cannot be used: its position and why (BULK-02, EDI-07), and for an 837 claim its control number, kept
+/// only to match remittances (RCN-02, ADR 0009). No other value from it is kept.
+/// </summary>
 public sealed record SkippedClaim(int Claim, string Position, string Reason) : ReadItem(Claim, Position)
 {
     /// <summary>Whether it comes from a group of 837I claims, whatever its type of bill (EDI-02).</summary>
     public bool Institutional { get; init; }
+
+    /// <summary>An 837 claim's control number, cut to 38 characters as a priced claim's is; null for a CSV claim.</summary>
+    public string? ControlNumber { get; init; }
 }
 
 /// <summary>The whole file is refused (EDI-07 level 1). The message names the problem, never a value from the file.</summary>

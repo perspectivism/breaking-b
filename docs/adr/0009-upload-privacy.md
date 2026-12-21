@@ -22,6 +22,7 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | --- | --- | --- |
 | Claim and line position | All | Names a row in results |
 | Claim control number | 837, or a CSV's own line identifier | Matches results to claims; **treated as PHI** |
+| Claim control number of a skipped claim, cut to 38 characters as a priced claim's is | 837 only (added 2026-12-21, approved by the maintainer) | Matches remittances only (RCN-02): a remittance claim that answers a skipped claim says so, and a number shared with one is never matched as certain. Not listed with the skipped claims, in their CSV or in the API; **treated as PHI** |
 | Code, modifiers in order, units or minutes | All | Pricing |
 | National drug code quantity and unit | 837, only where a cited rule uses it | Pricing |
 | Dates of service | All | Pricing |

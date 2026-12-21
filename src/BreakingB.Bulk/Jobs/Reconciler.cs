@@ -138,20 +138,28 @@ public sealed record ReconciliationResult
 /// <summary>
 /// The claim control numbers of a job and of its remittances. A remittance repeats the claim's number (RCN-02), but Medicare
 /// keeps and returns only its first 20 characters (docs/bulk-and-edi.md, Matching), so a longer one is also answered by
-/// those 20.
+/// those 20. A skipped 837 claim counts as one of the job's claims, so a number it shares is never matched as certain;
+/// it is never compared, so a remittance claim that answers it alone says so instead.
 /// </summary>
 internal sealed class ClaimNumbers
 {
     private const int Kept = 20;
 
     private readonly IReadOnlyDictionary<string, int> _claims;
+    private readonly IReadOnlyDictionary<string, SkippedNumber> _skipped;
     private readonly IReadOnlyDictionary<string, int> _remittances;
     private readonly Dictionary<string, (int Count, string Claim)> _shortened;
 
-    /// <param name="counts">How many claims have each number, in the job and in the remittances.</param>
-    public ClaimNumbers((IReadOnlyDictionary<string, int> Job, IReadOnlyDictionary<string, int> Remittance) counts)
+    /// <param name="counts">How many claims have each number: priced and skipped in the job, and in the remittances.</param>
+    public ClaimNumbers(ControlNumberCounts counts)
     {
-        (_claims, _remittances) = counts;
+        var claims = new Dictionary<string, int>(counts.Job, StringComparer.Ordinal);
+        foreach (var (number, skipped) in counts.Skipped)
+        {
+            claims[number] = claims.GetValueOrDefault(number) + skipped.Count;
+        }
+
+        (_claims, _skipped, _remittances) = (claims, counts.Skipped, counts.Remittance);
         _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.First().Key), StringComparer.Ordinal);
     }
 
@@ -167,6 +175,10 @@ internal sealed class ClaimNumbers
         var number = _remittances.ContainsKey(claim) ? claim : Shorten(claim);
         return Remittances(claim) == 1 && Claims(number) == 1 ? number : null;
     }
+
+    /// <summary>The skipped claim a remittance claim with this number answers, when no other claim of the job could; else null.</summary>
+    public SkippedNumber? Skipped(string remittance) =>
+        Claims(remittance) == 1 ? _skipped.GetValueOrDefault(_claims.ContainsKey(remittance) ? remittance : _shortened[remittance].Claim) : null;
 
     /// <summary>Whether a remittance claim with this number answers one claim that no other could.</summary>
     public bool Answers(string remittance) =>
@@ -594,7 +606,20 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             yield break;
         }
 
+        // A claim skipped while reading is checked first: it is never compared, so the claim pass wrote nothing for it.
+        // Each remittance claim that answers it says so, however many do.
         var number = stored.ControlNumber!;
+        if (numbers.Skipped(number) is { } claim)
+        {
+            var answers = Body(ReasonCodes.RemittanceAnswersSkippedClaim, ("why", $"{claim.Position}: {claim.Reason}"));
+            foreach (var line in stored.Fields!.Lines)
+            {
+                yield return Remitted(stored, stored.Fields, line, ReasonCodes.Unmatched, answers, lease);
+            }
+
+            yield break;
+        }
+
         if (numbers.Answers(number))
         {
             yield break;

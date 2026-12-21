@@ -135,11 +135,13 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `claim` | integer | yes |  |
 | `position` | text | yes |  |
 | `reason` | text | yes |  |
+| `control_number` | text |  |  |
 
 - `PRIMARY KEY (job_id, claim)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
 - `CHECK ((claim > 0))`
 - `CHECK ((length("position") <= 100))`
+- `CHECK ((length(control_number) <= 38))`
 - `CHECK ((length(reason) <= 500))`
 
 ### job.reconciliation

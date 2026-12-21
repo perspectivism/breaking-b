@@ -362,6 +362,58 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // A skipped 837 claim keeps its control number (ADR 0009), so a remittance that answers it says so, and a number it
+    // shares, whole or as its first 20 characters, is never matched as certain (RCN-02). The number is not listed.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Req", "BULK-02")]
+    public async Task A_remittance_answering_a_skipped_claim_says_so_and_a_number_shared_with_one_is_uncertain()
+    {
+        const string shared = "TESTCLAIM-SHARE-0004";
+        const string longSkipped = "TESTCLAIM-SKIP-00005-LONGER";
+        var client = api.As("owner-reconcile-skipped");
+        string[] Claim(string number, string frequency = "1") => [Synthetic837.Claim(number, frequency: frequency), .. Synthetic837.Line(1, TestWorld.Drug)];
+        var location = await PricedJobAsync(client,
+        [
+            // A priced original and a skipped replacement with its number.
+            .. Claim("TESTCLAIM1"), .. Claim("TESTCLAIM1", "7"),
+            // Only a skipped claim has the number; two remittance claims answer it.
+            .. Claim("TESTCLAIM2", "7"),
+            // Two skipped claims share a number.
+            .. Claim("TESTCLAIM3", "8"), .. Claim("TESTCLAIM3", "7"),
+            // A priced claim and a skipped one share their first 20 characters, all Medicare returns.
+            .. Claim(shared + "-A"), .. Claim(shared + "-B", "7"),
+            // A skipped claim answered by its first 20 characters.
+            .. Claim(longSkipped, "7"),
+        ]);
+        await AttachAsync(client, location, Synthetic835.File(0m,
+            [.. new[] { "TESTCLAIM1", "TESTCLAIM2", "TESTCLAIM2", "TESTCLAIM3", shared, longSkipped[..20] }
+                .SelectMany(n => Synthetic835.Claim(n, 45m, 0m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST2", 45m)])))]));
+        await api.RunJobsAsync();
+
+        var rows = await RowsAsync(client, location);
+        Assert.Equal(
+            [
+                (shared, "remittance", "needs_review", "match_uncertain"), (shared + "-A", "priced", "needs_review", "match_uncertain"),
+                (longSkipped[..20], "remittance", "unmatched", "remittance_answers_skipped_claim"),
+                ("TESTCLAIM1", "priced", "needs_review", "match_uncertain"), ("TESTCLAIM1", "remittance", "needs_review", "match_uncertain"),
+                ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"), ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"),
+                ("TESTCLAIM3", "remittance", "needs_review", "match_uncertain"),
+            ],
+            rows.Select(r => (r.GetProperty("controlNumber").GetString()!, r.GetProperty("kind").GetString()!, Status(r)!, Assert.Single(Reasons(r))))
+                .OrderBy(r => r.Item1, StringComparer.Ordinal).ThenBy(r => r.Item2, StringComparer.Ordinal));
+
+        // The reason names the skipped claim by position and says why it was skipped.
+        var answered = rows.First(r => r.GetProperty("controlNumber").GetString() == "TESTCLAIM2").GetProperty("reasons")[0].GetProperty("text").GetString()!;
+        Assert.Contains("claim 3, segment ", answered, StringComparison.Ordinal);
+        Assert.Contains("claim frequency code 7", answered, StringComparison.Ordinal);
+
+        // The skipped-claims list and its download show positions and reasons, never the numbers kept for matching.
+        var listed = (await (await client.Get(location + "/skipped")).Content.ReadAsStringAsync(Cancel)) + await (await client.Get(location + "/skipped.csv")).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("claim 2, segment ", listed, StringComparison.Ordinal);
+        Assert.DoesNotContain("TESTCLAIM", listed, StringComparison.Ordinal);
+    }
+
     private async Task<string> PricedJobAsync(HttpClient client, IEnumerable<string> claims)
     {
         var location = (await UploadAsync(client, Synthetic837.File([.. Synthetic837.Parties(), .. claims]), "?priceAll=true")).Headers.Location!.ToString();

@@ -1078,6 +1078,13 @@
       "nextSteps": []
     },
     {
+      "code": "remittance_answers_skipped_claim",
+      "text": "The claim this remittance claim answers was skipped, so there is nothing to compare: {why}",
+      "summary": "The claim this remittance claim answers was skipped, so there is nothing to compare.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "remittance_claim_skipped",
       "text": "The remittance claim could not be read: {why}",
       "summary": "The remittance claim could not be read.",

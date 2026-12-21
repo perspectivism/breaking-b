@@ -26,7 +26,7 @@ Chosen: option 2, decided by the maintainer.
 - **837P:** `1` is priced. Any other value is skipped.
 - **837I:** `1` to `4` are priced. `7`, `8`, `0` and any other value are skipped.
 - **The reason:** the job report lists each skipped claim with its position and a message saying what the code means and, for a replacement, that sending it as an original claim (code `1`) prices it.
-- **No fix in the app:** whether a replacement can be priced safely depends on whether the claim it corrects is in the same file, which only the sender knows. Skipped claims are also not kept, since raw uploads are never stored, so holding them for a fix would add stored claim data with no requirement behind it.
+- **No fix in the app:** whether a replacement can be priced safely depends on whether the claim it corrects is in the same file, which only the sender knows. A skipped claim's fields are not kept, since raw uploads are never stored, so holding them for a fix would add stored claim data with no requirement behind it. Only its control number is kept, for matching remittances: a match must be certain (RCN-02), and a replacement may share its original's number ([decision 0009](0009-upload-privacy.md)).
 
 ### Consequences
 

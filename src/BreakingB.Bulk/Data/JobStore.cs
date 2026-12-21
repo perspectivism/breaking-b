@@ -52,8 +52,14 @@ public sealed record ResultRow(
     int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result,
     string? Geography = null);
 
-/// <summary>A claim skipped while reading, by position and reason.</summary>
+/// <summary>A claim skipped while reading, by position and reason, as the owner sees it: never with its control number.</summary>
 public sealed record SkippedRow(int Claim, string Position, string Reason);
+
+/// <summary>
+/// A skipped claim as stored: also an 837 claim's control number, kept only to match remittances (RCN-02, ADR 0009). A
+/// separate type from <see cref="SkippedRow"/>, so the number never reaches the skipped-claims list, its CSV or the API.
+/// </summary>
+public sealed record SkippedToStore(int Claim, string Position, string Reason, string? ControlNumber);
 
 /// <summary>
 /// Every query on the job schema. Time comes from the caller, so lease expiry is tested with a fake clock. Every
@@ -202,10 +208,10 @@ public static class JobStore
                     l.Restriction is null ? null : JsonSerializer.Deserialize<LineFlag>(l.Restriction, Json))));
     }
 
-    public static async Task AddSkippedAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<SkippedRow> rows) =>
+    public static async Task AddSkippedAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<SkippedToStore> rows) =>
         await connection.ExecuteAsync(
-            "INSERT INTO job.job_skipped (job_id, claim, position, reason) VALUES (@job, @Claim, @Position, @Reason)",
-            rows.Select(r => new { job, r.Claim, r.Position, r.Reason }));
+            "INSERT INTO job.job_skipped (job_id, claim, position, reason, control_number) VALUES (@job, @Claim, @Position, @Reason, @ControlNumber)",
+            rows.Select(r => new { job, r.Claim, r.Position, r.Reason, r.ControlNumber }));
 
     public static async Task SetFormatAsync(NpgsqlConnection connection, Guid job, string format) =>
         await connection.ExecuteAsync("UPDATE job.job SET format = @format WHERE id = @job", new { format, job });

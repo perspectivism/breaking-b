@@ -172,6 +172,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reference_status_as_entered` | Deductible status as entered. |  | label |  |
 | `reference_unavailable` | CMS reference amount unavailable: {why} | CMS reference amount unavailable. | reference |  |
 | `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. |  | label |  |
+| `remittance_answers_skipped_claim` | The claim this remittance claim answers was skipped, so there is nothing to compare: {why} | The claim this remittance claim answers was skipped, so there is nothing to compare. | reconciliation |  |
 | `remittance_claim_skipped` | The remittance claim could not be read: {why} | The remittance claim could not be read. | reconciliation |  |
 | `remittance_claim_unmatched` | No claim in the job has this remittance claim's control number. |  | reconciliation |  |
 | `remittance_line_unmatched` | No line of the claim has this remittance line's code, modifiers, charge and date. |  | reconciliation |  |

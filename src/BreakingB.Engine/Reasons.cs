@@ -215,6 +215,7 @@ public static class ReasonCodes
     public const string ReferenceStatusAsEntered = "reference_status_as_entered";
     public const string ReferenceUnavailable = "reference_unavailable";
     public const string ReferenceYear = "reference_year";
+    public const string RemittanceAnswersSkippedClaim = "remittance_answers_skipped_claim";
     public const string RemittanceClaimSkipped = "remittance_claim_skipped";
     public const string RemittanceClaimUnmatched = "remittance_claim_unmatched";
     public const string RemittanceLineUnmatched = "remittance_line_unmatched";

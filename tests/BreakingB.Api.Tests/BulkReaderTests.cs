@@ -599,6 +599,7 @@ public sealed class BulkReaderTests
             var skipped = Assert.IsType<SkippedClaim>(items[0]);
             Assert.Contains(reason, skipped.Reason, StringComparison.Ordinal);
             Assert.StartsWith("claim 1, segment ", skipped.Position, StringComparison.Ordinal);
+            Assert.Equal("TESTCLAIM1", skipped.ControlNumber);
         }
 
         Assert.IsType<ReadClaim>(items[1]);
@@ -746,6 +747,22 @@ public sealed class BulkReaderTests
         Assert.Equal("row 4", Assert.IsType<ReadClaim>(items[1]).Position);
     }
 
+    // A skipped 837 claim keeps its control number for matching remittances (RCN-02, ADR 0009), cut to 38 characters as a
+    // priced claim's is, so the two compare equal and the stored value fits its column.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task A_skipped_837_claim_keeps_its_control_number_cut_as_a_priced_claims_is()
+    {
+        var number = "TESTCLAIM-" + new string('X', 30);
+        var items = await ReadAsync(Synthetic837.File(
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim(number, frequency: "7"), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim(number), .. Synthetic837.Line(1, TestWorld.Drug),
+        ]));
+        Assert.Equal(number[..38], Assert.IsType<SkippedClaim>(items[0]).ControlNumber);
+        Assert.Equal(number[..38], Assert.IsType<ReadClaim>(items[1]).ControlNumber);
+    }
+
     [Fact]
     [Trait("Req", "BULK-02")]
     public async Task A_CSV_claim_with_a_bad_value_or_split_rows_is_skipped_and_the_rest_read()
@@ -763,6 +780,9 @@ public sealed class BulkReaderTests
         Assert.IsType<ReadClaim>(items[2]);
         Assert.Contains("not together", Assert.IsType<SkippedClaim>(items[3]).Reason, StringComparison.Ordinal);
         Assert.DoesNotContain(items.OfType<SkippedClaim>(), s => s.Reason.Contains("TESTVALUE", StringComparison.Ordinal));
+
+        // A remittance answers only an 837 job, so a skipped CSV claim keeps no identifier (ADR 0009).
+        Assert.All(items.OfType<SkippedClaim>(), s => Assert.Null(s.ControlNumber));
     }
 
     [Theory]

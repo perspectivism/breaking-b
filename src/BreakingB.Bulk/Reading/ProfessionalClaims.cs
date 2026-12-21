@@ -556,12 +556,12 @@ public static partial class ProfessionalClaims
                 }
             }
 
+            var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
             if (_skip is { } why)
             {
-                return new SkippedClaim(number, Position, why) { Institutional = institutional };
+                return new SkippedClaim(number, Position, why) { Institutional = institutional, ControlNumber = controlNumber };
             }
 
-            var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
             // The service facility address is sent where the service was performed somewhere other than the billing
             // provider's address (S7), so without one the billing provider's ZIP code is where it was performed
             // (ADR 0027). Which ZIP code prices each line is decided once its payment system is known (JobLines).

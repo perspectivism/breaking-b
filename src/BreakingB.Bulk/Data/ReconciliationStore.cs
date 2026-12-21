@@ -33,6 +33,13 @@ public sealed record ReconciliationRowToStore(string Kind, string Status, string
 /// <summary>Counts of report rows by kind and status (DSN-08, RCN-05).</summary>
 public sealed record ReconciliationCount(string Kind, string Status, int Lines);
 
+/// <summary>How many claims share each control number: priced claims, skipped 837 claims and remittance claims (RCN-02).</summary>
+public sealed record ControlNumberCounts(
+    IReadOnlyDictionary<string, int> Job, IReadOnlyDictionary<string, SkippedNumber> Skipped, IReadOnlyDictionary<string, int> Remittance);
+
+/// <summary>How many skipped claims have a control number, and the position and reason of the first.</summary>
+public sealed record SkippedNumber(int Count, string Position, string Reason);
+
 /// <summary>
 /// Every query on remittances and reconciliations. Each owner-facing read and change names the owner, so one identity
 /// never reaches another's job (BULK-06, BULK-09).
@@ -298,21 +305,25 @@ public static class ReconciliationStore
     }
 
     /// <summary>
-    /// How many job claims and remittance claims share each control number (RCN-02: a match must be certain), counting
-    /// only files whose reading finished: one still being read, refused or found to repeat another is not counted.
+    /// How many priced claims, skipped claims and remittance claims share each control number (RCN-02: a match must be
+    /// certain), counting only files whose reading finished: one still being read, refused or found to repeat another is
+    /// not counted.
     /// </summary>
-    public static async Task<(IReadOnlyDictionary<string, int> Job, IReadOnlyDictionary<string, int> Remittance)> ControlNumbersAsync(NpgsqlConnection connection, Guid job)
+    public static async Task<ControlNumberCounts> ControlNumbersAsync(NpgsqlConnection connection, Guid job)
     {
         using var grid = await connection.QueryMultipleAsync(
             """
             SELECT control_number, count(DISTINCT claim)::int FROM job.job_input WHERE job_id = @job AND control_number IS NOT NULL GROUP BY control_number;
+            SELECT control_number, position, reason FROM job.job_skipped WHERE job_id = @job AND control_number IS NOT NULL ORDER BY claim;
             SELECT c.control_number, count(*)::int FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
             WHERE c.job_id = @job AND c.control_number IS NOT NULL AND f.digest IS NOT NULL GROUP BY c.control_number;
             """,
             new { job });
         var claims = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
+        var skipped = (await grid.ReadAsync<(string Number, string Position, string Reason)>()).GroupBy(s => s.Number, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => new SkippedNumber(g.Count(), g.First().Position, g.First().Reason), StringComparer.Ordinal);
         var remittances = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
-        return (claims, remittances);
+        return new ControlNumberCounts(claims, skipped, remittances);
     }
 
     /// <summary>The remittance claims with these control numbers, from files whose reading finished.</summary>

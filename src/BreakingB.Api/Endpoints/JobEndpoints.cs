@@ -691,7 +691,10 @@ public sealed record JobClaimsBody(
     IReadOnlyList<JobClaimBody> Claims,
     [property: Description("Send as after for the next page; null on the last.")] int? Next);
 
-/// <summary>Claims that could not be used, by position and reason; no value from them is kept (BULK-02).</summary>
+/// <summary>
+/// Claims that could not be used, by position and reason (BULK-02). An 837 claim's control number is kept only to match
+/// remittances (ADR 0009) and is not listed here.
+/// </summary>
 public sealed record JobSkippedBody(
     IReadOnlyList<SkippedRow> Skipped,
     [property: Description("Send as after for the next page; null on the last.")] int? Next);

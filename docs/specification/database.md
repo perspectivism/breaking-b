@@ -181,7 +181,8 @@ erDiagram
     uuid job_id FK
     int claim
     text position
-    text reason "no value from the claim"
+    text reason
+    text control_number "PHI; 837 only, for matching remittances"
   }
   JOB_RESULT {
     uuid job_id FK
