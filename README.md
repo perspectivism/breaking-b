@@ -119,9 +119,11 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 **Guide:** [Deploy to Azure](docs/deployment/azure.md): options, costs, prerequisites and troubleshooting.
 
-**Needs:** an Azure subscription where you can create resources and app registrations, and a terminal (Linux, macOS, or Windows Subsystem for Linux (WSL)) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`; and a domain you own. People reach Breaking B at a hostname on it, such as `breaking-b.example.com`: you add its Domain Name System (DNS) record, or name an Azure DNS zone that holds the domain, and supply a certificate for the hostname, during the deployment or after. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) works too, but ends a session after 20 minutes without typing, and a deployment can take longer.
+**Needs:**
 
-Run:
+- An Azure subscription where you can create resources and app registrations.
+- A domain you own. People reach Breaking B at a hostname on it, such as `breaking-b.example.com`; you add the hostname's Domain Name System (DNS) record, or name an Azure DNS zone for the domain, and supply a certificate for it, during the deployment or after.
+- A terminal on Linux, macOS or Windows Subsystem for Linux (WSL) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) also works, but ends a session after 20 minutes without typing, and a deployment can take longer.
 
 <!-- x-release-please-start-version -->
 
@@ -131,7 +133,9 @@ curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/de
 
 <!-- x-release-please-end -->
 
-Accept the defaults, confirm the cost estimate, and the script prints your web addresses; `deploy.sh --show-endpoints` prints them again later, from any signed-in machine. The version is pinned and updated with each release; to read the script before running it, download it from the release first.
+Accept the defaults and confirm the cost estimate. The script prints your web addresses; `deploy.sh --show-endpoints` prints them again from any signed-in machine. Sign in to the web app, where you are an Admin, and finish [first-run setup](docs/deployment/first-run.md).
+
+The command installs the release it names, and each release updates it. To read the script first, download it from the release.
 
 ### Run locally
 
@@ -144,9 +148,8 @@ git clone https://github.com/perspectivism/breaking-b && cd breaking-b
 docker compose up --build
 ```
 
-Then open:
+Open the app at <http://127.0.0.1:8080/>, where you are signed in as an Admin, and finish [first-run setup](docs/deployment/first-run.md). The other addresses:
 
-- App: <http://127.0.0.1:8080/>
 - API docs: <http://127.0.0.1:8080/openapi>
 - Grafana: <http://127.0.0.1:3000/grafana/d/breakingb-application>
 - PostgreSQL: `127.0.0.1:5432`, database `breakingb` ([access](docs/deployment/database-access.md#local))
@@ -158,7 +161,7 @@ Then open:
 - **Azure:** `deploy.sh` asks whether to turn them on.
 - **Locally:** run `scripts/ai-setup.sh`. It needs the Azure CLI signed in as an account that can create resources and assign roles, and a second account or service principal for the instance to use ([local setup](docs/ai-features.md#local-setup)).
 
-**More:** [Azure Developer CLI (azd)](docs/deployment/azd.md) · [Helm](docs/deployment/helm.md) · [First-run setup](docs/deployment/first-run.md) · [Database access](docs/deployment/database-access.md)
+**Other ways to deploy:** [Azure Developer CLI (azd)](docs/deployment/azd.md) · [Helm](docs/deployment/helm.md)
 
 ## Using the MCP server
 
