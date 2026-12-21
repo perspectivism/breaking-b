@@ -117,6 +117,8 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 ### Deploy to Azure
 
+**Guide:** [Deploy to Azure](docs/deployment/azure.md): options, costs, prerequisites and troubleshooting.
+
 **Needs:** an Azure subscription where you can create resources and app registrations, and a terminal (Linux, macOS, or Windows Subsystem for Linux (WSL)) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`; and a domain you own. People reach Breaking B at a hostname on it, such as `breaking-b.example.com`: you add its Domain Name System (DNS) record, or name an Azure DNS zone that holds the domain, and supply a certificate for the hostname, during the deployment or after. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) works too, but ends a session after 20 minutes without typing, and a deployment can take longer.
 
 Run:
@@ -129,9 +131,11 @@ curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/de
 
 <!-- x-release-please-end -->
 
-Accept the defaults, confirm the cost estimate, and the script prints your web addresses; `deploy.sh --show-endpoints` prints them again later, from any signed-in machine. The version is pinned and updated with each release; to read the script before running it, download it from the release first. [Options, costs and details](docs/deployment/azure.md)
+Accept the defaults, confirm the cost estimate, and the script prints your web addresses; `deploy.sh --show-endpoints` prints them again later, from any signed-in machine. The version is pinned and updated with each release; to read the script before running it, download it from the release first.
 
 ### Run locally
+
+**Guide:** [Run locally with Docker Compose](docs/deployment/docker-compose.md): what runs, other ports, credentials, removing it and troubleshooting.
 
 **Needs:** Docker and git.
 
@@ -146,8 +150,6 @@ Then open:
 - API docs: <http://127.0.0.1:8080/openapi>
 - Grafana: <http://127.0.0.1:3000/grafana/d/breakingb-application>
 - PostgreSQL: `127.0.0.1:5432`, database `breakingb` ([access](docs/deployment/database-access.md#local))
-
-[Details, and how to use other ports](docs/deployment/docker-compose.md)
 
 ### AI features (optional)
 
