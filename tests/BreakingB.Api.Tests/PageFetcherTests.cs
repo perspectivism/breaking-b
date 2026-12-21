@@ -126,14 +126,24 @@ public sealed class PageFetcherTests
         Assert.Equal("Moved here", page.Text);
     }
 
-    // A failed fetch says which failure it was: a site whose certificate cannot be verified is not a slow one.
+    // A failed fetch says which failure it was: a failed secure connection is not a slow site, and only a timeout
+    // mentions time.
     [Theory]
-    [InlineData(HttpRequestError.SecureConnectionError, "The site's certificate could not be verified, so the page was not read.")]
-    [InlineData(HttpRequestError.NameResolutionError, "The page could not be reached.")]
+    [InlineData("tls", "No secure connection could be made to the site, most often because its certificate could not be verified, so the page was not read.")]
+    [InlineData("dns", "The page could not be reached.")]
+    [InlineData("broken", "The page could not be reached.")]
+    [InlineData("timeout", "The page could not be read in time.")]
     [Trait("Req", "SEC-06")]
-    public async Task A_failed_fetch_says_why(HttpRequestError error, string message)
+    public async Task A_failed_fetch_says_why(string failure, string message)
     {
-        var site = new Site { [Page.AbsolutePath] = _ => throw new HttpRequestException(error, "synthetic failure") };
+        Exception thrown = failure switch
+        {
+            "tls" => new HttpRequestException(HttpRequestError.SecureConnectionError, "synthetic failure"),
+            "dns" => new HttpRequestException(HttpRequestError.NameResolutionError, "synthetic failure"),
+            "broken" => new IOException("synthetic failure"),
+            _ => new TaskCanceledException("synthetic timeout"),
+        };
+        var site = new Site { [Page.AbsolutePath] = _ => throw thrown };
         var e = await Assert.ThrowsAsync<FetchException>(() => Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken));
         Assert.Equal((FetchFailure.Unavailable, message), (e.Failure, e.Message));
     }

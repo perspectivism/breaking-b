@@ -113,12 +113,13 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            // Say which failure it was: a site whose certificate cannot be verified, such as one that leaves out its
-            // intermediate certificate where the network allows no download of it, is not a slow site.
+            // Say which failure it was. A failed TLS handshake (SecureConnectionError) is most often a certificate that
+            // cannot be verified, such as one whose site leaves out its intermediate certificate where the network
+            // allows no download of it; it is not a slow site.
             throw new FetchException(FetchFailure.Unavailable, e switch
             {
                 OperationCanceledException => "The page could not be read in time.",
-                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "The site's certificate could not be verified, so the page was not read.",
+                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "No secure connection could be made to the site, most often because its certificate could not be verified, so the page was not read.",
                 _ => "The page could not be reached.",
             });
         }
