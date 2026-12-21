@@ -113,7 +113,14 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            throw new FetchException(FetchFailure.Unavailable, "The page could not be read in time.");
+            // Say which failure it was: a site whose certificate cannot be verified, such as one that leaves out its
+            // intermediate certificate where the network allows no download of it, is not a slow site.
+            throw new FetchException(FetchFailure.Unavailable, e switch
+            {
+                OperationCanceledException => "The page could not be read in time.",
+                HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "The site's certificate could not be verified, so the page was not read.",
+                _ => "The page could not be reached.",
+            });
         }
     }
 

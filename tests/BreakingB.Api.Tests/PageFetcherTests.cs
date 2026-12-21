@@ -126,6 +126,18 @@ public sealed class PageFetcherTests
         Assert.Equal("Moved here", page.Text);
     }
 
+    // A failed fetch says which failure it was: a site whose certificate cannot be verified is not a slow one.
+    [Theory]
+    [InlineData(HttpRequestError.SecureConnectionError, "The site's certificate could not be verified, so the page was not read.")]
+    [InlineData(HttpRequestError.NameResolutionError, "The page could not be reached.")]
+    [Trait("Req", "SEC-06")]
+    public async Task A_failed_fetch_says_why(HttpRequestError error, string message)
+    {
+        var site = new Site { [Page.AbsolutePath] = _ => throw new HttpRequestException(error, "synthetic failure") };
+        var e = await Assert.ThrowsAsync<FetchException>(() => Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken));
+        Assert.Equal((FetchFailure.Unavailable, message), (e.Failure, e.Message));
+    }
+
     [Fact]
     [Trait("Req", "SEC-06")]
     public async Task Redirect_loops_stop()
