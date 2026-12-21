@@ -135,7 +135,7 @@ curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/de
 
 Accept the defaults and confirm the cost estimate. The script prints your web addresses; `deploy.sh --show-endpoints` prints them again from any signed-in machine. Sign in to the web app, where you are an Admin, and finish [first-run setup](docs/deployment/first-run.md).
 
-The command installs the release it names, and each release updates it. To read the script first, download it from the release.
+The command installs the latest release. To read the script before running it, download `deploy.sh` from that release.
 
 ### Run locally
 
