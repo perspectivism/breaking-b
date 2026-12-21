@@ -117,7 +117,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 ### Deploy to Azure
 
-**Needs:** an Azure subscription where you can create resources and app registrations, and a terminal (Linux, macOS, or Windows Subsystem for Linux (WSL)) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) works too, but ends a session after 20 minutes without typing, and a deployment can take longer.
+**Needs:** an Azure subscription where you can create resources and app registrations, and a terminal (Linux, macOS, or Windows Subsystem for Linux (WSL)) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`; and a domain you own. People reach Breaking B at a hostname on it, such as `breaking-b.example.com`: you add its Domain Name System (DNS) record, or name an Azure DNS zone that holds the domain, and supply a certificate for the hostname, during the deployment or after. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) works too, but ends a session after 20 minutes without typing, and a deployment can take longer.
 
 Run:
 
