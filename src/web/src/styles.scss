@@ -43,7 +43,14 @@ textarea {
   font: inherit;
 }
 
-button {
+// One cursor for everything a single click acts on, on every screen; text fields keep the text cursor.
+button,
+select,
+summary,
+[role="option"],
+input:is([type="checkbox"], [type="radio"], [type="file"]),
+input:is([type="checkbox"], [type="radio"]) + label,
+label:has(> input:is([type="checkbox"], [type="radio"])) {
   cursor: pointer;
 }
 
@@ -56,8 +63,16 @@ button.primary {
 
 button:disabled,
 [aria-disabled="true"] {
-  cursor: not-allowed;
   opacity: 0.6;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+input:disabled + label,
+label:has(> input:disabled),
+[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 table {

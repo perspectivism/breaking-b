@@ -124,9 +124,40 @@ public static class Pages
 
     public static async Task<string[]> ViolationsAsync(this IPage page) => await page.EvaluateAsync<string[]>("window.__violations");
 
-    /// <summary>The WCAG 2.2 AA rules axe can check automatically (A11Y-01); evidence, not proof of conformance.</summary>
-    public static async Task<AxeResultItem[]> AccessibilityAsync(this IPage page) =>
-        (await page.RunAxe(new AxeRunOptions { RunOnly = new RunOnlyOptions { Type = "tag", Values = [.. Standards] } })).Violations;
+    /// <summary>
+    /// The WCAG 2.2 AA rules axe can check automatically (A11Y-01); evidence, not proof of conformance. Every screen test
+    /// calls it, so it also fails when a control a click acts on shows another cursor than the hand, or than "not allowed"
+    /// while disabled (DSN-01).
+    /// </summary>
+    public static async Task<AxeResultItem[]> AccessibilityAsync(this IPage page)
+    {
+        var cursors = await page.WrongCursorsAsync();
+        Assert.True(cursors.Length == 0, "Wrong cursor: " + string.Join("; ", cursors));
+        return (await page.RunAxe(new AxeRunOptions { RunOnly = new RunOnlyOptions { Type = "tag", Values = [.. Standards] } })).Violations;
+    }
+
+    /// <summary>
+    /// Each visible control a single click acts on whose cursor is not the hand, or "not allowed" while disabled. A
+    /// glossary term shows the help cursor: it explains a word rather than acting.
+    /// </summary>
+    public static async Task<string[]> WrongCursorsAsync(this IPage page) => await page.EvaluateAsync<string[]>("""
+        () => {
+          const choice = 'input[type=checkbox], input[type=radio]';
+          const controls = [...document.querySelectorAll(
+            `button, select, summary, [role=option], ${choice}, input[type=file], label`)]
+            .filter(e => e.tagName !== 'LABEL' || e.control?.matches(choice));
+          return controls
+            .filter(e => e.getClientRects().length > 0)
+            .flatMap(e => {
+              const target = e.tagName === 'LABEL' ? e.control : e;
+              const disabled = target.disabled || target.getAttribute('aria-disabled') === 'true';
+              const expected = e.matches('button.term') ? 'help' : disabled ? 'not-allowed' : 'pointer';
+              const actual = getComputedStyle(e).cursor;
+              const name = (e.textContent || e.getAttribute('aria-label') || e.id || '').trim().slice(0, 40);
+              return actual === expected ? [] : [`${e.tagName.toLowerCase()} "${name}" shows ${actual}, not ${expected}`];
+            });
+        }
+        """);
 
     /// <summary>Whether the page scrolls sideways (RESP-01, WCAG 1.4.10).</summary>
     public static async Task<bool> OverflowsAsync(this IPage page) =>

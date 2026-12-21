@@ -31,7 +31,6 @@ li {
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
-  cursor: pointer;
 }
 
 li[aria-selected="true"] {

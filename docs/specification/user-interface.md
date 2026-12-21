@@ -45,6 +45,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Elevation | Popovers and dialogs only; cards use a line |
 | Motion | [Design values](non-functional-requirements.md#design-values) |
 | Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
+| Cursor | Hand on whatever one click acts on: buttons, links, checkboxes and radio buttons with their labels, dropdowns, expandable rows, suggestion lists, file choosers; "not allowed" while disabled; help on glossary terms |
 
 **Status**, always icon plus word:
 
