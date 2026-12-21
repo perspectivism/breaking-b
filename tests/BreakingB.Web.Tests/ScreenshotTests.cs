@@ -400,14 +400,14 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return id;
     }
 
-    /// <summary>First-run setup's CPT content step with Download from CMS files chosen (ADM-10, CPT-04), on a synthetic license text.</summary>
+    /// <summary>First-run setup's CPT content step with CPT codes from CMS files chosen (ADM-10, CPT-04), on a synthetic license text.</summary>
     private async Task<byte[]> SetupCptAsync()
     {
         await SetUpAsync(false);
         try
         {
             var page = await OpenAsync(1280, "/", "Set up Breaking B", "Admin");
-            await page.GetByLabel("Download from CMS files").CheckAsync();
+            await page.GetByLabel("CPT codes from CMS files", new() { Exact = true }).CheckAsync();
             await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement" })).ToBeVisibleAsync();
             return await page.Locator("main").ScreenshotAsync(Shot());
         }

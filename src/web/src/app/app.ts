@@ -36,7 +36,7 @@ export class App {
   protected readonly worksheet = inject(WorksheetStore);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
-  private readonly search = viewChild(CodeSearch);
+  protected readonly search = viewChild(CodeSearch);
   protected readonly noAdmin = computed(() => {
     const state = this.account.state();
     return state.kind === 'signedIn' && state.noAdmin;
@@ -79,6 +79,15 @@ export class App {
     ),
   );
   private readonly help = viewChild.required(HelpPanel);
+  private readonly path = computed(() => this.url().split(/[?#]/)[0]);
+  /** The worksheet, where Ctrl or Cmd+Enter prices (DSN-03). */
+  protected readonly onWorksheet = computed(() => this.account.ready() && this.path() === '/');
+  /** About, the one page that opens while setup is unfinished (LIC-07). */
+  protected readonly onAbout = computed(() => this.path() === '/about');
+  /** Signed in, with first-run setup not finished (ADM-10). */
+  protected readonly inSetup = computed(
+    () => this.account.state().kind === 'signedIn' && !this.account.ready(),
+  );
   /** Search with Foundry, once chosen: its dialog is loaded only then (AI-04). */
   protected readonly lookupStart = signal<{
     readonly phrase: string;

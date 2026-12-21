@@ -67,7 +67,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Supplied by the user    | Dotted border, text color: "Your rate"          |
 | Edited before pricing   | Dotted border, info: "Edited"                   |
 
-**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with these and the status legend.
+**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses.
 
 ## Screens
 
@@ -463,14 +463,20 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 +--------------------------------------------------------------------+
 ```
 
-Both are one column, so phones show the same.
+Both are one column, so phones show the same. A build without a release commit shows its version with "(local build)". Until setup is finished the footer links only About, which opens over the setup screen and keeps its choices.
 
 ## First-run setup
 
 ```text
 +------------------------------------------------------------------------------+
-| Set up Breaking B    1 CPT content > 2 Updates > 3 Notices > 4 AI > 5 Finish |
-| ( ) None    ( ) Download from CMS files    ( ) Upload your own               |
+| Set up Breaking B                                                            |
+| (1) CPT codes - (2) Data updates - (3) Notifications - (4) AI features       |
+| - (5) Finish                                                                 |
+| Step 1 of 5                                                                  |
+| ( ) No CPT codes                                                             |
+| ( ) CPT codes from CMS files                                                 |
+| ( ) CPT codes from CMS files and your own AMA file                           |
+|     each with a line on what it includes and needs                           |
 | +--------------------------------------------------------------------------+ |
 | | <CMS's license text, verbatim>                                           | |
 | +--------------------------------------------------------------------------+ |
@@ -481,7 +487,7 @@ Both are one column, so phones show the same.
 +------------------------------------------------------------------------------+
 ```
 
-The license and channels appear only after Download or Upload is chosen. The other steps share the frame:
+The license and channels appear only after one of the last two is chosen. Each step is numbered in a circle; a done step shows a check, and the current one is filled. The other steps share the frame:
 
 ```text
 | 2 Updates   Check [daily v]  [x] Download automatically                      |
@@ -501,10 +507,10 @@ The license and channels appear only after Download or Upload is chosen. The oth
 ```text
 +----------------------------+   +----------------------------+
 | Set up       Step 1 of 5   |   | Set up       Step 4 of 5   |
-| CPT content                |   | AI                         |
-| ( ) None                   |   | [ ] Turn on AI features    |
-| ( ) Download from CMS      |   | CPT: [ ]AI [ ]MCP [ ]Web   |
-| ( ) Upload your own        |   | [ ] Web lookup. Paid.      |
+| CPT codes                  |   | AI                         |
+| ( ) No CPT codes           |   | [ ] Turn on AI features    |
+| ( ) CPT codes from CMS ... |   | CPT: [ ]AI [ ]MCP [ ]Web   |
+| ( ) ... and your AMA file  |   | [ ] Web lookup. Paid.      |
 | [license text, scrolls]    |   |     <terms>                |
 | [ ] I have read ...        |   | Output tokens [1500]       |
 | [ ] I confirm ...          |   | Lookups a day [100]        |

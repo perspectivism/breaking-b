@@ -92,11 +92,11 @@ An Admin chooses one mode on the CPT content page or in first-run setup:
 
 | Mode | What it does |
 | --- | --- |
-| None | Level II only. Needs no license |
-| Download from CMS files | Keeps the CPT rows of the CMS files a license page covers |
-| Upload your own | Keeps the CPT rows, as Download does, and adds descriptions from the operator's own AMA data file. Pricing still uses CMS files |
+| No CPT codes | Level II only. Needs no license |
+| CPT codes from CMS files | Keeps the CPT rows of the CMS files a license page covers |
+| CPT codes from CMS files and your own AMA file | Keeps the CPT rows, as the mode above does, and adds descriptions from the operator's own AMA data file. Pricing still uses CMS files |
 
-Download and Upload need the license text CMS shows, whose terms are between the operator and the AMA, accepted with every statement the page lists, none pre-checked; the acceptance records who, when, the text's checksum and an end date only if the license states one. An edition year is never an end date. The permission ends, on the server that made the change at once and on the others within 10 seconds, when the Admin withdraws it, when CMS changes the text, or when a recorded end date passes, and CPT content stops being served until the text is accepted again.
+The last two need the license text CMS shows, whose terms are between the operator and the AMA, accepted with every statement the page lists, none pre-checked; the acceptance records who, when, the text's checksum and an end date only if the license states one. An edition year is never an end date. The permission ends, on the server that made the change at once and on the others within 10 seconds, when the Admin withdraws it, when CMS changes the text, or when a recorded end date passes, and CPT content stops being served until the text is accepted again.
 
 - **Channels.** The web app, the Representational State Transfer (REST) application programming interface (API), bulk results and exports, archived file downloads and the Model Context Protocol (MCP) server each serve CPT content only when the Admin turns them on. MCP also needs the MCP line of the artificial intelligence (AI) use attestation, since its clients are AI agents. Elsewhere a CPT code or modifier is refused and search leaves it out. Bulk results and payment reconciliation reports check the exports channel each time they are shown or downloaded, not only when the job was priced: while it is off, a line priced with a Level I code or modifier is shown as unavailable for that reason, and a report row compared with one as having no comparable estimate, without amounts or steps, and job totals leave it out. The codes and amounts from the user's own files stay.
 - **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.

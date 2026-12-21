@@ -248,16 +248,37 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GotoAsync("/");
         // The wizard is loaded on demand, which can take longer than the default wait while the whole suite runs.
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(admin.GetByLabel("None: HCPCS Level II only")).ToBeCheckedAsync();
+        await Expect(admin.GetByLabel("No CPT codes", new() { Exact = true })).ToBeCheckedAsync();
         var violations = await admin.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
 
+        // The steps say which one is open, and Help lists only what works on this screen (DSN-03).
+        await Expect(admin.GetByText("Step 1 of 5")).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.List, new() { Name = "Setup steps" }).Locator("[aria-current=step]")).ToContainTextAsync("CPT codes");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Help" }).ClickAsync();
+        var help = admin.GetByRole(AriaRole.Dialog, new() { Name = "Help" });
+        await Expect(help).ToContainTextAsync("Nothing is saved until you choose Finish setup.");
+        await Expect(help).Not.ToContainTextAsync("Price or Reprice");
+        await Expect(help).Not.ToContainTextAsync("Statuses");
+        await admin.Keyboard.PressAsync("Escape");
+
+        // Only About opens before setup is finished (ADM-10, LIC-07), so the footer links nothing else.
+        var footer = admin.GetByRole(AriaRole.Contentinfo);
+        await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Medicare data" })).ToHaveCountAsync(0);
+        await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Glossary" })).ToHaveCountAsync(0);
+
         // Choosing CPT content needs the license accepted before going on.
-        await admin.GetByLabel("Download from CMS files").CheckAsync();
+        await admin.GetByLabel("CPT codes from CMS files", new() { Exact = true }).CheckAsync();
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Next" })).ToBeDisabledAsync();
+        // About opens over the wizard, which keeps the choice made.
+        await footer.GetByRole(AriaRole.Link, new() { Name = "About" }).ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "About Breaking B" })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeHiddenAsync();
+        await admin.GetByRole(AriaRole.Link, new() { Name = "Back to setup" }).ClickAsync();
+        await Expect(admin.GetByLabel("CPT codes from CMS files", new() { Exact = true })).ToBeCheckedAsync();
         // With the license text shown, the step is at its widest.
         await FitsEveryWidthAsync(admin, "Set up Breaking B");
-        await admin.GetByLabel("None: HCPCS Level II only").CheckAsync();
+        await admin.GetByLabel("No CPT codes", new() { Exact = true }).CheckAsync();
         foreach (var heading in new[] { "Data updates", "Notifications", "AI features", "Finish" })
         {
             await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();

@@ -13,10 +13,20 @@ export const channelNames: readonly { readonly key: keyof Channels; readonly tex
   { key: 'mcp', text: 'MCP server, which also needs the AI use statement for MCP' },
 ];
 
+/** Each CPT content mode (CPT-01 to CPT-03), named by what it includes. */
 export const modeNames: Readonly<Record<string, string>> = {
-  download: 'Download from CMS files',
-  none: 'None: HCPCS Level II only',
-  upload: 'Upload your own',
+  download: 'CPT codes from CMS files',
+  none: 'No CPT codes',
+  upload: 'CPT codes from CMS files and your own AMA file',
+};
+
+/** What each mode includes and what it needs, said where it is chosen. */
+export const modeHints: Readonly<Record<string, string>> = {
+  download:
+    'Downloads the CPT codes and descriptions in CMS’s own pricing files, such as the physician fee schedule. Needs the AMA license that CMS shows, accepted below.',
+  none: 'Prices HCPCS Level II codes only, such as drugs, supplies, equipment and ambulance services. Needs no license.',
+  upload:
+    'The same, plus descriptions from a CPT data file you license from the AMA, uploaded later on the CPT content page. Prices still come from CMS files.',
 };
 
 export const destinationNames: Readonly<Record<string, string>> = {

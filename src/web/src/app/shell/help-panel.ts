@@ -1,7 +1,7 @@
-import { Component, ElementRef, viewChild } from '@angular/core';
+import { Component, ElementRef, input, viewChild } from '@angular/core';
 import { Status } from '../shared/status';
 
-/** Keyboard shortcuts and the status legend (DSN-03, DSN-06). */
+/** The keyboard shortcuts that work on the current screen, and the status legend where results show (DSN-03, DSN-06). */
 @Component({
   selector: 'app-help-panel',
   imports: [Status],
@@ -12,42 +12,61 @@ import { Status } from '../shared/status';
         <h2 id="help-title">Help</h2>
         <button type="button" (click)="close()">Close</button>
       </header>
+      @if (setup()) {
+        <p>
+          Nothing is saved until you choose Finish setup. You can change each choice later in
+          Administration.
+        </p>
+      }
       <h3>Keyboard shortcuts</h3>
       <table>
         <caption class="visually-hidden">
           Keyboard shortcuts
         </caption>
         <tbody>
-          <tr>
-            <th scope="row"><kbd>/</kbd></th>
-            <td>Search</td>
-          </tr>
-          <tr>
-            <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></th>
-            <td>Price or Reprice</td>
-          </tr>
+          @if (search()) {
+            <tr>
+              <th scope="row"><kbd>/</kbd></th>
+              <td>Search</td>
+            </tr>
+          }
+          @if (worksheet()) {
+            <tr>
+              <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></th>
+              <td>Price or Reprice</td>
+            </tr>
+          }
           <tr>
             <th scope="row"><kbd>?</kbd></th>
             <td>This help</td>
           </tr>
         </tbody>
       </table>
-      <h3>Statuses</h3>
-      <ul class="legend">
-        <li><app-status kind="neutral">Priced, Checked</app-status></li>
-        <li><app-status kind="info">Provisional estimate, Default used</app-status></li>
-        <li>
-          <app-status kind="caution">Before edits, Needs review, Partially checked</app-status>
-        </li>
-        <li>
-          <app-status kind="critical">Not covered, Invalid, Above limiting charge</app-status>
-        </li>
-        <li><app-status kind="muted">Unavailable, Skipped, Not compared</app-status></li>
-      </ul>
+      @if (search()) {
+        <h3>Statuses</h3>
+        <ul class="legend">
+          <li><app-status kind="neutral">Priced, Checked</app-status></li>
+          <li><app-status kind="info">Provisional estimate, Default used</app-status></li>
+          <li>
+            <app-status kind="caution">Before edits, Needs review, Partially checked</app-status>
+          </li>
+          <li>
+            <app-status kind="critical">Not covered, Invalid, Above limiting charge</app-status>
+          </li>
+          <li><app-status kind="muted">Unavailable, Skipped, Not compared</app-status></li>
+        </ul>
+      }
     </dialog>
   `,
 })
 export class HelpPanel {
+  /** The search box shows, so / focuses it; results can show, so the legend applies. */
+  readonly search = input(false);
+  /** The worksheet is open, so Ctrl or Cmd+Enter prices it. */
+  readonly worksheet = input(false);
+  /** First-run setup is open. */
+  readonly setup = input(false);
+
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   open(): void {

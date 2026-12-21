@@ -3,13 +3,13 @@ import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
-import { ChannelsForm, LicenseForm, destinationNames, modeNames } from './cpt-parts';
+import { ChannelsForm, LicenseForm, destinationNames, modeHints, modeNames } from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
 
 type Step = 'cpt' | 'updates' | 'notices' | 'ai' | 'review';
 
 const steps: readonly { readonly id: Step; readonly text: string }[] = [
-  { id: 'cpt', text: 'CPT content' },
+  { id: 'cpt', text: 'CPT codes' },
   { id: 'updates', text: 'Data updates' },
   { id: 'notices', text: 'Notifications' },
   { id: 'ai', text: 'AI features' },
@@ -26,16 +26,68 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
   imports: [AiSettingsForm, ChannelsForm, LicenseForm, Status],
   styleUrl: './admin.scss',
   styles: `
+    // A numbered circle for each step, joined by a line: done steps show a check, the current one is filled (ADM-10).
     ol.steps {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-1) var(--space-4);
+      align-items: center;
+      gap: var(--space-2);
+      margin: var(--space-4) 0 var(--space-2);
       padding: 0;
       list-style: none;
     }
 
-    ol.steps [aria-current='step'] {
+    ol.steps li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--color-text-secondary);
+    }
+
+    ol.steps li + li::before {
+      content: '';
+      width: var(--space-5);
+      border-top: 2px solid var(--color-line);
+    }
+
+    ol.steps .marker {
+      display: inline-grid;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border: 2px solid var(--color-control);
+      border-radius: 50%;
+      font-size: var(--font-size-small);
       font-weight: 600;
+    }
+
+    ol.steps .done {
+      color: var(--color-text);
+    }
+
+    ol.steps .done .marker {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+
+    ol.steps [aria-current='step'] {
+      color: var(--color-text);
+      font-weight: 600;
+    }
+
+    ol.steps [aria-current='step'] .marker {
+      border-color: var(--color-accent);
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+
+    .count {
+      margin: 0;
+    }
+
+    .option-hint {
+      margin: 0 0 var(--space-2);
+      padding-inline-start: var(--space-6);
     }
   `,
   template: `
@@ -43,20 +95,28 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
     <p>Choose how this instance works. You can change each choice later in Administration.</p>
     <ol class="steps" aria-label="Setup steps">
       @for (s of steps; track s.id; let n = $index) {
-        <li [attr.aria-current]="s.id === step() ? 'step' : null">{{ n + 1 }}. {{ s.text }}</li>
+        <li [class.done]="n < index()" [attr.aria-current]="s.id === step() ? 'step' : null">
+          <span class="marker" aria-hidden="true">{{ n < index() ? '✓' : n + 1 }}</span>
+          <span>{{ s.text }}</span>
+          @if (n < index()) {
+            <span class="visually-hidden">, done</span>
+          }
+        </li>
       }
     </ol>
+    <p class="count hint">Step {{ index() + 1 }} of {{ steps.length }}</p>
     <p role="status" class="hint">{{ notice() }}</p>
     @if (setup(); as s) {
       @switch (step()) {
         @case ('cpt') {
-          <h2>CPT content</h2>
+          <h2>CPT codes</h2>
           <p>
-            Current Procedural Terminology (CPT) codes belong to the American Medical Association.
-            Breaking B uses them only under a license you accept.
+            Medicare prices most physician services by Current Procedural Terminology (CPT) codes,
+            which the American Medical Association (AMA) owns. Breaking B can include them only if
+            you accept the AMA license that CMS shows with its files.
           </p>
           <fieldset>
-            <legend>Use</legend>
+            <legend>Include</legend>
             @for (m of modes; track m) {
               <div class="check">
                 <input
@@ -64,17 +124,19 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
                   name="cpt-mode"
                   [id]="'mode-' + m"
                   [checked]="mode() === m"
+                  [attr.aria-describedby]="'mode-hint-' + m"
                   (change)="choose(m)"
                 />
                 <label [for]="'mode-' + m">{{ modeNames[m] }}</label>
               </div>
+              <p class="hint option-hint" [id]="'mode-hint-' + m">{{ modeHints[m] }}</p>
             }
           </fieldset>
           @if (mode() !== 'none') {
             @if (acceptance()) {
               <p><app-status kind="neutral">License accepted for this setup.</app-status></p>
               <p class="hint">
-                Recommended: Download from CMS files; Upload your own if you hold an AMA license;
+                Recommended: CPT codes from CMS files, adding your own AMA file if you license one;
                 and AI use of CPT content with Foundry. Most searches are then answered from data
                 Breaking B already has.
               </p>
@@ -199,7 +261,7 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
         @case ('review') {
           <h2>Finish</h2>
           <ul>
-            <li>CPT content: {{ modeNames[mode()] }}</li>
+            <li>CPT codes: {{ modeNames[mode()] }}</li>
             <li>
               Next: the Licenses page, where you can accept the dental and contractor licenses and
               load data
@@ -263,6 +325,7 @@ export class SetupWizard {
   protected readonly steps = steps;
   protected readonly modes = ['none', 'download', 'upload'] as const;
   protected readonly modeNames = modeNames;
+  protected readonly modeHints = modeHints;
   protected readonly destinationNames = destinationNames;
   protected readonly hoursOf = hoursOf;
   protected readonly durationOf = durationOf;

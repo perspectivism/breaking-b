@@ -21,7 +21,7 @@ public static class CptActions
     {
         if (mode is not (CptSettings.Download or CptSettings.Upload))
         {
-            throw new AdminException("Choose Download from CMS files or Upload your own; None needs no license.");
+            throw new AdminException("Choose CPT codes from CMS files, or CPT codes from CMS files and your own AMA file; No CPT codes needs no license.");
         }
 
         var state = await CptState.ReadAsync(connection, today, outer);
@@ -145,7 +145,7 @@ public static class CptActions
         var state = await CptState.ReadAsync(connection, today);
         if (state.Mode != CptSettings.Upload || state.Accepted is not { } accepted)
         {
-            throw new AdminException("Choose Upload your own and accept the license first.");
+            throw new AdminException("Choose CPT codes from CMS files and your own AMA file, and accept the license first.");
         }
 
         if (editionYear < 1966 || editionYear > today.Year + 1)

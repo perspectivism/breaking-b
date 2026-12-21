@@ -66,7 +66,7 @@ type Text =
       @if (build(); as b) {
         <dl>
           <dt>Version</dt>
-          <dd>{{ b.version }}</dd>
+          <dd>{{ b.version }}{{ b.localBuild ? ' (local build)' : '' }}</dd>
           <dt>Commit</dt>
           <dd class="mono">
             {{ b.localBuild ? 'Local build' : b.commit }}

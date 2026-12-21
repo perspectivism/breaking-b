@@ -339,7 +339,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             "SELECT sha256 FROM release.license_text WHERE source_url = @sourceUrl AND license = @license ORDER BY last_read_at DESC LIMIT 1",
             new { sourceUrl, license });
 
-    /// <summary>Whether Level I rows are kept: in Download from CMS files mode (CPT-02) and in Upload your own, where pricing still uses CMS files (CPT-03); otherwise they are dropped (CPT-09).</summary>
+    /// <summary>Whether Level I rows are kept: with CPT codes from CMS files (CPT-02) and with CPT codes from CMS files and your own AMA file, where pricing still uses CMS files (CPT-03); otherwise they are dropped (CPT-09).</summary>
     public Task<bool> KeepsLevelOneAsync() =>
         connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))");
 

@@ -2,7 +2,14 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
-import { ChannelsForm, LicenseForm, channelNames, destinationNames, modeNames } from './cpt-parts';
+import {
+  ChannelsForm,
+  LicenseForm,
+  channelNames,
+  destinationNames,
+  modeHints,
+  modeNames,
+} from './cpt-parts';
 import { PaymentModifiers } from './payment-modifiers';
 import { when } from '../shared/when';
 
@@ -58,6 +65,7 @@ const removalWords = 'remove all CPT content';
           <option value="upload" [selected]="mode() === 'upload'">{{ modeNames['upload'] }}</option>
         </select>
       </div>
+      <p class="hint">{{ modeHints[mode()] }}</p>
       <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
 
       <h2>Where CPT content is served</h2>
@@ -180,6 +188,7 @@ export class CptPage {
   protected readonly removal = signal('');
   private readonly modifiers = viewChild(PaymentModifiers);
   protected readonly modeNames = modeNames;
+  protected readonly modeHints = modeHints;
   protected readonly destinationNames = destinationNames;
   protected readonly removalWords = removalWords;
   protected readonly serving = computed(() => {

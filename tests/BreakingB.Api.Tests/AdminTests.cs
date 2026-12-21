@@ -153,7 +153,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await Refused(await Accept("download", new string('2', 64), statements), "changed");
         await Refused(await Accept("download", LicenseSha, statements[..1]), "Confirm each statement");
         await Refused(await Accept("download", LicenseSha, [.. statements.Reverse()]), "Confirm each statement");
-        await Refused(await Accept("none", LicenseSha, statements), "None needs no license");
+        await Refused(await Accept("none", LicenseSha, statements), "No CPT codes needs no license");
 
         var accepted = await Ok(await Accept("download", LicenseSha, statements));
         Assert.Equal("download", accepted.GetProperty("mode").GetString());
@@ -249,7 +249,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         var page = await Ok(await _admin.Get(Admin + "/cpt"));
         string[] statements = [.. page.GetProperty("statements").GetProperty("upload").EnumerateArray().Select(s => s.GetString()!)];
 
-        await Refused(await Upload(File(2), 2026), "Choose Upload your own");
+        await Refused(await Upload(File(2), 2026), "Choose CPT codes from CMS files and your own AMA file");
         await Ok(await Accept("upload", LicenseSha, statements));
         await Refused(await Upload("code,description\n", 2026), "first line");
         await Refused(await Upload($"code,type,description\n{Code(1)},long\n", 2026), "Line 2");

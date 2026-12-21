@@ -144,7 +144,7 @@ public static class AdminEndpoints
 
         if (body.CptMode is not (CptSettings.None or CptSettings.Download or CptSettings.Upload))
         {
-            return Refused("Choose None, Download from CMS files or Upload your own.");
+            return Refused("Choose No CPT codes, CPT codes from CMS files, or CPT codes from CMS files and your own AMA file.");
         }
 
         if (body.CptMode != CptSettings.None && body.Acceptance is null)

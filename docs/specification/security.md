@@ -71,7 +71,7 @@ Off until an Admin accepts the license. Each use is its own permission, checked 
 
 | Permission | Needs |
 | --- | --- |
-| Download from CMS, or upload a file | License accepted, with its attestation |
+| CPT codes from CMS files, or your own AMA file | License accepted, with its attestation |
 | Web, REST API, exports, archived files | The same, and the channel turned on |
 | Foundry | The same, and the Foundry line of the AI attestation |
 | MCP | The same, the MCP line, and the channel turned on |

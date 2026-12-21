@@ -258,8 +258,8 @@ public static class Licenses
 
     /// <summary>
     /// Accepts the licenses chosen, at once, each with exactly the confirmations it needs (CPT-04, CPT-11, CPT-12). A
-    /// license that needs another needs it held or chosen with it. Accepting the AMA license keeps Upload your own when
-    /// that is the mode, and otherwise sets Download from CMS files.
+    /// license that needs another needs it held or chosen with it. Accepting the AMA license keeps CPT codes from CMS files and
+    /// your own AMA file when that is the mode, and otherwise sets CPT codes from CMS files.
     /// </summary>
     public static async Task AcceptAsync(
         NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<DatasetLicense> contractors, DateOnly today)

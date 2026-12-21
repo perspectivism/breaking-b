@@ -41,6 +41,9 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
 
         var build = page.GetByRole(AriaRole.Region, new() { Name = "Source and build" });
         await Expect(build).ToContainTextAsync("Local build");
+        // An image not built from a release says so beside its version, here and in the footer.
+        await Expect(build).ToContainTextAsync("(local build)");
+        await Expect(page.GetByRole(AriaRole.Contentinfo)).ToContainTextAsync("(local build)");
         await Expect(build).ToContainTextAsync("Ask the operator of this instance for its source.");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the license" }).ClickAsync();

@@ -23,16 +23,16 @@ Until setup is finished, the application programming interface (API) and Model C
 
 ## Steps
 
-Sign in to the web app as an Admin; setup opens by itself. Nothing is saved until **Finish setup**, and the server checks every choice again then.
+Sign in to the web app as an Admin; setup opens by itself and shows which of its five steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
 
-1. **CPT content.** Healthcare Common Procedure Coding System (HCPCS) Level II codes are always included. Choose one:
-   - **None: HCPCS Level II only**, the default.
-   - **Download from CMS files**: CPT codes and descriptions from CMS's pricing files.
-   - **Upload your own**: also descriptions from a file you hold a license for, uploaded afterwards on the CPT content page.
+1. **CPT codes.** Healthcare Common Procedure Coding System (HCPCS) Level II codes are always included. Choose one:
+   - **No CPT codes**, the default: Level II only, such as drugs, supplies, equipment and ambulance services.
+   - **CPT codes from CMS files**: the CPT codes and descriptions in CMS's own pricing files, such as the physician fee schedule.
+   - **CPT codes from CMS files and your own AMA file**: the same, plus descriptions from a CPT data file you license from the American Medical Association (AMA), uploaded afterwards on the CPT content page.
 
    For either of the last two, read CMS's license text as Breaking B last read it, tick each statement, and accept. Then choose where CPT content is served, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). Every channel and destination starts off. [Data licensing](../data-licensing.md#cpt-content) explains each.
 
-   ![First-run setup at the CPT content step, with Download from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.](../screenshots/setup-cpt.png)
+   ![First-run setup at the CPT codes step, with CPT codes from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.](../screenshots/setup-cpt.png)
 
 2. **Data updates.** How often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
 3. **Notifications.** Optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.

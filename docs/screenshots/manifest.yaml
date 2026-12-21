@@ -111,10 +111,10 @@ screenshots:
       - docs/search.md
   - file: setup-cpt.png
     page: First-run setup
-    state: An Admin on an instance not yet set up, at the CPT content step with Download from CMS files chosen, on a synthetic license text.
+    state: An Admin on an instance not yet set up, at the CPT codes step with CPT codes from CMS files chosen, on a synthetic license text.
     viewport: 1280
     theme: light
-    alt: First-run setup at the CPT content step, with Download from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.
+    alt: First-run setup at the CPT codes step, with CPT codes from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.
     usedIn:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png

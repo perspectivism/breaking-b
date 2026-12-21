@@ -104,6 +104,23 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
 
         await page.Keyboard.PressAsync("Escape");
         await Expect(help).ToBeHiddenAsync();
+
+        // Ctrl or Cmd+Enter prices only on the worksheet, so Help lists it only there.
+        await page.GotoAsync("/glossary");
+        await page.Keyboard.PressAsync("?");
+        await Expect(help).ToContainTextAsync("Search");
+        await Expect(help).Not.ToContainTextAsync("Price or Reprice");
+    }
+
+    [Fact]
+    public async Task The_header_shows_the_logo_and_name_and_leads_to_the_worksheet()
+    {
+        var page = await web.OpenAsync();
+        await page.GotoAsync("/glossary");
+        var brand = page.GetByRole(AriaRole.Banner).GetByRole(AriaRole.Link, new() { Name = "Breaking B", Exact = true });
+        await Expect(brand.Locator("img[src=\"favicon.svg\"]")).ToBeVisibleAsync();
+        await brand.ClickAsync();
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/$"));
     }
 
     [Theory]

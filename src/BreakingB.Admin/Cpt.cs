@@ -9,7 +9,7 @@ public static class Statements
     public const string Accept =
         "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.";
 
-    /// <summary>For Upload your own, the first confirmation instead covers the uploaded file (CPT-04).</summary>
+    /// <summary>For CPT codes from CMS files and your own AMA file, the first confirmation instead covers the uploaded file (CPT-04).</summary>
     public const string AcceptUpload =
         "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.";
 
