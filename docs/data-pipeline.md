@@ -63,7 +63,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | --- | --- |
 | `migrate` | Updates the database schema |
 | `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
-| `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, roll back), and sends new notices to webhooks |
+| `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, keep, roll back), and sends new notices to webhooks |
 | `ingest watch` | Runs until stopped, for Docker Compose: `ingest check` at start and whenever it is due (looked at hourly), and `ingest commands` within 15 seconds of a waiting request ([Docker Compose](deployment/docker-compose.md)) |
 | `jobs run` | Runs until stopped: prices queued bulk jobs, then compares queued payment reconciliations of complete jobs, looking for one every 5 seconds while idle; when stopped, a held job may finish within `Jobs__StopGrace` |
 | `db tunnel <host> <port>` | Relays `127.0.0.1:5432` in its pod to PostgreSQL until stopped, for `db-connect.sh` ([database access](deployment/database-access.md#azure)); needs no connection string |
@@ -211,19 +211,30 @@ An approval covers the file reviewed and the failed checks shown. If the release
 
 ## Checks
 
+A release that fails a check is held: the file cannot be right as read.
+
 | Check | Fails when |
 | --- | --- |
 | File | It is damaged, or has no rows |
 | Structure | A column is new, missing or unknown, or a fixed-width layout differs |
 | Values | One cannot be read as its type, is blank where it may not be, has no column name, or a key repeats |
 | Dates | They leave a gap after or before another release, or partly overlap one; or the release corrects one that a later release has replaced for some dates |
-| Rows | More than 10 percent are added, or removed |
-| Extreme amounts | Any amount more than doubles or halves |
-| Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
 | References | An ambulance locality is not in the ZIP code file |
 | Formula | An [ambulance amount](payment-systems/ambulance.md#formula-check) differs from what the fee schedule formula makes of its row's inputs, or stands in a column that does not apply to its kind of service; or the [anesthesia conversion factors](payment-systems/anesthesia.md#formula-check) do not follow the national factors their columns' names state, or do not fit them under the release's own shares, if it has any |
 
-Rows and amounts are compared with the release in use before it; a revision, with its own earlier revision in use. A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken. A release before it with no rows in a table has nothing to compare there. The limits are settings; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved. These checks find anomalies. They cannot prove that a column still means what it did.
+A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken.
+
+How much a release changes never holds it ([decision 0060](adr/0060-change-checks-report.md)). Each table's rows and amounts are compared with the release in use before it, or a revision with its own earlier revision in use, and each measurement gets a severity:
+
+| Measurement | Critical | Warning |
+| --- | --- | --- |
+| Rows | More than 50 percent removed | More than 10 percent removed |
+| Extreme amounts | Any amount more than doubles or halves |  |
+| Amounts |  | More than 5 percent move over 25 percent, appear or disappear |
+
+Anything else is info, including added rows: CMS's quarterly files are full files that grow. A release before it with no rows in a table has nothing to compare there. The limits are settings, except the 50 percent; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved.
+
+The Releases screen shows every measurement with its severity, and **With findings** lists the releases that have a critical or warning one; the Status screen lists those in use. A critical finding sends the Admins a notice and a webhook message once the release is published, and stays on the Status screen until an Admin chooses **Keep** or **Roll back** on the Releases screen. These checks find anomalies. They cannot prove that a column still means what it did: a file whose columns shifted but still read prices until it is rolled back.
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 

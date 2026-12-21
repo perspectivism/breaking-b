@@ -6,10 +6,12 @@ using Npgsql;
 
 namespace BreakingB.Ingestion.Storage;
 
-public sealed record CheckResult(string Name, bool Passed, string Detail);
+/// <summary>A check's outcome. A measurement of change always passes and carries a <see cref="Findings"/> severity instead.</summary>
+public sealed record CheckResult(string Name, bool Passed, string Detail, string? Severity = null);
 
 /// <summary>
-/// Compares a staged release with its neighbors (ING-05, ING-13). These checks detect anomalies;
+/// Compares a staged release with its neighbors (ING-05, ING-13). Dates, references and formulas that do not fit hold the
+/// release; how much it changes is reported with a severity and never holds it (ADR 0060). These checks detect anomalies;
 /// they do not prove that a column still means the same thing.
 /// </summary>
 internal static class Validation
@@ -199,12 +201,17 @@ internal static class Validation
             new { baseline },
             commandTimeout: 0);
         // A baseline with no rows here, such as one whose rows a license removal deleted (ADR 0047), has nothing to compare.
+        // Added rows are new codes or a fuller file, and are reported only; removed rows may be codes CMS ended or a file
+        // read wrong, so the share removed sets the severity.
         var rows = before == 0
-            ? new CheckResult($"{target.Table}: rows", true, "The release it follows has no rows here to compare with.")
+            ? new CheckResult($"{target.Table}: rows", true, "The release it follows has no rows here to compare with.", Findings.Info)
             : new CheckResult(
                 $"{target.Table}: rows",
-                Math.Max(added, removed) * 100 <= before * bounds.RowChangePercent,
-                $"{added} rows added and {removed} removed, of {before}.");
+                true,
+                $"{added} rows added and {removed} removed, of {before}.",
+                removed * 100 > before * Findings.CriticalRemovalPercent ? Findings.Critical
+                : removed * 100 > before * bounds.RowChangePercent ? Findings.Warning
+                : Findings.Info);
         if (!target.Amounts.Any())
         {
             return [rows];
@@ -225,9 +232,15 @@ internal static class Validation
         [
             rows,
             new CheckResult(
-                $"{target.Table}: extreme amounts", extreme * 100 <= total * bounds.ExtremeShare, $"{extreme} of {total} amounts moved by more than a factor of {bounds.ExtremeRatio:0.##}."),
+                $"{target.Table}: extreme amounts",
+                true,
+                $"{extreme} of {total} amounts moved by more than a factor of {bounds.ExtremeRatio:0.##}.",
+                extreme * 100 > total * bounds.ExtremeShare ? Findings.Critical : Findings.Info),
             new CheckResult(
-                $"{target.Table}: amounts", large * 100 <= total * bounds.LargeChangeShare, $"{large} of {total} amounts moved more than {bounds.LargeChangePercent:0.##} percent."),
+                $"{target.Table}: amounts",
+                true,
+                $"{large} of {total} amounts moved more than {bounds.LargeChangePercent:0.##} percent.",
+                large * 100 > total * bounds.LargeChangeShare ? Findings.Warning : Findings.Info),
         ];
     }
 

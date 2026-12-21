@@ -89,7 +89,7 @@ Both are versioned data in `data/sources/`, checked against a schema, and togeth
 | Types | A value does not parse; a blank would become zero |
 | References | A code, locality or state is unknown |
 | Dates | A gap or overlap with the release before |
-| Change | Rows or amounts change beyond the [publication bounds](non-functional-requirements.md#design-values) |
+| Change | Never: rows or amounts that change beyond the [publication bounds](non-functional-requirements.md#design-values) are reported as a warning or critical ([decision 0060](../adr/0060-change-checks-report.md)) |
 | Sample | An independent CMS sample, where one exists, disagrees |
 | Formula | A published amount cannot be reproduced where [A1 showed it can](../payment-systems/anesthesia.md#formula-check) |
 

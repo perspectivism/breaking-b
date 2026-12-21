@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { FieldChecks, cutoffProblem, jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { JobsApi, type ReconciliationDownload } from './jobs-api';
@@ -54,6 +55,7 @@ export class Reconciliation implements OnInit {
   protected readonly notice = signal<string | null>(null);
   protected readonly traces = signal(false);
   protected readonly cutoff = signal('');
+  protected readonly checks = new FieldChecks(() => cutoffProblem(this.cutoff()));
   /** The cursor of each page shown so far; the last is the current page's. */
   private readonly cursors = signal<readonly number[]>([0]);
   protected readonly next = signal<number | null>(null);
@@ -186,8 +188,11 @@ export class Reconciliation implements OnInit {
 
   /** Attach 835 (RCN-01): the file is read once as it streams, and only the fields reconciliation uses are kept. */
   async attach(file: Blob): Promise<void> {
+    this.notice.set(sizeProblem(file, jobMostBytes, 'Attach a file of at most 100 MB.'));
+    if (this.notice() !== null) {
+      return;
+    }
     this.sending.set(true);
-    this.notice.set(null);
     try {
       await firstValueFrom(this.api.attach(this.id(), file));
       this.status.set(null);
@@ -201,10 +206,14 @@ export class Reconciliation implements OnInit {
 
   protected typeCutoff(event: Event): void {
     this.cutoff.set((event.target as HTMLInputElement).value);
+    this.checks.typed('cutoff');
   }
 
   /** Compares again with the releases published by the day, or, with none, the job's own data (ING-19). */
   protected async compare(publishedAsOf: string | null): Promise<void> {
+    if (publishedAsOf !== null && !this.checks.all(['cutoff'])) {
+      return;
+    }
     this.notice.set(null);
     try {
       await firstValueFrom(this.api.compareAsOf(this.id(), publishedAsOf));

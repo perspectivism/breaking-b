@@ -67,7 +67,10 @@ file; flags win, then the environment, then the file, then a prompt):
                              AI_MAX_OUTPUT_TOKENS, AI_BATCH_REQUESTS,
                              AI_DAILY_REQUESTS, AI_BATCH_SEARCHES and
                              AI_DAILY_SEARCHES: first-install AI usage
-                             limits. Never asked.
+                             limits: 100 to 16,000 tokens; 1 to 500
+                             requests a batch, 1 to 100,000 a day; 1 to
+                             1,500 searches a batch, 1 to 300,000 a day; a
+                             batch no more than a day. Never asked.
   --budget N                 BUDGET: monthly budget alert in US dollars
                              (default the size's estimate, rounded up). It
                              covers the cluster's nodes only when you may

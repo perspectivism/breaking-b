@@ -4,9 +4,10 @@ using Npgsql;
 namespace BreakingB.Web.Tests;
 
 /// <summary>
-/// What the administration screens show in the browser tests and screenshots: a synthetic license text, and a held
-/// release of the ambulance fee schedule whose file changed its columns, and payment modifiers read from a version of
-/// chapter 12 in synthetic letter-first shapes (ADR 0021). Nothing here is CMS content.
+/// What the administration screens show in the browser tests and screenshots: a synthetic license text, a held release
+/// of the ambulance fee schedule whose file changed its columns, a published one with a critical finding that waits for
+/// an Admin (ADR 0060), and payment modifiers read from a version of chapter 12 in synthetic letter-first shapes
+/// (ADR 0021). Nothing here is CMS content.
 /// </summary>
 public static class AdminData
 {
@@ -39,6 +40,24 @@ public static class AdminData
               (@held, '{"missing": ["RVU_GROUND"], "unexpected": ["GROUND_RVU"], "samples": {"GROUND_RVU": ["1.00", "1.75", "2.25"]}, "types": {"RVU_GROUND": "number", "GROUND_RVU": "number"}}');
             """,
             new { held });
+        await connection.ExecuteAsync(
+            """
+            WITH published AS (
+              INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, publisher_date, published_at)
+              VALUES ('ambulance', '2028 Synthetic', 2028, 'https://www.cms.gov/a', 'https://www.cms.gov/synthetic-2028.zip', 'published',
+                '[2028-01-01,2029-01-01)', '2026-11-02', '2026-11-03T00:00:00Z')
+              RETURNING id),
+            checks AS (
+              INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity)
+              SELECT id, c.name, true, c.detail, c.severity FROM published, (VALUES
+                ('rate_ambulance: rows', '0 rows added and 3 removed, of 5.', 'critical'),
+                ('rate_ambulance: amounts', '1 of 8 amounts moved more than 25 percent.', 'warning'),
+                ('rate_ambulance: extreme amounts', '0 of 8 amounts moved by more than a factor of 2.', 'info')) AS c (name, detail, severity))
+            INSERT INTO release.notice (kind, dataset_id, release_id, message, sent_at)
+            SELECT 'findings', 'ambulance', id,
+              '2028 Synthetic is published with critical findings: rate_ambulance: rows: 0 rows added and 3 removed, of 5. Keep it or roll it back on the Releases page.', now()
+            FROM published;
+            """);
         await connection.ExecuteAsync(
             """
             INSERT INTO release.document (id, title) VALUES ('claims-manual-12', 'Chapter 12') ON CONFLICT DO NOTHING;

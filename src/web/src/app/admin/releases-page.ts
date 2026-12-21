@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
@@ -66,8 +66,9 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
 
 /**
  * The Releases screen (ADM-04, ADM-05): every release with its state; a held one with why, its checks and its
- * layout change. Approve, reject, retry and roll back are queued for ingestion, which checks each again, and so
- * is a CMS file an Admin supplies for a held release that has none (ING-21).
+ * layout change; each measurement of change with its severity (ING-13, ADR 0060). Approve, reject, retry, keep and
+ * roll back are queued for ingestion, which checks each again, and so is a CMS file an Admin supplies for a held
+ * release that has none (ING-21).
  */
 @Component({
   selector: 'app-releases-page',
@@ -84,6 +85,7 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
       <select id="release-status" (change)="show($any($event.target).value)">
         <option value="held" [selected]="filter() === 'held'">Held</option>
         <option value="published" [selected]="filter() === 'published'">Published</option>
+        <option value="findings" [selected]="filter() === 'findings'">With findings</option>
         <option value="" [selected]="filter() === ''">All</option>
       </select>
     </div>
@@ -111,9 +113,7 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
             <ul>
               @for (c of r.checks; track c.name) {
                 <li>
-                  <app-status [kind]="c.passed ? 'neutral' : 'critical'"
-                    >{{ checkName(c.name) }}:</app-status
-                  >
+                  <app-status [kind]="checkKind(c)">{{ checkLabel(c) }}:</app-status>
                   {{ c.detail }}
                 </li>
               }
@@ -184,6 +184,12 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               </div>
             }
           }
+          @if (r.status === 'published' && r.findingsOpen) {
+            <p class="hint">
+              Critical findings wait for your decision. Keep the release if the change is what CMS
+              published, or roll it back.
+            </p>
+          }
           <div class="actions">
             @if (r.status === 'held') {
               <button type="button" class="primary" (click)="act(r, 'approve')">Approve</button>
@@ -191,6 +197,9 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               <button type="button" (click)="act(r, 'retry')">Retry</button>
             }
             @if (r.status === 'published') {
+              @if (r.findingsOpen) {
+                <button type="button" class="primary" (click)="act(r, 'keep')">Keep</button>
+              }
               <button type="button" (click)="act(r, 'roll_back')">Roll back</button>
             }
           </div>
@@ -212,14 +221,27 @@ export class ReleasesPage {
   private readonly api = inject(AdminApi);
   protected readonly releases = signal<readonly Release[] | null>(null);
   protected readonly failed = signal(false);
-  protected readonly filter = signal('held');
+  protected readonly filter = signal(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('show') === 'findings' ? 'findings' : 'held',
+  );
   protected readonly notice = signal('');
   protected readonly statusKinds = statusKinds;
   protected readonly statusNames = statusNames;
 
-  /** A check's recorded name, as a label. */
-  protected checkName(name: string): string {
-    return name.charAt(0).toUpperCase() + name.slice(1);
+  /** A check's recorded name, as a label, with the severity of a critical or warning finding. */
+  protected checkLabel(check: Schemas['ReleaseCheck']): string {
+    const name = check.name.charAt(0).toUpperCase() + check.name.slice(1);
+    return check.severity === 'critical' || check.severity === 'warning'
+      ? `${name} (${check.severity})`
+      : name;
+  }
+
+  /** A failed check holds the release; a finding is critical, a warning, or for information only. */
+  protected checkKind(check: Schemas['ReleaseCheck']): StatusKind {
+    if (!check.passed || check.severity === 'critical') {
+      return 'critical';
+    }
+    return check.severity === 'warning' ? 'caution' : 'neutral';
   }
   protected readonly account = inject(AccountService);
   /** The release a mapping proposal is being asked for (AI-05). */
@@ -237,14 +259,17 @@ export class ReleasesPage {
 
   read(): void {
     this.failed.set(false);
-    this.api.releases(this.filter() || undefined).subscribe({
-      next: (response) => {
-        this.releases.set(response.releases);
-      },
-      error: () => {
-        this.failed.set(true);
-      },
-    });
+    const filter = this.filter();
+    this.api
+      .releases(filter === 'findings' ? undefined : filter || undefined, filter === 'findings')
+      .subscribe({
+        next: (response) => {
+          this.releases.set(response.releases);
+        },
+        error: () => {
+          this.failed.set(true);
+        },
+      });
   }
 
   protected show(status: string): void {
@@ -293,7 +318,10 @@ export class ReleasesPage {
     });
   }
 
-  protected act(release: Release, action: 'approve' | 'reject' | 'retry' | 'roll_back'): void {
+  protected act(
+    release: Release,
+    action: 'approve' | 'keep' | 'reject' | 'retry' | 'roll_back',
+  ): void {
     const body: Schemas['CommandBody'] =
       action === 'approve'
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }

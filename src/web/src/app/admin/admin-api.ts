@@ -72,8 +72,15 @@ export class AdminApi {
     return this.http.get<Schemas['AuditResponse']>(`${admin}/audit`, { params });
   }
 
-  releases(status?: string): Observable<Schemas['ReleasesResponse']> {
-    const params = status ? new HttpParams().set('status', status) : undefined;
+  /** Releases in a state, or with critical or warning findings (ADR 0060). */
+  releases(status?: string, findings = false): Observable<Schemas['ReleasesResponse']> {
+    let params = new HttpParams();
+    if (status) {
+      params = params.set('status', status);
+    }
+    if (findings) {
+      params = params.set('findings', true);
+    }
     return this.http.get<Schemas['ReleasesResponse']>(`${admin}/releases`, { params });
   }
 

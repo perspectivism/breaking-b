@@ -1,10 +1,20 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
-import { ChannelsForm, LicenseForm, destinationNames, modeHints, modeNames } from './cpt-parts';
+import {
+  ChannelsForm,
+  LicenseForm,
+  destinationNames,
+  modeHints,
+  modeNames,
+  uploadGuide,
+} from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
+import { FieldChecks, limitProblem, typed, webhookProblem } from '../shared/field-checks';
+import { settingsLimits } from './settings-limits';
+import { yearChoices, yearsHint, yearsText } from './years';
 
 type Step = 'cpt' | 'updates' | 'notices' | 'ai' | 'review';
 
@@ -129,10 +139,22 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
                 />
                 <label [for]="'mode-' + m">{{ modeNames[m] }}</label>
               </div>
-              <p class="hint option-hint" [id]="'mode-hint-' + m">{{ modeHints[m] }}</p>
+              <p class="hint option-hint" [id]="'mode-hint-' + m">
+                {{ modeHints[m] }}
+                @if (m === 'upload') {
+                  Setup doesn't take the file: once setup is finished, upload it in Administration,
+                  on the CPT content page.
+                  <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
+                    >How to convert your AMA file</a
+                  >
+                }
+              </p>
             }
           </fieldset>
           @if (mode() !== 'none') {
+            @if (checks.error('setup-license'); as message) {
+              <p class="error" id="setup-license" tabindex="-1">{{ message }}</p>
+            }
             @if (acceptance()) {
               <p><app-status kind="neutral">License accepted for this setup.</app-status></p>
               <p class="hint">
@@ -145,7 +167,7 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
                 [cpt]="s.cpt"
                 [mode]="$any(mode())"
                 action="Accept and continue"
-                (accepted)="acceptance.set($event)"
+                (accepted)="acceptance.set($event); checks.typed('setup-license')"
               />
             }
             <app-channels-form [channels]="channels()" (changed)="channels.set($event)" />
@@ -190,15 +212,22 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
         @case ('updates') {
           <h2>Data updates</h2>
           <div class="field">
-            <label for="setup-every">Check each dataset every, in hours</label>
+            <label for="setup-every">Check each dataset every, in hours (1 to 744)</label>
             <input
               id="setup-every"
               type="number"
-              min="1"
-              max="744"
               [value]="hoursOf(ingestion().checkEvery)"
-              (input)="setIngestion({ checkEvery: durationOf(+$any($event.target).value) })"
+              [attr.aria-invalid]="checks.error('setup-every') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('setup-every')"
+              (input)="
+                setIngestion({ checkEvery: durationOf(+$any($event.target).value) });
+                checks.typed('setup-every')
+              "
+              (blur)="checks.leave('setup-every')"
             />
+            @if (checks.error('setup-every'); as message) {
+              <p class="error" id="setup-every-error">{{ message }}</p>
+            }
           </div>
           <div class="check">
             <input
@@ -213,13 +242,25 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
           </div>
           <div class="field">
             <label for="setup-years">Earlier years to load</label>
-            <input
+            <select
               id="setup-years"
-              type="number"
-              min="0"
-              [value]="ingestion().yearsBack ?? 0"
-              (input)="setIngestion({ yearsBack: +$any($event.target).value })"
-            />
+              [attr.aria-invalid]="checks.error('setup-years') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('setup-years', 'setup-years-hint')"
+              (change)="
+                setIngestion({ yearsBack: +$any($event.target).value }); checks.typed('setup-years')
+              "
+              (blur)="checks.leave('setup-years')"
+            >
+              @for (y of yearChoices(+(ingestion().yearsBack ?? 0)); track y) {
+                <option [value]="y" [selected]="y === +(ingestion().yearsBack ?? 0)">
+                  {{ yearsText(y) }}
+                </option>
+              }
+            </select>
+            <p id="setup-years-hint" class="hint">{{ yearsHint }}</p>
+            @if (checks.error('setup-years'); as message) {
+              <p class="error" id="setup-years-error">{{ message }}</p>
+            }
           </div>
           <div class="check">
             <input
@@ -244,9 +285,17 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
               type="url"
               inputmode="url"
               [value]="webhook()"
-              (input)="webhook.set($any($event.target).value)"
+              [attr.aria-invalid]="checks.error('setup-webhook') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('setup-webhook', 'setup-webhook-hint')"
+              (input)="webhook.set($any($event.target).value); checks.typed('setup-webhook')"
+              (blur)="checks.leave('setup-webhook')"
             />
-            <p class="hint">A public https:// address. It is shown and logged by its host only.</p>
+            <p id="setup-webhook-hint" class="hint">
+              A public https:// address. It is shown and logged by its host only.
+            </p>
+            @if (checks.error('setup-webhook'); as message) {
+              <p class="error" id="setup-webhook-error">{{ message }}</p>
+            }
           </div>
         }
         @case ('ai') {
@@ -287,7 +336,7 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
         @if (step() === 'review') {
           <button type="button" class="primary" (click)="finish()">Finish setup</button>
         } @else {
-          <button type="button" class="primary" [disabled]="!ready()" (click)="go(1)">Next</button>
+          <button type="button" class="primary" (click)="go(1)">Next</button>
         }
       </div>
     } @else if (failed()) {
@@ -326,14 +375,18 @@ export class SetupWizard {
   protected readonly modes = ['none', 'download', 'upload'] as const;
   protected readonly modeNames = modeNames;
   protected readonly modeHints = modeHints;
+  protected readonly uploadGuide = uploadGuide;
   protected readonly destinationNames = destinationNames;
   protected readonly hoursOf = hoursOf;
   protected readonly durationOf = durationOf;
   protected readonly index = computed(() => steps.findIndex((s) => s.id === this.step()));
-  /** CPT content needs an accepted license unless it is None. */
-  protected readonly ready = computed(
-    () => this.step() !== 'cpt' || this.mode() === 'none' || this.acceptance() !== null,
-  );
+  protected readonly yearChoices = yearChoices;
+  protected readonly yearsText = yearsText;
+  protected readonly yearsHint = yearsHint;
+  private readonly aiForm = viewChild(AiSettingsForm);
+
+  /** Field errors (DSN-09), checked on leaving a field and on Next; Next stays enabled. */
+  protected readonly checks = new FieldChecks((id) => this.problem(id));
 
   constructor() {
     this.read();
@@ -360,6 +413,25 @@ export class SetupWizard {
   protected choose(mode: 'none' | 'download' | 'upload'): void {
     this.mode.set(mode);
     this.acceptance.set(null);
+    this.checks.typed('setup-license');
+  }
+
+  private problem(id: string): string | null {
+    switch (id) {
+      case 'setup-license':
+        // CPT content needs an accepted license unless it is None.
+        return this.mode() === 'none' || this.acceptance() !== null
+          ? null
+          : 'Accept the license below, or choose No CPT codes.';
+      case 'setup-every':
+        return limitProblem(settingsLimits.checkEveryHours, typed(id));
+      case 'setup-years':
+        return limitProblem(settingsLimits.yearsBack, typed(id));
+      case 'setup-webhook':
+        return this.webhook().trim() === '' ? null : webhookProblem(this.webhook());
+      default:
+        return null;
+    }
   }
 
   /** The AI destinations that would receive CPT content: Foundry when connected, MCP when its channel is on. */
@@ -386,7 +458,26 @@ export class SetupWizard {
   }
 
   protected go(by: number): void {
+    if (by > 0 && !this.stepIsRight()) {
+      return;
+    }
     this.step.set(steps[this.index() + by]?.id ?? this.step());
+  }
+
+  /** Checks the step's fields before Next; shows each error and focuses the first. */
+  private stepIsRight(): boolean {
+    switch (this.step()) {
+      case 'cpt':
+        return this.checks.all(['setup-license']);
+      case 'updates':
+        return this.checks.all(['setup-every', 'setup-years']);
+      case 'notices':
+        return this.checks.all(['setup-webhook']);
+      case 'ai':
+        return this.aiForm()?.check() !== false;
+      default:
+        return true;
+    }
   }
 
   protected finish(): void {

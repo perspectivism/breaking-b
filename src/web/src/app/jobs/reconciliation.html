@@ -9,8 +9,8 @@
   <h2 id="job-reconciliation">Payment reconciliation</h2>
   <p class="hint">
     Attach the 835 remittance files that answer this job's claims to compare what Medicare reported
-    paying with each estimate. Up to 10 files; each is read once and not kept, only the amounts and
-    codes the comparison uses are.
+    paying with each estimate. Up to 10 files of at most 100 MB; each is read once and not kept,
+    only the amounts and codes the comparison uses are.
   </p>
   <div class="actions">
     <input
@@ -48,13 +48,28 @@
     }
     <p>{{ s.note }}</p>
 
+    <label class="cutoff-label" for="cutoff">Use only data published by, today or earlier</label>
+    <p class="hint" id="cutoff-hint">
+      Checks a payment against the rates available on that day, such as the day it was paid; later
+      corrections from CMS are left out. Claims keep their own dates of service.
+    </p>
     <div class="filters cutoff">
-      <label class="field"
-        >Compare with releases published by
-        <input type="date" [value]="cutoff()" (input)="typeCutoff($event)" />
-      </label>
-      <button type="button" [disabled]="cutoff() === ''" (click)="compare(cutoff())">
-        Compare as of this date
+      <div class="field">
+        <input
+          id="cutoff"
+          type="date"
+          [value]="cutoff()"
+          [attr.aria-invalid]="checks.error('cutoff') ? true : null"
+          [attr.aria-describedby]="checks.describedBy('cutoff', 'cutoff-hint')"
+          (input)="typeCutoff($event)"
+          (blur)="checks.leave('cutoff')"
+        />
+        @if (checks.error("cutoff"); as message) {
+          <p class="error" id="cutoff-error">{{ message }}</p>
+        }
+      </div>
+      <button type="button" (click)="compare(cutoff())">
+        Compare with data published by this day
       </button>
       @if (s.publishedAsOf) {
         <button type="button" (click)="compare(null)">Compare with the job's data</button>

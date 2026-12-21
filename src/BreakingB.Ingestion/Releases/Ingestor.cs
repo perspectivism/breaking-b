@@ -566,6 +566,9 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             case "roll_back" when release.Status == ReleaseStatus.Published:
                 await Publisher.RollBackAsync(store, release, command.RequestedBy);
                 return null;
+            case "keep" when release.Status == ReleaseStatus.Published:
+                await store.ResolveFindingsAsync(release.Id);
+                return null;
             case "load" when release.Status == ReleaseStatus.Published:
                 return null;
             case "approve" when release is { Status: ReleaseStatus.Held, HeldReason: HeldReason.Approval or HeldReason.Validation }:

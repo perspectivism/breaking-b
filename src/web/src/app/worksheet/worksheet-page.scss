@@ -55,14 +55,9 @@ h2 {
   font-weight: normal;
 }
 
+// The global field error, with room above it.
 .error {
-  margin: var(--space-1) 0 0;
-  color: var(--color-critical);
-  font-size: var(--font-size-small);
-}
-
-[aria-invalid="true"] {
-  border-color: var(--color-critical);
+  margin-top: var(--space-1);
 }
 
 .marker {

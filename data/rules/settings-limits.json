@@ -1,0 +1,88 @@
+{
+  "batchRequests": {
+    "min": 1,
+    "max": 500,
+    "whole": true,
+    "message": "Allow from 1 to 500 web lookup requests a batch."
+  },
+  "batchSearches": {
+    "min": 1,
+    "max": 1500,
+    "whole": true,
+    "message": "Allow from 1 to 1,500 billable searches a batch."
+  },
+  "bulkJobHours": {
+    "min": 1,
+    "max": 720,
+    "whole": true,
+    "message": "Keep bulk jobs from 1 to 720 hours."
+  },
+  "checkEveryHours": {
+    "min": 1,
+    "max": 744,
+    "whole": true,
+    "message": "Check each dataset every 1 to 744 hours (31 days)."
+  },
+  "dailyRequests": {
+    "min": 1,
+    "max": 100000,
+    "whole": true,
+    "message": "Allow from 1 to 100,000 web lookup requests a day."
+  },
+  "dailySearches": {
+    "min": 1,
+    "max": 300000,
+    "whole": true,
+    "message": "Allow from 1 to 300,000 billable searches a day."
+  },
+  "extremeRatio": {
+    "min": 1,
+    "minExclusive": true,
+    "message": "An extreme change is a number of times larger or smaller above 1."
+  },
+  "extremeShare": {
+    "min": 0,
+    "max": 100,
+    "message": "Enter a percent of amounts from 0 to 100."
+  },
+  "findingDays": {
+    "min": 1,
+    "max": 365,
+    "whole": true,
+    "message": "Keep web findings from 1 to 365 days."
+  },
+  "largeChangePercent": {
+    "min": 0,
+    "minExclusive": true,
+    "message": "A large change is a percent above 0."
+  },
+  "largeChangeShare": {
+    "min": 0,
+    "minExclusive": true,
+    "max": 100,
+    "message": "Enter a percent of amounts above 0, up to 100."
+  },
+  "maxOutputTokens": {
+    "min": 100,
+    "max": 16000,
+    "whole": true,
+    "message": "Allow from 100 to 16,000 output tokens a request."
+  },
+  "rowChangePercent": {
+    "min": 0,
+    "minExclusive": true,
+    "max": 100,
+    "message": "Enter a percent of rows above 0, up to 100."
+  },
+  "userLoadYearsBack": {
+    "min": 0,
+    "whole": true,
+    "message": "Enter a whole number of years, or leave it empty for no limit."
+  },
+  "yearsBack": {
+    "min": 0,
+    "max": 3,
+    "whole": true,
+    "message": "Load from 0 to 3 earlier years; older years load on demand."
+  }
+}

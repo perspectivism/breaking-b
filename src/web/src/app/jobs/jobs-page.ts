@@ -3,10 +3,13 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { JobsApi } from './jobs-api';
 import { formatName, stateKind, stateName } from './job-view';
+
+const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.';
 
 /**
  * Bulk jobs (BULK-01): a CSV batch, an 837P file or an 837I outpatient file is added with Choose file or by drag and
@@ -201,6 +204,14 @@ export class JobsPage {
           ? 'This is an 835 remittance file. Attach it on the page of the 837 job it answers, or add it together with its 837 file.'
           : 'Add one file, or one 837 file with its 835 file.',
       );
+      return;
+    }
+    // The server's limit and message (RequestLimits), before any of the file is sent.
+    const large = files
+      .map((f) => sizeProblem(f, jobMostBytes, tooLarge))
+      .find((problem) => problem !== null);
+    if (large) {
+      this.failure.set(large);
       return;
     }
     this.pending = {

@@ -16,6 +16,12 @@
   --color-on-accent: light-dark(#ffffff, #12161c);
   --color-highlight: light-dark(#e3f0f6, #20394a);
 
+  // Buttons under the pointer: a button turns --color-highlight on hover and --color-pressed while pressed;
+  // a primary button deepens its accent.
+  --color-pressed: light-dark(#c9e2ec, #2c5068);
+  --color-accent-hover: light-dark(#084a63, #8fd4ed);
+  --color-accent-pressed: light-dark(#05384c, #b0e2f4);
+
   // Status (DSN-06): each means one thing everywhere, always with an icon and a word.
   --color-neutral: var(--color-text);
   --color-info: light-dark(#2456a6, #8fb8f5);

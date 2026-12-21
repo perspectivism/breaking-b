@@ -43,6 +43,17 @@ textarea {
   font: inherit;
 }
 
+// A field's error, shown when the field is left or the form sent (DSN-09); on every screen.
+.error {
+  margin: 0;
+  color: var(--color-critical);
+  font-size: var(--font-size-small);
+}
+
+[aria-invalid="true"] {
+  border-color: var(--color-critical);
+}
+
 // One cursor for everything a single click acts on, on every screen; text fields keep the text cursor.
 button,
 select,
@@ -59,6 +70,39 @@ button.primary {
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-weight: 600;
+}
+
+// Every button answers the pointer: a tint and an accent edge on hover, a deeper tint and a slight
+// press while held. Buttons drawn as links or glossary terms keep their own look.
+button:not(.link, .term) {
+  transition:
+    background-color var(--motion-small) var(--motion-easing),
+    border-color var(--motion-small) var(--motion-easing),
+    transform var(--motion-small) var(--motion-easing);
+}
+
+button:not(.link, .term, .primary, :disabled):hover {
+  border-color: var(--color-accent);
+  background: var(--color-highlight);
+}
+
+button:not(.link, .term, .primary, :disabled):active {
+  border-color: var(--color-accent);
+  background: var(--color-pressed);
+}
+
+button.primary:not(:disabled):hover {
+  border-color: var(--color-accent-hover);
+  background: var(--color-accent-hover);
+}
+
+button.primary:not(:disabled):active {
+  border-color: var(--color-accent-pressed);
+  background: var(--color-accent-pressed);
+}
+
+button:not(.link, .term, :disabled):active {
+  transform: translateY(1px);
 }
 
 button:disabled,

@@ -35,6 +35,7 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_dataset_age_seconds`, `breakingb_ingest_failed_runs` | Dataset |
 | `breakingb_ingest_check_every_seconds` |  |
 | `breakingb_ingest_runs_total`, `breakingb_validation_failures_total` | Dataset, outcome or check |
+| `breakingb_validation_findings_total` | Dataset, check, severity: critical or warning ([decision 0060](../adr/0060-change-checks-report.md)) |
 | `breakingb_ref_rows` | Table |
 | `breakingb_bundle_published` |  |
 | `breakingb_snapshot_info` | Bundle |
@@ -92,7 +93,7 @@ The rules, the Prometheus and Grafana configuration and the dashboards are files
 | --- | --- | --- | --- |
 | CMS site down or file moved | Nothing; older data dates on the Status page | Retry, rediscover, then hold | Fix the landing page, or import the file |
 | CMS changes a layout | Nothing | Hold with a diff | Mapping pack, proposal or edit |
-| Wrong data published | Wrong amounts | None: checks did not catch it | Roll back the release; results name their bundle, so affected ones can be found by whoever saved them |
+| Wrong data published | Wrong amounts | A critical finding, if the release changed far more than the one before it; otherwise none | Roll back the release; results name their bundle, so affected ones can be found by whoever saved them |
 | Ingestion crashes midway | Nothing | Lock expires; the next run resumes | None |
 | Two ingestion runs at once | Nothing | One waits on the lock | None |
 | Database down | Search, jobs, sign-in roles and limits fail; pricing fails because limits cannot be checked | Retry; pods stay alive with their snapshot | Azure recovers it, or restore |

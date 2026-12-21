@@ -6964,7 +6964,8 @@
             "text": "1 release is held for review.",
             "screen": "releases"
           }
-        ]
+        ],
+        "findings": []
       }
     }
   },
@@ -7344,7 +7345,8 @@
             "licenseSha256": null,
             "checks": [],
             "layoutDiff": null,
-            "pending": "load"
+            "pending": "load",
+            "findingsOpen": false
           },
           {
             "id": "00000000-0000-4000-8000-000000000002",
@@ -7363,7 +7365,8 @@
             "licenseSha256": null,
             "checks": [],
             "layoutDiff": null,
-            "pending": null
+            "pending": null,
+            "findingsOpen": false
           }
         ]
       }

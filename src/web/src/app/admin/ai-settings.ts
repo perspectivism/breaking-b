@@ -1,10 +1,14 @@
-import { Component, input, model } from '@angular/core';
+import { Component, inject, input, model } from '@angular/core';
+import { SignIn } from '../core/sign-in';
+import { docsLink } from '../shared/docs';
+import { FieldChecks, limitProblem, objectIdsProblem, typed } from '../shared/field-checks';
+import { type Limit, settingsLimits } from './settings-limits';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { nextUtcDay, when } from '../shared/when';
 
 type Ai = Schemas['AiSettings'];
-type Limit =
+type LimitKey =
   | 'maxOutputTokens'
   | 'batchRequests'
   | 'dailyRequests'
@@ -15,12 +19,11 @@ type Limit =
   | 'rateFindingDays'
   | 'priceFindingDays';
 
-/** A number an Admin sets, with the range the server checks. */
+/** A number an Admin sets, with the limit the server checks (settings-limits.ts). */
 interface Setting {
-  readonly key: Limit;
+  readonly key: LimitKey;
   readonly text: string;
-  readonly min: number;
-  readonly max: number;
+  readonly limit: keyof typeof settingsLimits;
   readonly fallback: number;
 }
 
@@ -28,77 +31,86 @@ interface Setting {
 const limits: readonly Setting[] = [
   {
     key: 'maxOutputTokens',
-    text: 'Most output tokens one AI answer may use (100 to 16,000)',
-    min: 100,
-    max: 16000,
+    text: 'Most output tokens one AI answer may use',
+    limit: 'maxOutputTokens',
     fallback: 1500,
   },
   {
     key: 'batchRequests',
-    text: 'Web lookup requests one batch may send (1 to 500)',
-    min: 1,
-    max: 500,
+    text: 'Web lookup requests one batch may send',
+    limit: 'batchRequests',
     fallback: 20,
   },
   {
     key: 'dailyRequests',
-    text: 'Web lookup requests a day, for everyone (1 to 100,000)',
-    min: 1,
-    max: 100000,
+    text: 'Web lookup requests a day, for everyone',
+    limit: 'dailyRequests',
     fallback: 100,
   },
   {
     key: 'batchSearches',
     text: 'Billable searches after which a batch stops starting requests',
-    min: 1,
-    max: 1000000,
+    limit: 'batchSearches',
     fallback: 60,
   },
   {
     key: 'dailySearches',
     text: 'Billable searches after which no more lookups start that day',
-    min: 1,
-    max: 1000000,
+    limit: 'dailySearches',
     fallback: 300,
   },
 ];
 
 /** How long web findings are kept, by kind (AI-16). */
 const kept: readonly Setting[] = [
-  {
-    key: 'codeFindingDays',
-    text: 'Codes found, in days (1 to 365)',
-    min: 1,
-    max: 365,
-    fallback: 90,
-  },
+  { key: 'codeFindingDays', text: 'Codes found, in days', limit: 'findingDays', fallback: 90 },
   {
     key: 'descriptionFindingDays',
-    text: 'Descriptions found, in days (1 to 365)',
-    min: 1,
-    max: 365,
+    text: 'Descriptions found, in days',
+    limit: 'findingDays',
     fallback: 90,
   },
   {
     key: 'rateFindingDays',
-    text: 'Medicare rates found, in days (1 to 365)',
-    min: 1,
-    max: 365,
+    text: 'Medicare rates found, in days',
+    limit: 'findingDays',
     fallback: 30,
   },
   {
     key: 'priceFindingDays',
-    text: 'Provider prices found, in days (1 to 365)',
-    min: 1,
-    max: 365,
+    text: 'Provider prices found, in days',
+    limit: 'findingDays',
     fallback: 30,
   },
 ];
 
+/** A batch may not be allowed more than a day: the error shows on the batch field. */
+/** Where connecting Foundry is explained, for a local instance and for Azure. */
+const setupGuide = docsLink('ai-features.md#local-setup');
+
+/** Microsoft's explanation of an application's object ID, the service principal's (Enterprise applications). */
+const objectIdGuide =
+  'https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals';
+
+const perDay: Readonly<Partial<Record<LimitKey, LimitKey>>> = {
+  batchRequests: 'dailyRequests',
+  batchSearches: 'dailySearches',
+};
+
+/** A label with the range its limit allows, such as "(1 to 500)". */
+function labelOf(setting: Setting): string {
+  const limit: Limit = settingsLimits[setting.limit];
+  const number = (n: number) => n.toLocaleString('en-US');
+  return limit.max === undefined
+    ? setting.text
+    : `${setting.text} (${number(limit.min)} to ${number(limit.max)})`;
+}
+
 /**
  * The AI section of first-run setup and Settings (ADM-10, ADM-11, AI-04): AI on or off; web lookup, only with the
- * search backend's terms shown and confirmed here; the usage limits; how long web findings are kept; and the application identities that may run
- * paid lookups (IAM-02).
+ * search backend's terms shown and confirmed here; the usage limits; how long web findings are kept; and, with Entra
+ * sign-in and Foundry connected, the programs that may run paid lookups (IAM-02). Without Foundry it says how to
+ * connect it.
  */
 @Component({
   selector: 'app-ai-settings',
@@ -108,15 +120,45 @@ const kept: readonly Setting[] = [
     .terms a {
       overflow-wrap: anywhere;
     }
+
+    /* The first thing on the form while Foundry is not connected, so it is not missed. */
+    .off {
+      margin-block-end: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--color-line);
+      border-inline-start: 4px solid var(--color-info);
+      border-radius: var(--radius-control);
+      background: var(--color-highlight);
+    }
+
+    .off p {
+      margin: var(--space-2) 0 0;
+    }
+
+    .off p:first-child {
+      margin-top: 0;
+    }
   `,
   template: `
     @let a = value();
     @if (!connected()) {
-      <p>
-        <app-status kind="info"
-          >No Foundry resource is connected, so AI features stay off.</app-status
-        >
-      </p>
+      <div class="off" role="note" [attr.aria-labelledby]="prefix() + '-off'">
+        <p [id]="prefix() + '-off'">
+          <app-status kind="info"
+            >No Foundry resource is connected, so AI features stay off.</app-status
+          >
+        </p>
+        <p>
+          AI is optional: pricing, search, bulk jobs and every other screen work without it. To
+          connect your own Microsoft Foundry resource, run <code>scripts/ai-setup.sh</code> on a
+          local instance, or deploy to Azure with <code>--ai on</code>; then turn AI on here.
+        </p>
+        <p>
+          <a [href]="setupGuide" target="_blank" rel="noopener noreferrer"
+            >How to connect Foundry</a
+          >
+        </p>
+      </div>
     }
     <div class="check">
       <input
@@ -166,17 +208,24 @@ const kept: readonly Setting[] = [
       </p>
     </section>
     <h3>Usage limits</h3>
+    @if (!connected()) {
+      <p class="hint">These apply once Foundry is connected and AI is on.</p>
+    }
     @for (l of limits; track l.key) {
       <div class="field">
-        <label [for]="prefix() + '-' + l.key">{{ l.text }}</label>
+        <label [for]="prefix() + '-' + l.key">{{ label(l) }}</label>
         <input
           [id]="prefix() + '-' + l.key"
           type="number"
-          [min]="l.min"
-          [max]="l.max"
           [value]="a[l.key] ?? l.fallback"
-          (input)="setLimit(l.key, +$any($event.target).value)"
+          [attr.aria-invalid]="checks.error(prefix() + '-' + l.key) ? true : null"
+          [attr.aria-describedby]="checks.describedBy(prefix() + '-' + l.key)"
+          (input)="setLimit(l.key, $any($event.target).value)"
+          (blur)="checks.leave(prefix() + '-' + l.key)"
         />
+        @if (checks.error(prefix() + '-' + l.key); as message) {
+          <p class="error" [id]="prefix() + '-' + l.key + '-error'">{{ message }}</p>
+        }
       </div>
     }
     <p class="hint">
@@ -186,32 +235,54 @@ const kept: readonly Setting[] = [
     <h3>How long web findings are kept</h3>
     @for (l of kept; track l.key) {
       <div class="field">
-        <label [for]="prefix() + '-' + l.key">{{ l.text }}</label>
+        <label [for]="prefix() + '-' + l.key">{{ label(l) }}</label>
         <input
           [id]="prefix() + '-' + l.key"
           type="number"
-          [min]="l.min"
-          [max]="l.max"
           [value]="a[l.key] ?? l.fallback"
-          (input)="setLimit(l.key, +$any($event.target).value)"
+          [attr.aria-invalid]="checks.error(prefix() + '-' + l.key) ? true : null"
+          [attr.aria-describedby]="checks.describedBy(prefix() + '-' + l.key)"
+          (input)="setLimit(l.key, $any($event.target).value)"
+          (blur)="checks.leave(prefix() + '-' + l.key)"
         />
+        @if (checks.error(prefix() + '-' + l.key); as message) {
+          <p class="error" [id]="prefix() + '-' + l.key + '-error'">{{ message }}</p>
+        }
       </div>
     }
     <p class="hint">
       A change applies to findings saved from then on. A finding from a site whose terms Breaking B
       has not recorded, such as a Medicare contractor's, lasts 24 hours.
     </p>
-    <div class="field">
-      <label [for]="prefix() + '-apps'">
-        Application identities that may run paid web lookups: object IDs, one a line
-      </label>
-      <textarea
-        [id]="prefix() + '-apps'"
-        rows="3"
-        [value]="(a.lookupApplications ?? []).join('\\n')"
-        (change)="set({ lookupApplications: lines($any($event.target).value) })"
-      ></textarea>
-    </div>
+    @if ((connected() && entra) || (a.lookupApplications ?? []).length > 0) {
+      <div class="field">
+        <label [for]="prefix() + '-apps'">
+          Programs that may run paid web lookups: object IDs, one a line
+        </label>
+        <p class="hint" [id]="prefix() + '-apps-hint'">
+          A program that calls the REST API or MCP server with its own Entra identity may run paid
+          web lookups only if it is listed here. Use the Object ID shown for it under Enterprise
+          applications in the Microsoft Entra admin center, not its Application (client) ID. Empty:
+          no program may.
+          <a [href]="objectIdGuide" target="_blank" rel="noopener noreferrer"
+            >Application and service principal objects</a
+          >
+        </p>
+        <textarea
+          [id]="prefix() + '-apps'"
+          rows="3"
+          [value]="(a.lookupApplications ?? []).join('\\n')"
+          [attr.aria-invalid]="checks.error(prefix() + '-apps') ? true : null"
+          [attr.aria-describedby]="checks.describedBy(prefix() + '-apps', prefix() + '-apps-hint')"
+          (input)="checks.typed(prefix() + '-apps')"
+          (change)="set({ lookupApplications: lines($any($event.target).value) })"
+          (blur)="checks.leave(prefix() + '-apps')"
+        ></textarea>
+        @if (checks.error(prefix() + '-apps'); as message) {
+          <p class="error" [id]="prefix() + '-apps-error'">{{ message }}</p>
+        }
+      </div>
+    }
   `,
 })
 export class AiSettingsForm {
@@ -220,6 +291,12 @@ export class AiSettingsForm {
   readonly connected = input(true);
   /** Makes the element IDs unique where two forms could share a page. */
   readonly prefix = input('ai');
+  /**
+   * Programs have their own identity only with Entra sign-in; development sign-in signs everything in as one person.
+   */
+  protected readonly entra = inject(SignIn).entra;
+  protected readonly setupGuide = setupGuide;
+  protected readonly objectIdGuide = objectIdGuide;
   protected readonly limits = limits;
   protected readonly kept = kept;
   /** The next daily reset, in the Admin's time zone (ADM-11); read on each render, so an open page never shows a past one. */
@@ -236,8 +313,57 @@ export class AiSettingsForm {
     this.set(on ? { enabled: true } : { enabled: false, webLookup: false, webLookupTerms: null });
   }
 
-  protected setLimit(key: Limit, value: number): void {
-    this.set({ [key]: value });
+  protected readonly label = labelOf;
+
+  /** Field errors (DSN-09), with the server's limits. */
+  readonly checks = new FieldChecks((id) => this.problem(id));
+
+  /** Checks every field before a save; shows each error and focuses the first. */
+  check(): boolean {
+    return this.checks.all(this.ids());
+  }
+
+  /** Shows the errors of saved values a limit refuses, without changing them. */
+  reveal(): void {
+    this.checks.reveal(this.ids());
+  }
+
+  protected setLimit(key: LimitKey, text: string): void {
+    this.set({ [key]: Number(text) });
+    this.checks.typed(`${this.prefix()}-${key}`);
+    // A day's limit decides whether its batch's fits.
+    const batch = Object.entries(perDay).find(([, day]) => day === key)?.[0];
+    if (batch !== undefined) {
+      this.checks.typed(`${this.prefix()}-${batch}`);
+    }
+  }
+
+  private ids(): string[] {
+    return [...limits, ...kept]
+      .map((l) => `${this.prefix()}-${l.key}`)
+      .concat(`${this.prefix()}-apps`);
+  }
+
+  private problem(id: string): string | null {
+    const text = typed(id);
+    if (id === `${this.prefix()}-apps`) {
+      return objectIdsProblem(text);
+    }
+    const setting = [...limits, ...kept].find((l) => id === `${this.prefix()}-${l.key}`);
+    if (setting === undefined) {
+      return null;
+    }
+    const day = perDay[setting.key];
+    const dayText = day === undefined ? '' : typed(`${this.prefix()}-${day}`);
+    const dayFits =
+      day !== undefined &&
+      limitProblem(settingsLimits[day as keyof typeof settingsLimits], dayText) === null;
+    return (
+      limitProblem(settingsLimits[setting.limit], text) ??
+      (dayFits && Number(text) > Number(dayText)
+        ? 'A batch cannot be allowed more than a day.'
+        : null)
+    );
   }
 
   /** Web lookup goes on only with the terms shown above (AI-04). */

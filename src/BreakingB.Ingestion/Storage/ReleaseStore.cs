@@ -171,14 +171,18 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release.Id, published, startsOn, cause });
 
-    /// <summary>Records a step. A notice that the release is held stays open until the release is settled, since it may be held again.</summary>
+    /// <summary>
+    /// Records a step. A notice that the release is held stays open until the release is settled, since it may be held again;
+    /// one of critical findings, until it is kept or rolled back.
+    /// </summary>
     public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(
             """
             WITH old AS (SELECT status FROM release.release WHERE id = @release),
             moved AS (UPDATE release.release SET status = @status, held_stage = NULL, held_reason = NULL, held_detail = NULL WHERE id = @release),
             resolved AS (UPDATE release.notice SET resolved_at = now()
-              WHERE release_id = @release AND kind = 'held' AND resolved_at IS NULL AND @status IN ('published', 'rejected', 'rolled_back'))
+              WHERE release_id = @release AND resolved_at IS NULL
+                AND (kind = 'held' AND @status IN ('published', 'rejected', 'rolled_back') OR kind = 'findings' AND @status = 'rolled_back'))
             INSERT INTO release.release_event (release_id, from_status, to_status, cause, actor) SELECT @release, old.status, @status, @cause, @actor FROM old
             """,
             new { release, status, cause, actor },
@@ -280,8 +284,27 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
 
     public Task RecordChecksAsync(Guid release, IEnumerable<CheckResult> results) =>
         connection.ExecuteAsync(
-            "INSERT INTO release.validation_result (release_id, check_name, passed, detail) VALUES (@release, @Name, @Passed, @Detail)",
-            results.Select(r => new { release, r.Name, r.Passed, r.Detail }));
+            "INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity) VALUES (@release, @Name, @Passed, @Detail, @Severity)",
+            results.Select(r => new { release, r.Name, r.Passed, r.Detail, r.Severity }));
+
+    /// <summary>Tells the Admins a published release has critical findings, until one keeps it or rolls it back (ADR 0060).</summary>
+    public Task NoticeFindingsAsync(Release release, IEnumerable<CheckResult> critical) =>
+        connection.ExecuteAsync(
+            """
+            INSERT INTO release.notice (kind, dataset_id, release_id, message) SELECT 'findings', @DatasetId, @Id, @message
+            WHERE NOT EXISTS (SELECT FROM release.notice WHERE release_id = @Id AND kind = 'findings' AND resolved_at IS NULL)
+            """,
+            new
+            {
+                release.Id,
+                release.DatasetId,
+                message = $"{release.Name} is published with critical findings: {string.Join(" ", critical.Select(c => $"{c.Name}: {c.Detail}"))} Keep it or roll it back on the Releases page.",
+            });
+
+    /// <summary>An Admin kept the release: its critical findings need no more attention.</summary>
+    public Task ResolveFindingsAsync(Guid release) =>
+        connection.ExecuteAsync(
+            "UPDATE release.notice SET resolved_at = now() WHERE release_id = @release AND kind = 'findings' AND resolved_at IS NULL", new { release });
 
     public Task<long> LastEventAsync(Guid release) =>
         connection.QuerySingleAsync<long>("SELECT max(id) FROM release.release_event WHERE release_id = @release", new { release });

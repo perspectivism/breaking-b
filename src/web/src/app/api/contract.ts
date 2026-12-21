@@ -1945,6 +1945,8 @@ export interface paths {
       parameters: {
         query?: {
           dataset?: string;
+          /** @description Only releases whose last checks found something critical or worth a warning (ADR 0060). */
+          findings?: boolean;
           status?: string;
         };
         header?: never;
@@ -7593,6 +7595,8 @@ export interface components {
       checks: components['schemas']['ReleaseCheck'][];
       dataset: string;
       datasetTitle: string;
+      /** @description Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060). */
+      findingsOpen: boolean;
       /** Format: date */
       from: null | string;
       heldReason: null | string;
@@ -7620,6 +7624,8 @@ export interface components {
       /** @description For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none. */
       availablePricingDates: components['schemas']['SystemPricingDates'][];
       datasets: components['schemas']['DatasetsResponse'];
+      /** @description Releases in use with critical or warning findings, worst first. */
+      findings: components['schemas']['ReleaseFinding'][];
       /** @description Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). */
       hasAdmin: null | boolean;
       /** @description Batch jobs queued and running. */
@@ -7649,7 +7655,7 @@ export interface components {
       batchRequests?: number | string;
       /**
        * Format: int32
-       * @description Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it.
+       * @description Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it.
        */
       batchSearches?: number | string;
       /**
@@ -7664,7 +7670,7 @@ export interface components {
       dailyRequests?: number | string;
       /**
        * Format: int32
-       * @description Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.
+       * @description Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold.
        */
       dailySearches?: number | string;
       /**
@@ -7674,7 +7680,7 @@ export interface components {
       descriptionFindingDays?: number | string;
       /** @description Whether AI features are on. Needs a Foundry endpoint. */
       enabled?: boolean;
-      /** @description Object IDs of application identities that may run paid web lookups (IAM-02). */
+      /** @description Object IDs of application identities that may run paid web lookups (IAM-02). Kept trimmed and in lower case. */
       lookupApplications?: string[];
       lookupOn?: boolean;
       /**
@@ -7895,7 +7901,7 @@ export interface components {
       url?: null | string;
     };
     CommandBody: {
-      /** @description approve, reject, retry or roll_back. */
+      /** @description approve, keep, reject, retry or roll_back. keep answers the critical findings of a published release. */
       action: string;
       /**
        * Format: int64
@@ -8346,26 +8352,26 @@ export interface components {
       autoDownload?: boolean;
       /** @description Whether a release that passes every check is published without asking. */
       autoPublish?: boolean;
-      /** @description How far a release may differ from the one before it and still publish by itself. */
+      /** @description How far a release may differ from the one before it before the difference is a warning or critical. A release is published either way. */
       bounds?: components['schemas']['PublicationBounds'];
-      /** @description How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days. */
+      /** @description How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days). */
       checkEvery?: string;
       /** @description Settings of one dataset, by its ID, that replace the ones above. */
       datasets?: {
         [key: string]: components['schemas']['DatasetSettings'];
       };
-      /** @description Object IDs of application identities that may load releases. */
+      /** @description Object IDs of application identities that may load releases. Kept trimmed and in lower case. */
       loadingApplications?: string[];
       /** @description Whether signed-in users may load releases from the catalog. */
       userLoads?: boolean;
       /**
        * Format: int32
-       * @description How many calendar years back users may load; empty is no limit.
+       * @description How many calendar years back users may load, from 0; empty is no limit.
        */
       userLoadYearsBack?: null | number | string;
       /**
        * Format: int32
-       * @description Calendar years loaded before the current one.
+       * @description Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.
        */
       yearsBack?: number | string;
     };
@@ -9123,7 +9129,7 @@ export interface components {
       extremeRatio?: number | string;
       /**
        * Format: double
-       * @description The percentage of amounts that may change by more than the extreme ratio.
+       * @description The percentage of amounts that may change by more than the extreme ratio before it is critical.
        */
       extremeShare?: number | string;
       /**
@@ -9133,12 +9139,12 @@ export interface components {
       largeChangePercent?: number | string;
       /**
        * Format: double
-       * @description The percentage of amounts that may make a large change.
+       * @description The percentage of amounts that may make a large change before it is a warning.
        */
       largeChangeShare?: number | string;
       /**
        * Format: double
-       * @description The percentage of rows that may be added or removed.
+       * @description The percentage of rows that may be removed before it is a warning. Added rows are only reported.
        */
       rowChangePercent?: number | string;
     };
@@ -9253,6 +9259,17 @@ export interface components {
       detail: string;
       name: string;
       passed: boolean;
+      /** @description critical, warning or info for a measurement of how much the release changed; null for a check that holds a release when it fails. */
+      severity?: null | string;
+    };
+    ReleaseFinding: {
+      dataset: string;
+      datasetTitle: string;
+      release: string;
+      /** @description critical or warning: the worst finding. */
+      severity: string;
+      /** @description Whether a critical finding waits for an Admin to keep the release or roll it back. */
+      waitsForDecision: boolean;
     };
     ReleasesResponse: {
       releases: components['schemas']['AdminRelease'][];
@@ -9709,7 +9726,7 @@ export interface components {
     Warning: {
       /** @description held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in. */
       kind: string;
-      /** @description The admin screen to open, such as releases. */
+      /** @description The admin screen to open, such as releases; findings is the Releases screen showing releases with findings. */
       screen: null | string;
       text: string;
     };

@@ -23,8 +23,24 @@ public static class StatusQueries
         [.. await connection.QueryAsync<(string? Reason, int Count)>(
             "SELECT held_reason, count(*)::int FROM release.release WHERE status = 'held' GROUP BY held_reason ORDER BY held_reason")];
 
-    public static async Task<IReadOnlyList<string>> OpenNoticesAsync(NpgsqlConnection connection) =>
-        [.. await connection.QueryAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL ORDER BY at")];
+    public static async Task<IReadOnlyList<(string Kind, string Message)>> OpenNoticesAsync(NpgsqlConnection connection) =>
+        [.. await connection.QueryAsync<(string, string)>("SELECT kind, message FROM release.notice WHERE resolved_at IS NULL ORDER BY at")];
+
+    /// <summary>
+    /// The releases in use whose last checks found something critical or worth a warning (ADR 0060), worst first, with
+    /// whether a critical finding still waits for an Admin to keep the release or roll it back.
+    /// </summary>
+    public static async Task<IReadOnlyList<(string Dataset, string Title, string Name, string Severity, bool Open)>> FindingsAsync(NpgsqlConnection connection) =>
+        [.. await connection.QueryAsync<(string, string, string, string, bool)>(
+            """
+            SELECT r.dataset_id, d.title, r.name, min(v.severity),
+              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL)
+            FROM release.active_releases() a JOIN release.release r USING (id) JOIN release.dataset d ON d.id = r.dataset_id
+            JOIN LATERAL (SELECT DISTINCT ON (check_name) severity FROM release.validation_result
+                          WHERE release_id = r.id ORDER BY check_name, id DESC) v ON v.severity IN ('critical', 'warning')
+            GROUP BY r.id, r.dataset_id, d.title, r.name
+            ORDER BY min(v.severity), d.title, r.name -- critical sorts before warning
+            """)];
 
     /// <summary>The alerts firing in Prometheus (OBS-05), oldest first, as their notice text.</summary>
     public static async Task<IReadOnlyList<string>> OpenAlertsAsync(NpgsqlConnection connection) =>

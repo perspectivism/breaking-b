@@ -85,7 +85,8 @@ const origins: Readonly<Partial<Record<string, string>>> = {
       <section class="card" [attr.aria-labelledby]="'source-' + s.dataset">
         <h3 [id]="'source-' + s.dataset">{{ s.title }}</h3>
         <p>
-          Version {{ s.version }}, {{ origins[s.origin] ?? s.origin
+          ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
+          {{ s.version }}, {{ origins[s.origin] ?? s.origin
           }}{{ s.approvedBy ? ', approved by ' + s.approvedBy : '' }}
         </p>
         <p>Landing pages:</p>

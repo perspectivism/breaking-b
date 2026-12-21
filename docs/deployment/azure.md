@@ -74,7 +74,7 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
 2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
 3. **First data load:** in progress; watch it on the **Status** page.
 
-   ![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
+   ![The Status page: what needs attention, including a release published with critical findings, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 
 4. **Next step:** [first-run setup](first-run.md).
 5. **Deployment details:** subscription, resource group, region, size, the release with what Flux reports for it, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.

@@ -101,8 +101,31 @@ The last two need the license text CMS shows, whose terms are between the operat
 - **Channels.** The web app, the Representational State Transfer (REST) application programming interface (API), bulk results and exports, archived file downloads and the Model Context Protocol (MCP) server each serve CPT content only when the Admin turns them on. MCP also needs the MCP line of the artificial intelligence (AI) use attestation, since its clients are AI agents. Elsewhere a CPT code or modifier is refused and search leaves it out. Bulk results and payment reconciliation reports check the exports channel each time they are shown or downloaded, not only when the job was priced: while it is off, a line priced with a Level I code or modifier is shown as unavailable for that reason, and a report row compared with one as having no comparable estimate, without amounts or steps, and job totals leave it out. The codes and amounts from the user's own files stay.
 - **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.
 - **Archive.** With a license, the original file is archived beside the filtered copy, and pricing reads the original. Publishing records whether a file's Level I rows were loaded, and a removal clears that record. A Level I code missing from a release loaded with them gets the usual reason, such as no rate listed; `level_i_rows_filtered` is reserved for releases loaded or left without them.
-- **Uploads.** UTF-8 comma-separated values with the header `code,type,description`, one description a row, `type` being `long`, `medium` or `short`: at most 50 megabytes (MB) and 200,000 rows. The operator converts their AMA file to it; a problem names the line only, never its content. Uploaded descriptions are searched with CMS's, each labeled AMA, where CPT content is shown; a code no CMS fee schedule loaded for the date lists is shown as "Not priced by Medicare" and never estimated ([search](search.md#searching)). Several uploads can be kept; for each code and description type, the newest one is shown.
+- **Uploads.** A comma-separated file the operator makes from their AMA file ([below](#uploading-ama-descriptions)); a problem names the line only, never its content. Uploaded descriptions are searched with CMS's, each labeled AMA, where CPT content is shown; a code no CMS fee schedule loaded for the date lists is shown as "Not priced by Medicare" and never estimated ([search](search.md#searching)). Several uploads can be kept; for each code and description type, the newest one is shown.
 - **Removal.** One action, after the Admin types `remove all CPT content`, deletes bulk jobs whose input lines, or 835 service lines as paid or as submitted, carry a Level I code or modifier, uploaded descriptions, web lookup findings that may hold CPT content, every lookup approval, confirmed or not, and the payment modifiers with their confirmation, at once, and withdraws the license. Ingestion then deletes rows with a CPT code or modifier in any code column of every reference table, and the archived originals, keeping filtered copies and checksums, takes the words and embeddings of CMS document passages that may hold CPT content, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
+
+### Uploading AMA descriptions
+
+Breaking B does not read the AMA's own file layouts, because none has been checked against a real file. Convert your AMA data file to this comma-separated values (CSV) file first; the **Download a template** button on the CPT content page gives one holding only the first line.
+
+```text
+code,type,description
+<code>,long,<the long description>
+<code>,short,<the short description>
+```
+
+| Column | Holds |
+| --- | --- |
+| `code` | The five-character CPT code |
+| `type` | `long`, `medium` or `short`: which of the AMA's descriptions the row holds |
+| `description` | The description, 1 to 4,000 characters |
+
+- The first line is exactly `code,type,description`, in lower case.
+- One description a row: a code takes one row for each type you include.
+- UTF-8 text. A description with a comma or a double quote goes in double quotes, as spreadsheet programs save it.
+- At most 50 megabytes (MB) and 200,000 rows.
+
+In a spreadsheet program, open the AMA file and make one row for each code and description type: the code, the type and that description, under the first line the template gives. Save as CSV UTF-8. On upload, enter the edition year printed on the AMA file. The file is read once in memory and never stored, logged or sent anywhere.
 
 ## Dental content
 

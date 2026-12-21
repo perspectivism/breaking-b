@@ -8,8 +8,8 @@ import { when } from '../shared/when';
 import { gaps, spansText } from './spans';
 
 /**
- * The Status page (ADM-06): where the instance's parts are, what to act on, the data in use, the dates of service
- * each payment system can price, and when each dataset is checked next.
+ * The Status page (ADM-06): where the instance's parts are, what to act on, the releases in use with findings
+ * (ADR 0060), the data in use, the dates of service each payment system can price, and when each dataset is checked next.
  */
 @Component({
   selector: 'app-status-page',
@@ -32,13 +32,52 @@ import { gaps, spansText } from './spans';
             <li>
               <app-status kind="caution">{{ w.text }}</app-status>
               @if (w.screen && w.screen !== 'setup') {
-                <a class="follow" [routerLink]="'/admin/' + w.screen"
-                  >Open {{ screens[w.screen] ?? w.screen }}</a
-                >
+                @if (w.screen === 'findings') {
+                  <a
+                    class="follow"
+                    routerLink="/admin/releases"
+                    [queryParams]="{ show: 'findings' }"
+                    >Open Releases</a
+                  >
+                } @else {
+                  <a class="follow" [routerLink]="'/admin/' + w.screen"
+                    >Open {{ screens[w.screen] ?? w.screen }}</a
+                  >
+                }
               }
             </li>
           }
         </ul>
+      }
+
+      <h2>Release findings</h2>
+      <p class="hint">
+        Releases in use whose checks found large changes. Each is published; critical ones wait for
+        you to keep them or roll them back.
+      </p>
+      @if (s.findings.length === 0) {
+        <p>
+          <app-status kind="neutral"
+            >No release in use has critical or warning findings.</app-status
+          >
+        </p>
+      } @else {
+        <ul>
+          @for (f of s.findings; track f.dataset + f.release) {
+            <li>
+              <app-status [kind]="f.severity === 'critical' ? 'critical' : 'caution'">{{
+                f.severity === 'critical' ? 'Critical' : 'Warning'
+              }}</app-status>
+              {{ f.datasetTitle }}: {{ f.release }}
+              @if (f.waitsForDecision) {
+                · waits for your decision
+              }
+            </li>
+          }
+        </ul>
+        <a class="follow" routerLink="/admin/releases" [queryParams]="{ show: 'findings' }"
+          >Open Releases</a
+        >
       }
 
       <h2>Addresses</h2>

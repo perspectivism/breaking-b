@@ -553,7 +553,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((action = 'approve'::text) = (reviewed_event IS NOT NULL)))`
 - `CHECK (((action = 'approve'::text) = (sha256 IS NOT NULL)))`
 - `CHECK (((action = 'trial'::text) = (definition_id IS NOT NULL)))`
-- `CHECK ((action = ANY (ARRAY['approve'::text, 'import'::text, 'load'::text, 'reject'::text, 'retry'::text, 'roll_back'::text, 'trial'::text])))`
+- `CHECK ((action = ANY (ARRAY['approve'::text, 'import'::text, 'keep'::text, 'load'::text, 'reject'::text, 'retry'::text, 'roll_back'::text, 'trial'::text])))`
 
 ### ops.release_import
 
@@ -1887,7 +1887,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (dataset_id) REFERENCES release.dataset(id)`
 - `FOREIGN KEY (document_id) REFERENCES release.document(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
-- `CHECK ((kind = ANY (ARRAY['document'::text, 'held'::text, 'landing_page'::text, 'mapping_pack'::text])))`
+- `CHECK ((kind = ANY (ARRAY['document'::text, 'findings'::text, 'held'::text, 'landing_page'::text, 'mapping_pack'::text])))`
 - `INDEX btree (at) WHERE (resolved_at IS NULL)`
 
 ### release.payment_modifier_reading
@@ -2018,9 +2018,11 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `check_name` | text | yes |  |
 | `passed` | boolean | yes |  |
 | `detail` | text | yes |  |
+| `severity` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((severity = ANY (ARRAY['critical'::text, 'warning'::text, 'info'::text])))`
 
 ## search
 

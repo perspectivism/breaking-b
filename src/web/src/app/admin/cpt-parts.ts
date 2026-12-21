@@ -1,6 +1,8 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { docsLink } from '../shared/docs';
 import { when } from '../shared/when';
+import { FieldChecks, endsOnProblem } from '../shared/field-checks';
 
 type Channels = Schemas['CptChannels'];
 
@@ -20,13 +22,34 @@ export const modeNames: Readonly<Record<string, string>> = {
   upload: 'CPT codes from CMS files and your own AMA file',
 };
 
-/** What each mode includes and what it needs, said where it is chosen. */
+/** The first line of an uploaded description file, as the server requires it (UploadFormat.Read). */
+export const uploadHeader = 'code,type,description';
+
+/** How to make the upload file from an AMA data file. */
+export const uploadGuide = docsLink('data-licensing.md#uploading-ama-descriptions');
+
+/**
+ * The server's first-line check (UploadFormat.Read), with its message: the three column names, each perhaps in
+ * double quotes, after an optional byte order mark. Null while the line is not read yet.
+ */
+export function headerProblem(line: string | null): string | null {
+  if (line === null) {
+    return null;
+  }
+  const names = line
+    .replace(/^\uFEFF/, '')
+    .split(',')
+    .map((n) => n.replace(/^"(.*)"$/, '$1'));
+  return names.join(',') === uploadHeader ? null : `The first line must be ${uploadHeader}.`;
+}
+
+/** What each mode includes and what it needs, said where it is chosen; each page says where the upload happens. */
 export const modeHints: Readonly<Record<string, string>> = {
   download:
     'Downloads the CPT codes and descriptions in CMS’s own pricing files, such as the physician fee schedule. Needs the AMA license that CMS shows, accepted below.',
   none: 'Prices HCPCS Level II codes only, such as drugs, supplies, equipment and ambulance services. Needs no license.',
   upload:
-    'The same, plus descriptions from a CPT data file you license from the AMA, uploaded later on the CPT content page. Prices still come from CMS files.',
+    'The same, plus descriptions from a CPT data file you license from the AMA, converted to a simple comma-separated file. Prices still come from CMS files.',
 };
 
 export const destinationNames: Readonly<Record<string, string>> = {
@@ -69,12 +92,19 @@ export const destinationNames: Readonly<Record<string, string>> = {
         }
       </fieldset>
       <div class="field">
-        <label [for]="'ends-' + mode()">License end date, only if the license states one</label>
+        <label [for]="endsId()">License end date, only if the license states one</label>
         <input
           type="date"
-          [id]="'ends-' + mode()"
+          [id]="endsId()"
+          [attr.aria-invalid]="checks.error(endsId()) ? true : null"
+          [attr.aria-describedby]="checks.describedBy(endsId())"
+          (input)="endsOn.set($any($event.target).value); checks.typed(endsId())"
           (change)="endsOn.set($any($event.target).value)"
+          (blur)="checks.leave(endsId())"
         />
+        @if (checks.error(endsId()); as message) {
+          <p class="error" [id]="endsId() + '-error'">{{ message }}</p>
+        }
       </div>
       <button type="button" class="primary" [disabled]="!complete()" (click)="send(license)">
         {{ action() }}
@@ -96,6 +126,8 @@ export class LicenseForm {
   protected readonly statements = computed(() => this.cpt().statements[this.mode()] ?? []);
   protected readonly ticked = signal<readonly boolean[]>([]);
   protected readonly endsOn = signal('');
+  protected readonly endsId = computed(() => 'ends-' + this.mode());
+  protected readonly checks = new FieldChecks(() => endsOnProblem(this.endsOn()));
   protected readonly complete = computed(
     () => this.statements().length > 0 && this.statements().every((_, i) => this.ticked()[i]),
   );
@@ -112,6 +144,9 @@ export class LicenseForm {
   }
 
   protected send(license: Schemas['LicenseText']): void {
+    if (!this.checks.all([this.endsId()])) {
+      return;
+    }
     this.accepted.emit({
       mode: this.mode(),
       textSha256: license.sha256,

@@ -6,12 +6,24 @@ import {
   ChannelsForm,
   LicenseForm,
   channelNames,
+  headerProblem,
   destinationNames,
   modeHints,
   modeNames,
+  uploadGuide,
+  uploadHeader,
 } from './cpt-parts';
 import { PaymentModifiers } from './payment-modifiers';
 import { when } from '../shared/when';
+import {
+  FieldChecks,
+  descriptionsMostBytes,
+  editionYearProblem,
+  firstEditionYear,
+  lastEditionYear,
+  sizeProblem,
+  typed,
+} from '../shared/field-checks';
 
 const removalWords = 'remove all CPT content';
 
@@ -65,7 +77,19 @@ const removalWords = 'remove all CPT content';
           <option value="upload" [selected]="mode() === 'upload'">{{ modeNames['upload'] }}</option>
         </select>
       </div>
-      <p class="hint">{{ modeHints[mode()] }}</p>
+      <p class="hint">
+        {{ modeHints[mode()] }}
+        @if (mode() === 'upload') {
+          {{
+            c.mode === 'upload' || c.chosen === 'upload'
+              ? 'Upload it under Uploaded descriptions below.'
+              : 'Once you accept the license, upload it under Uploaded descriptions on this page.'
+          }}
+          <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
+            >How to convert your AMA file</a
+          >
+        }
+      </p>
       <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
 
       <h2>Where CPT content is served</h2>
@@ -102,30 +126,51 @@ const removalWords = 'remove all CPT content';
       @if (c.mode === 'upload' || c.chosen === 'upload') {
         <h2>Uploaded descriptions</h2>
         <p class="hint">
-          A comma-separated file with the columns code, type and description, up to 50 MB. Nothing
-          from it is logged or sent anywhere. Search shows uploaded descriptions once Level I codes
-          are priced, in a later version.
+          Breaking B does not read the AMA's own file layouts: convert your AMA data file to a
+          comma-separated file whose first line is <code>{{ uploadHeader }}</code>, one description
+          a row, the type long, medium or short. Up to 50 MB and 200,000 descriptions. Nothing from
+          it is logged or sent anywhere. Search shows uploaded descriptions once Level I codes are
+          priced, in a later version.
+        </p>
+        <p class="actions">
+          <button type="button" (click)="downloadTemplate()">Download a template</button>
+          <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
+            >How to convert your AMA file</a
+          >
         </p>
         <div class="field">
-          <label for="cpt-file">File</label>
+          <label for="cpt-file">File, up to 50 MB</label>
           <input
             id="cpt-file"
             type="file"
             accept=".csv,text/csv"
-            (change)="file.set($any($event.target).files?.[0] ?? null)"
+            [attr.aria-invalid]="checks.error('cpt-file') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('cpt-file')"
+            (change)="pick($any($event.target).files?.[0] ?? null)"
           />
+          @if (checks.error('cpt-file'); as message) {
+            <p class="error" id="cpt-file-error">{{ message }}</p>
+          }
         </div>
         <div class="field">
-          <label for="cpt-year">Edition year</label>
+          <label for="cpt-year"
+            >Edition year, from {{ firstEditionYear }} to {{ lastEditionYear }}</label
+          >
           <input
             id="cpt-year"
             type="number"
             inputmode="numeric"
             [value]="year()"
-            (input)="year.set(+$any($event.target).value)"
+            [attr.aria-invalid]="checks.error('cpt-year') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('cpt-year')"
+            (input)="year.set(+$any($event.target).value); checks.typed('cpt-year')"
+            (blur)="checks.leave('cpt-year')"
           />
+          @if (checks.error('cpt-year'); as message) {
+            <p class="error" id="cpt-year-error">{{ message }}</p>
+          }
         </div>
-        <button type="button" [disabled]="file() === null" (click)="upload()">Upload</button>
+        <button type="button" (click)="upload()">Upload</button>
         @if (c.uploads.length > 0) {
           <ul>
             @for (u of c.uploads; track u.id) {
@@ -186,9 +231,29 @@ export class CptPage {
   protected readonly file = signal<File | null>(null);
   protected readonly year = signal(new Date().getFullYear());
   protected readonly removal = signal('');
+  protected readonly firstEditionYear = firstEditionYear;
+  protected readonly lastEditionYear = lastEditionYear();
+  protected readonly checks = new FieldChecks((id) => {
+    if (id === 'cpt-year') {
+      return editionYearProblem(typed(id));
+    }
+    const file = this.file();
+    if (file === null) {
+      return 'Choose a file to upload.';
+    }
+    // The server refuses an empty file with the same message (UploadFormat.Read).
+    return file.size === 0
+      ? 'Upload a file of at most 50 MB.'
+      : (sizeProblem(file, descriptionsMostBytes, 'Upload a file of at most 50 MB.') ??
+          headerProblem(this.firstLine()));
+  });
   private readonly modifiers = viewChild(PaymentModifiers);
   protected readonly modeNames = modeNames;
   protected readonly modeHints = modeHints;
+  protected readonly uploadHeader = uploadHeader;
+  protected readonly uploadGuide = uploadGuide;
+  /** The chosen file's first line, read before it is sent, so a wrong header is caught at once. */
+  private readonly firstLine = signal<string | null>(null);
   protected readonly destinationNames = destinationNames;
   protected readonly removalWords = removalWords;
   protected readonly serving = computed(() => {
@@ -256,9 +321,34 @@ export class CptPage {
     this.change(this.api.withdrawAi(destination), 'AI use withdrawn.');
   }
 
+  /** Reads the chosen file's first line, then checks the file (DSN-09). */
+  protected async pick(file: File | null): Promise<void> {
+    this.file.set(file);
+    this.firstLine.set(null);
+    if (file !== null) {
+      const start = await file.slice(0, 4096).text();
+      this.firstLine.set(start.split(/\r?\n/)[0] ?? '');
+    }
+    this.checks.leave('cpt-file');
+  }
+
+  /** A file holding only the first line, to fill from the AMA file; made here, so nothing is stored. */
+  protected downloadTemplate(): void {
+    const url = URL.createObjectURL(
+      new Blob([uploadHeader + '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'cpt-descriptions-template.csv';
+    link.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    });
+  }
+
   protected upload(): void {
     const file = this.file();
-    if (file) {
+    if (this.checks.all(['cpt-file', 'cpt-year']) && file) {
       this.change(this.api.upload(file, this.year()), `${file.name} uploaded.`);
     }
   }

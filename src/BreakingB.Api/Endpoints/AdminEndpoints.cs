@@ -237,6 +237,11 @@ public static class AdminEndpoints
         }
 
         await using var connection = await database.OpenConnectionAsync();
+        if (value is IngestionSettings ingestion && await UnknownDatasetsAsync(connection, ingestion) is { } unknown)
+        {
+            return Refused(unknown);
+        }
+
         await Settings.SaveAsync(connection, section, value, Caller.From(context.User).Id);
         await Refresh(context);
         return await SettingsAsync(database, configuration);
@@ -283,6 +288,14 @@ public static class AdminEndpoints
         var notes = new List<string>();
         var applied = new List<string>();
         await using var connection = await database.OpenConnectionAsync();
+        foreach (var ingestion in parsed.Select(p => p.Value).OfType<IngestionSettings>())
+        {
+            if (await UnknownDatasetsAsync(connection, ingestion) is { } unknown)
+            {
+                return Refused(unknown);
+            }
+        }
+
         await using var transaction = await connection.BeginTransactionAsync();
         foreach (var (name, value) in parsed)
         {
@@ -326,10 +339,14 @@ public static class AdminEndpoints
         return TypedResults.Ok(new AuditResponse(entries, await Audit.ActionsAsync(connection), entries.Count == Audit.PageSize ? entries[^1].Id : null));
     }
 
-    private static async Task<Ok<ReleasesResponse>> ReleasesAsync(NpgsqlDataSource database, [FromQuery] string? dataset, [FromQuery] string? status)
+    private static async Task<Ok<ReleasesResponse>> ReleasesAsync(
+        NpgsqlDataSource database,
+        [FromQuery] string? dataset,
+        [FromQuery] string? status,
+        [FromQuery, Description("Only releases whose last checks found something critical or worth a warning (ADR 0060).")] bool? findings)
     {
         await using var connection = await database.OpenConnectionAsync();
-        return TypedResults.Ok(new ReleasesResponse(await Releases.ListAsync(connection, dataset, status)));
+        return TypedResults.Ok(new ReleasesResponse(await Releases.ListAsync(connection, dataset, status, findings ?? false)));
     }
 
     private static async Task<Accepted<CommandResponse>> CommandAsync(Guid id, CommandBody body, NpgsqlDataSource database, HttpContext context)
@@ -753,6 +770,19 @@ public static class AdminEndpoints
     private static ProblemHttpResult Refused(string detail) => TypedResults.Problem(
         title: "The change was not made", detail: detail, statusCode: StatusCodes.Status400BadRequest, type: "/problems/admin-refused");
 
+    /// <summary>Settings of single datasets name only datasets this instance has a definition of, or say which do not.</summary>
+    private static async Task<string?> UnknownDatasetsAsync(NpgsqlConnection connection, IngestionSettings settings)
+    {
+        if (settings.Datasets.Count == 0)
+        {
+            return null;
+        }
+
+        var known = (await DefinitionStore.ActiveAsync(connection)).Select(a => a.Definition.Dataset).ToHashSet(StringComparer.Ordinal);
+        var unknown = settings.Datasets.Keys.Where(d => !known.Contains(d)).Order(StringComparer.Ordinal).ToList();
+        return unknown.Count == 0 ? null : $"No dataset has the ID {string.Join(", ", unknown)}. Use the IDs the Sources screen lists.";
+    }
+
     private static string? AiProblem(AiSettings ai, IConfiguration configuration) =>
         ai.Enabled && !FoundryConnected(configuration) ? "AI features need a Foundry resource, and none is connected to this instance." : null;
 
@@ -789,7 +819,7 @@ public sealed record AuditResponse(IReadOnlyList<AuditEntry> Entries, IReadOnlyL
 public sealed record ReleasesResponse(IReadOnlyList<AdminRelease> Releases);
 
 public sealed record CommandBody(
-    [property: Description("approve, reject, retry or roll_back.")] string Action,
+    [property: Description("approve, keep, reject, retry or roll_back. keep answers the critical findings of a published release.")] string Action,
     [property: Description("For an approval: the file reviewed.")] string? Sha256,
     [property: Description("For an approval: the release's last step when reviewed.")] long? ReviewedEvent);
 

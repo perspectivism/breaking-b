@@ -30,6 +30,8 @@ A calm ledger: plain surfaces, aligned figures, one accent. Amounts lead; color 
 | Text, secondary text | `#1a2230`, `#4e5a6b` | `#e8ecf2`, `#a9b4c3` |
 | Line | `#d5dbe3` | `#364150` |
 | Accent (links, focus, **Price**) | `#0b5c7a` | `#6cc5e6` |
+| Button hover, pressed | `#e3f0f6`, `#c9e2ec` | `#20394a`, `#2c5068` |
+| Primary button hover, pressed | `#084a63`, `#05384c` | `#8fd4ed`, `#b0e2f4` |
 | Info | `#2456a6` | `#8fb8f5` |
 | Caution | `#7a4d00` | `#f0bd5c` |
 | Critical | `#a3222c` | `#ff9a9f` |
@@ -46,6 +48,8 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Motion | [Design values](non-functional-requirements.md#design-values) |
 | Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
 | Cursor | Hand on whatever one click acts on: buttons, links, checkboxes and radio buttons with their labels, dropdowns, expandable rows, suggestion lists, file choosers; "not allowed" while disabled; help on glossary terms |
+| Buttons | Hover tints the button and edges it in the accent; pressing deepens the tint and nudges it down 1 px; links and glossary terms keep their own look |
+| Field errors | Never while a field is first typed in: checked when it is left or its form is sent, then again on each keystroke until right. Sending shows every error and focuses the first; buttons stay enabled, except those that wait for consent: a license's accept, until every statement is ticked, and Remove all CPT content, until its confirmation is typed. Labels state ranges; the browser applies the server's rules with its messages, and the server checks again |
 
 **Status**, always icon plus word:
 
@@ -394,7 +398,7 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 
 ```text
 +------------------------------------------------------------------------------+
-| Payment reconciliation   Compare with releases published by [<date>]         |
+| Payment reconciliation   Use only data published by [<date>]                 |
 | Matches ######### 90   Needs review ## 8   Potential underpayment # 2        |
 | Claim | Line | Estimated | Reported  | Difference | Adjustments | Status     |
 | 18    | 1    | $<amount> | $<amount> | $<amount>  | <codes>     | Matches    |
@@ -541,8 +545,8 @@ Desktop, with the mapping screen open:
 
 | Screen | Content | Actions |
 | --- | --- | --- |
-| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings | Copy an address |
-| Releases | Each release, its state and change summary | Approve, reject, roll back, import a file |
+| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings, releases in use with critical or warning findings | Copy an address |
+| Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject, keep, roll back, import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
 | Settings | Updates, coverage window, user loads, notices, retention, AI limits, application permissions | Save, export, import |
@@ -558,11 +562,14 @@ Status
 | Equipment  | DME26-D | 2 days | <dates>, gap <dates>         | <time>        |
 | Jobs: 0 queued, 1 running     AI: available, provisional models              |
 | ! 1 release held   [Open]                                                    |
+| Release findings: x Critical  Ambulance: <name>  waits for your decision     |
+|                   ! Warning   Part B drugs: <name>          [Open Releases]  |
 
 Releases
-| Dataset [all v]  State [all v]                               [Import a file] |
+| Show [Held | Published | With findings | All v]               [Import a file] |
 | Release | State     | Rows   | Amounts changed |                             |
 | <name>  | staged    | <n>    | <n>, most <n> % | [Approve] [Reject]          |
+| <name>  | published | x <n> of <n> removed (critical) | [Keep] [Roll back]   |
 | <name>  | published | <n>    |                 | [Roll back]                 |
 | <name>  | awaiting acceptance: license text    | [Read and accept]           |
 

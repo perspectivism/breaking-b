@@ -129,23 +129,46 @@
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' code'"
                             [value]="l.code"
+                            [id]="cellId(l, 'code')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'code')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'code'))"
                             (input)="type(l, 'code', $event)"
+                            (blur)="checks.leave(cellId(l, 'code'))"
                           />
+                          @if (checks.error(cellId(l, "code")); as message) {
+                            <p class="error" [id]="cellId(l, 'code') + '-error'">{{ message }}</p>
+                          }
                         </td>
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' modifiers'"
                             [value]="l.modifiers"
+                            [id]="cellId(l, 'modifiers')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'modifiers')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'modifiers'))"
                             (input)="type(l, 'modifiers', $event)"
+                            (blur)="checks.leave(cellId(l, 'modifiers'))"
                           />
+                          @if (checks.error(cellId(l, "modifiers")); as message) {
+                            <p class="error" [id]="cellId(l, 'modifiers') + '-error'">
+                              {{ message }}
+                            </p>
+                          }
                         </td>
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' units'"
                             inputmode="decimal"
                             [value]="l.units"
+                            [id]="cellId(l, 'units')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'units')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'units'))"
                             (input)="type(l, 'units', $event)"
+                            (blur)="checks.leave(cellId(l, 'units'))"
                           />
+                          @if (checks.error(cellId(l, "units")); as message) {
+                            <p class="error" [id]="cellId(l, 'units') + '-error'">{{ message }}</p>
+                          }
                         </td>
                         <td>
                           <input
@@ -160,23 +183,44 @@
                             [attr.aria-label]="'Line ' + l.line + ' ZIP code'"
                             inputmode="numeric"
                             [value]="l.zip"
+                            [id]="cellId(l, 'zip')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'zip')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'zip'))"
                             (input)="type(l, 'zip', $event)"
+                            (blur)="checks.leave(cellId(l, 'zip'))"
                           />
+                          @if (checks.error(cellId(l, "zip")); as message) {
+                            <p class="error" [id]="cellId(l, 'zip') + '-error'">{{ message }}</p>
+                          }
                         </td>
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' state'"
                             [value]="l.state"
+                            [id]="cellId(l, 'state')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'state')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'state'))"
                             (input)="type(l, 'state', $event)"
+                            (blur)="checks.leave(cellId(l, 'state'))"
                           />
+                          @if (checks.error(cellId(l, "state")); as message) {
+                            <p class="error" [id]="cellId(l, 'state') + '-error'">{{ message }}</p>
+                          }
                         </td>
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' charge'"
                             inputmode="decimal"
                             [value]="l.charge"
+                            [id]="cellId(l, 'charge')"
+                            [attr.aria-invalid]="checks.error(cellId(l, 'charge')) ? true : null"
+                            [attr.aria-describedby]="checks.describedBy(cellId(l, 'charge'))"
                             (input)="type(l, 'charge', $event)"
+                            (blur)="checks.leave(cellId(l, 'charge'))"
                           />
+                          @if (checks.error(cellId(l, "charge")); as message) {
+                            <p class="error" [id]="cellId(l, 'charge') + '-error'">{{ message }}</p>
+                          }
                         </td>
                         @if (j.format === "837i") {
                           <td>
@@ -185,8 +229,15 @@
                               autocapitalize="characters"
                               [maxLength]="6"
                               [value]="l.ccn"
+                              [id]="cellId(l, 'ccn')"
+                              [attr.aria-invalid]="checks.error(cellId(l, 'ccn')) ? true : null"
+                              [attr.aria-describedby]="checks.describedBy(cellId(l, 'ccn'))"
                               (input)="type(l, 'ccn', $event)"
+                              (blur)="checks.leave(cellId(l, 'ccn'))"
                             />
+                            @if (checks.error(cellId(l, "ccn")); as message) {
+                              <p class="error" [id]="cellId(l, 'ccn') + '-error'">{{ message }}</p>
+                            }
                           </td>
                         }
                         @for (choice of editing()!.choices; track choice) {
@@ -197,8 +248,15 @@
                               "
                               inputmode="numeric"
                               [value]="l[choice]"
+                              [id]="cellId(l, choice)"
+                              [attr.aria-invalid]="checks.error(cellId(l, choice)) ? true : null"
+                              [attr.aria-describedby]="checks.describedBy(cellId(l, choice))"
                               (input)="type(l, choice, $event)"
+                              (blur)="checks.leave(cellId(l, choice))"
                             />
+                            @if (checks.error(cellId(l, choice)); as message) {
+                              <p class="error" [id]="cellId(l, choice) + '-error'">{{ message }}</p>
+                            }
                           </td>
                         }
                       </tr>

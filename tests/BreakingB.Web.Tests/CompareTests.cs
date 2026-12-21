@@ -47,7 +47,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         var page = await ComparingAsync(width);
         await page.GetByLabel("Date range").CheckAsync();
         await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
-        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2027-03-31");
+        await page.GetByLabel("To, up to ten years later").FillAsync("2027-03-31");
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
 
         var chart = page.GetByRole(AriaRole.Img, new() { Name = "Allowed amount, Equipment and supplies" });
@@ -69,15 +69,27 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
     }
 
     [Fact]
+    [Trait("Req", "DSN-09")]
     [Trait("Req", "EXP-07")]
-    public async Task A_range_with_too_many_changes_is_refused_with_the_reason()
+    public async Task A_range_over_ten_years_is_refused_with_the_reason_before_it_is_sent()
     {
         var page = await ComparingAsync(1280);
         await page.GetByLabel("Date range").CheckAsync();
         await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
-        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2040-01-01");
+        var to = page.GetByLabel("To, up to ten years later");
+        await to.FillAsync("2040-01-01");
+        await Expect(to).Not.ToHaveAttributeAsync("aria-invalid", "true");
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "ten years" })).ToBeVisibleAsync();
+
+        // The server's own check and message (PriceRequestBody), shown on the field and focused; nothing is sent.
+        await Expect(to).ToBeFocusedAsync();
+        await Expect(to).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(page.Locator("#compare-to-error")).ToHaveTextAsync("A range starts on or before its last day and spans at most ten years.");
+        await Expect(page.Locator("app-compare-dates [role=status]")).ToBeEmptyAsync();
+
+        // Once shown, the error goes as soon as the range is right.
+        await to.FillAsync("2027-03-31");
+        await Expect(page.Locator("#compare-to-error")).ToHaveCountAsync(0);
     }
 
     /// <summary>The cane with NU priced on 2026-05-01 in state XX, with Compare dates open.</summary>

@@ -13,8 +13,11 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
+import { inputShapes } from '../core/input-shapes';
+import { FieldChecks } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
+import { holds, matches } from '../worksheet/model';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { Reconciliation } from './reconciliation';
 import { type Download, JobsApi, type ResultFilter } from './jobs-api';
@@ -49,6 +52,34 @@ interface EditLine {
   patients: string;
   /** The hospital's CCN, for an 837I line (EDI-02). */
   ccn: string;
+}
+
+type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService'>;
+
+/** Why a typed cell breaks the rule the server applies to it (LineShapes), with its message; null when it holds. */
+export function cellProblem(field: CellField, text: string): string | null {
+  const blank = text.trim() === '';
+  switch (field) {
+    case 'code':
+      return matches(inputShapes.code, text) ? null : inputShapes.code.message;
+    case 'modifiers': {
+      const all = text.split(/[\s,]+/).filter((m) => m !== '');
+      return all.length <= inputShapes.modifier.most &&
+        all.every((m) => matches(inputShapes.modifier, m))
+        ? null
+        : inputShapes.modifier.message;
+    }
+    case 'units':
+    case 'rentalMonth':
+    case 'patients':
+      return blank || holds(inputShapes[field], text) ? null : inputShapes[field].message;
+    case 'charge':
+      return blank || matches(inputShapes.money, text) ? null : inputShapes.money.message;
+    case 'zip':
+    case 'state':
+    case 'ccn':
+      return blank || matches(inputShapes[field], text) ? null : inputShapes[field].message;
+  }
 }
 
 const dateBasisNames: Readonly<Record<string, string>> = {
@@ -92,6 +123,12 @@ export class JobPage implements OnInit {
     choices: readonly Choice[];
   } | null>(null);
   protected readonly notice = signal<string | null>(null);
+  /** Each cell checked when it is left and on Save, with the server's rules and messages (DSN-09). */
+  protected readonly checks = new FieldChecks((id) => {
+    const [, line, field] = /^edit-(\d+)-(\w+)$/.exec(id) ?? [];
+    const edited = this.editing()?.lines.find((l) => String(l.line) === line);
+    return edited ? cellProblem(field as CellField, edited[field as CellField]) : null;
+  });
   protected readonly busy = signal(false);
   protected readonly traces = signal(false);
   /** The cursor of each page shown so far; the last is the current page's. */
@@ -267,6 +304,7 @@ export class JobPage implements OnInit {
 
   protected edit(claim: Schemas['JobClaimBody']): void {
     this.notice.set(null);
+    this.checks.clear();
     this.editing.set({
       claim: Number(claim.claim),
       lines: claim.lines.map((l) => ({
@@ -288,6 +326,13 @@ export class JobPage implements OnInit {
 
   protected type(line: EditLine, field: keyof Omit<EditLine, 'line'>, event: Event): void {
     line[field] = (event.target as HTMLInputElement).value;
+    if (field !== 'dateOfService') {
+      this.checks.typed(this.cellId(line, field));
+    }
+  }
+
+  protected cellId(line: EditLine, field: CellField): string {
+    return `edit-${String(line.line)}-${field}`;
   }
 
   /** Saves the edits to the pending inputs; each changed field keeps the value first read (BULK-01, EXP-09). */
@@ -298,13 +343,17 @@ export class JobPage implements OnInit {
     }
     const text = (v: string) => (v.trim() === '' ? null : v.trim());
     const whole = (v: string) => (v.trim() === '' ? null : Number(v.trim()));
-    const notWhole = editing.lines.find((l) =>
-      [l.rentalMonth, l.patients].some((v) => !/^\s*\d*\s*$/.test(v)),
-    );
-    if (notWhole) {
-      this.notice.set(
-        `Line ${String(notWhole.line)}: enter the rental month and patients as whole numbers.`,
-      );
+    const fields: CellField[] = [
+      'code',
+      'modifiers',
+      'units',
+      'zip',
+      'state',
+      'charge',
+      ...(this.job()?.format === '837i' ? (['ccn'] as const) : []),
+      ...editing.choices,
+    ];
+    if (!this.checks.all(editing.lines.flatMap((l) => fields.map((f) => this.cellId(l, f))))) {
       return;
     }
     const body: Schemas['JobReviewBody'] = {

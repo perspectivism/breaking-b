@@ -11,7 +11,7 @@ public sealed record RetentionSettings
     [Description("Hours a bulk job and its results are kept, from 1 to 720.")]
     public int BulkJobHours { get; init; } = 24;
 
-    public string? Problem() => BulkJobHours is < 1 or > 720 ? "Keep bulk jobs between 1 and 720 hours." : null;
+    public string? Problem() => SettingsLimits.Problem("bulkJobHours", BulkJobHours);
 }
 
 /// <summary>What CPT content this instance uses, and the channels that serve it (CPT-01 to CPT-03, CPT-10).</summary>
@@ -83,10 +83,10 @@ public sealed record AiSettings
     [Description("Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC).")]
     public int DailyRequests { get; init; } = 100;
 
-    [Description("Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it.")]
+    [Description("Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it.")]
     public int BatchSearches { get; init; } = 60;
 
-    [Description("Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.")]
+    [Description("Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold.")]
     public int DailySearches { get; init; } = 300;
 
     [Description("Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them.")]
@@ -101,7 +101,7 @@ public sealed record AiSettings
     [Description("Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16).")]
     public int RateFindingDays { get; init; } = 30;
 
-    [Description("Object IDs of application identities that may run paid web lookups (IAM-02).")]
+    [Description("Object IDs of application identities that may run paid web lookups (IAM-02). Kept trimmed and in lower case.")]
     public IReadOnlyList<string> LookupApplications { get; init; } = [];
 
     /// <summary>
@@ -131,13 +131,17 @@ public sealed record AiSettings
     public string? Problem() =>
         WebLookup && !Enabled ? "Web lookup needs AI features on."
         : WebLookup && WebLookupTerms != LookupTerms.Id ? $"Read the web lookup terms, then confirm them: send webLookupTerms \"{LookupTerms.Id}\"."
-        : MaxOutputTokens is < 100 or > 16_000 ? "Allow from 100 to 16,000 output tokens a request."
-        : BatchRequests is < 1 or > 500 ? "Allow from 1 to 500 web lookup requests a batch."
-        : DailyRequests is < 1 or > 100_000 ? "Allow from 1 to 100,000 web lookup requests a day."
-        : BatchSearches < 1 || DailySearches < 1 ? "Search thresholds must be at least 1."
-        : new[] { CodeFindingDays, DescriptionFindingDays, PriceFindingDays, RateFindingDays }.Any(d => d is < 1 or > 365) ? "Keep web findings from 1 to 365 days."
-        : BatchRequests > DailyRequests || BatchSearches > DailySearches ? "A batch cannot be allowed more than a day."
-        : null;
+        : SettingsLimits.Problem("maxOutputTokens", MaxOutputTokens)
+            ?? SettingsLimits.Problem("batchRequests", BatchRequests)
+            ?? SettingsLimits.Problem("dailyRequests", DailyRequests)
+            ?? SettingsLimits.Problem("batchSearches", BatchSearches)
+            ?? SettingsLimits.Problem("dailySearches", DailySearches)
+            ?? new[] { CodeFindingDays, DescriptionFindingDays, PriceFindingDays, RateFindingDays }.Select(d => SettingsLimits.Problem("findingDays", d)).FirstOrDefault(p => p is not null)
+            ?? (BatchRequests > DailyRequests || BatchSearches > DailySearches ? "A batch cannot be allowed more than a day."
+            : SettingsLimits.ObjectIdProblem(LookupApplications));
+
+    /// <summary>The values as they are kept: object IDs trimmed and in lower case.</summary>
+    public AiSettings Normalized() => this with { LookupApplications = SettingsLimits.ObjectIds(LookupApplications) };
 }
 
 /// <summary>

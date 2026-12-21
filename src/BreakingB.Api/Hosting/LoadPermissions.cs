@@ -23,7 +23,7 @@ public sealed class LoadPermissions(NpgsqlDataSource database)
     {
         var settings = Volatile.Read(ref _settings);
         return caller.IsAdmin ? LoadRights.Admin
-            : caller.IsApplication ? new LoadRights(false, caller.Roles.Contains(Roles.ApiClient) && settings.LoadingApplications.Contains(caller.Id), settings.UserLoadYearsBack)
+            : caller.IsApplication ? new LoadRights(false, caller.Roles.Contains(Roles.ApiClient) && settings.LoadingApplications.Contains(caller.Id, StringComparer.OrdinalIgnoreCase), settings.UserLoadYearsBack)
             : new LoadRights(false, caller.Roles.Contains(Roles.User) && settings.UserLoads, settings.UserLoadYearsBack);
     }
 }

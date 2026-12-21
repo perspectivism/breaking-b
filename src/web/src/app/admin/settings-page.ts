@@ -1,20 +1,26 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
+import { FieldChecks, limitProblem, objectIdsProblem, typed } from '../shared/field-checks';
+import { settingsLimits } from './settings-limits';
+import { yearChoices, yearsHint, yearsText } from './years';
 
 type Ingestion = Schemas['IngestionSettings'];
 type Bounds = Schemas['PublicationBounds'];
 
-const boundFields: readonly { readonly key: keyof Bounds; readonly text: string }[] = [
-  { key: 'rowChangePercent', text: 'Rows added or removed, percent' },
-  { key: 'extremeRatio', text: 'Extreme change, times larger or smaller' },
-  { key: 'extremeShare', text: 'Amounts with an extreme change, percent' },
-  { key: 'largeChangePercent', text: 'Large change, percent' },
-  { key: 'largeChangeShare', text: 'Amounts with a large change, percent' },
+const boundFields: readonly {
+  readonly key: keyof Bounds & keyof typeof settingsLimits;
+  readonly text: string;
+}[] = [
+  { key: 'rowChangePercent', text: 'Warning above this percent of rows removed' },
+  { key: 'extremeRatio', text: 'Extreme change: times larger or smaller' },
+  { key: 'extremeShare', text: 'Critical above this percent of amounts with an extreme change' },
+  { key: 'largeChangePercent', text: 'Large change: percent an amount moves' },
+  { key: 'largeChangeShare', text: 'Warning above this percent of amounts with a large change' },
 ];
 
 /**
@@ -36,11 +42,18 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
           <input
             id="check-every"
             type="number"
-            min="1"
-            max="744"
             [value]="hoursOf(i.checkEvery)"
-            (input)="setIngestion('checkEvery', durationOf(+$any($event.target).value))"
+            [attr.aria-invalid]="checks.error('check-every') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('check-every')"
+            (input)="
+              setIngestion('checkEvery', durationOf(+$any($event.target).value));
+              checks.typed('check-every')
+            "
+            (blur)="checks.leave('check-every')"
           />
+          @if (checks.error('check-every'); as message) {
+            <p class="error" id="check-every-error">{{ message }}</p>
+          }
         </div>
         @for (f of switches; track f.key) {
           <div class="check">
@@ -55,28 +68,44 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
         }
         <div class="field">
           <label for="years-back">Earlier years to load</label>
-          <input
+          <select
             id="years-back"
-            type="number"
-            min="0"
-            [value]="i.yearsBack ?? 0"
-            (input)="setIngestion('yearsBack', +$any($event.target).value)"
-          />
+            [attr.aria-invalid]="checks.error('years-back') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('years-back', 'years-back-hint')"
+            (change)="
+              setIngestion('yearsBack', +$any($event.target).value); checks.typed('years-back')
+            "
+            (blur)="checks.leave('years-back')"
+          >
+            @for (y of yearChoices(+(i.yearsBack ?? 0)); track y) {
+              <option [value]="y" [selected]="y === +(i.yearsBack ?? 0)">{{ yearsText(y) }}</option>
+            }
+          </select>
+          <p id="years-back-hint" class="hint">{{ yearsHint }}</p>
+          @if (checks.error('years-back'); as message) {
+            <p class="error" id="years-back-error">{{ message }}</p>
+          }
         </div>
         <div class="field">
           <label for="user-years">How many years back users may load (empty: no limit)</label>
           <input
             id="user-years"
             type="number"
-            min="0"
             [value]="i.userLoadYearsBack ?? ''"
+            [attr.aria-invalid]="checks.error('user-years') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('user-years')"
             (input)="
               setIngestion(
                 'userLoadYearsBack',
                 $any($event.target).value === '' ? null : +$any($event.target).value
-              )
+              );
+              checks.typed('user-years')
             "
+            (blur)="checks.leave('user-years')"
           />
+          @if (checks.error('user-years'); as message) {
+            <p class="error" id="user-years-error">{{ message }}</p>
+          }
         </div>
         <div class="field">
           <label for="loading-apps">Applications that may load data, one object ID per line</label>
@@ -84,11 +113,24 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
             id="loading-apps"
             rows="3"
             [value]="(i.loadingApplications ?? []).join('\\n')"
-            (input)="setIngestion('loadingApplications', lines($any($event.target).value))"
+            [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('loading-apps')"
+            (input)="
+              setIngestion('loadingApplications', lines($any($event.target).value));
+              checks.typed('loading-apps')
+            "
+            (blur)="checks.leave('loading-apps')"
           ></textarea>
+          @if (checks.error('loading-apps'); as message) {
+            <p class="error" id="loading-apps-error">{{ message }}</p>
+          }
         </div>
         <fieldset>
-          <legend>Publish by itself only within</legend>
+          <legend>Report changes from the release before</legend>
+          <p class="hint">
+            A release is published either way. Removing more than half of a table's rows is always
+            critical.
+          </p>
           @for (b of boundFields; track b.key) {
             <div class="field">
               <label [for]="'bound-' + b.key">{{ b.text }}</label>
@@ -97,8 +139,16 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
                 step="any"
                 [id]="'bound-' + b.key"
                 [value]="i.bounds?.[b.key] ?? ''"
-                (input)="setBound(b.key, +$any($event.target).value)"
+                [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
+                [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
+                (input)="
+                  setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
+                "
+                (blur)="checks.leave('bound-' + b.key)"
               />
+              @if (checks.error('bound-' + b.key); as message) {
+                <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
+              }
             </div>
           }
         </fieldset>
@@ -108,8 +158,14 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
             id="dataset-settings"
             rows="6"
             [value]="datasets()"
-            (input)="datasets.set($any($event.target).value)"
+            [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('dataset-settings')"
+            (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
+            (blur)="checks.leave('dataset-settings')"
           ></textarea>
+          @if (checks.error('dataset-settings'); as message) {
+            <p class="error" id="dataset-settings-error">{{ message }}</p>
+          }
         </div>
         <button type="button" class="primary" (click)="saveIngestion()">Save data updates</button>
       </section>
@@ -121,19 +177,17 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
           <input
             id="bulk-hours"
             type="number"
-            min="1"
-            max="720"
             [value]="retention()"
-            (input)="retention.set(+$any($event.target).value)"
+            [attr.aria-invalid]="checks.error('bulk-hours') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('bulk-hours')"
+            (input)="retention.set(+$any($event.target).value); checks.typed('bulk-hours')"
+            (blur)="checks.leave('bulk-hours')"
           />
+          @if (checks.error('bulk-hours'); as message) {
+            <p class="error" id="bulk-hours-error">{{ message }}</p>
+          }
         </div>
-        <button
-          type="button"
-          class="primary"
-          (click)="save('retention', { bulkJobHours: retention() })"
-        >
-          Save bulk jobs
-        </button>
+        <button type="button" class="primary" (click)="saveRetention()">Save bulk jobs</button>
       </section>
 
       <section aria-labelledby="settings-ai">
@@ -141,7 +195,7 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
         @if (terms(); as t) {
           <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
         }
-        <button type="button" class="primary" (click)="save('ai', ai())">Save AI features</button>
+        <button type="button" class="primary" (click)="saveAi()">Save AI features</button>
       </section>
 
       <section aria-labelledby="settings-cpt">
@@ -191,6 +245,21 @@ export class SettingsPage {
   protected readonly hoursOf = hoursOf;
   protected readonly durationOf = durationOf;
   protected readonly boundFields = boundFields;
+  protected readonly yearChoices = yearChoices;
+  protected readonly yearsText = yearsText;
+  protected readonly yearsHint = yearsHint;
+  private readonly aiForm = viewChild(AiSettingsForm);
+
+  /** Field errors (DSN-09): the server's limits, checked on leaving a field and on save. */
+  protected readonly checks = new FieldChecks((id) => this.problem(id));
+  private readonly ingestionIds = [
+    'check-every',
+    'years-back',
+    'user-years',
+    'loading-apps',
+    ...boundFields.map((b) => `bound-${b.key}`),
+    'dataset-settings',
+  ];
   protected readonly switches: readonly { readonly key: keyof Ingestion; readonly text: string }[] =
     [
       { key: 'autoDownload', text: 'Download new releases when found' },
@@ -231,14 +300,49 @@ export class SettingsPage {
   }
 
   protected saveIngestion(): void {
-    let datasets: unknown;
-    try {
-      datasets = JSON.parse(this.datasets());
-    } catch {
-      this.notice.set('The settings of single datasets are not valid JSON.');
+    if (!this.checks.all(this.ingestionIds)) {
       return;
     }
-    this.save('ingestion', { ...this.ingestion(), datasets });
+    this.save('ingestion', {
+      ...this.ingestion(),
+      datasets: JSON.parse(this.datasets()) as unknown,
+    });
+  }
+
+  protected saveRetention(): void {
+    if (this.checks.all(['bulk-hours'])) {
+      this.save('retention', { bulkJobHours: this.retention() });
+    }
+  }
+
+  protected saveAi(): void {
+    if (this.aiForm()?.check() !== false) {
+      this.save('ai', this.ai());
+    }
+  }
+
+  private problem(id: string): string | null {
+    const text = typed(id);
+    const bound = boundFields.find((b) => id === `bound-${b.key}`);
+    if (bound !== undefined) {
+      return limitProblem(settingsLimits[bound.key], text);
+    }
+    switch (id) {
+      case 'check-every':
+        return limitProblem(settingsLimits.checkEveryHours, text);
+      case 'years-back':
+        return limitProblem(settingsLimits.yearsBack, text);
+      case 'user-years':
+        return text.trim() === '' ? null : limitProblem(settingsLimits.userLoadYearsBack, text);
+      case 'loading-apps':
+        return objectIdsProblem(text);
+      case 'bulk-hours':
+        return limitProblem(settingsLimits.bulkJobHours, text);
+      case 'dataset-settings':
+        return datasetsProblem(text);
+      default:
+        return null;
+    }
   }
 
   protected save(section: string, value: unknown): void {
@@ -304,5 +408,20 @@ export class SettingsPage {
     this.ai.set(sections['ai'] as Schemas['AiSettings']);
     this.terms.set(response.webLookupTerms);
     this.connected.set(response.foundryConnected);
+    this.checks.clear();
+    this.checks.reveal([...this.ingestionIds, 'bulk-hours']);
+    setTimeout(() => this.aiForm()?.reveal());
+  }
+}
+
+/** Settings of single datasets must be a JSON object of dataset IDs; the server checks each ID and value. */
+function datasetsProblem(text: string): string | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? null
+      : 'Enter a JSON object of dataset IDs, such as {"part-b-drugs": {"paused": true}}.';
+  } catch {
+    return 'The settings of single datasets are not valid JSON.';
   }
 }

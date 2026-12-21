@@ -586,29 +586,29 @@ public sealed class PipelineTests : IAsyncLifetime
     [Theory]
     [Trait("Req", "ING-05")]
     [Trait("Req", "ING-13")]
-    [InlineData("$2,470.00")]
-    [InlineData("$600.00")]
-    [InlineData("$1,600.00")]
-    public async Task Implausible_amount_waits_for_an_admin(string urban)
+    [InlineData("$2,470.00", "extreme amounts", "critical")]
+    [InlineData("$600.00", "extreme amounts", "critical")]
+    [InlineData("$1,600.00", "amounts", "warning")]
+    public async Task Implausible_amount_is_published_and_reported(string urban, string check, string severity)
     {
         Cms.File("/files/zip/cy-2027-file.zip", Ambulance(urban));
         await _bench.CheckAsync();
-        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
-        Assert.Equal([Cy2026], await _bench.InUseAsync());
-
-        // The approval is for the file that was reviewed.
-        Assert.Equal("It has changed since it was reviewed.", await _bench.CommandAsync("approve", Cy2027, new string('0', 64)));
-        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
-        Assert.Equal("Done.", await _bench.ApproveAsync(Cy2027));
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
-        Assert.Equal("admin", await _bench.QueryAsync<string>("SELECT actor FROM release.release_event WHERE to_status = 'published' ORDER BY id DESC LIMIT 1"));
+        Assert.Equal(severity, await _bench.QueryAsync<string>(
+            """
+            SELECT v.severity FROM release.validation_result v JOIN release.release r ON r.id = v.release_id
+            WHERE r.name = @Cy2027 AND v.check_name = @name
+            """,
+            new { Cy2027, name = $"rate_ambulance: {check}" }));
+        Assert.Equal(severity == "critical", (await _bench.NoticesAsync()).Any(n => n.StartsWith($"{Cy2027} is published with critical findings: ", StringComparison.Ordinal)));
     }
 
     [Fact]
     [Trait("Req", "ING-13")]
-    public async Task Missing_rows_wait_for_an_admin_who_can_reject_the_release()
+    public async Task Held_release_can_be_rejected()
     {
-        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"))));
+        var row = Files.AmbulanceRow("A0429").Replace("\"$1,234.50\"", "\"$1,234.60\"", StringComparison.Ordinal);
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"), row)));
         await _bench.CheckAsync();
         Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
         Assert.Equal("Done.", await _bench.CommandAsync("reject", Cy2027));
@@ -620,15 +620,14 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-13")]
-    public async Task Approval_clears_the_releases_that_were_only_out_of_line_with_it()
+    public async Task Releases_out_of_line_with_the_one_in_use_are_published_with_findings()
     {
         Cms.File("/files/zip/cy-2028-file.zip", Ambulance("$2,600.00"));
         Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$2,500.00"));
         List("CY 2028 File (ZIP)");
         await _bench.CheckAsync();
-        Assert.Equal("held validation", await _bench.StatusAsync("CY 2028 File (ZIP)"));
-        await _bench.ApproveAsync(Cy2027);
         Assert.Equal([Cy2026, Cy2027, "CY 2028 File (ZIP)"], await _bench.InUseAsync());
+        Assert.Contains(await _bench.NoticesAsync(), n => n.StartsWith($"{Cy2027} is published with critical findings: ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -663,11 +662,12 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-13")]
-    public async Task Release_with_nothing_in_common_waits_for_an_admin()
+    public async Task Release_with_nothing_in_common_is_published_and_tells_the_admins()
     {
         Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0430", "$99,999.00"), Files.AmbulanceRow("A0431", "$0.01"))));
         await _bench.CheckAsync();
-        Assert.Contains("2 rows added and 2 removed, of 2", await HeldDetailAsync(), StringComparison.Ordinal);
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Contains("rate_ambulance: rows: 2 rows added and 2 removed, of 2.", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -26,9 +26,9 @@ public static class SettingsSections
         {
             return section switch
             {
-                IngestionSettings.Key => Checked(json.Deserialize<IngestionSettings>(Strict), s => s.Problem()),
+                IngestionSettings.Key => Checked(json.Deserialize<IngestionSettings>(Strict)?.Normalized(), s => s.Problem()),
                 RetentionSettings.Key => Checked(json.Deserialize<RetentionSettings>(Strict), s => s.Problem()),
-                AiSettings.Key => Checked(json.Deserialize<AiSettings>(Strict), s => s.Problem()),
+                AiSettings.Key => Checked(json.Deserialize<AiSettings>(Strict)?.Normalized(), s => s.Problem()),
                 CptSettings.Key => Checked(json.Deserialize<CptSettings>(Strict), s => s.Problem()),
                 _ => (null, $"There is no settings section named {section}."),
             };

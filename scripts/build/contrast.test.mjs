@@ -52,6 +52,10 @@ const pairs = [
   ["color-text-secondary", "color-highlight", 4.5],
   ["color-accent", "color-highlight", 4.5],
   ["color-on-accent", "color-accent", 4.5],
+  ["color-on-accent", "color-accent-hover", 4.5],
+  ["color-on-accent", "color-accent-pressed", 4.5],
+  ["color-text", "color-pressed", 4.5],
+  ["color-accent", "color-pressed", 3],
   ...grounds.map((back) => ["color-control", back, 3]),
 ];
 

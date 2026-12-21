@@ -147,7 +147,7 @@ public static class ReconciliationEndpoints
         // A cutoff after today names releases not yet published (ING-19).
         if (body.PublishedAsOf is { } cutoff && cutoff > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
         {
-            return Problems.Invalid([new FieldError("publishedAsOf", "Use a day no later than today.")]);
+            return Problems.Invalid([new FieldError("publishedAsOf", "Use today or an earlier day: data published after today doesn't exist yet.")]);
         }
 
         var owner = Caller.From(context.User).Id;

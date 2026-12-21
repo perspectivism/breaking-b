@@ -3362,7 +3362,8 @@ Response `200`:
       "text": "1 release is held for review.",
       "screen": "releases"
     }
-  ]
+  ],
+  "findings": []
 }
 ```
 
@@ -3766,6 +3767,7 @@ Every release with its state and checks (ADM-04)
 | --- | --- | --- | --- | --- |
 | `dataset` | query | no | string |  |
 | `status` | query | no | string |  |
+| `findings` | query | no | boolean | Only releases whose last checks found something critical or worth a warning (ADR 0060). |
 
 **Responses:** 200 [ReleasesResponse](#releasesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -3793,7 +3795,8 @@ Response `200`:
       "licenseSha256": null,
       "checks": [],
       "layoutDiff": null,
-      "pending": "load"
+      "pending": "load",
+      "findingsOpen": false
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -3812,7 +3815,8 @@ Response `200`:
       "licenseSha256": null,
       "checks": [],
       "layoutDiff": null,
-      "pending": null
+      "pending": null,
+      "findingsOpen": false
     }
   ]
 }
@@ -6416,6 +6420,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `checks` | [ReleaseCheck](#releasecheck)[] | yes |  |
 | `layoutDiff` | [JsonElement](#jsonelement) | yes |  |
 | `pending` | string | yes |  |
+| `findingsOpen` | boolean | yes | Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060). |
 
 ### AdminStatus
 
@@ -6429,6 +6434,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `ai` | [AiState](#aistate) | yes |  |
 | `hasAdmin` | boolean | yes | Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). |
 | `warnings` | [Warning](#warning)[] | yes |  |
+| `findings` | [ReleaseFinding](#releasefinding)[] | yes | Releases in use with critical or warning findings, worst first. |
 
 ### AiLine
 
@@ -6459,13 +6465,13 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `maxOutputTokens` | integer |  | The most output tokens one AI request may use, from 100 to 16,000 (ADM-11). |
 | `batchRequests` | integer |  | Web lookup requests one batch may send, from 1 to 500. |
 | `dailyRequests` | integer |  | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
-| `batchSearches` | integer |  | Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it. |
-| `dailySearches` | integer |  | Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold. |
+| `batchSearches` | integer |  | Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it. |
+| `dailySearches` | integer |  | Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold. |
 | `codeFindingDays` | integer |  | Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them. |
 | `descriptionFindingDays` | integer |  | Days a description found by web lookup is kept, from 1 to 365 (AI-16). |
 | `priceFindingDays` | integer |  | Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16). |
 | `rateFindingDays` | integer |  | Days a Medicare rate found by web lookup is kept, from 1 to 365 (AI-16). |
-| `lookupApplications` | string[] |  | Object IDs of application identities that may run paid web lookups (IAM-02). |
+| `lookupApplications` | string[] |  | Object IDs of application identities that may run paid web lookups (IAM-02). Kept trimmed and in lower case. |
 
 ### AiState
 
@@ -6662,7 +6668,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `action` | string | yes | approve, reject, retry or roll_back. |
+| `action` | string | yes | approve, keep, reject, retry or roll_back. keep answers the critical findings of a published release. |
 | `sha256` | string | yes | For an approval: the file reviewed. |
 | `reviewedEvent` | integer | yes | For an approval: the release's last step when reviewed. |
 
@@ -7093,15 +7099,15 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `checkEvery` | string |  | How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days. |
+| `checkEvery` | string |  | How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days). |
 | `autoDownload` | boolean |  | Whether a new release is downloaded when it is found. |
 | `autoPublish` | boolean |  | Whether a release that passes every check is published without asking. |
-| `yearsBack` | integer |  | Calendar years loaded before the current one. |
+| `yearsBack` | integer |  | Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand. |
 | `applyMappingPacks` | boolean |  | Whether a mapping pack's definitions are used without an Admin's approval. |
 | `userLoads` | boolean |  | Whether signed-in users may load releases from the catalog. |
-| `userLoadYearsBack` | integer |  | How many calendar years back users may load; empty is no limit. |
-| `loadingApplications` | string[] |  | Object IDs of application identities that may load releases. |
-| `bounds` | [PublicationBounds](#publicationbounds) |  | How far a release may differ from the one before it and still publish by itself. |
+| `userLoadYearsBack` | integer |  | How many calendar years back users may load, from 0; empty is no limit. |
+| `loadingApplications` | string[] |  | Object IDs of application identities that may load releases. Kept trimmed and in lower case. |
+| `bounds` | [PublicationBounds](#publicationbounds) |  | How far a release may differ from the one before it before the difference is a warning or critical. A release is published either way. |
 | `datasets` | map of [DatasetSettings](#datasetsettings) |  | Settings of one dataset, by its ID, that replace the ones above. |
 
 ### InputBody
@@ -7821,11 +7827,11 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `rowChangePercent` | number |  | The percentage of rows that may be added or removed. |
+| `rowChangePercent` | number |  | The percentage of rows that may be removed before it is a warning. Added rows are only reported. |
 | `extremeRatio` | number |  | How many times larger or smaller an amount must become to count as extreme; above 1. |
-| `extremeShare` | number |  | The percentage of amounts that may change by more than the extreme ratio. |
+| `extremeShare` | number |  | The percentage of amounts that may change by more than the extreme ratio before it is critical. |
 | `largeChangePercent` | number |  | The percentage by which an amount must move to count as a large change. |
-| `largeChangeShare` | number |  | The percentage of amounts that may make a large change. |
+| `largeChangeShare` | number |  | The percentage of amounts that may make a large change before it is a warning. |
 
 ### QuestionBody
 
@@ -7938,6 +7944,17 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `name` | string | yes |  |
 | `passed` | boolean | yes |  |
 | `detail` | string | yes |  |
+| `severity` | string |  | critical, warning or info for a measurement of how much the release changed; null for a check that holds a release when it fails. |
+
+### ReleaseFinding
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataset` | string | yes |  |
+| `datasetTitle` | string | yes |  |
+| `release` | string | yes |  |
+| `severity` | string | yes | critical or warning: the worst finding. |
+| `waitsForDecision` | boolean | yes | Whether a critical finding waits for an Admin to keep the release or roll it back. |
 
 ### ReleasesResponse
 
@@ -8385,7 +8402,7 @@ string (binary)
 | --- | --- | --- | --- |
 | `kind` | string | yes | held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in. |
 | `text` | string | yes |  |
-| `screen` | string | yes | The admin screen to open, such as releases. |
+| `screen` | string | yes | The admin screen to open, such as releases; findings is the Releases screen showing releases with findings. |
 
 ### Webhook
 

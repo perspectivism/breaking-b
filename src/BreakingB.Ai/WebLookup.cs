@@ -694,7 +694,7 @@ public sealed partial class WebLookup(
         }
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        return (await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(callerId);
+        return (await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(callerId, StringComparer.OrdinalIgnoreCase);
     }
 
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();

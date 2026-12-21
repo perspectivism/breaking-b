@@ -15,7 +15,7 @@ public sealed record IngestionSettings
         ["part-b-drugs"] = new PublicationBounds { ExtremeShare = 4, LargeChangeShare = 15 },
     };
 
-    [Description("How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days.")]
+    [Description("How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days).")]
     public TimeSpan CheckEvery { get; init; } = TimeSpan.FromHours(24);
 
     [Description("Whether a new release is downloaded when it is found.")]
@@ -26,7 +26,7 @@ public sealed record IngestionSettings
     public bool AutoPublish { get; init; } = true;
 
     /// <summary>Calendar years loaded before the current one.</summary>
-    [Description("Calendar years loaded before the current one.")]
+    [Description("Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.")]
     public int YearsBack { get; init; }
 
     /// <summary>Whether a mapping pack that passes every check is applied without asking (ING-15).</summary>
@@ -37,14 +37,14 @@ public sealed record IngestionSettings
     public bool UserLoads { get; init; } = true;
 
     /// <summary>How many calendar years back users may load; null is no limit.</summary>
-    [Description("How many calendar years back users may load; empty is no limit.")]
+    [Description("How many calendar years back users may load, from 0; empty is no limit.")]
     public int? UserLoadYearsBack { get; init; }
 
     /// <summary>The application identities that may load data.</summary>
-    [Description("Object IDs of application identities that may load releases.")]
+    [Description("Object IDs of application identities that may load releases. Kept trimmed and in lower case.")]
     public IReadOnlyList<string> LoadingApplications { get; init; } = [];
 
-    [Description("How far a release may differ from the one before it and still publish by itself.")]
+    [Description("How far a release may differ from the one before it before the difference is a warning or critical. A release is published either way.")]
     public PublicationBounds Bounds { get; init; } = new();
 
     [Description("Settings of one dataset, by its ID, that replace the ones above.")]
@@ -62,22 +62,29 @@ public sealed record IngestionSettings
         };
     }
 
-    /// <summary>What is wrong with the values, or null.</summary>
+    /// <summary>The values as they are kept: object IDs trimmed and in lower case.</summary>
+    public IngestionSettings Normalized() => this with { LoadingApplications = SettingsLimits.ObjectIds(LoadingApplications) };
+
+    /// <summary>What is wrong with the values, or null. Checked when saved, never when read, so a value saved before a limit changed still reads.</summary>
     public string? Problem()
     {
-        if (CheckEvery < TimeSpan.FromHours(1) || CheckEvery > TimeSpan.FromDays(31))
+        if (!SettingsLimits.Of("checkEveryHours").AllowsWithin((decimal)CheckEvery.TotalHours))
         {
-            return "Check between every hour and every 31 days.";
+            return SettingsLimits.Of("checkEveryHours").Message;
         }
 
-        if (YearsBack < 0 || UserLoadYearsBack < 0 || Datasets.Values.Any(d => d.YearsBack < 0))
+        if (Datasets.Values.Select(d => d.YearsBack).OfType<int>().Prepend(YearsBack).Select(y => SettingsLimits.Problem("yearsBack", y)).FirstOrDefault(p => p is not null) is { } years)
         {
-            return "Years cannot be negative.";
+            return years;
         }
 
-        return Datasets.Values.Select(d => d.Bounds).OfType<PublicationBounds>().Append(Bounds).All(b => b.AreValid)
-            ? null
-            : "Percentages must be positive, and the ratio above 1.";
+        if (UserLoadYearsBack is { } back && SettingsLimits.Problem("userLoadYearsBack", back) is { } user)
+        {
+            return user;
+        }
+
+        return SettingsLimits.ObjectIdProblem(LoadingApplications)
+            ?? Datasets.Values.Select(d => d.Bounds).OfType<PublicationBounds>().Prepend(Bounds).Select(b => b.Problem()).FirstOrDefault(p => p is not null);
     }
 }
 
@@ -97,25 +104,33 @@ public sealed record DatasetSettings
     public PublicationBounds? Bounds { get; init; }
 }
 
-/// <summary>How far a release may move from the one before it and still publish by itself (ING-13).</summary>
+/// <summary>
+/// How far a release may move from the one before it before the change is reported as a warning or as critical (ING-13,
+/// ADR 0060). Removing more than half of a table's rows is always critical.
+/// </summary>
 public sealed record PublicationBounds
 {
-    [Description("The percentage of rows that may be added or removed.")]
+    [Description("The percentage of rows that may be removed before it is a warning. Added rows are only reported.")]
     public decimal RowChangePercent { get; init; } = 10;
 
     [Description("How many times larger or smaller an amount must become to count as extreme; above 1.")]
     public decimal ExtremeRatio { get; init; } = 2;
 
     /// <summary>The percentage of amounts that may grow or shrink by more than <see cref="ExtremeRatio"/>.</summary>
-    [Description("The percentage of amounts that may change by more than the extreme ratio.")]
+    [Description("The percentage of amounts that may change by more than the extreme ratio before it is critical.")]
     public decimal ExtremeShare { get; init; }
 
     [Description("The percentage by which an amount must move to count as a large change.")]
     public decimal LargeChangePercent { get; init; } = 25;
 
     /// <summary>The percentage of amounts that may move more than <see cref="LargeChangePercent"/>.</summary>
-    [Description("The percentage of amounts that may make a large change.")]
+    [Description("The percentage of amounts that may make a large change before it is a warning.")]
     public decimal LargeChangeShare { get; init; } = 5;
 
-    internal bool AreValid => RowChangePercent > 0 && ExtremeRatio > 1 && ExtremeShare >= 0 && LargeChangePercent > 0 && LargeChangeShare > 0;
+    internal string? Problem() =>
+        SettingsLimits.Problem("rowChangePercent", RowChangePercent)
+        ?? SettingsLimits.Problem("extremeRatio", ExtremeRatio)
+        ?? SettingsLimits.Problem("extremeShare", ExtremeShare)
+        ?? SettingsLimits.Problem("largeChangePercent", LargeChangePercent)
+        ?? SettingsLimits.Problem("largeChangeShare", LargeChangeShare);
 }

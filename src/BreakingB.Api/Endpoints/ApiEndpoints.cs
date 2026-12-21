@@ -286,7 +286,7 @@ public static class ApiEndpoints
         if (caller.IsApplication)
         {
             await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-            if (!(await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(caller.Id))
+            if (!(await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(caller.Id, StringComparer.OrdinalIgnoreCase))
             {
                 return TypedResults.Forbid();
             }

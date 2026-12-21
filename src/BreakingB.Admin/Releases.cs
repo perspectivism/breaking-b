@@ -1,11 +1,30 @@
+using System.ComponentModel;
 using System.Text.Json;
 using Dapper;
 using Npgsql;
 
 namespace BreakingB.Admin;
 
-/// <summary>A check a release passed or failed when it was last validated.</summary>
-public sealed record ReleaseCheck(string Name, bool Passed, string Detail);
+/// <summary>A check a release passed or failed when it was last validated; a measurement of change also says how much it matters.</summary>
+public sealed record ReleaseCheck(
+    string Name,
+    bool Passed,
+    string Detail,
+    [property: Description("critical, warning or info for a measurement of how much the release changed; null for a check that holds a release when it fails.")] string? Severity = null);
+
+/// <summary>
+/// How much a measured change in a release matters (ING-13, ADR 0060). A finding never holds a release: critical tells the
+/// Admins in a notice, warning shows on the Releases and Status pages, info only on the Releases page.
+/// </summary>
+public static class Findings
+{
+    public const string Critical = "critical";
+    public const string Warning = "warning";
+    public const string Info = "info";
+
+    /// <summary>A release that drops more than this percentage of a table's rows is a critical finding, whatever the settings.</summary>
+    public const int CriticalRemovalPercent = 50;
+}
 
 /// <summary>A release as the Releases screen lists it (ADM-04), with what an Admin needs to decide.</summary>
 public sealed record AdminRelease(
@@ -25,7 +44,8 @@ public sealed record AdminRelease(
     string? LicenseSha256,
     IReadOnlyList<ReleaseCheck> Checks,
     JsonElement? LayoutDiff,
-    string? Pending);
+    string? Pending,
+    [property: Description("Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060).")] bool FindingsOpen);
 
 /// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
@@ -33,9 +53,10 @@ public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense,
 public static class Releases
 {
     /// <summary>The commands an Admin may give; ingestion checks each against the release's state when it runs it.</summary>
-    public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal) { "approve", "reject", "retry", "roll_back" };
+    public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal) { "approve", "keep", "reject", "retry", "roll_back" };
 
-    public static async Task<IReadOnlyList<AdminRelease>> ListAsync(NpgsqlConnection connection, string? dataset, string? status)
+    /// <param name="findings">Only releases whose last checks found something critical or worth a warning.</param>
+    public static async Task<IReadOnlyList<AdminRelease>> ListAsync(NpgsqlConnection connection, string? dataset, string? status, bool findings = false)
     {
         var rows = await connection.QueryAsync<Row>(
             """
@@ -44,17 +65,21 @@ public static class Releases
               (SELECT max(e.id) FROM release.release_event e WHERE e.release_id = r.id) AS LastEvent,
               (SELECT a.sha256 FROM release.artifact a WHERE a.release_id = r.id ORDER BY a.retrieved_at DESC LIMIT 1) AS Sha256,
               (SELECT l.sha256 FROM release.license_text l WHERE l.source_url = r.link ORDER BY l.last_read_at DESC LIMIT 1) AS LicenseSha256,
-              (SELECT json_agg(json_build_object('name', v.check_name, 'passed', v.passed, 'detail', v.detail) ORDER BY v.check_name)::text
-                 FROM (SELECT DISTINCT ON (check_name) check_name, passed, detail FROM release.validation_result
+              (SELECT json_agg(json_build_object('name', v.check_name, 'passed', v.passed, 'detail', v.detail, 'severity', v.severity) ORDER BY v.check_name)::text
+                 FROM (SELECT DISTINCT ON (check_name) check_name, passed, detail, severity FROM release.validation_result
                        WHERE release_id = r.id ORDER BY check_name, id DESC) v) AS Checks,
               (SELECT x.diff::text FROM release.layout_diff x WHERE x.release_id = r.id ORDER BY x.id DESC LIMIT 1) AS LayoutDiff,
               (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id
-                 AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending
+                 AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending,
+              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL) AS FindingsOpen
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
             WHERE (@dataset::text IS NULL OR r.dataset_id = @dataset) AND (@status::text IS NULL OR r.status = @status)
+              AND (NOT @findings OR EXISTS (
+                SELECT FROM (SELECT DISTINCT ON (check_name) severity FROM release.validation_result
+                             WHERE release_id = r.id ORDER BY check_name, id DESC) v WHERE v.severity IN ('critical', 'warning')))
             ORDER BY d.title, r.first_observed_at DESC NULLS LAST, r.name, r.revision DESC
             """,
-            new { dataset, status });
+            new { dataset, status, findings });
         return [.. rows.Select(r => new AdminRelease(
             r.Id, r.Dataset, r.DatasetTitle, r.Name, r.Revision, r.Status, r.HeldStage, r.HeldReason,
             r.FromDay, r.ToDay,
@@ -62,7 +87,8 @@ public static class Releases
             r.LastEvent, r.Sha256, r.LicenseSha256,
             r.Checks is null ? [] : JsonSerializer.Deserialize<List<ReleaseCheck>>(r.Checks, SettingsSections.Strict) ?? [],
             r.LayoutDiff is null ? null : JsonDocument.Parse(r.LayoutDiff).RootElement.Clone(),
-            r.Pending))];
+            r.Pending,
+            r.FindingsOpen))];
     }
 
     /// <summary>
@@ -84,7 +110,7 @@ public static class Releases
     {
         if (!Actions.Contains(action))
         {
-            throw new AdminException("Approve, reject, retry or roll back.");
+            throw new AdminException("Approve, keep, reject, retry or roll back.");
         }
 
         if (action == "approve" && (sha256 is null || reviewedEvent is null))
@@ -100,10 +126,18 @@ public static class Releases
         }
 
         // Ingestion checks again when it carries the command out; this answers a mistake at once.
-        if (r.Status != (action == "roll_back" ? "published" : "held"))
+        var published = action is "keep" or "roll_back";
+        if (r.Status != (published ? "published" : "held"))
         {
-            var done = action switch { "approve" => "approved", "reject" => "rejected", "retry" => "retried", _ => "rolled back" };
-            throw new AdminException($"{r.Name} is {r.Status.Replace('_', ' ')}. Only a {(action == "roll_back" ? "published" : "held")} release can be {done}.");
+            var done = action switch { "approve" => "approved", "keep" => "kept", "reject" => "rejected", "retry" => "retried", _ => "rolled back" };
+            throw new AdminException($"{r.Name} is {r.Status.Replace('_', ' ')}. Only a {(published ? "published" : "held")} release can be {done}.");
+        }
+
+        // Keeping answers the notice of critical findings (ADR 0060); without one there is nothing to answer.
+        if (action == "keep" && !await connection.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT FROM release.notice WHERE release_id = @release AND kind = 'findings' AND resolved_at IS NULL)", new { release }))
+        {
+            throw new AdminException($"{r.Name} has no critical findings waiting for a decision.");
         }
 
         await using var transaction = await connection.BeginTransactionAsync();
@@ -177,5 +211,5 @@ public static class Releases
 
     private sealed record Row(
         Guid Id, string Dataset, string DatasetTitle, string Name, int Revision, string Status, string? HeldStage, string? HeldReason,
-        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending);
+        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen);
 }

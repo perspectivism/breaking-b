@@ -174,7 +174,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Setup: **Finish setup** | `GET /api/v1/admin/setup`, `POST /api/v1/admin/setup` | none |
 | Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
-| Releases: **Approve**, **Reject**, **Retry**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `roll_back` | none |
+| Releases: **Approve**, **Reject**, **Retry**, **Keep**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `keep`, `roll_back` | none |
 | Releases: **Supply the file** | `POST /api/v1/admin/releases/{id}/import` | none |
 | Sources: **Move landing pages** | `PUT /api/v1/admin/sources/{dataset}/landing-pages` | none |
 | Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |

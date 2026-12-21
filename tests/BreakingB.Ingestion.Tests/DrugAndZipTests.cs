@@ -177,13 +177,19 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Cms.Page(FakeCms.DrugPage, $"<ul><li><a href=\"/files/zip/october.zip\">{October}</a> 10/05/2026</li></ul>");
         foreach (var limit in new[] { "10.5", "10.6", "99" })
         {
+            // The last waits for approval, so it is not in use yet.
+            if (limit == "99")
+            {
+                await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+            }
+
             Drugs("/files/zip/october.zip", $"J0001,d,1 MG,{limit},20\n");
             await _bench.CheckAsync();
         }
 
         // Nor when the page is read again before the last one is in use.
         await _bench.CheckAsync();
-        Assert.Equal("held validation", await _bench.StatusAsync(October, 3));
+        Assert.Equal("held approval", await _bench.StatusAsync(October, 3));
         Assert.Equal(["2026-10-05", null, null], await _bench.ListAsync<string?>("SELECT publisher_date::text FROM release.release ORDER BY revision"));
     }
 
@@ -379,14 +385,27 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"), ("July 2026 Medicare Part B Payment Limit Files", "/files/zip/july.zip"));
         await _bench.CheckAsync();
         Assert.Equal("published", await _bench.StatusAsync(October));
+        Assert.Equal("info", await ExtremeAsync(1));
 
         Drugs("/files/zip/october.zip", Rows(5));
         await _bench.CheckAsync();
         Assert.Equal("published", await _bench.StatusAsync(October, 2));
+        Assert.Equal("info", await ExtremeAsync(2));
+
+        // With the default bounds, any amount that moves by more than a factor of 2 is critical; the release is published all the same.
         await _bench.SetAsync(new IngestionSettings { Datasets = new Dictionary<string, DatasetSettings> { ["part-b-drugs"] = new() { Bounds = new PublicationBounds() } } });
         Drugs("/files/zip/october.zip", Rows(1));
         await _bench.CheckAsync();
-        Assert.Equal("held validation", await _bench.StatusAsync(October, 3));
+        Assert.Equal("published", await _bench.StatusAsync(October, 3));
+        Assert.Equal("critical", await ExtremeAsync(3));
+
+        Task<string> ExtremeAsync(int revision) =>
+            _bench.QueryAsync<string>(
+                """
+                SELECT v.severity FROM release.validation_result v JOIN release.release r ON r.id = v.release_id
+                WHERE r.name = @October AND r.revision = @revision AND v.check_name = 'rate_drug: extreme amounts'
+                """,
+                new { October, revision });
     }
 
     [Fact]

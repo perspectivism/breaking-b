@@ -135,7 +135,7 @@ Full text: [Spec 2, section 7](../../specs/02-application/spec.md#7-cms-data-ing
 | ING-10 | CronJob and Job entry points with one writer per dataset | A second writer for a dataset waits or exits |
 | ING-11 | Versioned source definitions found from landing pages | Discovery uses no stored file URL |
 | ING-12 | Name-based mappings with aliases | Reordered and aliased columns load unchanged |
-| ING-13 | Auto-publish only on proven equivalence | A new column or an out-of-bounds change holds |
+| ING-13 | Auto-publish only on proven equivalence | A new column holds; an out-of-bounds change is reported with a severity |
 | ING-14 | Unexpected releases held with a layout diff | Serving continues; the notice names the failed checks and shows no Level I content |
 | ING-15 | Mapping packs applied without redeploying | A verified pack publishes a held release after approval; a bad checksum is refused |
 | ING-16 | Optional Foundry mapping proposal | See AI-05 and AI-15 |

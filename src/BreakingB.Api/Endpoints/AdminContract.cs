@@ -99,7 +99,15 @@ public sealed record NextCheck(string Dataset, DateTimeOffset? At, bool Paused);
 public sealed record Warning(
     [property: Description("held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in.")] string Kind,
     string Text,
-    [property: Description("The admin screen to open, such as releases.")] string? Screen);
+    [property: Description("The admin screen to open, such as releases; findings is the Releases screen showing releases with findings.")] string? Screen);
+
+/// <summary>A release in use whose last checks found something critical or worth a warning (ING-13, ADR 0060).</summary>
+public sealed record ReleaseFinding(
+    string Dataset,
+    string DatasetTitle,
+    string Release,
+    [property: Description("critical or warning: the worst finding.")] string Severity,
+    [property: Description("Whether a critical finding waits for an Admin to keep the release or roll it back.")] bool WaitsForDecision);
 
 /// <summary>The Status page (ADM-06).</summary>
 public sealed record AdminStatus(
@@ -110,7 +118,8 @@ public sealed record AdminStatus(
     [property: Description("Batch jobs queued and running.")] JobCounts Jobs,
     AiState Ai,
     [property: Description("Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06).")] bool? HasAdmin,
-    IReadOnlyList<Warning> Warnings)
+    IReadOnlyList<Warning> Warnings,
+    [property: Description("Releases in use with critical or warning findings, worst first.")] IReadOnlyList<ReleaseFinding> Findings)
 {
     public static async Task<AdminStatus> ReadAsync(
         NpgsqlConnection connection, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
@@ -127,6 +136,7 @@ public sealed record AdminStatus(
         var held = await StatusQueries.HeldAsync(connection);
         var notices = await StatusQueries.OpenNoticesAsync(connection);
         var alerts = await StatusQueries.OpenAlertsAsync(connection);
+        var findings = await StatusQueries.FindingsAsync(connection);
 
         var warnings = new List<Warning>();
         if (!setup.Complete)
@@ -160,10 +170,12 @@ public sealed record AdminStatus(
             warnings.Add(new("ai_sign_in", identity, null));
         }
 
-        warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
+        // A release with critical findings is published, so it is found under its findings, not among the held ones.
+        warnings.AddRange(notices.Select(n => new Warning("notice", n.Message, n.Kind == "findings" ? "findings" : "releases")));
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
-        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings);
+        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
+            [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))]);
     }
 
     private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";

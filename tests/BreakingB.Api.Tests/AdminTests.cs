@@ -87,6 +87,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     [InlineData("retention", """{"bulkJobHours": 0}""")]
     [InlineData("retention", """{"bulkJobHours": 24, "unknown": true}""")]
     [InlineData("ingestion", """{"checkEvery": "00:10:00"}""")]
+    [InlineData("ingestion", """{"datasets": {"no-such-dataset": {"paused": true}}}""")]
     [InlineData("ai", """{"enabled": false, "webLookup": true}""")]
     [InlineData("ai", """{"enabled": true}""")]
     [InlineData("cpt", """{"mode": "download"}""")]
@@ -100,6 +101,14 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal("/problems/admin-refused", (await response.JsonAsync()).GetProperty("type").GetString());
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.setting WHERE key = @section", new { section }));
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-03")]
+    public async Task Settings_of_single_datasets_name_datasets_that_exist()
+    {
+        await Refused(await Put("/settings/ingestion", new { datasets = new Dictionary<string, object> { ["zz-unknown"] = new { paused = true }, ["aa-unknown"] = new { paused = true } } }), "No dataset has the ID aa-unknown, zz-unknown.");
+        await Ok(await Put("/settings/ingestion", new { datasets = new Dictionary<string, object> { ["ambulance"] = new { paused = true } } }));
     }
 
     [Fact]
@@ -131,6 +140,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     [InlineData("""{"format": "other", "version": 1, "sections": {}}""")]
     [InlineData("""{"format": "breaking-b-settings", "version": 2, "sections": {}}""")]
     [InlineData("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 24}, "ai": {"enabled": true}}}""")]
+    [InlineData("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 24}, "ingestion": {"datasets": {"no-such-dataset": {}}}}}""")]
     public async Task An_import_that_cannot_be_read_whole_changes_nothing(string json)
     {
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -404,13 +414,49 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
         await Refused(await _admin.Post($"{Admin}/releases/{listed}/commands", new { action = "reject" }), "Only a held release");
         await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "approve" }), "names the file");
-        await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "publish" }), "Approve, reject");
+        await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "publish" }), "Approve, keep, reject");
         var queued = await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "reject" });
 
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         Assert.Equal("admin-one", await connection.ExecuteScalarAsync<string>("SELECT requested_by FROM ops.release_command WHERE release_id = @held", new { held }));
         var release = (await Ok(await _admin.Get($"{Admin}/releases?status=held"))).GetProperty("releases").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == held);
         Assert.Equal("reject", release.GetProperty("pending").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task Keep_answers_the_critical_findings_of_a_published_release_and_nothing_else()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var (held, _) = await SeedReleasesAsync(connection);
+        var published = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, publisher_date, published_at)
+            VALUES ('ambulance', 'Synthetic published', 2027, 'https://www.cms.gov/a', 'https://www.cms.gov/p.zip', 'published', '[2027-01-01,2028-01-01)', '2026-11-02', now())
+            RETURNING id
+            """);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity)
+            VALUES (@published, 'rate_ambulance: rows', true, '0 rows added and 3 removed, of 5.', 'critical')
+            """,
+            new { published });
+
+        await Refused(await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" }), "no critical findings waiting");
+        await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "keep" }), "Only a published release");
+
+        await connection.ExecuteAsync(
+            "INSERT INTO release.notice (kind, dataset_id, release_id, message) VALUES ('findings', 'ambulance', @published, 'Synthetic published is published with critical findings.')",
+            new { published });
+        var listed = Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?findings=true"))).GetProperty("releases").EnumerateArray());
+        Assert.Equal(published, listed.GetProperty("id").GetGuid());
+        Assert.True(listed.GetProperty("findingsOpen").GetBoolean());
+        Assert.Equal("critical", Assert.Single(listed.GetProperty("checks").EnumerateArray()).GetProperty("severity").GetString());
+        var finding = Assert.Single((await Ok(await _admin.Get($"{Admin}/status"))).GetProperty("findings").EnumerateArray());
+        Assert.Equal(("Synthetic published", "critical", true), (finding.GetProperty("release").GetString(), finding.GetProperty("severity").GetString(), finding.GetProperty("waitsForDecision").GetBoolean()));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" })).StatusCode);
+        Assert.Equal("keep", await connection.ExecuteScalarAsync<string>("SELECT action FROM ops.release_command WHERE release_id = @published", new { published }));
     }
 
     [Fact]

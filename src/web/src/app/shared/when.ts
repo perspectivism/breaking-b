@@ -28,3 +28,8 @@ export function nextUtcDay(now: Date): string {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
   ).toISOString();
 }
+
+/** Today in Coordinated Universal Time (UTC), as YYYY-MM-DD: the day the server checks dates against. */
+export function utcToday(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}

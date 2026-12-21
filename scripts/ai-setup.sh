@@ -37,8 +37,11 @@
 #   --max-output-tokens N, --batch-requests N, --daily-requests N,
 #   --batch-searches N, --daily-searches N
 #                              AI_MAX_OUTPUT_TOKENS and so on: first-install
-#                              AI usage limits; an Admin's saved AI
-#                              settings are kept. Never asked.
+#                              AI usage limits: 100 to 16,000 tokens; 1 to
+#                              500 requests a batch, 1 to 100,000 a day; 1
+#                              to 1,500 searches a batch, 1 to 300,000 a
+#                              day; a batch no more than a day. An Admin's
+#                              saved AI settings are kept. Never asked.
 #   --skip-check               skip the sign-in and the model check
 #   --yes                      ask nothing; use defaults
 #   --remove                   delete what earlier runs created

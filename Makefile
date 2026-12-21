@@ -50,6 +50,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/deploy-flags.mjs --check
 	node scripts/build/glossary.mjs --check
 	node scripts/build/input-shapes.mjs --check
+	node scripts/build/settings-limits.mjs --check
 	node scripts/build/reason-codes.mjs --check
 	node scripts/build/rule-coverage.mjs --check
 	node scripts/build/screenshots.mjs
@@ -78,6 +79,7 @@ docs: ## Regenerate the generated docs (after build)
 	node scripts/build/input-shapes.mjs
 	node scripts/build/reason-codes.mjs
 	node scripts/build/rule-coverage.mjs
+	node scripts/build/settings-limits.mjs
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs
 	node scripts/build/web-contract.mjs
 

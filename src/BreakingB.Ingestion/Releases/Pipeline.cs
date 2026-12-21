@@ -251,6 +251,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 IngestionMetrics.Failed(definition.Dataset, check.Name);
             }
 
+            foreach (var finding in checks.Where(c => c.Severity is Findings.Critical or Findings.Warning))
+            {
+                IngestionMetrics.Found(definition.Dataset, finding.Name, finding.Severity!);
+            }
+
             if (checks.Where(c => !c.Passed && !overruled.Contains((c.Name, c.Detail))).ToList() is { Count: > 0 } failed)
             {
                 throw new HoldException(ReleaseStatus.Validated, HeldReason.Validation, string.Join(" ", failed.Select(f => $"{f.Name}: {f.Detail}")));
@@ -277,6 +282,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 new LicensedContent(
                     original && mayHoldLevelOne, keepDental, original && definition.Terms.License ? definition.Dataset : null,
                     counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null, definition.RequiresLicense is not null));
+            if (checks.Where(c => c.Severity == Findings.Critical).ToList() is { Count: > 0 } critical)
+            {
+                await store.NoticeFindingsAsync(run.Release, critical);
+            }
         }
         finally
         {

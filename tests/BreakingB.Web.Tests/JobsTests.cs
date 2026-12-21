@@ -24,6 +24,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "BULK-11")]
+    [Trait("Req", "DSN-09")]
     [Trait("Req", "EXP-09")]
     [Trait("Req", "WS-05")]
     public async Task A_flagged_claim_is_edited_priced_filtered_downloaded_and_opened_in_the_worksheet()
@@ -38,7 +39,17 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
         await Expect(claim).ToContainTextAsync("Needs");
         await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
-        await claim.GetByLabel("Line 1 ZIP code").FillAsync(TestWorld.Zip);
+
+        // A cell breaking the server's rule says so on Save, with the server's message, and nothing is sent (DSN-09).
+        var zip = claim.GetByLabel("Line 1 ZIP code");
+        await zip.FillAsync("123");
+        await Expect(zip).Not.ToHaveAttributeAsync("aria-invalid", "true");
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
+        await Expect(zip).ToBeFocusedAsync();
+        await Expect(claim.Locator("#edit-1-zip-error")).ToHaveTextAsync("Enter five digits, or nine.");
+        await zip.FillAsync(TestWorld.Zip);
+        await Expect(claim.Locator("#edit-1-zip-error")).ToHaveCountAsync(0);
+
         await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Claim 1 saved." })).ToBeVisibleAsync();
         await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();

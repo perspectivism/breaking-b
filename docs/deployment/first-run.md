@@ -36,7 +36,7 @@ Sign in to the web app as an Admin; setup opens by itself and shows which of its
 
 2. **Data updates.** How often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
 3. **Notifications.** Optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
-4. **AI features.** On or off; it stays off when no Foundry resource is connected. Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and the application identities that may run paid lookups ([AI features](../ai-features.md)).
+4. **AI features.** Optional. Without a Foundry resource, the step opens with a box that says AI stays off and how to connect one: `scripts/ai-setup.sh` on a local instance, `deploy.sh --ai on` on Azure ([AI features](../ai-features.md#local-setup)). Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and, with Entra sign-in and Foundry connected, the programs that may run paid lookups, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center, not the Application (client) ID.
 5. **Finish.** Review and finish. The Licenses page opens, and everyone else can sign in.
 
 ## Licenses
@@ -47,7 +47,7 @@ Sign in to the web app as an Admin; setup opens by itself and shows which of its
 
 The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. It shows Grafana at `<publicUrl>/grafana/` on Azure and with Helm; it lists only `https://` addresses, so with Docker Compose Grafana is left out and stays at the `http://127.0.0.1` address in [Docker Compose](docker-compose.md).
 
-![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
+![The Status page: what needs attention, including a release published with critical findings, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 
 ## Changing a choice later
 

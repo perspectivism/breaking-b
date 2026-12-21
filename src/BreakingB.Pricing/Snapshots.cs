@@ -263,7 +263,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
 }
 
 /// <summary>A cutoff day after today: nothing can have been published by then that is not published now.</summary>
-public sealed class FutureCutoffException() : Exception("Use a day no later than today.");
+public sealed class FutureCutoffException() : Exception("Use today or an earlier day: data published after today doesn't exist yet.");
 
 /// <summary>A bundle ID that names no bundle.</summary>
 public sealed class UnknownBundleException() : Exception("No bundle has this ID.");

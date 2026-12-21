@@ -3,6 +3,7 @@ import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
+import { FieldChecks, webhookProblem } from '../shared/field-checks';
 
 /**
  * The Webhooks screen (ADR 0017): where notices about data go. An address is shown by its host only once saved,
@@ -28,12 +29,16 @@ import { when } from '../shared/when';
         type="url"
         autocomplete="off"
         [value]="address()"
-        (input)="address.set($any($event.target).value)"
+        [attr.aria-invalid]="checks.error('webhook-address') ? true : null"
+        [attr.aria-describedby]="checks.describedBy('webhook-address')"
+        (input)="address.set($any($event.target).value); checks.typed('webhook-address')"
+        (blur)="checks.leave('webhook-address')"
       />
+      @if (checks.error('webhook-address'); as message) {
+        <p class="error" id="webhook-address-error">{{ message }}</p>
+      }
     </div>
-    <button type="button" class="primary" [disabled]="address().trim() === ''" (click)="add()">
-      Add
-    </button>
+    <button type="button" class="primary" (click)="add()">Add</button>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The webhooks could not be read.</app-status>
@@ -79,7 +84,25 @@ export class WebhooksPage {
     });
   }
 
+  /** Set while Add is pressed: only then is an empty address an error. */
+  private adding = false;
+
+  /** The address is checked when the field is left or Add is pressed (DSN-09); the server checks it again. */
+  protected readonly checks = new FieldChecks(() => {
+    const address = this.address().trim();
+    if (address === '') {
+      return this.adding ? 'Enter an https:// address.' : null;
+    }
+    return webhookProblem(address);
+  });
+
   protected add(): void {
+    this.adding = true;
+    const right = this.checks.all(['webhook-address']);
+    this.adding = false;
+    if (!right) {
+      return;
+    }
     this.api.addWebhook(this.address().trim()).subscribe({
       next: (r) => {
         this.webhooks.set(r.webhooks);

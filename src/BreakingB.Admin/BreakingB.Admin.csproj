@@ -3,6 +3,9 @@
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../data/rules/settings-limits.json" LogicalName="settings-limits.json" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="CsvHelper" />
     <PackageReference Include="OpenTelemetry" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />

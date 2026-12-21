@@ -190,7 +190,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
         await page.GetByLabel("Date range").CheckAsync();
         await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
-        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2027-03-31");
+        await page.GetByLabel("To, up to ten years later").FillAsync("2027-03-31");
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
         await Expect(page.Locator("app-step-chart rect.gap")).ToHaveCountAsync(1);
         return await page.Locator("app-compare-dates").ScreenshotAsync(Shot());

@@ -2682,6 +2682,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "findings",
+            "in": "query",
+            "description": "Only releases whose last checks found something critical or worth a warning (ADR 0060).",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7672,7 +7680,8 @@
           "licenseSha256",
           "checks",
           "layoutDiff",
-          "pending"
+          "pending",
+          "findingsOpen"
         ],
         "type": "object",
         "properties": {
@@ -7775,6 +7784,10 @@
               "null",
               "string"
             ]
+          },
+          "findingsOpen": {
+            "type": "boolean",
+            "description": "Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060)."
           }
         }
       },
@@ -7787,7 +7800,8 @@
           "jobs",
           "ai",
           "hasAdmin",
-          "warnings"
+          "warnings",
+          "findings"
         ],
         "type": "object",
         "properties": {
@@ -7829,6 +7843,13 @@
             "items": {
               "$ref": "#/components/schemas/Warning"
             }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseFinding"
+            },
+            "description": "Releases in use with critical or warning findings, worst first."
           }
         }
       },
@@ -7927,7 +7948,7 @@
               "integer",
               "string"
             ],
-            "description": "Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it.",
+            "description": "Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it.",
             "format": "int32"
           },
           "dailySearches": {
@@ -7936,7 +7957,7 @@
               "integer",
               "string"
             ],
-            "description": "Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.",
+            "description": "Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold.",
             "format": "int32"
           },
           "codeFindingDays": {
@@ -7980,7 +8001,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Object IDs of application identities that may run paid web lookups (IAM-02)."
+            "description": "Object IDs of application identities that may run paid web lookups (IAM-02). Kept trimmed and in lower case."
           }
         },
         "description": "Whether artificial intelligence (AI) features and web lookup are on (ADM-10)."
@@ -8746,7 +8767,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "approve, reject, retry or roll_back."
+            "description": "approve, keep, reject, retry or roll_back. keep answers the critical findings of a published release."
           },
           "sha256": {
             "type": [
@@ -10298,7 +10319,7 @@
           "checkEvery": {
             "pattern": "^-?(\\d\u002B\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string",
-            "description": "How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days."
+            "description": "How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days)."
           },
           "autoDownload": {
             "type": "boolean",
@@ -10314,7 +10335,7 @@
               "integer",
               "string"
             ],
-            "description": "Calendar years loaded before the current one.",
+            "description": "Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.",
             "format": "int32"
           },
           "applyMappingPacks": {
@@ -10332,7 +10353,7 @@
               "integer",
               "string"
             ],
-            "description": "How many calendar years back users may load; empty is no limit.",
+            "description": "How many calendar years back users may load, from 0; empty is no limit.",
             "format": "int32"
           },
           "loadingApplications": {
@@ -10340,10 +10361,10 @@
             "items": {
               "type": "string"
             },
-            "description": "Object IDs of application identities that may load releases."
+            "description": "Object IDs of application identities that may load releases. Kept trimmed and in lower case."
           },
           "bounds": {
-            "description": "How far a release may differ from the one before it and still publish by itself.",
+            "description": "How far a release may differ from the one before it before the difference is a warning or critical. A release is published either way.",
             "$ref": "#/components/schemas/PublicationBounds"
           },
           "datasets": {
@@ -13229,7 +13250,7 @@
               "number",
               "string"
             ],
-            "description": "The percentage of rows that may be added or removed.",
+            "description": "The percentage of rows that may be removed before it is a warning. Added rows are only reported.",
             "format": "double"
           },
           "extremeRatio": {
@@ -13247,7 +13268,7 @@
               "number",
               "string"
             ],
-            "description": "The percentage of amounts that may change by more than the extreme ratio.",
+            "description": "The percentage of amounts that may change by more than the extreme ratio before it is critical.",
             "format": "double"
           },
           "largeChangePercent": {
@@ -13265,7 +13286,7 @@
               "number",
               "string"
             ],
-            "description": "The percentage of amounts that may make a large change.",
+            "description": "The percentage of amounts that may make a large change before it is a warning.",
             "format": "double"
           }
         }
@@ -13679,6 +13700,42 @@
           },
           "detail": {
             "type": "string"
+          },
+          "severity": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "critical, warning or info for a measurement of how much the release changed; null for a check that holds a release when it fails."
+          }
+        }
+      },
+      "ReleaseFinding": {
+        "required": [
+          "dataset",
+          "datasetTitle",
+          "release",
+          "severity",
+          "waitsForDecision"
+        ],
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "datasetTitle": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "description": "critical or warning: the worst finding."
+          },
+          "waitsForDecision": {
+            "type": "boolean",
+            "description": "Whether a critical finding waits for an Admin to keep the release or roll it back."
           }
         }
       },
@@ -15440,7 +15497,7 @@
               "null",
               "string"
             ],
-            "description": "The admin screen to open, such as releases."
+            "description": "The admin screen to open, such as releases; findings is the Releases screen showing releases with findings."
           }
         }
       },

@@ -6,7 +6,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS).
 
 ## What it means
 
-The new file differs from the release before it by more than the limits allow, or its dates or references do not fit. Nothing from it is in use. The checks find anomalies; they cannot say whether CMS meant the change.
+The new file's dates or references do not fit, or an amount it prints does not follow from the inputs beside it. Nothing from it is in use. The checks find anomalies; they cannot say whether CMS meant the change.
+
+How much a release changes never holds it; a critical finding sends a notice instead ([below](#critical-findings)).
 
 ## Check
 
@@ -16,11 +18,21 @@ On **Releases** in administration, open the held release: each failed check with
 
 - The change is real, for example a new fee schedule year: **Approve**. The approval covers this file and the failures shown; any other failure holds it again.
 - The file is wrong: **Reject**. A corrected file from CMS arrives as a new release at a later check.
-- A limit is too tight for this dataset: change its publication bounds on **Settings**, then **Retry**.
+- The ZIP code file it refers to is not loaded yet: **Retry** once it is.
 
 The alert resolves when the release is no longer held for validation.
+
+## Critical findings
+
+A notice says a release is published with critical findings: it removed more than half of a table's rows, or moved amounts by more than the extreme ratio. Its prices are in use. On **Releases**, choose **With findings** and compare the release with CMS's announcement.
+
+- The change is what CMS published: **Keep**.
+- The file was read wrong or CMS withdrew it: **Roll back**. The release before it is in use again at once.
+
+If a dataset's changes are routinely larger than its publication bounds, change the bounds on **Settings**.
 
 ## Related
 
 - [Release held](release-held.md)
+- [Decision 0060: Change checks report instead of holding](../adr/0060-change-checks-report.md)
 - [Runbooks](README.md)

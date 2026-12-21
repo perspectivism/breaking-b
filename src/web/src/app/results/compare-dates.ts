@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import type { Subscription } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
+import { FieldChecks } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { request, type Worksheet } from '../worksheet/model';
 import { type Span, StepChart } from './step-chart';
@@ -32,7 +33,7 @@ type State =
             type="radio"
             name="compare-kind"
             [checked]="kind() === 'dates'"
-            (change)="kind.set('dates')"
+            (change)="kind.set('dates'); checks.typed('compare-to')"
           />
           Two dates
         </label>
@@ -41,20 +42,44 @@ type State =
             type="radio"
             name="compare-kind"
             [checked]="kind() === 'range'"
-            (change)="kind.set('range')"
+            (change)="kind.set('range'); checks.typed('compare-to')"
           />
           Date range
         </label>
       </fieldset>
       <div class="dates">
-        <label>
-          {{ kind() === 'dates' ? 'First date' : 'From' }}
-          <input type="date" [value]="from()" (input)="from.set($any($event.target).value)" />
-        </label>
-        <label>
-          {{ kind() === 'dates' ? 'Second date' : 'To' }}
-          <input type="date" [value]="to()" (input)="to.set($any($event.target).value)" />
-        </label>
+        <div class="date-field">
+          <label for="compare-from">{{ kind() === 'dates' ? 'First date' : 'From' }}</label>
+          <input
+            id="compare-from"
+            type="date"
+            [value]="from()"
+            [attr.aria-invalid]="checks.error('compare-from') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('compare-from')"
+            (input)="from.set($any($event.target).value); checks.typed('compare-from')"
+            (blur)="checks.leave('compare-from')"
+          />
+          @if (checks.error('compare-from'); as message) {
+            <p class="error" id="compare-from-error">{{ message }}</p>
+          }
+        </div>
+        <div class="date-field">
+          <label for="compare-to">{{
+            kind() === 'dates' ? 'Second date' : 'To, up to ten years later'
+          }}</label>
+          <input
+            id="compare-to"
+            type="date"
+            [value]="to()"
+            [attr.aria-invalid]="checks.error('compare-to') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('compare-to')"
+            (input)="to.set($any($event.target).value); checks.typed('compare-to')"
+            (blur)="checks.leave('compare-to')"
+          />
+          @if (checks.error('compare-to'); as message) {
+            <p class="error" id="compare-to-error">{{ message }}</p>
+          }
+        </div>
         <button type="submit" [attr.aria-disabled]="state().kind === 'running'">Compare</button>
       </div>
     </form>
@@ -154,6 +179,12 @@ export class CompareDates {
   protected readonly from = signal('');
   protected readonly to = signal('');
   protected readonly state = signal<State>({ kind: 'idle' });
+  protected readonly checks = new FieldChecks((id) =>
+    id === 'compare-from'
+      ? dayProblem(this.from())
+      : (dayProblem(this.to()) ??
+        (this.kind() === 'range' ? rangeProblem(this.from(), this.to()) : null)),
+  );
 
   protected readonly comparison = computed(() => {
     const s = this.state();
@@ -225,12 +256,11 @@ export class CompareDates {
     if (this.state().kind === 'running') {
       return;
     }
-    const from = this.from();
-    const to = this.to();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-      this.state.set({ kind: 'failed', message: 'Enter both dates.' });
+    if (!this.checks.all(['compare-from', 'compare-to'])) {
       return;
     }
+    const from = this.from();
+    const to = this.to();
     const { body } = request(this.worksheet());
     const asked: Schemas['PriceRequestBody'] = {
       ...body,
@@ -252,6 +282,26 @@ export class CompareDates {
       },
     });
   }
+}
+
+const day = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The server's longest range, in days (History.LongestRange): a range spans fewer days than this. */
+const longestRange = 3653;
+
+function dayProblem(text: string): string | null {
+  return day.test(text) && !Number.isNaN(Date.parse(text)) ? null : 'Enter a date.';
+}
+
+/** The server's range check (PriceRequestBody), with its message; null until From is a date too. */
+export function rangeProblem(from: string, to: string): string | null {
+  if (dayProblem(from) !== null) {
+    return null;
+  }
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  return days < 0 || days >= longestRange
+    ? 'A range starts on or before its last day and spans at most ten years.'
+    : null;
 }
 
 function message(error: unknown): string {

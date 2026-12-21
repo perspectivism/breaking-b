@@ -38,7 +38,7 @@ The script:
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
 7. Starts the app container, recreates every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
 
-Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes.
+Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes. Until a resource is connected, the AI step of first-run setup and **Settings → AI** open with a box that says so and links here.
 
 Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.env` (flags win, then the environment, then the file, then a prompt):
 
@@ -47,7 +47,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--<role>-deployment NAME` | Use your existing deployment for `explanations`, `embeddings` or `proposals` |
 | `--<role>-model ID[@VERSION]` | Deploy another model for the role; it shows as _compatible_ until evaluated |
 | `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered, if it blocks the default one |
-| `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits; kept only if no Admin has saved AI settings |
+| `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits: 100 to 16,000 output tokens a request; 1 to 500 requests a batch and 1 to 100,000 a day; 1 to 1,500 billable searches a batch and 1 to 300,000 a day; a batch no more than a day. Kept only if no Admin has saved AI settings |
 | `--remove` | Delete what earlier runs created, in the subscription each was created in: the group and resource only while they carry the script's tag and hold nothing else, and a model deployment only while its creation time is the recorded one, so one made again under the same name is kept; the sign-in and its volume; and the `.env` settings. Anything it could not delete or look up stays recorded, and the run fails |
 | `--skip-check` | Stop after step 6 and print the commands to run later |
 | `--yes` | Ask nothing; use defaults |
@@ -86,6 +86,8 @@ Only the question finds document passages; nothing from the estimate is sent to 
 ## Web lookup
 
 Web lookup is paid and off until an Admin turns it on in setup or **Settings**, after reading the search backend's terms. It fills gaps only: a code, description or rate Breaking B does not have. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
+
+A program that calls the REST API or MCP server with its own Entra identity may run lookups only once an Admin lists it in **Settings → AI**, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center (its service principal), not the Application (client) ID ([application and service principal objects](https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals)). The list is offered only with Entra sign-in.
 
 ![Web lookup results for a cane on a day Breaking B has no rate for: a rate found on a synthetic page, labeled Published rate from web lookup, with its amount, unit, state, modifiers and effective dates, the quote from the page, the publisher linked to its page with the retrieval time, and Use this rate unticked.](screenshots/web-lookup-finding.png)
 

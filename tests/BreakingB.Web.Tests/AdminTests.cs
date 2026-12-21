@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
@@ -92,9 +93,66 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     }
 
     [Fact]
+    [Trait("Req", "ADM-03")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_setting_out_of_bounds_shows_its_error_on_leaving_the_field_and_is_not_saved()
+    {
+        var page = await OpenAsync("/admin/settings");
+        var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
+        const string Message = "Keep bulk jobs from 1 to 720 hours.";
+
+        // Nothing while typing; the error comes on leaving the field, and goes as soon as the value is right.
+        await hours.FillAsync("0");
+        await Expect(page.GetByText(Message)).ToHaveCountAsync(0);
+        await hours.BlurAsync();
+        await Expect(page.GetByText(Message)).ToBeVisibleAsync();
+        await Expect(hours).ToHaveAttributeAsync("aria-invalid", "true");
+        await hours.FillAsync("48");
+        await Expect(page.GetByText(Message)).ToHaveCountAsync(0);
+
+        // Saving out of bounds shows the error, focuses the field and sends nothing.
+        await hours.FillAsync("721");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save bulk jobs" }).ClickAsync();
+        await Expect(hours).ToBeFocusedAsync();
+        await Expect(page.GetByText(Message)).ToBeVisibleAsync();
+        await Expect(page.GetByText("Saved.")).ToHaveCountAsync(0);
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        // An object ID is checked the same way.
+        var apps = page.GetByLabel("Applications that may load data, one object ID per line");
+        await apps.FillAsync("not-an-id");
+        await apps.BlurAsync();
+        await Expect(page.GetByText("\"not-an-id\" is not an object ID", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task A_release_published_with_critical_findings_waits_for_an_admin_to_keep_it_or_roll_it_back()
+    {
+        var page = await OpenAsync("/admin/status");
+        var finding = page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "2028 Synthetic" }).Last;
+        await Expect(finding).ToContainTextAsync("Critical");
+        await Expect(finding).ToContainTextAsync("waits for your decision");
+        await page.Locator("a[href*=\"show=findings\"]").First.ClickAsync();
+
+        await Expect(page.GetByLabel("Show")).ToHaveValueAsync("findings");
+        var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
+        await Expect(release).ToContainTextAsync("Rate_ambulance: rows (critical): 0 rows added and 3 removed, of 5.");
+        await Expect(release).ToContainTextAsync("Rate_ambulance: amounts (warning):");
+        await Expect(release).ToContainTextAsync("Critical findings wait for your decision.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await release.GetByRole(AriaRole.Button, new() { Name = "Keep" }).ClickAsync();
+        await Expect(release).ToContainTextAsync("keep waits for ingestion");
+        await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
+    }
+
+    [Fact]
     [Trait("Req", "ADM-02")]
     [Trait("Req", "CPT-04")]
     [Trait("Req", "CPT-10")]
+    [Trait("Req", "DSN-09")]
     public async Task An_admin_accepts_the_license_only_with_every_statement_and_then_chooses_channels_and_payment_modifiers()
     {
         var page = await OpenAsync("/admin/cpt");
@@ -108,6 +166,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         {
             await statements.Nth(i).CheckAsync();
         }
+
+        // An end date already past is refused with the server's message before anything is sent (DSN-09).
+        var ends = page.GetByLabel("License end date, only if the license states one");
+        await ends.FillAsync("2020-01-01");
+        await accept.ClickAsync();
+        await Expect(ends).ToBeFocusedAsync();
+        await Expect(page.Locator("#ends-download-error")).ToHaveTextAsync("The license end date has passed.");
+        await ends.FillAsync("");
+        await Expect(page.Locator("#ends-download-error")).ToHaveCountAsync(0);
 
         await accept.ClickAsync();
         await Expect(page.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
@@ -182,10 +249,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     public async Task A_saved_setting_is_in_the_audit_log_and_a_refused_one_says_why()
     {
         var page = await OpenAsync("/admin/settings");
+
+        // Only the server knows which datasets exist; its refusal is shown as it gives it.
+        await page.GetByLabel("Settings of single datasets, as JSON").FillAsync("""{"no-such-dataset": {"paused": true}}""");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save data updates" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "No dataset has the ID no-such-dataset" })).ToBeVisibleAsync();
+
         var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
-        await hours.FillAsync("0");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save bulk jobs" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "between 1 and 720" })).ToBeVisibleAsync();
         await hours.FillAsync("48");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save bulk jobs" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
@@ -267,9 +337,12 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Medicare data" })).ToHaveCountAsync(0);
         await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Glossary" })).ToHaveCountAsync(0);
 
-        // Choosing CPT content needs the license accepted before going on.
+        // Choosing CPT content needs the license accepted before going on: Next says so and stays on the step (DSN-09).
         await admin.GetByLabel("CPT codes from CMS files", new() { Exact = true }).CheckAsync();
-        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Next" })).ToBeDisabledAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+        await Expect(admin.Locator("#setup-license")).ToBeFocusedAsync();
+        await Expect(admin.Locator("#setup-license")).ToHaveTextAsync("Accept the license below, or choose No CPT codes.");
+        await Expect(admin.GetByText("Step 1 of 5")).ToBeVisibleAsync();
         // About opens over the wizard, which keeps the choice made.
         await footer.GetByRole(AriaRole.Link, new() { Name = "About" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "About Breaking B" })).ToBeVisibleAsync();
@@ -283,9 +356,28 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         {
             await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
             await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 2 })).ToBeVisibleAsync();
+            if (heading == "Data updates")
+            {
+                // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)); older ones load on demand.
+                await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(["None", "1 year", "2 years", "3 years"]);
+                var every = admin.GetByLabel("Check each dataset every, in hours (1 to 744)");
+                await every.FillAsync("0");
+                await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
+                await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+                await Expect(every).ToBeFocusedAsync();
+                await Expect(admin.Locator("#setup-every-error")).ToHaveTextAsync("Check each dataset every 1 to 744 hours (31 days).");
+                await every.FillAsync("24");
+                await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
+            }
+
             if (heading == "Notifications")
             {
-                await admin.GetByLabel("Webhook address (optional)").FillAsync("https://hooks.example.org/breaking-b");
+                var address = admin.GetByLabel("Webhook address (optional)");
+                await address.FillAsync("http://hooks.example.org/breaking-b");
+                await address.BlurAsync();
+                await Expect(admin.Locator("#setup-webhook-error")).ToHaveTextAsync("Enter an https:// address.");
+                await address.FillAsync("https://hooks.example.org/breaking-b");
+                await Expect(admin.Locator("#setup-webhook-error")).ToHaveCountAsync(0);
             }
 
             if (heading == "AI features")
@@ -293,10 +385,23 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
                 // No Foundry resource is connected here, and web lookup needs AI on.
                 await Expect(admin.GetByLabel("AI features on", new() { Exact = false })).ToBeDisabledAsync();
                 await Expect(admin.GetByLabel("Web lookup of missing codes", new() { Exact = false })).ToBeDisabledAsync();
+
+                // It says so first, in a box, with how to connect one; AI is optional.
+                var off = admin.GetByRole(AriaRole.Note, new() { Name = "No Foundry resource is connected", Exact = false });
+                await Expect(off).ToContainTextAsync("AI is optional");
+                await Expect(off).ToContainTextAsync("scripts/ai-setup.sh");
+                await Expect(off.GetByRole(AriaRole.Link, new() { Name = "How to connect Foundry" })).ToHaveAttributeAsync("href", new Regex("docs/ai-features\\.md#local-setup$"));
+
+                // Programs have no identity of their own under development sign-in, so the list of those that may
+                // run paid lookups is not offered.
+                await Expect(admin.GetByLabel("Programs that may run paid web lookups", new() { Exact = false })).ToHaveCountAsync(0);
             }
         }
 
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
+        // Buttons answer the pointer (DSN-01): plain and primary alike.
+        await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Back" }));
+        await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }));
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeVisibleAsync();
         await admin.GotoAsync("/admin/webhooks");
@@ -331,5 +436,20 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
             await base.InitializeAsync();
             await AdminData.SeedAsync(Database.Source);
         }
+    }
+
+    /// <summary>Hovering tints a button; holding the mouse down deepens the tint and nudges it down. Released off the button, nothing is clicked.</summary>
+    private static async Task AnswersThePointerAsync(IPage page, ILocator button)
+    {
+        await page.Mouse.MoveAsync(0, 0);
+        var resting = await button.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
+        await button.HoverAsync();
+        await Expect(button).Not.ToHaveCSSAsync("background-color", resting);
+        var hovered = await button.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
+        await page.Mouse.DownAsync();
+        await Expect(button).Not.ToHaveCSSAsync("background-color", hovered);
+        await Expect(button).ToHaveCSSAsync("transform", "matrix(1, 0, 0, 1, 0, 1)");
+        await page.Mouse.MoveAsync(0, 0);
+        await page.Mouse.UpAsync();
     }
 }
