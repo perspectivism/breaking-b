@@ -22,7 +22,9 @@
 #                              confirmation (type purge)
 #   --help
 #
-# Requires the Azure CLI and jq. Exit 1 on a failure, 2 on a usage error.
+# Requires bash, the Azure CLI and jq, from a terminal of your own (Linux,
+# macOS or Windows Subsystem for Linux) or Azure Cloud Shell. Exit 1 on a
+# failure, 2 on a usage error.
 # =====================================================================
 set -euo pipefail
 
@@ -33,7 +35,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
 readonly NAMESPACE=breaking-b
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
 usage() {
-  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//'; fi >&2
+  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# =====/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; fi >&2
   exit 2
 }
 
@@ -53,8 +55,8 @@ while (($#)); do
   shift
 done
 
-bb_require az "Install the Azure CLI, or use Azure Cloud Shell."
-bb_require jq "Install jq."
+bb_shell_ok
+bb_require_tools az jq
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login"
 SUBSCRIPTION=$(bb_optional SUBSCRIPTION)
 [[ -z $SUBSCRIPTION ]] || bb_use_subscription "$SUBSCRIPTION"
@@ -371,6 +373,12 @@ fi
 # Deletion (TDN-02).
 # ---------------------------------------------------------------------
 bb_step "2. Deleting"
+# If the terminal closes from here on, Azure carries on deleting; a second
+# run finds what is left by the deployment's tags and app names.
+AGAIN=${SCOPE#/subscriptions/}
+AGAIN="teardown.sh --subscription ${AGAIN%%/*} --resource-group $GROUP --deployment-id $ID$( ((!PURGE)) || echo " --purge")"
+bb_info "If this terminal closes before the end, Azure carries on deleting. To finish, and to check what is left, run: $AGAIN"
+bb_cloud_shell_note "Run the command above again later, from a terminal of your own if you can."
 # The deployer's namespace access, from deploy.sh; found by its description.
 if [[ -n $CLUSTER_ID ]]; then
   NAMESPACE_ROLES=$(bb_az_read role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE") ||

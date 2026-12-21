@@ -117,9 +117,9 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 ### Deploy to Azure
 
-**Needs:** an Azure subscription where you can create resources and app registrations.
+**Needs:** an Azure subscription where you can create resources and app registrations, and a terminal (Linux, macOS, or Windows Subsystem for Linux (WSL)) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) works too, but ends a session after 20 minutes without typing, and a deployment can take longer.
 
-In [Azure Cloud Shell](https://shell.azure.com) (Bash), run:
+Run:
 
 <!-- x-release-please-start-version -->
 
@@ -144,7 +144,7 @@ The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
 
 ### AI features (optional)
 
-**Needs:** for a local instance, the Azure command-line interface (CLI) signed in as an account that can create resources and assign roles, and a second identity for the instance to use.
+**Needs:** for a local instance, the Azure CLI signed in as an account that can create resources and assign roles, and a second identity for the instance to use.
 
 `deploy.sh` asks whether to enable them in Azure. Locally, run `scripts/ai-setup.sh`. [Details](docs/ai-features.md#local-setup)
 
@@ -193,7 +193,7 @@ Breaking B scales horizontally: more API pods for requests, more workers for bul
 
 ## Remove Breaking B
 
-In Azure Cloud Shell:
+In the same kind of terminal:
 
 <!-- x-release-please-start-version -->
 

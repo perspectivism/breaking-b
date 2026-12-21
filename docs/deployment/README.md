@@ -15,7 +15,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), command-line inte
 
 | Path | For | Needs | Doc |
 | --- | --- | --- | --- |
-| Deploy to Azure | An organization's instance; the primary path | An Azure subscription and Azure Cloud Shell | [azure.md](azure.md) |
+| Deploy to Azure | An organization's instance; the primary path | An Azure subscription, and a terminal with the Azure command-line interface (CLI), jq and curl, or Azure Cloud Shell | [azure.md](azure.md) |
 | Azure Developer CLI (azd) | The same deployment, from a clone | The Azure Developer CLI | [azd.md](azd.md) |
 | Helm into an existing cluster | Your own Kubernetes, PostgreSQL and identities | Kubernetes, Helm, Azure Database for PostgreSQL with Microsoft Entra ID | [helm.md](helm.md) |
 | Docker Compose | Trying it on your machine; development | Docker | [docker-compose.md](docker-compose.md) |

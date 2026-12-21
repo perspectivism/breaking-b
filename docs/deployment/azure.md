@@ -11,6 +11,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 - [Steps](#steps)
 - [What you get](#what-you-get)
 - [Let Breaking B list its role holders](#let-breaking-b-list-its-role-holders)
+- [If the run stops partway](#if-the-run-stops-partway)
 - [Run it again or change settings](#run-it-again-or-change-settings)
 - [Deploy from GitHub Actions](#deploy-from-github-actions)
 - [Remove it](#remove-it)
@@ -32,19 +33,20 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 - A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider. With `--dns-zone` you also need Contributor on the zone's resource group and the right to assign roles on the zone.
 - For interactive sign-in from MCP clients, that hostname on a domain verified in your Entra tenant, or a subdomain of one. `deploy.sh` checks; without it, everything else works and the summary warns that MCP clients cannot sign in interactively ([ADR 0011](../adr/0011-sign-in.md)).
 - A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file (`--certificate-file`), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
-- **Azure Cloud Shell** (Bash) has every tool. Anywhere else: bash, the Azure command-line interface (CLI) 2.73.0 or later, Bicep 0.36.1 or later (`az bicep upgrade`), jq and curl. The two versions are the minimums for the template's Microsoft Graph resources ([Microsoft Graph Bicep tools](https://learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools), retrieved 2026-12-11). The [development container](../development.md) has them all. `deploy.sh` checks versions first and prints the upgrade command.
+- **A terminal of your own** (recommended): Linux, macOS, or Windows Subsystem for Linux (WSL) on Windows, with bash, the Azure command-line interface (CLI) 2.73.0 or later, jq and curl. The bash that macOS ships, 3.2, works. Nothing else: no Docker, editor or copy of the repository. `deploy.sh` checks all of them first and lists everything missing at once, with the command that installs it on macOS (Homebrew) or Debian and Ubuntu, WSL's default. Git Bash on Windows does not work: it turns Azure resource IDs into Windows paths. Only a `deploy.sh` run from a checkout of the repository also needs Bicep 0.36.1 or later (`az bicep upgrade`); a release's carries its template already built. The two versions are the minimums for the template's Microsoft Graph resources ([Microsoft Graph Bicep tools](https://learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools), retrieved 2026-12-11).
+- **Or Azure Cloud Shell** (Bash), which has every tool and needs nothing installed, with two limits. It ends a session after 20 minutes without typing ([Cloud Shell FAQ](https://learn.microsoft.com/azure/cloud-shell/faq-troubleshooting#is-there-a-time-limit-for-cloud-shell-sessions), retrieved 2026-12-21), and a deployment runs longer, so the run may stop before its last steps: [If the run stops partway](#if-the-run-stops-partway) finishes it. And a certificate file you upload there, private key included, stays in Cloud Shell's file share until you delete it, when Cloud Shell uses a storage account.
 - The Admins, Users and readers lists name users or groups by sign-in name, object ID, or a display name that only one of them has; `deploy.sh` stops and lists the matches when a display name is shared. After the deployment, `deploy.sh` gives each Admins or Users group its app role. Assigning a group to an application needs Microsoft Entra ID P1 or P2: if an assignment fails, `deploy.sh` says so and lists the group under what needs attention, and the rest of the deployment stands. Reader groups need no license; they get a database login.
 
 ## Steps
 
-1. Open Azure Cloud Shell in Bash, or a terminal signed in with `az login`.
+1. Open a terminal and sign in with `az login`, or open Azure Cloud Shell in Bash.
 2. Run the release's script, pinned to a release (replace `<version>`):
 
    ```bash
    curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash
    ```
 
-   Or download, read, then run it:
+   Or download, read, then run it; keep the file, in case the run has to be finished later:
 
    ```bash
    curl -sLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh
@@ -55,7 +57,7 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 3. Answer the questions; press Enter to accept a default. Only the hostname has none. Every answer can be given instead as a flag, a `BREAKINGB_*` environment variable or a line in `deploy.env` (copy `deploy.env.example`); flags win, then the environment, then the file. [Deploy flags](../reference/deploy-flags.md) lists every option.
 4. Read the preflight results. `deploy.sh` checks tool versions, provider registrations, that the region offers AKS, PostgreSQL 18 and the chosen models, virtual CPU (vCPU) and model quota, name availability (including soft-deleted Key Vault and Foundry resources) and your permissions. Each failure says how to fix it.
 5. Read the plan and the estimated monthly cost, and confirm. Use `--what-if` first to preview the Azure changes without making them.
-6. Wait. The deployment takes a while; then `deploy.sh` imports the certificate if you gave one, waits for Flux to install the release, and prints the summary.
+6. Wait. Before the deployment starts, `deploy.sh` prints the command that finishes the run if the terminal closes. The deployment takes a while; then `deploy.sh` imports the certificate if you gave one, waits for Flux to install the release, and prints the summary.
 7. Add the address record if `deploy.sh` says so, then open the app and finish [first-run setup](first-run.md).
 
 For an unattended run, pass every answer and `--yes`:
@@ -66,7 +68,7 @@ bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jan
 
 ## What you get
 
-The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt`:
+The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt` on the machine that ran `deploy.sh`:
 
 1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`) with the client ID people enter in their MCP client ([connecting](../mcp.md#connecting)), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
 2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
@@ -88,7 +90,7 @@ Run `deploy.sh --show-endpoints` from any signed-in machine to print it again fr
 
 Optional, once per deployment. The **Roles** page, and the [No Admin](../runbooks/no-admin.md) alert and banner, read who holds each role from Microsoft Graph. That needs the `Application.Read.All` application permission, which `deploy.sh` does not give: it lets the web app's identity read every app registration and enterprise application in your tenant, though change none. Without it the Roles page lists nobody and the alert can never fire; nothing else is affected.
 
-Someone with at least the Privileged Role Administrator role in Entra gives it, in Azure Cloud Shell (Bash):
+Someone with at least the Privileged Role Administrator role in Entra gives it, in a terminal signed in with `az login` or in Azure Cloud Shell (Bash):
 
 ```bash
 api=$(az identity show -g rg-breaking-b -n id-<name prefix>-api --query principalId -o tsv)
@@ -98,6 +100,19 @@ az rest --method post --url "https://graph.microsoft.com/v1.0/servicePrincipals/
 ```
 
 The name prefix is in the summary's deployment details. The first ID is Microsoft Graph's own, the same in every tenant; the last is the permission's ([permissions reference](https://learn.microsoft.com/graph/permissions-reference#applicationreadall)). Azure caches tokens, so the change [can take a while](https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/how-to-assign-app-role-managed-identity) to reach the app (pages retrieved 2026-12-18). `deploy.sh --show-endpoints` stops listing it under **Needs attention** once it is given. To take it back, remove the permission under **Enterprise apps**, the identity `id-<name prefix>-api`, **Permissions**; tearing down the deployment removes it with the identity.
+
+## If the run stops partway
+
+If the terminal closes, or Cloud Shell ends the session, while the deployment runs, Azure carries on with it. Only the steps after it are left: giving any Admin and User groups you named their roles, giving you access for [`db-connect.sh`](database-access.md), importing the certificate, waiting for Flux and printing the summary. To finish:
+
+1. Wait until the resource group's **Deployments** page in the Azure portal shows `breaking-b-<deployment ID>` as **Succeeded**. If it shows **Failed**, see [Troubleshooting](#troubleshooting).
+2. Run the command `deploy.sh` printed before the deployment started, with the same release's `deploy.sh` (download it again if you have to):
+
+   ```bash
+   bash deploy.sh --after-deployment --subscription <subscription ID> --resource-group rg-breaking-b --deployment-id <deployment ID>
+   ```
+
+   Add `--certificate-file` with the same file if you gave one. Run before the deployment has finished, it says to wait and changes nothing.
 
 ## Run it again or change settings
 
@@ -127,13 +142,15 @@ If the resource group holds a resource with one of the deployment's names that d
 bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
 ```
 
-[Teardown](teardown.md) explains what it deletes and what it leaves.
+[Teardown](teardown.md) explains what it deletes and what it leaves. If the terminal closes while it runs, Azure carries on deleting; run the same command again to finish and check what is left.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Preflight: a tool is too old | Run the upgrade command it prints, such as `az upgrade` or `az bicep upgrade`. |
+| Preflight: a tool is missing or too old | Run the install or upgrade command it prints, such as `brew install jq` or `az upgrade`. |
+| Git Bash on Windows is refused | Run `deploy.sh` from WSL or Azure Cloud Shell. |
+| The terminal or Cloud Shell session ended during the deployment | [If the run stops partway](#if-the-run-stops-partway). |
 | Preflight: quota | Request more vCPU or model quota for the region, choose a smaller size, or another region. |
 | Preflight: name taken | Choose another `--name`, or purge the soft-deleted resource that holds it (`teardown.sh --purge`). |
 | Preflight: permission | Ask for the role it names on the subscription or resource group. |

@@ -66,6 +66,77 @@ bb_require() {
   command -v "$1" >/dev/null 2>&1 || bb_die "$1 is not installed. $2"
 }
 
+# bb_system: macos, debian (Debian, Ubuntu and their derivatives, WSL's
+# default among them) or other, to say how to install a missing tool.
+bb_system() {
+  if [[ $(uname -s) == Darwin ]]; then
+    echo macos
+  elif [[ -r /etc/os-release ]] && grep -qE '^ID(_LIKE)?=.*\b(debian|ubuntu)\b' /etc/os-release; then
+    echo debian
+  else
+    echo other
+  fi
+}
+
+# bb_install_hint TOOL SYSTEM: how to install TOOL there. The Azure CLI's
+# commands are Microsoft Learn's (install-azure-cli-macos and
+# install-azure-cli-linux, apt; retrieved 2026-12-21), jq's are jqlang.org's
+# (download; retrieved 2026-12-21).
+bb_install_hint() {
+  case $1:$2 in
+    az:macos) echo "brew update && brew install azure-cli" ;;
+    az:debian) echo "curl -fsSL 'https://azurecliprod.blob.core.windows.net/\$root/deb_install.sh' | sudo bash" ;;
+    az:*) echo "see https://learn.microsoft.com/cli/azure/install-azure-cli" ;;
+    jq:macos) echo "brew install jq" ;;
+    jq:debian) echo "sudo apt-get install jq" ;;
+    jq:*) echo "see https://jqlang.org/download/" ;;
+    curl:macos) echo "brew install curl" ;;
+    curl:debian) echo "sudo apt-get install curl" ;;
+    kubectl:* | kubelogin:*) echo "az aks install-cli" ;;
+    psql:*) echo "the PostgreSQL client, version 16 or later: see https://www.postgresql.org/download/" ;;
+    *) echo "install it with your package manager" ;;
+  esac
+}
+
+# bb_require_tools TOOL...: stop when any TOOL is missing, naming every
+# missing one with how to install it, so a first run fails once at most.
+bb_require_tools() {
+  local tool system lines="" missing=0
+  system=$(bb_system)
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 && continue
+    missing=$((missing + 1))
+    lines="$lines
+  $tool: $(bb_install_hint "$tool" "$system")"
+  done
+  ((missing == 0)) || bb_die "Install what is missing, then run this again:$lines"
+}
+
+# bb_shell_ok: stop in Git Bash and other MSYS shells on Windows. They turn
+# an argument that starts with / into a Windows path before a Windows program
+# such as the Azure CLI receives it (Microsoft Learn, Xbox CLI "playfab api",
+# Running from Git Bash on Windows; retrieved 2026-12-21), and every Azure
+# resource ID starts with /.
+bb_shell_ok() {
+  case $(uname -s) in
+    MINGW* | MSYS*)
+      bb_die "This is Git Bash or another MSYS shell, which changes Azure resource IDs into Windows paths. Run this from Windows Subsystem for Linux (WSL) or Azure Cloud Shell." ;;
+  esac
+}
+
+# bb_in_cloud_shell: true in Azure Cloud Shell, which sets ACC_LOCATION
+# (Microsoft Learn, Cloud Shell FAQ; retrieved 2026-12-21).
+bb_in_cloud_shell() { [[ -n ${ACC_LOCATION-} ]]; }
+
+# bb_cloud_shell_note WHAT: in Cloud Shell, warn before a step that runs
+# longer than Cloud Shell keeps a session without typing: 20 minutes, ended
+# without warning (Microsoft Learn, Cloud Shell FAQ; retrieved 2026-12-21).
+# WHAT says how to finish if the session ends.
+bb_cloud_shell_note() {
+  bb_in_cloud_shell || return 0
+  bb_warn "Cloud Shell ends a session after 20 minutes without typing, and this step can take longer. Azure carries on if the session ends. $1"
+}
+
 # bb_name_ok NAME: a key the library accepts, BREAKINGB_ then capitals,
 # digits and underscores.
 bb_name_ok() { [[ $1 =~ ^BREAKINGB_[A-Z0-9_]+$ ]]; }
@@ -224,8 +295,18 @@ bb_model_retired() {
 }
 
 # bb_version_at_least HAVE WANT: true when dotted version HAVE >= WANT.
+# Each part is compared as a number; a missing part counts as 0. Plain bash,
+# since macOS's sort may lack -V.
 bb_version_at_least() {
-  [[ $(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1) == "$2" ]]
+  local have=$1 want=$2 h w
+  while [[ -n $have || -n $want ]]; do
+    h=${have%%.*} w=${want%%.*}
+    h=${h%%[!0-9]*} w=${w%%[!0-9]*}
+    ((10#${h:-0} > 10#${w:-0})) && return 0
+    ((10#${h:-0} < 10#${w:-0})) && return 1
+    [[ $have == *.* ]] && have=${have#*.} || have=""
+    [[ $want == *.* ]] && want=${want#*.} || want=""
+  done
 }
 
 # bb_az_json ARGS...: an az command's JSON output, or stop with its error.
@@ -376,12 +457,19 @@ bb_deployment_name() {
 }
 
 # bb_outputs GROUP NAME: the outputs of the Azure deployment NAME. Stops when
-# it recorded none: a run that failed replaces the record of the one before it.
+# it recorded none: a run that failed replaces the record of the one before it,
+# and one still running has recorded none yet.
 bb_outputs() {
-  local outputs
+  local outputs state
   outputs=$(az deployment group show -g "$1" -n "$2" --query properties.outputs -o json) ||
     bb_die "Could not read the deployment $2 in $1; see the message above."
-  [[ -n $outputs && $outputs != null && $outputs != '{}' ]] ||
+  if [[ -z $outputs || $outputs == null || $outputs == '{}' ]]; then
+    state=$(az deployment group show -g "$1" -n "$2" --query properties.provisioningState -o tsv 2>/dev/null || true)
+    case $state in
+      Failed | Canceled | Succeeded | "") ;;
+      *) bb_die "The deployment $2 in $1 is still running ($state). Wait until the Deployments page of $1 in the Azure portal shows it as Succeeded, then try again." ;;
+    esac
     bb_die "The last run of the deployment $2 in $1 did not finish, so it recorded no addresses or names. Run deploy.sh again with the same --name and settings, then try again."
+  fi
   printf '%s' "$outputs"
 }

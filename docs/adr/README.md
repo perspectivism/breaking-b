@@ -63,6 +63,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0055: Vaccine administration as a payment system of its own](0055-vaccine-administration.md) | Accepted | PS-01, PS-05, ADJ-06, CPT-09, ING-04, ING-05, ING-20; F1 |
 | [0056: The cut in a surgical center procedure's payment beside a pass-through device](0056-asc-device-cut.md) | Accepted | PS-08, ENG-03, ENG-11, ING-04, ING-20, CPT-09; F1 |
 | [0057: The lower coinsurance when a colorectal screening became diagnostic](0057-screening-became-diagnostic.md) | Accepted | ADJ-06, MOD-03, EXP-08; F1 |
+| [0058: Deploy from your own terminal, with the bash macOS ships](0058-deploy-from-your-own-terminal.md) | Accepted | DEP-01, DEP-04, DEP-05, DEP-07, TDN-01, CI-01 |
 
 ## Related
 

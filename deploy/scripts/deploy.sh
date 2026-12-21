@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =====================================================================
 # Breaking B: deploy to your Azure subscription (Spec 2 DEP-01 to
-# DEP-08, INF-01 to INF-05). Runs with your Azure CLI sign-in, from
-# Azure Cloud Shell or any machine; it never signs in for you and holds
-# no secret. Bicep creates everything in one resource group, and Flux
+# DEP-08, INF-01 to INF-05). Runs with your Azure CLI sign-in, from a
+# terminal of your own (Linux, macOS or Windows Subsystem for Linux) or
+# Azure Cloud Shell; it never signs in for you and holds no secret. Bicep creates everything in one resource group, and Flux
 # installs the release's Helm chart from inside the cluster.
 #
 # Usage:
@@ -15,7 +15,8 @@
 #                                      resource group and write the
 #                                      deployment's parameters to FILE
 #   deploy.sh --after-deployment       the steps after the deployment, and
-#                                      the summary
+#                                      the summary; also finishes a run whose
+#                                      terminal closed during the deployment
 #
 # Options (each also BREAKINGB_<NAME> in the environment or the config
 # file; flags win, then the environment, then the file, then a prompt):
@@ -82,13 +83,15 @@
 #   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
 #                              for your organization; nobody can sign in
 #                              until an administrator grants it
-#   --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints
+#   --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints and
+#                              --after-deployment
 #   --what-if                  preview the changes; create nothing
 #   --yes                      ask nothing; use defaults
 #   --help
 #
-# Requires the Azure CLI 2.73.0 or later with Bicep 0.36.1 or later, jq
-# and curl. Exit 1 on a failure, 2 on a usage error.
+# Requires bash, the Azure CLI 2.73.0 or later, jq and curl; run from a
+# checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
+# error.
 # =====================================================================
 set -euo pipefail
 
@@ -120,7 +123,7 @@ readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.D
 
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
 usage() {
-  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//'; fi >&2
+  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# =====/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; fi >&2
   exit 2
 }
 
@@ -457,9 +460,8 @@ after_deployment() {
 # Preflight (DEP-04): nothing is created until every check passes.
 # ---------------------------------------------------------------------
 
-bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the Azure CLI\", or use Azure Cloud Shell."
-bb_require jq "Install jq."
-bb_require curl "Install curl."
+bb_shell_ok
+bb_require_tools az jq curl
 
 bb_step "1. Azure CLI and sign-in"
 AZ_VERSION=$(az version -o json | jq -r '."azure-cli"')
@@ -480,10 +482,15 @@ if ((SHOW)); then
   exit 0
 fi
 
-BICEP_VERSION=$(az bicep version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
-[[ -n $BICEP_VERSION ]] || bb_die "Bicep is not installed in the Azure CLI. Run: az bicep install"
-bb_version_at_least "$BICEP_VERSION" "$MIN_BICEP" ||
-  bb_die "Bicep $BICEP_VERSION is older than $MIN_BICEP, which the Microsoft Graph extension needs. Run: az bicep upgrade"
+# A release's deploy.sh carries the template already built, so only a
+# checkout, which builds main.bicep, needs Bicep.
+TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
+if [[ $TEMPLATE == *.bicep ]]; then
+  BICEP_VERSION=$(az bicep version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+  [[ -n $BICEP_VERSION ]] || bb_die "Bicep is not installed in the Azure CLI. Run: az bicep install"
+  bb_version_at_least "$BICEP_VERSION" "$MIN_BICEP" ||
+    bb_die "Bicep $BICEP_VERSION is older than $MIN_BICEP, which the Microsoft Graph extension needs. Run: az bicep upgrade"
+fi
 
 if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
   DEPLOYER_TYPE=ServicePrincipal
@@ -651,7 +658,6 @@ $CLASHES"
 fi
 
 # Node size, zones and vCPU quota, from the size preset in the template.
-TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
 WORK=$(mktemp -d)
 bb_at_exit "$WORK"
 if [[ $TEMPLATE == *.bicep ]]; then
@@ -1057,6 +1063,13 @@ if ((WHAT_IF)); then
 fi
 
 bb_step "6. Deployment (about 20 minutes)"
+# If the terminal closes from here on, Azure carries on; the steps after the
+# deployment can be run on their own once it has finished.
+FINISH="deploy.sh --after-deployment --subscription $SUBSCRIPTION --resource-group $GROUP --deployment-id $ID"
+[[ -z $CERTIFICATE_FILE ]] || FINISH="$FINISH --certificate-file $CERTIFICATE_FILE"
+bb_info "Deployment ID $ID in resource group $GROUP. If this terminal closes before the summary, the deployment carries on in Azure. When the Deployments page of $GROUP in the Azure portal shows breaking-b-$ID as Succeeded, finish with:
+  $FINISH"
+bb_cloud_shell_note "Then finish with the command above, from a terminal of your own if you can."
 az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
   bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."

@@ -48,7 +48,7 @@ readonly RELEASE=breaking-b
 readonly PLACEHOLDER=0.0.0.0/32
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
 usage() {
-  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//'; fi >&2
+  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# =====/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; fi >&2
   exit 2
 }
 
@@ -70,11 +70,8 @@ while (($#)); do
   shift
 done
 
-bb_require az "Install the Azure CLI, or use Azure Cloud Shell."
-bb_require jq "Install jq."
-bb_require kubectl "Run: az aks install-cli"
-bb_require kubelogin "Run: az aks install-cli"
-bb_require psql "Install the PostgreSQL client, version 16 or later."
+bb_shell_ok
+bb_require_tools az jq kubectl kubelogin psql
 PSQL_VERSION=$(psql --version | grep -Eo '[0-9]+(\.[0-9]+)?' | head -n1)
 bb_version_at_least "$PSQL_VERSION" 16 ||
   bb_die "psql $PSQL_VERSION is too old: certificate checks against the system's trusted roots (sslrootcert=system) need 16 or later."

@@ -170,7 +170,7 @@ AI (artificial intelligence) quotas stay within the [100,000 tokens a minute](ph
 
 | Path | Uses | Document |
 | --- | --- | --- |
-| One command in Cloud Shell | `deploy.sh`, Bicep, Flux | [Deploy to Azure](../deployment/azure.md) |
+| One command in your own terminal or Cloud Shell | `deploy.sh`, Bicep, Flux | [Deploy to Azure](../deployment/azure.md) |
 | Azure Developer CLI (`azd`) | The same Bicep; hooks run `deploy.sh --parameters-only` before and `--after-deployment` after | [azd](../deployment/azd.md) |
 | Helm into an existing cluster | The chart; your own PostgreSQL and identity | [Helm](../deployment/helm.md) |
 | Docker Compose | Local evaluation | [Docker Compose](../deployment/docker-compose.md) |
@@ -201,7 +201,7 @@ Teardown lists what the deployment owns, from tags and outputs; confirms; delete
 flowchart LR
   push[Push or pull request] --> guards[guards.yml: secrets, CPT, personal data]
   push --> docs[docs.yml: links, diagrams]
-  push --> ci[ci.yml: build, test, lint, drift, browser, licenses]
+  push --> ci[ci.yml: build, test, lint, drift, browser, licenses, macOS scripts]
   push --> acc[accuracy.yml: golden masters]
   push --> ql[codeql.yml]
   push --> host[Host test: Compose and kind]

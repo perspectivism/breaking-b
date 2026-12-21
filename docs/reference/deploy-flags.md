@@ -25,7 +25,8 @@ The Azure Developer CLI hooks (azure.yaml) use two more modes:
                                      resource group and write the
                                      deployment's parameters to FILE
   deploy.sh --after-deployment       the steps after the deployment, and
-                                     the summary
+                                     the summary; also finishes a run whose
+                                     terminal closed during the deployment
 
 Options (each also BREAKINGB_<NAME> in the environment or the config
 file; flags win, then the environment, then the file, then a prompt):
@@ -92,12 +93,15 @@ file; flags win, then the environment, then the file, then a prompt):
   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
                              for your organization; nobody can sign in
                              until an administrator grants it
-  --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints
+  --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints and
+                             --after-deployment
   --what-if                  preview the changes; create nothing
   --yes                      ask nothing; use defaults
   --help
 
-Requires the Azure CLI 2.73.0 or later with Bicep 0.36.1 or later, jq
+Requires bash, the Azure CLI 2.73.0 or later, jq and curl; run from a
+checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
+error.
 ```
 
 ## teardown.sh
@@ -122,7 +126,9 @@ file):
                              confirmation (type purge)
   --help
 
-Requires the Azure CLI and jq. Exit 1 on a failure, 2 on a usage error.
+Requires bash, the Azure CLI and jq, from a terminal of your own (Linux,
+macOS or Windows Subsystem for Linux) or Azure Cloud Shell. Exit 1 on a
+failure, 2 on a usage error.
 ```
 
 ## db-connect.sh
@@ -155,6 +161,8 @@ namespace (deploy.sh gives it to the person deploying), and a database
 login from the deployment's readers list, which is read-only.
 
 Requires the Azure CLI, jq, kubectl, kubelogin (az aks install-cli
+installs both) and psql 16 or later. Exit 1 on a failure, 2 on a usage
+error.
 ```
 
 ## Related

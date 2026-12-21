@@ -10,6 +10,8 @@
 # Usage: scripts/test-deploy.sh [PART]
 #   PART  one of preflight, settings, assets, teardown, ownership, connect; without
 #         one, every part runs, at the same time
+# BB_TEST_BASH=PATH runs the scripts under test with that bash instead,
+# such as /bin/bash on macOS (3.2).
 # Exit 1 when a test fails.
 # =====================================================================
 # shellcheck disable=SC2016,SC2329 # fakes written as text; tests run through check
@@ -63,6 +65,12 @@ jq -n '{variables: {presets: {
 export BB_TEMPLATE_FILE=$WORK/main.json
 
 mkdir -p "$WORK/bin"
+# BB_TEST_BASH: run the scripts under test, and the fakes, with that bash,
+# such as macOS's /bin/bash 3.2; the tests themselves keep this one.
+if [[ -n ${BB_TEST_BASH-} ]]; then
+  [[ -x $BB_TEST_BASH ]] || { echo "BB_TEST_BASH is not a program: $BB_TEST_BASH" >&2; exit 2; }
+  ln -s "$BB_TEST_BASH" "$WORK/bin/bash"
+fi
 cat >"$WORK/bin/az" <<'EOF'
 #!/usr/bin/env bash
 args="$*"
@@ -85,13 +93,13 @@ case "$*" in
   "account list "*) echo "$SUB" ;;
   "account set --subscription "*) echo "${args##*--subscription }" >"$FAKE/subscription" ;;
   "account get-access-token "*) echo synthetic-token ;;
-  "bicep version") echo "Bicep CLI version 0.49.2 (synthetic)" ;;
+  "bicep version") [[ ! -f $FAKE/no-bicep ]] || exit 1; echo "Bicep CLI version 0.49.2 (synthetic)" ;;
   "ad signed-in-user show --query id -o tsv") echo "$ME" ;;
   "ad user show --id "*) id=${args#ad user show --id }; id=${id% --query*}; jq -e --arg id "$id" 'first(.[] | select(.objectId == $id or .name == $id) | {objectId, name}) // empty' "$FAKE/users.json" || exit 3 ;;
   "ad group show --group "*) id=${args#ad group show --group }; id=${id% --query*}; jq -e --arg id "$id" 'first(.[] | select(.objectId == $id) | {objectId, name}) // empty' "$FAKE/groups.json" || exit 3 ;;
   "ad user list --filter displayName eq '"*) n=${args#ad user list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.displayName == $n) | {objectId, name, type: "User"}]' "$FAKE/users.json" ;;
   "ad group list --filter displayName eq '"*) n=${args#ad group list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.name == $n) | {objectId, name, type: "Group"}]' "$FAKE/groups.json" ;;
-  "ad app delete --id "*) sed -i "/^${5#app-}\$/d" "$FAKE/apps" ;;
+  "ad app delete --id "*) sed "/^${5#app-}\$/d" "$FAKE/apps" >"$FAKE/apps.new" && mv "$FAKE/apps.new" "$FAKE/apps" ;;
   "provider show -n "*" --query registrationState -o tsv") grep -qx "$4" "$FAKE/unregistered" 2>/dev/null && echo NotRegistered || echo Registered ;;
   "provider show -n "*) echo '["East US 2"]' ;;
   "vm list-skus "*) cat "$FAKE/sku.json" ;;
@@ -141,6 +149,7 @@ case "$*" in
   "keyvault list-deleted "*"--query "*) ;;
   "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || echo '[]' ;;
   "keyvault certificate show "*) exit 3 ;;
+  "keyvault certificate import "*) ;;
   "keyvault purge "* | "cognitiveservices account purge "*) ;;
   "cognitiveservices account list-deleted --query "*) ;;
   "cognitiveservices account list-deleted "*) cat "$FAKE/deleted-accounts" 2>/dev/null || echo '[]' ;;
@@ -171,6 +180,7 @@ case "$*" in
   "deployment group show "*"--query properties.outputs.owned.value.directoryObjects -o json") jq .owned.value.directoryObjects "$FAKE/deployed" ;;
   "deployment group list "*) echo '[]' ;;
   "deployment group show "*"--query properties.outputs -o json") cat "$FAKE/deployed" 2>/dev/null || exit 3 ;;
+  "deployment group show "*"--query properties.provisioningState -o tsv") cat "$FAKE/deployment-state" 2>/dev/null || echo Failed ;;
   "deployment group show "*"--query properties.parameters -o json") jq .parameters "$FAKE/params.json" ;;
   "aks show "*"--query id -o tsv") echo "$RG_ID/providers/Microsoft.ContainerService/managedClusters/aks-synthetic" ;;
   "aks show --ids "*"--query nodeResourceGroup -o json") echo '"rg-synthetic-nodes"' ;;
@@ -296,6 +306,7 @@ created() { grep -cE "^(group|deployment group|role assignment) create " "$FAKE/
 pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
 check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
 mkdir "$WORK/bundle"
 RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
@@ -582,6 +593,86 @@ t13f() {
   ! deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ $(created) == 0 ]] && grep -q "You may not create deployments in the DNS zone's resource group, rg-dns" "$FAKE/out"
 }
 check "a DNS zone in a resource group where the deployer may not deploy stops the run before anything is created (DEP-04)" t13f
+
+# The tool checks and the shell check, from the library alone: a PATH with
+# only what bb_system needs, so every tool asked for is missing.
+mkdir -p "$WORK/bare"
+for tool in uname grep; do ln -sf "$(command -v "$tool")" "$WORK/bare/$tool"; done
+# lib CODE PATH: run CODE after sourcing the library, with that PATH and the
+# bash under test.
+lib() { env PATH="$2" "${BB_TEST_BASH:-$BASH}" -c "source \"\$0/scripts/lib/common.sh\" && $1" "$ROOT"; }
+t40() {
+  ! lib "bb_require_tools az jq curl" "$WORK/bare" 2>"$FAKE/out" &&
+    grep -q "^Error: Install what is missing, then run this again:$" "$FAKE/out" &&
+    grep -q "^  az: " "$FAKE/out" && grep -q "^  jq: " "$FAKE/out" && grep -q "^  curl: " "$FAKE/out" &&
+    lib "bb_require_tools az jq" "$WORK/bin:$PATH" 2>>"$FAKE/out"
+}
+check "a missing tool stops the run with every missing tool named at once, each with how to install it (DEP-04)" t40
+
+t41() {
+  local first second expected
+  while read -r first second expected; do
+    if lib "bb_version_at_least $first $second" "$PATH"; then
+      [[ $expected == yes ]] || { echo "$first >= $second: yes, expected no" >"$FAKE/out"; return 1; }
+    else
+      [[ $expected == no ]] || { echo "$first >= $second: no, expected yes" >"$FAKE/out"; return 1; }
+    fi
+  done <<'VERSIONS'
+2.73.0 2.73.0 yes
+2.94.1 2.73.0 yes
+2.100.0 2.73.0 yes
+2.9.0 2.73.0 no
+0.36.10 0.36.9 yes
+0.36.1 0.36.10 no
+1.0 1.0.1 no
+1.0.1 1.0 yes
+3.0.0 2.99.99 yes
+2.73.0-beta 2.73.0 yes
+VERSIONS
+}
+check "versions compare part by part as numbers, without sort -V, which macOS's sort may lack (DEP-04)" t41
+
+mkdir -p "$WORK/msys"
+printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$WORK/msys/uname"
+chmod +x "$WORK/msys/uname"
+t42() {
+  ! lib bb_shell_ok "$WORK/msys:$PATH" 2>"$FAKE/out" &&
+    grep -q "Run this from Windows Subsystem for Linux (WSL) or Azure Cloud Shell" "$FAKE/out" &&
+    lib bb_shell_ok "$PATH"
+}
+check "Git Bash, which turns Azure resource IDs into Windows paths, is refused with a pointer to WSL (DEP-04)" t42
+
+world
+touch "$FAKE/no-bicep"
+t43() {
+  deploy --yes --name breakingbsyn && ! grep -q "Bicep" "$FAKE/out" &&
+    ! (cd "$FAKE" && env -u BB_TEMPLATE_FILE PATH="$WORK/bin:$PATH" "$DEPLOY" --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
+    grep -q "Bicep is not installed in the Azure CLI. Run: az bicep install" "$FAKE/out"
+}
+check "a built template, as a release's deploy.sh carries, needs no Bicep; a checkout, which builds main.bicep, does (DEP-04)" t43
+
+world
+t44() {
+  echo "SYNTHETIC, not a certificate" >"$FAKE/cert.pem" &&
+    deploy --yes --name breakingbsyn --certificate-file "$FAKE/cert.pem" &&
+    grep -q "^keyvault certificate import --vault-name kv-synthetic -n breaking-b -f $FAKE/cert.pem" "$FAKE/az.log" &&
+    grep -qF "  deploy.sh --after-deployment --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn --certificate-file $FAKE/cert.pem" "$FAKE/out" &&
+    ! grep -q "Cloud Shell ends a session" "$FAKE/out" || return 1
+  world
+  ACC_LOCATION=westus2 deploy --yes --name breakingbsyn &&
+    grep -q "Cloud Shell ends a session after 20 minutes without typing" "$FAKE/out" &&
+    grep -qF "  deploy.sh --after-deployment --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out"
+}
+check "before the long deployment, the run prints how to finish if the terminal closes, and in Cloud Shell warns of its 20-minute limit (DEP-05)" t44
+
+world
+t45() {
+  echo '{}' >"$FAKE/deployed" && echo Running >"$FAKE/deployment-state" &&
+    jq -n '[{resourceGroup: "rg-synthetic", tags: {app: "breaking-b", "breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json" &&
+    ! (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --after-deployment --resource-group rg-synthetic --deployment-id breakingbsyn) >"$FAKE/out" 2>&1 &&
+    grep -q "is still running (Running). Wait until the Deployments page of rg-synthetic" "$FAKE/out"
+}
+check "finishing a run while Azure is still deploying says to wait, not to deploy again (DEP-05)" t45
 
 fi
 if part settings; then
@@ -920,6 +1011,16 @@ check "teardown lists, warns, deletes the group it created, the app registration
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
+t20z() {
+  echo breakingbsyn >"$FAKE/answers"
+  ACC_LOCATION=westus2 BB_TTY=$FAKE/answers teardown &&
+    grep -qF "To finish, and to check what is left, run: teardown.sh --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
+    grep -q "Cloud Shell ends a session after 20 minutes without typing" "$FAKE/out"
+}
+check "before deleting, teardown prints how to finish if the terminal closes, and in Cloud Shell warns of its 20-minute limit (TDN-01)" t20z
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
 t29c() {
   echo breakingbsyn >"$FAKE/answers"
   (cd "$FAKE" && cat "$WORK/bundle/teardown.sh" | BB_TTY=$FAKE/answers PATH="$WORK/bin:$PATH" \
@@ -1065,14 +1166,14 @@ world
 zone2=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.org
 t20g() {
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg z "${zone,,}" --arg s "${zone2,,}" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/reader", $z + "/a/www" + $a + "/record", $z + $a + "/old", $s + $a + "/new"]' >"$FAKE/zone-roles.json"
+  jq -n --arg z "$(lower "$zone")" --arg s "$(lower "$zone2")" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/reader", $z + "/a/www" + $a + "/record", $z + $a + "/old", $s + $a + "/new"]' >"$FAKE/zone-roles.json"
   # The move fails, and the retry knows only the new zone's settings: the old zone is not forgotten.
   touch "$FAKE/deploy-fails"
   ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org || return 1
   [[ $(param attention) == *"The A record for bb.example.com in the DNS zone example.com pointed at this deployment before"* && ! -f $FAKE/roles-deleted ]] || return 1
   rm "$FAKE/deploy-fails"
   deploy --yes --name breakingbsyn --hostname bb.example.org &&
-    [[ $(cat "$FAKE/roles-deleted") == "${zone,,}/providers/Microsoft.Authorization/roleAssignments/old" && $(param previousDnsZones) == "[\"${zone,,}\"]" ]] || return 1
+    [[ $(cat "$FAKE/roles-deleted") == "$(lower "$zone")/providers/Microsoft.Authorization/roleAssignments/old" && $(param previousDnsZones) == "[\"$(lower "$zone")\"]" ]] || return 1
   deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param previousDnsZones) == '[]' ]]
 }
 check "moving to another DNS zone removes the gateway's role on the previous one, after a failed run too, keeps roles the operator added, and names its old record (INF-02, TDN-02)" t20g
@@ -1081,14 +1182,14 @@ owned_world
 t20o() {
   echo breakingbsyn >"$FAKE/created-by"
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg z "${zone,,}" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/live", $z + $a + "/reader", $z + "/a/www" + $a + "/record"]' >"$FAKE/zone-roles.json"
+  jq -n --arg z "$(lower "$zone")" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/live", $z + $a + "/reader", $z + "/a/www" + $a + "/record"]' >"$FAKE/zone-roles.json"
   touch "$FAKE/deploy-fails"
   ! deploy --yes --name breakingbsyn || return 1
   touch "$FAKE/zone-roles-denied"
   : >"$FAKE/az.log"
-  ! teardown --yes && grep -q "Could not read the role assignments on the DNS zone ${zone,,}" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
+  ! teardown --yes && grep -q "Could not read the role assignments on the DNS zone $(lower "$zone")" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
   rm "$FAKE/zone-roles-denied"
-  teardown --yes && grep -qx "${zone,,}/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && ! grep -Eq "/(reader|record)$" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
+  teardown --yes && grep -qx "$(lower "$zone")/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && ! grep -Eq "/(reader|record)$" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
 }
 check "teardown after a failed run, whose record names no role assignment, still finds the gateway's role on the DNS zone (TDN-02, TDN-03)" t20o
 
@@ -1176,7 +1277,7 @@ jq -n --arg s "$SUB" '[{name: "ai-breakingbsyn", location: "eastus2", tags: {"br
 t23c() {
   echo purge >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --purge && grep -q "Nothing to purge" "$FAKE/out" && ! grep -q " purge " "$FAKE/az.log" || return 1
-  sed -i 's/rg-other/rg-synthetic/' "$FAKE/deleted-accounts"
+  sed 's/rg-other/rg-synthetic/' "$FAKE/deleted-accounts" >"$FAKE/deleted-accounts.new" && mv "$FAKE/deleted-accounts.new" "$FAKE/deleted-accounts"
   BB_TTY=$FAKE/answers teardown --purge && grep -q "^cognitiveservices account purge -g rg-synthetic -n ai-breakingbsyn -l eastus2" "$FAKE/az.log" && ! grep -q "^keyvault purge" "$FAKE/az.log"
 }
 check "--purge leaves a Key Vault and a Foundry resource another group's deployment with the same ID left soft-deleted (INF-02, TDN-02)" t23c
@@ -1241,9 +1342,10 @@ connect_world
 touch "$FAKE/interrupt"
 t26e() {
   mkdir -p "$FAKE/tmp"
-  # setsid: the interrupt reaches this run's process group, not the test's. perl: the parts
+  # perl: setsid, so that the interrupt reaches this run's process group, not the test's
+  # (macOS has no setsid command); and the default interrupt handling back, since the parts
   # run in the background, where a shell ignores interrupts and its programs inherit that.
-  (cd "$FAKE" && TMPDIR=$FAKE/tmp BB_PROPAGATION_SLEEP=0 PATH="$WORK/bin:$PATH" perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' setsid --wait "$CONNECT") >"$FAKE/out" 2>&1 &&
+  (cd "$FAKE" && TMPDIR=$FAKE/tmp BB_PROPAGATION_SLEEP=0 PATH="$WORK/bin:$PATH" perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT} = "DEFAULT"; exec @ARGV' "$CONNECT") >"$FAKE/out" 2>&1 &&
     grep -qx cancelled "$FAKE/psql.args" && grep -qx "tunnel still open" "$FAKE/psql.args" &&
     [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]] || return 1
   for _ in $(seq 50); do
