@@ -18,7 +18,7 @@ CMS is the Centers for Medicare & Medicaid Services.
 
 ## Connecting
 
-The server is at `/mcp` on the same address as the web app, over Streamable Hypertext Transfer Protocol (HTTP). It keeps no session between calls, so any instance answers any call. It is built with the MCP C# software development kit (SDK) 2.4.1. [Why stateless](adr/0022-stateless-mcp.md)
+The server is at `/mcp` on the same address as the web app, over Streamable Hypertext Transfer Protocol (HTTP). It keeps no session between calls, so any instance answers any call. It is built with the MCP C# software development kit (SDK) 2.5.0. [Why stateless](adr/0022-stateless-mcp.md)
 
 `<client-id>` is the deployment's client ID for MCP clients, on the MCP endpoint line of the summary (`deploy.sh --show-endpoints` prints it again). A local instance needs none: leave the option out, and skip the sign-in step.
 
