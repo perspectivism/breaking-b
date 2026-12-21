@@ -886,18 +886,19 @@ fi
 if part assets; then
 # The release assets (CI-04, DEP-01): bundled, then run piped through bash
 # from a directory with no repository, with the test's own template and
-# model file out of the environment.
+# model file out of the environment, and no Bicep: the release carries its
+# template built (DEP-04).
 world
 t29() {
-  mkdir "$FAKE/tmp"
+  mkdir "$FAKE/tmp" && touch "$FAKE/no-bicep"
   (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" TMPDIR="$FAKE/tmp" \
     bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
     [[ $(param releaseTag) == '"v9.8.7"' && $(param imageDigest) == "\"$DIGEST\"" && $(param releaseCommit) == "\"$RELEASE_COMMIT\"" ]] &&
     [[ $(param repository) == '"synthetic-owner/breaking-b.fork"' ]] &&
-    grep -q "^deployment group create " "$FAKE/az.log" &&
+    grep -q "^deployment group create " "$FAKE/az.log" && ! grep -q "Bicep" "$FAKE/out" &&
     [[ -z $(ls -A "$FAKE/tmp") ]]
 }
-check "the bundled deploy.sh runs piped, installs the release, commit, digest and publishing repository stamped into it, and removes its files (CI-04, DEP-01, SEC-13)" t29
+check "the bundled deploy.sh runs piped without Bicep, installs the release, commit, digest and publishing repository stamped into it, and removes its files (CI-04, DEP-01, DEP-04, SEC-13)" t29
 
 world
 t29d() {
