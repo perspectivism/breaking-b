@@ -4,7 +4,7 @@
 // - the alerts match the alert table in docs/specification/operations.md, with its severities, and each
 //   names a runbook in docs/runbooks/ that exists; so does the budget alert, which Azure raises;
 // - each dashboard in the operations dashboard table is provisioned, against the provisioned data source;
-// - grafana.ini keeps Entra-only sign-in for Admins, at /grafana.
+// - grafana.ini keeps Entra-only sign-in for Admins, at /grafana, and opens on a provisioned dashboard.
 //
 // Usage: node scripts/build/check-observability.mjs
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -40,6 +40,9 @@ export const EXTERNAL = [
   "kube_pod_status_phase",
 ];
 
+/** Where Compose and the chart mount the provisioned dashboards. */
+export const HOME_PATH = "/var/lib/grafana/dashboards/breakingb";
+
 /** The settings grafana.ini must hold (OBS-04, SEC-11). */
 export const GRAFANA = {
   analytics: { reporting_enabled: "false" },
@@ -52,6 +55,7 @@ export const GRAFANA = {
     role_attribute_strict: "true",
   },
   "auth.basic": { enabled: "false" },
+  dashboards: { default_home_dashboard_path: `${HOME_PATH}/application.json` },
   security: { cookie_secure: "true", disable_initial_admin_creation: "true" },
   server: { serve_from_sub_path: "true" },
   snapshots: { external_enabled: "false" },
@@ -295,6 +299,9 @@ function main() {
   }
 
   problems.push(...compareGrafana(ini(read(`${FILES}/grafana/grafana.ini`))));
+  const home = GRAFANA.dashboards.default_home_dashboard_path.slice(HOME_PATH.length + 1);
+  if (!boards.includes(home))
+    problems.push(`grafana.ini: the home dashboard ${home} is not provisioned`);
 
   if (problems.length > 0) {
     console.error(problems.join("\n"));
