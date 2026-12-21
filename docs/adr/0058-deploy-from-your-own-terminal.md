@@ -13,7 +13,7 @@ Running from your own terminal had obstacles of its own:
 - The release's `deploy.sh` required Bicep, though it carries its template already built.
 - A missing tool was reported one at a time.
 - The bash that macOS ships, 3.2, could not run the release's `deploy.sh` or `teardown.sh`: the bundler wrapped each one's help in a here-document inside `$( )`, which bash 3.2 misparses when the text holds an apostrophe or a parenthesis. The version check also used `sort -V`, which macOS's `sort` may lack.
-- Git Bash on Windows turns an argument that starts with `/` into a Windows path before the Azure command-line interface (CLI), a Windows program, receives it ([Microsoft Learn](https://learn.microsoft.com/gaming/gdk/docs/tools/xbox-cli/commands/playfab/api?view=gdk-2610#running-from-git-bash-on-windows), retrieved 2026-12-21), and every Azure resource ID starts with `/`.
+- Git Bash on Windows turns an argument that starts with `/` into a Windows path before the Azure command-line interface (CLI), a Windows program, receives it ([MSYS2](https://www.msys2.org/docs/filesystem-paths/#automatic-unix-windows-path-conversion) and [Microsoft Learn](https://learn.microsoft.com/gaming/gdk/docs/tools/xbox-cli/commands/playfab/api?view=gdk-2610#running-from-git-bash-on-windows), retrieved 2026-12-21), and every Azure resource ID starts with `/`.
 
 ## Considered options
 

@@ -215,11 +215,12 @@ public static partial class ProfessionalClaims
 
         /// <summary>
         /// CLM05-3, the claim frequency code, says whether a claim is new or changes one sent before: 7 replaces an
-        /// earlier claim, 8 cancels one, and 0 is a bill for services Medicare does not cover (S27 section 170.2.2; S8
-        /// section 60.3.2). Only original claims are priced, so a corrected claim is never counted twice and a cancelled
-        /// one never counted at all (EDI-07). An 837P claim must be 1 (S2 Table 18). An outpatient bill is 1, or 2, 3 or
-        /// 4 for the first, a continuing or the last of a series of bills for one course of treatment, each for its own
-        /// dates (S8 section 50.2.2).
+        /// earlier claim, 8 cancels one, and 0 is a bill for services Medicare does not cover (S8 section 60.1.3, and the
+        /// consistency edits for institutional claims under section 80.3.2). Only original claims are priced, so a
+        /// corrected claim is never counted twice and a cancelled one never counted at all (EDI-07). An 837P claim must be
+        /// 1 (S2 Table 18). An institutional bill is 1, or 2, 3 or 4 for the first, a continuing or the last of a series of
+        /// bills for one stay or course of treatment (S8 section 50.2.3, and those edits). The edits say 3 and 4 are not
+        /// valid on prospective payment system bills; Breaking B does not check that (open item 101).
         /// </summary>
         private static string? FrequencyProblem(string frequency, bool institutional) => (frequency, institutional) switch
         {

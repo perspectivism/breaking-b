@@ -547,9 +547,10 @@ public sealed class BulkReaderTests
     }
 
     // CLM05-3, the claim frequency code: only original claims are priced, so a replacement (7) is never counted twice
-    // and a void (8) or no-payment bill (0) never counted (S27 section 170.2.2; S8 section 60.3.2). An 837P claim must
-    // be 1 (S2 Table 18); an outpatient bill may also be 2, 3 or 4, one bill of a series for its own dates (S8 section
-    // 50.2.2). A skipped claim says why, and the next claim is read.
+    // and a void (8) or no-payment bill (0) never counted (S8 section 60.1.3, and the consistency edits for
+    // institutional claims under section 80.3.2). An 837P claim must be 1 (S2 Table 18); an institutional bill may also
+    // be 2, 3 or 4, one bill of a series (S8 section 50.2.3, and those edits). A skipped claim says why, and the next
+    // claim is read.
     public static TheoryData<bool, string, string?> Claim_frequencies => new()
     {
         { false, "1", null },

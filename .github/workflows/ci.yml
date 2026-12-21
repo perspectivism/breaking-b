@@ -121,8 +121,6 @@ jobs:
         if: always()
         run: cat .tmp/host-test-result.json || true
 
-  # CI-10: the image as a release builds it, from an exported snapshot, and
-  # its scan; a fixable vulnerability of high or critical severity fails.
   deploy-scripts-macos:
     # deploy.sh, teardown.sh and db-connect.sh run with the bash macOS ships,
     # 3.2, and its BSD tools (DEP-01, DEP-04). A standard runner, free in a
@@ -145,6 +143,8 @@ jobs:
           BB_TEST_BASH: /bin/bash
         run: /bin/bash scripts/test-deploy.sh
 
+  # CI-10: the image as a release builds it, from an exported snapshot, and
+  # its scan; a fixable vulnerability of high or critical severity fails.
   image:
     name: Image build and scan
     runs-on: ubuntu-24.04

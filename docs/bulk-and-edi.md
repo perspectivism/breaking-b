@@ -90,15 +90,17 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 
 ## Claim frequency
 
-Each 837 claim carries a claim frequency code (`CLM05-3`) that says whether it is new or changes a claim sent before. Breaking B prices only original claims, so that a corrected claim is not counted twice and a cancelled one is not counted at all ([S8, S27](#sources-and-field-rules)):
+Each 837 claim carries a claim frequency code (`CLM05-3`) that says whether it is new or changes a claim sent before. Breaking B prices only original claims, so that a corrected claim is not counted twice and a cancelled one is not counted at all ([S2, S8](#sources-and-field-rules)):
 
 | Code | Meaning | 837P | 837I |
 | --- | --- | --- | --- |
 | `1` | An original claim, or one bill for the whole course of treatment | Priced | Priced |
-| `2`, `3`, `4` | The first, a continuing or the last of a series of bills for one course of treatment, each for its own dates | Skipped: Medicare accepts only `1` on an 837P (S2) | Priced |
+| `2`, `3`, `4` | The first, a continuing or the last of a series of bills for one stay or course of treatment | Skipped: Medicare accepts only `1` on an 837P (S2) | Priced |
 | `7` | Replaces an earlier claim | Skipped | Skipped |
 | `8` | Cancels an earlier claim | Skipped | Skipped |
 | `0` | A bill for services Medicare does not cover | Skipped | Skipped |
+
+The manual says `3` and `4` are not valid on bills paid under a prospective payment system, except skilled nursing facility bills (S8, the consistency edits for institutional claims under section 80.3.2). Breaking B prices them without checking that ([open item 101](open-items.md#decisions)).
 
 A skipped claim is listed in the report with its position and the reason; the rest of the file is priced. To price a corrected claim, send it as an original claim (code `1`), without the claim it corrects. Breaking B does not change the code itself: only the sender knows whether the original is also in the file.
 
@@ -128,7 +130,7 @@ The companion guides (S1, S2, S9, S10) are CMS standard guides, each published b
 | S5 | [Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), section 30.1.2 |
 | S6 | [Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), sections 10, 160.1 and 210 |
 | S7 | [CMS Pub. 100-04, Transmittal 2041](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/r2041cp.pdf), Change Request 6947, August 31, 2010, chapter 1 sections 10.1.1 and 10.1.1.1 |
-| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), revision 13725 (April 10, 2026), sections 10.1.1, 10.1.1.1, 50.2.2 (a series of bills for one course of treatment), 60.3.2 (a bill with no covered services) and 70.1 |
+| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), revision 13725 (April 10, 2026), sections 10.1.1, 10.1.1.1, 50.2.3 (a series of bills for one course of treatment, given there for partial hospitalization), 60.1.3 (a bill with no covered services, code `0`), 70.1 and 80.3.2 (its “Consistency Edits for Institutional Claims” lists the claim frequency codes) |
 | S9 | [CMS 837I companion guide 10.0](https://www.cgsmedicare.com/pdf/edi/837I_compguide.pdf), August 2026, from CGS |
 | S10 | [CMS 835 companion guide 8.0](https://www.cgsmedicare.com/pdf/edi/835_compguide.pdf), August 2026, from CGS |
 | S11 | [CMS Pub. 100-20, Transmittal 11535](https://www.cms.gov/files/document/r11535otn.pdf), Change Request 12784, August 5, 2022: the Combined Common Edits and Enhancements Module edits the Medicare contractors apply to 837P claims |
@@ -147,7 +149,6 @@ The companion guides (S1, S2, S9, S10) are CMS standard guides, each published b
 | S24 | [835 version 4010A1 to 5010 crosswalk](https://www.cms.gov/Medicare/Billing/ElectronicBillingEDITrans/downloads/remittance4010a1to5010.pdf), from CMS |
 | S25 | Medicare Provider and Supplier Taxonomy Crosswalk, from CMS, listed in the [data.cms.gov catalog](https://data.cms.gov/data.json): each Medicare specialty code with the provider taxonomy codes that go with it, releases of October 2021 to August 2026 checked ([decision 0043](adr/0043-catalog-discovery.md)) |
 | S26 | [Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), section 20.4.2, revision 12823 (effective October 8, 2024): the places of service paid at the facility and at the non-facility rate |
-| S27 | [Claims Processing Manual, chapter 3](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c03.pdf), revision 14000 (October 8, 2026), section 170.2.2: the claim frequency codes, including 7 for a replacement and 8 for a void |
 
 ### Field rules
 
@@ -180,7 +181,7 @@ The companion guides (S1, S2, S9, S10) are CMS standard guides, each published b
 | `NM1` and `N4` with other entity codes after `CLM` | Skipped, such as the drop-off point (`45`) | S11 |
 | `CLM01` | The claim control number, at most 38 characters, to match results and remittances to claims. Medicare stores and returns its first 20 | S1 Table 19 |
 | `CLM05-1` | The claim's place of service, used for a line that gives none | S11 edit 2300.CLM05-1; S12 item 24B; S13 |
-| `CLM05-3` | The claim frequency code. Only `1`, an original claim, is priced, as Medicare requires; a replacement (`7`), a void (`8`) or any other value skips the claim with a message saying why, so a corrected claim is never counted twice | S2 Table 18; S27 |
+| `CLM05-3` | The claim frequency code. Only `1`, an original claim, is priced, as Medicare requires; a replacement (`7`), a void (`8`) or any other value skips the claim with a message saying why, so a corrected claim is never counted twice | S2 Table 18 |
 | `LX` | Starts a service line | S2 Figure 3 |
 | `SV101-1` | Must be `HC`: the code is a HCPCS code | S1 Table 35; S2 Figure 3 |
 | `SV101-2` | The code | S1 Table 35; S2 Figure 3 |
@@ -203,7 +204,7 @@ In an 837I file, the envelope, `HL`, `NM1*IL`, `DMG` and `N4` rules above apply 
 | `NM109` after `NM1*IL`, `DMG02` | The Medicare Beneficiary Identifier, in the same format as for 837P, and the birth date: held in memory to link claims, never kept | S9 Table 11; S15 form locator 10 |
 | `CLM01` | The claim control number, as for 837P | S9 Table 13; S16 form locator 3a |
 | `CLM05-1` | The type of bill's facility type and classification: `13`, a hospital outpatient bill, is priced; any other is skipped. Its frequency is in `CLM05-3` | S14 form locator 4; S15 form locator 4; S16 form locator 4 |
-| `CLM05-3` | The frequency, the last digit of the type of bill. An original bill is priced: `1` for one bill, or `2`, `3` or `4` for the first, a continuing or the last of a series of bills for one course of treatment, each for its own dates. A replacement (`7`), a void (`8`), a bill with no covered services (`0`) or any other value skips the claim with a message saying why | S8 sections 50.2.2 and 60.3.2; S27 |
+| `CLM05-3` | The frequency, the last digit of the type of bill. An original bill is priced: `1` for one bill, or `2`, `3` or `4` for the first, a continuing or the last of a series of bills for one stay or course of treatment. A replacement (`7`), a void (`8`), a bill with no covered services (`0`) or any other value skips the claim with a message saying why | S8 sections 50.2.3, 60.1.3 and 80.3.2 |
 | `LX` | Starts a service line | S9 Table 23 |
 | `SV201` | The revenue code, four digits: checked, not kept | S14 form locator 42; S16 form locator 42 |
 | `SV202` empty | An uncoded line: left out, since only outlier payments use its cost | S17 |

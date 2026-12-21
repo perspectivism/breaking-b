@@ -6,12 +6,12 @@
 
 ## Context and problem statement
 
-Each 837 claim carries a claim frequency code in `CLM05-3` that says whether it is new or changes a claim sent before: `7` replaces an earlier claim, `8` cancels one, and `0` is a bill for services Medicare does not cover ([Claims Processing Manual, chapter 3](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c03.pdf), section 170.2.2, and [chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), section 60.3.2, retrieved 2026-12-21). Breaking B read neither claim type's frequency, so it priced a void as a new claim, and counted a corrected claim twice when the claim it corrects was in the same file.
+Each 837 claim carries a claim frequency code in `CLM05-3` that says whether it is new or changes a claim sent before: `7` replaces an earlier claim, `8` cancels one, and `0` is a bill for services Medicare does not cover ([Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), section 60.1.3, and the consistency edits for institutional claims under section 80.3.2, retrieved 2026-12-21). Breaking B read neither claim type's frequency, so it priced a void as a new claim, and counted a corrected claim twice when the claim it corrects was in the same file.
 
 The two claim types differ:
 
 - **837P:** the Medicare contractors' companion guides require `1` (for example the [CEDI 837P guide](https://cedi.wellpointfederal.com/documents/20124/298626/837P_CG_CEDI.pdf/53f5c638-c6c9-7da4-8969-497f16f136c2?t=1673042055965), Table 18, and the Noridian, First Coast and Palmetto guides, retrieved 2026-12-21).
-- **837I:** the frequency is the last digit of the type of bill, and Medicare accepts replacements and voids. An outpatient course of treatment may also be billed as a series, `2`, `3` and `4`, each bill for its own dates (chapter 1, section 50.2.2). Those bills are originals.
+- **837I:** the frequency is the last digit of the type of bill, and Medicare accepts replacements and voids. A stay or course of treatment may also be billed as a series, `2`, `3` and `4` (chapter 1, the consistency edits for institutional claims under section 80.3.2; section 50.2.3 gives the series for partial hospitalization). Those bills are originals. The same edits say `3` and `4` are not valid on prospective payment system bills, except skilled nursing facility bills; Breaking B does not check that ([open item 101](../open-items.md#decisions)).
 
 ## Considered options
 

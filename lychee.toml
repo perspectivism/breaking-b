@@ -10,7 +10,8 @@ exclude = [
   #
   # Medicare contractor CGS: its server leaves out its intermediate
   # certificate, which browsers fetch and the checker does not. CMS's companion
-  # guide index links the same files.
+  # guide index links the same companion guides; its other pages, such as the
+  # 837I crosswalk and the fee schedules, go unchecked.
   '^https://www\.cgsmedicare\.com/',
   # Microsoft sign-in portals refuse automated requests (403).
   '^https://entra\.microsoft\.com/?$',
