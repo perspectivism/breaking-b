@@ -137,7 +137,7 @@ Accept the defaults, confirm the cost estimate, and the script prints your web a
 
 ```bash
 git clone https://github.com/perspectivism/breaking-b && cd breaking-b
-docker compose up
+docker compose up --build
 ```
 
 Then open:
