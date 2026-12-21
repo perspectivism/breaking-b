@@ -129,7 +129,7 @@ curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/de
 
 <!-- x-release-please-end -->
 
-Accept the defaults, confirm the cost estimate, and the script prints your web addresses. The version is pinned and updated with each release; to read the script before running it, download it from the release first. [Options, costs and details](docs/deployment/azure.md)
+Accept the defaults, confirm the cost estimate, and the script prints your web addresses; `deploy.sh --show-endpoints` prints them again later, from any signed-in machine. The version is pinned and updated with each release; to read the script before running it, download it from the release first. [Options, costs and details](docs/deployment/azure.md)
 
 ### Run locally
 
