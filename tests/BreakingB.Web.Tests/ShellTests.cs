@@ -49,6 +49,29 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
     }
 
     [Fact]
+    [Trait("Req", "A11Y-01")]
+    public async Task The_theme_list_shows_its_focus_ring_for_the_keyboard_and_not_after_a_click()
+    {
+        var page = await web.OpenAsync(scheme: ColorScheme.Light);
+        await page.GotoAsync("/");
+        var theme = page.GetByLabel("Theme");
+        const string outline = "e => getComputedStyle(e).outlineStyle";
+
+        await theme.ClickAsync();
+        Assert.Equal("none", await theme.EvaluateAsync<string>(outline));
+
+        // The list is open after the click; its first key closes it, the next reaches the closed list.
+        await page.Keyboard.PressAsync("Escape");
+        await page.Keyboard.PressAsync("Shift");
+        Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Help" }).FocusAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Expect(theme).ToBeFocusedAsync();
+        Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
+    }
+
+    [Fact]
     [Trait("Req", "DSN-01")]
     public async Task A_chosen_theme_applies_at_once_and_is_there_before_the_next_page_draws()
     {
