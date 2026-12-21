@@ -387,8 +387,10 @@ remove_zone_roles() {
 # after_deployment: what follows the deployment, then the summary. Uses
 # GROUP, ID, DEPLOYER, DEPLOYER_TYPE and CERTIFICATE_FILE.
 after_deployment() {
-  local OUTPUTS PARAMETERS SERVER CLUSTER_ID VAULT FLUX state attempt SUMMARY SAVED
-  OUTPUTS=$(bb_outputs "$GROUP" "$(bb_deployment_name "$GROUP" "$ID")") || exit 1
+  local NAME OUTPUTS PARAMETERS SERVER CLUSTER_ID VAULT FLUX state attempt SUMMARY SAVED
+  NAME=$(bb_deployment_name "$GROUP" "$ID") || bb_die "Could not read the deployments of $GROUP; see the message above."
+  [[ -n $NAME ]] || bb_die "No deployment $ID found in $GROUP. Check --resource-group and --deployment-id."
+  OUTPUTS=$(bb_outputs "$GROUP" "$NAME") || exit 1
   CLUSTER_ID=$(az aks show -g "$GROUP" -n "$(jq -r .clusterName.value <<<"$OUTPUTS")" --query id -o tsv)
 
   # The person deploying may open db-connect.sh's tunnel in the app's
@@ -503,9 +505,18 @@ else
 fi
 
 if ((AFTER)); then
-  found=$(bb_find_deployment)
-  read -r GROUP ID <<<"$found"
+  # The command printed before the deployment names the group and the ID, so
+  # a deployment still running before its cluster exists is found by its
+  # record (DEP-05); without both, the cluster's tags find it.
+  GROUP=$(bb_optional RESOURCE_GROUP)
+  ID=$(bb_optional DEPLOYMENT_ID)
+  if [[ -z $GROUP || -z $ID ]]; then
+    found=$(bb_find_deployment)
+    read -r GROUP ID <<<"$found"
+  fi
+  bb_id_ok "$ID" || bb_die "A deployment ID is 3 to 40 letters, digits and hyphens, not starting or ending with a hyphen: $ID"
   CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
+  [[ -z $CERTIFICATE_FILE || -r $CERTIFICATE_FILE ]] || bb_die "Cannot read the certificate file $CERTIFICATE_FILE."
   after_deployment
   exit 0
 fi
@@ -1066,7 +1077,9 @@ bb_step "6. Deployment (about 20 minutes)"
 # If the terminal closes from here on, Azure carries on; the steps after the
 # deployment can be run on their own once it has finished.
 FINISH="deploy.sh --after-deployment --subscription $SUBSCRIPTION --resource-group $GROUP --deployment-id $ID"
-[[ -z $CERTIFICATE_FILE ]] || FINISH="$FINISH --certificate-file $CERTIFICATE_FILE"
+# The certificate's path in full and quoted, so the command works pasted
+# anywhere, spaces and all.
+[[ -z $CERTIFICATE_FILE ]] || FINISH="$FINISH --certificate-file $(printf %q "$(cd "$(dirname "$CERTIFICATE_FILE")" && pwd)/$(basename "$CERTIFICATE_FILE")")"
 bb_info "Deployment ID $ID in resource group $GROUP. If this terminal closes before the summary, the deployment carries on in Azure. When the Deployments page of $GROUP in the Azure portal shows breaking-b-$ID as Succeeded, finish with:
   $FINISH"
 bb_cloud_shell_note "Then finish with the command above, from a terminal of your own if you can."

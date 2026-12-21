@@ -653,10 +653,11 @@ check "a built template, as a release's deploy.sh carries, needs no Bicep; a che
 
 world
 t44() {
-  echo "SYNTHETIC, not a certificate" >"$FAKE/cert.pem" &&
-    deploy --yes --name breakingbsyn --certificate-file "$FAKE/cert.pem" &&
-    grep -q "^keyvault certificate import --vault-name kv-synthetic -n breaking-b -f $FAKE/cert.pem" "$FAKE/az.log" &&
-    grep -qF "  deploy.sh --after-deployment --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn --certificate-file $FAKE/cert.pem" "$FAKE/out" &&
+  # A relative path with a space: the printed command names it in full, quoted.
+  echo "SYNTHETIC, not a certificate" >"$FAKE/my cert.pem" &&
+    deploy --yes --name breakingbsyn --certificate-file "my cert.pem" &&
+    grep -q "^keyvault certificate import --vault-name kv-synthetic -n breaking-b -f my cert.pem" "$FAKE/az.log" &&
+    grep -qF "  deploy.sh --after-deployment --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn --certificate-file $(printf %q "$(cd "$FAKE" && pwd)/my cert.pem")" "$FAKE/out" &&
     ! grep -q "Cloud Shell ends a session" "$FAKE/out" || return 1
   world
   ACC_LOCATION=westus2 deploy --yes --name breakingbsyn &&
@@ -667,12 +668,16 @@ check "before the long deployment, the run prints how to finish if the terminal 
 
 world
 t45() {
-  echo '{}' >"$FAKE/deployed" && echo Running >"$FAKE/deployment-state" &&
-    jq -n '[{resourceGroup: "rg-synthetic", tags: {app: "breaking-b", "breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json" &&
+  # No cluster yet: the printed command names the group and the ID, so the
+  # deployment's record is read without looking for its cluster.
+  echo '[]' >"$FAKE/clusters.json" && echo '{}' >"$FAKE/deployed" && echo Running >"$FAKE/deployment-state" &&
     ! (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --after-deployment --resource-group rg-synthetic --deployment-id breakingbsyn) >"$FAKE/out" 2>&1 &&
-    grep -q "is still running (Running). Wait until the Deployments page of rg-synthetic" "$FAKE/out"
+    grep -q "is still running (Running). Wait until the Deployments page of rg-synthetic" "$FAKE/out" || return 1
+  # An unreadable certificate stops before any step, not after six attempts.
+  ! (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --after-deployment --resource-group rg-synthetic --deployment-id breakingbsyn --certificate-file "$FAKE/missing.pem") >"$FAKE/out" 2>&1 &&
+    grep -q "Cannot read the certificate file $FAKE/missing.pem" "$FAKE/out"
 }
-check "finishing a run while Azure is still deploying says to wait, not to deploy again (DEP-05)" t45
+check "finishing a run while Azure is still deploying, before its cluster exists, says to wait, not to deploy again; an unreadable certificate stops it at once (DEP-05)" t45
 
 fi
 if part settings; then
@@ -877,7 +882,7 @@ t28() {
   local key usage
   usage=$(sed -n '/^# Usage:/,/^# Requires/p' "$DEPLOY")
   while IFS= read -r key; do
-    grep -Eq "\b$key\b" <<<"$usage" || { echo "not in deploy.sh --help: $key" >"$FAKE/out"; return 1; }
+    grep -qw -- "$key" <<<"$usage" || { echo "not in deploy.sh --help: $key" >"$FAKE/out"; return 1; }
   done < <(grep -Eo '^# BREAKINGB_[A-Z_]+' "$ROOT/deploy.env.example" | cut -c13-)
 }
 check "every setting in deploy.env.example is one deploy.sh documents (DEP-03)" t28
@@ -1052,7 +1057,7 @@ jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["198.51.100.5"]
 rm -f "$FAKE/az.log"
 t20c() {
   teardown --yes && grep -q "The A record bb.example.com in the DNS zone example.com is kept: it holds no address of this deployment's gateway" "$FAKE/out" &&
-    ! grep -q "record-set a remove-record\|record-set a delete" "$FAKE/az.log" && jq -e '.[0].ips == ["198.51.100.5"]' "$FAKE/records.json" >/dev/null
+    ! grep -qE "record-set a remove-record|record-set a delete" "$FAKE/az.log" && jq -e '.[0].ips == ["198.51.100.5"]' "$FAKE/records.json" >/dev/null
 }
 check "teardown keeps an A record that points somewhere else now, such as a replacement service (TDN-02)" t20c
 
@@ -1097,7 +1102,7 @@ other_app
 jq -n '[{id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-live/providers/Microsoft.ContainerService/managedClusters/aks-breakingbsyn", tagged: true}]' >"$FAKE/resources.json"
 t20e() {
   teardown --yes && grep -q "are kept: breaking-b-breakingbsyn .*, of /subscriptions/$OTHER_SUB/resourcegroups/rg-synthetic" "$FAKE/out" &&
-    ! grep -q "^ad app delete \|^resource delete " "$FAKE/az.log"
+    ! grep -qE "^ad app delete |^resource delete " "$FAKE/az.log"
 }
 check "teardown keeps app registrations and resources of a deployment with the same ID in another subscription or group, recorded or not (INF-02, TDN-01)" t20e
 

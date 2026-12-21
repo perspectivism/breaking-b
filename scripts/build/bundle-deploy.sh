@@ -72,7 +72,7 @@ usage() {
 # the release it names.
 stamp() {
   local count
-  count=$(grep -cx 'STAMPED_RELEASE=""\|STAMPED_RELEASE_COMMIT=""\|STAMPED_IMAGE_DIGEST=""\|STAMPED_REPOSITORY=""' "$1")
+  count=$(grep -cxE 'STAMPED_RELEASE=""|STAMPED_RELEASE_COMMIT=""|STAMPED_IMAGE_DIGEST=""|STAMPED_REPOSITORY=""' "$1")
   [ "$count" -eq 4 ] || { echo "bundle-deploy: $1 has $count stamp lines, expected 4." >&2; exit 1; }
   sed -e "s|^STAMPED_RELEASE=\"\"\$|STAMPED_RELEASE=\"$release\"|" \
     -e "s|^STAMPED_RELEASE_COMMIT=\"\"\$|STAMPED_RELEASE_COMMIT=\"$commit\"|" \
