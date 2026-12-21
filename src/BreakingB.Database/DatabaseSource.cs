@@ -25,6 +25,11 @@ public static class DatabaseSource
     {
         ArgumentNullException.ThrowIfNull(setting);
         var builder = new NpgsqlDataSourceBuilder(connectionString);
+
+        // Neither database Breaking B runs on signs in with Kerberos: Azure Database for PostgreSQL offers PostgreSQL and
+        // Microsoft Entra sign-in, and Azure connections are encrypted with TLS (SEC-14). Trying Kerberos encryption first
+        // only makes .NET print an error about the Kerberos library the image leaves out, then connect without it.
+        builder.ConnectionStringBuilder.GssEncryptionMode = GssEncryptionMode.Disable;
         switch (setting("Database:Authentication"))
         {
             case var mode when string.Equals(mode, Entra, StringComparison.OrdinalIgnoreCase):

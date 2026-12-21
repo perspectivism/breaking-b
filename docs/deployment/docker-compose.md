@@ -29,7 +29,7 @@ Abbreviations: artificial intelligence (AI).
    docker compose up --build
    ```
 
-2. Wait for the `urls` service to print the addresses, then open the app.
+2. Open the app at `http://127.0.0.1:8080/`, or the port set in `.env` (below). The `urls` service prints every address early in the startup output, where other services soon bury it; `docker compose logs urls` shows them again.
 3. Finish [first-run setup](first-run.md). You are signed in as the one local person, with the Admin and User roles (development sign-in, IAM-07).
 4. Watch the first data load on the **Status** page. It downloads the public Centers for Medicare & Medicaid Services (CMS) files and takes several minutes.
 

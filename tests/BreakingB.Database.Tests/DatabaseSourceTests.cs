@@ -101,6 +101,19 @@ public sealed class DatabaseSourceTests : IDisposable
         Assert.Equal(Migrator.EmbeddedScripts.Count, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM schemaversions"));
     }
 
+    [Theory]
+    [InlineData(null, "Host=127.0.0.1;Username=app")]
+    [InlineData(null, "Host=127.0.0.1;Username=app;GSS Encryption Mode=Prefer")]
+    [InlineData("PasswordFile", "Host=127.0.0.1;Username=app")]
+    public void No_unit_tries_Kerberos_encryption(string? mode, string connectionString)
+    {
+        // Neither database signs in with Kerberos; trying it only prints an error about a library the image leaves out.
+        var file = Path.Combine(_directory, "password");
+        File.WriteAllText(file, "local");
+        using var source = DatabaseSource.Create(connectionString, Settings(mode, file), production: false);
+        Assert.Equal(Npgsql.GssEncryptionMode.Disable, new Npgsql.NpgsqlConnectionStringBuilder(source.ConnectionString).GssEncryptionMode);
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
