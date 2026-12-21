@@ -57,7 +57,11 @@ export const GRAFANA = {
   },
   "auth.basic": { enabled: "false" },
   dashboards: { default_home_dashboard_path: `${HOME_PATH}/application.json` },
-  security: { cookie_secure: "true", disable_initial_admin_creation: "true" },
+  security: {
+    cookie_secure: "true",
+    disable_initial_admin_creation: "true",
+    x_xss_protection: "false",
+  },
   server: { serve_from_sub_path: "true" },
   snapshots: { external_enabled: "false" },
   users: { allow_sign_up: "false" },
