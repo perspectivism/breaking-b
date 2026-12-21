@@ -17,3 +17,7 @@ exclude = [
   '^https://entra\.microsoft\.com/?$',
   '^https://shell\.azure\.com/?$',
 ]
+
+# Addresses of a local instance, such as the README's http://127.0.0.1:8080/,
+# answer only while it runs.
+exclude_loopback = true

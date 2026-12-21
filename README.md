@@ -140,7 +140,14 @@ git clone https://github.com/perspectivism/breaking-b && cd breaking-b
 docker compose up
 ```
 
-Then open http://127.0.0.1:8080/. To see every address again, API docs and Grafana included, run `docker compose logs urls`. [Details](docs/deployment/docker-compose.md)
+Then open:
+
+- App: http://127.0.0.1:8080/
+- API docs: http://127.0.0.1:8080/openapi
+- Grafana: http://127.0.0.1:3000/grafana/
+- PostgreSQL: `127.0.0.1:5432`, database `breakingb` ([access](docs/deployment/database-access.md#local))
+
+[Details, and how to use other ports](docs/deployment/docker-compose.md)
 
 ### AI features (optional)
 
