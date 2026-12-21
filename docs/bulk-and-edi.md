@@ -117,6 +117,8 @@ A skipped claim is listed in the report with its position and the reason; the re
 
 The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr/0010-edi-parser.md) records. Every rule it applies comes from one of these public CMS documents, read for this release, and is described here in the project's own words. No X12 implementation guide, data dictionary, schema, code list, sample file or third-party parser was used. Copyright protects expression, not a functional format (17 U.S.C. § 102(b)), and HIPAA adopts these transactions as standards.
 
+The companion guides (S1, S2, S9, S10) are CMS standard guides, each published by a Medicare contractor. CMS lists every contractor's copy on its [companion guide index](https://www.cms.gov/medicare/coding-billing/electronic-billing/medicare-fee-for-service-compainion-guides), which leads to the same guide if a cited copy moves.
+
 | Source | Document |
 | --- | --- |
 | S1 | [CMS 837P companion guide 10.0](https://www.cgsmedicare.com/pdf/edi/837p_compguide.pdf), August 2026, from Medicare contractor CGS; its tables were also checked in [the same guide, 9.0](http://www.wpshealth.com/resources/files/med_b_837p_companion.pdf), August 2026, from contractor WPS |

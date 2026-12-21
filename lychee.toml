@@ -3,8 +3,16 @@
 # given by each workflow.
 
 exclude = [
-  # Exclude nothing: every linked document exists (Spec 2 milestone F1).
-  # An entry, if one is ever needed, is anchored to the repository root:
-  # /work in the pinned image (scripts/dev/run-tool.sh), /workspaces/<folder>
-  # in the dev container.
+  # Sites that work in a browser but cannot be checked automatically. A path
+  # entry, if one is ever needed, is anchored to the repository root: /work in
+  # the pinned image (scripts/dev/run-tool.sh), /workspaces/<folder> in the dev
+  # container.
+  #
+  # Medicare contractor CGS: its server leaves out its intermediate
+  # certificate, which browsers fetch and the checker does not. CMS's companion
+  # guide index links the same files.
+  '^https://www\.cgsmedicare\.com/',
+  # Microsoft sign-in portals refuse automated requests (403).
+  '^https://entra\.microsoft\.com/?$',
+  '^https://shell\.azure\.com/?$',
 ]
