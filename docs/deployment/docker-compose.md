@@ -29,7 +29,7 @@ Abbreviations: artificial intelligence (AI).
    docker compose up --build
    ```
 
-2. Open the app at `http://127.0.0.1:8080/`, or the port set in `.env` (below). The `urls` service prints every address early in the startup output, where other services soon bury it; `docker compose logs urls` shows them again.
+2. Open the app at <http://127.0.0.1:8080/>, or the port set in `.env` (below). The `urls` service prints every address early in the startup output, where other services soon bury it; `docker compose logs urls` shows them again.
 3. Finish [first-run setup](first-run.md). You are signed in as the one local person, with the Admin and User roles (development sign-in, IAM-07).
 4. Watch the first data load on the **Status** page. It downloads the public Centers for Medicare & Medicaid Services (CMS) files and takes several minutes.
 
@@ -39,12 +39,12 @@ To use other ports, put any of these in `.env` beside `compose.yaml`: `BREAKINGB
 
 | Service | What it does | Address |
 | --- | --- | --- |
-| `app` | Web app, Representational State Transfer (REST) application programming interface (API) and Model Context Protocol (MCP) server | `http://127.0.0.1:8080/`, API docs at `/openapi`, MCP at `/mcp` |
+| `app` | Web app, Representational State Transfer (REST) application programming interface (API) and Model Context Protocol (MCP) server | <http://127.0.0.1:8080/>, API docs at `/openapi`, MCP at `/mcp` |
 | `jobs` | Prices bulk jobs as they are queued | None |
 | `ingest` | Loads public data on the first start, checks hourly for what is due, and carries out data requests within seconds | None |
 | `postgres` | PostgreSQL 18 with pgvector | `127.0.0.1:5432`, database `breakingb` ([database access](database-access.md#local)) |
 | `prometheus` | Receives every unit's metrics; not published | None |
-| `grafana` | The chart's dashboards; anyone who can reach `127.0.0.1` may view | `http://127.0.0.1:3000/grafana/` |
+| `grafana` | The chart's dashboards; anyone who can reach `127.0.0.1` may view | <http://127.0.0.1:3000/grafana/> |
 | `credentials`, `migrate`, `urls` | One-shot: passwords, schema and logins, the address list | None |
 
 Every published port listens on `127.0.0.1` only. The database and Prometheus sit on internal networks that only the services using them join. PostgreSQL and Grafana each publish their port from a network of their own, so neither can reach the other.
