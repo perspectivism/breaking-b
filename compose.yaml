@@ -62,7 +62,10 @@ services:
     restart: "no"
     user: root
     volumes:
-      - ./deploy/compose/credentials.sh:/opt/breakingb/credentials.sh:ro
+      # Folders, not single files, are mounted here and below: Docker Desktop loses a
+      # single-file mount once the file is replaced, as a git checkout does, and the
+      # container then cannot restart.
+      - ./deploy/compose:/opt/breakingb:ro
       - archive:/archive
       - db-data:/var/lib/postgresql:ro
       - foundry-sign-in:/foundry
@@ -191,14 +194,16 @@ services:
   prometheus:
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
-      - --config.file=/etc/prometheus/prometheus.yml
+      - --config.file=/etc/prometheus/breakingb/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --web.enable-otlp-receiver
     <<: *hardened
     networks: [telemetry]
     restart: unless-stopped
     volumes:
-      - ./deploy/helm/breaking-b/files/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Not at /etc/prometheus: its scrape/ folder, which prometheus.yml loads from
+      # there, holds the Kubernetes jobs only the chart mounts.
+      - ./deploy/helm/breaking-b/files/prometheus:/etc/prometheus/breakingb:ro
       - ./deploy/helm/breaking-b/files/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
 
@@ -212,7 +217,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_AZUREAD_ENABLED: "false"
       GF_LOG_MODE: console
-      GF_PATHS_CONFIG: /etc/grafana/breakingb.ini
+      GF_PATHS_CONFIG: /etc/grafana/breakingb/grafana.ini
       GF_SECURITY_COOKIE_SECURE: "false"
       GF_SERVER_ROOT_URL: http://127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}/grafana/
       PROMETHEUS_URL: http://prometheus:9090
@@ -222,7 +227,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./deploy/helm/breaking-b/files/grafana/dashboards:/var/lib/grafana/dashboards/breakingb:ro
-      - ./deploy/helm/breaking-b/files/grafana/grafana.ini:/etc/grafana/breakingb.ini:ro
+      - ./deploy/helm/breaking-b/files/grafana:/etc/grafana/breakingb:ro
       - ./deploy/helm/breaking-b/files/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./deploy/helm/breaking-b/files/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - grafana-data:/var/lib/grafana

@@ -1,6 +1,6 @@
 # Prometheus for Breaking B (OBS-02). Every process pushes its metrics to the OTLP receiver
 # (--web.enable-otlp-receiver), so nothing of Breaking B is scraped (ADR 0030). The cluster's own
-# metrics are scraped by the files in scrape/, which only the Helm chart mounts.
+# metrics are scraped by the files in scrape/, which only the Helm chart mounts at /etc/prometheus/scrape.
 global:
   evaluation_interval: 30s
   scrape_interval: 30s
