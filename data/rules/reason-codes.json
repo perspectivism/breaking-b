@@ -391,6 +391,13 @@
       "nextSteps": []
     },
     {
+      "code": "facility_list_only",
+      "text": "Of the fee schedules Breaking B prices from, only the {list} lists {code}: {status}. Breaking B estimates no amount for it.",
+      "summary": "Only a facility payment system lists the code, with a status Breaking B estimates no amount for.",
+      "appliesTo": ["result"],
+      "nextSteps": ["suppliedRate", "lookUp"]
+    },
+    {
       "code": "first_rental_months",
       "text": "The amount for each of the first three rental months.",
       "appliesTo": ["label"],
@@ -946,7 +953,7 @@
     },
     {
       "code": "priced_lines_only",
-      "text": "For priced lines only. Not included: line {lines}.",
+      "text": "For priced lines only. Not included: {lines}.",
       "summary": "For priced lines only.",
       "appliesTo": ["label"],
       "nextSteps": []

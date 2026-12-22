@@ -81,9 +81,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
       <p class="left-out">
-        @if (leftOut(); as label) {
+        @for (label of leftOut(); track label) {
           <app-status kind="caution">{{ label }}</app-status>
-        } @else {
+        } @empty {
           {{ leftOutText() }}
         }
         @for (line of unpriced(); track line.id) {
@@ -250,7 +250,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <li>{{ f.geography.join(', ') }}</li>
             @for (d of f.defaults; track d.reason) {
               <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
-              @if (!leftOut() || d.reason !== 'priced_lines_only') {
+              @if (leftOut().length === 0 || d.reason !== 'priced_lines_only') {
                 <li>{{ d.text }}</li>
               }
             }
@@ -324,8 +324,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
           @if (item.text !== line.unavailable?.text) {
             <p>{{ item.text }}</p>
           }
-          @for (step of usable(item.nextSteps); track step.action + (step.parameter ?? '')) {
-            <button type="button" (click)="act(step, line.id)">{{ stepName(step) }}</button>
+          @if (usable(item.nextSteps).length > 0) {
+            <div class="actions">
+              @for (step of usable(item.nextSteps); track step.action + (step.parameter ?? '')) {
+                <button type="button" (click)="act(step, line.id)">{{ stepName(step) }}</button>
+              }
+            </div>
           }
         }
       </section>
@@ -338,8 +342,8 @@ export class EstimateSet {
   readonly note = input.required<string>();
   /** Prefixes IDs, so two sets can share the page. */
   readonly prefix = input.required<string>();
-  /** The set's "For priced lines only" label, said here instead of above when a line has no estimate. */
-  readonly leftOut = input<string | null>(null);
+  /** The set's "For priced lines only" labels, one a year, said here instead of above when a line has no estimate. */
+  readonly leftOut = input<readonly string[]>([]);
 
   protected readonly totalKinds = totalKinds;
   protected readonly amountName = amountName;
@@ -479,7 +483,7 @@ export class EstimateSet {
 
   /** Labels, but "For priced lines only" where it is said once above. */
   protected unsaid(labels: readonly Schemas['ReasonBody'][]): Schemas['ReasonBody'][] {
-    return labels.filter((l) => !this.leftOut() || l.reason !== 'priced_lines_only');
+    return labels.filter((l) => this.leftOut().length === 0 || l.reason !== 'priced_lines_only');
   }
 
   /** "Line 2 has no estimate, so the totals leave it out." */

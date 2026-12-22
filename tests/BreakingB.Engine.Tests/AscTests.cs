@@ -20,6 +20,9 @@ public sealed class AscTests
     private const string Lowered = "J9035";
     private const string Skin = "Q4100";
     private const string Packaged = "C1713";
+
+    // Synthetic: a code with a payment indicator Medicare does not pay.
+    private const string NotPaid = "C9611";
     private const string PassThrough = "C1882";
     private const string Unclassified = "J3490";
     private const string NonOpioid = "C9290";
@@ -41,6 +44,7 @@ public sealed class AscTests
         [Lowered] = Ancillary("K2", 100) with { IraCopayment = 10 },
         [Skin] = Ancillary("S2", 30),
         [Packaged] = Ancillary("N1", null),
+        [NotPaid] = Ancillary("D5", null),
         [PassThrough] = Ancillary("J7", null),
         [Unclassified] = Ancillary("K7", null),
         [NonOpioid] = Ancillary("K2", 80) with { Marks = AscRate.NonOpioid },
@@ -137,6 +141,7 @@ public sealed class AscTests
     [Trait("Req", "ENG-07")]
     [Trait("Rule", "asc.rate")]
     [InlineData(Packaged, ReasonCodes.NoSeparatePayment)]
+    [InlineData(NotPaid, ReasonCodes.MedicareDoesNotPay)]
     [InlineData(PassThrough, ReasonCodes.ContractorPriced)]
     [InlineData(Unclassified, ReasonCodes.ContractorPriced)]
     [InlineData(NonOpioid, ReasonCodes.NotImplementedInRelease)]
@@ -159,6 +164,20 @@ public sealed class AscTests
         var reason = Price(Request(Done(Surgery) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!;
         Assert.Equal(ReasonCodes.SettingNeeded, reason.Code);
         Assert.Equal("an ambulatory surgical center", reason.Details["settings"]);
+    }
+
+    // PS-04: a payment indicator the ASC system pays no amount for is no reason to choose that setting; the line names it.
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    [InlineData(Packaged, "ASC payment indicator N1, packaged into the procedure it goes with")]
+    [InlineData(NotPaid, "ASC payment indicator D5, which Medicare does not pay")]
+    public void A_code_the_ASC_system_lists_but_does_not_pay_names_its_status(string code, string status)
+    {
+        var reason = Price(Request(Done(code) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!;
+        Assert.Equal(ReasonCodes.FacilityListOnly, reason.Code);
+        Assert.Equal("ambulatory surgical center payment system", reason.Details["list"]);
+        Assert.Equal(status, reason.Details["status"]);
     }
 
     [Fact]

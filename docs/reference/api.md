@@ -7123,7 +7123,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `choices` | string[] | yes |  |
 | `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
 | `indicator` | [FactBody](#factbody) |  |  |
-| `default` | string |  | The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none. |
+| `default` | string |  | The value pricing uses when the input is left empty, such as 1 for units; null when there is none. |
 
 ### JobBody
 

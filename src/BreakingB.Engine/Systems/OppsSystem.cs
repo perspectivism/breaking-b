@@ -95,6 +95,16 @@ public sealed class OppsSystem : PaymentSystem
     // Packaged services, and those Medicare does not pay (addendum D1).
     private static readonly FrozenSet<string> NotPayable = FrozenSet.Create("D", "E1", "E2");
 
+    /// <summary>What a status indicator the OPPS does not price means, as the result says it.</summary>
+    internal static string StatusText(string indicator) =>
+        NotOpps.TryGetValue(indicator, out var notOpps) ? notOpps
+        : AtCost.TryGetValue(indicator, out var atCost) ? atCost
+        : Unpriced.TryGetValue(indicator, out var unpriced) ? unpriced
+        : indicator == "N" ? "status indicator N, packaged into the payment for other services"
+        : indicator == "Q4" ? "status indicator Q4, a laboratory test packaged with a service on the claim with status indicator J1, J2, S, T, V, Q1, Q2 or Q3"
+        : NotPayable.Contains(indicator) ? $"status indicator {indicator}, which Medicare does not pay"
+        : $"status indicator {indicator}";
+
     // The device credit modifiers (chapter 4, 20.6.9 and 20.6.10).
     private static readonly FrozenSet<string> DeviceCredit = FrozenSet.Create("FB", "FC");
 
@@ -375,9 +385,7 @@ public sealed class OppsSystem : PaymentSystem
         if (row.Indicator is "N" or "Q4")
         {
             draft.Trace.Add(Rate, "OPPS payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Rate))], facts: [indicator]);
-            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", row.Indicator == "N"
-                ? "status indicator N, packaged into the payment for other services"
-                : "status indicator Q4, a laboratory test packaged with a service on the claim with status indicator J1, J2, S, T, V, Q1, Q2 or Q3")));
+            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", StatusText(row.Indicator))));
             return null;
         }
 

@@ -157,6 +157,9 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await web.FinishLoadsAsync("Synthetic drugs October 2026");
         await Expect(page.GetByText("Medicare data loaded. Repriced with it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeHiddenAsync();
+
+        // The reprice is reported beside the load; it does not take focus from where the person is working (WS-07).
+        await Expect(page.Locator("#estimate-heading")).Not.ToBeFocusedAsync();
     }
 
     private async Task<IPage> OpenAsync(int width = 1280)

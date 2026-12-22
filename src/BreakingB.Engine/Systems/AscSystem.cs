@@ -105,7 +105,7 @@ public sealed class AscSystem : PaymentSystem
         {
             draft.Trace.Add(Rate, "ASC payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Rate))], facts: [indicator]);
             draft.NotPaid(Packaged.Contains(row.Indicator)
-                ? new Reason(ReasonCodes.NoSeparatePayment, ("status", $"ASC payment indicator {row.Indicator}, packaged into the procedure it goes with"))
+                ? new Reason(ReasonCodes.NoSeparatePayment, ("status", StatusText(row.Indicator)))
                 : new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"ASC payment indicator {row.Indicator}")));
             return null;
         }
@@ -349,6 +349,12 @@ public sealed class AscSystem : PaymentSystem
     internal static AscRate? RateOf(LineContext line) => line.Data.Asc.On(line.Day)?.Data.Find(line.Line.Code);
 
     /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
+    /// <summary>What a payment indicator the ASC system does not pay an amount for means, as the result says it.</summary>
+    internal static string StatusText(string indicator) =>
+        Packaged.Contains(indicator) ? $"ASC payment indicator {indicator}, packaged into the procedure it goes with"
+        : NotPayable.Contains(indicator) ? $"ASC payment indicator {indicator}, which Medicare does not pay"
+        : $"ASC payment indicator {indicator}";
+
     internal static bool Paid(AscRate rate) => Adjusted.Contains(rate.Indicator) || Unadjusted.Contains(rate.Indicator);
 
     /// <summary>Whether the line is a surgical procedure the multiple procedure discount applies to.</summary>

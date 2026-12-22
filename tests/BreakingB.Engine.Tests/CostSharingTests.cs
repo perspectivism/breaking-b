@@ -160,6 +160,17 @@ public sealed class CostSharingTests
     // Facility: 200. Elsewhere: 50. Whatever comes next finds 0 or 50 of the 100 left.
     [Fact]
     [Trait("Req", "ADJ-07")]
+    [Trait("Req", "ENG-09")]
+    public void Several_lines_left_out_are_named_in_words()
+    {
+        var rates = new SyntheticSystem((A, 60, Always), (B, 80, Span("2026-01-01", "2026-02-01")));
+        var result = Price(Request(Line("1", A), Line("2", B), Line("3", B)).With(DeductibleStatus.NotMet), Data(), rates).Requested;
+        var label = Assert.Single(result.Estimate("1").Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly);
+        Assert.Equal("For priced lines only. Not included: lines 2 and 3.", label.Text);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-07")]
     [Trait("Req", "PS-04")]
     public void Settings_that_exclude_each_other_do_not_share_a_balance()
     {

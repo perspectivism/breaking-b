@@ -1,13 +1,6 @@
 <div class="head">
   <h1>Worksheet</h1>
   <div class="tools">
-    <!-- Said beside Clear worksheet, before the buttons so none of them moves, with the way back (DSN-09). -->
-    <p class="cleared" role="status">
-      @if (store.cleared()) {
-        Worksheet cleared.
-        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
-      }
-    </p>
     <input
       #file
       id="import-file"
@@ -28,7 +21,7 @@
       <button
         id="clear-worksheet"
         type="button"
-        [attr.aria-disabled]="locked() || (worksheet().lines.length === 0 && !store.priced())"
+        [attr.aria-disabled]="locked() || !store.clearable()"
         (click)="clear()"
       >
         Clear worksheet
@@ -36,6 +29,13 @@
     }
   </div>
 </div>
+<!-- In a row of its own under the buttons, so a second press lands on Clear worksheet again, not on another button (DSN-09). -->
+<p class="cleared" role="status">
+  @if (store.cleared()) {
+    Worksheet cleared.
+    <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
+  }
+</p>
 <!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
 <details class="how" [open]="startsEmpty">
   <summary>How to price</summary>
@@ -1013,7 +1013,20 @@
       </button>
     }
   </div>
+  <!-- Price stays at the end of the row: what appears beside it while pricing or after an edit takes the space
+       before it, and Cancel keeps its place while idle, so a second press of Price never lands on Cancel. -->
   <div class="price">
+    <p class="pending" role="status">
+      @if (store.markers().pending) {
+        Changes pending
+      }
+    </p>
+    <span class="progress" role="status">
+      @if (locked()) {
+        <span>Pricing…</span>
+      }
+    </span>
+    <button type="button" [class.idle]="!locked()" (click)="cancel()">Cancel</button>
     <button
       id="price"
       type="button"
@@ -1024,15 +1037,6 @@
     >
       {{ store.action() }}
     </button>
-    @if (locked()) {
-      <button type="button" (click)="cancel()">Cancel</button>
-      <span class="progress" role="status">Pricing…</span>
-    }
-    <p class="pending" role="status">
-      @if (store.markers().pending) {
-        Changes pending
-      }
-    </p>
   </div>
 </div>
 @if (store.failure(); as failure) {

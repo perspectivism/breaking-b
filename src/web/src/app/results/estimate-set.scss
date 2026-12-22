@@ -179,6 +179,19 @@ p {
   list-style: none;
 }
 
+// Steps for a line with no estimate, spaced apart.
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+// Focused by "Why line N has no estimate": its focus ring clears the top of the screen.
+h3[tabindex="-1"] {
+  scroll-margin-top: var(--space-4);
+}
+
 .left-out {
   display: flex;
   flex-wrap: wrap;

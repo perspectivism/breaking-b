@@ -8377,7 +8377,7 @@ export interface components {
     };
     InputBody: {
       choices: string[];
-      /** @description The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none. */
+      /** @description The value pricing uses when the input is left empty, such as 1 for units; null when there is none. */
       default?: null | string;
       indicator?: null | components['schemas']['FactBody'];
       input: string;

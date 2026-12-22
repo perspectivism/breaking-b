@@ -459,6 +459,19 @@ export function sharedLabels(group: Group): Schemas['ReasonBody'][] {
 }
 
 /**
+ * "For priced lines only. Not included: line 2." where a line has no estimate, once for each calendar year that leaves
+ * lines out: the estimate set says them once, with the way to each line's reason (ENG-09).
+ */
+export function pricedOnly(set: {
+  lines: readonly Schemas['LineBodyResult'][];
+  labels: readonly Schemas['ReasonBody'][];
+}): string[] {
+  return set.lines.some((l) => l.estimates.length === 0)
+    ? [...new Set(set.labels.filter((l) => l.reason === 'priced_lines_only').map((l) => l.text))]
+    : [];
+}
+
+/**
  * Whether a total stands for one subtotal: a line could not be priced, so the others' sum is shown in its place,
  * marked Subtotal (ENG-09).
  */

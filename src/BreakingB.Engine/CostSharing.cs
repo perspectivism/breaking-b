@@ -338,11 +338,19 @@ internal static class CostSharing
 
     private static Reason NoParameter(string name, DateOnly day) => new(ReasonCodes.NoDataForDate, ("source", name), ("date", Reason.Day(day)));
 
+    // "line 2", "lines 2 and 3", "lines 2, 3 and 4"; empty for none.
+    private static string Named(IReadOnlyList<string> ids) => ids.Count switch
+    {
+        0 => "",
+        1 => $"line {ids[0]}",
+        _ => $"lines {string.Join(", ", ids.Take(ids.Count - 1))} and {ids[^1]}",
+    };
+
     private static void Label(IReadOnlyList<EvaluatedLine> lines, PricingRequest request, Dictionary<int, HashSet<string>> drawn)
     {
         foreach (var year in lines.GroupBy(l => l.Request.DateOfService.Year))
         {
-            var leftOut = string.Join(", ", year.Where(l => l.LeftOut).Select(l => l.Request.Id));
+            var leftOut = Named([.. year.Where(l => l.LeftOut).Select(l => l.Request.Id)]);
             foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && drawn.GetValueOrDefault(year.Key)?.Contains(d.Line.Line.Id) == true))
             {
                 if (leftOut.Length > 0)

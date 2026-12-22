@@ -111,6 +111,7 @@ public static class ReasonCodes
     public const string Drug340BModifierMissing = "drug_340b_modifier_missing";
     public const string Drug340BRateUnknown = "drug_340b_rate_unknown";
     public const string EstimateNotComparable = "estimate_not_comparable";
+    public const string FacilityListOnly = "facility_list_only";
     public const string FirstRentalMonths = "first_rental_months";
     public const string HospitalNotKnown = "hospital_not_known";
     public const string HospitalPatient = "hospital_patient";

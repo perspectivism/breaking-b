@@ -349,26 +349,36 @@ internal sealed class Evaluation
     }
 
     // A code that only a facility setting's payment system lists and pays, such as a hospital clinic visit, asks for that
-    // setting rather than saying no fee schedule lists it (PS-04, WS-03). A status indicator the OPPS does not pay, such as
-    // an inpatient procedure's, is no reason to choose the setting.
+    // setting rather than saying no fee schedule lists it (PS-04, WS-03). One that system lists but does not pay an amount
+    // for, such as an inpatient procedure or a packaged service, says so in any setting. Status indicators A and Y are
+    // paid under other fee schedules, so they leave the general reason.
     private Reason Unlisted(LineContext context)
     {
-        var asc = _systems.OfType<AscSystem>().Any() && AscSystem.Lists(context);
-        var opps = _systems.OfType<OppsSystem>().Any() && OppsSystem.RowOf(context) is { } row && OppsSystem.Priced.Contains(row.Indicator);
+        var ascOn = _systems.OfType<AscSystem>().Any();
+        var oppsOn = _systems.OfType<OppsSystem>().Any();
+        var ascRow = ascOn ? AscSystem.RateOf(context) : null;
+        var oppsRow = oppsOn ? OppsSystem.RowOf(context) : null;
         (string Setting, string Place, string Choice)[] settings =
         [
-            .. asc ? [(AscSystem.Setting, "an ambulatory surgical center", "Ambulatory surgical center")] : Array.Empty<(string, string, string)>(),
-            .. opps ? [(OppsSystem.Setting, "a hospital outpatient department", "Hospital outpatient")] : Array.Empty<(string, string, string)>(),
+            .. ascRow is { } asc && AscSystem.Paid(asc) ? [(AscSystem.Setting, "an ambulatory surgical center", "Ambulatory surgical center")] : Array.Empty<(string, string, string)>(),
+            .. oppsRow is { } opps && OppsSystem.Priced.Contains(opps.Indicator) ? [(OppsSystem.Setting, "a hospital outpatient department", "Hospital outpatient")] : Array.Empty<(string, string, string)>(),
         ];
         settings = [.. settings.Where(s => s.Setting != context.Line.Setting)];
-        return settings.Length == 0
-            ? new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code))
-            : new Reason(
+        if (settings.Length > 0)
+        {
+            return new Reason(
                 context.Line.Setting is null ? ReasonCodes.SettingNeeded : ReasonCodes.SettingNotListed,
                 ("code", context.Line.Code),
                 ("settings", string.Join(" or ", settings.Select(s => s.Place))),
                 ("choice", string.Join(" or ", settings.Select(s => s.Choice))),
                 ("field", "setting"));
+        }
+
+        return oppsRow is { Indicator: not ("A" or "Y") } listed && !OppsSystem.Priced.Contains(listed.Indicator)
+            ? new Reason(ReasonCodes.FacilityListOnly, ("code", context.Line.Code), ("list", "hospital outpatient payment system"), ("status", OppsSystem.StatusText(listed.Indicator)))
+            : ascRow is { } unpaid && !AscSystem.Paid(unpaid)
+            ? new Reason(ReasonCodes.FacilityListOnly, ("code", context.Line.Code), ("list", "ambulatory surgical center payment system"), ("status", AscSystem.StatusText(unpaid.Indicator)))
+            : new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code));
     }
 
     private static Draft Estimate(PaymentSystem system, string? setting, bool? qualifying, LineContext context, SuppliedRate? supplied)

@@ -412,7 +412,7 @@ public sealed record InputBody(string Input, string Reason, IReadOnlyList<string
     [Description("The published value that made the rule apply to the code, with its source, when one did.")]
     public FactBody? Indicator { get; init; }
 
-    [Description("The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none.")]
+    [Description("The value pricing uses when the input is left empty, such as 1 for units; null when there is none.")]
     public string? Default { get; init; }
 }
 

@@ -310,7 +310,7 @@ export class WorksheetStore {
       const end = await this.loads.follow(ids, show);
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
         this.dataLoad.update((d) => d && { ...d, text: `${d.text} Repriced with it.` });
-        this.price(true);
+        this.price(); // Reported beside the load; focus stays where the person is.
       }
     } catch (error) {
       this.dataLoad.set({ text: loadFailure(error), busy: false, reasons: [] });
@@ -409,7 +409,7 @@ export class WorksheetStore {
    * line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
    */
   clear(): void {
-    if (this.worksheet().lines.length === 0 && !this.priced()) {
+    if (!this.clearable()) {
       return;
     }
     this.cancel();
@@ -424,6 +424,11 @@ export class WorksheetStore {
     this.drafts.clear();
     this.clearedFrom = before;
     this.cleared.set(true);
+  }
+
+  /** Whether Clear worksheet has anything to clear. */
+  clearable(): boolean {
+    return this.worksheet().lines.length > 0 || !!this.priced();
   }
 
   /** Brings back the worksheet as it was before Clear worksheet. */
@@ -537,6 +542,12 @@ export class WorksheetStore {
     return null;
   }
 
+  /** Forgets a reveal not yet shown, as when the person leaves the worksheet; a reply that comes later moves nothing. */
+  dropReveal(): void {
+    this.revealNext = false;
+    this.revealPending.set(false);
+  }
+
   /** Returns to editing at once; a late response is discarded. */
   cancel(): void {
     this.revealNext = false;
@@ -546,6 +557,7 @@ export class WorksheetStore {
   }
 
   private reset(worksheet: Worksheet): void {
+    this.dropReveal();
     this.clearedFrom = null;
     this.cleared.set(false);
     this.history.set(start(worksheet));

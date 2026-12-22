@@ -424,7 +424,17 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Why line 2 has no estimate" }).ClickAsync();
         var reason = page.Locator("#unpriced-2");
         await Expect(reason).ToBeFocusedAsync();
-        await Expect(page.GetByRole(AriaRole.Region, new() { Name = $"Line 2 {Visit}" })).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
+        // Its focus ring clears the top of the screen, and its next steps stand apart.
+        Assert.True((await reason.BoundingBoxAsync())!.Y >= 8, $"The focused heading is clipped at {width} px.");
+        var region = page.GetByRole(AriaRole.Region, new() { Name = $"Line 2 {Visit}" });
+        await Expect(region).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
+        Assert.True(await region.EvaluateAsync<bool>("""
+            section => {
+              const boxes = [...section.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+              return boxes.length > 1 && boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+                b.left - a.right >= 4 || a.left - b.right >= 4 || b.top - a.bottom >= 4 || a.top - b.bottom >= 4));
+            }
+            """), $"Next steps touch at {width} px.");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
         await Expect(page.Locator("#setting")).ToBeFocusedAsync();

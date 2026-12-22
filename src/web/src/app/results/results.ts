@@ -24,7 +24,7 @@ import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
-import { checkWord, dataText, dollars, fillsText, systemName } from './view';
+import { checkWord, dataText, dollars, fillsText, pricedOnly, systemName } from './view';
 
 /**
  * The result (RES-06): amounts and the attention list first, the math one click away on each line, then the full
@@ -516,25 +516,14 @@ export class Results {
 
   protected readonly dataText = dataText;
 
-  /**
-   * "For priced lines only. Not included: line 2." where a line has no estimate: the estimate set says it once, with
-   * the way to each line's reason (ENG-09).
-   */
-  protected pricedOnly(set: {
-    lines: readonly Schemas['LineBodyResult'][];
-    labels: readonly Schemas['ReasonBody'][];
-  }): string | null {
-    return set.lines.some((l) => l.estimates.length === 0)
-      ? (set.labels.find((l) => l.reason === 'priced_lines_only')?.text ?? null)
-      : null;
-  }
+  protected readonly pricedOnly = pricedOnly;
 
   /** A set's labels, but the one its estimate set says. */
   protected others(set: {
     lines: readonly Schemas['LineBodyResult'][];
     labels: readonly Schemas['ReasonBody'][];
   }): Schemas['ReasonBody'][] {
-    const said = this.pricedOnly(set);
+    const said = pricedOnly(set).length > 0;
     return set.labels.filter((l) => !said || l.reason !== 'priced_lines_only');
   }
 

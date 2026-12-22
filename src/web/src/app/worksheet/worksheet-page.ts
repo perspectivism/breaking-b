@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
@@ -216,6 +225,10 @@ export class WorksheetPage {
   });
 
   constructor() {
+    // An estimate that arrives after the person left the worksheet is not brought into view when they come back.
+    inject(DestroyRef).onDestroy(() => {
+      this.store.dropReveal();
+    });
     // Announce conditional fields as they appear, not those already there when the page opens (WS-06).
     effect(() => {
       const shown = new Map<string, string>();
@@ -262,8 +275,8 @@ export class WorksheetPage {
 
   /** Clears the worksheet; focus goes to the Undo beside where the button was. */
   protected clear(): void {
-    if (this.locked()) {
-      return;
+    if (this.locked() || !this.store.clearable()) {
+      return; // Nothing to clear: focus stays on the button.
     }
     this.store.clear();
     this.clearedAt = Date.now();
@@ -565,11 +578,14 @@ export class WorksheetPage {
   protected key(event: KeyboardEvent): void {
     if (
       this.store.cleared() &&
-      event.key.toLowerCase() === 'z' &&
+      // Autofill sends key events without a key.
+      (event.key as string | undefined)?.toLowerCase() === 'z' &&
       (event.ctrlKey || event.metaKey) &&
-      !event.shiftKey
+      !event.shiftKey &&
+      !typing(event) &&
+      !(event.target as Element | null)?.closest('dialog[open]')
     ) {
-      // Ctrl+Z right after Clear worksheet is its Undo, not the browser's undo in a field.
+      // Ctrl+Z right after Clear worksheet is its Undo; in a field or an open dialog it stays the browser's undo.
       event.preventDefault();
       this.undoClear();
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {

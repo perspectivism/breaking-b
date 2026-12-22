@@ -68,6 +68,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `drug_340b_rate_unknown` | Breaking B cannot work out the 340B rate of {code}: {why}. | The 340B rate of the drug cannot be worked out from what CMS publishes. | amount, result | Supply a rate |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
+| `facility_list_only` | Of the fee schedules Breaking B prices from, only the {list} lists {code}: {status}. Breaking B estimates no amount for it. | Only a facility payment system lists the code, with a status Breaking B estimates no amount for. | result | Supply a rate, Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hospital_patient` | For a hospital's patient, {what}. | Medicare pays a practitioner less, or nothing, for a hospital's patient. | label |  |
@@ -152,7 +153,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |
 | `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
-| `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
+| `priced_lines_only` | For priced lines only. Not included: {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
 | `psf_wage_index` | CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out. | The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |

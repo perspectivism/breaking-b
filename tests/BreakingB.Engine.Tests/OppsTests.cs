@@ -727,15 +727,28 @@ public sealed class OppsTests
     public void Another_setting_entered_is_named_as_not_the_one_listed(string setting) =>
         Assert.Equal(ReasonCodes.SettingNotListed, Price(Request(Done(Procedure) with { Setting = setting }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
 
-    // PS-04: a status indicator the OPPS does not pay, such as an inpatient procedure's or a packaged service's, is no
-    // reason to choose the outpatient hospital setting.
+    // PS-04: a status indicator the OPPS does not pay an amount for, such as an inpatient procedure's, a packaged service's
+    // or a device paid at cost, is no reason to choose the outpatient hospital setting; the line names the status instead.
     [Theory]
     [Trait("Req", "PS-04")]
     [Trait("Rule", "opps.rate")]
-    [InlineData(Inpatient)]
-    [InlineData(Packaged)]
-    public void A_code_the_OPPS_lists_but_does_not_pay_does_not_ask_for_the_setting(string code) =>
-        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(code) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
+    [InlineData(Inpatient, "status indicator C, an inpatient procedure")]
+    [InlineData(Packaged, "status indicator N, packaged into the payment for other services")]
+    [InlineData(PassThroughDevice, "status indicator H, a pass-through device paid at charges reduced to cost")]
+    public void A_code_the_OPPS_lists_but_does_not_pay_names_its_status(string code, string status)
+    {
+        var reason = Price(Request(Done(code) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!;
+        Assert.Equal(ReasonCodes.FacilityListOnly, reason.Code);
+        Assert.Equal("hospital outpatient payment system", reason.Details["list"]);
+        Assert.Equal(status, reason.Details["status"]);
+    }
+
+    // PS-04: status indicator A is paid under another fee schedule, so the line keeps the general reason.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "opps.rate")]
+    public void A_code_paid_under_another_fee_schedule_keeps_the_general_reason() =>
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(PaidLab) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
 
     // Chapter 4, 30.2, example 1: a $300 rate, a 70 percent program payment percentage and $100 of deductible left:
     // Medicare pays $140 and the patient $160; with the deductible met, $210 and $90.

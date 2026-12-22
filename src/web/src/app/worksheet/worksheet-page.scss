@@ -17,9 +17,9 @@ h2 {
   gap: var(--space-2);
 }
 
-// Empty, the live region takes no place in the row.
+// Empty, the live region takes no place.
 .cleared {
-  margin: 0;
+  margin: var(--space-2) 0 0;
 
   &:empty {
     position: absolute;
@@ -295,19 +295,18 @@ input.units {
 }
 
 // Add, the edits, Price, and what is happening (WS-07).
-.bar {
+.bar,
+.price {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
 }
 
+// At the end of the row, also when it wraps.
 .price {
   margin-inline-start: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
+  justify-content: flex-end;
 
   p {
     margin: 0;
@@ -320,8 +319,26 @@ input.units {
 
 // The progress indicator appears only after the progress delay, so a quick answer shows none.
 .progress {
-  animation: appear 0s linear var(--progress-delay) both;
+  display: inline-grid;
   color: var(--color-text-secondary);
+
+  &::before {
+    content: "Pricing…";
+  }
+
+  &::before,
+  span {
+    grid-area: 1 / 1;
+  }
+
+  span {
+    animation: appear 0s linear var(--progress-delay) both;
+  }
+}
+
+.idle,
+.progress::before {
+  visibility: hidden;
 }
 
 @keyframes appear {
