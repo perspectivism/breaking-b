@@ -47,6 +47,13 @@ public sealed class PhysicianTests
     private const string Endoscopy = "G0277";
     private const string LargeEndoscopy = "G0281";
 
+    // Synthetic imaging rows (the rows, not the codes, are made up) under bilateral indicators 0, 2 and 3, each (0.2 + 1 +
+    // 0.05) x 30 = 37.50 with a technical component of (0.9 + 0.03) x 30 = 27.90, and a therapy row under 0.
+    private const string ImagingOneCode = "G0202";
+    private const string ImagingBothSides = "G0204";
+    private const string ImagingEachSide = "G0206";
+    private const string TherapyOneCode = "G0151";
+
     // Synthetic rows for the other bilateral indicators: 0, 2 and 3.
     private const string OneSideOnly = "G0247";
     private const string BothSidesPriced = "G0186";
@@ -81,6 +88,9 @@ public sealed class PhysicianTests
     private const string DocumentedSurgery = "G0102";
     private const string MinorProcedure = "G0340";
     private const string LargeMinorProcedure = "G0129";
+
+    // Synthetic: a minor procedure with a 10-day global period.
+    private const string TenDayProcedure = "G0130";
 
     // Synthetic 0-day rows: a bilateral procedure, and a status C surgery the contractor lists no fee for.
     private const string ZeroDayPair = "G0106";
@@ -160,6 +170,13 @@ public sealed class PhysicianTests
             (LargeImaging, "", Rate("A", 0.5m, 2, 2, 0.1m, pctc: "1", multiple: "4")),
             (LargeImaging, "TC", Rate("A", 0, 1.8m, 1.8m, 0.05m, pctc: "1", multiple: "4", opps: new OppsValues(1.5m, 1.5m, 0.05m))),
             (Therapy, "", Rate("A", 0.2m, 0.3m, 0.3m, 0.01m, multiple: "5")),
+            (TherapyOneCode, "", Rate("A", 0.2m, 0.3m, 0.3m, 0.01m, multiple: "5", bilateral: "0")),
+            (ImagingOneCode, "", Rate("A", 0.2m, 1, 1, 0.05m, pctc: "1", multiple: "4", bilateral: "0")),
+            (ImagingOneCode, "TC", Rate("A", 0, 0.9m, 0.9m, 0.03m, pctc: "1", multiple: "4", bilateral: "0")),
+            (ImagingBothSides, "", Rate("A", 0.2m, 1, 1, 0.05m, pctc: "1", multiple: "4", bilateral: "2")),
+            (ImagingBothSides, "TC", Rate("A", 0, 0.9m, 0.9m, 0.03m, pctc: "1", multiple: "4", bilateral: "2")),
+            (ImagingEachSide, "", Rate("A", 0.2m, 1, 1, 0.05m, pctc: "1", multiple: "4", bilateral: "3")),
+            (ImagingEachSide, "TC", Rate("A", 0, 0.9m, 0.9m, 0.03m, pctc: "1", multiple: "4", bilateral: "3")),
             (EndoscopyBase, "", Rate("A", 1, 1, 1, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
             (Endoscopy, "", Rate("A", 2, 2, 2, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
             (LargeEndoscopy, "", Rate("A", 3, 2, 2, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
@@ -182,6 +199,7 @@ public sealed class PhysicianTests
             (DocumentedSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", assistant: "2", coSurgeons: "1", team: "0", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
             (MinorProcedure, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", coSurgeons: "0", globalDays: "000", shares: new(0, 0, 0))),
             (LargeMinorProcedure, "", Rate("A", 5, 4, 3, 1, multiple: "2", globalDays: "000", shares: new(0, 0, 0))),
+            (TenDayProcedure, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", globalDays: "010", shares: new(0, 0, 0))),
             (ZeroDayPair, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "1", globalDays: "000", shares: new(0, 0, 0))),
             (ContractorZeroDay, "", Rate("C", 0, 0, 0, 0, multiple: "2", globalDays: "000")),
         ];
@@ -214,7 +232,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, CardiovascularLarge, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, TherapyOneCode, ImagingOneCode, ImagingBothSides, ImagingEachSide, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, CardiovascularLarge, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, TenDayProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "B1", "B2", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -558,9 +576,10 @@ public sealed class PhysicianTests
     [Trait("Rule", "physician-fee-schedule.same-day-reduction")]
     public void The_same_day_reduction_applies_only_where_CMS_says()
     {
-        // Before 2027, or without the modifier, nothing is reduced.
+        // Before 2027 nothing is reduced. Without a modifier for separate payment the visit is in the surgery's global
+        // package (chapter 12, 40.1.C), so it is not paid apart at all.
         Assert.Equal(["108.00", "105.00"], SameDay("2026-12-31", [Apart], [MinorProcedure]));
-        Assert.Equal(["108.00", "105.00"], SameDay("2027-01-15", [], [MinorProcedure]));
+        Assert.Equal([ReasonCodes.InGlobalPackage, "105.00"], SameDay("2027-01-15", [], [MinorProcedure]));
 
         // Two units of the visit: the first in full, the second 20 percent less, 108.00 + 86.40; the surgery half.
         Assert.Equal(["194.40", "52.50"], SameDay("2027-01-15", [Apart], [MinorProcedure], visitUnits: 2));
@@ -635,6 +654,68 @@ public sealed class PhysicianTests
         ];
         return Assert.IsType<Encounter>(Price(Request([.. lines.Select(l => l with { Setting = "nonFacility", Qualifying = false })]), World with { PaymentModifiers = modifiers }).Requested);
     }
+
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "physician-fee-schedule.global-package")]
+    public void A_visit_in_a_surgerys_global_package_is_not_paid_apart()
+    {
+        // Chapter 12, 40.1.A and C: the surgeon's visits from the day before a 90-day surgery, or the day of a 0- or 10-day
+        // one, through its global period, are paid with the surgery unless billed with a modifier for separate payment
+        // (40.4). Nonfacility: the visit is (2 + 1.5 + 0.1) x 30 = 108.00; the 0- and 10-day procedures (2 + 1 + 0.5) x 30
+        // = 105.00, the 90-day surgery (5 + 4 + 1) x 30 = 300.00. In 2026, before the same-day reduction.
+        string[] Visit(string visit, string code, string surgery, params string[] modifiers) => Allowed(VisitAndSurgery(visit, code, surgery, modifiers));
+        const string InPackage = ReasonCodes.InGlobalPackage;
+
+        Assert.Equal([InPackage, "105.00"], Visit("2026-06-01", MinorProcedure, "2026-06-01"));
+        Assert.Equal(["108.00", "105.00"], Visit("2026-06-02", MinorProcedure, "2026-06-01"));
+        Assert.Equal(["108.00", "105.00"], Visit("2026-06-01", MinorProcedure, "2026-06-01", Apart));
+
+        Assert.Equal([InPackage, "105.00"], Visit("2026-06-11", TenDayProcedure, "2026-06-01"));
+        Assert.Equal(["108.00", "105.00"], Visit("2026-06-12", TenDayProcedure, "2026-06-01"));
+        Assert.Equal(["108.00", "105.00"], Visit("2026-05-31", TenDayProcedure, "2026-06-01"));
+
+        Assert.Equal([InPackage, "300.00"], Visit("2026-05-31", MajorSurgery, "2026-06-01"));
+        Assert.Equal([InPackage, "300.00"], Visit("2026-08-30", MajorSurgery, "2026-06-01"));
+        Assert.Equal(["108.00", "300.00"], Visit("2026-08-31", MajorSurgery, "2026-06-01"));
+        Assert.Equal(["108.00", "300.00"], Visit("2026-05-30", MajorSurgery, "2026-06-01"));
+
+        // The reason names the surgery, and the check says the package was decided by the lines entered.
+        var held = VisitAndSurgery("2026-06-01", MinorProcedure, "2026-06-01").Lines[0];
+        Assert.Equal("It is part of the global surgical package of line 2, a surgery by the same practitioner: CMS pays a visit on the surgery's day, and in its global period, with the surgery, unless the visit is billed with a modifier for separate payment.", held.Estimates[0].Amounts[AmountKind.Allowed].Reason!.Text);
+        Assert.Equal(CheckStatus.Skipped, Assert.Single(held.Estimates[0].Checks, c => c.Rule == "physician-fee-schedule.global-package").Status);
+    }
+
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "physician-fee-schedule.global-package")]
+    [Trait("Rule", "physician-fee-schedule.therapy-threshold")]
+    public void What_needs_earlier_claims_is_said_on_the_line()
+    {
+        // Until an Admin confirms which codes are visits, a visit beside a surgery cannot be told and is priced, as is any
+        // service an earlier surgery's package might hold: the check is partly done, for want of earlier claims.
+        var unconfirmed = Assert.IsType<Encounter>(Price(Request(
+            Line("1", Visit, On("2026-06-01")) with { Setting = "nonFacility", Qualifying = false },
+            Line("2", MinorProcedure, On("2026-06-01")) with { Setting = "nonFacility", Qualifying = false }), World with { PaymentModifiers = Confirmed }).Requested);
+        Assert.Equal(["108.00", "105.00"], Allowed(unconfirmed));
+        Assert.All(unconfirmed.Lines, l => Assert.Equal(
+            (CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory),
+            Assert.Single(l.Estimates[0].Checks, c => c.Rule == "physician-fee-schedule.global-package") is var check ? (check.Status, check.Reasons[0].Code) : default));
+
+        // A diagnostic test is never in the package (40.1.B); a therapy service needs the year's earlier therapy for the
+        // KX modifier threshold (chapter 5, 10.3).
+        Assert.DoesNotContain(Single(Imaged(Imaging, "1")).Checks, c => c.Rule == "physician-fee-schedule.global-package");
+        var therapy = Assert.Single(Single(Imaged(Therapy, "1")).Checks, c => c.Rule == "physician-fee-schedule.therapy-threshold");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (therapy.Status, therapy.Reasons[0].Code));
+        Assert.DoesNotContain(Single(Imaged(Visit, "1")).Checks, c => c.Rule == "physician-fee-schedule.therapy-threshold");
+    }
+
+    // A visit and a surgery of the same practitioner, with the visits an Admin confirmed from CMS's same-day instruction.
+    private static Encounter VisitAndSurgery(string visit, string code, string surgery, params string[] modifiers) => Assert.IsType<Encounter>(Price(
+        Request(
+            Line("1", Visit, On(visit), modifiers: modifiers) with { Setting = "nonFacility", Qualifying = false },
+            Line("2", code, On(surgery)) with { Setting = "nonFacility", Qualifying = false }),
+        World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { ["same-day-visit-codes"] = [Visit], ["same-day-visit-modifier"] = [Apart] } }).Requested);
 
     private static string[] Allowed(Encounter encounter) => [.. encounter.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
 
@@ -1440,6 +1521,53 @@ public sealed class PhysicianTests
 
     [Fact]
     [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Both_sides_paid_as_one_code_are_one_diagnostic_service()
+    {
+        // RVU file layout, bilateral surgery indicator: under 0 and 2 both sides are paid "100% of the fee schedule amount
+        // for a single code", 37.50: technical component 27.90, professional 9.60. Alone, the pair is one service and
+        // nothing of it is reduced.
+        Assert.Equal(["18.75", "18.75"], Allowed(Imaged(ImagingOneCode, "1", "RT"), Imaged(ImagingOneCode, "2", "LT")));
+        Assert.Equal(["18.75", "18.75"], Allowed(Imaged(ImagingBothSides, "1", "RT"), Imaged(ImagingBothSides, "2", "LT")));
+        Assert.Equal(["37.50"], Allowed(Imaged(ImagingBothSides, "1") with { Units = 2 }));
+
+        // Below G0279 (78.00, technical 55.50, professional 22.50), the pair is reduced once, as one service: the
+        // technical 27.90 less half, 13.95, and the professional 9.60 less 5 percent, 0.48, leave 23.07 of 37.50. The right
+        // side takes the rounded half of each reduction, 6.98 and 0.24; the left the rest, 6.97 and 0.24.
+        Assert.Equal(["11.53", "11.54", "78.00"], Allowed(Imaged(ImagingBothSides, "1", "RT"), Imaged(ImagingBothSides, "2", "LT"), Imaged(LargeImaging, "3")));
+        Assert.Equal(["11.53", "11.54", "78.00"], Allowed(Imaged(ImagingOneCode, "1", "RT"), Imaged(ImagingOneCode, "2", "LT"), Imaged(LargeImaging, "3")));
+        Assert.Equal(["23.07", "78.00"], Allowed(Imaged(ImagingBothSides, "1") with { Units = 2 }, Imaged(LargeImaging, "2")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Each_side_paid_in_full_is_its_own_diagnostic_service()
+    {
+        // Under bilateral indicator 3 each side is paid in full (RVU file layout), so a line for both sides is two services:
+        // below G0279, each loses 13.95 and 0.48, 75.00 - 28.86 = 46.14, as RT and LT lines of 23.07 each do.
+        Assert.Equal(["46.14", "78.00"], AllowedConfirming(Imaged(ImagingEachSide, "1", Bilaterally), Imaged(LargeImaging, "2")));
+        Assert.Equal(["23.07", "23.07", "78.00"], AllowedConfirming(Imaged(ImagingEachSide, "1", "RT"), Imaged(ImagingEachSide, "2", "LT"), Imaged(LargeImaging, "3")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Both_therapy_sides_paid_as_one_code_are_one_service()
+    {
+        // Under bilateral indicator 0, an RT and LT pair is paid as one code, (0.2 + 0.3 + 0.01) x 30 = 15.30, 7.65 a side.
+        // Ranked first, nothing of it is reduced; G0283 after it pays (0.2 + 0.15 + 0.01) x 30 = 10.80.
+        Assert.Equal(["7.65", "7.65", "10.80"], Allowed(Imaged(TherapyOneCode, "1", "RT"), Imaged(TherapyOneCode, "2", "LT"), Imaged(Therapy, "3")));
+
+        // After G0283, the pair is reduced once: 15.30 - 10.80 = 4.50, 2.25 a side.
+        Assert.Equal(["15.30", "5.40", "5.40"], Allowed(Imaged(Therapy, "1"), Imaged(TherapyOneCode, "2", "RT"), Imaged(TherapyOneCode, "3", "LT")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
     public void Therapy_units_after_the_first_pay_half_their_practice_expense()
     {
@@ -1705,6 +1833,9 @@ public sealed class PhysicianTests
 
     private static string[] AllowedConfirming(params LineRequest[] lines) =>
         [.. Assert.IsType<Encounter>(Price(Request(lines), World with { PaymentModifiers = Confirmed }).Requested).Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
+
+    private static string[] Allowed(params LineRequest[] lines) =>
+        [.. Assert.IsType<Encounter>(Price(Request(lines)).Requested).Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
 
     private static LineEstimate Single(LineRequest line) => Assert.IsType<Encounter>(Price(Request(line)).Requested).Estimate();
 }

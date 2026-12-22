@@ -595,38 +595,179 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
     }
 
-    // Therapy: every unit but the one with the highest practice expense pays half its practice expense (S8, 10.7; S11).
-    private static void Therapies(IReadOnlyList<Draft> linked)
+    // One service for the diagnostic and therapy reductions: a unit of a line, or what the bilateral rule paid as one
+    // code, either a line or an RT and LT pair, listed right side first. Under bilateral indicators 0 and 2 CMS pays the
+    // two sides "100% of the fee schedule amount for a single code" and under 1 150 percent of it; under 3 each side is
+    // paid in full as its own service (RVU file layout, bilateral surgery indicator; chapter 12, 40.7.C).
+    private sealed record Service(IReadOnlyList<Draft> Drafts)
     {
-        var units = linked.SelectMany(d => Enumerable.Repeat(d, (int)decimal.Ceiling(d.Line.Units))).ToList();
-        var first = Rank(units, d => PracticeExpense(d), d => d).First();
+        // One side whose other side is not ranked with it counts as the pair it is half of.
+        public decimal Whole => Drafts is [var only] && Paired(only) ? 2 : 1;
+    }
+
+    private static bool Bilateral(Draft draft) => draft.Trace.Steps.Any(s => s.Rule == PhysicianSystem.BilateralRule);
+
+    private static bool Paired(Draft draft) => Bilateral(draft) && PhysicianLines.Side(draft.Line) is not null;
+
+    // How many services a line holds, and what one of them is of its amount: each unit, by default; a line the bilateral
+    // rule paid as one code under indicators 0 to 2 is one service, and a line for both sides under 3 is two.
+    private static (int Services, int Divisor) Shape(Draft draft)
+    {
+        var units = (int)decimal.Ceiling(draft.Line.Units);
+        if (!Bilateral(draft) || PhysicianLines.Indicated(draft.Line) is not { } rate)
+        {
+            return (units, units);
+        }
+
+        return rate.Bilateral == "3" ? (2, 2) : (1, 1);
+    }
+
+    // How much of one code's amount one service of the line holds, when not all of it: 150 percent for both sides under
+    // bilateral indicator 1, and half the amount for both sides on each line of an RT and LT pair.
+    private static TraceValue? Times(Draft draft)
+    {
+        var line = draft.Line;
+        if (!Bilateral(draft) || PhysicianLines.Indicated(line) is not { } rate || rate.Bilateral == "3")
+        {
+            return null;
+        }
+
+        var both = rate.Bilateral == "1" ? PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share")! : null;
+        if (PhysicianLines.Side(line) is null)
+        {
+            return both;
+        }
+
+        var sides = PhysicianLines.Count("Sides", 2, new StatedByRule(PhysicianSystem.BilateralRule));
+        return both is null
+            ? new TraceValue("Share of one code for one side", 0.5m, new StatedByRule(PhysicianSystem.BilateralRule), ValueFormat.Percent)
+            : draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Share of one code for one side", Operation.Divide, [both, sides]);
+    }
+
+    // The line's amount for one of its services.
+    private static TraceValue PerService(Draft draft)
+    {
+        var (_, divisor) = Shape(draft);
+        if (divisor == (int)decimal.Ceiling(draft.Line.Units))
+        {
+            return draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one unit", Operation.Divide, [draft.Running!, draft.Line.UnitsValue]);
+        }
+
+        return divisor == 1
+            ? draft.Running!
+            : draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one side", Operation.Divide, [draft.Running!, PhysicianLines.Count("Sides", divisor, new StatedByRule(PhysicianSystem.BilateralRule))]);
+    }
+
+    private static List<Service> Services(IReadOnlyList<Draft> linked)
+    {
+        var encounter = linked.Select(d => d.Line).ToList();
+        var services = new List<Service>();
+        var done = new HashSet<Draft>();
         foreach (var draft in linked)
         {
-            var reduced = units.Count(u => u == draft) - (draft == first ? 1 : 0);
+            if (!done.Add(draft))
+            {
+                continue;
+            }
+
+            if (Paired(draft) && PhysicianLines.OtherSide(draft.Line, encounter) is { } other && linked.FirstOrDefault(d => d.Line == other) is { } pair
+                && Paired(pair) && done.Add(pair))
+            {
+                services.Add(new Service(PhysicianLines.Side(draft.Line) == PhysicianSystem.Right ? [draft, pair] : [pair, draft]));
+                continue;
+            }
+
+            services.AddRange(Enumerable.Repeat(new Service([draft]), Shape(draft).Services));
+        }
+
+        return services;
+    }
+
+    // An RT and LT pair's reduction, worked out once for both sides on each side's trace, as LESS gives it: the right side
+    // takes the rounded half and the left the rest, as the bilateral rule shares the payment (chapter 12, 40.7.C).
+    private static void ReducePair(Service pair, Func<Draft, Draft, TraceValue> less, string name, bool units)
+    {
+        var (right, left) = (pair.Drafts[0], pair.Drafts[1]);
+        var source = new StatedByRule(PhysicianSystem.MultipleProcedures);
+        var share = right.Trace.Add(PhysicianSystem.MultipleProcedures, "This side's share of the reduction", Operation.Divide,
+            [less(right, left), PhysicianLines.Count("Sides", 2, source)], true);
+        var rest = left.Trace.Add(PhysicianSystem.MultipleProcedures, "This side's share of the reduction: what the right side's leaves", Operation.Subtract,
+            [less(left, right), new TraceValue("The right side's share", share.Value, source)]);
+        foreach (var (draft, mine) in new[] { (right, share), (left, rest) })
+        {
+            if (mine.Value == 0)
+            {
+                continue;
+            }
+
+            if (units)
+            {
+                draft.UnitReductions ??= new decimal[(int)decimal.Ceiling(draft.Line.Units)];
+                draft.UnitReductions[0] += mine.Value;
+            }
+
+            draft.Change(PhysicianSystem.MultipleProcedures, $"After the {name} reduction", Operation.Subtract, mine);
+        }
+    }
+
+    // Therapy: every service but the one with the highest practice expense pays half its practice expense (S8, 10.7; S11).
+    private static void Therapies(IReadOnlyList<Draft> linked)
+    {
+        var services = Services(linked);
+        var first = Rank(services, s => s.Drafts.Sum(d => PracticeExpense(d) * (Times(d)?.Value ?? 1)) * s.Whole, s => s.Drafts[0]).First();
+        var source = new StatedByRule(PhysicianSystem.MultipleProcedures);
+        foreach (var pair in services.Where(s => s.Drafts.Count == 2 && s != first))
+        {
+            ReducePair(pair, (draft, other) =>
+            {
+                var both = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for both sides", Operation.Add, [draft.Running!, new TraceValue("Amount for the other side", other.Running!.Value, source)]);
+                var reduced = TherapyReduced(draft);
+                if (PhysicianLines.Indicated(draft.Line)!.Bilateral == "1")
+                {
+                    reduced = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduced amount for both sides", Operation.Multiply, [reduced, PhysicianLines.Percent(draft.Line, "pfs-bilateral", "Bilateral share")!], true);
+                }
+
+                return draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduction for both sides", Operation.Subtract, [both, reduced]);
+            }, "therapy", false);
+        }
+
+        foreach (var draft in linked.Where(d => !services.Any(s => s.Drafts.Count == 2 && s.Drafts.Contains(d))))
+        {
+            var reduced = services.Count(s => s.Drafts is [var only] && only == draft) - (first.Drafts is [var top] && top == draft ? 1 : 0);
             if (reduced == 0)
             {
                 continue;
             }
 
-            var line = draft.Line;
-            var (release, rate, _, _) = PhysicianSystem.Find(line);
-            var share = PhysicianLines.Percent(line, "pfs-therapy-pe", "Therapy practice expense share")!;
-            var full = PhysicianSystem.Rvu(line, release!, rate!, draft.Setting == PhysicianSystem.Facility ? "Facility practice expense RVU" : "Non-facility practice expense RVU", PracticeExpense(draft), draft.Setting == PhysicianSystem.Facility ? "pe_facility" : "pe_nonfacility");
-            var practice = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduced practice expense RVU", Operation.Multiply, [full, share]);
-            var perUnit = PhysicianSystem.Amount(
-                line,
-                draft,
-                PhysicianSystem.Rvu(line, release!, rate!, "Work RVU", rate!.Work, "work"),
-                practice,
-                PhysicianSystem.Rvu(line, release!, rate!, "Malpractice RVU", rate!.Malpractice, "malpractice"),
-                PhysicianSystem.ConversionFactor(line, draft, release!, rate!)!,
-                "Reduced amount for one unit",
-                []);
-            var unit = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one unit", Operation.Divide, [draft.Running!, line.UnitsValue]);
-            var less = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduction for one unit", Operation.Subtract, [unit, perUnit]);
+            var perService = TherapyReduced(draft);
+            if (Times(draft) is { } times)
+            {
+                perService = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduced amount for this line", Operation.Multiply, [perService, times], true);
+            }
+
+            var less = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduction for one unit", Operation.Subtract, [PerService(draft), perService]);
             draft.Change(PhysicianSystem.MultipleProcedures, "After the therapy reduction", Operation.Subtract, draft.Trace.Add(
-                PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count("Units reduced", reduced, new StatedByRule(PhysicianSystem.MultipleProcedures))], true));
+                PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count("Units reduced", reduced, source)], true));
         }
+    }
+
+    // One unit of a therapy line at the reduced practice expense.
+    private static TraceValue TherapyReduced(Draft draft)
+    {
+        var line = draft.Line;
+        var (release, rate, _, _) = PhysicianSystem.Find(line);
+        var share = PhysicianLines.Percent(line, "pfs-therapy-pe", "Therapy practice expense share")!;
+        var full = PhysicianSystem.Rvu(line, release!, rate!, draft.Setting == PhysicianSystem.Facility ? "Facility practice expense RVU" : "Non-facility practice expense RVU", PracticeExpense(draft), draft.Setting == PhysicianSystem.Facility ? "pe_facility" : "pe_nonfacility");
+        var practice = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduced practice expense RVU", Operation.Multiply, [full, share]);
+        return PhysicianSystem.Amount(
+            line,
+            draft,
+            PhysicianSystem.Rvu(line, release!, rate!, "Work RVU", rate!.Work, "work"),
+            practice,
+            PhysicianSystem.Rvu(line, release!, rate!, "Malpractice RVU", rate!.Malpractice, "malpractice"),
+            PhysicianSystem.ConversionFactor(line, draft, release!, rate!)!,
+            "Reduced amount for one unit",
+            []);
     }
 
     // Diagnostic tests: the technical components rank apart from the professional ones (S9, S10).
@@ -658,8 +799,9 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             earlier = [];
         }
 
-        // One unit in all has nothing to reduce, whatever its components.
-        if (linked.Sum(d => decimal.Ceiling(d.Line.Units)) + earlier.Sum(e => decimal.Ceiling(e.Line.Units)) <= 1)
+        // One service in all has nothing to reduce, whatever its components.
+        var services = Services(linked);
+        if (services.Count + earlier.Sum(e => decimal.Ceiling(e.Line.Units)) <= 1)
         {
             return;
         }
@@ -687,33 +829,60 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
 
         var parts = found.ToDictionary(p => p.Key, p => p.Value!.Value);
-        var units = linked.SelectMany(d => Enumerable.Repeat(d, (int)decimal.Ceiling(d.Line.Units))).ToList();
-        var firstTechnical = Rank(units.Where(u => parts[u].Technical.Value > 0), u => parts[u].Technical.Value, u => u).FirstOrDefault();
+        decimal Technical(Service s) => s.Drafts.Sum(d => parts[d].Technical.Value) * s.Whole;
+        decimal Professional(Service s) => s.Drafts.Sum(d => parts[d].Professional.Value) * s.Whole;
+        var firstTechnical = Rank(services.Where(s => Technical(s) > 0), Technical, s => s.Drafts[0]).FirstOrDefault();
 
         // An earlier claim's line, priced first, keeps the full amount on a tie. Ranking below this claim's first, CMS
         // would reduce it instead; its estimate, made before this claim, is in full, as said on the line ranked first.
         var ranked = before.Where(e => e.Technical!.Value > 0).ToList();
         if (ranked.Count > 0)
         {
-            if (firstTechnical is null || ranked.Max(e => e.Technical!.Value) >= parts[firstTechnical].Technical.Value)
+            if (firstTechnical is null || ranked.Max(e => e.Technical!.Value) >= Technical(firstTechnical))
             {
                 firstTechnical = null;
             }
             else
             {
-                firstTechnical.Unseen(PhysicianSystem.MultipleProcedures, new Reason(ReasonCodes.DiagnosticLinkedRankedLower, ("lines", Named([.. ranked.Select(e => e.Line)], false))));
+                foreach (var draft in firstTechnical.Drafts)
+                {
+                    draft.Unseen(PhysicianSystem.MultipleProcedures, new Reason(ReasonCodes.DiagnosticLinkedRankedLower, ("lines", Named([.. ranked.Select(e => e.Line)], false))));
+                }
             }
         }
-        var firstProfessional = Rank(units.Where(u => parts[u].Professional.Value > 0), u => parts[u].Professional.Value, u => u).FirstOrDefault();
-        foreach (var draft in linked)
+
+        var firstProfessional = Rank(services.Where(s => Professional(s) > 0), Professional, s => s.Drafts[0]).FirstOrDefault();
+        foreach (var pair in services.Where(s => s.Drafts.Count == 2))
         {
-            var count = units.Count(u => u == draft);
+            if (pair != firstTechnical)
+            {
+                ReducePair(pair, (draft, other) => Less(draft, other, p => p.Technical, technical, "Technical component"), "technical component", true);
+            }
+
+            if (professional is not null && pair != firstProfessional)
+            {
+                ReducePair(pair, (draft, other) => Less(draft, other, p => p.Professional, professional, "Professional component"), "professional component", true);
+            }
+        }
+
+        foreach (var draft in linked.Where(d => !services.Any(s => s.Drafts.Count == 2 && s.Drafts.Contains(d))))
+        {
+            var count = services.Count(s => s.Drafts is [var only] && only == draft);
             var (tc, pc) = parts[draft];
-            Reduce(draft, tc, count - (draft == firstTechnical ? 1 : 0), technical, "technical component");
+            Reduce(draft, tc, count - (firstTechnical?.Drafts is [var t] && t == draft ? 1 : 0), technical, "technical component");
             if (professional is not null)
             {
-                Reduce(draft, pc, count - (draft == firstProfessional ? 1 : 0), professional, "professional component");
+                Reduce(draft, pc, count - (firstProfessional?.Drafts is [var p] && p == draft ? 1 : 0), professional, "professional component");
             }
+        }
+
+        // What reducing both sides' component takes off the pair, worked out on DRAFT's trace.
+        TraceValue Less(Draft draft, Draft other, Func<(TraceValue Technical, TraceValue Professional), TraceValue> pick, TraceValue share, string name)
+        {
+            var source = new StatedByRule(PhysicianSystem.MultipleProcedures);
+            var both = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"{name} for both sides", Operation.Add, [pick(parts[draft]), new TraceValue($"{name} for the other side", pick(parts[other]).Value, source)]);
+            var kept = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduced {name.ToLowerInvariant()} for both sides", Operation.Multiply, [both, share], true);
+            return draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduction of the {name.ToLowerInvariant()} for both sides", Operation.Subtract, [both, kept]);
         }
 
         static void Reduce(Draft draft, TraceValue component, int reduced, TraceValue share, string name)
@@ -726,16 +895,18 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             var kept = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduced {name} for one unit", Operation.Multiply, [component, share], true);
             var less = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduction of the {name} for one unit", Operation.Subtract, [component, kept]);
 
-            // The units it reduces are the line's last ones: the first is whole when the line ranks first.
+            // The units it reduces are the line's last ones: the first is whole when the line ranks first. A line the
+            // bilateral rule paid as one code, or as two sides on one unit, shares its reduction across its units.
             var units = (int)decimal.Ceiling(draft.Line.Units);
             draft.UnitReductions ??= new decimal[units];
-            for (var i = units - reduced; i < units; i++)
+            var (services, _) = Shape(draft);
+            for (var i = 0; i < units; i++)
             {
-                draft.UnitReductions[i] += less.Value;
+                draft.UnitReductions[i] += services == units ? (i >= units - reduced ? less.Value : 0) : less.Value * reduced / units;
             }
 
             draft.Change(PhysicianSystem.MultipleProcedures, $"After the {name} reduction", Operation.Subtract, draft.Trace.Add(
-                PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count("Units reduced", reduced, new StatedByRule(PhysicianSystem.MultipleProcedures))]));
+                PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count(services == units ? "Units reduced" : "Services reduced", reduced, new StatedByRule(PhysicianSystem.MultipleProcedures))]));
         }
     }
 
@@ -818,7 +989,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             return null;
         }
 
-        var unit = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one unit", Operation.Divide, [draft.Running!, line.UnitsValue]);
+        var unit = PerService(draft);
         if (technicalOnly)
         {
             return (unit, zero);
@@ -841,6 +1012,11 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             rateFactor,
             "Technical component for one unit",
             []);
+        if (Times(draft) is { } times)
+        {
+            technical = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Technical component for this line", Operation.Multiply, [technical, times]);
+        }
+
         technical = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Technical component for one unit", Operation.LesserOf, [technical, unit]);
         return (technical, draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Professional component for one unit", Operation.Subtract, [unit, technical]));
     }
@@ -1272,4 +1448,71 @@ internal sealed class ParticipationRule(int position) : Adjustment
             draft.Label(new Reason(ReasonCodes.LimitingCharge, ("amount", limiting.Value.ToString("$0.00", CultureInfo.InvariantCulture))));
         }
     }
+}
+
+/// <summary>
+/// The global surgical package (Claims Processing Manual, chapter 12, 40.1 and 40.4): a surgery's amount pays for the
+/// surgeon's visits from the day before a major surgery (global period 090), or the day of a minor one (000 or 010),
+/// through its postoperative period, and for other services related to it. A visit billed with a modifier for separate
+/// payment (40.4) is paid apart. Diagnostic tests are not in the package (40.1.B). Breaking B sees only the lines entered:
+/// a visit it can tell, one of the office and outpatient visits an Admin confirmed from CMS's same-day instruction
+/// (ADR 0062), entered with such a surgery of the same practitioner, is left unpriced, as part of the package; whether a
+/// surgery on an earlier claim covers a line needs claims history.
+/// </summary>
+internal sealed class GlobalPackageRule(int position) : Adjustment
+{
+    public override string Rule => PhysicianSystem.GlobalPackage;
+
+    public override int Position => position;
+
+    public override Reason? Unseen => new(ReasonCodes.RequiresClaimHistory);
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PhysicianSystem.RateOf(line) is { } rate && !Diagnostic(rate) && Surgeries(line, encounter).Count == 0 ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PhysicianSystem.RateOf(line) is { } rate && !Diagnostic(rate) && Surgeries(line, encounter) is { Count: > 0 } surgeries
+            ? new Reason(ReasonCodes.InGlobalPackage, ("lines", string.Join(", ", surgeries.Select(s => s.Line.Id))))
+            : null;
+
+    // A diagnostic test, by its PC/TC indicator (1 to 4, the diagnostic tests and their components) or its diagnostic
+    // multiple procedure indicator (RVU file layout).
+    private static bool Diagnostic(PhysicianRate rate) => rate.Pctc is "1" or "2" or "3" or "4" || rate.MultipleProcedure is "4" or "6" or "7";
+
+    // For a visit an Admin confirmed, without a modifier for separate payment (or the 2027 same-day modifier, which is
+    // one): the surgeries entered by the same practitioner whose package holds its date (40.1.E).
+    private static List<LineContext> Surgeries(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (!line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.SameDayVisitCodes, out var visits) || !visits.Contains(line.Line.Code)
+            || PaymentModifierRoles.Has(line, PaymentModifierRoles.SeparatePayment) || PaymentModifierRoles.Has(line, PaymentModifierRoles.SameDayVisitModifier))
+        {
+            return [];
+        }
+
+        var day = line.Line.DateOfService;
+        return [.. encounter.Where(o => o.Line.Id != line.Line.Id && PhysicianLines.SamePractitioner(o, line) && PhysicianSystem.RateOf(o)?.GlobalDays switch
+        {
+            "000" => day == o.Line.DateOfService,
+            "010" => day >= o.Line.DateOfService && day <= o.Line.DateOfService.AddDays(10),
+            "090" => day >= o.Line.DateOfService.AddDays(-1) && day <= o.Line.DateOfService.AddDays(90),
+            _ => false,
+        })];
+    }
+}
+
+/// <summary>
+/// The therapy KX modifier threshold (Claims Processing Manual, chapter 5, 10.2 and 10.3): above the year's threshold of
+/// a beneficiary's therapy expenses, claims need the KX modifier, and targeted medical review starts at a higher one.
+/// Both count earlier claims, so a therapy service (multiple procedure indicator 5) is only partly checked.
+/// </summary>
+internal sealed class TherapyThresholdRule(int position) : Adjustment
+{
+    public override string Rule => PhysicianSystem.TherapyThreshold;
+
+    public override int Position => position;
+
+    public override Reason? Unseen => new(ReasonCodes.RequiresClaimHistory);
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PhysicianSystem.RateOf(line)?.MultipleProcedure == "5" ? line.Line.Id : null;
 }

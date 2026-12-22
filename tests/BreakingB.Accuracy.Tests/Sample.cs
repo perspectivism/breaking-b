@@ -40,6 +40,15 @@ internal static class Sample
         return Assert.Single(result.Requested!.Lines);
     }
 
+    /// <summary>The results of the lines priced together, as one encounter.</summary>
+    public static IReadOnlyList<LineResult> PriceLines(IReadOnlyList<LineRequest> lines, Snapshot data)
+    {
+        var request = new PricingRequest { Lines = [.. lines], Deductibles = new Dictionary<int, Deductible> { [lines[0].DateOfService.Year] = new(DeductibleStatus.Met) } };
+        var result = PricingEngine.Standard.Price(request, data);
+        Assert.Empty(result.Problems);
+        return result.Requested!.Lines;
+    }
+
     private static CodeEntry Entry(string code) => new() { Code = code, Added = DateOnly.MinValue, Row = MadeUpRow };
 }
 

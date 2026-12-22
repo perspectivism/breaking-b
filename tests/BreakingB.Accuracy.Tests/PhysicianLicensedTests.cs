@@ -115,6 +115,73 @@ public sealed class PhysicianLicensedTests
     }
 
     /// <summary>
+    /// Both sides of a diagnostic imaging, cardiovascular or ophthalmology service under bilateral indicator 0 or 2 pay
+    /// CMS's amount for one code: the relative value file's layout pays them "100% of the fee schedule amount for a single
+    /// code" (RVU27A.pdf, bilateral surgery indicator), so the diagnostic reduction does not take the second side as a
+    /// second service. Checked for every such row of 27A in every locality, as an RT and LT pair and, under indicator 2,
+    /// as one line of 2 units, against the national payment amount file's amount for the code. Rows the OPPS amount caps
+    /// are left out: CMS does not say how the cap applies to a pair (open items).
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public async Task Both_sides_of_a_diagnostic_service_paid_as_one_code_pay_the_published_amount_for_one()
+    {
+        var quarter = Quarters.Single(q => q.Name == "27A");
+        var (relative, amounts) = (Path.Combine(LicensedFiles.Folder, quarter.RelativeValues), Path.Combine(LicensedFiles.Folder, quarter.Amounts));
+        LicensedFiles.Require(relative, amounts);
+        var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
+        var (data, _) = await LoadAsync(quarter, relative, zips, levelOne: true, dental: false);
+        var rates = data.Physician.Releases.Single().Data;
+        data = data with { Codes = Sample.Codes(rates.Codes, ["LT", "RT", "TC"]) };
+        var rows = Rows(amounts)
+            .Where(r => r.Modifier.Length == 0 && rates.Find(r.Code) is { MultipleProcedure: "4" or "6" or "7", Bilateral: "0" or "2", Opps.Caps: false })
+            .ToList();
+        Assert.True(rows.Count >= 1_000, $"{rows.Count} rows");
+
+        var mismatched = new ConcurrentBag<string>();
+        var compared = 0;
+        Parallel.ForEach(rows, row =>
+        {
+            foreach (var (setting, expected) in new[] { (PhysicianSystem.NonFacility, row.NonFacility), (PhysicianSystem.Facility, row.Facility) })
+            {
+                LineRequest Side(string id, params string[] modifiers) => new()
+                {
+                    Id = id,
+                    Code = row.Code,
+                    Modifiers = modifiers,
+                    DateOfService = quarter.Service,
+                    Zip = zips[(row.Contractor, row.Locality)],
+                    Setting = setting,
+                    Qualifying = row.Qualifying,
+                };
+
+                List<(string How, IReadOnlyList<LineRequest> Lines)> ways = [("RT and LT", [Side("1", "RT"), Side("2", "LT")])];
+                if (rates.Find(row.Code)!.Bilateral == "2")
+                {
+                    ways.Add(("2 units", [Side("1") with { Units = 2 }]));
+                }
+
+                foreach (var (how, lines) in ways)
+                {
+                    var amounts = Sample.PriceLines(lines, data).Select(l => l.Estimates.Count > 0 ? l.Estimates[0].Amounts[AmountKind.Allowed].Value : null).ToList();
+                    decimal? actual = amounts.Any(a => a is null) ? null : amounts.Sum(a => a!.Value);
+                    Interlocked.Increment(ref compared);
+                    if (actual != expected)
+                    {
+                        mismatched.Add($"{(row.LevelOne ? $"Level I row at line {row.Line} of {row.File}" : row.Code)} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying} {how}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? "none"}");
+                    }
+                }
+            }
+        });
+
+        TestContext.Current.SendDiagnosticMessage($"27A diagnostic services for both sides: {compared} compared, {mismatched.Count} differ");
+        Assert.True(mismatched.IsEmpty, $"{mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Order(StringComparer.Ordinal).Take(20))}");
+    }
+
+    /// <summary>
     /// A first annual wellness visit in Florida locality 99, at CMS's published amount (PFALL26AR.txt, nonqualifying: 173.61),
     /// costs the patient nothing and leaves the deductible as it was (42 CFR 410.152(l) and 410.160(b)): Medicare pays all of
     /// it less 2 percent of sequestration, 173.61 x 0.98 = 170.14.

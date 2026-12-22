@@ -67,6 +67,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0059: Price only original claims](0059-price-only-original-claims.md) | Accepted | EDI-01, EDI-02, EDI-07 |
 | [0060: Change checks report instead of holding](0060-change-checks-report.md) | Accepted | ING-07, ING-13, ADM-04, ADM-06, OBS-01 |
 | [0061: The deploy scripts need bash 5](0061-deploy-scripts-need-bash-5.md) | Accepted | DEP-01, DEP-04, CI-01 |
+| [0062: Visits in a surgery's global package](0062-global-surgical-package.md) | Accepted | ENG-03, ENG-09, MOD-03, PS-05 |
 
 ## Related
 

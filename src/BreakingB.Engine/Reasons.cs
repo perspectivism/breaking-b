@@ -118,6 +118,7 @@ public static class ReasonCodes
     public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
     public const string ImagingLinkedUndetermined = "imaging_linked_undetermined";
+    public const string InGlobalPackage = "in_global_package";
     public const string IndividualConsideration = "individual_consideration";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";

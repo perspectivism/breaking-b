@@ -437,6 +437,13 @@
       "nextSteps": []
     },
     {
+      "code": "in_global_package",
+      "text": "It is part of the global surgical package of line {lines}, a surgery by the same practitioner: CMS pays a visit on the surgery's day, and in its global period, with the surgery, unless the visit is billed with a modifier for separate payment.",
+      "summary": "It is part of a surgery's global package.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
       "code": "individual_consideration",
       "text": "The Medicare contractor lists no fee for this service here: it prices each claim from the medical record.",
       "appliesTo": ["amount", "charge", "offer", "result"],

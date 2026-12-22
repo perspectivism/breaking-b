@@ -1272,6 +1272,20 @@
       ]
     },
     {
+      "id": "physician-fee-schedule.therapy-threshold",
+      "system": "physician-fee-schedule",
+      "name": "Therapy KX modifier threshold",
+      "status": "not_implemented",
+      "limits": "Needs claims history: a beneficiary's therapy expenses earlier in the year, above which claims need the KX modifier, and the higher threshold for targeted medical review. A therapy service (multiple procedure indicator 5) is only partly checked.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-5",
+          "section": "10.2 and 10.3"
+        }
+      ]
+    },
+    {
       "id": "physician-fee-schedule.mips",
       "system": "physician-fee-schedule",
       "name": "MIPS payment adjustment as entered",
@@ -1479,11 +1493,29 @@
       ]
     },
     {
+      "id": "physician-fee-schedule.global-package",
+      "system": "physician-fee-schedule",
+      "name": "Global surgical package",
+      "status": "partial",
+      "limits": "A visit is in a surgery's package from the day before a 90-day surgery, or the day of a 0- or 10-day one, through its global period, unless billed with a modifier for separate payment. Breaking B tells a visit only by the office and outpatient visits an Admin confirmed from CMS's 2027 same-day instruction (ADR 0062): such a visit entered with a surgery of the same practitioner whose package holds its date is left unpriced. Whether a surgery on an earlier claim covers a service needs claims history; other services related to a surgery are not told apart. Diagnostic tests are not in the package.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40.1 and 40.4"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "global surgery, PC/TC indicator, multiple procedure"
+        }
+      ]
+    },
+    {
       "id": "physician-fee-schedule.global-surgery",
       "system": "physician-fee-schedule",
       "name": "Global surgery periods",
       "status": "partial",
-      "limits": "Split care and a return to the operating room, by the modifiers an Admin confirmed (ADR 0021). The global period itself needs claims history; postoperative care shared by days and unlisted procedures for complications are not applied.",
+      "limits": "Split care and a return to the operating room, by the modifiers an Admin confirmed (ADR 0021). What the package holds is its own rule (physician-fee-schedule.global-package); postoperative care shared by days and unlisted procedures for complications are not applied.",
       "evidence": "unverified",
       "sources": [
         {

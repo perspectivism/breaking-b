@@ -11,6 +11,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string CoSurgeons = "physician-fee-schedule.co-surgeons";
     internal const string ContractorFee = "physician-fee-schedule.contractor-fee";
     internal const string Formula = "physician-fee-schedule.formula";
+    internal const string GlobalPackage = "physician-fee-schedule.global-package";
     internal const string GlobalSurgery = "physician-fee-schedule.global-surgery";
     internal const string Hpsa = "physician-fee-schedule.hpsa";
     internal const string ImagingCap = "physician-fee-schedule.imaging-cap";
@@ -27,6 +28,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string QualifyingRule = "physician-fee-schedule.qualifying";
     internal const string Status = "physician-fee-schedule.status";
     internal const string TherapyAssistant = "physician-fee-schedule.therapy-assistant";
+    internal const string TherapyThreshold = "physician-fee-schedule.therapy-threshold";
 
     public const string Facility = "facility";
     public const string NonFacility = "nonFacility";
@@ -73,6 +75,7 @@ public sealed class PhysicianSystem : PaymentSystem
 
     public override IReadOnlyList<Adjustment> Adjustments { get; } =
     [
+        new GlobalPackageRule(0),
         new InjectionRule(1),
         new BilateralRule(2),
 
@@ -88,6 +91,7 @@ public sealed class PhysicianSystem : PaymentSystem
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
         new ChargeCap(LesserOf, 10, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
+        new TherapyThresholdRule(11),
     ];
 
     /// <summary>The release and the row that price the line, or why there is none.</summary>
