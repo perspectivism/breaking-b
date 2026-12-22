@@ -184,6 +184,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `return_later_day` | No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line. |  | check |  |
+| `setting_needed` | The fee schedules Breaking B prices from list {code} only for {settings}. Choose the setting. | The code is listed only for a facility setting; choose the setting. | result | Enter, Supply a rate |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | amount, check, fact | Supply a rate |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |

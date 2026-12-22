@@ -258,6 +258,42 @@ export class WorksheetPage {
         subscription.unsubscribe();
       });
     });
+    // When the estimate a Price asked for arrives, it is brought into view; the button moves focus to its heading
+    // (WS-07).
+    effect(() => {
+      const reveal = untracked(() => this.reveal);
+      if (this.store.inFlight() || !reveal) {
+        return;
+      }
+      this.reveal = null;
+      if (untracked(() => this.store.failure())) {
+        return;
+      }
+      setTimeout(() => {
+        const heading = document.getElementById('estimate-heading');
+        if (reveal === 'focus') {
+          heading?.focus();
+        }
+        heading?.scrollIntoView({ block: 'start' });
+      });
+    });
+  }
+
+  /** Whether the estimate the next result brings is shown, and whether focus moves to it. */
+  private reveal: 'focus' | 'scroll' | null = null;
+
+  /** Clears the worksheet; focus goes to the Undo beside where the button was. */
+  protected clear(): void {
+    if (this.locked()) {
+      return;
+    }
+    this.store.clear();
+    setTimeout(() => document.getElementById('undo-clear')?.focus());
+  }
+
+  protected undoClear(): void {
+    this.store.undoClear();
+    setTimeout(() => document.getElementById('clear-worksheet')?.focus());
   }
 
   // Adding and changing lines.
@@ -463,6 +499,16 @@ export class WorksheetPage {
     return typeof needs === 'object' ? needs : null;
   }
 
+  /** A modifier or units hint; once units are entered, the default they would have had is not said (WS-02). */
+  protected hintText(input: Schemas['InputBody'] | null, line: LineDraft): string {
+    if (!input) {
+      return '';
+    }
+    return input.input === 'units' && line.units.trim() !== ''
+      ? input.reason.replace(/\s*Assumed to be 1\.$/, '')
+      : input.reason;
+  }
+
   protected need(key: string, input: string): Schemas['InputBody'] | null {
     const inputs = this.inputs(key);
     return inputs
@@ -514,7 +560,7 @@ export class WorksheetPage {
 
   // Pricing.
 
-  protected price(): void {
+  protected price(reveal: 'focus' | 'scroll' = 'scroll'): void {
     if (this.locked()) {
       return;
     }
@@ -528,6 +574,7 @@ export class WorksheetPage {
       return;
     }
     this.store.price();
+    this.reveal = this.store.inFlight() ? reveal : null;
   }
 
   protected key(event: KeyboardEvent): void {

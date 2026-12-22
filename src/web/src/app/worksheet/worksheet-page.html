@@ -18,10 +18,17 @@
       Paste rows
     </button>
     @if (worksheet().lines.length > 0 || store.priced()) {
-      <button type="button" [attr.aria-disabled]="locked()" (click)="store.clear()">
+      <button id="clear-worksheet" type="button" [attr.aria-disabled]="locked()" (click)="clear()">
         Clear worksheet
       </button>
     }
+    <!-- Said where Clear worksheet was, with the way back (DSN-09). -->
+    <p class="cleared" role="status">
+      @if (store.cleared()) {
+        Worksheet cleared.
+        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
+      }
+    </p>
   </div>
 </div>
 <!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
@@ -690,10 +697,11 @@
                   input of [need(line.key, "modifiers"), need(line.key, "units")];
                   track $index
                 ) {
-                  @if (input) {
+                  @let reason = hintText(input, line);
+                  @if (input && (reason || input.choices.length > 0)) {
                     <p class="hint">
                       {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
-                      {{ input.reason }}
+                      {{ reason }}
                       @if (input.choices.length > 0) {
                         Choices: {{ input.choices.join(", ") }}.
                       }
@@ -1008,7 +1016,7 @@
       class="primary"
       aria-keyshortcuts="Control+Enter Meta+Enter"
       [attr.aria-disabled]="locked()"
-      (click)="price()"
+      (click)="price('focus')"
     >
       {{ store.action() }}
     </button>

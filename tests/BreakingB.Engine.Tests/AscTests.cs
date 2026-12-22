@@ -150,12 +150,16 @@ public sealed class AscTests
         }
     }
 
-    // PS-04: the ASC's payment is only for a line in an ASC.
+    // PS-04: the ASC's payment is only for a line in an ASC, so a code only it lists asks for that setting.
     [Fact]
     [Trait("Req", "PS-04")]
     [Trait("Rule", "asc.rate")]
-    public void Outside_an_ambulatory_surgical_center_the_system_does_not_apply() =>
-        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(Surgery) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!.Code);
+    public void Outside_an_ambulatory_surgical_center_the_system_does_not_apply()
+    {
+        var reason = Price(Request(Done(Surgery) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!;
+        Assert.Equal(ReasonCodes.SettingNeeded, reason.Code);
+        Assert.Equal("an ambulatory surgical center", reason.Details["settings"]);
+    }
 
     [Fact]
     [Trait("Req", "ADJ-09")]

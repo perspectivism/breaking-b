@@ -37,7 +37,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
-      <h2 id="estimate-heading">Estimate</h2>
+      <h2 id="estimate-heading" tabindex="-1">Estimate</h2>
       <div class="loading" role="status">
         @if (store.dataLoad(); as d) {
           <p>{{ d.text }}</p>
@@ -99,6 +99,9 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
             }
             @if (hasOtherDate(u.nextSteps)) {
               <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
+            }
+            @if (asksSetting(u.nextSteps)) {
+              <button type="button" (click)="chooseSetting()">Choose the setting</button>
             }
             @if (rateStep(u.nextSteps); as step) {
               <button type="button" (click)="useRate(u.line, step.value ?? '')">
@@ -480,6 +483,17 @@ export class Results {
   }
 
   protected readonly dataText = dataText;
+
+  /** Whether the code is listed only for a facility setting, which the worksheet asks for (PS-04). */
+  protected asksSetting(steps: readonly Schemas['NextStepBody'][]): boolean {
+    return steps.some((s) => s.action === 'enterInput' && s.parameter === 'setting');
+  }
+
+  protected chooseSetting(): void {
+    const field = this.document.getElementById('setting');
+    field?.focus();
+    field?.scrollIntoView({ block: 'center' });
+  }
 
   protected loadStep(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'] | null {
     return steps.find((s) => s.action === 'load') ?? null;

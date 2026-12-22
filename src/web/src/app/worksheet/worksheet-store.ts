@@ -119,6 +119,14 @@ export class WorksheetStore {
   /** Errors the server named, by line key (or null) and field. */
   readonly serverProblems = signal<readonly FieldProblem[]>([]);
   readonly restored = signal(false);
+  /** Whether the worksheet was just cleared, so Undo can bring it back. */
+  readonly cleared = signal(false);
+  private clearedFrom: {
+    history: History<Worksheet>;
+    priced: Priced | null;
+    accepted: readonly Accepted[];
+    changedAmounts: ReadonlySet<string>;
+  } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
   readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
   /** Whether provisional estimates as of reference dates are requested (ENG-12). */
@@ -213,6 +221,8 @@ export class WorksheetStore {
     );
     this.restored.set(false);
     this.serverProblems.set([]);
+    this.clearedFrom = null;
+    this.cleared.set(false);
   }
 
   undo(): void {
@@ -387,11 +397,32 @@ export class WorksheetStore {
     this.reset(worksheet);
   }
 
-  /** Empties the worksheet and deletes the draft. */
+  /** Empties the worksheet and deletes the draft; Undo brings back the worksheet and its estimate until the next edit. */
   clear(): void {
     this.cancel();
+    const before = {
+      history: this.history(),
+      priced: this.priced(),
+      accepted: this.accepted(),
+      changedAmounts: this.changedAmounts(),
+    };
     this.reset(emptyWorksheet);
     this.drafts.clear();
+    this.clearedFrom = before;
+    this.cleared.set(true);
+  }
+
+  /** Brings back the worksheet as it was before Clear worksheet. */
+  undoClear(): void {
+    const before = this.clearedFrom;
+    if (!before || this.inFlight()) {
+      return;
+    }
+    this.reset(before.history.present);
+    this.history.set(before.history);
+    this.priced.set(before.priced);
+    this.accepted.set(before.accepted);
+    this.changedAmounts.set(before.changedAmounts);
   }
 
   /** Prices the whole worksheet; blocked only when it is empty or has malformed input (WS-07). */
@@ -491,6 +522,8 @@ export class WorksheetStore {
   }
 
   private reset(worksheet: Worksheet): void {
+    this.clearedFrom = null;
+    this.cleared.set(false);
     this.history.set(start(worksheet));
     this.priced.set(null);
     this.accepted.set([]);

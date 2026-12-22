@@ -33,8 +33,10 @@ import {
   facts,
   fillsText,
   groups,
+  type Group,
   lineNames,
   linesOf,
+  listing,
   ownLabels,
   qpStatusName,
   reduces,
@@ -60,6 +62,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   qpStatus: 'whether the clinician is a qualifying Alternative Payment Model participant',
   rentalMonth: 'the rental month',
   session: 'the session',
+  setting: 'the setting',
   units: 'the units',
   zip: 'a ZIP code',
 };
@@ -149,12 +152,17 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                     }
                   </dt>
                   <dd>
-                    @switch (total.value.status) {
+                    <!-- A line that cannot be priced leaves the others' sum as the amount, marked Subtotal; the lines
+                      left out are said once, under the totals (ENG-09, RES-06). -->
+                    @let partial =
+                      total.value.status === 'unavailable' && total.subtotals.length === 1;
+                    @let shown = partial ? total.subtotals[0].value : total.value;
+                    @switch (shown.status) {
                       @case ('available') {
-                        <span class="amount">{{ amountText(total.value) }}</span>
+                        <span class="amount">{{ amountText(shown) }}</span>
                       }
                       @case ('scenarios') {
-                        @for (s of total.value.scenarios ?? []; track s.deductible) {
+                        @for (s of shown.scenarios ?? []; track s.deductible) {
                           <span class="scenario">
                             {{ scenarioName(s.deductible) }}
                             <span class="amount">{{ dollars(s.value) }}</span>
@@ -163,19 +171,21 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                       }
                       @default {
                         <app-status kind="muted">Unavailable</app-status>
-                        <span>{{ total.value.reason?.text }}</span>
+                        <span>{{ shown.reason?.text }}</span>
                       }
                     }
                     <span class="count">
+                      @if (partial) {
+                        <app-status kind="caution">Subtotal</app-status>
+                      }
                       {{ linesOf(total.linesIncluded.length, total.linesTotal) }}
                     </span>
-                    @for (sub of total.subtotals; track $index) {
-                      <span class="subtotal">
-                        Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
-                      </span>
-                    }
-                    @for (x of total.excluded; track x.line) {
-                      <span class="excluded">Line {{ x.line }} not included: {{ x.text }}</span>
+                    @if (!partial) {
+                      @for (sub of total.subtotals; track $index) {
+                        <span class="subtotal">
+                          Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
+                        </span>
+                      }
                     }
                     @for (label of ownLabels(group, [kind]); track label.reason) {
                       <app-status kind="info">{{ label.text }}</app-status>
@@ -185,6 +195,19 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             }
           </dl>
+          @let out = left(group);
+          @if (out.length > 0) {
+            <ul class="excluded" aria-label="Lines not included">
+              @for (x of out; track x.line + x.text) {
+                <li>
+                  Line {{ x.line }} not included{{ x.from }}: {{ x.text }}
+                  <button type="button" class="link" (click)="goToLine(x.line)">
+                    Go to line {{ x.line }}
+                  </button>
+                </li>
+              }
+            </ul>
+          }
           @for (label of sharedLabels(group); track label.reason) {
             <p>
               <app-status kind="info">{{ label.text }}</app-status>
@@ -388,7 +411,9 @@ export class EstimateSet {
           ? 'Use your own rate'
           : step.action === 'webLookup'
             ? `Look up the ${fillsText(step.fills)} on the web · Paid lookup`
-            : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+            : step.parameter === 'setting'
+              ? 'Choose the setting'
+              : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
   }
 
   /** The lines an attention item is about, and the checks it comes from unless its text already names them. */
@@ -401,6 +426,39 @@ export class EstimateSet {
       .map((c) => this.rules.name(c))
       .filter((n) => !item.text.toLowerCase().includes(n.toLowerCase()));
     return [lineNames(item.lines), ...names].join(' · ');
+  }
+
+  /**
+   * The lines a group's totals leave out, once each with the reason; named by amount only where some amounts include
+   * the line.
+   */
+  protected left(group: Group): { line: string; text: string; from: string }[] {
+    const totals = [...group.totals.values()];
+    const found = new Map<string, { line: string; text: string; kinds: string[] }>();
+    for (const total of totals) {
+      for (const x of total.excluded) {
+        const key = `${x.line}|${x.text}`;
+        const item = found.get(key) ?? { line: x.line, text: x.text, kinds: [] };
+        item.kinds.push(total.amount);
+        found.set(key, item);
+      }
+    }
+    return [...found.values()].map((x) => ({
+      line: x.line,
+      text: x.text,
+      from:
+        x.kinds.length === totals.length
+          ? ''
+          : ` in the ${listing(x.kinds.map((k) => amountName(k).charAt(0).toLowerCase() + amountName(k).slice(1)))}`,
+    }));
+  }
+
+  /** Moves focus to a line's code on the worksheet. */
+  protected goToLine(lineId: string): void {
+    const key = this.store.keyOf(lineId);
+    const target = key ? this.document.getElementById(`code-${key}`) : null;
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
   }
 
   /** The Part B deductible as entered for the estimate on screen, by year. */
@@ -442,7 +500,11 @@ export class EstimateSet {
     }
     const field = step.action === 'otherDate' ? 'dateOfService' : (step.parameter ?? '');
     const id =
-      field === 'location' || field === 'zip' || !key ? 'worksheet-zip' : `${field}-${key}`;
+      field === 'setting'
+        ? 'setting'
+        : field === 'location' || field === 'zip' || !key
+          ? 'worksheet-zip'
+          : `${field}-${key}`;
     const target =
       this.document.getElementById(id) ??
       (key ? this.document.getElementById(`code-${key}`) : null);

@@ -344,8 +344,21 @@ internal sealed class Evaluation
         {
             line.Gap = context.Code?.Pricing is { } pricing && ContractorPriced.Contains(pricing)
                 ? new Reason(ReasonCodes.ContractorPriced)
-                : _systems.Select(s => s.NoData(context)).FirstOrDefault(r => r is not null) ?? new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code));
+                : _systems.Select(s => s.NoData(context)).FirstOrDefault(r => r is not null) ?? Unlisted(context);
         }
+    }
+
+    // A code that only a facility setting's payment system lists, such as a hospital clinic visit, asks for that setting
+    // rather than saying no fee schedule lists it (PS-04, WS-03).
+    private Reason Unlisted(LineContext context)
+    {
+        string[] settings =
+        [
+            .. PricingEngine.FacilitySettings(context).Where(s => s != context.Line.Setting && (s == AscSystem.Setting ? _systems.OfType<AscSystem>().Any() : _systems.OfType<OppsSystem>().Any())),
+        ];
+        return settings.Length == 0
+            ? new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code))
+            : new Reason(ReasonCodes.SettingNeeded, ("code", context.Line.Code), ("settings", string.Join(" or ", settings.Select(s => s == AscSystem.Setting ? "an ambulatory surgical center" : "a hospital outpatient department"))), ("field", "setting"));
     }
 
     private static Draft Estimate(PaymentSystem system, string? setting, bool? qualifying, LineContext context, SuppliedRate? supplied)

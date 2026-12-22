@@ -10,10 +10,15 @@ h2 {
   font-size: var(--font-size-large);
 }
 
-.head .tools {
+.head .tools,
+.edits {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.cleared {
+  margin: 0;
 }
 
 .head {
@@ -26,12 +31,6 @@ h2 {
   h1 {
     margin: 0;
   }
-}
-
-.edits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 .note,
@@ -75,8 +74,10 @@ button.link {
   text-decoration: underline;
 }
 
+// As wide as the page at most, however long a setting's name (RESP-01).
 .settings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   max-width: 40rem;
 }
@@ -337,16 +338,9 @@ input.units {
   }
 }
 
-// Until the results code loads: the same heading and text as app-results shows empty, so nothing moves.
-.estimate {
-  h2 {
-    margin: 0 0 var(--space-3);
-    font-size: var(--font-size-large);
-  }
-
-  p {
-    margin: 0 0 var(--space-2);
-  }
+// Until the results code loads: the same heading (h2, above) and text as app-results shows empty, so nothing moves.
+.estimate p {
+  margin: 0 0 var(--space-2);
 }
 
 // Search adds a line: above the lines, as wide as a sentence.

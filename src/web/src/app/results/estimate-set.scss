@@ -50,7 +50,6 @@ h4 {
 .setting,
 .count,
 .subtotal,
-.excluded,
 .facts,
 .hint {
   color: var(--color-text-secondary);
@@ -171,4 +170,11 @@ p {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+// The lines the totals leave out, once under them (RES-06).
+.excluded {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
 }

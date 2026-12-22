@@ -1154,6 +1154,13 @@
       "nextSteps": []
     },
     {
+      "code": "setting_needed",
+      "text": "The fee schedules Breaking B prices from list {code} only for {settings}. Choose the setting.",
+      "summary": "The code is listed only for a facility setting; choose the setting.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput", "suppliedRate"]
+    },
+    {
       "code": "setting_rarely_performed",
       "text": "CMS marks this service as rarely or never performed in this setting.",
       "appliesTo": ["label"],

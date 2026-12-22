@@ -393,6 +393,44 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    // The cane with NU, $100.00, and the synthetic hospital visit with no setting chosen, which only the OPPS lists.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-07")]
+    public async Task A_line_that_cannot_be_priced_leaves_a_partial_total_and_is_named_once(int width)
+    {
+        var page = await PricedAsync(width);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await page.GetByLabel("Line 2 code").FillAsync(Visit);
+        await page.GetByLabel("Line 2 date of service").FillAsync(Day);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+
+        // The estimate that Price asked for is brought into view, with focus on its heading.
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+        var allowed = Total(page, "Allowed amount");
+        await Expect(allowed.Locator(".amount")).ToHaveTextAsync("$100.00");
+        await Expect(allowed).ToContainTextAsync("Subtotal");
+        await Expect(allowed).ToContainTextAsync("1 of 2 lines");
+        await Expect(page.Locator("app-estimate-set .total").GetByText("Unavailable")).ToHaveCountAsync(0);
+        await Expect(page.Locator("app-estimate-set .subtotal")).ToHaveCountAsync(0);
+
+        var left = page.GetByRole(AriaRole.List, new() { Name = "Lines not included" });
+        await Expect(left.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await Expect(left).ToContainTextAsync($"Line 2 not included: The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose the setting.");
+        await left.GetByRole(AriaRole.Button, new() { Name = "Go to line 2" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 2 code")).ToBeFocusedAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Choose the setting" }).ClickAsync();
+        await Expect(page.Locator("#setting")).ToBeFocusedAsync();
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
     // A synthetic typed rate (labeled synthetic): the allowed amount is the rate times one unit.
     [Theory]
     [InlineData(1280)]

@@ -43,6 +43,11 @@ textarea {
   font: inherit;
 }
 
+// A choice with long names is no wider than its column, so the page never scrolls sideways (RESP-01).
+select {
+  max-width: 100%;
+}
+
 // A field's error, shown when the field is left or the form sent (DSN-09); on every screen.
 .error {
   margin: 0;

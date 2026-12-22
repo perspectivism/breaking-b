@@ -139,7 +139,7 @@ public sealed class PricingEngine
 
     // The facility settings whose payment systems list the code, where no other input offers them (PS-ASC, PS-06): a code
     // only they pay, such as a drug or a clinic visit, is otherwise priced as if in an office.
-    private static string[] FacilitySettings(LineContext line) =>
+    internal static string[] FacilitySettings(LineContext line) =>
         [.. AscSystem.Lists(line) ? [AscSystem.Setting] : Array.Empty<string>(), .. OppsSystem.RowOf(line) is { Indicator: not ("A" or "Y") } ? [OppsSystem.Setting] : Array.Empty<string>()];
 
     // What a publication cutoff means for the request (ING-19).

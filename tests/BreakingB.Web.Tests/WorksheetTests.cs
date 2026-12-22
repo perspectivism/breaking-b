@@ -87,6 +87,74 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     }
 
     [Fact]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task Clear_worksheet_says_so_beside_it_and_can_be_undone_until_the_next_edit()
+    {
+        var page = await PricedAsync(lines: 2);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
+
+        var said = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Worksheet cleared." });
+        await Expect(said).ToBeVisibleAsync();
+        await Expect(Code(page, 1)).ToBeHiddenAsync();
+        var undo = said.GetByRole(AriaRole.Button, new() { Name = "Undo" });
+        await Expect(undo).ToBeFocusedAsync();
+
+        await undo.ClickAsync();
+        await Expect(said).ToBeHiddenAsync();
+        await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
+        await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" })).ToBeFocusedAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
+        await Expect(said).ToBeVisibleAsync();
+        await AddLineAsync(page);
+        await Expect(said).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "WS-02")]
+    public async Task The_units_hint_drops_the_default_once_units_are_entered()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        var hint = page.Locator("tbody.line").First.GetByText("Units: Assumed to be 1.");
+        await Expect(hint).ToBeVisibleAsync();
+
+        await page.GetByLabel("Line 1 units").FillAsync("2");
+        await Expect(page.Locator("tbody.line").First.GetByText("Assumed to be 1.")).ToHaveCountAsync(0);
+    }
+
+    // The synthetic hospital visit: only the OPPS lists it, so with no setting chosen the line and the result ask for one.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-03")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_code_only_a_hospital_outpatient_department_is_paid_for_asks_for_the_setting(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Visit);
+        var asked = $"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose the setting.";
+        await Expect(page.Locator("tbody.line").First).ToContainTextAsync(asked);
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with the setting shown.");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Choose the setting" }).ClickAsync();
+        await Expect(page.Locator("#setting")).ToBeFocusedAsync();
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" })).ToBeVisibleAsync();
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with a hospital outpatient department chosen.");
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    [Fact]
     [Trait("Req", "WS-06")]
     public async Task Screen_readers_hear_conditional_fields_as_they_appear()
     {

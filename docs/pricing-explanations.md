@@ -42,7 +42,7 @@ One worksheet prices one line or a whole visit. Add lines from [search](search.m
 - **Edits.** After pricing, a changed field shows **Changed** and a new line **Added**; a marker clears when the value returns to what was priced. A removed line leaves the table at once; a note under the lines, such as **Line 2 (E0100) removed. Undo**, offers it back until the next price. While edits are pending, the amounts are labeled **Last priced estimate**. **Undo** and **Redo** cover every edit; **Restore last priced inputs** discards pending edits, and so does editing back to what was priced, with no new request. Changing a line's code clears the inputs tied to the old one (modifiers, units, charge, rental month, patients); one **Undo** brings them back. After a reprice, a line you did not edit whose amounts changed, for example because another line no longer uses the deductible, says **amount changed after repricing**.
 - **Paste rows and Import CSV.** Rows copied from a spreadsheet, or a CSV file, add lines; the first row must name the columns. Only code, modifiers, units, date of service, ZIP code and charge are kept; every other column is dropped in the browser and never sent. A preview shows each row with its number, column letters and any cell that fails its check, and only rows that pass are added, up to 50 lines. Added lines say **Imported**, and while any remain the worksheet is not saved as a draft.
 - **Export CSV** downloads the estimate on screen, one row per line and estimate, with the inputs, the primary description, the coverage indicator and its source, the payment system, setting and qualifying APM participant status, amounts, date basis, reasons and note; an unavailable amount is blank. The `estimate` column tells the estimate for the requested date (`requested`) from a provisional one (`provisional`) and one with a rate you chose (`supplied`). The trace and its sources are in **Copy calculation** and the API. While edits are pending, each row says **Last priced estimate**.
-- **Drafts.** The worksheet's inputs are saved in this browser tab for refresh recovery, for the signed-in account only; after a refresh it shows **Draft restored** and waits for **Price**. **Clear worksheet** deletes the draft. **Sign out** clears the worksheet in every open tab, and a draft saved before a sign-out is never restored.
+- **Drafts.** The worksheet's inputs are saved in this browser tab for refresh recovery, for the signed-in account only; after a refresh it shows **Draft restored** and waits for **Price**. **Clear worksheet** deletes the draft; **Undo** beside it brings the worksheet back until the next edit. **Sign out** clears the worksheet in every open tab, and a draft saved before a sign-out is never restored.
 
 ## Reading the result
 
@@ -118,7 +118,9 @@ A total adds one kind of amount within one payment system and setting. It is una
 - lines are estimated as of different dates; or
 - some amounts are national and some local.
 
-Beside each total or subtotal: how many lines it includes, and which it leaves out and why. If a line cannot be priced, the rest are, and shares that depend on the deductible are labeled _for priced lines only_.
+Beside each total or subtotal: how many lines it includes. When a line has no such amount, the sum of the others stands in the total's place, marked **Subtotal**, and the line is named once under the totals with the reason and **Go to line**. If a line cannot be priced, the rest are, and shares that depend on the deductible are labeled _for priced lines only_.
+
+A code that only a facility's payment system lists, such as a hospital clinic visit, is not priced until the setting is chosen: the line and the result say which setting lists it, and **Choose the setting** moves to the Setting field.
 
 ## When something is missing
 
