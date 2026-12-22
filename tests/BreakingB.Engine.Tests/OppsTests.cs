@@ -739,7 +739,7 @@ public sealed class OppsTests
     {
         var reason = Price(Request(Done(code) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!;
         Assert.Equal(ReasonCodes.FacilityListOnly, reason.Code);
-        Assert.Equal($"Breaking B has no separate amount to estimate for {code}. The hospital outpatient list gives it {status}.", reason.Text);
+        Assert.Equal($"Breaking B has no fee schedule amount to estimate for {code}. The hospital outpatient list gives it {status}.", reason.Text);
     }
 
     // PS-04: status indicator A is paid under another fee schedule, so the line keeps the general reason.

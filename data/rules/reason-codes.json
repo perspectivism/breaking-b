@@ -392,8 +392,8 @@
     },
     {
       "code": "facility_list_only",
-      "text": "Breaking B has no separate amount to estimate for {code}. {statuses}",
-      "summary": "A facility payment system lists the code without a separate amount.",
+      "text": "Breaking B has no fee schedule amount to estimate for {code}. {statuses}",
+      "summary": "A facility payment system lists the code without a fee schedule amount.",
       "appliesTo": ["result"],
       "nextSteps": ["lookUp"]
     },

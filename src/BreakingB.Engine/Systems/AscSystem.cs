@@ -362,6 +362,9 @@ public sealed class AscSystem : PaymentSystem
         : $"ASC payment indicator {indicator}, with no national amount";
 
     /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
+    /// <summary>Whether a typed rate can price the line in an ASC: the contractor prices it, with no national amount.</summary>
+    internal static bool ByContractorOnly(AscRate rate) => ByContractor.Contains(rate.Indicator);
+
     internal static bool Paid(AscRate rate) => Adjusted.Contains(rate.Indicator) || Unadjusted.Contains(rate.Indicator);
 
     /// <summary>Whether the line is a surgical procedure the multiple procedure discount applies to.</summary>

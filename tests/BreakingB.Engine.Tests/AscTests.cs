@@ -176,17 +176,25 @@ public sealed class AscTests
     {
         var reason = Price(Request(Done(code) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!;
         Assert.Equal(ReasonCodes.FacilityListOnly, reason.Code);
-        Assert.Equal($"Breaking B has no separate amount to estimate for {code}. The ambulatory surgical center list gives it {status}.", reason.Text);
+        Assert.Equal($"Breaking B has no fee schedule amount to estimate for {code}. The ambulatory surgical center list gives it {status}.", reason.Text);
     }
 
-    // PS-04: an indicator the contractor prices is named with what it means.
+    // PS-04: an indicator the contractor prices asks for the ASC setting, where a typed rate can price it (ENG-13).
     [Fact]
     [Trait("Req", "PS-04")]
     [Trait("Rule", "asc.rate")]
-    public void A_contractor_priced_indicator_is_named_with_what_it_means() =>
-        Assert.EndsWith(
-            "The ambulatory surgical center list gives it ASC payment indicator J7, priced by the Medicare contractor, with no national amount.",
-            Price(Request(Done(PassThrough) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!.Text);
+    public void A_contractor_priced_indicator_asks_for_the_setting() =>
+        Assert.Equal(ReasonCodes.SettingNeeded, Price(Request(Done(PassThrough) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!.Code);
+
+    // PS-04: on a date without an ASC release, no earlier release's status is given as the code's; the setting says what is missing.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void A_date_without_an_ASC_release_states_no_earlier_status()
+    {
+        var earlier = World with { Asc = Dataset("asc", Release(Rates, Span("2025-01-01", "2026-04-01"))) };
+        Assert.Equal(ReasonCodes.SettingNeeded, Price(Request(Done(Packaged) with { Setting = null }), earlier, new AscSystem()).Requested.Line().Unavailable!.Code);
+    }
 
     // PS-04: on a date no loaded ASC release covers, a code a loaded release pays still asks for the setting, which then
     // says what data is missing.
@@ -207,7 +215,7 @@ public sealed class AscTests
     {
         var both = World with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [Packaged] = new OppsRate("N", null, null, null, null, null, Row("rate_opps", 2)) }.ToFrozenDictionary()))) };
         Assert.Equal(
-            $"Breaking B has no separate amount to estimate for {Packaged}. The hospital outpatient list gives it status indicator N, packaged into the payment for other services. The ambulatory surgical center list gives it ASC payment indicator N1, packaged into the procedure it goes with.",
+            $"Breaking B has no fee schedule amount to estimate for {Packaged}. The hospital outpatient list gives it status indicator N, packaged into the payment for other services. The ambulatory surgical center list gives it ASC payment indicator N1, packaged into the procedure it goes with.",
             Price(Request(Done(Packaged) with { Setting = null }), both, new AscSystem(), new OppsSystem()).Requested.Line().Unavailable!.Text);
     }
 

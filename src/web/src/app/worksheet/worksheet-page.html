@@ -1,44 +1,47 @@
+@let showsClear = worksheet().lines.length > 0 || store.priced() || store.cleared();
 <div class="head">
   <h1>Worksheet</h1>
   <div class="tools">
-    <input
-      #file
-      id="import-file"
-      type="file"
-      accept=".csv,text/csv"
-      class="visually-hidden"
-      tabindex="-1"
-      aria-hidden="true"
-      (change)="importFile($event)"
-    />
-    <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && file.click()">
-      Import CSV
-    </button>
-    <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
-      Paste rows
-    </button>
-    @if (worksheet().lines.length > 0 || store.priced() || store.cleared()) {
-      <button
-        id="clear-worksheet"
-        type="button"
-        [attr.aria-disabled]="locked() || !store.clearable()"
-        (click)="clear()"
-      >
-        Clear worksheet
+    <div class="buttons">
+      <input
+        #file
+        id="import-file"
+        type="file"
+        accept=".csv,text/csv"
+        class="visually-hidden"
+        tabindex="-1"
+        aria-hidden="true"
+        (change)="importFile($event)"
+      />
+      <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && file.click()">
+        Import CSV
       </button>
-    }
+      <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
+        Paste rows
+      </button>
+      @if (showsClear) {
+        <button
+          id="clear-worksheet"
+          type="button"
+          [attr.aria-disabled]="locked() || !store.clearable()"
+          (click)="clear()"
+        >
+          Clear worksheet
+        </button>
+      }
+    </div>
+    <!-- Under the buttons, at their end. Its row is held while Clear worksheet shows, so nothing moves when it says
+         something or stops, and a second press lands on the same button (DSN-09). -->
+    <p class="cleared" [class.held]="showsClear" role="status">
+      @if (store.cleared()) {
+        Worksheet cleared.
+        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
+      } @else if (store.undone()) {
+        Worksheet restored.
+      }
+    </p>
   </div>
 </div>
-<!-- In a row of its own under the buttons, so a second press lands on Clear worksheet again, not on another button (DSN-09). -->
-<p class="cleared" role="status">
-  @if (store.cleared()) {
-    Worksheet cleared.
-    <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
-  } @else if (store.undone()) {
-    <!-- Kept until the next edit, so the row does not close under a second press of Undo. -->
-    Worksheet restored.
-  }
-</p>
 <!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
 <details class="how" [open]="startsEmpty">
   <summary>How to price</summary>
@@ -652,6 +655,7 @@
               <button
                 type="button"
                 [attr.aria-disabled]="locked()"
+                [id]="'remove-' + line.key"
                 [attr.aria-label]="'Remove line ' + n"
                 (click)="remove(line.key)"
               >
@@ -941,7 +945,7 @@
                   }
                   @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
                     <p>
-                      <app-status kind="caution">Your rate was not used</app-status>
+                      <app-status kind="caution">Your rate</app-status>
                       {{ why.text }}
                     </p>
                   }
@@ -991,7 +995,9 @@
 
 <div class="bar">
   @if (worksheet().lines.length > 0) {
-    <button type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">Add a line</button>
+    <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
+      Add a line
+    </button>
   }
   <div class="edits" role="group" aria-label="Edits">
     <!-- Offered once there is an edit to undo or redo. -->

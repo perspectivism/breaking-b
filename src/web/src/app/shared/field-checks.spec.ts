@@ -13,6 +13,13 @@ import {
 import { settingsLimits } from '../admin/settings-limits';
 import { yearChoices } from '../admin/years';
 
+// The test page has no layout: bringing a field into view only scrolls nothing.
+beforeAll(() => {
+  if (!('scrollIntoView' in Element.prototype)) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: () => undefined });
+  }
+});
+
 describe('settings field checks', () => {
   it('applies the server’s limits, ends included [ADM-03]', () => {
     const hours = settingsLimits.checkEveryHours;

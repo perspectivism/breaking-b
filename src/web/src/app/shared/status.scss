@@ -4,6 +4,11 @@
   gap: var(--space-1);
 }
 
+// A marker in a label, such as Changed, sits on the label's line without raising it.
+:host(.marker) {
+  vertical-align: top;
+}
+
 svg {
   flex: none;
   fill: none;

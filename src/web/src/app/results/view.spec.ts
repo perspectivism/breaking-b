@@ -453,16 +453,14 @@ describe('A total that leaves out a line with no estimate (ENG-09)', () => {
     expect(labelsOf(left)).toEqual([supplied]);
   });
 
-  it('names every line left out in one note, a year with no priced line included', () => {
+  it('says the engine note once, and nothing when every line has an estimate', () => {
     const label = {
       reason: 'priced_lines_only',
-      text: 'For priced lines only. Not included: line 2.',
+      text: 'For priced lines only. Not included: lines 2 and 4.',
     };
     const unpriced = (id: string) => ({ ...line(id, []), estimates: [] });
     const lines = [line('1', []), unpriced('2'), unpriced('4')];
-    expect(pricedOnly({ lines, labels: [label, supplied] })).toEqual([
-      'For priced lines only. Not included: lines 2 and 4.',
-    ]);
+    expect(pricedOnly({ lines, labels: [label, label, supplied] })).toEqual([label.text]);
     expect(pricedOnly({ lines, labels: [supplied] })).toEqual([]);
     expect(pricedOnly({ lines: [line('1', [])], labels: [label] })).toEqual([]);
   });

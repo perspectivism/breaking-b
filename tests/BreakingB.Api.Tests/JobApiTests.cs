@@ -930,6 +930,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var visit = results[1].GetProperty("requested").GetProperty("estimates")[0];
         Assert.Equal(JsonValueKind.Null, visit.GetProperty("amounts").GetProperty("allowed").GetProperty("value").ValueKind);
         Assert.Contains("linked_line_unavailable", visit.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("It depends on line 1, which is unavailable.", visit.GetRawText(), StringComparison.Ordinal);
         Assert.Equal("30.00", results[2].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
     }
 
@@ -1010,7 +1011,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var requested = JsonSerializer.Deserialize<LineBodyResult>(line.GetProperty("requested").GetRawText(), ApiFactory.Json)!;
         var hospital = Assert.Single(requested.Estimates);
         var practitioner = hospital with { PaymentSystem = Bulk.Pricing.JobLines.Practitioner };
-        var reason = ResultWriter.Reason(new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", "2")));
+        var reason = ResultWriter.Reason(Reason.LinkedUnavailable(["2"]));
 
         var withheld = Bulk.Pricing.JobLines.WithholdHospital(requested with { Estimates = [hospital, practitioner] }, reason);
         Assert.Null(withheld.Unavailable);

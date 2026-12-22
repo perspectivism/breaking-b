@@ -261,7 +261,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         page.FileChooser += (_, _) => chose = true;
         var clear = page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" });
         await clear.ScrollIntoViewIfNeededAsync();
-        var before = await ButtonsAsync(page, ".head .tools button");
+        var before = await ButtonsAsync(page, ".head .buttons button");
         var box = (await clear.BoundingBoxAsync())!;
         await page.Mouse.DblClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
 
@@ -269,7 +269,15 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(Code(page, 1)).ToBeHiddenAsync();
         await Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
         Assert.False(chose, $"The second press opened Import CSV at {width} px.");
-        Assert.Equal(before, await ButtonsAsync(page, ".head .tools button"));
+        if (width >= 768)
+        {
+            // The note sits under the buttons, at their end.
+            var note = (await page.Locator(".cleared").BoundingBoxAsync())!;
+            var end = (await clear.BoundingBoxAsync())!;
+            Assert.True(Math.Abs((note.X + note.Width) - (end.X + end.Width)) < 2, $"The note is not under Clear worksheet at {width} px.");
+        }
+
+        Assert.Equal(before, await ButtonsAsync(page, ".head .buttons button"));
 
         await page.WaitForTimeoutAsync(600);
         await page.GetByRole(AriaRole.Button, new() { Name = "Undo" }).First.ClickAsync();
@@ -342,6 +350,25 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(200);
         await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
 
+        // The first edit after Undo moves nothing above the settings: the note's row stays.
+        var zip = page.GetByLabel("ZIP code");
+        await zip.ScrollIntoViewIfNeededAsync();
+        var settings = page.GetByRole(AriaRole.Heading, new() { Name = "Location and settings" });
+        var at = (await settings.BoundingBoxAsync())!.Y;
+        await zip.PressAsync("End");
+        await zip.PressSequentiallyAsync("1");
+        await page.WaitForTimeoutAsync(200);
+        Assert.Equal(at, (await settings.BoundingBoxAsync())!.Y);
+        await zip.PressAsync("Backspace");
+
+        // Ctrl+Z at once after Clear worksheet is its Undo: a key of its own, never a second press.
+        await page.WaitForTimeoutAsync(600);
+        await clear.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForTimeoutAsync(100);
+        await page.Keyboard.PressAsync("Control+z");
+        await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
+
         // Enter held on Clear worksheet clears once.
         await page.WaitForTimeoutAsync(600);
         await clear.FocusAsync();
@@ -357,7 +384,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(Code(page, 1)).ToBeHiddenAsync();
     }
 
-    // Remove pressed twice removes one line, as the next line moves under the pointer; focus goes to its Undo (WS-04).
+    // Remove pressed twice removes one line, as the next line moves under the pointer. Focus goes, without scrolling, to
+    // the Remove of the line that took its place; the note's Undo brings the line back with focus on its code (WS-04).
     [Theory]
     [InlineData(375)]
     [InlineData(1280)]
@@ -375,7 +403,76 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(300);
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" }).GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
-        await Expect(page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") })).ToBeFocusedAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" })).ToBeFocusedAsync();
+
+        // By keyboard: Enter twice removes one more line, and the page does not scroll.
+        await page.WaitForTimeoutAsync(600);
+        var scrolled = await ScrollAsync(page);
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForTimeoutAsync(200);
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForTimeoutAsync(300);
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
+        Assert.True(await ScrollAsync(page) <= scrolled, $"The page scrolled down at {width} px.");
+
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).First.ClickAsync();
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
+        await Expect(page.Locator("input:focus")).ToHaveAttributeAsync("aria-label", new Regex("^Line [12] code$"));
+    }
+
+    // Duplicate pressed twice makes one copy (DSN-09).
+    [Fact]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "DSN-09")]
+    public async Task Duplicate_pressed_twice_makes_one_copy()
+    {
+        var page = await ReadyAsync(lines: 2);
+        var duplicate = page.GetByRole(AriaRole.Button, new() { Name = "Duplicate" }).First;
+        await duplicate.ScrollIntoViewIfNeededAsync();
+        var box = (await duplicate.BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(300);
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+    }
+
+    // Price with a malformed field brings the field into view; a second click there lands on nothing that moved (DSN-09).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(768)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task Price_pressed_twice_with_a_malformed_field_keeps_focus_on_the_field(int width)
+    {
+        var page = await ReadyAsync(lines: 4, width: width);
+        await page.GetByLabel("Line 1 units").FillAsync("abc");
+        var price = page.Locator("#price");
+        await price.ScrollIntoViewIfNeededAsync();
+        var box = (await price.BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(300);
+        await Expect(page.GetByLabel("Line 1 units")).ToBeFocusedAsync();
+        await Expect(page.Locator("details[open] summary").Filter(new() { HasText = "Coverage and coding edits" })).ToHaveCountAsync(0);
+    }
+
+    // A click from a key is never taken for a second pointer press, wherever the pointer last was (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "DSN-03")]
+    public async Task A_key_press_is_never_taken_for_a_second_pointer_press()
+    {
+        var page = await ReadyAsync();
+        await page.Mouse.ClickAsync(8, 8);
+        await page.Locator("#price").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" }).First.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("fieldset.deductible select").First).ToBeFocusedAsync();
     }
 
     // Ctrl+Enter in the Paste rows dialog belongs to the dialog: nothing is priced behind it.
@@ -790,6 +887,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(page.Locator("#modifiers-" + await LineKeyAsync(page) + "-error")).ToHaveCountAsync(0);
         }
     }
+
+    private static Task<int> ScrollAsync(IPage page) => page.EvaluateAsync<int>("() => Math.round(window.scrollY)");
 
     /// <summary>Each matching button's name and box in the document, to compare before and after a press.</summary>
     private static Task<string> ButtonsAsync(IPage page, string selector) =>

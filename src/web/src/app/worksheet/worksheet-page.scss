@@ -10,24 +10,31 @@ h2 {
   font-size: var(--font-size-large);
 }
 
-.head .tools,
+.buttons,
 .edits {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-// Empty, the live region takes no place. Under Clear worksheet, at the end on a wide screen.
+// The buttons, and under them, at their end, what Clear worksheet did.
+.tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+// Empty and not held, the live region takes no place.
 .cleared {
-  margin: var(--space-2) 0 0;
+  margin: 0;
 
-  @media (width >= 60rem) {
-    text-align: end;
-  }
-
-  &:empty {
+  &:empty:not(.held) {
     position: absolute;
   }
+}
+
+.held {
+  min-height: var(--target-size);
 }
 
 .head {
@@ -50,7 +57,8 @@ h2 {
 }
 
 .hint,
-.need {
+.need,
+.marker {
   font-size: var(--font-size-small);
 }
 
@@ -59,7 +67,8 @@ h2 {
   margin: var(--space-1) 0 0;
 }
 
-.need {
+.need,
+.marker {
   font-weight: normal;
 }
 
@@ -70,8 +79,6 @@ h2 {
 
 .marker {
   margin-inline-start: var(--space-2);
-  font-size: var(--font-size-small);
-  font-weight: normal;
 }
 
 // As wide as the page at most, however long a setting's name (RESP-01).

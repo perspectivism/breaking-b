@@ -341,9 +341,10 @@ internal static class CostSharing
 
     private static void Label(IReadOnlyList<EvaluatedLine> lines, PricingRequest request, Dictionary<int, HashSet<string>> drawn)
     {
+        // Every line left out, in any year, so each year's label names the same lines and the estimate says them once.
+        var leftOut = Reason.Lines(lines.Where(l => l.LeftOut).Select(l => l.Request.Id));
         foreach (var year in lines.GroupBy(l => l.Request.DateOfService.Year))
         {
-            var leftOut = Reason.Lines(year.Where(l => l.LeftOut).Select(l => l.Request.Id));
             foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && drawn.GetValueOrDefault(year.Key)?.Contains(d.Line.Line.Id) == true))
             {
                 if (leftOut.Length > 0)

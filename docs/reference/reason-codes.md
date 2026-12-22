@@ -68,7 +68,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `drug_340b_rate_unknown` | Breaking B cannot work out the 340B rate of {code}: {why}. | The 340B rate of the drug cannot be worked out from what CMS publishes. | amount, result | Supply a rate |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
-| `facility_list_only` | Breaking B has no separate amount to estimate for {code}. {statuses} | A facility payment system lists the code without a separate amount. | result | Look up |
+| `facility_list_only` | Breaking B has no fee schedule amount to estimate for {code}. {statuses} | A facility payment system lists the code without a fee schedule amount. | result | Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hospital_patient` | For a hospital's patient, {what}. | Medicare pays a practitioner less, or nothing, for a hospital's patient. | label |  |

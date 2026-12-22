@@ -355,11 +355,14 @@ internal sealed class Evaluation
     {
         var ascOn = _systems.OfType<AscSystem>().Any();
         var oppsOn = _systems.OfType<OppsSystem>().Any();
-        var ascRow = ascOn ? AscSystem.ListedRate(context) : null;
+        // A paid row, or one the contractor prices, asks for the setting; so does a row in an earlier release when no release
+        // covers the date, since the setting then says what data is missing. Statuses come from the date's own release.
+        var ascRow = ascOn ? AscSystem.RateOf(context) : null;
+        var ascListed = ascOn && (ascRow is { } dated ? AscSystem.Paid(dated) || AscSystem.ByContractorOnly(dated) : AscSystem.ListedRate(context) is not null);
         var oppsRow = oppsOn ? OppsSystem.RowOf(context) : null;
         (string Setting, string Place, string Choice)[] settings =
         [
-            .. ascRow is { } asc && AscSystem.Paid(asc) ? [(AscSystem.Setting, "an ambulatory surgical center", "Ambulatory surgical center")] : Array.Empty<(string, string, string)>(),
+            .. ascListed ? [(AscSystem.Setting, "an ambulatory surgical center", "Ambulatory surgical center")] : Array.Empty<(string, string, string)>(),
             .. oppsRow is { } opps && OppsSystem.Priced.Contains(opps.Indicator) ? [(OppsSystem.Setting, "a hospital outpatient department", "Hospital outpatient")] : Array.Empty<(string, string, string)>(),
         ];
         settings = [.. settings.Where(s => s.Setting != context.Line.Setting)];
@@ -378,7 +381,7 @@ internal sealed class Evaluation
         [
             .. oppsRow is { Indicator: not ("A" or "Y") } listed && !OppsSystem.Priced.Contains(listed.Indicator)
                 ? [$"The hospital outpatient list gives it {OppsSystem.StatusText(listed.Indicator)}."] : Array.Empty<string>(),
-            .. ascRow is { } unpaid && !AscSystem.Paid(unpaid)
+            .. ascRow is { } unpaid && !AscSystem.Paid(unpaid) && !AscSystem.ByContractorOnly(unpaid)
                 ? [$"The ambulatory surgical center list gives it {AscSystem.StatusText(unpaid.Indicator)}."] : Array.Empty<string>(),
         ];
         return statuses.Length > 0

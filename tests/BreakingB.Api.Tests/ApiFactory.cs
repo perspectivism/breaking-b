@@ -121,6 +121,12 @@ public static class Http
     public static Task<HttpResponseMessage> Get(this HttpClient client, string path) =>
         client.GetAsync(new Uri(path, UriKind.Relative), Cancel);
 
-    public static async Task<JsonElement> JsonAsync(this HttpResponseMessage response) =>
-        await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+    /// <summary>The body as JSON. Every reason text in it must have its details filled in: none keeps a placeholder.</summary>
+    public static async Task<JsonElement> JsonAsync(this HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync(Cancel);
+        var unfilled = System.Text.RegularExpressions.Regex.Match(body, @"""(text|detail)"":""[^""]*\{[a-z]\w*\}");
+        Assert.False(unfilled.Success, $"A reason text keeps a placeholder: {unfilled.Value}");
+        return JsonSerializer.Deserialize<JsonElement>(body);
+    }
 }

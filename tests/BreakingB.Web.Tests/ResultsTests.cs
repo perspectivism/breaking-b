@@ -476,9 +476,12 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(page.GetByText("Choose the payment system your rate is for.")).ToBeVisibleAsync();
 
         // A rate for a payment system that does not match the line is refused, and the line says so (ENG-13).
+        // A person takes longer than the moment a press at the same spot is held back after the page moved (DSN-09).
+        await page.WaitForTimeoutAsync(600);
         await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("physician-fee-schedule");
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
-        await Expect(page.GetByText("Your rate was not used")).ToBeVisibleAsync();
+        await Expect(page.Locator("app-worksheet-page").GetByText("The supplied rate was not used").First).ToBeVisibleAsync();
+        await Expect(page.Locator("app-results .unavailable")).ToContainTextAsync("The supplied rate was not used");
         await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("dmepos");
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
 

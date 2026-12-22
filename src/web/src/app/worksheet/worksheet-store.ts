@@ -125,7 +125,7 @@ export class WorksheetStore {
   private revealNext = false;
   /** Whether the worksheet was just cleared, so Undo can bring it back. */
   readonly cleared = signal(false);
-  /** Whether Undo just brought the worksheet back, said in the same place until the next edit or clear. */
+  /** Whether Undo just brought the worksheet back, said in its place until the next price, clear or leaving the page. */
   readonly undone = signal(false);
   private clearedFrom: {
     history: History<Worksheet>;
@@ -227,7 +227,6 @@ export class WorksheetStore {
       merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
     );
     this.restored.set(false);
-    this.undone.set(false);
     this.serverProblems.set([]);
     // A ZIP code or setting typed after Clear worksheet keeps its Undo; a line added ends it.
     if (after.lines.length > 0) {
@@ -313,19 +312,32 @@ export class WorksheetStore {
     try {
       const end = await this.loads.follow(ids, show);
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
-        // Reported beside the load; focus stays where the person is. A reprice that cannot start is left to them.
-        const repriced = this.price();
-        this.dataLoad.update(
-          (d) =>
-            d && {
-              ...d,
-              text: `${d.text} ${repriced ? 'Repriced with it.' : 'Choose Reprice to use it.'}`,
-            },
-        );
+        // Reported beside the load when the reprice ends; focus stays where the person is. One that cannot start, fails
+        // or is canceled is left to them; with no lines there is nothing to reprice.
+        const loaded = this.dataLoad()?.text ?? '';
+        if (this.price()) {
+          this.afterLoad = loaded;
+        } else if (this.worksheet().lines.length > 0) {
+          this.repriced(loaded, false);
+        }
       }
     } catch (error) {
       this.dataLoad.set({ text: loadFailure(error), busy: false, reasons: [] });
     }
+  }
+
+  /** The load note's text while the reprice after it runs. */
+  private afterLoad: string | null = null;
+
+  private repriced(loaded: string, done: boolean): void {
+    this.afterLoad = null;
+    this.dataLoad.update(
+      (d) =>
+        d && {
+          ...d,
+          text: `${loaded} ${done ? 'Repriced with it.' : 'Choose Reprice to use it.'}`,
+        },
+    );
   }
 
   /** Shows a line's rate field for the payment system a result named (ENG-13). */
@@ -468,6 +480,7 @@ export class WorksheetStore {
       return false;
     }
     this.revealNext = reveal;
+    this.undone.set(false);
     const { body: entered, ids } = request(worksheet);
     const dates = referenceDates(this.accepted(), ids);
     const body = dates.length > 0 ? { ...entered, referenceDates: dates } : entered;
@@ -483,6 +496,9 @@ export class WorksheetStore {
       this.inFlight.set(false);
       if (outcome && this.revealNext) {
         this.revealPending.set(true);
+      }
+      if (this.afterLoad !== null) {
+        this.repriced(this.afterLoad, !!outcome);
       }
       this.revealNext = false;
       if (outcome) {
@@ -565,6 +581,9 @@ export class WorksheetStore {
   /** Returns to editing at once; a late response is discarded. */
   cancel(): void {
     this.revealNext = false;
+    if (this.afterLoad !== null && this.request) {
+      this.repriced(this.afterLoad, false);
+    }
     this.request?.subscription.unsubscribe();
     this.request = null;
     this.inFlight.set(false);

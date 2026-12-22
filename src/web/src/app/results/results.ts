@@ -1,6 +1,7 @@
 import {
   Component,
   DOCUMENT,
+  DestroyRef,
   Injector,
   afterNextRender,
   computed,
@@ -80,6 +81,10 @@ import { bringIntoView } from '../shared/bring-into-view';
               <app-coverage [coverage]="c" />
             }
             <p>{{ u.detail }}</p>
+            <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
+            @for (refused of u.refusedRates ?? []; track refused.line) {
+              <p><app-status kind="caution">Your rate</app-status> {{ refused.text }}</p>
+            }
             @if (u.availablePricingDates.length > 0) {
               <p class="hint">Available pricing dates: {{ ranges(u.availablePricingDates) }}</p>
             }
@@ -354,17 +359,24 @@ export class Results {
       );
     });
     // A new estimate that removed the focused button, such as Load data and reprice, leaves focus on the estimate
-    // rather than the page, without moving it. Not when the results first show.
-    let shown = false;
+    // rather than the page, without moving it. Only then: focus the person put on the page itself stays there.
+    let focused: Element | null = null;
+    const follow = (event: FocusEvent) => {
+      focused = event.target instanceof Element ? event.target : null;
+    };
+    this.document.addEventListener('focusin', follow);
+    inject(DestroyRef).onDestroy(() => {
+      this.document.removeEventListener('focusin', follow);
+    });
     effect(() => {
       this.priced();
-      if (!shown) {
-        shown = true;
-        return;
-      }
       afterNextRender(
         () => {
-          if (this.document.activeElement === this.document.body) {
+          if (
+            this.document.activeElement === this.document.body &&
+            focused &&
+            !focused.isConnected
+          ) {
             this.document.getElementById('estimate-heading')?.focus({ preventScroll: true });
           }
         },

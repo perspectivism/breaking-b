@@ -28,25 +28,26 @@ public sealed partial record Reason
 
     internal static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// <summary>Line IDs in words: "2", "2 and 3", "2, 3 and 4".</summary>
+    /// <summary>Line IDs in words, in line order: "2", "2 and 3", "2, 3 and 4".</summary>
     internal static string Ids(IEnumerable<string> ids)
     {
-        var list = ids.ToList();
+        var list = ids.Distinct().OrderBy(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue)
+            .ThenBy(id => id, StringComparer.Ordinal).ToList();
         return list.Count <= 1 ? string.Concat(list) : $"{string.Join(", ", list.Take(list.Count - 1))} and {list[^1]}";
     }
 
     /// <summary>"line 2", "lines 2 and 3", "lines 2, 3 and 4"; capitalized to start a sentence; empty for none.</summary>
     internal static string Lines(IEnumerable<string> ids, bool capital = false)
     {
-        var list = ids.ToList();
+        var list = ids.Distinct().ToList();
         var word = (capital ? "L" : "l") + (list.Count == 1 ? "ine" : "ines");
         return list.Count == 0 ? "" : $"{word} {Ids(list)}";
     }
 
     /// <summary>The lines a line depends on, which have no estimate.</summary>
-    internal static Reason LinkedUnavailable(IEnumerable<string> ids)
+    public static Reason LinkedUnavailable(IEnumerable<string> ids)
     {
-        var list = ids.ToList();
+        var list = ids.Distinct().ToList();
         return new(ReasonCodes.LinkedLineUnavailable, ("lines", Lines(list)), ("is", list.Count == 1 ? "is" : "are"));
     }
 

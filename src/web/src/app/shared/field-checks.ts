@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { bringIntoView } from './bring-into-view';
 import type { Limit } from '../admin/settings-limits';
 import { latestToday, utcToday } from './when';
 
@@ -124,7 +125,7 @@ export class FieldChecks {
       // After the errors render, so a screen reader reads the field with its error.
       const first = wrong[0][0];
       setTimeout(() => {
-        document.getElementById(first)?.focus();
+        bringIntoView(document.getElementById(first));
       });
     }
     return wrong.length === 0;

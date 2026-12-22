@@ -270,3 +270,30 @@ public sealed class LoadWhileEditingTests(DataTests.App web) : IClassFixture<Dat
         await Expect(page.GetByText("Repriced with it.")).ToHaveCountAsync(0);
     }
 }
+
+/// <summary>A load whose reprice fails, with a catalog of its own, since a load changes it.</summary>
+public sealed class LoadThenFailedRepriceTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    // A reprice after a load that fails is not reported as done (ING-23).
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "WS-07")]
+    public async Task A_failed_reprice_after_a_load_asks_for_Reprice()
+    {
+        var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+        await page.RouteAsync("**/api/v1/price", route => route.AbortAsync());
+
+        web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
+        await web.FinishLoadsAsync("Synthetic drugs October 2026");
+        await Expect(page.GetByText("Medicare data loaded. Choose Reprice to use it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Repriced with it.")).ToHaveCountAsync(0);
+    }
+}

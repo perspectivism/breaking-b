@@ -10,7 +10,9 @@ let lastPress: { x: number; y: number; at: number } | null = null;
 let moved: { x: number; y: number; at: number } | null = null;
 
 function stale(event: MouseEvent): boolean {
+  // A click from a key or a script has no pointer behind it (detail 0) and is never stale.
   return (
+    !(event.type.endsWith('click') && event.detail === 0) &&
     !!moved &&
     performance.now() - moved.at < moment &&
     Math.abs(event.clientX - moved.x) < near &&
@@ -41,7 +43,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener(
     'keydown',
     (event) => {
-      const button = event.target instanceof Element && event.target.closest('button');
+      const button = event.target instanceof Element && event.target.closest('button, summary');
       if (event.repeat && button && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
       }

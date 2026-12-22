@@ -23,7 +23,7 @@ import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
 import { PriceSteps } from '../shell/price-steps';
 import { typing } from '../shell/shortcuts';
-import { pageMoved } from '../shared/bring-into-view';
+import { bringIntoView, pageMoved } from '../shared/bring-into-view';
 import { CodeSearch } from './code-search';
 import { CountySearch } from './county-search';
 import { HospitalSearch } from './hospital-search';
@@ -137,7 +137,7 @@ export class WorksheetPage {
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly located = signal<Located>({ kind: 'none' });
   private readonly paste = viewChild.required(PasteRows);
-  /** Conditional fields that just appeared, for screen readers (WS-06). */
+  /** Conditional fields that just appeared, and lines just removed, for screen readers (WS-06). */
   protected readonly appeared = signal('');
   private shownFields: ReadonlySet<string> | null = null;
 
@@ -234,6 +234,7 @@ export class WorksheetPage {
     // An estimate that arrives after the person left the worksheet is not brought into view when they come back.
     inject(DestroyRef).onDestroy(() => {
       this.store.dropReveal();
+      this.store.undone.set(false);
     });
     // Announce conditional fields as they appear, not those already there when the page opens (WS-06).
     effect(() => {
@@ -281,36 +282,37 @@ export class WorksheetPage {
 
   /** Clears the worksheet; focus goes to the Undo under the button. */
   protected clear(): void {
-    if (this.locked() || !this.store.clearable() || this.justPressed()) {
+    if (this.locked() || !this.store.clearable() || this.justPressed('clear', 'undoClear')) {
       return; // Nothing to clear, or a second press: focus stays on the button.
     }
     this.store.clear();
-    this.pressed();
+    this.pressed('clear');
     setTimeout(() => document.getElementById('undo-clear')?.focus());
   }
 
-  protected undoClear(): void {
-    if (this.justPressed()) {
+  /** Brings the worksheet back; Ctrl+Z, a key of its own, is never taken for a second press. */
+  protected undoClear(byShortcut = false): void {
+    if (this.justPressed('clear') && !byShortcut) {
       return;
     }
     this.store.undoClear();
-    this.pressed();
+    this.pressed('undoClear');
     setTimeout(() => document.getElementById('clear-worksheet')?.focus());
   }
 
   /**
-   * When Clear worksheet, its Undo or Remove last acted: a second press at once, by key or on what moved under the
-   * pointer, is not taken as another (DSN-09).
+   * What last acted, and when: a second press at once, by key or on what moved under the pointer, is not taken for the
+   * action that took the first one's place, as Undo takes Clear worksheet's (DSN-09).
    */
-  private pressedAt = 0;
+  private last = { action: '', at: 0 };
 
-  private pressed(): void {
-    this.pressedAt = Date.now();
+  private pressed(action: string): void {
+    this.last = { action, at: Date.now() };
     pageMoved();
   }
 
-  private justPressed(): boolean {
-    return Date.now() - this.pressedAt < 500;
+  private justPressed(...actions: string[]): boolean {
+    return actions.includes(this.last.action) && Date.now() - this.last.at < 500;
   }
 
   // Adding and changing lines.
@@ -402,24 +404,46 @@ export class WorksheetPage {
     return value as DeductibleStatus;
   }
 
-  /** Removes a line; focus goes to its Undo in the note under the lines. */
+  /**
+   * Removes a line, said in the note under the lines. Focus goes, without scrolling, to the Remove of the line that takes
+   * its place, else the one before it, else Add a line.
+   */
   protected remove(key: string): void {
-    if (this.locked() || this.justPressed()) {
+    if (this.locked() || this.justPressed('remove')) {
       return;
     }
+    const at = this.worksheet().lines.findIndex((l) => l.key === key);
     this.store.edit((ws) => removeLine(ws, key));
-    this.pressed();
-    setTimeout(() => document.getElementById('undo-remove-' + key)?.focus());
+    this.pressed('remove');
+    this.appeared.set(`Line ${String(at + 1)} removed. Undo is in the note under the lines.`);
+    setTimeout(() => {
+      const lines = this.worksheet().lines;
+      const next = lines.at(Math.min(at, lines.length - 1));
+      const target = next
+        ? document.getElementById('remove-' + next.key)
+        : document.getElementById('add-line');
+      target?.focus({ preventScroll: true });
+    });
   }
 
+  /** Brings a removed line back; focus goes to its code. */
   protected bringBack(key: string): void {
-    if (!this.justPressed()) {
-      this.store.bringBack(key);
+    if (this.justPressed('bringBack')) {
+      return;
     }
+    this.store.bringBack(key);
+    this.pressed('bringBack');
+    setTimeout(() => {
+      bringIntoView(document.getElementById('code-' + key), 'nearest');
+    });
   }
 
   protected duplicate(key: string): void {
+    if (this.locked() || this.justPressed('duplicate')) {
+      return;
+    }
     this.store.edit((ws) => duplicateLine(ws, key));
+    this.pressed('duplicate');
   }
 
   /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */
@@ -592,9 +616,11 @@ export class WorksheetPage {
     this.quiet.set(new Set());
     if (this.store.problems().length > 0) {
       // The errors show at once; focus goes to the first, after they render.
-      setTimeout(() =>
-        document.querySelector<HTMLElement>('app-worksheet-page [aria-invalid="true"]')?.focus(),
-      );
+      setTimeout(() => {
+        bringIntoView(
+          document.querySelector<HTMLElement>('app-worksheet-page [aria-invalid="true"]'),
+        );
+      });
       return;
     }
     this.store.price(true);
@@ -618,7 +644,7 @@ export class WorksheetPage {
     ) {
       // Ctrl+Z right after Clear worksheet is its Undo; in a field or an open dialog it stays the browser's undo.
       event.preventDefault();
-      this.undoClear();
+      this.undoClear(true);
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !inDialog(event)) {
       event.preventDefault();
       this.price();

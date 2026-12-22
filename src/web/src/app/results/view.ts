@@ -458,24 +458,16 @@ export function sharedLabels(group: Group): Schemas['ReasonBody'][] {
   );
 }
 
-/** "line 2", "lines 2 and 3", "lines 2, 3 and 4", as the engine names lines. */
-export function lineWords(ids: readonly string[]): string {
-  const named =
-    ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}` : ids.join('');
-  return `${ids.length === 1 ? 'line' : 'lines'} ${named}`;
-}
-
 /**
- * "For priced lines only. Not included: lines 2 and 3." where lines have no estimate and shares are for priced lines
- * only: one note for the whole estimate, every calendar year's lines in it, with the way to each line's reason (ENG-09).
+ * "For priced lines only. Not included: lines 2 and 3." where a line has no estimate: the engine names every line left
+ * out, in any year, so the estimate set says it once, with the way to each line's reason (ENG-09).
  */
 export function pricedOnly(set: {
   lines: readonly Schemas['LineBodyResult'][];
   labels: readonly Schemas['ReasonBody'][];
 }): string[] {
-  const left = set.lines.filter((l) => l.estimates.length === 0).map((l) => l.id);
-  return left.length > 0 && set.labels.some((l) => l.reason === 'priced_lines_only')
-    ? [`For priced lines only. Not included: ${lineWords(left)}.`]
+  return set.lines.some((l) => l.estimates.length === 0)
+    ? [...new Set(set.labels.filter((l) => l.reason === 'priced_lines_only').map((l) => l.text))]
     : [];
 }
 

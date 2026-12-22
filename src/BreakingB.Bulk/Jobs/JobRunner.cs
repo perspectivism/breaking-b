@@ -163,7 +163,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             return withheld;
         }
 
-        var linked = new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", held.Keys.Order())));
+        var linked = Reason.LinkedUnavailable(held.Keys.Select(k => k.ToString(CultureInfo.InvariantCulture)));
         var data = await pricing.DataAsync(publishedAsOf is null ? lease.BundleId : null, publishedAsOf);
         var heldDays = held.Values.Select(l => l.Fields.DateOfService).ToHashSet();
         var everyDate = heldDays.Contains(null) || held.Values.Any(l => OppsSystem.ChangesEveryDate(l.Fields.Modifiers));

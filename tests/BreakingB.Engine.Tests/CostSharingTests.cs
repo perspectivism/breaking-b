@@ -169,6 +169,21 @@ public sealed class CostSharingTests
         Assert.Equal("For priced lines only. Not included: lines 2 and 3.", label.Text);
     }
 
+    // Lines left out in two years, one of them a year with no priced line: each year's label names all of them, in order.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "ENG-09")]
+    public void Lines_left_out_in_any_year_are_named_in_each_years_label()
+    {
+        var rates = new SyntheticSystem((A, 60, Always), (B, 80, Span("2026-01-01", "2026-02-01")));
+        var result = Price(Request(Line("1", A), Line("4", B, On("2027-03-01")), Line("2", B), Line("3", A, On("2027-03-01"))).With(DeductibleStatus.NotMet), Data(), rates).Requested;
+        foreach (var id in new[] { "1", "3" })
+        {
+            var label = Assert.Single(result.Estimate(id).Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly);
+            Assert.Equal("For priced lines only. Not included: lines 2 and 4.", label.Text);
+        }
+    }
+
     [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "PS-04")]
