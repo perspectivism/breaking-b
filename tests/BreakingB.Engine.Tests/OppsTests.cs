@@ -714,8 +714,28 @@ public sealed class OppsTests
         var reason = Price(Request(Done(Procedure) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!;
         Assert.Equal(ReasonCodes.SettingNeeded, reason.Code);
         Assert.Equal("a hospital outpatient department", reason.Details["settings"]);
+        Assert.Equal("Hospital outpatient", reason.Details["choice"]);
         Assert.Equal("setting", reason.Details["field"]);
     }
+
+    // PS-04: with another setting entered, the line says the code is listed only for the outpatient hospital setting.
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "opps.rate")]
+    [InlineData("nonFacility")]
+    [InlineData("facility")]
+    public void Another_setting_entered_is_named_as_not_the_one_listed(string setting) =>
+        Assert.Equal(ReasonCodes.SettingNotListed, Price(Request(Done(Procedure) with { Setting = setting }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
+
+    // PS-04: a status indicator the OPPS does not pay, such as an inpatient procedure's or a packaged service's, is no
+    // reason to choose the outpatient hospital setting.
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "opps.rate")]
+    [InlineData(Inpatient)]
+    [InlineData(Packaged)]
+    public void A_code_the_OPPS_lists_but_does_not_pay_does_not_ask_for_the_setting(string code) =>
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(code) with { Setting = null }), World, new OppsSystem()).Requested.Line().Unavailable!.Code);
 
     // Chapter 4, 30.2, example 1: a $300 rate, a 70 percent program payment percentage and $100 of deductible left:
     // Medicare pays $140 and the patient $160; with the deductible met, $210 and $90.

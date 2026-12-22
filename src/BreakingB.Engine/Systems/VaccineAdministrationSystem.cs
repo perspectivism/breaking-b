@@ -137,8 +137,8 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
     {
         yield return new InputNeed("zip", true, "The rate depends on the locality where the vaccine was given.", []) { Rule = Rate };
         yield return line.Line.Code == Home
-            ? new InputNeed("units", false, "Medicare pays the home payment once a visit, however many vaccines are given. Assumed to be 1.", []) { Rule = HomePayment }
-            : new InputNeed("units", false, "One unit is one dose. Assumed to be 1.", []) { Rule = Rate };
+            ? new InputNeed("units", false, "Medicare pays the home payment once a visit, however many vaccines are given.", []) { Default = "1", Rule = HomePayment }
+            : new InputNeed("units", false, "One unit is one dose.", []) { Default = "1", Rule = Rate };
     }
 
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>

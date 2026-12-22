@@ -331,4 +331,7 @@ public sealed record InputNeed(string Input, bool Required, string Reason, IRead
 
     /// <summary>The published value that made the rule apply to the code, when one did.</summary>
     public TraceFact? Indicator { get; init; }
+
+    /// <summary>The value pricing uses when the input is left empty, when it has one.</summary>
+    public string? Default { get; init; }
 }

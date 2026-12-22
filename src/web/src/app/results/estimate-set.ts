@@ -38,11 +38,13 @@ import {
   linesOf,
   listing,
   ownLabels,
+  partial,
   qpStatusName,
   reduces,
   sharedLabels,
   scenarioName,
   settingName,
+  shownValue,
   systemName,
   totalKinds,
   unknownDeductibleYear,
@@ -76,6 +78,21 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status, Term],
   styleUrl: './estimate-set.scss',
   template: `
+    <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
+    @if (unpriced().length > 0 && groups().length > 0) {
+      <p class="left-out">
+        @if (leftOut(); as label) {
+          <app-status kind="caution">{{ label }}</app-status>
+        } @else {
+          {{ leftOutText() }}
+        }
+        @for (line of unpriced(); track line.id) {
+          <button type="button" class="link" (click)="showUnpriced(line.id)">
+            Why line {{ line.id }} has no estimate
+          </button>
+        }
+      </p>
+    }
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
     <div class="systems" [class.several]="groups().length > 1">
       @for (group of groups(); track group.key) {
@@ -153,10 +170,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                   </dt>
                   <dd>
                     <!-- A line that cannot be priced leaves the others' sum as the amount, marked Subtotal; the lines
-                      left out are said once, under the totals (ENG-09, RES-06). -->
-                    @let partial =
-                      total.value.status === 'unavailable' && total.subtotals.length === 1;
-                    @let shown = partial ? total.subtotals[0].value : total.value;
+                      left out are said once (ENG-09, RES-06). -->
+                    @let isPartial = partial(total);
+                    @let shown = shownValue(total);
                     @switch (shown.status) {
                       @case ('available') {
                         <span class="amount">{{ amountText(shown) }}</span>
@@ -175,19 +191,19 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                       }
                     }
                     <span class="count">
-                      @if (partial) {
+                      @if (isPartial) {
                         <app-status kind="caution">Subtotal</app-status>
                       }
                       {{ linesOf(total.linesIncluded.length, total.linesTotal) }}
                     </span>
-                    @if (!partial) {
+                    @if (!isPartial) {
                       @for (sub of total.subtotals; track $index) {
                         <span class="subtotal">
                           Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
                         </span>
                       }
                     }
-                    @for (label of ownLabels(group, [kind]); track label.reason) {
+                    @for (label of unsaid(ownLabels(group, [kind])); track label.reason) {
                       <app-status kind="info">{{ label.text }}</app-status>
                     }
                   </dd>
@@ -195,20 +211,16 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             }
           </dl>
-          @let out = left(group);
+          <!-- A priced line left out of some amounts; a line with no estimate at all is said once, above. -->
+          @let out = left(group, drawn.length > 0 ? ['allowed'] : totalKinds);
           @if (out.length > 0) {
             <ul class="excluded" aria-label="Lines not included">
-              @for (x of out; track x.line + x.text) {
-                <li>
-                  Line {{ x.line }} not included{{ x.from }}: {{ x.text }}
-                  <button type="button" class="link" (click)="goToLine(x.line)">
-                    Go to line {{ x.line }}
-                  </button>
-                </li>
+              @for (text of out; track text) {
+                <li>{{ text }}</li>
               }
             </ul>
           }
-          @for (label of sharedLabels(group); track label.reason) {
+          @for (label of unsaid(sharedLabels(group)); track label.reason) {
             <p>
               <app-status kind="info">{{ label.text }}</app-status>
             </p>
@@ -219,7 +231,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               @for (bar of drawn; track bar.name) {
                 <app-breakdown-bar [bar]="bar" />
               }
-              @for (label of ownLabels(group, split); track label.reason) {
+              @for (label of unsaid(ownLabels(group, split)); track label.reason) {
                 <p>
                   <app-status kind="info">{{ label.text }}</app-status>
                 </p>
@@ -237,7 +249,10 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
             <li>{{ f.geography.join(', ') }}</li>
             @for (d of f.defaults; track d.reason) {
-              <li>{{ d.text }}</li>
+              <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
+              @if (!leftOut() || d.reason !== 'priced_lines_only') {
+                <li>{{ d.text }}</li>
+              }
             }
           </ul>
         </div>
@@ -290,7 +305,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     </ng-template>
     @for (line of unpriced(); track line.id) {
       <section class="group" [attr.aria-labelledby]="prefix() + 'unpriced-' + line.id">
-        <h3 [id]="prefix() + 'unpriced-' + line.id">
+        <h3 [id]="prefix() + 'unpriced-' + line.id" tabindex="-1">
           Line {{ line.id }} <span class="code">{{ line.input.code }}</span>
         </h3>
         <p>
@@ -323,6 +338,8 @@ export class EstimateSet {
   readonly note = input.required<string>();
   /** Prefixes IDs, so two sets can share the page. */
   readonly prefix = input.required<string>();
+  /** The set's "For priced lines only" label, said here instead of above when a line has no estimate. */
+  readonly leftOut = input<string | null>(null);
 
   protected readonly totalKinds = totalKinds;
   protected readonly amountName = amountName;
@@ -342,6 +359,8 @@ export class EstimateSet {
   protected readonly reduces = reduces;
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
+  protected readonly partial = partial;
+  protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
   protected readonly unpriced = computed(() =>
@@ -412,7 +431,7 @@ export class EstimateSet {
           : step.action === 'webLookup'
             ? `Look up the ${fillsText(step.fills)} on the web · Paid lookup`
             : step.parameter === 'setting'
-              ? 'Choose the setting'
+              ? 'Change the setting'
               : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
   }
 
@@ -429,36 +448,53 @@ export class EstimateSet {
   }
 
   /**
-   * The lines a group's totals leave out, once each with the reason; named by amount only where some amounts include
-   * the line.
+   * The priced lines a group's amounts on screen leave out, once each with the reason; named by amount only where
+   * some amounts include the line. Lines with no estimate at all are said once, above the groups.
    */
-  protected left(group: Group): { line: string; text: string; from: string }[] {
-    const totals = [...group.totals.values()];
-    const found = new Map<string, { line: string; text: string; kinds: string[] }>();
-    for (const total of totals) {
-      for (const x of total.excluded) {
-        const key = `${x.line}|${x.text}`;
-        const item = found.get(key) ?? { line: x.line, text: x.text, kinds: [] };
-        item.kinds.push(total.amount);
-        found.set(key, item);
+  protected left(group: Group, kinds: readonly string[]): string[] {
+    const none = new Set(this.unpriced().map((l) => l.id));
+    const shown = kinds.filter((k) => group.totals.has(k));
+    const found = new Map<string, Map<string, string[]>>();
+    for (const kind of shown) {
+      for (const x of group.totals.get(kind)?.excluded ?? []) {
+        if (none.has(x.line)) {
+          continue;
+        }
+        const texts = found.get(x.line) ?? new Map<string, string[]>();
+        texts.set(x.text, [...(texts.get(x.text) ?? []), kind]);
+        found.set(x.line, texts);
       }
     }
-    return [...found.values()].map((x) => ({
-      line: x.line,
-      text: x.text,
-      from:
-        x.kinds.length === totals.length
-          ? ''
-          : ` in the ${listing(x.kinds.map((k) => amountName(k).charAt(0).toLowerCase() + amountName(k).slice(1)))}`,
-    }));
+    const name = (k: string) => amountName(k).charAt(0).toLowerCase() + amountName(k).slice(1);
+    return [...found].map(([line, texts]) =>
+      [...texts]
+        .map(([text, of]) =>
+          of.length === shown.length
+            ? `Line ${line} not included: ${text}`
+            : `Line ${line} not included in the ${listing(of.map(name))}: ${text}`,
+        )
+        .join(' '),
+    );
   }
 
-  /** Moves focus to a line's code on the worksheet. */
-  protected goToLine(lineId: string): void {
-    const key = this.store.keyOf(lineId);
-    const target = key ? this.document.getElementById(`code-${key}`) : null;
-    target?.focus();
-    target?.scrollIntoView({ block: 'center' });
+  /** Labels, but "For priced lines only" where it is said once above. */
+  protected unsaid(labels: readonly Schemas['ReasonBody'][]): Schemas['ReasonBody'][] {
+    return labels.filter((l) => !this.leftOut() || l.reason !== 'priced_lines_only');
+  }
+
+  /** "Line 2 has no estimate, so the totals leave it out." */
+  protected leftOutText(): string {
+    const ids = this.unpriced().map((l) => l.id);
+    return ids.length === 1
+      ? `Line ${ids[0]} has no estimate, so the totals leave it out.`
+      : `Lines ${listing(ids)} have no estimate, so the totals leave them out.`;
+  }
+
+  /** Moves focus to a line's Estimate unavailable section, with its reason and next steps. */
+  protected showUnpriced(lineId: string): void {
+    const target = this.document.getElementById(`${this.prefix()}unpriced-${lineId}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
   }
 
   /** The Part B deductible as entered for the estimate on screen, by year. */

@@ -10414,6 +10414,13 @@
                 "$ref": "#/components/schemas/FactBody"
               }
             ]
+          },
+          "default": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none."
           }
         }
       },

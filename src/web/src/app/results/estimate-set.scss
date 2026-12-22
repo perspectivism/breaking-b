@@ -172,9 +172,23 @@ p {
   gap: var(--space-3);
 }
 
-// The lines the totals leave out, once under them (RES-06).
+// The lines the totals leave out (ENG-09): priced lines under their group, lines with no estimate once above.
 .excluded {
   margin: 0 0 var(--space-3);
   padding: 0;
   list-style: none;
+}
+
+.left-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: center;
+  margin: 0 0 var(--space-3);
+}
+
+.count {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
 }

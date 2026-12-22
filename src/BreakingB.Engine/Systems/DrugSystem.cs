@@ -251,8 +251,9 @@ public sealed class DrugSystem : PaymentSystem
     {
         if (Find(line).Row is { Drug.Dosage: { } dosage } row)
         {
-            yield return new InputNeed("units", false, $"One unit is {dosage}. Assumed to be 1.", [])
+            yield return new InputNeed("units", false, $"One unit is {dosage}.", [])
             {
+                Default = "1",
                 Rule = Limit,
                 Indicator = new TraceFact("One unit", dosage, row.Source("dosage", line.Day)),
             };

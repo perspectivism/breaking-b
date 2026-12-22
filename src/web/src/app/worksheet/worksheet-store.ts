@@ -119,6 +119,9 @@ export class WorksheetStore {
   /** Errors the server named, by line key (or null) and field. */
   readonly serverProblems = signal<readonly FieldProblem[]>([]);
   readonly restored = signal(false);
+  /** An estimate a Price asked to show has arrived: the results bring it into view and take it (WS-07). */
+  readonly revealPending = signal(false);
+  private revealNext = false;
   /** Whether the worksheet was just cleared, so Undo can bring it back. */
   readonly cleared = signal(false);
   private clearedFrom: {
@@ -126,6 +129,7 @@ export class WorksheetStore {
     priced: Priced | null;
     accepted: readonly Accepted[];
     changedAmounts: ReadonlySet<string>;
+    removedLines: readonly Removed[];
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
   readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
@@ -221,8 +225,11 @@ export class WorksheetStore {
     );
     this.restored.set(false);
     this.serverProblems.set([]);
-    this.clearedFrom = null;
-    this.cleared.set(false);
+    // A ZIP code or setting typed after Clear worksheet keeps its Undo; a line added ends it.
+    if (after.lines.length > 0) {
+      this.clearedFrom = null;
+      this.cleared.set(false);
+    }
   }
 
   undo(): void {
@@ -303,7 +310,7 @@ export class WorksheetStore {
       const end = await this.loads.follow(ids, show);
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
         this.dataLoad.update((d) => d && { ...d, text: `${d.text} Repriced with it.` });
-        this.price();
+        this.price(true);
       }
     } catch (error) {
       this.dataLoad.set({ text: loadFailure(error), busy: false, reasons: [] });
@@ -397,14 +404,21 @@ export class WorksheetStore {
     this.reset(worksheet);
   }
 
-  /** Empties the worksheet and deletes the draft; Undo brings back the worksheet and its estimate until the next edit. */
+  /**
+   * Empties the worksheet and deletes the draft. Undo brings back the worksheet, its estimate and its history until a
+   * line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
+   */
   clear(): void {
+    if (this.worksheet().lines.length === 0 && !this.priced()) {
+      return;
+    }
     this.cancel();
     const before = {
       history: this.history(),
       priced: this.priced(),
       accepted: this.accepted(),
       changedAmounts: this.changedAmounts(),
+      removedLines: this.removedLines(),
     };
     this.reset(emptyWorksheet);
     this.drafts.clear();
@@ -423,14 +437,19 @@ export class WorksheetStore {
     this.priced.set(before.priced);
     this.accepted.set(before.accepted);
     this.changedAmounts.set(before.changedAmounts);
+    this.removedLines.set(before.removedLines);
   }
 
-  /** Prices the whole worksheet; blocked only when it is empty or has malformed input (WS-07). */
-  price(): void {
+  /**
+   * Prices the whole worksheet; blocked only when it is empty or has malformed input (WS-07). With reveal, the estimate
+   * that arrives is brought into view with focus on its heading; a cancel or a failure moves nothing.
+   */
+  price(reveal = false): void {
     const worksheet = this.worksheet();
     if (this.inFlight() || worksheet.lines.length === 0 || this.problems().length > 0) {
       return;
     }
+    this.revealNext = reveal;
     const { body: entered, ids } = request(worksheet);
     const dates = referenceDates(this.accepted(), ids);
     const body = dates.length > 0 ? { ...entered, referenceDates: dates } : entered;
@@ -444,6 +463,10 @@ export class WorksheetStore {
       }
       this.request = null;
       this.inFlight.set(false);
+      if (outcome && this.revealNext) {
+        this.revealPending.set(true);
+      }
+      this.revealNext = false;
       if (outcome) {
         const before = this.priced();
         this.changedAmounts.set(
@@ -493,14 +516,14 @@ export class WorksheetStore {
     this.accepted.set(
       offer.sets.map((s) => ({ date: s.date, keys: s.lines.flatMap((id) => keys.get(id) ?? []) })),
     );
-    this.price();
+    this.price(true);
   }
 
   /** Stops requesting provisional estimates and prices again. */
   dropOffer(): void {
     if (!this.inFlight()) {
       this.accepted.set([]);
-      this.price();
+      this.price(true);
     }
   }
 
@@ -516,6 +539,7 @@ export class WorksheetStore {
 
   /** Returns to editing at once; a late response is discarded. */
   cancel(): void {
+    this.revealNext = false;
     this.request?.subscription.unsubscribe();
     this.request = null;
     this.inFlight.set(false);

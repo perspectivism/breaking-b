@@ -180,6 +180,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         static InputBody Input(InputNeed need) => new(need.Input, need.Reason, need.Choices)
         {
+            Default = need.Default,
             Rule = need.Rule,
             Indicator = need.Indicator is { } indicator ? new FactBody(indicator.Name, indicator.Value, ResultWriter.Source(indicator.Source)) : null,
         };

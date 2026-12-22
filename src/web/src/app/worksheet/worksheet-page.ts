@@ -258,29 +258,7 @@ export class WorksheetPage {
         subscription.unsubscribe();
       });
     });
-    // When the estimate a Price asked for arrives, it is brought into view; the button moves focus to its heading
-    // (WS-07).
-    effect(() => {
-      const reveal = untracked(() => this.reveal);
-      if (this.store.inFlight() || !reveal) {
-        return;
-      }
-      this.reveal = null;
-      if (untracked(() => this.store.failure())) {
-        return;
-      }
-      setTimeout(() => {
-        const heading = document.getElementById('estimate-heading');
-        if (reveal === 'focus') {
-          heading?.focus();
-        }
-        heading?.scrollIntoView({ block: 'start' });
-      });
-    });
   }
-
-  /** Whether the estimate the next result brings is shown, and whether focus moves to it. */
-  private reveal: 'focus' | 'scroll' | null = null;
 
   /** Clears the worksheet; focus goes to the Undo beside where the button was. */
   protected clear(): void {
@@ -288,10 +266,17 @@ export class WorksheetPage {
       return;
     }
     this.store.clear();
+    this.clearedAt = Date.now();
     setTimeout(() => document.getElementById('undo-clear')?.focus());
   }
 
+  /** When Clear worksheet was pressed: a second press or click that lands on Undo at once is not an Undo. */
+  private clearedAt = 0;
+
   protected undoClear(): void {
+    if (Date.now() - this.clearedAt < 500) {
+      return;
+    }
     this.store.undoClear();
     setTimeout(() => document.getElementById('clear-worksheet')?.focus());
   }
@@ -499,14 +484,9 @@ export class WorksheetPage {
     return typeof needs === 'object' ? needs : null;
   }
 
-  /** A modifier or units hint; once units are entered, the default they would have had is not said (WS-02). */
-  protected hintText(input: Schemas['InputBody'] | null, line: LineDraft): string {
-    if (!input) {
-      return '';
-    }
-    return input.input === 'units' && line.units.trim() !== ''
-      ? input.reason.replace(/\s*Assumed to be 1\.$/, '')
-      : input.reason;
+  /** What pricing assumes when units are left empty: 1 until the code's inputs say otherwise (ENG-06). */
+  protected unitsDefault(key: string): string {
+    return this.inputs(key) ? (this.need(key, 'units')?.default ?? '') : '1';
   }
 
   protected need(key: string, input: string): Schemas['InputBody'] | null {
@@ -560,7 +540,7 @@ export class WorksheetPage {
 
   // Pricing.
 
-  protected price(reveal: 'focus' | 'scroll' = 'scroll'): void {
+  protected price(): void {
     if (this.locked()) {
       return;
     }
@@ -573,12 +553,26 @@ export class WorksheetPage {
       );
       return;
     }
-    this.store.price();
-    this.reveal = this.store.inFlight() ? reveal : null;
+    this.store.price(true);
+  }
+
+  /** Returns to editing; focus stays with Price, which Cancel stood beside. */
+  protected cancel(): void {
+    this.store.cancel();
+    setTimeout(() => document.getElementById('price')?.focus());
   }
 
   protected key(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (
+      this.store.cleared() &&
+      event.key.toLowerCase() === 'z' &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey
+    ) {
+      // Ctrl+Z right after Clear worksheet is its Undo, not the browser's undo in a field.
+      event.preventDefault();
+      this.undoClear();
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       this.price();
     } else if (

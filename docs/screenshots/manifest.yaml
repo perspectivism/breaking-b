@@ -138,6 +138,6 @@ screenshots:
     state: A line for the synthetic hospital visit on 2026-05-01 in a hospital outpatient department, with Find the hospital open on "synthetic".
     viewport: 1280
     theme: light
-    alt: "The worksheet's setting set to hospital outpatient department, with Find the hospital listing two synthetic hospitals found by name."
+    alt: "The worksheet's setting and place of service set to Hospital outpatient (19, 22), with Find the hospital listing two synthetic hospitals found by name."
     usedIn:
       - docs/pricing-explanations.md

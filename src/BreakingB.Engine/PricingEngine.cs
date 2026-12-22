@@ -113,7 +113,7 @@ public sealed class PricingEngine
         var context = new LineContext(line, basis, data);
         InputNeed[] common =
         [
-            new("units", false, "Assumed to be 1.", []),
+            new("units", false, "The number of units of service.", []) { Default = "1" },
             .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", []) { Rule = systems.SelectMany(s => s.Adjustments.OfType<ChargeCap>()).First().Rule }] : Array.Empty<InputNeed>(),
             .. systems.Any(s => s.CostShare(context).Deductible)
                 ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "notMet", "partlyMet"]) { Rule = "common.deductible" }]
@@ -139,7 +139,7 @@ public sealed class PricingEngine
 
     // The facility settings whose payment systems list the code, where no other input offers them (PS-ASC, PS-06): a code
     // only they pay, such as a drug or a clinic visit, is otherwise priced as if in an office.
-    internal static string[] FacilitySettings(LineContext line) =>
+    private static string[] FacilitySettings(LineContext line) =>
         [.. AscSystem.Lists(line) ? [AscSystem.Setting] : Array.Empty<string>(), .. OppsSystem.RowOf(line) is { Indicator: not ("A" or "Y") } ? [OppsSystem.Setting] : Array.Empty<string>()];
 
     // What a publication cutoff means for the request (ING-19).

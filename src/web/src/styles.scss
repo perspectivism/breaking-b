@@ -70,6 +70,21 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
   cursor: pointer;
 }
 
+// A button that reads as a link, for an action inside a sentence or a note; on every screen.
+button.link {
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  text-align: start;
+  text-decoration: underline;
+
+  &:not([aria-disabled="true"]):hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
 button.primary {
   border-color: var(--color-accent);
   background: var(--color-accent);

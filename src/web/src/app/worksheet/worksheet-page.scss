@@ -17,8 +17,13 @@ h2 {
   gap: var(--space-2);
 }
 
+// Empty, the live region takes no place in the row.
 .cleared {
   margin: 0;
+
+  &:empty {
+    position: absolute;
+  }
 }
 
 .head {
@@ -63,15 +68,6 @@ h2 {
   margin-inline-start: var(--space-2);
   font-size: var(--font-size-small);
   font-weight: normal;
-}
-
-button.link {
-  min-height: var(--target-size);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  text-decoration: underline;
 }
 
 // As wide as the page at most, however long a setting's name (RESP-01).

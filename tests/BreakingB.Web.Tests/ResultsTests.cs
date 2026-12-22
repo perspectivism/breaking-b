@@ -418,14 +418,22 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(page.Locator("app-estimate-set .total").GetByText("Unavailable")).ToHaveCountAsync(0);
         await Expect(page.Locator("app-estimate-set .subtotal")).ToHaveCountAsync(0);
 
-        var left = page.GetByRole(AriaRole.List, new() { Name = "Lines not included" });
-        await Expect(left.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
-        await Expect(left).ToContainTextAsync($"Line 2 not included: The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose the setting.");
-        await left.GetByRole(AriaRole.Button, new() { Name = "Go to line 2" }).ClickAsync();
-        await Expect(page.GetByLabel("Line 2 code")).ToBeFocusedAsync();
+        // The line with no estimate is named once, with the way to its reason; no priced line is left out.
+        await Expect(page.GetByText("Not included: line 2")).ToHaveCountAsync(1);
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Lines not included" })).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Why line 2 has no estimate" }).ClickAsync();
+        var reason = page.Locator("#unpriced-2");
+        await Expect(reason).ToBeFocusedAsync();
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = $"Line 2 {Visit}" })).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Choose the setting" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
         await Expect(page.Locator("#setting")).ToBeFocusedAsync();
+
+        // The estimate's own Reprice also brings the new estimate into view with focus on its heading.
+        await page.GetByLabel("Line 1 units").FillAsync("2");
+        await page.Locator("app-results .pending").GetByRole(AriaRole.Button, new() { Name = "Reprice" }).ClickAsync();
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+        await Expect(allowed.Locator(".amount")).ToHaveTextAsync("$200.00");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());

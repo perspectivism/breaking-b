@@ -348,17 +348,27 @@ internal sealed class Evaluation
         }
     }
 
-    // A code that only a facility setting's payment system lists, such as a hospital clinic visit, asks for that setting
-    // rather than saying no fee schedule lists it (PS-04, WS-03).
+    // A code that only a facility setting's payment system lists and pays, such as a hospital clinic visit, asks for that
+    // setting rather than saying no fee schedule lists it (PS-04, WS-03). A status indicator the OPPS does not pay, such as
+    // an inpatient procedure's, is no reason to choose the setting.
     private Reason Unlisted(LineContext context)
     {
-        string[] settings =
+        var asc = _systems.OfType<AscSystem>().Any() && AscSystem.Lists(context);
+        var opps = _systems.OfType<OppsSystem>().Any() && OppsSystem.RowOf(context) is { } row && OppsSystem.Priced.Contains(row.Indicator);
+        (string Setting, string Place, string Choice)[] settings =
         [
-            .. PricingEngine.FacilitySettings(context).Where(s => s != context.Line.Setting && (s == AscSystem.Setting ? _systems.OfType<AscSystem>().Any() : _systems.OfType<OppsSystem>().Any())),
+            .. asc ? [(AscSystem.Setting, "an ambulatory surgical center", "Ambulatory surgical center")] : Array.Empty<(string, string, string)>(),
+            .. opps ? [(OppsSystem.Setting, "a hospital outpatient department", "Hospital outpatient")] : Array.Empty<(string, string, string)>(),
         ];
+        settings = [.. settings.Where(s => s.Setting != context.Line.Setting)];
         return settings.Length == 0
             ? new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code))
-            : new Reason(ReasonCodes.SettingNeeded, ("code", context.Line.Code), ("settings", string.Join(" or ", settings.Select(s => s == AscSystem.Setting ? "an ambulatory surgical center" : "a hospital outpatient department"))), ("field", "setting"));
+            : new Reason(
+                context.Line.Setting is null ? ReasonCodes.SettingNeeded : ReasonCodes.SettingNotListed,
+                ("code", context.Line.Code),
+                ("settings", string.Join(" or ", settings.Select(s => s.Place))),
+                ("choice", string.Join(" or ", settings.Select(s => s.Choice))),
+                ("field", "setting"));
     }
 
     private static Draft Estimate(PaymentSystem system, string? setting, bool? qualifying, LineContext context, SuppliedRate? supplied)

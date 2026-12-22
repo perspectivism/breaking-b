@@ -1,6 +1,13 @@
 <div class="head">
   <h1>Worksheet</h1>
   <div class="tools">
+    <!-- Said beside Clear worksheet, before the buttons so none of them moves, with the way back (DSN-09). -->
+    <p class="cleared" role="status">
+      @if (store.cleared()) {
+        Worksheet cleared.
+        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
+      }
+    </p>
     <input
       #file
       id="import-file"
@@ -17,18 +24,16 @@
     <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
       Paste rows
     </button>
-    @if (worksheet().lines.length > 0 || store.priced()) {
-      <button id="clear-worksheet" type="button" [attr.aria-disabled]="locked()" (click)="clear()">
+    @if (worksheet().lines.length > 0 || store.priced() || store.cleared()) {
+      <button
+        id="clear-worksheet"
+        type="button"
+        [attr.aria-disabled]="locked() || (worksheet().lines.length === 0 && !store.priced())"
+        (click)="clear()"
+      >
         Clear worksheet
       </button>
     }
-    <!-- Said where Clear worksheet was, with the way back (DSN-09). -->
-    <p class="cleared" role="status">
-      @if (store.cleared()) {
-        Worksheet cleared.
-        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
-      }
-    </p>
   </div>
 </div>
 <!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
@@ -153,7 +158,7 @@
   @if (asksSetting()) {
     <div class="field">
       <label for="setting">
-        Setting
+        Setting and place of service
         @if (changedWorksheet("setting")) {
           <app-status kind="info" class="marker">Changed</app-status>
         }
@@ -166,18 +171,16 @@
         (change)="setWorksheet('setting', $any($event.target).value)"
       >
         <option value="">Not known: show both rates</option>
-        <option value="nonFacility">Office (place of service 11)</option>
+        <option value="nonFacility">Office (11)</option>
         <option value="facility">Facility, such as a hospital</option>
         @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
-          <option value="asc">Ambulatory surgical center (place of service 24)</option>
+          <option value="asc">Ambulatory surgical center (24)</option>
         }
         @if (
           settingChoices().includes("outpatientHospital") ||
           worksheet().setting === "outpatientHospital"
         ) {
-          <option value="outpatientHospital">
-            Hospital outpatient department (places of service 19 and 22)
-          </option>
+          <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
         }
       </select>
       <p id="setting-hint" class="hint">
@@ -621,7 +624,7 @@
                 class="units"
                 type="text"
                 inputmode="decimal"
-                placeholder="1"
+                [placeholder]="unitsDefault(line.key)"
                 [value]="line.units"
                 [readOnly]="locked()"
                 [attr.aria-label]="'Line ' + n + ' units'"
@@ -697,11 +700,11 @@
                   input of [need(line.key, "modifiers"), need(line.key, "units")];
                   track $index
                 ) {
-                  @let reason = hintText(input, line);
-                  @if (input && (reason || input.choices.length > 0)) {
+                  <!-- Units are explained only where a payment rule says what one is; the default is the placeholder. -->
+                  @if (input && (input.input === "modifiers" || input.rule)) {
                     <p class="hint">
                       {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
-                      {{ reason }}
+                      {{ input.reason }}
                       @if (input.choices.length > 0) {
                         Choices: {{ input.choices.join(", ") }}.
                       }
@@ -1012,16 +1015,17 @@
   </div>
   <div class="price">
     <button
+      id="price"
       type="button"
       class="primary"
       aria-keyshortcuts="Control+Enter Meta+Enter"
       [attr.aria-disabled]="locked()"
-      (click)="price('focus')"
+      (click)="price()"
     >
       {{ store.action() }}
     </button>
     @if (locked()) {
-      <button type="button" (click)="store.cancel()">Cancel</button>
+      <button type="button" (click)="cancel()">Cancel</button>
       <span class="progress" role="status">Pricing…</span>
     }
     <p class="pending" role="status">

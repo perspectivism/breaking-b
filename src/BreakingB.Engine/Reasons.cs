@@ -228,6 +228,7 @@ public static class ReasonCodes
     public const string ReturnFullValue = "return_full_value";
     public const string ReturnLaterDay = "return_later_day";
     public const string SettingNeeded = "setting_needed";
+    public const string SettingNotListed = "setting_not_listed";
     public const string SettingRarelyPerformed = "setting_rarely_performed";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";

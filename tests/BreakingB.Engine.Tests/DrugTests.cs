@@ -474,7 +474,8 @@ public sealed class DrugTests
     {
         var inputs = PricingEngine.Standard.Inputs(Dose(Drug), World).Inputs;
         Assert.Equal(["units", "charge", "deductible"], inputs.Select(i => i.Input));
-        Assert.Equal("One unit is 10 MG. Assumed to be 1.", inputs[0].Reason);
+        Assert.Equal("One unit is 10 MG.", inputs[0].Reason);
+        Assert.Equal("1", inputs[0].Default);
     }
 
     [Fact]

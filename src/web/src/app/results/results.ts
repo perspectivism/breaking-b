@@ -4,6 +4,7 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
@@ -53,7 +54,11 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
               <app-status kind="info">Last priced estimate</app-status>
               Changes pending: the amounts below are for the inputs before your changes.
             </p>
-            <button type="button" [attr.aria-disabled]="store.inFlight()" (click)="store.price()">
+            <button
+              type="button"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.price(true)"
+            >
               Reprice
             </button>
           </div>
@@ -101,7 +106,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
               <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
             }
             @if (asksSetting(u.nextSteps)) {
-              <button type="button" (click)="chooseSetting()">Choose the setting</button>
+              <button type="button" (click)="chooseSetting()">Change the setting</button>
             }
             @if (rateStep(u.nextSteps); as step) {
               <button type="button" (click)="useRate(u.line, step.value ?? '')">
@@ -131,7 +136,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
           }
         } @else {
           @let r = p.outcome.result;
-          @for (label of r.labels; track label.reason) {
+          @for (label of others(r); track label.reason) {
             <p>
               <app-status kind="caution">{{ label.text }}</app-status>
             </p>
@@ -144,7 +149,13 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
               Look up missing information · Paid lookup
             </button>
           }
-          <app-estimate-set [lines]="r.lines" [totals]="r.totals" [note]="r.note" prefix="" />
+          <app-estimate-set
+            [lines]="r.lines"
+            [totals]="r.totals"
+            [note]="r.note"
+            [leftOut]="pricedOnly(r)"
+            prefix=""
+          />
           <div class="export">
             <button type="button" (click)="exportLines(r)">Export CSV</button>
             <span role="status">{{ exported() }}</span>
@@ -152,7 +163,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
           @if (r.provisional; as prov) {
             <section class="other" aria-labelledby="provisional-heading">
               <h3 id="provisional-heading">Provisional estimate</h3>
-              @for (label of prov.labels; track label.reason) {
+              @for (label of others(prov); track label.reason) {
                 <p>
                   <app-status kind="caution">{{ label.text }}</app-status>
                 </p>
@@ -161,6 +172,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                 [lines]="prov.lines"
                 [totals]="prov.totals"
                 [note]="r.note"
+                [leftOut]="pricedOnly(prov)"
                 prefix="provisional-"
               />
               <button
@@ -175,7 +187,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
           @if (r.supplied; as sup) {
             <section class="other" aria-labelledby="supplied-heading">
               <h3 id="supplied-heading">Estimate using your supplied rate</h3>
-              @for (label of sup.labels; track label.reason) {
+              @for (label of others(sup); track label.reason) {
                 <p>
                   <app-status kind="info">{{ label.text }}</app-status>
                 </p>
@@ -184,6 +196,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                 [lines]="sup.lines"
                 [totals]="sup.totals"
                 [note]="r.note"
+                [leftOut]="pricedOnly(sup)"
                 prefix="supplied-"
               />
             </section>
@@ -322,6 +335,25 @@ export class Results {
   private readonly preference = inject(DescriptionPreference);
   private readonly injector = inject(Injector);
   protected readonly exported = signal('');
+
+  constructor() {
+    // The estimate a Price asked for, once on screen: in view, with focus on its heading (WS-07). It waits here when
+    // the results code loads after the estimate arrives.
+    effect(() => {
+      if (!this.store.revealPending()) {
+        return;
+      }
+      this.store.revealPending.set(false);
+      afterNextRender(
+        () => {
+          const heading = this.document.getElementById('estimate-heading');
+          heading?.focus({ preventScroll: true });
+          heading?.scrollIntoView({ block: 'start' });
+        },
+        { injector: this.injector },
+      );
+    });
+  }
 
   private readonly result = computed(() => {
     const outcome = this.priced()?.outcome;
@@ -483,6 +515,28 @@ export class Results {
   }
 
   protected readonly dataText = dataText;
+
+  /**
+   * "For priced lines only. Not included: line 2." where a line has no estimate: the estimate set says it once, with
+   * the way to each line's reason (ENG-09).
+   */
+  protected pricedOnly(set: {
+    lines: readonly Schemas['LineBodyResult'][];
+    labels: readonly Schemas['ReasonBody'][];
+  }): string | null {
+    return set.lines.some((l) => l.estimates.length === 0)
+      ? (set.labels.find((l) => l.reason === 'priced_lines_only')?.text ?? null)
+      : null;
+  }
+
+  /** A set's labels, but the one its estimate set says. */
+  protected others(set: {
+    lines: readonly Schemas['LineBodyResult'][];
+    labels: readonly Schemas['ReasonBody'][];
+  }): Schemas['ReasonBody'][] {
+    const said = this.pricedOnly(set);
+    return set.labels.filter((l) => !said || l.reason !== 'priced_lines_only');
+  }
 
   /** Whether the code is listed only for a facility setting, which the worksheet asks for (PS-04). */
   protected asksSetting(steps: readonly Schemas['NextStepBody'][]): boolean {

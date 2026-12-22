@@ -448,30 +448,34 @@ Structured result:
             "NU"
           ],
           "rule": "dmepos.modifiers",
-          "indicator": null
+          "indicator": null,
+          "default": null
         },
         {
           "input": "zip",
           "reason": "The amount depends on where the patient lives.",
           "choices": [],
           "rule": "dmepos.location",
-          "indicator": null
+          "indicator": null,
+          "default": null
         }
       ],
       "optional": [
         {
           "input": "units",
-          "reason": "Assumed to be 1.",
+          "reason": "The number of units of service.",
           "choices": [],
           "rule": null,
-          "indicator": null
+          "indicator": null,
+          "default": "1"
         },
         {
           "input": "charge",
           "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
           "choices": [],
           "rule": "dmepos.lesser-of",
-          "indicator": null
+          "indicator": null,
+          "default": null
         },
         "… 1 more"
       ],

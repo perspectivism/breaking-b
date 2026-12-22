@@ -1914,30 +1914,34 @@ Response `200`:
             "NU"
           ],
           "rule": "dmepos.modifiers",
-          "indicator": null
+          "indicator": null,
+          "default": null
         },
         {
           "input": "zip",
           "reason": "The amount depends on where the patient lives.",
           "choices": [],
           "rule": "dmepos.location",
-          "indicator": null
+          "indicator": null,
+          "default": null
         }
       ],
       "optional": [
         {
           "input": "units",
-          "reason": "Assumed to be 1.",
+          "reason": "The number of units of service.",
           "choices": [],
           "rule": null,
-          "indicator": null
+          "indicator": null,
+          "default": "1"
         },
         {
           "input": "charge",
           "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
           "choices": [],
           "rule": "dmepos.lesser-of",
-          "indicator": null
+          "indicator": null,
+          "default": null
         },
         "… 1 more"
       ],
@@ -7119,6 +7123,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `choices` | string[] | yes |  |
 | `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
 | `indicator` | [FactBody](#factbody) |  |  |
+| `default` | string |  | The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none. |
 
 ### JobBody
 

@@ -17,12 +17,3 @@
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
-
-button.link {
-  min-height: var(--target-size);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  text-decoration: underline;
-}

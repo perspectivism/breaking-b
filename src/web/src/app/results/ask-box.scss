@@ -63,16 +63,6 @@ textarea {
   color: var(--color-text);
 }
 
-button.link {
-  min-height: var(--target-size);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  text-align: start;
-  text-decoration: underline;
-}
-
 .answer {
   margin-top: var(--space-3);
   overflow-wrap: anywhere;

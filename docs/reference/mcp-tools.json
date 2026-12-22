@@ -1509,6 +1509,13 @@
                         "value",
                         "source"
                       ]
+                    },
+                    "default": {
+                      "description": "The value pricing uses when the input is left empty, such as 1 for units; omitted when there is none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [

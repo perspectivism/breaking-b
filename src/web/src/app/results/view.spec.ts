@@ -11,8 +11,10 @@ import {
   enteredDeductibles,
   facts,
   groups,
+  labelsOf,
   lineNames,
   linesOf,
+  partial,
   percent,
   rateText,
   reduces,
@@ -20,6 +22,7 @@ import {
   referenceNote,
   roundedTo,
   shown,
+  shownValue,
   unknownDeductibleYear,
 } from './view';
 
@@ -422,5 +425,36 @@ describe('percent [EXP-01]', () => {
     expect(percent('0.15')).toBe('15');
     expect(percent('0.000001')).toBe('0.0001');
     expect(percent('-0.05')).toBe('-5');
+  });
+});
+
+describe('A total that leaves out a line with no estimate (ENG-09)', () => {
+  const supplied = { reason: 'supplied_rate_total', text: 'Includes supplied rates.' };
+  const left: Schemas['TotalBody'] = {
+    ...total('allowed', { status: 'unavailable', beforeEdits: [] }, ['1']),
+    linesTotal: 2,
+    excluded: [{ line: '2', reason: 'setting_needed', text: 'Synthetic reason.' }],
+    subtotals: [
+      {
+        value: available('125.00'),
+        basisDate: null,
+        dateBasis: null,
+        geographicBasis: 'local',
+        linesIncluded: ['1'],
+        labels: [supplied],
+      },
+    ],
+  };
+
+  it('shows its one subtotal in its place, with the labels of that subtotal', () => {
+    expect(partial(left)).toBe(true);
+    expect(shownValue(left)).toEqual(available('125.00'));
+    expect(labelsOf(left)).toEqual([supplied]);
+  });
+
+  it('keeps its own amount when several subtotals cannot be added', () => {
+    const several = { ...left, subtotals: [left.subtotals[0], left.subtotals[0]] };
+    expect(partial(several)).toBe(false);
+    expect(shownValue(several).status).toBe('unavailable');
   });
 });

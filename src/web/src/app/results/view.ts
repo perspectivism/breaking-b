@@ -453,9 +453,27 @@ export function bars(group: Group): Bar[] {
 /** The labels every total of the group carries: shown once, not on each total (RES-06). */
 export function sharedLabels(group: Group): Schemas['ReasonBody'][] {
   const all = totalKinds.flatMap((k) => group.totals.get(k) ?? []);
-  return (all[0]?.labels ?? []).filter((l) =>
-    all.every((t) => t.labels.some((o) => o.reason === l.reason)),
+  return (all[0] ? labelsOf(all[0]) : []).filter((l) =>
+    all.every((t) => labelsOf(t).some((o) => o.reason === l.reason)),
   );
+}
+
+/**
+ * Whether a total stands for one subtotal: a line could not be priced, so the others' sum is shown in its place,
+ * marked Subtotal (ENG-09).
+ */
+export function partial(total: Total): boolean {
+  return total.value.status === 'unavailable' && total.subtotals.length === 1;
+}
+
+/** The amount a total shows: its own, or its one subtotal's. */
+export function shownValue(total: Total): Schemas['AmountBody'] {
+  return partial(total) ? total.subtotals[0].value : total.value;
+}
+
+/** A total's labels, or its one subtotal's, such as "Includes supplied rates" (ENG-13). */
+export function labelsOf(total: Total): readonly Schemas['ReasonBody'][] {
+  return partial(total) ? total.subtotals[0].labels : total.labels;
 }
 
 /** The labels of the totals named that the group does not already show once. */
@@ -463,7 +481,8 @@ export function ownLabels(group: Group, kinds: readonly string[]): Schemas['Reas
   const shown = new Set(sharedLabels(group).map((l) => l.reason));
   const own = new Map<string, Schemas['ReasonBody']>();
   for (const kind of kinds) {
-    for (const l of group.totals.get(kind)?.labels ?? []) {
+    const total = group.totals.get(kind);
+    for (const l of total ? labelsOf(total) : []) {
       if (!shown.has(l.reason)) {
         own.set(l.reason, l);
       }

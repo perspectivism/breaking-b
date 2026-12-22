@@ -89,66 +89,85 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     [Fact]
     [Trait("Req", "WS-07")]
     [Trait("Req", "DSN-09")]
-    public async Task Clear_worksheet_says_so_beside_it_and_can_be_undone_until_the_next_edit()
+    public async Task Clear_worksheet_says_so_beside_it_and_can_be_undone_until_a_line_is_added()
     {
         var page = await PricedAsync(lines: 2);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
+        var clear = page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" });
+        await clear.ClickAsync();
 
         var said = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Worksheet cleared." });
         await Expect(said).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToBeHiddenAsync();
         var undo = said.GetByRole(AriaRole.Button, new() { Name = "Undo" });
         await Expect(undo).ToBeFocusedAsync();
+        // A second press right away clears nothing more and is no Undo.
+        await clear.ClickAsync(new() { Force = true });
+        await page.WaitForTimeoutAsync(600);
 
         await undo.ClickAsync();
         await Expect(said).ToBeHiddenAsync();
         await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
         await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" })).ToBeFocusedAsync();
+        await Expect(clear).ToBeFocusedAsync();
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
+        // A ZIP code typed after clearing keeps the Undo, and Ctrl+Z is that Undo, not the field's.
+        await clear.ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        var zip = page.GetByLabel("ZIP code");
+        await zip.FillAsync(Unlisted);
         await Expect(said).ToBeVisibleAsync();
+        await zip.PressAsync("Control+z");
+        await Expect(said).ToBeHiddenAsync();
+        await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
+        await Expect(zip).ToHaveValueAsync(Zip);
+
+        await clear.ClickAsync();
+        await page.WaitForTimeoutAsync(600);
         await AddLineAsync(page);
         await Expect(said).ToBeHiddenAsync();
     }
 
     [Fact]
     [Trait("Req", "WS-02")]
-    public async Task The_units_hint_drops_the_default_once_units_are_entered()
+    public async Task Units_are_explained_only_where_a_payment_rule_says_what_one_is()
     {
         var page = await OpenAsync();
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
-        var hint = page.Locator("tbody.line").First.GetByText("Units: Assumed to be 1.");
-        await Expect(hint).ToBeVisibleAsync();
-
-        await page.GetByLabel("Line 1 units").FillAsync("2");
-        await Expect(page.Locator("tbody.line").First.GetByText("Assumed to be 1.")).ToHaveCountAsync(0);
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
+        await Expect(page.Locator("tbody.line").First.GetByText("Units:")).ToHaveCountAsync(0);
+        await Expect(page.GetByLabel("Line 1 units")).ToHaveAttributeAsync("placeholder", "1");
     }
 
-    // The synthetic hospital visit: only the OPPS lists it, so with no setting chosen the line and the result ask for one.
+    // The synthetic hospital visit: only the OPPS lists and pays it, so in another setting the line and the result say so.
     [Theory]
     [InlineData(1280)]
     [InlineData(375)]
     [Trait("Req", "PS-04")]
     [Trait("Req", "WS-03")]
     [Trait("Req", "RESP-01")]
-    public async Task A_code_only_a_hospital_outpatient_department_is_paid_for_asks_for_the_setting(int width)
+    public async Task A_code_only_a_hospital_outpatient_department_is_paid_for_asks_for_that_setting(int width)
     {
         var page = await OpenAsync(width);
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Visit);
-        var asked = $"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose the setting.";
-        await Expect(page.Locator("tbody.line").First).ToContainTextAsync(asked);
+        var line = page.Locator("tbody.line").First;
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with the setting shown.");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Choose the setting" }).ClickAsync();
-        await Expect(page.Locator("#setting")).ToBeFocusedAsync();
-        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        var setting = page.Locator("#setting");
+        await setting.SelectOptionAsync("nonFacility");
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department, not for the setting entered. Change the setting to Hospital outpatient to price it.");
+        // The shortcut prices as the button does: the estimate comes into view with focus on its heading.
+        await setting.PressAsync("Control+Enter");
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
+        await Expect(setting).ToBeFocusedAsync();
+        await setting.SelectOptionAsync(new SelectOptionValue { Label = "Hospital outpatient (19, 22)" });
         await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" })).ToBeVisibleAsync();
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with a hospital outpatient department chosen.");
         Assert.Empty(await page.ViolationsAsync());
@@ -228,9 +247,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 units")).Not.ToHaveAttributeAsync("readonly", string.Empty);
 
+        // Focus stays with Price, which Cancel stood beside; nothing moves to the estimate.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true })).ToBeFocusedAsync();
+
         release.SetResult();
         await page.WaitForTimeoutAsync(500);
         await Expect(page.GetByText("Add a line and choose Price to see the estimate.")).ToBeVisibleAsync();
+        await Expect(page.Locator("#estimate-heading")).Not.ToBeFocusedAsync();
     }
 
     [Fact]

@@ -201,7 +201,7 @@ Desktop, below the worksheet:
 +------------------------------------------------------------------------------+
 ```
 
-Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number linking to its evidence. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines"; the missing line is named once under the totals, with its reason and **Go to line**, and that bar is not drawn.
+Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number linking to its evidence. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines", and that bar is not drawn. A line with no estimate is named once, above the payment systems, with **Why line N has no estimate**.
 
 The math and its evidence, opened:
 
@@ -653,9 +653,12 @@ stateDiagram-v2
   Current --> Pending : any edit
   Pending --> Current : undo to the priced state
   Pending --> Pricing : Reprice
+  Editing --> Cleared : Clear worksheet
   Current --> Cleared : Clear worksheet
-  Cleared --> Current : Undo
-  Cleared --> Editing : add a line
+  Pending --> Cleared : Clear worksheet
+  Cleared --> Editing : Undo, or add a line
+  Cleared --> Current : Undo, when it was priced
+  Cleared --> Pending : Undo, when edits were pending
 ```
 
 From nothing to an answer:
