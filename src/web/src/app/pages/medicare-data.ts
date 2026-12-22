@@ -1,6 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Api, type LoadWhat, type Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
+import { Said } from '../shared/said';
 import { Status, type StatusKind } from '../shared/status';
 
 type Item = Schemas['CatalogItem'];
@@ -44,7 +46,7 @@ interface Dataset {
  */
 @Component({
   selector: 'app-medicare-data',
-  imports: [Status],
+  imports: [NgTemplateOutlet, Status],
   styleUrl: './medicare-data.scss',
   template: `
     <h1>Medicare data</h1>
@@ -66,7 +68,7 @@ interface Dataset {
           class="primary"
           [attr.aria-disabled]="busy()"
           aria-describedby="load-all-hint"
-          (click)="load({ year: year() }, 'All of ' + year())"
+          (click)="load({ year: year() }, 'All of ' + year(), 'all')"
         >
           Load all of {{ year() }}
         </button>
@@ -75,8 +77,29 @@ interface Dataset {
           each needs, in one step.
         </p>
       }
+      <ng-container *ngTemplateOutlet="feedback; context: { $implicit: 'all' }" />
     }
-    <p class="notice" role="status">{{ notice() }}</p>
+    <!-- What a load is doing, beside the button that asked for it: its sentence, a bar while it runs, and what
+         was not loaded. -->
+    <ng-template #feedback let-place>
+      <p class="notice" role="status">{{ said.at(place) }}</p>
+      @if (loadAt() === place) {
+        @if (busy()) {
+          <progress
+            [attr.value]="progress()?.total ? progress()?.done : null"
+            [max]="progress()?.total || 1"
+            aria-label="Releases loaded"
+          ></progress>
+        }
+        @if (refused().length > 0) {
+          <ul class="refused" aria-label="Not loaded">
+            @for (r of refused(); track r.releaseId) {
+              <li>{{ name(r.releaseId) }}: {{ reason(r) }}</li>
+            }
+          </ul>
+        }
+      }
+    </ng-template>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The Medicare data list could not be read.</app-status>
@@ -102,11 +125,14 @@ interface Dataset {
                 type="button"
                 [attr.aria-label]="'Load year ' + y.year + ', ' + d.title"
                 [attr.aria-disabled]="busy()"
-                (click)="load(y.load, d.title + ' ' + y.year)"
+                (click)="load(y.load, d.title + ' ' + y.year, d.dataset + y.year)"
               >
                 Load year
               </button>
             }
+            <ng-container
+              *ngTemplateOutlet="feedback; context: { $implicit: d.dataset + y.year }"
+            />
           </div>
           <div
             class="scroll"
@@ -153,11 +179,14 @@ interface Dataset {
                           type="button"
                           [attr.aria-label]="'Load ' + r.name"
                           [attr.aria-disabled]="busy()"
-                          (click)="load(r.load, r.name)"
+                          (click)="load(r.load, r.name, r.releaseId)"
                         >
                           Load
                         </button>
                       }
+                      <ng-container
+                        *ngTemplateOutlet="feedback; context: { $implicit: r.releaseId }"
+                      />
                     </td>
                   </tr>
                 }
@@ -166,13 +195,6 @@ interface Dataset {
           </div>
         }
       </section>
-    }
-    @if (refused().length > 0) {
-      <ul class="refused" aria-label="Not loaded">
-        @for (r of refused(); track r.releaseId) {
-          <li>{{ name(r.releaseId) }}: {{ reason(r) }}</li>
-        }
-      </ul>
     }
   `,
 })
@@ -184,7 +206,13 @@ export class MedicareData {
 
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
-  protected readonly notice = signal('');
+  /** Each load's message, beside the button that asked for it. */
+  protected readonly said = new Said();
+  /** Where the last load was asked for, and how many of its releases are done. */
+  protected readonly loadAt = signal('');
+  protected readonly progress = signal<{ readonly done: number; readonly total: number } | null>(
+    null,
+  );
   protected readonly refused = signal<readonly Schemas['LoadedRelease'][]>([]);
   protected readonly reason = loadReason;
   protected readonly chosenYear = signal<number | null>(null);
@@ -254,18 +282,24 @@ export class MedicareData {
     });
   }
 
-  protected async load(releases: LoadWhat, what: string): Promise<void> {
+  protected async load(releases: LoadWhat, what: string, place: string): Promise<void> {
     if (this.busy()) {
       return;
     }
     this.busy.set(true);
     this.refused.set([]);
-    this.notice.set(`Asking to load ${what}…`);
+    this.loadAt.set(place);
+    this.progress.set(null);
+    this.said.set(place, `Asking to load ${what}…`);
     try {
       const end = await this.loads.follow(
         releases,
         (status) => {
-          this.notice.set(`${what}: ${loadOutcome(status)}`);
+          this.said.set(place, `${what}: ${loadOutcome(status)}`);
+          this.progress.set({
+            done: status.releases.filter((r) => r.status !== 'loading').length,
+            total: status.releases.length,
+          });
           this.refused.set(
             status.releases.filter((r) => r.status === 'refused' || r.status === 'failed'),
           );
@@ -273,9 +307,9 @@ export class MedicareData {
         },
         () => this.stopped,
       );
-      this.notice.set(`${what}: ${loadOutcome(end)}`);
+      this.said.set(place, `${what}: ${loadOutcome(end)}`);
     } catch (error) {
-      this.notice.set(loadFailure(error));
+      this.said.set(place, loadFailure(error));
       this.read();
     } finally {
       this.busy.set(false);

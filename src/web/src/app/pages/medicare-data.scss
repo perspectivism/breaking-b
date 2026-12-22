@@ -48,3 +48,13 @@ td {
 tbody th {
   font-weight: 400;
 }
+
+// Each Load button's message sits beside it; empty, it takes no room in its row.
+td .notice {
+  margin: 0;
+}
+
+progress {
+  display: block;
+  width: min(100%, 20rem);
+}

@@ -74,6 +74,8 @@ _Neutral_ uses text color and _muted_ secondary text.
 
 **Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses; on the worksheet it starts with How to price.
 
+**Feedback:** an action says what it did beside the button that started it, in a status line screen readers announce, with a progress bar while a load runs. A person is named by role, "you" or "another person"; the audit log keeps the account ID.
+
 ## Screens
 
 | Screen | Path | Role |

@@ -6,6 +6,7 @@ import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
 import { FieldChecks, limitProblem, objectIdsProblem, typed } from '../shared/field-checks';
+import { Said } from '../shared/said';
 import { settingsLimits } from './settings-limits';
 import { yearChoices, yearsHint, yearsText } from './years';
 
@@ -33,7 +34,6 @@ const boundFields: readonly {
   styleUrl: './admin.scss',
   template: `
     <h1>Settings</h1>
-    <p role="status" class="hint">{{ notice() }}</p>
     @if (ingestion(); as i) {
       <section aria-labelledby="settings-ingestion">
         <h2 id="settings-ingestion">Data updates</h2>
@@ -169,6 +169,7 @@ const boundFields: readonly {
           }
         </div>
         <button type="button" class="primary" (click)="saveIngestion()">Save data updates</button>
+        <p role="status" class="hint">{{ said.at('ingestion') }}</p>
       </section>
 
       <section aria-labelledby="settings-retention">
@@ -189,6 +190,7 @@ const boundFields: readonly {
           }
         </div>
         <button type="button" class="primary" (click)="saveRetention()">Save bulk jobs</button>
+        <p role="status" class="hint">{{ said.at('retention') }}</p>
       </section>
 
       <section aria-labelledby="settings-ai">
@@ -197,6 +199,7 @@ const boundFields: readonly {
           <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
         }
         <button type="button" class="primary" (click)="saveAi()">Save AI features</button>
+        <p role="status" class="hint">{{ said.at('ai') }}</p>
       </section>
 
       <section aria-labelledby="settings-cpt">
@@ -222,6 +225,7 @@ const boundFields: readonly {
             (change)="import($any($event.target).files?.[0])"
           />
         </div>
+        <p role="status" class="hint">{{ said.at('file') }}</p>
       </section>
     } @else if (failed()) {
       <p role="alert">
@@ -242,7 +246,8 @@ export class SettingsPage {
   protected readonly terms = signal<Schemas['WebLookupTermsBody'] | null>(null);
   protected readonly connected = signal(false);
   protected readonly failed = signal(false);
-  protected readonly notice = signal('');
+  /** Each section's message, beside its button. */
+  protected readonly said = new Said();
   protected readonly hoursOf = hoursOf;
   protected readonly durationOf = durationOf;
   protected readonly boundFields = boundFields;
@@ -347,14 +352,14 @@ export class SettingsPage {
   }
 
   protected save(section: string, value: unknown): void {
-    this.notice.set('');
+    this.said.set(section, 'Saving…');
     this.api.saveSettings(section, value).subscribe({
       next: (response) => {
         this.show(response);
-        this.notice.set('Saved.');
+        this.said.set(section, 'Saved.');
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(section, refusal(error));
       },
     });
   }
@@ -369,7 +374,7 @@ export class SettingsPage {
         URL.revokeObjectURL(link.href);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set('file', refusal(error));
       },
     });
   }
@@ -383,18 +388,19 @@ export class SettingsPage {
       try {
         parsed = JSON.parse(text);
       } catch {
-        this.notice.set('The file is not a settings export.');
+        this.said.set('file', 'The file is not a settings export.');
         return;
       }
       this.api.importSettings(parsed).subscribe({
         next: (response) => {
-          this.notice.set(
+          this.said.set(
+            'file',
             [`Imported: ${response.applied.join(', ') || 'nothing'}.`, ...response.notes].join(' '),
           );
           this.read();
         },
         error: (error: unknown) => {
-          this.notice.set(refusal(error));
+          this.said.set('file', refusal(error));
         },
       });
     });

@@ -1,5 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
+import { Said } from '../shared/said';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
@@ -19,7 +21,6 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
       Notices about data, such as a held release, are sent to each address. They name the dataset
       and link here; they never carry prices, people or uploads.
     </p>
-    <p role="status" class="hint">{{ notice() }}</p>
     <div class="field">
       <label for="webhook-address"
         >Add an address (https:// on port 443, reachable from the internet)</label
@@ -39,6 +40,7 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
       }
     </div>
     <button type="button" class="primary" (click)="add()">Add</button>
+    <p role="status" class="hint">{{ said.at('add') }}</p>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The webhooks could not be read.</app-status>
@@ -46,14 +48,16 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
       </p>
     }
     <h2>Addresses</h2>
+    <p role="status" class="hint">{{ said.at('list') }}</p>
     @for (w of webhooks(); track w.id) {
       <div class="card">
         <p class="mono">{{ w.address }}</p>
-        <p class="hint">Added by {{ w.createdBy }} on {{ when(w.createdAt) }}</p>
+        <p class="hint">Added by {{ account.who(w.createdBy) }} on {{ when(w.createdAt) }}</p>
         <div class="actions">
           <button type="button" (click)="test(w)">Send a test</button>
           <button type="button" (click)="remove(w)">Remove</button>
         </div>
+        <p role="status" class="hint">{{ said.at(w.id) }}</p>
       </div>
     } @empty {
       <p class="hint">None. Notices are shown on the Status page only.</p>
@@ -65,7 +69,9 @@ export class WebhooksPage {
   private readonly api = inject(AdminApi);
   protected readonly webhooks = signal<readonly Schemas['Webhook'][]>([]);
   protected readonly address = signal('');
-  protected readonly notice = signal('');
+  /** Each action's message, beside its button. */
+  protected readonly said = new Said();
+  protected readonly account = inject(AccountService);
   protected readonly failed = signal(false);
 
   constructor() {
@@ -107,23 +113,22 @@ export class WebhooksPage {
       next: (r) => {
         this.webhooks.set(r.webhooks);
         this.address.set('');
-        this.notice.set('Added.');
+        this.said.set('add', 'Added.');
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set('add', refusal(error));
       },
     });
   }
 
   protected test(webhook: Schemas['Webhook']): void {
+    this.said.set(webhook.id, 'Sending a test…');
     this.api.testWebhook(webhook.id).subscribe({
       next: (r) => {
-        this.notice.set(
-          `${webhook.address}: ${r.delivered ? 'delivered' : 'not delivered'}. ${r.outcome}`,
-        );
+        this.said.set(webhook.id, `${r.delivered ? 'Delivered' : 'Not delivered'}. ${r.outcome}`);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(webhook.id, refusal(error));
       },
     });
   }
@@ -132,10 +137,10 @@ export class WebhooksPage {
     this.api.removeWebhook(webhook.id).subscribe({
       next: (r) => {
         this.webhooks.set(r.webhooks);
-        this.notice.set('Removed.');
+        this.said.set('list', `${webhook.address}: removed.`);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(webhook.id, refusal(error));
       },
     });
   }

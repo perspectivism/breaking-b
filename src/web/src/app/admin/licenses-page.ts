@@ -4,7 +4,6 @@ import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
-import { AccountService } from '../core/account';
 import { channelNames } from './cpt-parts';
 import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
 
@@ -43,7 +42,6 @@ type Channels = Schemas['CptChannels'];
         (chosenChange)="pick($event)"
         [busy]="busy()"
         [withdrawable]="true"
-        [me]="me()"
         (withdraw)="withdraw($event)"
       />
       @if (cptOn()) {
@@ -110,11 +108,6 @@ export class LicensesPage {
   protected readonly licenses = signal<readonly License[]>([]);
   /** The IDs of the licenses ticked to accept. */
   protected readonly chosenIds = signal<readonly string[]>([]);
-  private readonly account = inject(AccountService);
-  protected readonly me = computed(() => {
-    const state = this.account.state();
-    return state.kind === 'signedIn' ? state.id : null;
-  });
   private readonly channels = signal<Channels>({});
   protected readonly serve = signal<Channels>({});
   protected readonly failed = signal(false);

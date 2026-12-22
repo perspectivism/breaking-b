@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { Said } from '../shared/said';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
 import { AdminApi, refusal } from './admin-api';
@@ -26,9 +27,9 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
       When a CMS document changes, Foundry can say which rules the changed passages may affect. Its
       analysis is for review: nothing changes until a rule and its tests are changed by hand.
     </p>
-    <p role="status" class="hint">{{ notice() }}</p>
 
     <h2>Analyses</h2>
+    <p role="status" class="hint">{{ said.at('analyses') }}</p>
     @for (a of open(); track a.id) {
       <section class="card" [attr.aria-labelledby]="'analysis-' + a.id">
         <h3 [id]="'analysis-' + a.id">{{ a.title }}</h3>
@@ -36,7 +37,7 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
         <p class="hint">
           {{ a.passages }} changed passages sent{{
             asNumber(a.passagesLeftOut) > 0 ? ', ' + a.passagesLeftOut + ' left out' : ''
-          }}. Asked by {{ a.createdBy }}, {{ when(a.createdAt) }}.
+          }}. Asked by {{ account.who(a.createdBy) }}, {{ when(a.createdAt) }}.
         </p>
         <ul>
           @for (f of a.findings; track $index) {
@@ -60,6 +61,7 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
         <div class="actions">
           <button type="button" (click)="dismiss(a)">Set aside</button>
         </div>
+        <p role="status" class="hint">{{ said.at(a.id) }}</p>
       </section>
     } @empty {
       <p class="hint">No analyses wait for review.</p>
@@ -100,6 +102,7 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
                       {{ analyzing() === d.id ? 'Analyzing changes…' : 'Analyze changes' }}
                     </button>
                   }
+                  <p role="status" class="hint">{{ said.at(d.id) }}</p>
                 </td>
               </tr>
             }
@@ -124,7 +127,8 @@ export class DocumentsPage {
   protected readonly open = signal<readonly Schemas['PolicyAnalysisBody'][]>([]);
   protected readonly failed = signal(false);
   protected readonly analyzing = signal<string | null>(null);
-  protected readonly notice = signal('');
+  /** Each action's message, beside its button. */
+  protected readonly said = new Said();
 
   constructor() {
     this.read();
@@ -168,16 +172,15 @@ export class DocumentsPage {
 
   protected analyze(document: Schemas['DocumentBody']): void {
     this.analyzing.set(document.id);
-    this.notice.set('');
     this.api.analyze(document.id).subscribe({
       next: (analysis) => {
         this.analyzing.set(null);
         this.open.update((all) => [analysis, ...all.filter((a) => a.id !== analysis.id)]);
-        this.notice.set(`${document.title}: analyzed.`);
+        this.said.set(document.id, 'Analyzed: its analysis is first under Analyses.');
       },
       error: (error: unknown) => {
         this.analyzing.set(null);
-        this.notice.set(`${document.title}: ${refusal(error)}`);
+        this.said.set(document.id, refusal(error));
       },
     });
   }
@@ -186,10 +189,10 @@ export class DocumentsPage {
     this.api.dismissAnalysis(analysis.id).subscribe({
       next: (r) => {
         this.show(r.analyses);
-        this.notice.set(`${analysis.title}: set aside.`);
+        this.said.set('analyses', `${analysis.title}: set aside.`);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(analysis.id, refusal(error));
       },
     });
   }

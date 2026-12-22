@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
+import { Said } from '../shared/said';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import {
@@ -43,7 +45,6 @@ const removalWords = 'remove all CPT content';
       Association. Breaking B uses them only under a license you accept here, and only where you
       allow.
     </p>
-    <p role="status" class="hint">{{ notice() }}</p>
     @if (cpt(); as c) {
       <h2>In force</h2>
       <p>
@@ -61,11 +62,12 @@ const removalWords = 'remove all CPT content';
       }
       @if (c.accepted; as a) {
         <p>
-          Accepted by {{ a.acceptedBy }} on {{ when(a.acceptedAt) }} for
+          Accepted by {{ account.who(a.acceptedBy) }} on {{ when(a.acceptedAt) }} for
           {{ modeNames[a.purpose] ?? a.purpose }} {{ a.endsOn ? '; ends ' + a.endsOn : '' }}.
         </p>
         <button type="button" (click)="withdraw()">Withdraw the license</button>
       }
+      <p role="status" class="hint">{{ said.at('force') }}</p>
 
       <h2>Accept the license</h2>
       <div class="field">
@@ -91,6 +93,7 @@ const removalWords = 'remove all CPT content';
         }
       </p>
       <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
+      <p role="status" class="hint">{{ said.at('accept') }}</p>
 
       <h2>Where CPT content is served</h2>
       <p class="hint">
@@ -98,6 +101,7 @@ const removalWords = 'remove all CPT content';
       </p>
       <app-channels-form [channels]="c.channels" (changed)="channels.set($event)" />
       <button type="button" (click)="saveChannels()">Save channels</button>
+      <p role="status" class="hint">{{ said.at('channels') }}</p>
 
       <h2>AI use of CPT content</h2>
       <p class="hint">Off for each destination until you confirm its statement.</p>
@@ -105,7 +109,7 @@ const removalWords = 'remove all CPT content';
         <section class="card" [attr.aria-labelledby]="'ai-' + d">
           <h3 [id]="'ai-' + d">{{ destinationNames[d] }}</h3>
           @if (attested(c, d); as line) {
-            <p>Allowed by {{ line.acceptedBy }} on {{ when(line.acceptedAt) }}.</p>
+            <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
             <button type="button" (click)="withdrawAi(d)">Withdraw</button>
           } @else {
             <div class="check">
@@ -114,6 +118,7 @@ const removalWords = 'remove all CPT content';
             </div>
             <button type="button" (click)="check.checked && attest(c, d)">Allow</button>
           }
+          <p role="status" class="hint">{{ said.at('ai-' + d) }}</p>
         </section>
       } @empty {
         <p class="hint">
@@ -171,12 +176,13 @@ const removalWords = 'remove all CPT content';
           }
         </div>
         <button type="button" (click)="upload()">Upload</button>
+        <p role="status" class="hint">{{ said.at('upload') }}</p>
         @if (c.uploads.length > 0) {
           <ul>
             @for (u of c.uploads; track u.id) {
               <li>
                 {{ u.fileName }}, edition {{ u.editionYear }}: {{ u.descriptions }} descriptions, by
-                {{ u.uploadedBy }} on {{ when(u.uploadedAt) }}
+                {{ account.who(u.uploadedBy) }} on {{ when(u.uploadedAt) }}
               </li>
             }
           </ul>
@@ -209,6 +215,7 @@ const removalWords = 'remove all CPT content';
         <button type="button" [disabled]="removal() !== removalWords" (click)="remove()">
           Remove
         </button>
+        <p role="status" class="hint">{{ said.at('remove') }}</p>
       }
     } @else if (failed()) {
       <p role="alert">
@@ -223,9 +230,11 @@ const removalWords = 'remove all CPT content';
 export class CptPage {
   protected readonly when = when;
   private readonly api = inject(AdminApi);
+  protected readonly account = inject(AccountService);
   protected readonly cpt = signal<Schemas['CptBody'] | null>(null);
   protected readonly failed = signal(false);
-  protected readonly notice = signal('');
+  /** Each action's message, beside its button. */
+  protected readonly said = new Said();
   protected readonly mode = signal<'download' | 'upload'>('download');
   protected readonly channels = signal<Schemas['CptChannels'] | null>(null);
   protected readonly file = signal<File | null>(null);
@@ -298,27 +307,36 @@ export class CptPage {
   }
 
   protected accept(body: Schemas['AcceptanceBody']): void {
-    this.change(this.api.accept(body), 'License accepted.');
+    this.change(
+      this.api.accept(body),
+      'License accepted. It shows under In force, above.',
+      'accept',
+    );
   }
 
   protected withdraw(): void {
-    this.change(this.api.withdraw(), 'License withdrawn. CPT content stops being used now.');
+    this.change(
+      this.api.withdraw(),
+      'License withdrawn. CPT content stops being used now.',
+      'force',
+    );
   }
 
   protected saveChannels(): void {
     const channels = this.channels() ?? this.cpt()?.channels ?? {};
-    this.change(this.api.channels(channels), 'Channels saved.');
+    this.change(this.api.channels(channels), 'Channels saved.', 'channels');
   }
 
   protected attest(cpt: Schemas['CptBody'], destination: string): void {
     this.change(
       this.api.attestAi(destination, cpt.aiStatements[destination] ?? ''),
       'AI use allowed.',
+      'ai-' + destination,
     );
   }
 
   protected withdrawAi(destination: string): void {
-    this.change(this.api.withdrawAi(destination), 'AI use withdrawn.');
+    this.change(this.api.withdrawAi(destination), 'AI use withdrawn.', 'ai-' + destination);
   }
 
   /** Reads the chosen file's first line, then checks the file (DSN-09). */
@@ -348,24 +366,25 @@ export class CptPage {
   protected upload(): void {
     const file = this.file();
     if (this.checks.all(['cpt-file', 'cpt-year']) && file) {
-      this.change(this.api.upload(file, this.year()), `${file.name} uploaded.`);
+      this.change(this.api.upload(file, this.year()), `${file.name} uploaded.`, 'upload');
     }
   }
 
   protected remove(): void {
-    this.change(this.api.remove(this.removal()), 'Removal asked for.');
+    this.change(this.api.remove(this.removal()), 'Removal asked for.', 'remove');
   }
 
-  private change(call: ReturnType<AdminApi['cpt']>, done: string): void {
-    this.notice.set('');
+  /** Runs a change, saying what it did beside the button at `place`. */
+  private change(call: ReturnType<AdminApi['cpt']>, done: string, place: string): void {
+    this.said.set(place, 'Saving…');
     call.subscribe({
       next: (cpt) => {
         this.show(cpt);
         this.modifiers()?.read();
-        this.notice.set(done);
+        this.said.set(place, done);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(place, refusal(error));
       },
     });
   }

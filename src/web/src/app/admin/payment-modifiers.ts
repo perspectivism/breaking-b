@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
 import { AdminApi, refusal } from './admin-api';
@@ -89,7 +90,7 @@ const manualNames: Readonly<Record<string, string>> = {
                       statuses[r.status]
                     }}</app-status>
                     @if (r.confirmedBy && r.confirmedAt) {
-                      by {{ r.confirmedBy }} on {{ when(r.confirmedAt) }}
+                      by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
                     }
                     @if (r.changedByAdmin) {
                       (differs from the manual)
@@ -121,6 +122,7 @@ export class PaymentModifiers {
   protected readonly when = when;
   protected readonly manualNames = manualNames;
   private readonly api = inject(AdminApi);
+  protected readonly account = inject(AccountService);
   protected readonly body = signal<Schemas['PaymentModifiersBody'] | null>(null);
   protected readonly draft = signal<Record<string, string>>({});
   protected readonly failed = signal(false);

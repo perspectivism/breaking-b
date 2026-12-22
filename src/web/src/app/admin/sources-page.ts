@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { Said } from '../shared/said';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
@@ -25,15 +26,15 @@ const origins: Readonly<Partial<Record<string, string>>> = {
   styleUrl: './admin.scss',
   template: `
     <h1>Sources</h1>
-    <p role="status" class="hint">{{ notice() }}</p>
 
     <h2>Waiting for a decision</h2>
+    <p role="status" class="hint">{{ said.at('waiting') }}</p>
     @if (waiting(); as list) {
       @for (w of list; track w.id) {
         <section class="card" [attr.aria-labelledby]="'waiting-' + w.id">
           <h3 [id]="'waiting-' + w.id">{{ w.dataset }}, version {{ w.version }}</h3>
           <p>
-            {{ origins[w.origin] ?? w.origin }}: {{ w.detail }}, by {{ w.createdBy }},
+            {{ origins[w.origin] ?? w.origin }}: {{ w.detail }}, by {{ who(w.createdBy) }},
             {{ when(w.createdAt) }}
           </p>
           <details>
@@ -68,6 +69,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             <button type="button" class="primary" (click)="decide(w.id, 'approve')">Approve</button>
             <button type="button" (click)="decide(w.id, 'reject')">Reject</button>
           </div>
+          <p role="status" class="hint">{{ said.at(w.id) }}</p>
         </section>
       } @empty {
         <p class="hint">Nothing waits.</p>
@@ -87,7 +89,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
         <p>
           ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
           {{ s.version }}, {{ origins[s.origin] ?? s.origin
-          }}{{ s.approvedBy ? ', approved by ' + s.approvedBy : '' }}
+          }}{{ s.approvedBy ? ', approved by ' + who(s.approvedBy) : '' }}
         </p>
         <p>Landing pages:</p>
         <ul>
@@ -194,6 +196,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             <button type="button" (click)="startEdit(s)">Edit definition</button>
           </div>
         }
+        <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
       </section>
     }
   `,
@@ -216,7 +219,9 @@ export class SourcesPage {
   /** Held releases that have their file, to try a waiting definition on (ING-17). */
   protected readonly held = signal<readonly Schemas['AdminRelease'][]>([]);
   protected readonly failed = signal(false);
-  protected readonly notice = signal('');
+  /** Each action's message, beside its button. */
+  protected readonly said = new Said();
+  protected readonly who = (id: string): string => this.account.who(id);
   protected readonly editing = signal<string | null>(null);
   protected readonly mode = signal<'move' | 'edit'>('move');
   protected readonly draft = signal('');
@@ -276,12 +281,13 @@ export class SourcesPage {
     this.api.tryMapping(id, release.id).subscribe({
       next: (response) => {
         this.waiting.set(response.waiting);
-        this.notice.set(
+        this.said.set(
+          id,
           `Ingestion tries it on ${release.name} when it next runs; nothing changes.`,
         );
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(id, refusal(error));
       },
     });
   }
@@ -300,7 +306,7 @@ export class SourcesPage {
         this.editing.set(source.dataset);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(source.dataset, refusal(error));
       },
     });
   }
@@ -314,23 +320,27 @@ export class SourcesPage {
       next: (response) => {
         this.sources.set(response.sources);
         this.editing.set(null);
-        this.notice.set(`${source.title} moved. The next check reads the new pages.`);
+        this.said.set(source.dataset, `Moved. The next check reads the new pages.`);
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(source.dataset, refusal(error));
       },
     });
   }
 
   protected save(): void {
+    const dataset = this.editing() ?? '';
     this.api.editMapping(this.draft()).subscribe({
       next: (response) => {
         this.waiting.set(response.waiting);
         this.editing.set(null);
-        this.notice.set('Saved. It waits for an Admin to approve it.');
+        this.said.set(
+          dataset,
+          'Saved. It waits above, under Waiting for a decision, for an Admin to approve it.',
+        );
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(dataset, refusal(error));
       },
     });
   }
@@ -339,7 +349,8 @@ export class SourcesPage {
     this.api.decideMapping(id, action).subscribe({
       next: (response) => {
         this.waiting.set(response.waiting);
-        this.notice.set(
+        this.said.set(
+          'waiting',
           action === 'approve'
             ? 'Approved. The next check uses it, and reads any held release with it.'
             : 'Rejected. It stays on record and is never used.',
@@ -349,7 +360,7 @@ export class SourcesPage {
         });
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.said.set(id, refusal(error));
       },
     });
   }
@@ -372,7 +383,7 @@ export class SourcesPage {
         }
       },
       error: (error: unknown) => {
-        this.notice.set(`${source.title}: ${refusal(error)}`);
+        this.said.set(source.dataset, refusal(error));
       },
     });
   }

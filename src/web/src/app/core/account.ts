@@ -39,6 +39,12 @@ export class AccountService {
   private readonly drafts = inject(Drafts);
   private readonly signInService = inject(SignIn);
   readonly state = signal<AccountState>({ kind: 'checking' });
+  /** Who took an action, in words: "you" for this account, otherwise "another person"; the audit log keeps the ID. */
+  who(id: string): string {
+    const state = this.state();
+    return state.kind === 'signedIn' && state.id === id ? 'you' : 'another person';
+  }
+
   readonly isAdmin = computed(() => {
     const state = this.state();
     return state.kind === 'signedIn' && state.roles.includes('Admin');

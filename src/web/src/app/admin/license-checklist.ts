@@ -1,5 +1,6 @@
-import { Component, computed, input, model, output } from '@angular/core';
+import { Component, computed, inject, input, model, output } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 
@@ -84,8 +85,7 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
           <p>
             @if (l.holds && l.held; as h) {
               <app-status kind="neutral"
-                >Accepted{{ h.acceptedBy === me() ? ' by you' : '' }} on
-                {{ when(h.acceptedAt) }}</app-status
+                >Accepted by {{ account.who(h.acceptedBy) }} on {{ when(h.acceptedAt) }}</app-status
               >
             } @else if (l.withdrawn) {
               <app-status kind="caution">{{ l.withdrawn }}</app-status>
@@ -148,8 +148,7 @@ export class LicenseChecklist {
   readonly busy = input(false);
   /** Held licenses offer Withdraw (the Licenses page), or only say they are held (setup). */
   readonly withdrawable = input(false);
-  /** The signed-in account, so its own acceptance reads "by you". */
-  readonly me = input<string | null>(null);
+  protected readonly account = inject(AccountService);
   /** The heading level of each license's name, below the page's own headings. */
   readonly level = input(2);
   readonly withdraw = output<License>();
