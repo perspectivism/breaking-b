@@ -87,7 +87,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await OpenAsync();
         await AddLineAsync(page);
-        var announced = page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).GetByRole(AriaRole.Status).First;
+        var announced = page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).Locator(":scope > [role=status]");
         await Expect(announced).ToHaveTextAsync(string.Empty);
 
         await FillLineAsync(page, 1, Cane, "NU");
@@ -466,6 +466,47 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
         return page;
     }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "DSN-04")]
+    [Trait("Req", "DSN-09")]
+    public async Task Typing_modifiers_neither_moves_the_page_nor_shows_an_error_before_leaving_the_field(int width)
+    {
+        var page = await OpenAsync(width);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, code: Cane, modifiers: "NU");
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        var field = page.GetByLabel("Line 1 modifiers, separated by spaces");
+        await field.FillAsync(string.Empty);
+        await field.BlurAsync();
+        await field.ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Part B deductible" })).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(500);
+        var start = await PlaceAsync(page);
+
+        // A word part-typed matches no modifier: nothing moves and no error shows until the field is left (DSN-09).
+        foreach (var key in new[] { "N", "U", " ", "R", "T", " ", "L" })
+        {
+            await field.PressSequentiallyAsync(key);
+            await page.WaitForTimeoutAsync(400);
+            Assert.Equal(start, await PlaceAsync(page));
+            await Expect(page.Locator("#modifiers-" + await LineKeyAsync(page) + "-error")).ToHaveCountAsync(0);
+        }
+    }
+
+    /// <summary>Where the first line's modifiers field is in the document, and how far the page is scrolled.</summary>
+    private static Task<double[]> PlaceAsync(IPage page) =>
+        page.EvaluateAsync<double[]>("""
+            () => {
+              const f = document.querySelector('[aria-label="Line 1 modifiers, separated by spaces"]').getBoundingClientRect();
+              return [Math.round(f.top + window.scrollY), Math.round(f.left), Math.round(window.scrollY)];
+            }
+            """);
+
+    private static async Task<string> LineKeyAsync(IPage page) =>
+        (await page.GetByLabel("Line 1 modifiers, separated by spaces").GetAttributeAsync("id"))!["modifiers-".Length..];
 
     private static async Task AddLineAsync(IPage page)
     {

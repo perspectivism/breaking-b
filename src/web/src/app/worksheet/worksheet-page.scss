@@ -348,3 +348,10 @@ input.units {
     margin: 0 0 var(--space-2);
   }
 }
+
+// Search adds a line: above the lines, as wide as a sentence.
+.add-search {
+  display: block;
+  max-width: 36rem;
+  margin-block-end: var(--space-3);
+}

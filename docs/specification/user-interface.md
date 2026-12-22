@@ -87,7 +87,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Admin: status, releases, mappings, CPT content, settings, roles, audit | `/admin/...` | Admin |
 | Style guide | `/style-guide` | Development builds |
 
-Every screen has the same header (name, search, theme switch, account) and footer (links, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Empty, loading and error states are designed: an empty worksheet says "Search for a code or a service to begin"; loading shows placeholders of the final size; an error says what happened and what to do.
+Every screen has the same header (name; the screens the account can open, Worksheet, Bulk jobs, Medicare data and Administration, with the current one marked; Help; Sign out) and footer (About, Glossary, the theme switch, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Code search is on the worksheet, above the lines it adds to. Empty, loading and error states are designed: an empty worksheet points to the search above it; loading shows placeholders of the final size; an error says what happened and what to do.
 
 ## Search and worksheet
 
@@ -95,16 +95,17 @@ Desktop:
 
 ```text
 +------------------------------------------------------------------------------+
-| Breaking B   [ / Search for a code or a service           ]  Theme v Account |
+| Breaking B  Worksheet  Bulk jobs  Medicare data  Administration Help Sign out|
 +------------------------------------------------------------------------------+
-|              | E0143  <primary description>                            |     |
-|              |        matched: "folding walker"                        |     |
-|              | E0135  <primary description>   Other descriptions (2) v |     |
-|              | Load data for <date>                                    |     |
-|              | Search with Foundry - Paid lookup                       |     |
-|                                                                              |
 | Worksheet                     [Import CSV] [Paste rows] [Clear worksheet]    |
 | Location [ZIP    ] or [State and county]   Deductible 2026 [Unknown v]       |
+| Lines                                                                        |
+| [ / Search for a code or a service           ]                               |
+| | E0143  <primary description>                            |                  |
+| |        matched: "folding walker"                        |                  |
+| | E0135  <primary description>   Other descriptions (2) v |                  |
+| | Load data for <date>                                    |                  |
+| | Search with Foundry - Paid lookup                       |                  |
 | # | Code  | Modifiers | Date       | Units | Charge  | Needed     |          |
 | 1 | E0143 | [NU x] +  | 2026-11-03 | 1     | [     ] |            | copy del |
 | 2 | E0260 | [RR x] +  | 2026-11-03 | 1     | [     ] | Month [1]? | copy del |
@@ -118,9 +119,9 @@ Phone:
 ```text
 +----------------------------+
 | Breaking B          [menu] |
-| [ Search code or service ] |
 | Location [ZIP    ]         |
 | More settings           v  |
+| [ Search code or service ] |
 | +------------------------+ |
 | | Line 1        copy del | |
 | | E0143 <description>    | |

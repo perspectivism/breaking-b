@@ -65,8 +65,9 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         await page.Keyboard.PressAsync("Shift");
         Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Help" }).FocusAsync();
-        await page.Keyboard.PressAsync("Shift+Tab");
+        // The theme is in the footer, after the Glossary link.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Glossary" }).FocusAsync();
+        await page.Keyboard.PressAsync("Tab");
         await Expect(theme).ToBeFocusedAsync();
         Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
     }
@@ -128,11 +129,12 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         await page.Keyboard.PressAsync("Escape");
         await Expect(help).ToBeHiddenAsync();
 
-        // Ctrl or Cmd+Enter prices only on the worksheet, so Help lists it only there.
+        // Search and Ctrl or Cmd+Enter work only on the worksheet, so Help lists them only there.
         await page.GotoAsync("/glossary");
         await page.Keyboard.PressAsync("?");
-        await Expect(help).ToContainTextAsync("Search");
+        await Expect(help).ToContainTextAsync("This help");
         await Expect(help).Not.ToContainTextAsync("Price or Reprice");
+        await Expect(help).Not.ToContainTextAsync("Search");
     }
 
     [Fact]

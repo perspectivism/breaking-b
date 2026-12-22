@@ -10,6 +10,9 @@ import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
+import { PhraseLookup } from '../lookup/phrase-lookup';
+import { typing } from '../shell/shortcuts';
+import { CodeSearch } from './code-search';
 import { CountySearch } from './county-search';
 import { HospitalSearch } from './hospital-search';
 import { ModifierPicker } from './modifier-picker';
@@ -56,16 +59,18 @@ type Located =
   | { readonly kind: 'done'; readonly location: Schemas['LocationResponse'] }
   | { readonly kind: 'failed' };
 
-/** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
+/** The pricing worksheet (WS-01..07): search and lines, settings, Price, and the estimate. */
 @Component({
   selector: 'app-worksheet-page',
   imports: [
     ClampedText,
+    CodeSearch,
     CountySearch,
     Explain,
     HospitalSearch,
     ModifierPicker,
     PasteRows,
+    PhraseLookup,
     Results,
     Status,
   ],
@@ -78,6 +83,13 @@ export class WorksheetPage {
   protected readonly store = inject(WorksheetStore);
   protected readonly preference = inject(DescriptionPreference);
   protected readonly account = inject(AccountService);
+  private readonly search = viewChild(CodeSearch);
+  /** Search with Foundry, once chosen: its dialog is loaded only then (AI-04). */
+  protected readonly lookupStart = signal<{
+    readonly phrase: string;
+    readonly date: string;
+    readonly items: readonly Schemas['SearchItem'][];
+  } | null>(null);
   protected readonly rules = inject(Rules);
   protected readonly sourceText = sourceText;
 
@@ -96,6 +108,11 @@ export class WorksheetPage {
   protected readonly locked = this.store.inFlight;
   /** Fields whose check is shown: after leaving the field, or after Price. */
   private readonly touched = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Fields being typed in that showed no error when typing began: a new error waits until the field is left or Price
+   * is chosen, while one already shown is checked again as the person types (DSN-09).
+   */
+  private readonly quiet = signal<ReadonlySet<string>>(new Set());
   private readonly attempted = signal(false);
   /** A paste or drop refused for length, by field ID (DSN-09). */
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
@@ -114,14 +131,12 @@ export class WorksheetPage {
     }
     return rows;
   });
-  /** Whether any line's code needs the deductible, or one is already set. */
+  /**
+   * Whether the deductible is asked: once a line has a date of service, whatever its code, since nearly every Part B
+   * service uses it and a field that waits for each code's answer moves the page; or when one is already set.
+   */
   protected readonly asksDeductible = computed(
-    () =>
-      Object.keys(this.worksheet().deductible).length > 0 ||
-      [...this.store.needs().values()].some(
-        (n) =>
-          typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'deductible'),
-      ),
+    () => this.years().length > 0 || Object.keys(this.worksheet().deductible).length > 0,
   );
   /** Whether any line's code depends on who provided it (WS-03), or a setting is already set. */
   protected readonly asksClinician = computed(
@@ -195,11 +210,12 @@ export class WorksheetPage {
     const all = [...this.store.problems(), ...this.store.serverProblems()];
     const attempted = this.attempted();
     const touched = this.touched();
+    const quiet = this.quiet();
     return all.filter(
       (p) =>
-        attempted ||
-        touched.has(this.id(p.field, p.line)) ||
-        this.store.serverProblems().includes(p),
+        this.store.serverProblems().includes(p) ||
+        ((attempted || touched.has(this.id(p.field, p.line))) &&
+          !quiet.has(this.id(p.field, p.line))),
     );
   });
 
@@ -257,10 +273,12 @@ export class WorksheetPage {
   }
 
   protected setCode(key: string, value: string): void {
+    this.typing('code', key);
     this.store.edit((ws) => setCode(ws, key, value.trim().toUpperCase()), `code:${key}`);
   }
 
   protected set(key: string, field: LineField, value: string): void {
+    this.typing(field, key);
     const change: Partial<LineDraft> =
       field === 'modifiers'
         ? {
@@ -277,6 +295,7 @@ export class WorksheetPage {
     field: 'zip' | 'state' | 'setting' | 'cbsa' | 'ccn' | 'publishedAsOf',
     value: string,
   ): void {
+    this.typing(field, null);
     this.store.edit(
       (ws) =>
         field === 'zip'
@@ -300,7 +319,13 @@ export class WorksheetPage {
     this.setWorksheet('ccn', item.ccn);
   }
 
+  protected setRate(key: string, value: string): void {
+    this.typing('suppliedRate', key);
+    this.store.setRate(key, value);
+  }
+
   protected setClinician(field: ClinicianField, value: string): void {
+    this.typing(field, null);
     this.store.edit(
       (ws) => ({ ...ws, [field]: value }),
       field === 'mipsPercent' ? 'ws:mipsPercent' : null,
@@ -308,6 +333,9 @@ export class WorksheetPage {
   }
 
   protected setDeductible(year: string, change: Partial<Deductible>): void {
+    if (change.remaining !== undefined) {
+      this.typing('remaining', null);
+    }
     this.store.edit(
       (ws) => {
         const before = ws.deductible[year] ?? { status: 'unknown', remaining: '' };
@@ -380,7 +408,23 @@ export class WorksheetPage {
 
   protected leave(field: string, line: string | null): void {
     this.store.settle();
-    this.touched.update((t) => new Set(t).add(this.id(field, line)));
+    const id = this.id(field, line);
+    this.touched.update((t) => new Set(t).add(id));
+    this.quiet.update((q) => {
+      const next = new Set(q);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  /** A field typed in without an error showing stays quiet until it is left (DSN-09). */
+  private typing(field: string, line: string | null): void {
+    const id = this.id(field, line);
+    const showing =
+      this.refused().has(id) || this.shown().some((p) => p.field === field && p.line === line);
+    if (!showing && !this.quiet().has(id)) {
+      this.quiet.update((q) => new Set(q).add(id));
+    }
   }
 
   protected problem(field: FieldProblem['field'], line: string | null): string | null {
@@ -479,6 +523,7 @@ export class WorksheetPage {
       return;
     }
     this.attempted.set(true);
+    this.quiet.set(new Set());
     if (this.store.problems().length > 0) {
       // The errors show at once; focus goes to the first, after they render.
       setTimeout(() =>
@@ -493,6 +538,22 @@ export class WorksheetPage {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       this.price();
+    } else if (
+      event.key === '/' &&
+      !typing(event) &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      this.search()?.focus();
     }
+  }
+
+  /** Search with Foundry, chosen in search: the phrase, editable, then the preview (AI-04). */
+  protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
+    // A date from an upload is never sent to web search, so the lookup then asks for today (BULK-08).
+    const date = this.store.searchDateMarked() ? today() : this.store.searchDate();
+    this.lookupStart.set({ phrase, date, items });
   }
 }

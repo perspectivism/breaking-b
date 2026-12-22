@@ -503,12 +503,14 @@ export class WorksheetStore {
 
   // Asks which inputs each line needs whenever its code, modifiers, date or the setting change (WS-02). With a
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
-  // hides, and in it, for what that setting's payment systems need, such as an ASC's area.
+  // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
+  // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
   private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
     for (const line of lines) {
-      const asked = [line.code, line.modifiers.join(' '), line.dateOfService, setting].join('|');
+      const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
+      const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
       const had = known.get(line.key);
       if (had?.asked === asked) {
         next.set(line.key, had);
@@ -518,10 +520,15 @@ export class WorksheetStore {
         !matches(inputShapes.code, line.code) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService)
       ) {
+        if (had) {
+          next.set(line.key, had);
+        }
         continue;
       }
-      next.set(line.key, { asked, inputs: 'loading' });
-      const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
+      next.set(line.key, {
+        asked,
+        inputs: typeof had?.inputs === 'object' ? had.inputs : 'loading',
+      });
       const free = {
         id: '1',
         code: normalize(inputShapes.code, line.code),

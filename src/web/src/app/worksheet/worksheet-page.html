@@ -475,10 +475,19 @@
 
 <section class="lines" aria-labelledby="lines-heading">
   <h2 id="lines-heading">Lines</h2>
+  <!-- Search adds a line, so it sits above the lines (SRCH-01). -->
+  <app-code-search
+    class="add-search"
+    [date]="store.searchDate()"
+    [webLookup]="account.webLookupOn()"
+    (chosen)="store.addFromSearch($event)"
+    (lookupRequested)="lookUp($event.phrase, $event.items)"
+    (loadRequested)="store.loadData($event)"
+  />
   <p class="visually-hidden" role="status">{{ appeared() }}</p>
   @if (rows().length === 0) {
     <p class="empty">
-      Search for a code or a service to begin, or
+      Search above by code or by words such as "wheelchair", or
       <button type="button" class="link" [attr.aria-disabled]="locked()" (click)="addBlank()">
         add a line
       </button>
@@ -888,7 +897,7 @@
                       [attr.aria-describedby]="
                         describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
                       "
-                      (input)="store.setRate(line.key, $any($event.target).value)"
+                      (input)="setRate(line.key, $any($event.target).value)"
                       (blur)="leave('suppliedRate', line.key)"
                     />
                     <p class="hint" [id]="'rate-hint-' + line.key">
@@ -946,7 +955,8 @@
 </section>
 
 <div class="bar">
-  @if (worksheet().lines.length > 0) {
+  <!-- Also beside a removed line alone: it is still on the worksheet until the next price (WS-07). -->
+  @if (rows().length > 0) {
     <button type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">Add a line</button>
   }
   <div class="edits" role="group" aria-label="Edits">
@@ -1003,4 +1013,9 @@
     <h2 id="estimate-heading">Estimate</h2>
     <p class="empty">Add a line and choose Price to see the estimate.</p>
   </section>
+}
+@if (lookupStart(); as start) {
+  @defer (on immediate) {
+    <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
+  }
 }

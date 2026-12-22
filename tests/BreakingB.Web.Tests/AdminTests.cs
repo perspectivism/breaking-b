@@ -97,10 +97,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(release).ToContainTextAsync("reject waits for ingestion");
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Retry" })).ToBeDisabledAsync();
 
-        // The worksheet is a link away from every other screen.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet", Exact = true }).ClickAsync();
+        // The screens are in the header, the current one marked; the worksheet is a click away.
+        var main = page.GetByRole(AriaRole.Navigation, new() { Name = "Main" });
+        await Expect(main.GetByRole(AriaRole.Link, new() { Name = "Administration" })).ToHaveAttributeAsync("aria-current", "page");
+        await main.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex("/$"));
-        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Worksheet", Exact = true })).ToHaveCountAsync(0);
+        await Expect(main.GetByRole(AriaRole.Link, new() { Name = "Worksheet" })).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -417,7 +420,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         // The Licenses page is next, opened while the account is checked again (ADM-10).
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Licenses", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/admin/licenses$"));
-        await Expect(admin.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
         await admin.GotoAsync("/admin/webhooks");
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
 

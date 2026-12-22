@@ -41,7 +41,7 @@ screenshots:
     state: A synthetic release of the ambulance fee schedule held because its file lost one column and gained another.
     viewport: 1280
     theme: light
-    alt: A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.
+    alt: A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Reject and Retry buttons.
     usedIn:
       - docs/data-pipeline.md
   - file: job-reconciliation.png
@@ -102,7 +102,7 @@ screenshots:
       - README.md
       - docs/pricing-explanations.md
   - file: search.png
-    page: Header search
+    page: Worksheet search
     state: '"synthetic" typed in the search box, with its ranked codes open.'
     viewport: 1280
     theme: light

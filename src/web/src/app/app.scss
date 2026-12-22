@@ -44,14 +44,27 @@ footer .disclaimer {
   flex: none;
 }
 
-.search {
-  flex: 1 1 18rem;
-  min-width: 0;
-  max-width: 36rem;
+// The screens: the current one bold, without its underline.
+.sections {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
 }
 
-.search.reserve input {
-  width: 100%;
+.sections a {
+  padding-block: var(--space-1);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.sections a:hover {
+  text-decoration: underline;
+}
+
+.sections a.current {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--color-accent);
 }
 
 // Takes its space, unseen and out of the accessibility tree.

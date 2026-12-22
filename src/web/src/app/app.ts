@@ -1,26 +1,21 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { catchError, filter, map, of, switchMap, take } from 'rxjs';
 import { SetupWizard } from './admin/setup-wizard';
-import { Api, type Schemas } from './api/api';
+import { Api } from './api/api';
 import { AccountService } from './core/account';
-import { PhraseLookup } from './lookup/phrase-lookup';
-import { today } from './worksheet/model';
 import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
-import { CodeSearch } from './worksheet/code-search';
-import { WorksheetStore } from './worksheet/worksheet-store';
 
-/** Every screen's header (name, theme, help) and footer (About, version). */
+/** Every screen's header (name, the screens, help) and footer (About, glossary, theme, version). */
 @Component({
   imports: [
-    CodeSearch,
     HelpPanel,
-    PhraseLookup,
     RouterLink,
+    RouterLinkActive,
     RouterOutlet,
     SetupWizard,
     Status,
@@ -33,10 +28,15 @@ import { WorksheetStore } from './worksheet/worksheet-store';
 })
 export class App {
   protected readonly account = inject(AccountService);
-  protected readonly worksheet = inject(WorksheetStore);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
-  protected readonly search = viewChild(CodeSearch);
+  /** The screens this account can open, in the header (ADM-10, BULK-01). */
+  protected readonly sections = computed(() => [
+    { path: '/', text: 'Worksheet' },
+    ...(this.account.canUseJobs() ? [{ path: '/jobs', text: 'Bulk jobs' }] : []),
+    { path: '/data', text: 'Medicare data' },
+    ...(this.account.isAdmin() ? [{ path: '/admin', text: 'Administration' }] : []),
+  ]);
   protected readonly noAdmin = computed(() => {
     const state = this.account.state();
     return state.kind === 'signedIn' && state.noAdmin;
@@ -88,12 +88,6 @@ export class App {
   protected readonly inSetup = computed(
     () => this.account.state().kind === 'signedIn' && !this.account.ready(),
   );
-  /** Search with Foundry, once chosen: its dialog is loaded only then (AI-04). */
-  protected readonly lookupStart = signal<{
-    readonly phrase: string;
-    readonly date: string;
-    readonly items: readonly Schemas['SearchItem'][];
-  } | null>(null);
 
   protected openHelp(): void {
     this.help().open();
@@ -105,29 +99,6 @@ export class App {
     void this.router.navigateByUrl('/admin/licenses');
   }
 
-  /** A code chosen in search goes into the worksheet, from any screen (SRCH-01). */
-  protected chosen(item: Schemas['SearchItem']): void {
-    this.worksheet.addFromSearch(item);
-    if (this.router.url !== '/') {
-      void this.router.navigateByUrl('/');
-    }
-  }
-
-  /** Search with Foundry, chosen in search: the phrase, editable, then the preview (AI-04). */
-  protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
-    // A date from an upload is never sent to web search, so the lookup then asks for today (BULK-08).
-    const date = this.worksheet.searchDateMarked() ? today() : this.worksheet.searchDate();
-    this.lookupStart.set({ phrase, date, items });
-  }
-
-  /** Load data for the date, chosen in search: the worksheet says how the load goes (SRCH-02). */
-  protected loadData(releaseIds: readonly string[]): void {
-    void this.worksheet.loadData(releaseIds);
-    if (this.router.url !== '/') {
-      void this.router.navigateByUrl('/');
-    }
-  }
-
   protected key(event: KeyboardEvent): void {
     if (typing(event) || event.ctrlKey || event.metaKey || event.altKey) {
       return;
@@ -135,9 +106,6 @@ export class App {
     if (event.key === '?') {
       event.preventDefault();
       this.openHelp();
-    } else if (event.key === '/' && this.search()) {
-      event.preventDefault();
-      this.search()?.focus();
     }
   }
 }

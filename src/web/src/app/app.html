@@ -4,24 +4,20 @@
     ><img class="mark" src="favicon.svg" alt="" width="28" height="28" />Breaking B</a
   >
   @if (account.ready()) {
-    <app-code-search
-      class="search"
-      [date]="worksheet.searchDate()"
-      [webLookup]="account.webLookupOn()"
-      (chosen)="chosen($event)"
-      (lookupRequested)="lookUp($event.phrase, $event.items)"
-      (loadRequested)="loadData($event)"
-    />
-  } @else if (checking()) {
-    <!-- The search's space, kept while sign-in is checked so the page does not move when it appears (DSN-04). -->
-    <div class="search reserve"><input type="search" disabled /></div>
+    <!-- The screens, always in the same place, the current one marked. -->
+    <nav class="sections" aria-label="Main">
+      @for (link of sections(); track link.path) {
+        <a
+          [routerLink]="link.path"
+          routerLinkActive="current"
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: link.path === '/' }"
+          >{{ link.text }}</a
+        >
+      }
+    </nav>
   }
   <div class="tools">
-    @if (account.ready() && !onWorksheet()) {
-      <!-- The way back to pricing from any other screen; the name at the left also leads there. -->
-      <a routerLink="/">Worksheet</a>
-    }
-    <app-theme-switch />
     <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
     @if (account.state().kind === "signedIn") {
       <button type="button" (click)="account.signOut()">Sign out</button>
@@ -95,21 +91,13 @@
 </main>
 <footer class="bar">
   <!-- Only links that open on this screen: About needs sign-in, the others a finished setup (ADM-10). -->
-  @if (account.ready()) {
-    <a routerLink="/data">Medicare data</a>
-  }
   @if (account.state().kind === "signedIn") {
     <a routerLink="/about">About</a>
   }
   @if (account.ready()) {
     <a routerLink="/glossary">Glossary</a>
   }
-  @if (account.canUseJobs() && account.ready()) {
-    <a routerLink="/jobs">Bulk jobs</a>
-  }
-  @if (account.isAdmin() && account.ready()) {
-    <a routerLink="/admin">Administration</a>
-  }
+  <app-theme-switch />
   @if (about(); as build) {
     <span>Version {{ build.version }}{{ build.localBuild ? " (local build)" : "" }}</span>
   }
@@ -118,9 +106,4 @@
     Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk.
   </p>
 </footer>
-<app-help-panel [search]="!!search()" [worksheet]="onWorksheet()" [setup]="inSetup()" />
-@if (lookupStart(); as start) {
-  @defer (on immediate) {
-    <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
-  }
-}
+<app-help-panel [search]="onWorksheet()" [worksheet]="onWorksheet()" [setup]="inSetup()" />

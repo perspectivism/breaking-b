@@ -40,7 +40,7 @@ public sealed class InjectionTests(InjectionTests.App web) : IClassFixture<Injec
         // A code description from CMS's file, in search and on the line it adds.
         var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
         await search.FillAsync("E0135");
-        await Expect(page.GetByRole(AriaRole.Option).First).ToContainTextAsync(Hostile);
+        await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option).First).ToContainTextAsync(Hostile);
         await search.PressAsync("ArrowDown");
         await search.PressAsync("Enter");
         await Expect(page.GetByText(Hostile, new() { Exact = true }).First).ToBeVisibleAsync();
