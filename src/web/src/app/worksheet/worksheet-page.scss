@@ -24,16 +24,12 @@ h2 {
   align-items: flex-end;
 }
 
-// Empty and not held, the live region takes no place.
-.cleared {
-  margin: 0;
-
-  &:empty:not(.held) {
-    position: absolute;
-  }
+.buttons {
+  justify-content: flex-end;
 }
 
-.held {
+.cleared {
+  margin: 0;
   min-height: var(--target-size);
 }
 

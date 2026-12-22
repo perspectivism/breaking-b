@@ -1162,14 +1162,14 @@
     },
     {
       "code": "setting_needed",
-      "text": "The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the setting to price it.",
+      "text": "The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the setting to see how it is paid.",
       "summary": "The code is listed only for a facility setting; choose that setting.",
       "appliesTo": ["result"],
-      "nextSteps": ["enterInput", "suppliedRate", "lookUp"]
+      "nextSteps": ["enterInput", "lookUp"]
     },
     {
       "code": "setting_not_listed",
-      "text": "The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the setting to {choice} to price it.",
+      "text": "The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the setting to {choice} to see how it is paid.",
       "summary": "The code is listed only for another setting; change the setting.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput", "suppliedRate", "lookUp"]

@@ -10,7 +10,9 @@ internal static class Totals
         public Geography Geography => Estimate.Facts.Geography;
     }
 
-    public static IReadOnlyList<Total> Of(IReadOnlyList<LineResult> lines)
+    /// <param name="lines">The lines.</param>
+    /// <param name="pricedOnly">The label naming every line left out of the Medicare and patient split, if any.</param>
+    public static IReadOnlyList<Total> Of(IReadOnlyList<LineResult> lines, Reason? pricedOnly)
     {
         var estimates = lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, Estimate: e))).ToList();
 
@@ -38,11 +40,11 @@ internal static class Totals
         [
             .. from g in groups
                from kind in Enum.GetValues<AmountKind>()
-               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable) with { Qualifying = g.Key.Status },
+               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable, pricedOnly) with { Qualifying = g.Key.Status },
         ];
     }
 
-    private static Total Add(string system, string? setting, AmountKind kind, List<Item> all, List<LineResult> unavailable)
+    private static Total Add(string system, string? setting, AmountKind kind, List<Item> all, List<LineResult> unavailable, Reason? pricedOnly)
     {
         var items = all.Where(i => i.Amount.Status != AmountStatus.Unavailable).ToList();
         List<ExcludedLine> excluded =
@@ -69,7 +71,7 @@ internal static class Totals
                 part,
                 [.. excluded, .. items.Except(part).Select(i => new ExcludedLine(i.Line, new Reason(i.ReferenceDate != part[0].ReferenceDate ? ReasonCodes.MixedDates : ReasonCodes.MixedLocations)))],
                 all.Count + unavailable.Count),
-            Labels(part, kind));
+            Labels(part, kind, pricedOnly));
     }
 
     private static LinesIncluded Included(List<Item> items, List<ExcludedLine> excluded, int of) => new([.. items.Select(i => i.Line)], of, excluded);
@@ -81,7 +83,7 @@ internal static class Totals
         return sum with { BeforeEdits = [.. items.SelectMany(i => i.Amount.BeforeEdits).Distinct().Order(StringComparer.Ordinal)] };
     }
 
-    private static List<Reason> Labels(List<Item> items, AmountKind kind)
+    private static List<Reason> Labels(List<Item> items, AmountKind kind, Reason? pricedOnly)
     {
         var labels = new List<Reason>();
         if (items.Any(i => i.Estimate.Facts.RateSource is { Origin: RateOrigin.User or RateOrigin.WebLookup }))
@@ -89,9 +91,9 @@ internal static class Totals
             labels.Add(new Reason(ReasonCodes.SuppliedRateTotal));
         }
 
-        if (kind is AmountKind.MedicarePayment or AmountKind.PatientResponsibility)
+        if (pricedOnly is not null && kind is AmountKind.MedicarePayment or AmountKind.PatientResponsibility)
         {
-            labels.AddRange(items.SelectMany(i => i.Estimate.Facts.Labels).Where(l => l.Code == ReasonCodes.PricedLinesOnly).Distinct());
+            labels.Add(pricedOnly);
         }
 
         return labels;

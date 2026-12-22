@@ -427,11 +427,11 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         // Its focus ring clears the top of the screen, and its next steps stand apart.
         Assert.True((await reason.BoundingBoxAsync())!.Y >= 8, $"The focused heading is clipped at {width} px.");
         var region = page.GetByRole(AriaRole.Region, new() { Name = $"Line 2 {Visit}" });
-        await Expect(region).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
+        await Expect(region).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to see how it is paid.");
         Assert.True(await region.EvaluateAsync<bool>("""
             section => {
               const boxes = [...section.querySelectorAll("button")].map(b => b.getBoundingClientRect());
-              return boxes.length > 1 && boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+              return boxes.length > 0 && boxes.every((a, i) => boxes.slice(i + 1).every(b =>
                 b.left - a.right >= 4 || a.left - b.right >= 4 || b.top - a.bottom >= 4 || a.top - b.bottom >= 4));
             }
             """), $"Next steps touch at {width} px.");
@@ -497,6 +497,30 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToHaveValueAsync("12.5");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove your rate from line 1" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToBeHiddenAsync();
+    }
+
+    // With two lines and none priced, the refused rate is said under its line in the estimate too (ENG-13).
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    public async Task A_refused_rate_is_said_under_its_line_when_no_line_is_priced()
+    {
+        var page = await OpenAsync(1280);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        for (var n = 1; n <= 2; n++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByLabel($"Line {n} code").FillAsync(Unpriced);
+            await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
+        }
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.Locator("app-results").GetByRole(AriaRole.Button, new() { Name = "Use your own rate" }).First.ClickAsync();
+        await page.GetByLabel("Line 1 your rate for one unit").FillAsync("12.5");
+        await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("physician-fee-schedule");
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(page.Locator("app-results").GetByText("The supplied rate was not used")).ToHaveCountAsync(1);
     }
 
     [Fact]

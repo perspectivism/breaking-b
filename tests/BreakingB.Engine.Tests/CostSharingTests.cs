@@ -173,15 +173,30 @@ public sealed class CostSharingTests
     [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "ENG-09")]
-    public void Lines_left_out_in_any_year_are_named_in_each_years_label()
+    public void Each_years_balance_names_its_own_lines_left_out_and_the_estimate_names_every_one()
     {
         var rates = new SyntheticSystem((A, 60, Always), (B, 80, Span("2026-01-01", "2026-02-01")));
-        var result = Price(Request(Line("1", A), Line("4", B, On("2027-03-01")), Line("2", B), Line("3", A, On("2027-03-01"))).With(DeductibleStatus.NotMet), Data(), rates).Requested;
-        foreach (var id in new[] { "1", "3" })
-        {
-            var label = Assert.Single(result.Estimate(id).Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly);
-            Assert.Equal("For priced lines only. Not included: lines 2 and 4.", label.Text);
-        }
+        var result = Price(Request(Line("1", A), Line("4", B, On("2027-03-01")), Line("2", B), Line("3", A, On("2027-03-01"))).With(DeductibleStatus.NotMet), Data(), rates).Requested!;
+        Assert.Equal("For priced lines only. Not included: line 2.", Assert.Single(result.Estimate("1").Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly).Text);
+        Assert.Equal("For priced lines only. Not included: line 4.", Assert.Single(result.Estimate("3").Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly).Text);
+        const string Every = "For priced lines only. Not included: lines 2 and 4.";
+        Assert.Equal(Every, Assert.Single(result.Labels, l => l.Code == ReasonCodes.PricedLinesOnly).Text);
+        var split = result.Totals.Where(t => t.Kind is AmountKind.MedicarePayment or AmountKind.PatientResponsibility).SelectMany(t => t.Subtotals.SelectMany(s => s.Labels).Concat(t.Labels)).Where(l => l.Code == ReasonCodes.PricedLinesOnly).ToList();
+        Assert.NotEmpty(split);
+        Assert.All(split, l => Assert.Equal(Every, l.Text));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "ENG-09")]
+    public void A_year_with_every_line_priced_is_not_labeled_for_priced_lines_only()
+    {
+        // Line 2, in 2027, has no rate: it cannot change the 2026 balance, so line 1 keeps its estimate unlabeled; the
+        // estimate as a whole still names line 2.
+        var rates = new SyntheticSystem((A, 60, Always), (B, 80, Span("2026-01-01", "2026-02-01")));
+        var result = Price(Request(Line("1", A), Line("2", B, On("2027-03-01"))).With(DeductibleStatus.NotMet), Data(), rates).Requested!;
+        Assert.DoesNotContain(result.Estimate("1").Facts.Labels, l => l.Code == ReasonCodes.PricedLinesOnly);
+        Assert.Equal("For priced lines only. Not included: line 2.", Assert.Single(result.Labels, l => l.Code == ReasonCodes.PricedLinesOnly).Text);
     }
 
     [Fact]

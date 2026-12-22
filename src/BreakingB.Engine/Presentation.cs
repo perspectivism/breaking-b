@@ -21,11 +21,18 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         var lines = evaluation.Lines.Select(Show).ToList();
         var estimates = lines.SelectMany(l => l.Estimates).ToList();
         var edits = estimates.SelectMany(e => e.Amounts.Values).SelectMany(a => a.BeforeEdits).Distinct().Order(StringComparer.Ordinal).ToList();
+        // The Medicare and patient split of the whole estimate, and of each total, leaves out every line left out of a
+        // year's deductible balance, in any year, named once (ENG-09, ADJ-07).
+        var leftOut = evaluation.Lines.Where(l => l.LeftOut).Select(l => l.Request.Id).ToList();
+        var pricedOnly = leftOut.Count > 0 && evaluation.Lines.Any(l => !l.LeftOut)
+            ? new Reason(ReasonCodes.PricedLinesOnly, ("lines", Reason.Lines(leftOut)))
+            : null;
         return new Encounter(
             lines,
-            Totals.Of(lines),
+            Totals.Of(lines, pricedOnly),
             [
-                .. estimates.SelectMany(e => e.Facts.Labels).Where(l => l.Code is ReasonCodes.PricedLinesOnly or ReasonCodes.Provisional).Distinct(),
+                .. pricedOnly is null ? Array.Empty<Reason>() : [pricedOnly],
+                .. estimates.SelectMany(e => e.Facts.Labels).Where(l => l.Code is ReasonCodes.Provisional).Distinct(),
                 .. edits.Count > 0 ? [BeforeEdits(edits)] : Array.Empty<Reason>(),
             ]);
     }

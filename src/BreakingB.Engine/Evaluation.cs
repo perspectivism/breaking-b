@@ -355,10 +355,11 @@ internal sealed class Evaluation
     {
         var ascOn = _systems.OfType<AscSystem>().Any();
         var oppsOn = _systems.OfType<OppsSystem>().Any();
-        // A paid row, or one the contractor prices, asks for the setting; so does a row in an earlier release when no release
-        // covers the date, since the setting then says what data is missing. Statuses come from the date's own release.
+        // A paid row, or one the contractor prices, asks for the setting; so does such a row in an earlier release when no
+        // release covers the date, since the setting then says what data is missing. Statuses come from the date's own
+        // release only.
         var ascRow = ascOn ? AscSystem.RateOf(context) : null;
-        var ascListed = ascOn && (ascRow is { } dated ? AscSystem.Paid(dated) || AscSystem.ByContractorOnly(dated) : AscSystem.ListedRate(context) is not null);
+        var ascListed = (ascRow ?? (ascOn ? AscSystem.ListedRate(context) : null)) is { } asc && (AscSystem.Paid(asc) || AscSystem.ByContractorOnly(asc));
         var oppsRow = oppsOn ? OppsSystem.RowOf(context) : null;
         (string Setting, string Place, string Choice)[] settings =
         [

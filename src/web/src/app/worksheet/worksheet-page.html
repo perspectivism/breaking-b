@@ -19,24 +19,24 @@
       <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
         Paste rows
       </button>
-      @if (showsClear) {
-        <button
-          id="clear-worksheet"
-          type="button"
-          [attr.aria-disabled]="locked() || !store.clearable()"
-          (click)="clear()"
-        >
-          Clear worksheet
-        </button>
-      }
+      <!-- Its place is kept while it is hidden, so nothing moves when the first line comes (DSN-09). -->
+      <button
+        id="clear-worksheet"
+        type="button"
+        [class.unshown]="!showsClear"
+        [attr.aria-disabled]="locked() || !store.clearable()"
+        (click)="clear($event)"
+      >
+        Clear worksheet
+      </button>
     </div>
-    <!-- Under the buttons, at their end. Its row is held while Clear worksheet shows, so nothing moves when it says
-         something or stops, and a second press lands on the same button (DSN-09). -->
-    <p class="cleared" [class.held]="showsClear" role="status">
+    <!-- Under the buttons, at their end. Its row is always held, so nothing moves when it says something or stops,
+         and a second press lands on the same button (DSN-09). -->
+    <p class="cleared" role="status">
       @if (store.cleared()) {
         Worksheet cleared.
-        <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
-      } @else if (store.undone()) {
+        <button id="undo-clear" type="button" class="link" (click)="undoClear($event)">Undo</button>
+      } @else if (store.undone() && worksheet().lines.length > 0) {
         Worksheet restored.
       }
     </p>
@@ -76,9 +76,9 @@
       } @else {
         <span class="need">optional</span>
       }
-      @if (changedWorksheet("zip")) {
-        <app-status kind="info" class="marker">Changed</app-status>
-      }
+      <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('zip')"
+        >Changed</app-status
+      >
     </label>
     <input
       [id]="id('zip', null)"
@@ -135,9 +135,9 @@
         <label [for]="id('state', null)">
           Price by state instead
           <span class="need">two-letter postal abbreviation</span>
-          @if (changedWorksheet("state")) {
-            <app-status kind="info" class="marker">Changed</app-status>
-          }
+          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('state')"
+            >Changed</app-status
+          >
         </label>
         <input
           [id]="id('state', null)"
@@ -165,9 +165,9 @@
     <div class="field">
       <label for="setting">
         Setting and place of service
-        @if (changedWorksheet("setting")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
+        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
+          >Changed</app-status
+        >
       </label>
       <select
         id="setting"
@@ -216,9 +216,9 @@
         } @else {
           <span class="need">optional</span>
         }
-        @if (changedWorksheet("ccn")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
+        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('ccn')"
+          >Changed</app-status
+        >
       </label>
       <input
         [id]="id('ccn', null)"
@@ -271,9 +271,9 @@
         } @else {
           <span class="need">optional</span>
         }
-        @if (changedWorksheet("cbsa")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
+        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('cbsa')"
+          >Changed</app-status
+        >
       </label>
       <input
         [id]="id('cbsa', null)"
@@ -312,9 +312,9 @@
     <fieldset class="deductible">
       <legend>
         Part B deductible
-        @if (changedWorksheet("deductible")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
+        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('deductible')"
+          >Changed</app-status
+        >
       </legend>
       @for (year of years(); track year) {
         <div class="year">
@@ -363,9 +363,12 @@
         <div class="field">
           <label for="provider-type">
             Practitioner
-            @if (changedWorksheet("providerType")) {
-              <app-status kind="info" class="marker">Changed</app-status>
-            }
+            <app-status
+              kind="info"
+              class="marker"
+              [class.unshown]="!changedWorksheet('providerType')"
+              >Changed</app-status
+            >
           </label>
           <select
             id="provider-type"
@@ -390,9 +393,12 @@
         <div class="field">
           <label for="participation">
             Medicare participation
-            @if (changedWorksheet("participation")) {
-              <app-status kind="info" class="marker">Changed</app-status>
-            }
+            <app-status
+              kind="info"
+              class="marker"
+              [class.unshown]="!changedWorksheet('participation')"
+              >Changed</app-status
+            >
           </label>
           <select
             id="participation"
@@ -411,9 +417,9 @@
         <div class="field">
           <label for="qp-status">
             Qualifying Alternative Payment Model participant
-            @if (changedWorksheet("qpStatus")) {
-              <app-status kind="info" class="marker">Changed</app-status>
-            }
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('qpStatus')"
+              >Changed</app-status
+            >
           </label>
           <select
             id="qp-status"
@@ -436,9 +442,9 @@
         <label [for]="id('mipsPercent', null)">
           Merit-based Incentive Payment System (MIPS) adjustment, percent
           <span class="need">optional, not verified</span>
-          @if (changedWorksheet("mipsPercent")) {
-            <app-status kind="info" class="marker">Changed</app-status>
-          }
+          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('mipsPercent')"
+            >Changed</app-status
+          >
         </label>
         <input
           [id]="id('mipsPercent', null)"
@@ -466,9 +472,9 @@
     <div class="field">
       <label [for]="id('publishedAsOf', null)">
         Price as published on a date
-        @if (changedWorksheet("publishedAsOf")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
+        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('publishedAsOf')"
+          >Changed</app-status
+        >
       </label>
       <input
         [id]="id('publishedAsOf', null)"
@@ -513,7 +519,13 @@
   @if (worksheet().lines.length === 0) {
     <p class="empty">
       Search above by code or by words such as "wheelchair", or
-      <button type="button" class="link" [attr.aria-disabled]="locked()" (click)="addBlank()">
+      <button
+        id="add-first-line"
+        type="button"
+        class="link"
+        [attr.aria-disabled]="locked()"
+        (click)="addBlank()"
+      >
         add a line
       </button>
       and type its code.
@@ -648,7 +660,7 @@
                 type="button"
                 [attr.aria-disabled]="locked()"
                 [attr.aria-label]="'Duplicate line ' + n"
-                (click)="duplicate(line.key)"
+                (click)="duplicate(line.key, $event)"
               >
                 Duplicate
               </button>
@@ -657,7 +669,7 @@
                 [attr.aria-disabled]="locked()"
                 [id]="'remove-' + line.key"
                 [attr.aria-label]="'Remove line ' + n"
-                (click)="remove(line.key)"
+                (click)="remove(line.key, $event)"
               >
                 Remove
               </button>
@@ -983,7 +995,7 @@
             [attr.aria-disabled]="locked()"
             [id]="'undo-remove-' + r.line.key"
             [attr.aria-label]="'Undo removing ' + (r.line.code || 'the line')"
-            (click)="bringBack(r.line.key)"
+            (click)="bringBack(r.line.key, $event)"
           >
             Undo
           </button>

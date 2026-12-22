@@ -312,6 +312,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         <p>
           <app-status kind="muted">Estimate unavailable</app-status> {{ line.unavailable?.text }}
         </p>
+        <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
+        @for (r of refused(); track r.line) {
+          @if (r.line === line.id) {
+            <p><app-status kind="caution">Your rate</app-status> {{ r.text }}</p>
+          }
+        }
         @if (line.coverage; as c) {
           <app-coverage [coverage]="c" />
         }
@@ -345,6 +351,8 @@ export class EstimateSet {
   readonly prefix = input.required<string>();
   /** The set's "For priced lines only" labels, one a year, said here instead of above when a line has no estimate. */
   readonly leftOut = input<readonly string[]>([]);
+  /** Typed rates the reply refused, said under each unavailable line they were for (ENG-13). */
+  readonly refused = input<readonly Schemas['LineReason'][]>([]);
 
   protected readonly totalKinds = totalKinds;
   protected readonly amountName = amountName;

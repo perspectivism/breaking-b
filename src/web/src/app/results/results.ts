@@ -160,6 +160,7 @@ import { bringIntoView } from '../shared/bring-into-view';
             [totals]="r.totals"
             [note]="r.note"
             [leftOut]="pricedOnly(r)"
+            [refused]="r.refusedRates"
             prefix=""
           />
           <div class="export">
@@ -364,9 +365,22 @@ export class Results {
     const follow = (event: FocusEvent) => {
       focused = event.target instanceof Element ? event.target : null;
     };
+    // Focus that left for the page while its element stays, as when the person clicks text, was put there on purpose.
+    const left = (event: FocusEvent) => {
+      const from = event.target;
+      if (event.relatedTarget === null && from instanceof Element) {
+        setTimeout(() => {
+          if (from.isConnected && focused === from) {
+            focused = null;
+          }
+        });
+      }
+    };
     this.document.addEventListener('focusin', follow);
+    this.document.addEventListener('focusout', left);
     inject(DestroyRef).onDestroy(() => {
       this.document.removeEventListener('focusin', follow);
+      this.document.removeEventListener('focusout', left);
     });
     effect(() => {
       this.priced();

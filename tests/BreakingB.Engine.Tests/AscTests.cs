@@ -192,8 +192,15 @@ public sealed class AscTests
     [Trait("Rule", "asc.rate")]
     public void A_date_without_an_ASC_release_states_no_earlier_status()
     {
+        // The earlier release packaged the code: the ASC setting could not price it, so it is not asked for.
         var earlier = World with { Asc = Dataset("asc", Release(Rates, Span("2025-01-01", "2026-04-01"))) };
-        Assert.Equal(ReasonCodes.SettingNeeded, Price(Request(Done(Packaged) with { Setting = null }), earlier, new AscSystem()).Requested.Line().Unavailable!.Code);
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(Packaged) with { Setting = null }), earlier, new AscSystem()).Requested.Line().Unavailable!.Code);
+
+        // The hospital outpatient list has the code on the date: its status is named, and nothing of the earlier release.
+        var outpatient = earlier with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [Packaged] = new OppsRate("N", null, null, null, null, null, Row("rate_opps", 2)) }.ToFrozenDictionary()))) };
+        Assert.Equal(
+            $"Breaking B has no fee schedule amount to estimate for {Packaged}. The hospital outpatient list gives it status indicator N, packaged into the payment for other services.",
+            Price(Request(Done(Packaged) with { Setting = null }), outpatient, new AscSystem(), new OppsSystem()).Requested.Line().Unavailable!.Text);
     }
 
     // PS-04: on a date no loaded ASC release covers, a code a loaded release pays still asks for the setting, which then

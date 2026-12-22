@@ -255,10 +255,16 @@ export class WorksheetPage {
         }
       });
     });
-    // Where the worksheet's ZIP code is, as pricing reads it (GEO-04).
+    // Where the worksheet's ZIP code is, as pricing reads it (GEO-04). Looked up again only when the ZIP code or the date
+    // changes, so other edits leave its live region quiet (WS-06).
+    const where = computed(
+      () => ({ zip: this.worksheet().zip.trim(), date: this.store.searchDate() }),
+      {
+        equal: (a, b) => a.zip === b.zip && a.date === b.date,
+      },
+    );
     effect((cleanup) => {
-      const zip = this.worksheet().zip.trim();
-      const date = this.store.searchDate();
+      const { zip, date } = where();
       if (!matches(inputShapes.zip, zip)) {
         this.located.set({ kind: 'none' });
         return;
@@ -281,38 +287,65 @@ export class WorksheetPage {
   }
 
   /** Clears the worksheet; focus goes to the Undo under the button. */
-  protected clear(): void {
-    if (this.locked() || !this.store.clearable() || this.justPressed('clear', 'undoClear')) {
+  protected clear(event: Event): void {
+    if (this.locked() || !this.store.clearable() || this.justPressed(event)) {
       return; // Nothing to clear, or a second press: focus stays on the button.
     }
     this.store.clear();
-    this.pressed('clear');
-    setTimeout(() => document.getElementById('undo-clear')?.focus());
+    this.pressed(event);
+    setTimeout(() => {
+      this.moveTo(document.getElementById('undo-clear'));
+    });
   }
 
-  /** Brings the worksheet back; Ctrl+Z, a key of its own, is never taken for a second press. */
-  protected undoClear(byShortcut = false): void {
-    if (this.justPressed('clear') && !byShortcut) {
+  /** Brings the worksheet back. Ctrl+Z, a key of its own, comes with no event and is never taken for a second press. */
+  protected undoClear(event?: Event): void {
+    if (event && this.justPressed(event)) {
       return;
     }
     this.store.undoClear();
-    this.pressed('undoClear');
-    setTimeout(() => document.getElementById('clear-worksheet')?.focus());
+    this.pressed(event);
+    setTimeout(() => {
+      this.moveTo(document.getElementById('clear-worksheet'));
+    });
   }
 
   /**
-   * What last acted, and when: a second press at once, by key or on what moved under the pointer, is not taken for the
-   * action that took the first one's place, as Undo takes Clear worksheet's (DSN-09).
+   * The button that last acted, the element it moved focus to, and when. A second press at once on either, such as a
+   * double click or Enter pressed twice, is not taken for another; a press on any other control acts. A second press
+   * of the pointer on what moved under it is held back by bringIntoView's guard (DSN-09).
    */
-  private last = { action: '', at: 0 };
+  private last: { from: EventTarget | null; to: Element | null; at: number } = {
+    from: null,
+    to: null,
+    at: 0,
+  };
 
-  private pressed(action: string): void {
-    this.last = { action, at: Date.now() };
+  private pressed(event: Event | undefined): void {
+    this.last = { from: event?.currentTarget ?? null, to: null, at: Date.now() };
     pageMoved();
   }
 
-  private justPressed(...actions: string[]): boolean {
-    return actions.includes(this.last.action) && Date.now() - this.last.at < 500;
+  private justPressed(event: Event): boolean {
+    const on = event.currentTarget;
+    return (
+      on !== null &&
+      Date.now() - this.last.at < 500 &&
+      (on === this.last.from || on === this.last.to)
+    );
+  }
+
+  /** Moves focus after an action, bringing it into view only when it is out of view. */
+  private moveTo(target: HTMLElement | null): void {
+    if (!target) {
+      return;
+    }
+    this.last.to = target;
+    target.focus({ preventScroll: true });
+    const box = target.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      bringIntoView(target);
+    }
   }
 
   // Adding and changing lines.
@@ -405,45 +438,65 @@ export class WorksheetPage {
   }
 
   /**
-   * Removes a line, said in the note under the lines. Focus goes, without scrolling, to the Remove of the line that takes
-   * its place, else the one before it, else Add a line.
+   * Removes a line, said in the note under the lines. Focus goes to the Remove of the line that takes its place, else the
+   * one before it, else Add a line, scrolling only if it is out of view.
    */
-  protected remove(key: string): void {
-    if (this.locked() || this.justPressed('remove')) {
+  protected remove(key: string, event: Event): void {
+    if (this.locked() || this.justPressed(event)) {
       return;
     }
-    const at = this.worksheet().lines.findIndex((l) => l.key === key);
+    const lines = this.worksheet().lines;
+    const at = lines.findIndex((l) => l.key === key);
+    const code = lines[at]?.code ?? '';
     this.store.edit((ws) => removeLine(ws, key));
-    this.pressed('remove');
-    this.appeared.set(`Line ${String(at + 1)} removed. Undo is in the note under the lines.`);
+    this.pressed(event);
+    const left = lines.length - 1;
+    this.appeared.set(
+      `Line ${String(at + 1)}${code ? ` (${code})` : ''} removed. ` +
+        `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left. ` +
+        'Undo is in the note under the lines.',
+    );
     setTimeout(() => {
-      const lines = this.worksheet().lines;
-      const next = lines.at(Math.min(at, lines.length - 1));
-      const target = next
-        ? document.getElementById('remove-' + next.key)
-        : document.getElementById('add-line');
-      target?.focus({ preventScroll: true });
+      const now = this.worksheet().lines;
+      const next = now.at(Math.min(at, now.length - 1));
+      this.moveTo(
+        document.getElementById(next ? 'remove-' + next.key : 'add-line') ??
+          document.getElementById('add-first-line'),
+      );
     });
   }
 
-  /** Brings a removed line back; focus goes to its code. */
-  protected bringBack(key: string): void {
-    if (this.justPressed('bringBack')) {
+  /**
+   * Brings a removed line back, said for screen readers. Focus stays with the notes while others remain, on the Undo
+   * that takes this one's place, so several lines come back without scrolling; after the last, it goes to the line's code.
+   */
+  protected bringBack(key: string, event: Event): void {
+    if (this.justPressed(event)) {
       return;
     }
+    const notes = this.store.removed();
+    const at = notes.findIndex((r) => r.line.key === key);
+    const note = at < 0 ? undefined : notes[at];
     this.store.bringBack(key);
-    this.pressed('bringBack');
+    this.pressed(event);
+    if (note) {
+      this.appeared.set(
+        `Line ${String(note.index + 1)}${note.line.code ? ` (${note.line.code})` : ''} restored.`,
+      );
+    }
     setTimeout(() => {
-      bringIntoView(document.getElementById('code-' + key), 'nearest');
+      const rest = this.store.removed();
+      const next = rest.at(Math.min(at, rest.length - 1));
+      this.moveTo(document.getElementById(next ? 'undo-remove-' + next.line.key : 'code-' + key));
     });
   }
 
-  protected duplicate(key: string): void {
-    if (this.locked() || this.justPressed('duplicate')) {
+  protected duplicate(key: string, event: Event): void {
+    if (this.locked() || this.justPressed(event)) {
       return;
     }
     this.store.edit((ws) => duplicateLine(ws, key));
-    this.pressed('duplicate');
+    this.pressed(event);
   }
 
   /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */
@@ -644,7 +697,7 @@ export class WorksheetPage {
     ) {
       // Ctrl+Z right after Clear worksheet is its Undo; in a field or an open dialog it stays the browser's undo.
       event.preventDefault();
-      this.undoClear(true);
+      this.undoClear();
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !inDialog(event)) {
       event.preventDefault();
       this.price();

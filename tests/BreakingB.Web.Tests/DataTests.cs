@@ -297,3 +297,33 @@ public sealed class LoadThenFailedRepriceTests(DataTests.App web) : IClassFixtur
         await Expect(page.GetByText("Repriced with it.")).ToHaveCountAsync(0);
     }
 }
+
+/// <summary>A load during which the person clicked the page, with a catalog of its own, since a load changes it.</summary>
+public sealed class LoadAfterClickingThePageTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    // Focus the person put on the page itself stays there when the reprice removes Load data and reprice (WS-07).
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "WS-07")]
+    public async Task Focus_the_person_moved_to_the_page_stays_after_the_reprice()
+    {
+        var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+        // As a click outside the main area does, focus leaves the button for the page.
+        await page.EvaluateAsync("() => document.activeElement.blur()");
+        Assert.True(await page.EvaluateAsync<bool>("() => document.activeElement === document.body"));
+
+        web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
+        await web.FinishLoadsAsync("Synthetic drugs October 2026");
+        await Expect(page.GetByText("Medicare data loaded. Repriced with it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await page.WaitForTimeoutAsync(300);
+        Assert.True(await page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "Focus moved off the page.");
+    }
+}

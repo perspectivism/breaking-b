@@ -176,14 +176,16 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Visit);
         var line = page.Locator("tbody.line").First;
-        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to price it.");
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to see how it is paid.");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with the setting shown.");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+        // A rate typed now would be refused for want of the setting, so none is offered.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" })).ToHaveCountAsync(0);
         var setting = page.Locator("#setting");
         await setting.SelectOptionAsync("nonFacility");
-        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department, not for the setting entered. Change the setting to Hospital outpatient to price it.");
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department, not for the setting entered. Change the setting to Hospital outpatient to see how it is paid.");
         // The shortcut prices as the button does: the estimate comes into view with focus on its heading.
         await setting.PressAsync("Control+Enter");
         await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
@@ -269,13 +271,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(Code(page, 1)).ToBeHiddenAsync();
         await Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
         Assert.False(chose, $"The second press opened Import CSV at {width} px.");
-        if (width >= 768)
-        {
-            // The note sits under the buttons, at their end.
-            var note = (await page.Locator(".cleared").BoundingBoxAsync())!;
-            var end = (await clear.BoundingBoxAsync())!;
-            Assert.True(Math.Abs((note.X + note.Width) - (end.X + end.Width)) < 2, $"The note is not under Clear worksheet at {width} px.");
-        }
+        // The note sits under the buttons, at their end, under Clear worksheet.
+        var note = (await page.Locator(".cleared").BoundingBoxAsync())!;
+        var end = (await clear.BoundingBoxAsync())!;
+        Assert.True(Math.Abs((note.X + note.Width) - (end.X + end.Width)) < 2, $"The note is not under Clear worksheet at {width} px.");
 
         Assert.Equal(before, await ButtonsAsync(page, ".head .buttons button"));
 
@@ -355,10 +354,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await zip.ScrollIntoViewIfNeededAsync();
         var settings = page.GetByRole(AriaRole.Heading, new() { Name = "Location and settings" });
         var at = (await settings.BoundingBoxAsync())!.Y;
+        var field = (await zip.BoundingBoxAsync())!.Y;
         await zip.PressAsync("End");
         await zip.PressSequentiallyAsync("1");
         await page.WaitForTimeoutAsync(200);
         Assert.Equal(at, (await settings.BoundingBoxAsync())!.Y);
+        Assert.Equal(field, (await zip.BoundingBoxAsync())!.Y);
         await zip.PressAsync("Backspace");
 
         // Ctrl+Z at once after Clear worksheet is its Undo: a key of its own, never a second press.
@@ -415,10 +416,97 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
         Assert.True(await ScrollAsync(page) <= scrolled, $"The page scrolled down at {width} px.");
 
+        // The first Undo keeps focus with the notes, on the one left; the last puts it on the line's code.
         await page.WaitForTimeoutAsync(600);
-        await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).First.ClickAsync();
+        var undo = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") });
+        await undo.First.ClickAsync();
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
-        await Expect(page.Locator("input:focus")).ToHaveAttributeAsync("aria-label", new Regex("^Line [12] code$"));
+        await Expect(undo.First).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        await Expect(page.Locator("input:focus")).ToHaveAttributeAsync("aria-label", new Regex("^Line [123] code$"));
+    }
+
+    // The head's row keeps its height from the empty worksheet on: the first line moves nothing above the settings, and
+    // "Worksheet restored." leaves with the last line (DSN-09).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task The_first_line_moves_nothing_above_the_settings(int width)
+    {
+        var page = await OpenAsync(width);
+        const string Top = "() => document.getElementById('settings-heading').getBoundingClientRect().top + scrollY";
+        var at = await page.EvaluateAsync<double>(Top);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" })).ToBeVisibleAsync();
+        Assert.Equal(at, await page.EvaluateAsync<double>(Top));
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).First.ClickAsync();
+        await Expect(page.GetByText("Worksheet restored.")).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await Expect(page.GetByText("Worksheet restored.")).ToBeHiddenAsync();
+    }
+
+    // A press on another line's Remove, however soon, acts: only a second press on the same spot or the button focus
+    // moved to is held back (DSN-09). Two lines' buttons are on screen together only on a wide screen.
+    [Fact]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_press_on_another_lines_Remove_acts_at_once()
+    {
+        var page = await ReadyAsync(lines: 5, width: 1280);
+        await page.EvaluateAsync("() => document.getElementById('lines-heading').scrollIntoView({ block: 'start' })");
+        await ClickCenterAsync(page, page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }));
+        await page.WaitForTimeoutAsync(150);
+        await ClickCenterAsync(page, page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }));
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        await page.WaitForTimeoutAsync(150);
+        await ClickCenterAsync(page, page.GetByRole(AriaRole.Button, new() { Name = "Duplicate" }).Nth(1));
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(4);
+    }
+
+    // Each removal is announced with its line, its code and the lines left, so a repeat is still heard; the last line's
+    // Remove puts focus on the way to add one (WS-04, WS-06).
+    [Fact]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "WS-06")]
+    public async Task Each_removal_is_announced_and_the_last_leaves_focus_on_adding_a_line()
+    {
+        var page = await ReadyAsync(lines: 2, width: 375);
+        var status = page.Locator("section.lines > p.visually-hidden[role=status]");
+        // The ZIP code's live region stays quiet: removing a line does not look the ZIP code up again.
+        await page.EvaluateAsync("() => { window.zipChanges = 0; new MutationObserver(() => window.zipChanges++).observe(document.getElementById('zip-where'), { subtree: true, childList: true, characterData: true }); }");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await Expect(status).ToHaveTextAsync($"Line 1 ({Cane}) removed. 1 line left. Undo is in the note under the lines.");
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(status).ToHaveTextAsync($"Line 1 ({Cane}) removed. No lines left. Undo is in the note under the lines.");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).ToBeFocusedAsync();
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.zipChanges"));
+    }
+
+    // Removing the last of tall priced lines leaves focus on a Remove the person can see (WCAG 2.4.11).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "DSN-09")]
+    public async Task Removing_the_last_priced_line_keeps_focus_in_view(int width)
+    {
+        var page = await PricedAsync(lines: 4, width: width);
+        var last = page.GetByRole(AriaRole.Button, new() { Name = "Remove line 4" });
+        await last.ScrollIntoViewIfNeededAsync();
+        await last.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        var focused = page.GetByRole(AriaRole.Button, new() { Name = "Remove line 3" });
+        await Expect(focused).ToBeFocusedAsync();
+        await Expect(focused).ToBeInViewportAsync();
     }
 
     // Duplicate pressed twice makes one copy (DSN-09).
@@ -577,7 +665,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(Code(page, 1)).ToHaveValueAsync("E01");
         Assert.Equal(0, requests());
 
-        // No modifier and no location: it still prices, as a labeled or unavailable estimate.
+        // No modifier and no location: it still prices, as a labeled or unavailable estimate. A person takes longer than the
+        // moment a press at the same spot is held back after the page moved (DSN-09).
+        await page.WaitForTimeoutAsync(600);
         await Code(page, 1).FillAsync(Cane);
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
@@ -886,6 +976,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             Assert.Equal(start, await PlaceAsync(page));
             await Expect(page.Locator("#modifiers-" + await LineKeyAsync(page) + "-error")).ToHaveCountAsync(0);
         }
+    }
+
+    /// <summary>Clicks the middle of what is on screen now, with no scrolling, as a person would.</summary>
+    private static async Task ClickCenterAsync(IPage page, ILocator target)
+    {
+        var box = (await target.BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
     }
 
     private static Task<int> ScrollAsync(IPage page) => page.EvaluateAsync<int>("() => Math.round(window.scrollY)");

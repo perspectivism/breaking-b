@@ -189,3 +189,17 @@ kbd {
     visibility: visible;
   }
 }
+
+// Hidden from everyone while it keeps its place, so nothing moves when it shows, such as a Changed marker before its
+// field is edited (DSN-09).
+.unshown {
+  visibility: hidden;
+}
+
+// On a narrow screen what a worksheet setting needs takes a line of its own, so its label wraps the same whatever it
+// says.
+@media (width < 40rem) {
+  .need {
+    display: block;
+  }
+}
