@@ -72,7 +72,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Supplied by the user    | Dotted border, text color: "Your rate"          |
 | Edited before pricing   | Dotted border, info: "Edited"                   |
 
-**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses.
+**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses; on the worksheet it starts with How to price.
 
 ## Screens
 
@@ -98,6 +98,7 @@ Desktop:
 | Breaking B  Worksheet  Bulk jobs  Medicare data  Administration Help Sign out|
 +------------------------------------------------------------------------------+
 | Worksheet                     [Import CSV] [Paste rows] [Clear worksheet]    |
+| > How to price  (open while the worksheet is empty: four numbered steps)     |
 | Location [ZIP    ] or [State and county]   Deductible 2026 [Unknown v]       |
 | Lines                                                                        |
 | [ / Search for a code or a service           ]                               |
@@ -110,6 +111,8 @@ Desktop:
 | 1 | E0143 | [NU x] +  | 2026-11-03 | 1     | [     ] |            | copy del |
 | 2 | E0260 | [RR x] +  | 2026-11-03 | 1     | [     ] | Month [1]? | copy del |
 |   Available pricing dates: <dates>                                           |
+|   > Coverage and coding edits                                                |
+| Line 3 (E0100) removed. Undo                                                 |
 | [+ Add line]   [Undo] [Redo] [Restore last priced inputs]         [ Price ]  |
 +------------------------------------------------------------------------------+
 ```
@@ -136,7 +139,7 @@ Phone:
 +----------------------------+
 ```
 
-Edited fields show **Changed**, new lines **Added**, and a removed line leaves **Line removed - Undo** in place. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Line 3 (E0100) removed. Undo** under the lines until the next price. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
 Paste preview, both widths (the table scrolls in its own box on a phone):
 

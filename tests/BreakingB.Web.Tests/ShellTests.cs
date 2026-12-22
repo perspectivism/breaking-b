@@ -66,7 +66,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
 
         // The theme is in the footer, after the Glossary link.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Glossary" }).FocusAsync();
+        await page.GetByRole(AriaRole.Contentinfo).GetByRole(AriaRole.Link, new() { Name = "Glossary" }).FocusAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(theme).ToBeFocusedAsync();
         Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));

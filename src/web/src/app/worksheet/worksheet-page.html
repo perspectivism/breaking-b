@@ -24,6 +24,15 @@
     }
   </div>
 </div>
+<!-- Open on an empty worksheet, folded once it has lines; Help repeats it (WS-01). -->
+<details class="how" [open]="worksheet().lines.length === 0">
+  <summary>How to price</summary>
+  <app-price-steps />
+  <p>
+    Choose Help or press ? for shortcuts and what each status means. The
+    <a routerLink="/glossary">Glossary</a> explains Medicare terms.
+  </p>
+</details>
 <app-paste-rows
   #paste
   [date]="store.searchDate()"
@@ -485,7 +494,7 @@
     (loadRequested)="store.loadData($event)"
   />
   <p class="visually-hidden" role="status">{{ appeared() }}</p>
-  @if (rows().length === 0) {
+  @if (worksheet().lines.length === 0) {
     <p class="empty">
       Search above by code or by words such as "wheelchair", or
       <button type="button" class="link" [attr.aria-disabled]="locked()" (click)="addBlank()">
@@ -505,458 +514,468 @@
           <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
       </thead>
-      @for (row of rows(); track row.kind === "line" ? row.line.key : "removed-" + row.line.key) {
-        @if (row.kind === "removed") {
-          <tbody class="removed">
-            <tr>
-              <td colspan="6">
-                <app-status kind="muted">Line removed</app-status>
-                {{ row.line.code || "No code" }} ·
-                <button
-                  type="button"
-                  class="link"
-                  [attr.aria-disabled]="locked()"
-                  [attr.aria-label]="'Undo removing ' + (row.line.code || 'the line')"
-                  (click)="store.bringBack(row.line.key)"
-                >
-                  Undo
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        } @else {
-          @let line = row.line; @let n = position(line.key);
-          <tbody class="line" [class.added]="added(line.key)">
-            <tr>
-              <th scope="row" class="number">
-                Line {{ n }}
-                @if (added(line.key)) {
-                  <app-status kind="info" class="marker">Added</app-status>
+      @for (line of worksheet().lines; track line.key) {
+        @let n = position(line.key);
+        <tbody class="line" [class.added]="added(line.key)">
+          <tr>
+            <th scope="row" class="number">
+              Line {{ n }}
+              @if (added(line.key)) {
+                <app-status kind="info" class="marker">Added</app-status>
+              }
+              @if (line.uploadMarked.length > 0) {
+                <app-status kind="info" class="marker">Imported</app-status>
+              }
+            </th>
+            <td>
+              <label [for]="id('code', line.key)" class="cell-label">
+                Code
+                @if (changed(line.key, "code")) {
+                  <app-status kind="info" class="marker">Changed</app-status>
                 }
-                @if (line.uploadMarked.length > 0) {
-                  <app-status kind="info" class="marker">Imported</app-status>
+              </label>
+              <input
+                [id]="id('code', line.key)"
+                class="code"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                autocapitalize="characters"
+                [maxLength]="shapes.code.maxLength"
+                [value]="line.code"
+                [readOnly]="locked()"
+                [attr.aria-label]="'Line ' + n + ' code'"
+                [attr.aria-invalid]="problem('code', line.key) ? true : null"
+                [attr.aria-describedby]="describedBy('code', line.key)"
+                (input)="setCode(line.key, $any($event.target).value)"
+                (paste)="insert($event, line.key)"
+                (drop)="insert($event, line.key)"
+                (blur)="leave('code', line.key)"
+              />
+              @if (problem("code", line.key); as message) {
+                <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
+              }
+            </td>
+            <td>
+              <label [for]="id('modifiers', line.key)" class="cell-label">
+                Modifiers
+                @if (changed(line.key, "modifiers")) {
+                  <app-status kind="info" class="marker">Changed</app-status>
                 }
-              </th>
-              <td>
-                <label [for]="id('code', line.key)" class="cell-label">
-                  Code
-                  @if (changed(line.key, "code")) {
-                    <app-status kind="info" class="marker">Changed</app-status>
-                  }
-                </label>
-                <input
-                  [id]="id('code', line.key)"
-                  class="code"
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  autocapitalize="characters"
-                  [maxLength]="shapes.code.maxLength"
-                  [value]="line.code"
-                  [readOnly]="locked()"
-                  [attr.aria-label]="'Line ' + n + ' code'"
-                  [attr.aria-invalid]="problem('code', line.key) ? true : null"
-                  [attr.aria-describedby]="describedBy('code', line.key)"
-                  (input)="setCode(line.key, $any($event.target).value)"
-                  (paste)="insert($event, line.key)"
-                  (drop)="insert($event, line.key)"
-                  (blur)="leave('code', line.key)"
-                />
-                @if (problem("code", line.key); as message) {
-                  <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
+              </label>
+              <app-modifier-picker
+                class="modifiers"
+                [fieldId]="id('modifiers', line.key)"
+                [line]="n"
+                [date]="line.dateOfService || today"
+                [value]="line.modifiers"
+                [recommended]="need(line.key, 'modifiers')?.choices ?? []"
+                [readOnly]="locked()"
+                [invalid]="problem('modifiers', line.key) !== null"
+                [describedBy]="describedBy('modifiers', line.key)"
+                (changed)="set(line.key, 'modifiers', $event)"
+                (left)="leave('modifiers', line.key)"
+              />
+              @if (problem("modifiers", line.key); as message) {
+                <p class="error" [id]="id('modifiers', line.key) + '-error'">{{ message }}</p>
+              }
+            </td>
+            <td>
+              <label [for]="id('dateOfService', line.key)" class="cell-label">
+                Date of service
+                @if (changed(line.key, "dateOfService")) {
+                  <app-status kind="info" class="marker">Changed</app-status>
                 }
-              </td>
-              <td>
-                <label [for]="id('modifiers', line.key)" class="cell-label">
-                  Modifiers
-                  @if (changed(line.key, "modifiers")) {
-                    <app-status kind="info" class="marker">Changed</app-status>
-                  }
-                </label>
-                <app-modifier-picker
-                  class="modifiers"
-                  [fieldId]="id('modifiers', line.key)"
-                  [line]="n"
-                  [date]="line.dateOfService || today"
-                  [value]="line.modifiers"
-                  [recommended]="need(line.key, 'modifiers')?.choices ?? []"
-                  [readOnly]="locked()"
-                  [invalid]="problem('modifiers', line.key) !== null"
-                  [describedBy]="describedBy('modifiers', line.key)"
-                  (changed)="set(line.key, 'modifiers', $event)"
-                  (left)="leave('modifiers', line.key)"
-                />
-                @if (problem("modifiers", line.key); as message) {
-                  <p class="error" [id]="id('modifiers', line.key) + '-error'">{{ message }}</p>
+              </label>
+              <input
+                [id]="id('dateOfService', line.key)"
+                type="date"
+                [value]="line.dateOfService"
+                [readOnly]="locked()"
+                [attr.aria-label]="'Line ' + n + ' date of service'"
+                [attr.aria-invalid]="problem('dateOfService', line.key) ? true : null"
+                [attr.aria-describedby]="describedBy('dateOfService', line.key)"
+                (input)="set(line.key, 'dateOfService', $any($event.target).value)"
+                (blur)="leave('dateOfService', line.key)"
+              />
+              @if (problem("dateOfService", line.key); as message) {
+                <p class="error" [id]="id('dateOfService', line.key) + '-error'">{{ message }}</p>
+              }
+            </td>
+            <td>
+              <label [for]="id('units', line.key)" class="cell-label">
+                Units
+                @if (changed(line.key, "units")) {
+                  <app-status kind="info" class="marker">Changed</app-status>
                 }
-              </td>
-              <td>
-                <label [for]="id('dateOfService', line.key)" class="cell-label">
-                  Date of service
-                  @if (changed(line.key, "dateOfService")) {
-                    <app-status kind="info" class="marker">Changed</app-status>
-                  }
-                </label>
-                <input
-                  [id]="id('dateOfService', line.key)"
-                  type="date"
-                  [value]="line.dateOfService"
-                  [readOnly]="locked()"
-                  [attr.aria-label]="'Line ' + n + ' date of service'"
-                  [attr.aria-invalid]="problem('dateOfService', line.key) ? true : null"
-                  [attr.aria-describedby]="describedBy('dateOfService', line.key)"
-                  (input)="set(line.key, 'dateOfService', $any($event.target).value)"
-                  (blur)="leave('dateOfService', line.key)"
-                />
-                @if (problem("dateOfService", line.key); as message) {
-                  <p class="error" [id]="id('dateOfService', line.key) + '-error'">{{ message }}</p>
+              </label>
+              <input
+                [id]="id('units', line.key)"
+                class="units"
+                type="text"
+                inputmode="decimal"
+                placeholder="1"
+                [value]="line.units"
+                [readOnly]="locked()"
+                [attr.aria-label]="'Line ' + n + ' units'"
+                [attr.aria-invalid]="problem('units', line.key) ? true : null"
+                [attr.aria-describedby]="describedBy('units', line.key)"
+                (input)="set(line.key, 'units', $any($event.target).value)"
+                (blur)="leave('units', line.key)"
+              />
+              @if (problem("units", line.key); as message) {
+                <p class="error" [id]="id('units', line.key) + '-error'">{{ message }}</p>
+              }
+            </td>
+            <td class="actions">
+              <button
+                type="button"
+                [attr.aria-disabled]="locked()"
+                [attr.aria-label]="'Duplicate line ' + n"
+                (click)="duplicate(line.key)"
+              >
+                Duplicate
+              </button>
+              <button
+                type="button"
+                [attr.aria-disabled]="locked()"
+                [attr.aria-label]="'Remove line ' + n"
+                (click)="remove(line.key)"
+              >
+                Remove
+              </button>
+            </td>
+          </tr>
+          <tr class="details">
+            <td colspan="6">
+              @if (item(line.code); as item) {
+                <p class="description">{{ preference.primary(item) }}</p>
+                @if (account.aiOn()) {
+                  <app-explain [code]="item.code" [date]="line.dateOfService || null" />
                 }
-              </td>
-              <td>
-                <label [for]="id('units', line.key)" class="cell-label">
-                  Units
-                  @if (changed(line.key, "units")) {
-                    <app-status kind="info" class="marker">Changed</app-status>
-                  }
-                </label>
-                <input
-                  [id]="id('units', line.key)"
-                  class="units"
-                  type="text"
-                  inputmode="decimal"
-                  placeholder="1"
-                  [value]="line.units"
-                  [readOnly]="locked()"
-                  [attr.aria-label]="'Line ' + n + ' units'"
-                  [attr.aria-invalid]="problem('units', line.key) ? true : null"
-                  [attr.aria-describedby]="describedBy('units', line.key)"
-                  (input)="set(line.key, 'units', $any($event.target).value)"
-                  (blur)="leave('units', line.key)"
-                />
-                @if (problem("units", line.key); as message) {
-                  <p class="error" [id]="id('units', line.key) + '-error'">{{ message }}</p>
-                }
-              </td>
-              <td class="actions">
-                <button
-                  type="button"
-                  [attr.aria-disabled]="locked()"
-                  [attr.aria-label]="'Duplicate line ' + n"
-                  (click)="duplicate(line.key)"
-                >
-                  Duplicate
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-disabled]="locked()"
-                  [attr.aria-label]="'Remove line ' + n"
-                  (click)="remove(line.key)"
-                >
-                  Remove
-                </button>
-              </td>
-            </tr>
-            <tr class="details">
-              <td colspan="6">
-                @if (item(line.code); as item) {
-                  <p class="description">{{ preference.primary(item) }}</p>
-                  @if (account.aiOn()) {
-                    <app-explain [code]="item.code" [date]="line.dateOfService || null" />
-                  }
-                  @if (preference.others(item); as others) {
-                    @if (others.length > 0) {
-                      <button
-                        type="button"
-                        class="link"
-                        [attr.aria-expanded]="isOpen('others-' + line.key)"
-                        [attr.aria-controls]="'others-' + line.key"
-                        (click)="toggle('others-' + line.key)"
-                      >
-                        Other descriptions ({{ others.length }})
-                      </button>
-                      <ul
-                        class="others"
-                        [id]="'others-' + line.key"
-                        [hidden]="!isOpen('others-' + line.key)"
-                      >
-                        @for (d of others; track d.text) {
-                          <li>
-                            <span class="source">{{ d.source }} {{ d.type }}</span>
-                            <app-clamped-text [text]="d.text" />
-                          </li>
-                        }
-                      </ul>
-                    }
-                  }
-                }
-                <!-- Coverage and coding edits follow the description they are about. -->
-                @if (inputs(line.key)?.coverage; as coverage) {
-                  <p class="hint coverage">
-                    @if (coverage.notCovered) {
-                      <app-status kind="critical">Not covered</app-status>
-                    }
-                    {{ coverage.text }}
-                    @if (coverage.source) {
-                      <span class="source">{{ sourceText(coverage.source) }}</span>
-                    }
-                  </p>
-                }
-                @if (inputs(line.key)?.edits?.length) {
-                  <div class="hint coding-edits">
-                    <p class="edits-label">
-                      CMS coding edits, for reference; they change no amount:
-                    </p>
-                    <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
-                      @for (edit of inputs(line.key)!.edits; track $index) {
+                @if (preference.others(item); as others) {
+                  @if (others.length > 0) {
+                    <button
+                      type="button"
+                      class="link"
+                      [attr.aria-expanded]="isOpen('others-' + line.key)"
+                      [attr.aria-controls]="'others-' + line.key"
+                      (click)="toggle('others-' + line.key)"
+                    >
+                      Other descriptions ({{ others.length }})
+                    </button>
+                    <ul
+                      class="others"
+                      [id]="'others-' + line.key"
+                      [hidden]="!isOpen('others-' + line.key)"
+                    >
+                      @for (d of others; track d.text) {
                         <li>
-                          <!-- The source line names the edit table; without one, the text does. -->
-                          @if (!edit.source) {
-                            {{ edit.table }}:
-                          }
-                          {{ edit.text.text }}
-                          @for (note of edit.notes; track note.reason) {
-                            {{ note.text }}
-                          }
-                          @if (edit.source) {
-                            <span class="source">{{ sourceText(edit.source) }}</span>
-                          }
-                          @if (edit.primaries.length) {
-                            <details class="primaries">
-                              <summary>Primary codes ({{ edit.primaries.length }})</summary>
-                              <p>{{ edit.primaries.join(", ") }}</p>
-                            </details>
-                          }
+                          <span class="source">{{ d.source }} {{ d.type }}</span>
+                          <app-clamped-text [text]="d.text" />
                         </li>
                       }
                     </ul>
-                  </div>
-                }
-                @if (inputs(line.key); as inputs) {
-                  @if (inputs.unavailable; as reason) {
-                    <app-status kind="muted">{{ reason.text }}</app-status>
-                  }
-                  @if (inputs.availablePricingDates.length > 0) {
-                    <p class="hint">
-                      Available pricing dates: {{ ranges(inputs.availablePricingDates) }}
-                    </p>
-                  }
-                  @for (
-                    input of [need(line.key, "modifiers"), need(line.key, "units")];
-                    track $index
-                  ) {
-                    @if (input) {
-                      <p class="hint">
-                        {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
-                        {{ input.reason }}
-                        @if (input.choices.length > 0) {
-                          Choices: {{ input.choices.join(", ") }}.
-                        }
-                      </p>
-                    }
                   }
                 }
-                @if (line.zip) {
-                  <p class="hint">ZIP code for this line: {{ line.zip }}</p>
-                }
-                @let shownFields = fields(line);
-                @if (shownFields.length > 0) {
-                  <div class="conditional">
-                    @for (field of shownFields; track field) {
-                      @let why = need(line.key, field);
-                      <div class="field">
-                        <label [for]="id(field, line.key)">
-                          {{ labels[field] }}
-                          @if (changed(line.key, field)) {
-                            <app-status kind="info" class="marker">Changed</app-status>
-                          }
-                        </label>
-                        <input
-                          [id]="id(field, line.key)"
-                          [attr.aria-label]="'Line ' + n + ' ' + labels[field].toLowerCase()"
-                          type="text"
-                          [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
-                          [value]="line[field]"
-                          [readOnly]="locked()"
-                          [attr.aria-invalid]="problem(field, line.key) ? true : null"
-                          [attr.aria-describedby]="describedBy(field, line.key)"
-                          (input)="set(line.key, field, $any($event.target).value)"
-                          (blur)="leave(field, line.key)"
-                        />
-                        @if (why) {
-                          <button
-                            type="button"
-                            class="link why"
-                            [attr.aria-expanded]="isOpen('why-' + field + '-' + line.key)"
-                            [attr.aria-controls]="'why-' + field + '-' + line.key"
-                            (click)="toggle('why-' + field + '-' + line.key)"
-                          >
-                            Why am I being asked this?
-                          </button>
-                          <div
-                            class="hint why-text"
-                            [id]="'why-' + field + '-' + line.key"
-                            [hidden]="!isOpen('why-' + field + '-' + line.key)"
-                          >
-                            <p>{{ why.reason }}</p>
-                            @if (why.indicator; as indicator) {
-                              <p>
-                                {{ indicator.name }}: {{ indicator.value }}
-                                <span class="source">({{ sourceText(indicator.source) }})</span>
-                              </p>
-                            }
-                            @if (rules.find(why.rule); as rule) {
-                              <p>
-                                <!-- The rule is named unless the reason above already says it. -->
-                                @if (!why.reason.toLowerCase().includes(rule.name.toLowerCase())) {
-                                  Rule: {{ rule.name }}.
-                                }
-                                Source:
-                                @for (c of rule.sources; track c.url; let last = $last) {
-                                  <a [href]="c.url" rel="noopener noreferrer" target="_blank"
-                                    >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a
-                                  >{{ last ? "" : "; " }}
-                                }
-                              </p>
-                            }
-                          </div>
-                        }
-                        @if (problem(field, line.key); as message) {
-                          <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-                @if (need(line.key, "qpStatus") || line.qpStatus !== "") {
-                  <div class="field">
-                    <label [for]="id('qpStatus', line.key)">
-                      Qualifying Alternative Payment Model participant for this line
-                      @if (changed(line.key, "qpStatus")) {
-                        <app-status kind="info" class="marker">Changed</app-status>
-                      }
-                    </label>
-                    <select
-                      [id]="id('qpStatus', line.key)"
-                      [disabled]="locked()"
-                      [value]="line.qpStatus"
-                      [attr.aria-describedby]="describedBy('qpStatus', line.key)"
-                      (change)="set(line.key, 'qpStatus', $any($event.target).value)"
-                    >
-                      <option value="">As for the worksheet</option>
-                      <option value="qp">Yes</option>
-                      <option value="notQp">No</option>
-                    </select>
-                    @if (problem("qpStatus", line.key); as message) {
-                      <p class="error" [id]="id('qpStatus', line.key) + '-error'">{{ message }}</p>
-                    }
-                  </div>
-                }
-                @if (line.rateFinding) {
+              }
+              <!-- What the line needs and what needs attention stay in view; coverage and coding edits fold away. -->
+              @if (inputs(line.key); as inputs) {
+                @if (inputs.availablePricingDates.length > 0) {
                   <p class="hint">
-                    <app-status kind="info">Rate from web lookup</app-status>
-                    Prices a separate estimate labeled as using it; the default estimate does not
-                    change.
-                    <button
-                      type="button"
-                      class="link"
-                      [attr.aria-disabled]="locked()"
-                      [attr.aria-label]="'Stop using the web rate on line ' + n"
-                      (click)="!locked() && store.useFinding(line.key, '')"
-                    >
-                      Stop using it
-                    </button>
+                    Available pricing dates: {{ ranges(inputs.availablePricingDates) }}
                   </p>
-                  @if (store.refusedRates().get(line.key); as why) {
-                    <p>
-                      <app-status kind="caution">Web rate not used</app-status>
-                      @if (why.reason === "rate_rules_missing") {
-                        Payment rules for this date aren't loaded. The web rate stays a reference,
-                        and the default estimate does not change.
-                      } @else {
-                        {{ why.text }}
+                }
+                @for (
+                  input of [need(line.key, "modifiers"), need(line.key, "units")];
+                  track $index
+                ) {
+                  @if (input) {
+                    <p class="hint">
+                      {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
+                      {{ input.reason }}
+                      @if (input.choices.length > 0) {
+                        Choices: {{ input.choices.join(", ") }}.
                       }
                     </p>
                   }
                 }
-                @if (showsRate(line)) {
-                  <div class="field rate">
-                    <label [for]="id('suppliedRate', line.key)">
-                      Your rate for one unit
-                      @if (changed(line.key, "suppliedRate")) {
-                        <app-status kind="info" class="marker">Changed</app-status>
+              }
+              @if (inputs(line.key)?.coverage?.notCovered) {
+                <p class="hint">
+                  <app-status kind="critical">Not covered</app-status>
+                  See Coverage and coding edits.
+                </p>
+              }
+              @if (inputs(line.key)?.unavailable; as reason) {
+                <app-status kind="muted">{{ reason.text }}</app-status>
+              }
+              @if (inputs(line.key)?.coverage || inputs(line.key)?.edits?.length) {
+                <details class="line-details">
+                  <summary>Coverage and coding edits</summary>
+                  <!-- Coverage and coding edits follow the description they are about. -->
+                  @if (inputs(line.key)?.coverage; as coverage) {
+                    <p class="hint coverage">
+                      @if (coverage.notCovered) {
+                        <app-status kind="critical">Not covered</app-status>
                       }
-                    </label>
-                    <input
-                      [id]="id('suppliedRate', line.key)"
-                      [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
-                      type="text"
-                      inputmode="decimal"
-                      [value]="line.suppliedRate"
-                      [readOnly]="locked()"
-                      [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
-                      [attr.aria-describedby]="
-                        describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
-                      "
-                      (input)="setRate(line.key, $any($event.target).value)"
-                      (blur)="leave('suppliedRate', line.key)"
-                    />
-                    <p class="hint" [id]="'rate-hint-' + line.key">
-                      The fee schedule amount for one unit, such as your Medicare contractor's
-                      published rate. It prices a separate estimate labeled as yours; the default
-                      estimate does not change.
+                      {{ coverage.text }}
+                      @if (coverage.source) {
+                        <span class="source">{{ sourceText(coverage.source) }}</span>
+                      }
                     </p>
-                    @if (store.rateOffers().get(line.key); as system) {
-                      <p class="hint">Payment system: {{ systemName(system) }}</p>
-                    } @else {
-                      <label [for]="id('rateSystem', line.key)">Payment system for your rate</label>
-                      <select
-                        [id]="id('rateSystem', line.key)"
-                        [attr.aria-label]="'Line ' + n + ' payment system for your rate'"
-                        [disabled]="locked()"
-                        (change)="store.setRateSystem(line.key, $any($event.target).value)"
-                      >
-                        <option value="" [selected]="line.rateSystem === ''">Choose one</option>
-                        @for (s of systems; track s) {
-                          <option [value]="s" [selected]="line.rateSystem === s">
-                            {{ systemName(s) }}
-                          </option>
+                  }
+                  @if (inputs(line.key)?.edits?.length) {
+                    <div class="hint coding-edits">
+                      <p class="edits-label">
+                        CMS coding edits, for reference; they change no amount:
+                      </p>
+                      <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
+                        @for (edit of inputs(line.key)!.edits; track $index) {
+                          <li>
+                            <!-- The source line names the edit table; without one, the text does. -->
+                            @if (!edit.source) {
+                              {{ edit.table }}:
+                            }
+                            {{ edit.text.text }}
+                            @for (note of edit.notes; track note.reason) {
+                              {{ note.text }}
+                            }
+                            @if (edit.source) {
+                              <span class="source">{{ sourceText(edit.source) }}</span>
+                            }
+                            @if (edit.primaries.length) {
+                              <details class="primaries">
+                                <summary>Primary codes ({{ edit.primaries.length }})</summary>
+                                <p>{{ edit.primaries.join(", ") }}</p>
+                              </details>
+                            }
+                          </li>
                         }
-                      </select>
+                      </ul>
+                    </div>
+                  }
+                </details>
+              }
+              @if (line.zip) {
+                <p class="hint">ZIP code for this line: {{ line.zip }}</p>
+              }
+              @let shownFields = fields(line);
+              @if (shownFields.length > 0) {
+                <div class="conditional">
+                  @for (field of shownFields; track field) {
+                    @let why = need(line.key, field);
+                    <div class="field">
+                      <label [for]="id(field, line.key)">
+                        {{ labels[field] }}
+                        @if (changed(line.key, field)) {
+                          <app-status kind="info" class="marker">Changed</app-status>
+                        }
+                      </label>
+                      <input
+                        [id]="id(field, line.key)"
+                        [attr.aria-label]="'Line ' + n + ' ' + labels[field].toLowerCase()"
+                        type="text"
+                        [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
+                        [value]="line[field]"
+                        [readOnly]="locked()"
+                        [attr.aria-invalid]="problem(field, line.key) ? true : null"
+                        [attr.aria-describedby]="describedBy(field, line.key)"
+                        (input)="set(line.key, field, $any($event.target).value)"
+                        (blur)="leave(field, line.key)"
+                      />
+                      @if (why) {
+                        <button
+                          type="button"
+                          class="link why"
+                          [attr.aria-expanded]="isOpen('why-' + field + '-' + line.key)"
+                          [attr.aria-controls]="'why-' + field + '-' + line.key"
+                          (click)="toggle('why-' + field + '-' + line.key)"
+                        >
+                          Why am I being asked this?
+                        </button>
+                        <div
+                          class="hint why-text"
+                          [id]="'why-' + field + '-' + line.key"
+                          [hidden]="!isOpen('why-' + field + '-' + line.key)"
+                        >
+                          <p>{{ why.reason }}</p>
+                          @if (why.indicator; as indicator) {
+                            <p>
+                              {{ indicator.name }}: {{ indicator.value }}
+                              <span class="source">({{ sourceText(indicator.source) }})</span>
+                            </p>
+                          }
+                          @if (rules.find(why.rule); as rule) {
+                            <p>
+                              <!-- The rule is named unless the reason above already says it. -->
+                              @if (!why.reason.toLowerCase().includes(rule.name.toLowerCase())) {
+                                Rule: {{ rule.name }}.
+                              }
+                              Source:
+                              @for (c of rule.sources; track c.url; let last = $last) {
+                                <a [href]="c.url" rel="noopener noreferrer" target="_blank"
+                                  >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a
+                                >{{ last ? "" : "; " }}
+                              }
+                            </p>
+                          }
+                        </div>
+                      }
+                      @if (problem(field, line.key); as message) {
+                        <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+              @if (need(line.key, "qpStatus") || line.qpStatus !== "") {
+                <div class="field">
+                  <label [for]="id('qpStatus', line.key)">
+                    Qualifying Alternative Payment Model participant for this line
+                    @if (changed(line.key, "qpStatus")) {
+                      <app-status kind="info" class="marker">Changed</app-status>
                     }
-                    @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
-                      <p>
-                        <app-status kind="caution">Your rate was not used</app-status>
-                        {{ why.text }}
-                      </p>
+                  </label>
+                  <select
+                    [id]="id('qpStatus', line.key)"
+                    [disabled]="locked()"
+                    [value]="line.qpStatus"
+                    [attr.aria-describedby]="describedBy('qpStatus', line.key)"
+                    (change)="set(line.key, 'qpStatus', $any($event.target).value)"
+                  >
+                    <option value="">As for the worksheet</option>
+                    <option value="qp">Yes</option>
+                    <option value="notQp">No</option>
+                  </select>
+                  @if (problem("qpStatus", line.key); as message) {
+                    <p class="error" [id]="id('qpStatus', line.key) + '-error'">{{ message }}</p>
+                  }
+                </div>
+              }
+              @if (line.rateFinding) {
+                <p class="hint">
+                  <app-status kind="info">Rate from web lookup</app-status>
+                  Prices a separate estimate labeled as using it; the default estimate does not
+                  change.
+                  <button
+                    type="button"
+                    class="link"
+                    [attr.aria-disabled]="locked()"
+                    [attr.aria-label]="'Stop using the web rate on line ' + n"
+                    (click)="!locked() && store.useFinding(line.key, '')"
+                  >
+                    Stop using it
+                  </button>
+                </p>
+                @if (store.refusedRates().get(line.key); as why) {
+                  <p>
+                    <app-status kind="caution">Web rate not used</app-status>
+                    @if (why.reason === "rate_rules_missing") {
+                      Payment rules for this date aren't loaded. The web rate stays a reference, and
+                      the default estimate does not change.
+                    } @else {
+                      {{ why.text }}
                     }
-                    @if (problem("suppliedRate", line.key); as message) {
-                      <p class="error" [id]="id('suppliedRate', line.key) + '-error'">
-                        {{ message }}
-                      </p>
-                    }
-                    <button
-                      type="button"
-                      class="link"
-                      [attr.aria-disabled]="locked()"
-                      [attr.aria-label]="'Remove your rate from line ' + n"
-                      (click)="!locked() && store.removeRate(line.key)"
-                    >
-                      Remove your rate
-                    </button>
-                  </div>
+                  </p>
                 }
-              </td>
-            </tr>
-          </tbody>
-        }
+              }
+              @if (showsRate(line)) {
+                <div class="field rate">
+                  <label [for]="id('suppliedRate', line.key)">
+                    Your rate for one unit
+                    @if (changed(line.key, "suppliedRate")) {
+                      <app-status kind="info" class="marker">Changed</app-status>
+                    }
+                  </label>
+                  <input
+                    [id]="id('suppliedRate', line.key)"
+                    [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
+                    type="text"
+                    inputmode="decimal"
+                    [value]="line.suppliedRate"
+                    [readOnly]="locked()"
+                    [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
+                    [attr.aria-describedby]="
+                      describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
+                    "
+                    (input)="setRate(line.key, $any($event.target).value)"
+                    (blur)="leave('suppliedRate', line.key)"
+                  />
+                  <p class="hint" [id]="'rate-hint-' + line.key">
+                    The fee schedule amount for one unit, such as your Medicare contractor's
+                    published rate. It prices a separate estimate labeled as yours; the default
+                    estimate does not change.
+                  </p>
+                  @if (store.rateOffers().get(line.key); as system) {
+                    <p class="hint">Payment system: {{ systemName(system) }}</p>
+                  } @else {
+                    <label [for]="id('rateSystem', line.key)">Payment system for your rate</label>
+                    <select
+                      [id]="id('rateSystem', line.key)"
+                      [attr.aria-label]="'Line ' + n + ' payment system for your rate'"
+                      [disabled]="locked()"
+                      (change)="store.setRateSystem(line.key, $any($event.target).value)"
+                    >
+                      <option value="" [selected]="line.rateSystem === ''">Choose one</option>
+                      @for (s of systems; track s) {
+                        <option [value]="s" [selected]="line.rateSystem === s">
+                          {{ systemName(s) }}
+                        </option>
+                      }
+                    </select>
+                  }
+                  @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
+                    <p>
+                      <app-status kind="caution">Your rate was not used</app-status>
+                      {{ why.text }}
+                    </p>
+                  }
+                  @if (problem("suppliedRate", line.key); as message) {
+                    <p class="error" [id]="id('suppliedRate', line.key) + '-error'">
+                      {{ message }}
+                    </p>
+                  }
+                  <button
+                    type="button"
+                    class="link"
+                    [attr.aria-disabled]="locked()"
+                    [attr.aria-label]="'Remove your rate from line ' + n"
+                    (click)="!locked() && store.removeRate(line.key)"
+                  >
+                    Remove your rate
+                  </button>
+                </div>
+              }
+            </td>
+          </tr>
+        </tbody>
       }
     </table>
+  }
+  <!-- A removed line leaves the table at once; until the next price, the note offers it back (WS-07). -->
+  @if (store.removed().length > 0) {
+    <ul class="removed-notes note" aria-label="Removed lines">
+      @for (r of store.removed(); track r.line.key) {
+        <li>
+          Line {{ r.index + 1 }} ({{ r.line.code || "no code" }}) removed.
+          <button
+            type="button"
+            class="link"
+            [attr.aria-disabled]="locked()"
+            [attr.aria-label]="'Undo removing ' + (r.line.code || 'the line')"
+            (click)="store.bringBack(r.line.key)"
+          >
+            Undo
+          </button>
+        </li>
+      }
+    </ul>
   }
 </section>
 
 <div class="bar">
-  <!-- Also beside a removed line alone: it is still on the worksheet until the next price (WS-07). -->
-  @if (rows().length > 0) {
+  @if (worksheet().lines.length > 0) {
     <button type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">Add a line</button>
   }
   <div class="edits" role="group" aria-label="Edits">

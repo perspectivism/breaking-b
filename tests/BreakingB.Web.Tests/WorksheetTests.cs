@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
 using BreakingB.Pricing;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,19 +65,23 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var requests = Count(page, "/api/v1/price");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }).ClickAsync();
-        await Expect(page.GetByText("Line removed")).ToBeVisibleAsync();
+        // The line leaves the table at once; a note under it offers the line back.
+        var removed = page.GetByRole(AriaRole.List, new() { Name = "Removed lines" });
+        await Expect(removed).ToContainTextAsync("Line 2");
+        await Expect(page.GetByLabel("Line 2 code")).ToBeHiddenAsync();
         await Expect(page.GetByText("Last priced estimate")).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Changes pending" })).ToBeVisibleAsync();
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).First.ClickAsync();
+        await removed.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).ClickAsync();
         await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
         await Expect(page.GetByText("Changes pending")).ToBeHiddenAsync();
-        await Expect(page.GetByText("Line removed")).ToBeHiddenAsync();
+        await Expect(removed).ToBeHiddenAsync();
+        await Expect(page.GetByLabel("Line 2 code")).ToBeVisibleAsync();
         Assert.Equal(0, requests());
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
-        await Expect(page.GetByText("Line removed")).ToBeHiddenAsync();
+        await Expect(removed).ToBeHiddenAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
         Assert.Equal(1, requests());
     }
@@ -262,7 +267,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await ReadyAsync();
 
-        // The cane's medically unlikely edit for equipment suppliers, with its row; it changes no amount (synthetic).
+        // Folded under the line until asked for: the cane's medically unlikely edit for equipment suppliers, with its row;
+        // it changes no amount (synthetic).
+        await page.GetByText("Coverage and coding edits", new() { Exact = true }).First.ClickAsync();
         var edits = page.GetByRole(AriaRole.List, new() { Name = "Line 1 coding edits" });
         await Expect(edits).ToContainTextAsync($"Up to 10 units of {Cane} on each claim line (adjudication indicator 1).");
         // The source line names the edit table, so the text does not repeat it.

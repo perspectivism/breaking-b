@@ -1,10 +1,12 @@
 import { Component, ElementRef, input, viewChild } from '@angular/core';
 import { Status } from '../shared/status';
+import { PriceSteps } from './price-steps';
 
-/** The keyboard shortcuts that work on the current screen, and the status legend where results show (DSN-03, DSN-06). */
+/** How to price on the worksheet, the keyboard shortcuts that work on the current screen, and the status legend
+ *  where results show (DSN-03, DSN-06). */
 @Component({
   selector: 'app-help-panel',
-  imports: [Status],
+  imports: [PriceSteps, Status],
   styleUrl: './help-panel.scss',
   template: `
     <dialog #dialog aria-labelledby="help-title" closedby="any">
@@ -17,6 +19,10 @@ import { Status } from '../shared/status';
           Nothing is saved until you choose Finish setup. You can change each choice later in
           Administration.
         </p>
+      }
+      @if (worksheet()) {
+        <h3>How to price</h3>
+        <app-price-steps />
       }
       <h3>Keyboard shortcuts</h3>
       <table>

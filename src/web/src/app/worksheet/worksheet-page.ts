@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { AccountService } from '../core/account';
@@ -11,6 +12,7 @@ import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
+import { PriceSteps } from '../shell/price-steps';
 import { typing } from '../shell/shortcuts';
 import { CodeSearch } from './code-search';
 import { CountySearch } from './county-search';
@@ -38,10 +40,7 @@ import {
   type WorksheetField,
   years,
 } from './model';
-import { type Removed, WorksheetStore } from './worksheet-store';
-
-type Row =
-  { readonly kind: 'line'; readonly line: LineDraft } | ({ readonly kind: 'removed' } & Removed);
+import { WorksheetStore } from './worksheet-store';
 
 /** Fields a line shows only when its code needs them (WS-02). */
 const conditional = ['charge', 'rentalMonth', 'patients'] as const;
@@ -71,7 +70,9 @@ type Located =
     ModifierPicker,
     PasteRows,
     PhraseLookup,
+    PriceSteps,
     Results,
+    RouterLink,
     Status,
   ],
   templateUrl: './worksheet-page.html',
@@ -124,13 +125,6 @@ export class WorksheetPage {
   private shownFields: ReadonlySet<string> | null = null;
 
   protected readonly years = computed(() => years(this.worksheet()));
-  protected readonly rows = computed<Row[]>(() => {
-    const rows: Row[] = this.worksheet().lines.map((line) => ({ kind: 'line', line }));
-    for (const removed of [...this.store.removed()].sort((a, b) => a.index - b.index)) {
-      rows.splice(Math.min(removed.index, rows.length), 0, { kind: 'removed', ...removed });
-    }
-    return rows;
-  });
   /**
    * Whether the deductible is asked: once a line has a date of service, whatever its code, since nearly every Part B
    * service uses it and a field that waits for each code's answer moves the page; or when one is already set.

@@ -355,3 +355,21 @@ input.units {
   max-width: 36rem;
   margin-block-end: var(--space-3);
 }
+
+// Removed lines, each with Undo, under the table until the next price.
+.removed-notes {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A line's reference details, folded under its inputs.
+.line-details summary {
+  min-block-size: 24px;
+  color: var(--color-text-secondary);
+}
+
+// The closed Paste rows dialog takes no row of the page grid.
+app-paste-rows {
+  display: contents;
+}

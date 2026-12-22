@@ -55,7 +55,7 @@ export interface LineNeeds {
   readonly inputs: Schemas['LineInputs'] | 'loading' | 'failed';
 }
 
-/** A line removed since the last price, shown in its place until pricing succeeds (WS-07). */
+/** A line removed since the last price, offered back under the lines until pricing succeeds (WS-07). */
 export interface Removed {
   readonly line: LineDraft;
   readonly index: number;

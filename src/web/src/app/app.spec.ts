@@ -80,13 +80,15 @@ describe('App', () => {
   });
 
   it('links Administration for an Admin only [ADM-01]', async () => {
-    expect((await signedIn()).querySelector('footer a[href="/admin"]')).toBeNull();
+    expect((await signedIn()).querySelector('nav[aria-label="Main"] a[href="/admin"]')).toBeNull();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
     expect(
-      (await signedIn({ roles: ['Admin'] })).querySelector('footer a[href="/admin"]'),
+      (await signedIn({ roles: ['Admin'] })).querySelector(
+        'nav[aria-label="Main"] a[href="/admin"]',
+      ),
     ).not.toBeNull();
   });
 });
