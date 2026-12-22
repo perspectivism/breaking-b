@@ -91,26 +91,31 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 | Feature | Status | Details |
 | --- | --- | --- |
-| Unified search: codes, descriptions, everyday terms | Available | [docs/search.md](docs/search.md) |
 | Pricing across all applicable payment systems, side by side | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Payment rules, such as National Correct Coding Initiative (NCCI) edits and multiple procedure, bilateral and assistant at surgery reductions | Available | [docs/reference/rule-coverage.md](docs/reference/rule-coverage.md) |
 | Step-by-step math with CMS sources | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Medicare payment and patient responsibility breakdown | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| CMS coverage and payment status indicators, shown as reference information | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md) |
-| Glossary popovers for every acronym | Available | [docs/glossary.md](docs/glossary.md) |
+| Unified search: codes, descriptions, everyday terms | Available | [docs/search.md](docs/search.md) |
 | Historical pricing by date of service | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Worksheet with pasted rows, undo and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Contractor-priced services from Medicare contractor fee schedules | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
-| Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Compare dates: a price on two dates, or across a date range with a chart | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md#other-dates) |
 | Bulk CSV pricing | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
 | EDI pricing (837P, 837I outpatient) | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| Charge review: submitted charges compared with fee schedule amounts | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| Reference amounts and published prices for services Medicare doesn't pay | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Payment reconciliation from 835 remittances | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Charge review: submitted charges compared with fee schedule amounts | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
 | REST API (OpenAPI) and MCP server | Available | [docs/api.md](docs/api.md) · [docs/mcp.md](docs/mcp.md) |
 | Automatic CMS updates with validation and versioning | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
 | Data catalog: load any year CMS lists, then reprice | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
+| Contractor-priced services from Medicare contractor fee schedules | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
+| CMS coverage and payment status indicators, shown as reference information | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Reference amounts and published prices for services Medicare doesn't pay | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Worksheet with pasted rows, undo and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Optional AI on your own Microsoft Foundry resource: plain-language explanations, everyday-language search, and help adapting to CMS file changes | Available | [docs/ai-features.md](docs/ai-features.md) |
+| _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Glossary popovers for every acronym | Available | [docs/glossary.md](docs/glossary.md) |
 | Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
+| Administration: guided setup, release approval and rollback, webhook notifications, audit log | Available | [docs/deployment/first-run.md](docs/deployment/first-run.md) · [docs/security/access-control.md](docs/security/access-control.md) |
+| Monitoring: metrics, dashboards and alerts, with runbooks | Available | [docs/specification/operations.md](docs/specification/operations.md) · [docs/runbooks/](docs/runbooks/README.md) |
 | Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
 
 ## Quick start
@@ -155,6 +160,8 @@ Open the app at <http://127.0.0.1:8080/>, where you are signed in as an Admin, a
 - PostgreSQL: `127.0.0.1:5432`, database `breakingb` ([access](docs/deployment/database-access.md#local))
 
 ### AI features (optional)
+
+AI features run on a Microsoft Foundry resource in your own Azure subscription; pricing works without them.
 
 **Guide:** [AI features](docs/ai-features.md): what each does, setup and administration.
 
