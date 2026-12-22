@@ -474,6 +474,11 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await rate.FillAsync("12.5");
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
         await Expect(page.GetByText("Choose the payment system your rate is for.")).ToBeVisibleAsync();
+
+        // A rate for a payment system that does not match the line is refused, and the line says so (ENG-13).
+        await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("physician-fee-schedule");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(page.GetByText("Your rate was not used")).ToBeVisibleAsync();
         await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("dmepos");
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
 

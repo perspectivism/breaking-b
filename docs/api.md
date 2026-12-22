@@ -63,7 +63,7 @@ Responses carry `Cache-Control: no-store`.
 
 ## When nothing can be priced
 
-A single-line request with no amount at all gets `422` problem details with the reason, the dates Breaking B can price, the code's CMS coverage indicator (`coverage`), and `nextSteps` in priority order. Follow the first step you can take:
+A single-line request with no amount at all gets `422` problem details with the reason, the dates Breaking B can price, the code's CMS coverage indicator (`coverage`), any supplied rate that was not used with its reason (`refusedRates`), and `nextSteps` in priority order. Follow the first step you can take:
 
 | `action` | What to do |
 | --- | --- |

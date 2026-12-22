@@ -102,9 +102,10 @@ export class WorksheetStore {
   readonly refusedRates = computed(() => {
     const priced = this.priced();
     const refused = new Map<string, Schemas['LineReason']>();
-    if (priced?.outcome.kind === 'priced') {
+    if (priced) {
       const keys = new Map([...priced.ids].map(([key, id]) => [id, key]));
-      for (const r of priced.outcome.result.refusedRates) {
+      // An unpriced reply says why a rate was not used too (ENG-13).
+      for (const r of priced.outcome.result.refusedRates ?? []) {
         const key = keys.get(r.line);
         if (key) {
           refused.set(key, r);
@@ -124,6 +125,8 @@ export class WorksheetStore {
   private revealNext = false;
   /** Whether the worksheet was just cleared, so Undo can bring it back. */
   readonly cleared = signal(false);
+  /** Whether Undo just brought the worksheet back, said in the same place until the next edit or clear. */
+  readonly undone = signal(false);
   private clearedFrom: {
     history: History<Worksheet>;
     priced: Priced | null;
@@ -224,6 +227,7 @@ export class WorksheetStore {
       merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
     );
     this.restored.set(false);
+    this.undone.set(false);
     this.serverProblems.set([]);
     // A ZIP code or setting typed after Clear worksheet keeps its Undo; a line added ends it.
     if (after.lines.length > 0) {
@@ -309,8 +313,15 @@ export class WorksheetStore {
     try {
       const end = await this.loads.follow(ids, show);
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
-        this.dataLoad.update((d) => d && { ...d, text: `${d.text} Repriced with it.` });
-        this.price(); // Reported beside the load; focus stays where the person is.
+        // Reported beside the load; focus stays where the person is. A reprice that cannot start is left to them.
+        const repriced = this.price();
+        this.dataLoad.update(
+          (d) =>
+            d && {
+              ...d,
+              text: `${d.text} ${repriced ? 'Repriced with it.' : 'Choose Reprice to use it.'}`,
+            },
+        );
       }
     } catch (error) {
       this.dataLoad.set({ text: loadFailure(error), busy: false, reasons: [] });
@@ -422,6 +433,7 @@ export class WorksheetStore {
     };
     this.reset(emptyWorksheet);
     this.drafts.clear();
+    this.undone.set(false);
     this.clearedFrom = before;
     this.cleared.set(true);
   }
@@ -438,6 +450,7 @@ export class WorksheetStore {
       return;
     }
     this.reset(before.history.present);
+    this.undone.set(true);
     this.history.set(before.history);
     this.priced.set(before.priced);
     this.accepted.set(before.accepted);
@@ -449,10 +462,10 @@ export class WorksheetStore {
    * Prices the whole worksheet; blocked only when it is empty or has malformed input (WS-07). With reveal, the estimate
    * that arrives is brought into view with focus on its heading; a cancel or a failure moves nothing.
    */
-  price(reveal = false): void {
+  price(reveal = false): boolean {
     const worksheet = this.worksheet();
     if (this.inFlight() || worksheet.lines.length === 0 || this.problems().length > 0) {
-      return;
+      return false;
     }
     this.revealNext = reveal;
     const { body: entered, ids } = request(worksheet);
@@ -509,6 +522,7 @@ export class WorksheetStore {
       },
     });
     this.request = { id, subscription };
+    return true;
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
@@ -558,6 +572,7 @@ export class WorksheetStore {
 
   private reset(worksheet: Worksheet): void {
     this.dropReveal();
+    this.undone.set(false);
     this.clearedFrom = null;
     this.cleared.set(false);
     this.history.set(start(worksheet));

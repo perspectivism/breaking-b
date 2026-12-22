@@ -701,6 +701,7 @@
           },
           "notCovered": false
         },
+        "refusedRates": [],
         "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
       }
     }
@@ -10065,7 +10066,8 @@
               "retrieved": null
             },
             "notCovered": false
-          }
+          },
+          "refusedRates": []
         }
       }
     }

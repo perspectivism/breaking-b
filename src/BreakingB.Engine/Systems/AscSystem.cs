@@ -348,13 +348,20 @@ public sealed class AscSystem : PaymentSystem
 
     internal static AscRate? RateOf(LineContext line) => line.Data.Asc.On(line.Day)?.Data.Find(line.Line.Code);
 
-    /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
-    /// <summary>What a payment indicator the ASC system does not pay an amount for means, as the result says it.</summary>
+    /// <summary>The code's row on the date, or, without a release for it, in the last loaded one that has it, as <see cref="Lists"/> reads them.</summary>
+    internal static AscRate? ListedRate(LineContext line) =>
+        line.Data.Asc.On(line.Day) is { } release
+            ? release.Data.Find(line.Line.Code)
+            : line.Data.Asc.Releases.Select(r => r.Data.Find(line.Line.Code)).LastOrDefault(r => r is not null);
+
+    /// <summary>What a payment indicator the ASC system pays no amount of its own for means, as the result says it.</summary>
     internal static string StatusText(string indicator) =>
         Packaged.Contains(indicator) ? $"ASC payment indicator {indicator}, packaged into the procedure it goes with"
         : NotPayable.Contains(indicator) ? $"ASC payment indicator {indicator}, which Medicare does not pay"
-        : $"ASC payment indicator {indicator}";
+        : ByContractor.Contains(indicator) ? $"ASC payment indicator {indicator}, priced by the Medicare contractor, with no national amount"
+        : $"ASC payment indicator {indicator}, with no national amount";
 
+    /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
     internal static bool Paid(AscRate rate) => Adjusted.Contains(rate.Indicator) || Unadjusted.Contains(rate.Indicator);
 
     /// <summary>Whether the line is a surgical procedure the multiple procedure discount applies to.</summary>

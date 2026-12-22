@@ -158,8 +158,9 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByText("Medicare data loaded. Repriced with it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeHiddenAsync();
 
-        // The reprice is reported beside the load; it does not take focus from where the person is working (WS-07).
-        await Expect(page.Locator("#estimate-heading")).Not.ToBeFocusedAsync();
+        // The reprice is reported beside the load, without scrolling; focus, left on the button the new estimate removed,
+        // goes to the estimate rather than the page (WS-07).
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
     }
 
     private async Task<IPage> OpenAsync(int width = 1280)
@@ -240,5 +241,32 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
             builder.UseSetting("Foundry:Endpoint", RecordedFoundry.Endpoint.ToString());
             builder.ConfigureTestServices(services => services.AddSingleton(new RecordedFoundry().Connect()));
         }
+    }
+}
+
+/// <summary>A load that ends while the worksheet cannot be priced, with a catalog of its own, since a load changes it.</summary>
+public sealed class LoadWhileEditingTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    // A reprice that cannot start when the load ends, here for malformed units, is not reported as done (ING-23).
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "WS-07")]
+    public async Task A_load_that_ends_while_a_field_is_malformed_asks_for_Reprice()
+    {
+        var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+        await page.GetByLabel("Line 1 units").FillAsync("abc");
+
+        web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
+        await web.FinishLoadsAsync("Synthetic drugs October 2026");
+        await Expect(page.GetByText("Medicare data loaded. Choose Reprice to use it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Repriced with it.")).ToHaveCountAsync(0);
     }
 }

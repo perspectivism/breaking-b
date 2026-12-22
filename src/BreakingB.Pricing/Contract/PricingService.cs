@@ -31,6 +31,9 @@ public sealed record UnpricedBody
 
     [Description("The code's CMS coverage indicator, as on a priced line (CODE-06); null when the code is not in the code file.")]
     public CoverageBody? Coverage { get; init; }
+
+    [Description("Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused.")]
+    public IReadOnlyList<LineReason> RefusedRates { get; init; } = [];
 }
 
 /// <summary>A claim's links to the other claims of its uploaded file (EDI-14), and what its job withholds.</summary>
@@ -118,7 +121,7 @@ public sealed class PricingService(Snapshots snapshots)
             var steps = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => a.Reason == why.Code).SelectMany(a => a.NextSteps);
             return new PricingOutcome([], Unpriced(
                 why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer) with
-            { Coverage = line.Coverage }, null)
+            { Coverage = line.Coverage, RefusedRates = response.RefusedRates }, null)
             { Priced = result };
         }
 

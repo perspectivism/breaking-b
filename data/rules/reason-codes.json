@@ -338,7 +338,7 @@
     },
     {
       "code": "depends_on_lines",
-      "text": "It depends on the setting or qualifying status of line {lines}, which is not entered.",
+      "text": "It depends on the setting or qualifying status of {lines}, which is not entered.",
       "summary": "It depends on another line's setting or qualifying status, which is not entered.",
       "appliesTo": ["amount", "charge", "label"],
       "nextSteps": []
@@ -392,10 +392,10 @@
     },
     {
       "code": "facility_list_only",
-      "text": "Of the fee schedules Breaking B prices from, only the {list} lists {code}: {status}. Breaking B estimates no amount for it.",
-      "summary": "Only a facility payment system lists the code, with a status Breaking B estimates no amount for.",
+      "text": "Breaking B has no separate amount to estimate for {code}. {statuses}",
+      "summary": "A facility payment system lists the code without a separate amount.",
       "appliesTo": ["result"],
-      "nextSteps": ["suppliedRate", "lookUp"]
+      "nextSteps": ["lookUp"]
     },
     {
       "code": "first_rental_months",
@@ -445,7 +445,7 @@
     },
     {
       "code": "in_global_package",
-      "text": "It is part of the global surgical package of line {lines}, a surgery by the same practitioner: CMS pays a visit on the surgery's day, and in its global period, with the surgery, unless the visit is billed with a modifier for separate payment.",
+      "text": "It is part of the global surgical package of {lines}, a surgery by the same practitioner: CMS pays a visit on the surgery's day, and in its global period, with the surgery, unless the visit is billed with a modifier for separate payment.",
       "summary": "It is part of a surgery's global package.",
       "appliesTo": ["amount", "check"],
       "nextSteps": []
@@ -503,7 +503,7 @@
     },
     {
       "code": "line_unavailable",
-      "text": "Line {lines}: unavailable.",
+      "text": "{lines}: unavailable.",
       "summary": "A line is unavailable.",
       "appliesTo": ["total"],
       "nextSteps": []
@@ -517,7 +517,7 @@
     },
     {
       "code": "linked_line_unavailable",
-      "text": "It depends on line {lines}, which is unavailable.",
+      "text": "It depends on {lines}, which {is} unavailable.",
       "summary": "It depends on a line that is unavailable.",
       "appliesTo": ["amount", "check"],
       "nextSteps": []
@@ -633,14 +633,14 @@
     },
     {
       "code": "mue_day_denied",
-      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}).",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}).",
       "summary": "Units above a medically unlikely edit for the day: denied.",
       "appliesTo": ["charge", "finding", "label"],
       "nextSteps": []
     },
     {
       "code": "mue_day_denied_with_claims",
-      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines} of this claim and {linked} of earlier claims in the file for the same patient and supplier, are more than the {limit} allowed. Medicare denies the units on this claim, and the patient cannot be billed for them ({release}).",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on {lines} of this claim and {linked} of earlier claims in the file for the same patient and supplier, are more than the {limit} allowed. Medicare denies the units on this claim, and the patient cannot be billed for them ({release}).",
       "summary": "Units above a medically unlikely edit for the day, with earlier claims in the file: denied on this claim.",
       "appliesTo": ["charge", "finding", "label"],
       "nextSteps": []
@@ -654,7 +654,7 @@
     },
     {
       "code": "mue_day_linked_undetermined",
-      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines} of this claim and {linked} of earlier claims in the file with the same billing provider, are more than the {limit} allowed. Whether one clinician provided them all is not read from the file, so no unit is denied ({release}).",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on {lines} of this claim and {linked} of earlier claims in the file with the same billing provider, are more than the {limit} allowed. Whether one clinician provided them all is not read from the file, so no unit is denied ({release}).",
       "summary": "Units with earlier claims of the same billing provider exceed a medically unlikely edit for the day; not denied.",
       "appliesTo": ["finding"],
       "nextSteps": []

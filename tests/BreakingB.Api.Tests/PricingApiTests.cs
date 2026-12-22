@@ -368,6 +368,19 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.False(rate.GetProperty("verified").GetBoolean());
     }
 
+    // A rate for another payment system is refused; with no estimate at all, the problem still says why (ENG-13).
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "RES-04")]
+    public async Task A_refused_rate_on_an_unpriced_request_is_named_in_the_problem()
+    {
+        var line = new { id = "1", code = Unpriced, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, suppliedRate = new { amount = "12.50", paymentSystem = "physician-fee-schedule", state = State } };
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { line } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var refused = Assert.Single((await response.JsonAsync()).GetProperty("refusedRates").EnumerateArray());
+        Assert.Equal(("1", "rate_mismatch"), (refused.GetProperty("line").GetString(), refused.GetProperty("reason").GetString()));
+    }
+
     [Fact]
     [Trait("Req", "API-03")]
     [Trait("Req", "MCP-01")]

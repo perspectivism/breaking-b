@@ -17,9 +17,13 @@ h2 {
   gap: var(--space-2);
 }
 
-// Empty, the live region takes no place.
+// Empty, the live region takes no place. Under Clear worksheet, at the end on a wide screen.
 .cleared {
   margin: var(--space-2) 0 0;
+
+  @media (width >= 60rem) {
+    text-align: end;
+  }
 
   &:empty {
     position: absolute;
@@ -313,11 +317,7 @@ input.units {
   }
 }
 
-.pending:empty {
-  display: none;
-}
-
-// The progress indicator appears only after the progress delay, so a quick answer shows none.
+// The progress, sized for its text before it shows.
 .progress {
   display: inline-grid;
   color: var(--color-text-secondary);
@@ -330,25 +330,27 @@ input.units {
   span {
     grid-area: 1 / 1;
   }
+}
 
-  span {
-    animation: appear 0s linear var(--progress-delay) both;
+// The cell before Price, sized for the wider of what it holds.
+.state {
+  display: grid;
+  align-items: center;
+
+  > * {
+    grid-area: 1 / 1;
   }
+}
+
+.busy {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
 }
 
 .idle,
 .progress::before {
   visibility: hidden;
-}
-
-@keyframes appear {
-  from {
-    visibility: hidden;
-  }
-
-  to {
-    visibility: visible;
-  }
 }
 
 // Until the results code loads: the same heading (h2, above) and text as app-results shows empty, so nothing moves.

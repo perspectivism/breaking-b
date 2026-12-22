@@ -25,6 +25,7 @@ import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
 import { checkWord, dataText, dollars, fillsText, pricedOnly, systemName } from './view';
+import { bringIntoView } from '../shared/bring-into-view';
 
 /**
  * The result (RES-06): amounts and the attention list first, the math one click away on each line, then the full
@@ -347,8 +348,25 @@ export class Results {
       afterNextRender(
         () => {
           const heading = this.document.getElementById('estimate-heading');
-          heading?.focus({ preventScroll: true });
-          heading?.scrollIntoView({ block: 'start' });
+          bringIntoView(heading, 'start');
+        },
+        { injector: this.injector },
+      );
+    });
+    // A new estimate that removed the focused button, such as Load data and reprice, leaves focus on the estimate
+    // rather than the page, without moving it. Not when the results first show.
+    let shown = false;
+    effect(() => {
+      this.priced();
+      if (!shown) {
+        shown = true;
+        return;
+      }
+      afterNextRender(
+        () => {
+          if (this.document.activeElement === this.document.body) {
+            this.document.getElementById('estimate-heading')?.focus({ preventScroll: true });
+          }
         },
         { injector: this.injector },
       );
@@ -534,8 +552,7 @@ export class Results {
 
   protected chooseSetting(): void {
     const field = this.document.getElementById('setting');
-    field?.focus();
-    field?.scrollIntoView({ block: 'center' });
+    bringIntoView(field, 'center');
   }
 
   protected loadStep(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'] | null {
@@ -555,8 +572,7 @@ export class Results {
       afterNextRender(
         () => {
           const field = this.document.getElementById(`suppliedRate-${key}`);
-          field?.focus();
-          field?.scrollIntoView({ block: 'center' });
+          bringIntoView(field, 'center');
         },
         { injector: this.injector },
       );
@@ -566,7 +582,6 @@ export class Results {
   protected chooseDate(line: string | null | undefined): void {
     const key = line ? this.store.keyOf(line) : null;
     const field = this.document.getElementById(key ? `dateOfService-${key}` : 'worksheet-zip');
-    field?.focus();
-    field?.scrollIntoView({ block: 'center' });
+    bringIntoView(field, 'center');
   }
 }

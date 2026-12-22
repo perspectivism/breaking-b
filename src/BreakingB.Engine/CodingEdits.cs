@@ -303,7 +303,7 @@ internal static class CodingEdits
             .ToList();
         var own = same.Sum(l => l.Units);
         var total = own + linked.Sum(l => l.Units);
-        (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
+        (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", Reason.Lines(same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
         var day = Day(total);
         Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. request.Unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
         if (BothSides(own, same) is { } both)

@@ -82,7 +82,7 @@ internal static class PreventiveServices
             .Concat(line.HeldOut.Where(o => (o.DateOfService ?? day) == day && o.Modifiers.Contains(BecameDiagnostic)).Select(o => (o.Id, Dated: o.DateOfService is not null, Counts: counts(o.Code))))
             .Where(m => m.Counts != false).ToList();
         return marked.Any(m => m is { Dated: true, Counts: true }) ? (true, null)
-            : marked.Where(m => !m.Dated).Select(m => m.Id).ToList() is { Count: > 0 } undated ? (false, new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", undated))))
+            : marked.Where(m => !m.Dated).Select(m => m.Id).ToList() is { Count: > 0 } undated ? (false, Reason.LinkedUnavailable(undated))
             : (false, marked.Count > 0 ? new Reason(ReasonCodes.PreventiveSupportUnconfirmed) : null);
     }
 

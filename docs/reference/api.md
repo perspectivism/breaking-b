@@ -576,6 +576,7 @@ Response `422`:
     },
     "notCovered": false
   },
+  "refusedRates": [],
   "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
 }
 ```
@@ -8375,6 +8376,7 @@ string (binary)
 | `data` | [CatalogStateBody](#catalogstatebody) |  |  |
 | `offer` | [OfferBody](#offerbody) |  |  |
 | `coverage` | [CoverageBody](#coveragebody) |  |  |
+| `refusedRates` | [LineReason](#linereason)[] |  | Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused. |
 
 ### ValueBody
 

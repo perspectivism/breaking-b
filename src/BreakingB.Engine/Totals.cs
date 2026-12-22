@@ -54,7 +54,7 @@ internal static class Totals
         var subtotals = items.GroupBy(i => (i.ReferenceDate, Geography: mixed ? i.Geography : default)).Select(g => Part([.. g])).ToList();
         var problem = subtotals.Select(s => s.DateBasis).Distinct().Count() > 1 ? new Reason(ReasonCodes.MixedDates)
             : mixed ? new Reason(ReasonCodes.MixedLocations, ("field", "zip"))
-            : excluded.Count > 0 ? new Reason(ReasonCodes.LineUnavailable, ("lines", string.Join(", ", excluded.Select(e => e.Line))))
+            : excluded.Count > 0 ? new Reason(ReasonCodes.LineUnavailable, ("lines", Reason.Lines(excluded.Select(e => e.Line), capital: true)))
             : null;
         var included = Included(items, excluded, all.Count + unavailable.Count);
         return problem is null

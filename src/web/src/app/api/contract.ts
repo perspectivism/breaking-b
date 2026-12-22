@@ -9701,6 +9701,8 @@ export interface components {
       nextSteps: components['schemas']['NextStepBody'][];
       offer?: null | components['schemas']['OfferBody'];
       reason: string;
+      /** @description Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused. */
+      refusedRates?: components['schemas']['LineReason'][];
     };
     ValueBody: {
       /** @description dollars, number or percent. A percent's value is a fraction: 0.2 is 20 percent. */

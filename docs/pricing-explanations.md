@@ -120,7 +120,7 @@ A total adds one kind of amount within one payment system and setting. It is una
 
 Beside each total or subtotal: how many lines it includes. When a line has no such amount, the sum of the others stands in the total's place, marked **Subtotal**. A line with no estimate at all is named once, above the payment systems, with **Why line N has no estimate**, which moves to its reason and next steps; a priced line left out of some amounts is named under its payment system's totals. If a line cannot be priced, the rest are, and shares that depend on the deductible are labeled _for priced lines only_.
 
-A code that only a facility's payment system lists and pays, such as a hospital clinic visit, is not priced in another setting: the line and the result name the setting that lists it (`setting_needed`, or `setting_not_listed` when another setting is entered), and **Change the setting** moves to the **Setting and place of service** field. A code a facility's payment system lists but pays no amount for, such as an inpatient-only procedure or a packaged service, names that status instead (`facility_list_only`).
+A code that only a facility's payment system lists and pays, such as a hospital clinic visit, is not priced in another setting: the line and the result name the setting that lists it (`setting_needed`, or `setting_not_listed` when another setting is entered), and **Change the setting** moves to the **Setting and place of service** field. A code a facility's payment system lists without an amount of its own, such as an inpatient-only procedure or a packaged service, names each facility list's status for it instead (`facility_list_only`).
 
 ## When something is missing
 

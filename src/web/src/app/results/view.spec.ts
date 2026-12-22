@@ -453,18 +453,18 @@ describe('A total that leaves out a line with no estimate (ENG-09)', () => {
     expect(labelsOf(left)).toEqual([supplied]);
   });
 
-  it('names the lines left out once for each calendar year, and nothing when every line has an estimate', () => {
-    const year = (lines: string) => ({
+  it('names every line left out in one note, a year with no priced line included', () => {
+    const label = {
       reason: 'priced_lines_only',
-      text: `For priced lines only. Not included: ${lines}.`,
-    });
-    const unpriced = { ...line('2', []), estimates: [] };
-    const labels = [year('line 2'), year('lines 4 and 5'), year('line 2'), supplied];
-    expect(pricedOnly({ lines: [line('1', []), unpriced], labels })).toEqual([
-      'For priced lines only. Not included: line 2.',
-      'For priced lines only. Not included: lines 4 and 5.',
+      text: 'For priced lines only. Not included: line 2.',
+    };
+    const unpriced = (id: string) => ({ ...line(id, []), estimates: [] });
+    const lines = [line('1', []), unpriced('2'), unpriced('4')];
+    expect(pricedOnly({ lines, labels: [label, supplied] })).toEqual([
+      'For priced lines only. Not included: lines 2 and 4.',
     ]);
-    expect(pricedOnly({ lines: [line('1', [])], labels })).toEqual([]);
+    expect(pricedOnly({ lines, labels: [supplied] })).toEqual([]);
+    expect(pricedOnly({ lines: [line('1', [])], labels: [label] })).toEqual([]);
   });
 
   it('keeps its own amount when several subtotals cannot be added', () => {

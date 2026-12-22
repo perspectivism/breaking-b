@@ -88,8 +88,8 @@ public sealed class OppsSystem : PaymentSystem
     // Not priced by this version: a per diem, and a payment limited by the outpatient amount of what it goes with.
     private static readonly FrozenDictionary<string, string> Unpriced = new Dictionary<string, string>
     {
-        ["K1"] = "the payment limit of a non-opioid drug for post-surgical pain relief (status indicator K1)",
-        ["P"] = "partial hospitalization and intensive outpatient per diem payment (status indicator P)",
+        ["K1"] = "status indicator K1, the payment limit of a non-opioid drug for post-surgical pain relief",
+        ["P"] = "status indicator P, partial hospitalization and intensive outpatient per diem payment",
     }.ToFrozenDictionary();
 
     // Packaged services, and those Medicare does not pay (addendum D1).
@@ -837,7 +837,7 @@ public sealed class OppsSystem : PaymentSystem
         const string Why = "an inherently bilateral procedure covers both sides, and CMS rejects it billed more than once on a date without a repeat procedure modifier (code editor edit 17)";
         return same.Count == 1
             ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", Why), ("field", "units"))
-            : new Reason(ReasonCodes.LinesConflict, ("lines", string.Join(same.Count == 2 ? " and " : ", ", same.Select(l => l.Id))), ("why", Why), ("field", "modifiers"));
+            : new Reason(ReasonCodes.LinesConflict, ("lines", Reason.Ids(same.Select(l => l.Id))), ("why", Why), ("field", "modifiers"));
     }
 
     // A check an estimate by area skips: without the hospital's CCN, what the check needs is not known.
@@ -1223,7 +1223,7 @@ internal sealed class OppsClaim
                 : CodeShape.IsLevelOne(l.Code) || line.Data.Codes.On(line.Day)?.Data.Codes.ContainsKey(l.Code) != true)
             .Select(l => l.Id)];
 
-    internal static Reason Linked(IReadOnlyList<string> lines) => new(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", lines)));
+    internal static Reason Linked(IReadOnlyList<string> lines) => Reason.LinkedUnavailable(lines);
 
     /// <summary>
     /// Whether a line of the claim the plan cannot see could change a service's estimate. It could be a comprehensive
@@ -1617,7 +1617,7 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
 
         var seen = encounter.Select(l => l.Line.Id).ToHashSet();
         var unseen = OppsSystem.ClaimOf(line).Where(l => !seen.Contains(l.Id) && Unpriced(line, l)).Select(l => l.Id).ToList();
-        return unseen.Count > 0 ? new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", unseen))) : null;
+        return unseen.Count > 0 ? Reason.LinkedUnavailable(unseen) : null;
     }
 
     // A line the OPPS would price, or whose code nothing shows, which has no estimate.

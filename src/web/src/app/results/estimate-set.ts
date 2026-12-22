@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { bringIntoView } from '../shared/bring-into-view';
 import {
   Component,
   DOCUMENT,
@@ -497,8 +498,7 @@ export class EstimateSet {
   /** Moves focus to a line's Estimate unavailable section, with its reason and next steps. */
   protected showUnpriced(lineId: string): void {
     const target = this.document.getElementById(`${this.prefix()}unpriced-${lineId}`);
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'start' });
+    bringIntoView(target, 'start');
   }
 
   /** The Part B deductible as entered for the estimate on screen, by year. */
@@ -510,8 +510,7 @@ export class EstimateSet {
     const target =
       this.document.getElementById(`deductible-${year}`) ??
       this.document.querySelector<HTMLElement>('fieldset.deductible select');
-    target?.focus();
-    target?.scrollIntoView({ block: 'center' });
+    bringIntoView(target, 'center');
   }
 
   /** Moves focus to the worksheet field the step fills. */
@@ -531,8 +530,7 @@ export class EstimateSet {
       afterNextRender(
         () => {
           const field = this.document.getElementById(`suppliedRate-${key}`);
-          field?.focus();
-          field?.scrollIntoView({ block: 'center' });
+          bringIntoView(field, 'center');
         },
         { injector: this.injector },
       );
@@ -548,7 +546,6 @@ export class EstimateSet {
     const target =
       this.document.getElementById(id) ??
       (key ? this.document.getElementById(`code-${key}`) : null);
-    target?.focus();
-    target?.scrollIntoView({ block: 'center' });
+    bringIntoView(target, 'center');
   }
 }

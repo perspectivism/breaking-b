@@ -730,7 +730,8 @@ Structured result:
         "retrieved": null
       },
       "notCovered": false
-    }
+    },
+    "refusedRates": []
   }
 }
 ```

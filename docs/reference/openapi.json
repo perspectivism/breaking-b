@@ -15393,6 +15393,13 @@
                 "$ref": "#/components/schemas/CoverageBody"
               }
             ]
+          },
+          "refusedRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineReason"
+            },
+            "description": "Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused."
           }
         }
       },

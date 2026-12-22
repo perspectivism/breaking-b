@@ -176,8 +176,39 @@ public sealed class AscTests
     {
         var reason = Price(Request(Done(code) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!;
         Assert.Equal(ReasonCodes.FacilityListOnly, reason.Code);
-        Assert.Equal("ambulatory surgical center payment system", reason.Details["list"]);
-        Assert.Equal(status, reason.Details["status"]);
+        Assert.Equal($"Breaking B has no separate amount to estimate for {code}. The ambulatory surgical center list gives it {status}.", reason.Text);
+    }
+
+    // PS-04: an indicator the contractor prices is named with what it means.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void A_contractor_priced_indicator_is_named_with_what_it_means() =>
+        Assert.EndsWith(
+            "The ambulatory surgical center list gives it ASC payment indicator J7, priced by the Medicare contractor, with no national amount.",
+            Price(Request(Done(PassThrough) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!.Text);
+
+    // PS-04: on a date no loaded ASC release covers, a code a loaded release pays still asks for the setting, which then
+    // says what data is missing.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void A_date_without_an_ASC_release_still_asks_for_the_setting()
+    {
+        var earlier = World with { Asc = Dataset("asc", Release(Rates, Span("2025-01-01", "2026-04-01"))) };
+        Assert.Equal(ReasonCodes.SettingNeeded, Price(Request(Done(Surgery) with { Setting = null }), earlier, new AscSystem()).Requested.Line().Unavailable!.Code);
+    }
+
+    // PS-04: a code both facility lists have without an amount of its own names each list, not only one.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void Both_facility_lists_are_named_when_both_have_the_code()
+    {
+        var both = World with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [Packaged] = new OppsRate("N", null, null, null, null, null, Row("rate_opps", 2)) }.ToFrozenDictionary()))) };
+        Assert.Equal(
+            $"Breaking B has no separate amount to estimate for {Packaged}. The hospital outpatient list gives it status indicator N, packaged into the payment for other services. The ambulatory surgical center list gives it ASC payment indicator N1, packaged into the procedure it goes with.",
+            Price(Request(Done(Packaged) with { Setting = null }), both, new AscSystem(), new OppsSystem()).Requested.Line().Unavailable!.Text);
     }
 
     [Fact]

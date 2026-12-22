@@ -69,7 +69,7 @@ public sealed class EncounterTests
         var rates = new SyntheticSystem((A, 100, Always), (B, 80, Span("2026-01-01", "2026-02-01")));
         var total = Price(Request(Line("1", A), Line("2", B), Line("3", "TEST-9999")), Data(), rates).Requested.Total(AmountKind.Allowed);
         Assert.Equal(ReasonCodes.LineUnavailable, total.Amount.Show());
-        Assert.Equal("Line 2, 3: unavailable.", total.Amount.Reason!.Text);
+        Assert.Equal("Lines 2 and 3: unavailable.", total.Amount.Reason!.Text);
         var subtotal = Assert.Single(total.Subtotals);
         Assert.Equal("100.00", subtotal.Amount.Show());
         Assert.Equal(["1"], subtotal.Lines.Included);

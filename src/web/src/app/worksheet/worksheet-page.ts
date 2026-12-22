@@ -23,6 +23,7 @@ import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
 import { PriceSteps } from '../shell/price-steps';
 import { typing } from '../shell/shortcuts';
+import { pageMoved } from '../shared/bring-into-view';
 import { CodeSearch } from './code-search';
 import { CountySearch } from './county-search';
 import { HospitalSearch } from './hospital-search';
@@ -66,6 +67,11 @@ type Located =
   | { readonly kind: 'checking' }
   | { readonly kind: 'done'; readonly location: Schemas['LocationResponse'] }
   | { readonly kind: 'failed' };
+
+/** Whether a key press belongs to an open dialog, which has keys of its own. */
+function inDialog(event: KeyboardEvent): boolean {
+  return event.target instanceof Element && !!event.target.closest('dialog[open]');
+}
 
 /** The pricing worksheet (WS-01..07): search and lines, settings, Price, and the estimate. */
 @Component({
@@ -273,25 +279,38 @@ export class WorksheetPage {
     });
   }
 
-  /** Clears the worksheet; focus goes to the Undo beside where the button was. */
+  /** Clears the worksheet; focus goes to the Undo under the button. */
   protected clear(): void {
-    if (this.locked() || !this.store.clearable()) {
-      return; // Nothing to clear: focus stays on the button.
+    if (this.locked() || !this.store.clearable() || this.justPressed()) {
+      return; // Nothing to clear, or a second press: focus stays on the button.
     }
     this.store.clear();
-    this.clearedAt = Date.now();
+    this.pressed();
     setTimeout(() => document.getElementById('undo-clear')?.focus());
   }
 
-  /** When Clear worksheet was pressed: a second press or click that lands on Undo at once is not an Undo. */
-  private clearedAt = 0;
-
   protected undoClear(): void {
-    if (Date.now() - this.clearedAt < 500) {
+    if (this.justPressed()) {
       return;
     }
     this.store.undoClear();
+    this.pressed();
     setTimeout(() => document.getElementById('clear-worksheet')?.focus());
+  }
+
+  /**
+   * When Clear worksheet, its Undo or Remove last acted: a second press at once, by key or on what moved under the
+   * pointer, is not taken as another (DSN-09).
+   */
+  private pressedAt = 0;
+
+  private pressed(): void {
+    this.pressedAt = Date.now();
+    pageMoved();
+  }
+
+  private justPressed(): boolean {
+    return Date.now() - this.pressedAt < 500;
   }
 
   // Adding and changing lines.
@@ -383,8 +402,20 @@ export class WorksheetPage {
     return value as DeductibleStatus;
   }
 
+  /** Removes a line; focus goes to its Undo in the note under the lines. */
   protected remove(key: string): void {
+    if (this.locked() || this.justPressed()) {
+      return;
+    }
     this.store.edit((ws) => removeLine(ws, key));
+    this.pressed();
+    setTimeout(() => document.getElementById('undo-remove-' + key)?.focus());
+  }
+
+  protected bringBack(key: string): void {
+    if (!this.justPressed()) {
+      this.store.bringBack(key);
+    }
   }
 
   protected duplicate(key: string): void {
@@ -583,12 +614,12 @@ export class WorksheetPage {
       (event.ctrlKey || event.metaKey) &&
       !event.shiftKey &&
       !typing(event) &&
-      !(event.target as Element | null)?.closest('dialog[open]')
+      !inDialog(event)
     ) {
       // Ctrl+Z right after Clear worksheet is its Undo; in a field or an open dialog it stays the browser's undo.
       event.preventDefault();
       this.undoClear();
-    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !inDialog(event)) {
       event.preventDefault();
       this.price();
     } else if (

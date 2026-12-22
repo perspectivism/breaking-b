@@ -72,6 +72,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByText("Last priced estimate")).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Changes pending" })).ToBeVisibleAsync();
 
+        // An Undo pressed at once after Remove is taken for a second press of it (DSN-09).
+        await page.WaitForTimeoutAsync(600);
         await removed.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).ClickAsync();
         await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
         await Expect(page.GetByText("Changes pending")).ToBeHiddenAsync();
@@ -111,7 +113,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
         await Expect(clear).ToBeFocusedAsync();
 
-        // With nothing left to clear, a press keeps focus on the button rather than moving it to Undo.
+        // With nothing left to clear, a press keeps focus on the button rather than moving it to Undo. A press at once
+        // after Undo is taken for a second press of Undo.
+        await page.WaitForTimeoutAsync(600);
         await clear.ClickAsync();
         await page.WaitForTimeoutAsync(600);
         await clear.FocusAsync();
@@ -291,8 +295,103 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.Equal(idle, await ButtonsAsync(page, "#price"));
         release.SetResult();
         await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+
+        // A second click 200 ms later at the same spot, after the estimate came into view, lands on nothing that moved there.
+        await page.WaitForTimeoutAsync(200);
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
         Assert.Equal(1, requests);
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+    }
+
+    // Undo pressed twice, by mouse 200 ms apart or by Enter, restores once; its row stays, saying so; a held key repeats
+    // nothing (DSN-09, WS-07).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task Undo_pressed_twice_restores_once_and_a_held_key_repeats_nothing(int width)
+    {
+        var page = await PricedAsync(lines: 2, width: width);
+        var clear = page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" });
+        var how = page.Locator("details.how");
+        var open = await how.GetAttributeAsync("open");
+        await clear.ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        var undo = page.GetByRole(AriaRole.Button, new() { Name = "Undo" }).First;
+        var box = (await undo.BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Worksheet restored." })).ToBeVisibleAsync();
+        await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
+        Assert.Equal(open, await how.GetAttributeAsync("open"));
+
+        // By keyboard: Enter on Clear, then Enter twice on Undo.
+        await page.WaitForTimeoutAsync(600);
+        await clear.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(undo).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(clear).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(200);
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForTimeoutAsync(200);
+        await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
+
+        // Enter held on Clear worksheet clears once.
+        await page.WaitForTimeoutAsync(600);
+        await clear.FocusAsync();
+        await page.Keyboard.DownAsync("Enter");
+        for (var i = 0; i < 5; i++)
+        {
+            await page.WaitForTimeoutAsync(150);
+            await page.Keyboard.DownAsync("Enter");
+        }
+
+        await page.Keyboard.UpAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Worksheet cleared." })).ToBeVisibleAsync();
+        await Expect(Code(page, 1)).ToBeHiddenAsync();
+    }
+
+    // Remove pressed twice removes one line, as the next line moves under the pointer; focus goes to its Undo (WS-04).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "DSN-09")]
+    public async Task Remove_pressed_twice_removes_one_line(int width)
+    {
+        var page = await ReadyAsync(lines: 3, width: width);
+        var remove = page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" });
+        await remove.ScrollIntoViewIfNeededAsync();
+        var box = (await remove.BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.WaitForTimeoutAsync(300);
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" }).GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await Expect(page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") })).ToBeFocusedAsync();
+    }
+
+    // Ctrl+Enter in the Paste rows dialog belongs to the dialog: nothing is priced behind it.
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "DSN-03")]
+    public async Task Ctrl_Enter_in_the_paste_dialog_prices_nothing_behind_it()
+    {
+        var page = await ReadyAsync();
+        var requests = Count(page, "/api/v1/price");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+        await dialog.GetByRole(AriaRole.Textbox).First.PressAsync("Control+Enter");
+        await page.WaitForTimeoutAsync(300);
+        Assert.Equal(0, requests());
+        await Expect(dialog).ToBeVisibleAsync();
     }
 
     // An estimate that arrives after the person left the worksheet is not brought into view when they come back (WS-07).

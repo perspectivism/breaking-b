@@ -1472,7 +1472,7 @@ internal sealed class GlobalPackageRule(int position) : Adjustment
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
         PhysicianSystem.RateOf(line) is { } rate && !Diagnostic(rate) && Surgeries(line, encounter) is { Count: > 0 } surgeries
-            ? new Reason(ReasonCodes.InGlobalPackage, ("lines", string.Join(", ", surgeries.Select(s => s.Line.Id))))
+            ? new Reason(ReasonCodes.InGlobalPackage, ("lines", Reason.Lines(surgeries.Select(s => s.Line.Id))))
             : null;
 
     // A diagnostic test, by its PC/TC indicator (1 to 4, the diagnostic tests and their components) or its diagnostic

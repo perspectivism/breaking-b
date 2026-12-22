@@ -174,3 +174,18 @@ kbd {
     transition: none !important;
   }
 }
+
+// Progress text that shows only after the progress delay, so a quick answer shows none.
+.delayed {
+  animation: appear 0s linear var(--progress-delay) both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}

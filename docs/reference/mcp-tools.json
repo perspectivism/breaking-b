@@ -4995,6 +4995,13 @@
                 "source",
                 "notCovered"
               ]
+            },
+            "refusedRates": {
+              "description": "Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused.",
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/estimate/properties/totals/items/properties/excluded/items"
+              }
             }
           },
           "required": [

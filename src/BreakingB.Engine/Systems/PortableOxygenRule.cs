@@ -56,7 +56,7 @@ internal sealed class PortableOxygenRule(int position) : Adjustment
 
         var reason = new Reason(
             ReasonCodes.LinesConflict,
-            ("lines", string.Join(linked.Count == 2 ? " and " : ", ", linked.Select(d => d.Line.Line.Id))),
+            ("lines", Reason.Ids(linked.Select(d => d.Line.Line.Id))),
             ("why", "with portable oxygen, modifier QF or QB goes on both lines or neither, and QG and QR cannot be used"),
             ("field", "modifiers"));
         foreach (var draft in linked)

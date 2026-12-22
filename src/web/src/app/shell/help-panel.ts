@@ -43,7 +43,7 @@ import { PriceSteps } from './price-steps';
             </tr>
             <tr>
               <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Z</kbd></th>
-              <td>Undo Clear worksheet, right after it, outside a text field</td>
+              <td>Undo Clear worksheet, while its Undo shows, outside a text field</td>
             </tr>
           }
           <tr>

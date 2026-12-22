@@ -34,6 +34,9 @@
   @if (store.cleared()) {
     Worksheet cleared.
     <button id="undo-clear" type="button" class="link" (click)="undoClear()">Undo</button>
+  } @else if (store.undone()) {
+    <!-- Kept until the next edit, so the row does not close under a second press of Undo. -->
+    Worksheet restored.
   }
 </p>
 <!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
@@ -974,8 +977,9 @@
             type="button"
             class="link"
             [attr.aria-disabled]="locked()"
+            [id]="'undo-remove-' + r.line.key"
             [attr.aria-label]="'Undo removing ' + (r.line.code || 'the line')"
-            (click)="store.bringBack(r.line.key)"
+            (click)="bringBack(r.line.key)"
           >
             Undo
           </button>
@@ -1013,20 +1017,24 @@
       </button>
     }
   </div>
-  <!-- Price stays at the end of the row: what appears beside it while pricing or after an edit takes the space
-       before it, and Cancel keeps its place while idle, so a second press of Price never lands on Cancel. -->
+  <!-- Price stays at the end of the row. Before it, one cell holds Changes pending, or the progress and Cancel while
+       pricing, sized for the wider: nothing beside Price appears or goes, so a second press never lands on Cancel. -->
   <div class="price">
-    <p class="pending" role="status">
-      @if (store.markers().pending) {
-        Changes pending
-      }
-    </p>
-    <span class="progress" role="status">
-      @if (locked()) {
-        <span>Pricing…</span>
-      }
-    </span>
-    <button type="button" [class.idle]="!locked()" (click)="cancel()">Cancel</button>
+    <div class="state">
+      <p role="status">
+        @if (store.markers().pending && !locked()) {
+          Changes pending
+        }
+      </p>
+      <span class="busy" [class.idle]="!locked()">
+        <span class="progress" role="status">
+          @if (locked()) {
+            <span class="delayed">Pricing…</span>
+          }
+        </span>
+        <button type="button" (click)="cancel()">Cancel</button>
+      </span>
+    </div>
     <button
       id="price"
       type="button"

@@ -206,7 +206,7 @@ internal sealed class Evaluation
                     && adjustments.Any(a => a.Link(draft.Line, all) is { } key && a.Link(l, all) == key))
                 .Select(l => l.Line.Id)
                 .ToList();
-            var reason = new Reason(ReasonCodes.DependsOnLines, ("lines", string.Join(", ", linked.Count > 0 ? linked : open.Where(id => id != draft.Line.Line.Id))));
+            var reason = new Reason(ReasonCodes.DependsOnLines, ("lines", Reason.Lines(linked.Count > 0 ? linked : open.Where(id => id != draft.Line.Line.Id))));
             if (!amounts)
             {
                 draft.Unsettle(reason);
@@ -260,8 +260,7 @@ internal sealed class Evaluation
         }
         else if (missing.Count > 0 || refused.Count > 0)
         {
-            var ids = string.Join(", ", missing.Select(d => d.Line.Line.Id).Concat(refused));
-            Withhold(linked.Except(missing), new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", ids)));
+            Withhold(linked.Except(missing), Reason.LinkedUnavailable(missing.Select(d => d.Line.Line.Id).Concat(refused)));
         }
         else
         {
@@ -356,7 +355,7 @@ internal sealed class Evaluation
     {
         var ascOn = _systems.OfType<AscSystem>().Any();
         var oppsOn = _systems.OfType<OppsSystem>().Any();
-        var ascRow = ascOn ? AscSystem.RateOf(context) : null;
+        var ascRow = ascOn ? AscSystem.ListedRate(context) : null;
         var oppsRow = oppsOn ? OppsSystem.RowOf(context) : null;
         (string Setting, string Place, string Choice)[] settings =
         [
@@ -374,10 +373,16 @@ internal sealed class Evaluation
                 ("field", "setting"));
         }
 
-        return oppsRow is { Indicator: not ("A" or "Y") } listed && !OppsSystem.Priced.Contains(listed.Indicator)
-            ? new Reason(ReasonCodes.FacilityListOnly, ("code", context.Line.Code), ("list", "hospital outpatient payment system"), ("status", OppsSystem.StatusText(listed.Indicator)))
-            : ascRow is { } unpaid && !AscSystem.Paid(unpaid)
-            ? new Reason(ReasonCodes.FacilityListOnly, ("code", context.Line.Code), ("list", "ambulatory surgical center payment system"), ("status", AscSystem.StatusText(unpaid.Indicator)))
+        // Each facility list that has the code without an amount of its own says what it gives the code.
+        string[] statuses =
+        [
+            .. oppsRow is { Indicator: not ("A" or "Y") } listed && !OppsSystem.Priced.Contains(listed.Indicator)
+                ? [$"The hospital outpatient list gives it {OppsSystem.StatusText(listed.Indicator)}."] : Array.Empty<string>(),
+            .. ascRow is { } unpaid && !AscSystem.Paid(unpaid)
+                ? [$"The ambulatory surgical center list gives it {AscSystem.StatusText(unpaid.Indicator)}."] : Array.Empty<string>(),
+        ];
+        return statuses.Length > 0
+            ? new Reason(ReasonCodes.FacilityListOnly, ("code", context.Line.Code), ("statuses", string.Join(" ", statuses)))
             : new Reason(ReasonCodes.NoPaymentSystem, ("code", context.Line.Code));
     }
 

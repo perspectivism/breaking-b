@@ -1331,7 +1331,7 @@ public sealed class PhysicianTests
             Service(Visit, "3") with { Qualifying = false })).Requested);
         var first = encounter.Lines[0].Estimates[0].Amounts[AmountKind.Allowed];
         Assert.Equal(AmountStatus.Unavailable, first.Status);
-        Assert.Equal((ReasonCodes.DependsOnLines, "2"), (first.Reason!.Code, first.Reason.Details["lines"]));
+        Assert.Equal((ReasonCodes.DependsOnLines, "line 2"), (first.Reason!.Code, first.Reason.Details["lines"]));
         Assert.Equal(["nonFacility 300.00", "facility 135.00"], encounter.Lines[1].Estimates.Select(e => $"{e.Setting} {e.Amounts[AmountKind.Allowed].Show()}"));
 
         // Nothing from one combination stands for the line: its charge is not compared, and no limiting charge is shown.

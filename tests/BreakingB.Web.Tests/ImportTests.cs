@@ -156,7 +156,9 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await page.GetByLabel("Line 3 code").FillAsync(Cane);
 
         // With the pasted lines gone, the typed line still has the pasted date, so it is still never saved (WS-05).
+        // Apart, since a second press at once is taken for the same one (DSN-09).
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.WaitForTimeoutAsync(600);
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
         await Expect(page.GetByLabel("Line 2 code")).ToHaveCountAsync(0);

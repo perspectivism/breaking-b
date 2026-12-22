@@ -34,6 +34,7 @@ public static class Problems
             ["data"] = unpriced.Data,
             ["offer"] = unpriced.Offer,
             ["coverage"] = unpriced.Coverage,
+            ["refusedRates"] = unpriced.RefusedRates,
         });
 
     /// <summary>An archived file this instance does not serve, saying why (EXP-03).</summary>

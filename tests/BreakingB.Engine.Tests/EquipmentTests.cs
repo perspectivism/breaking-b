@@ -529,7 +529,7 @@ public sealed class EquipmentTests
 
         // Through another line: 1 and 3 are 40 days apart, and 2 is between them.
         result = PricingEngine.Standard.Price(Request(Rental("1", Concentrator, "QG", Day), Rental("2", Portable, "", Day.AddDays(20)), Rental("3", Concentrator, "QG", Day.AddDays(40))), World);
-        Assert.StartsWith("Lines 1, 2, 3 cannot", result.Requested.Estimate("3").Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Lines 1, 2 and 3 cannot", result.Requested.Estimate("3").Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
     }
 
     [Fact]

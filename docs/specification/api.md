@@ -258,7 +258,7 @@ A single request that cannot be priced returns RFC 9457 problem details, `422` w
 }
 ```
 
-Next steps are in priority order, official data first; a step appears only if this caller can take it. `data` says what loading the missing release would take, when the caller cannot start it. A request is unavailable when no amount at all is known; an accepted reference date that can no longer be used is reported as its reason. In a multi-line request the same members sit on the line, and the response is `200`.
+A supplied rate that was not used is listed in `refusedRates` with its reason, as on a priced response. Next steps are in priority order, official data first; a step appears only if this caller can take it. `data` says what loading the missing release would take, when the caller cannot start it. A request is unavailable when no amount at all is known; an accepted reference date that can no longer be used is reported as its reason. In a multi-line request the same members sit on the line, and the response is `200`.
 
 ## Other examples
 

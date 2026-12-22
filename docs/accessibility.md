@@ -32,6 +32,7 @@ The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/de
 - Every control is built to work from the keyboard, in reading order. A test prices an estimate and opens a glossary term, the math and **Compare dates** using only keys, reaching every control with Tab.
 - **Skip to content** is the first stop on every page.
 - Shortcuts, listed in **Help** (<kbd>?</kbd>): <kbd>/</kbd> moves to search; <kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd> prices or reprices; right after **Clear worksheet**, <kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Z</kbd> outside a text field or dialog is its **Undo**; in a field it stays the browser's own undo.
+- When the page moves by itself, as when an estimate arrives or a step moves to a field, a second press of the pointer at the same spot within half a second does nothing, so a double click or a quick second tap never lands on what moved under it. A held key repeats no button.
 - **Price**, the shortcut, and the estimate's own **Reprice** and provisional-estimate buttons move focus to the **Estimate** heading once the estimate arrives, and bring it into view. A cancel or a failed request moves nothing.
 - In search, Up and Down move through the results, Enter adds a code and Escape closes the list. The modifier field's list works the same way, and Enter adds or removes the modifier.
 - A glossary term opens its popover when it gets keyboard focus; Escape closes it. Nothing opens on hover.
