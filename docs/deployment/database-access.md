@@ -84,6 +84,7 @@ The PostgreSQL extension for Visual Studio Code connects to the same addresses:
 | `db-connect.sh` cannot create the relay pod | You lack the RBAC Writer role on the `breaking-b` namespace. |
 | `role "<name>" does not exist` | You, or the group you named, are not on the readers list. Redeploy with `--readers`, or ask an operator. |
 | `sslrootcert=system` is not understood | psql is older than 16; install a newer one. |
+| `WARNING: psql major version 16, server major version 18. Some psql features might not work.` | psql is older than the server, which runs PostgreSQL 18. SQL queries work; backslash commands such as `\d` may fail. Install psql 18 or later. |
 
 ## Related
 
