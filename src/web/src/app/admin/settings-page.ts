@@ -42,6 +42,7 @@ const boundFields: readonly {
           <input
             id="check-every"
             type="number"
+            step="any"
             [value]="hoursOf(i.checkEvery)"
             [attr.aria-invalid]="checks.error('check-every') ? true : null"
             [attr.aria-describedby]="checks.describedBy('check-every')"

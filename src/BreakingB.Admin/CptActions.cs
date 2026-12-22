@@ -43,7 +43,8 @@ public static class CptActions
 
         if (endsOn is { } end && end < today)
         {
-            throw new AdminException("The license end date has passed.");
+            // In UTC, as everywhere a license is judged ended (CptState.Withdrawn, Licenses.Ended), so it never ends as it is accepted.
+            throw new AdminException(FormattableString.Invariant($"The license end date has passed. Licenses count days in Coordinated Universal Time (UTC), where today is {today:yyyy-MM-dd}."));
         }
 
         await using var work = await Work.BeginAsync(connection, outer);

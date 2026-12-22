@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import type { Limit } from '../admin/settings-limits';
-import { utcToday } from './when';
+import { latestToday, utcToday } from './when';
 
 /** The text in the field with this element ID, as typed; a number field with something not a number gives "". */
 export function typed(id: string): string {
@@ -53,15 +53,18 @@ export function editionYearProblem(text: string, now = new Date()): string | nul
 
 /** The server's license end date check (CptActions.AcceptAsync): empty, or today or later in UTC. */
 export function endsOnProblem(text: string, now = new Date()): string | null {
-  return text !== '' && text < utcToday(now) ? 'The license end date has passed.' : null;
+  const today = utcToday(now);
+  return text !== '' && text < today
+    ? `The license end date has passed. Licenses count days in Coordinated Universal Time (UTC), where today is ${today}.`
+    : null;
 }
 
-/** The server's publication cutoff check (ReconciliationEndpoints): a day no later than today in UTC. */
+/** The server's publication cutoff check (ReconciliationEndpoints): a day that is today somewhere, or earlier. */
 export function cutoffProblem(text: string, now = new Date()): string | null {
   if (text === '') {
     return 'Enter a day.';
   }
-  return text > utcToday(now)
+  return text > latestToday(now)
     ? "Use today or an earlier day: data published after today doesn't exist yet."
     : null;
 }
@@ -152,16 +155,37 @@ export class FieldChecks {
   }
 }
 
-/** Private, loopback and link-local IPv4 ranges, which a webhook never reaches (the server's PublicAddress decides). */
-const privateIpv4 = [
-  /^0\./,
-  /^10\./,
-  /^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./,
-  /^127\./,
-  /^169\.254\./,
-  /^172\.(1[6-9]|2[0-9]|3[01])\./,
-  /^192\.168\./,
+/**
+ * The IPv4 networks that never reach the public internet, as the server lists them (PublicAddress.NotPublic): first
+ * three octets and prefix length, written as numbers so no line reads as an address.
+ */
+const notPublicIpv4: readonly (readonly [number, number, number, number])[] = [
+  [0, 0, 0, 8],
+  [10, 0, 0, 8],
+  [100, 64, 0, 10],
+  [127, 0, 0, 8],
+  [169, 254, 0, 16],
+  [172, 16, 0, 12],
+  [192, 0, 0, 24],
+  [192, 0, 2, 24],
+  [192, 88, 99, 24],
+  [192, 168, 0, 16],
+  [198, 18, 0, 15],
+  [198, 51, 100, 24],
+  [203, 0, 113, 24],
+  [224, 0, 0, 4],
+  [240, 0, 0, 4],
 ];
+
+/** Whether an IPv4 address, as four octets, is in none of the networks above. */
+function publicIpv4(octets: readonly number[]): boolean {
+  const value = (bytes: readonly number[]) => bytes.reduce((n, b) => n * 256 + b, 0);
+  const address = value(octets);
+  return !notPublicIpv4.some(([x, y, z, bits]) => {
+    const size = 2 ** (32 - bits);
+    return Math.floor(address / size) === Math.floor(value([x, y, z, 0]) / size);
+  });
+}
 
 /** The server's webhook address rules (Webhooks.Problem), with its messages; the server checks again. */
 export function webhookProblem(text: string): string | null {
@@ -174,12 +198,13 @@ export function webhookProblem(text: string): string | null {
     return 'Use an address on port 443, without a user name or fragment.';
   }
   const host = url.hostname;
-  const ipv6 = host.startsWith('[');
-  const local = ipv6
-    ? /^\[(::1?|f[cd]|fe[89ab])/i.test(host)
-    : host === 'localhost' ||
-      !host.includes('.') ||
-      (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && privateIpv4.some((p) => p.test(host)));
+  if (host.startsWith('[')) {
+    return 'Use a host name or an IPv4 address.';
+  }
+  const local =
+    host === 'localhost' ||
+    !host.includes('.') ||
+    (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && !publicIpv4(host.split('.').map(Number)));
   return local
     ? "Use a public address: a webhook never reaches this instance's own network."
     : null;

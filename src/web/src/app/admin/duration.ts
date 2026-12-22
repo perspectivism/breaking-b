@@ -1,4 +1,4 @@
-/** A duration as the API writes it (days.hours:minutes:seconds), in whole hours. */
+/** A duration as the API writes it (days.hours:minutes:seconds), in hours. */
 export function hoursOf(duration: string | undefined): number {
   const match = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)/.exec(duration ?? '');
   if (!match) {
@@ -8,10 +8,11 @@ export function hoursOf(duration: string | undefined): number {
   return Number(days) * 24 + Number(hours) + Number(minutes) / 60;
 }
 
-/** Whole hours as the API reads a duration. */
+/** Hours, perhaps with a fraction, as the API reads a duration, to the minute. */
 export function durationOf(hours: number): string {
-  const whole = Math.max(0, Math.round(hours));
-  const days = Math.floor(whole / 24);
-  const rest = String(whole % 24).padStart(2, '0');
-  return days > 0 ? `${String(days)}.${rest}:00:00` : `${rest}:00:00`;
+  const minutes = Math.max(0, Math.round(hours * 60));
+  const days = Math.floor(minutes / 1440);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const time = `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}:00`;
+  return days > 0 ? `${String(days)}.${time}` : time;
 }

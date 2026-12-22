@@ -224,7 +224,7 @@ A release that fails a check is held: the file cannot be right as read.
 
 A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken.
 
-How much a release changes never holds it ([decision 0060](adr/0060-change-checks-report.md)). Each table's rows and amounts are compared with the release in use before it, or a revision with its own earlier revision in use, and each measurement gets a severity:
+How much a release changes never holds it ([decision 0060](adr/0060-change-checks-report.md)). Each table's rows and amounts are compared with the release in use before it, or a revision with its own earlier revision in use, and each measurement gets a severity. An earlier year loaded after a later one, with no release in use before it, is compared with the later one; the rows the later year added are not removals, so they count only toward the critical limit:
 
 | Measurement | Critical | Warning |
 | --- | --- | --- |
@@ -234,7 +234,7 @@ How much a release changes never holds it ([decision 0060](adr/0060-change-check
 
 Anything else is info, including added rows: CMS's quarterly files are full files that grow. A release before it with no rows in a table has nothing to compare there. The limits are settings, except the 50 percent; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved.
 
-The Releases screen shows every measurement with its severity, and **With findings** lists the releases that have a critical or warning one; the Status screen lists those in use. A critical finding sends the Admins a notice and a webhook message once the release is published, and stays on the Status screen until an Admin chooses **Keep** or **Roll back** on the Releases screen. These checks find anomalies. They cannot prove that a column still means what it did: a file whose columns shifted but still read prices until it is rolled back.
+The Releases screen shows every measurement with its severity, and **With findings** lists the releases that have a critical or warning one; the Status screen lists those in use. A critical finding sends the Admins a notice and a webhook message, written in the same transaction that publishes the release, and stays on the Status screen until an Admin chooses **Keep** or **Roll back** on the Releases screen, or a corrected revision replaces the release. A release held for approval states its critical findings; an Admin who approves it has decided, so no notice follows. These checks find anomalies. They cannot prove that a column still means what it did: a file whose columns shifted but still read prices until it is rolled back.
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 

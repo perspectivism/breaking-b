@@ -26,6 +26,7 @@ public sealed class BulkReaderTests
         var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(Synthetic837.OneDrugClaim()))));
         var line = Assert.Single(claim.Lines);
         Assert.Equal("TESTCLAIM1", claim.ControlNumber);
+        Assert.DoesNotContain("TESTCLAIM1", claim.ToString(), StringComparison.Ordinal);
         Assert.Equal(new ClaimPlaces(TestWorld.State, Synthetic837.BillingZip, Synthetic837.BillingZip, ServiceAtBilling: true, PickupZip: null), claim.Places);
         Assert.Equal(TestWorld.Drug, line.Fields.Code);
         Assert.Equal("3", line.Fields.Units);
@@ -600,6 +601,7 @@ public sealed class BulkReaderTests
             Assert.Contains(reason, skipped.Reason, StringComparison.Ordinal);
             Assert.StartsWith("claim 1, segment ", skipped.Position, StringComparison.Ordinal);
             Assert.Equal("TESTCLAIM1", skipped.ControlNumber);
+            Assert.DoesNotContain("TESTCLAIM1", skipped.ToString(), StringComparison.Ordinal);
         }
 
         Assert.IsType<ReadClaim>(items[1]);

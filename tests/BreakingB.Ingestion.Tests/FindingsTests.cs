@@ -97,6 +97,84 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Empty(await _bench.NoticesAsync());
     }
 
+    [Fact]
+    public async Task A_release_is_never_published_without_the_notice_of_its_critical_findings()
+    {
+        Publish(2026, "$1,000.00", Ground);
+        Publish(2027, "$1,000.00", ["A0428", "A0429"]);
+
+        // The notice cannot be written: the release is not published either, as when the run stops between the two.
+        await _bench.ExecuteAsync(
+            """
+            CREATE FUNCTION release.refuse_findings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+            CREATE TRIGGER refuse_findings BEFORE INSERT ON release.notice FOR EACH ROW WHEN (NEW.kind = 'findings') EXECUTE FUNCTION release.refuse_findings();
+            """);
+        await Assert.ThrowsAnyAsync<Exception>(_bench.CheckAsync);
+        Assert.NotEqual("published", await _bench.StatusAsync(Cy2027));
+        Assert.Empty(await FindingsNoticesAsync());
+
+        // Loading it again, once the notice can be written, publishes the release with its notice.
+        await _bench.ExecuteAsync("DROP TRIGGER refuse_findings ON release.notice; DROP FUNCTION release.refuse_findings()");
+        Assert.Equal("Done.", await _bench.CommandAsync("load", Cy2027));
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Single(await FindingsNoticesAsync());
+    }
+
+    [Fact]
+    public async Task An_earlier_year_loaded_after_a_later_one_counts_the_later_years_new_rows_as_its_own_lack()
+    {
+        Publish(2026, "$1,000.00", Ground[..4]);
+        Publish(2027, "$1,000.00", Ground);
+        _bench.Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/files/zip/cy-2027-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+
+        // Loaded the other way round, the code CMS added in 2027 would be a removal above the 10 percent setting.
+        _bench.Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2026));
+        Assert.Equal(
+            ("Compared with the later release in use: 1 of its 5 rows are not in this one, and 0 are only in this one.", "info"),
+            await FindingAsync(Cy2026, "rate_ambulance: rows"));
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    public async Task Approving_a_release_with_critical_findings_is_the_decision_and_asks_for_no_other()
+    {
+        Publish(2026, "$1,000.00", Ground);
+        await _bench.CheckAsync();
+        await _bench.SetAsync(new BreakingB.Admin.IngestionSettings { AutoPublish = false });
+        Publish(2027, "$1,000.00", ["A0428", "A0429"]);
+        await _bench.CheckAsync();
+
+        Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
+        var held = await _bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE name = @name", new { name = Cy2027 });
+        Assert.Equal("Every check passed, with critical findings: rate_ambulance: rows: 0 rows added and 3 removed, of 5. Publication waits for approval; approving keeps them.", held);
+
+        Assert.Equal("Done.", await _bench.ApproveAsync(Cy2027));
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    public async Task A_corrected_revision_answers_the_findings_notice_of_the_revision_it_replaces()
+    {
+        Publish(2026, "$1,000.00", Ground);
+        Publish(2027, "$1,000.00", ["A0428", "A0429"]);
+        await _bench.CheckAsync();
+        Assert.Single(await _bench.NoticesAsync());
+
+        // CMS replaces the file with a whole one.
+        Publish(2027, "$1,010.00", Ground);
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027, revision: 2));
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    private Task<IReadOnlyList<string>> FindingsNoticesAsync() =>
+        _bench.ListAsync<string>("SELECT message FROM release.notice WHERE kind = 'findings' AND resolved_at IS NULL");
+
     private Task<(string Detail, string Severity)> FindingAsync(string release, string check) =>
         _bench.QueryAsync<(string, string)>(
             """

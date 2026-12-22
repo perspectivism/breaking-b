@@ -297,7 +297,7 @@ Repudiation: Azure's activity log.
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| N-1 | I | A webhook address points inside the network | Admin only; HTTPS on port 443, no user name; the address connected to must be public, checked after name resolution; no redirects or proxy | API: `AdminTests`, internal and malformed addresses refused, and the public-address check |
+| N-1 | I | A webhook address points inside the network | Admin only; HTTPS on port 443, no user name, no Internet Protocol version 6 (IPv6) literal; the address connected to must be public, checked after name resolution; no redirects or proxy | API: `AdminTests`, internal and malformed addresses refused, and the public-address check |
 | N-2 | I | An address that embeds a secret leaks | Shown, audited and logged by its host only; never exported; unreadable by the people-reading role | API: `AdminTests`, audit and export; `SchemaTests` |
 | N-3 | I | A payload carries sensitive data | Fixed fields: type, kind, dataset, the notice's text, time, link; an alert's text is its rule's summary and name | Ingestion: `NoticeTests`; API: `AlertNoticesTests` |
 

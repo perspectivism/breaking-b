@@ -99,6 +99,7 @@ Each 837 claim carries a claim frequency code (`CLM05-3`) that says whether it i
 | `7` | Replaces an earlier claim | Skipped | Skipped |
 | `8` | Cancels an earlier claim | Skipped | Skipped |
 | `0` | A bill for services Medicare does not cover | Skipped | Skipped |
+| Any other, or none | Not a code Breaking B prices | Skipped | Skipped |
 
 The manual says `3` and `4` are not valid on bills paid under a prospective payment system, except skilled nursing facility bills (S8, the consistency edits for institutional claims under section 80.3.2). Breaking B prices them without checking that ([open item 101](open-items.md#decisions)).
 

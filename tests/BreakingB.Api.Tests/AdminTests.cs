@@ -869,6 +869,9 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             await Refused(await _admin.Post(Admin + "/webhooks", new { address }), "");
         }
 
+        await Refused(await _admin.Post(Admin + "/webhooks", new { address = "https://[2001:db8::1]/x" }), "Use a host name or an IPv4 address.");
+        await Refused(await _admin.Post(Admin + "/webhooks", new { address = "https://198.51.100.7/x" }), "Use a public address");
+
         var added = await Ok(await _admin.Post(Admin + "/webhooks", new { address = $"https://hooks.example.com/services/{Secret}" }));
         var webhook = added.GetProperty("webhooks")[0];
         Assert.Equal("https://hooks.example.com/…", webhook.GetProperty("address").GetString());

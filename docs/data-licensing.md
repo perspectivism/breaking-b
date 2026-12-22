@@ -125,7 +125,7 @@ code,type,description
 - UTF-8 text. A description with a comma or a double quote goes in double quotes, as spreadsheet programs save it.
 - At most 50 megabytes (MB) and 200,000 rows.
 
-In a spreadsheet program, open the AMA file and make one row for each code and description type: the code, the type and that description, under the first line the template gives. Save as CSV UTF-8. On upload, enter the edition year printed on the AMA file. The file is read once in memory and never stored, logged or sent anywhere.
+In a spreadsheet program, open the AMA file and make one row for each code and description type: the code, the type and that description, under the first line the template gives. Save as CSV UTF-8. On upload, enter the edition year printed on the AMA file. Breaking B keeps the descriptions it reads, with the file's name and checksum, but not the file itself, and never logs its contents.
 
 ## Dental content
 

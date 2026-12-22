@@ -109,7 +109,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             return LicensedAsNow(await task, current);
         }
 
-        if (cutoff > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+        if (cutoff > FutureCutoffException.Latest(clock.GetUtcNow()))
         {
             throw new FutureCutoffException();
         }
@@ -263,7 +263,14 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
 }
 
 /// <summary>A cutoff day after today: nothing can have been published by then that is not published now.</summary>
-public sealed class FutureCutoffException() : Exception("Use today or an earlier day: data published after today doesn't exist yet.");
+public sealed class FutureCutoffException() : Exception("Use today or an earlier day: data published after today doesn't exist yet.")
+{
+    /// <summary>
+    /// The latest cutoff: the day it is somewhere on Earth, at UTC+14, so that a user's own today is never refused.
+    /// The web app checks the same day (field-checks.ts).
+    /// </summary>
+    public static DateOnly Latest(DateTimeOffset now) => DateOnly.FromDateTime(now.ToUniversalTime().AddHours(14).UtcDateTime);
+}
 
 /// <summary>A bundle ID that names no bundle.</summary>
 public sealed class UnknownBundleException() : Exception("No bundle has this ID.");

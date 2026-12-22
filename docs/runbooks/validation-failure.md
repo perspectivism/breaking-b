@@ -29,6 +29,8 @@ A notice says a release is published with critical findings: it removed more tha
 - The change is what CMS published: **Keep**.
 - The file was read wrong or CMS withdrew it: **Roll back**. The release before it is in use again at once.
 
+A corrected file from CMS resolves the notice when its revision is published. When automatic publication is off, the release waits for approval and its hold states the critical findings; approving it keeps them, and no notice follows.
+
 If a dataset's changes are routinely larger than its publication bounds, change the bounds on **Settings**.
 
 ## Related

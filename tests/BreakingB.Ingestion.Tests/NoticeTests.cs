@@ -53,6 +53,31 @@ public sealed class NoticeTests : IAsyncLifetime
         Assert.Equal("https://breaking-b.example.com/admin/releases", body.GetProperty("link").GetString());
     }
 
+    /// <summary>Each kind links to the screen where an Admin acts on it: findings to the releases that have them (ADR 0060).</summary>
+    [Theory]
+    [InlineData("held", "https://breaking-b.example.com/admin/releases")]
+    [InlineData("findings", "https://breaking-b.example.com/admin/releases?show=findings")]
+    [InlineData("landing_page", "https://breaking-b.example.com/admin/status")]
+    [Trait("Req", "ING-14")]
+    public async Task A_notice_links_to_the_screen_that_acts_on_its_kind(string kind, string link)
+    {
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.webhook (address, created_by) VALUES ('https://hooks.example.com/one', 'admin');
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('ambulance', 'Ambulance fee schedule', true, true) ON CONFLICT DO NOTHING;
+            INSERT INTO release.notice (at, kind, dataset_id, message) VALUES (@at, @kind, 'ambulance', 'Synthetic notice.');
+            """,
+            new { at = _bench.Time.GetUtcNow(), kind });
+
+        using var working = new Hooks(_ => HttpStatusCode.OK);
+        using (var sender = new WebhookSender(working))
+        {
+            Assert.Empty(await _bench.Ingestor.SendNoticesAsync(sender, App, Cancel));
+        }
+
+        Assert.Equal(link, working.Sent.Single().Body.GetProperty("link").GetString());
+    }
+
     [Fact]
     [Trait("Req", "ING-14")]
     public async Task A_notice_no_webhook_takes_is_given_up_after_a_day()

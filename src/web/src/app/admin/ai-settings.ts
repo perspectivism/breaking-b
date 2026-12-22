@@ -84,7 +84,6 @@ const kept: readonly Setting[] = [
   },
 ];
 
-/** A batch may not be allowed more than a day: the error shows on the batch field. */
 /** Where connecting Foundry is explained, for a local instance and for Azure. */
 const setupGuide = docsLink('ai-features.md#local-setup');
 
@@ -92,6 +91,7 @@ const setupGuide = docsLink('ai-features.md#local-setup');
 const objectIdGuide =
   'https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals';
 
+/** A batch may not be allowed more than a day: the error shows on the batch field. */
 const perDay: Readonly<Partial<Record<LimitKey, LimitKey>>> = {
   batchRequests: 'dailyRequests',
   batchSearches: 'dailySearches',

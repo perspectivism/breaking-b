@@ -25,10 +25,13 @@ internal static class Validation
         // whole it belongs to, if any.
         var earlier = await EarlierRevisionAsync(connection, release);
         var baseline = earlier is { } previous ? [previous] : await BaselineAsync(connection, dataset, release, dates);
+        // An earlier year loaded after a later one is compared with that later release, the other way round.
+        var later = earlier is null && baseline.Length > 0 && await connection.ExecuteScalarAsync<bool>(
+            "SELECT bool_or(lower(service_dates) > @From) FROM release.release WHERE id = ANY(@baseline)", new { baseline, dates.From });
         foreach (var table in tables)
         {
             results.AddRange(table.Target.IsShortList ? [] : baseline.Length > 0
-                ? await ChangesAsync(connection, table, baseline, earlier is null && await IsPartAsync(connection, release), bounds)
+                ? await ChangesAsync(connection, table, baseline, earlier is null && await IsPartAsync(connection, release), later, bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)
             {
@@ -172,8 +175,9 @@ internal static class Validation
     /// Whether the release is one part of several. A part holds the rows of a range of the first key column, as CMS splits
     /// its tables, so only the baseline's rows in that range are compared.
     /// </param>
+    /// <param name="later">Whether the baseline starts after the release, which is then an earlier year loaded afterwards.</param>
     private static async Task<IEnumerable<CheckResult>> ChangesAsync(
-        NpgsqlConnection connection, StagingTable table, Guid[] baseline, bool part, PublicationBounds bounds)
+        NpgsqlConnection connection, StagingTable table, Guid[] baseline, bool part, bool later, PublicationBounds bounds)
     {
         var target = table.Target;
         var first = target.Keys.First();
@@ -204,14 +208,14 @@ internal static class Validation
         // Added rows are new codes or a fuller file, and are reported only; removed rows may be codes CMS ended or a file
         // read wrong, so the share removed sets the severity.
         var rows = before == 0
-            ? new CheckResult($"{target.Table}: rows", true, "The release it follows has no rows here to compare with.", Findings.Info)
+            ? new CheckResult($"{target.Table}: rows", true, "The release it is compared with has no rows here.", Findings.Info)
             : new CheckResult(
                 $"{target.Table}: rows",
                 true,
-                $"{added} rows added and {removed} removed, of {before}.",
-                removed * 100 > before * Findings.CriticalRemovalPercent ? Findings.Critical
-                : removed * 100 > before * bounds.RowChangePercent ? Findings.Warning
-                : Findings.Info);
+                later
+                    ? $"Compared with the later release in use: {removed} of its {before} rows are not in this one, and {added} are only in this one."
+                    : $"{added} rows added and {removed} removed, of {before}.",
+                Findings.ForRows(removed, before, bounds.RowChangePercent, later));
         if (!target.Amounts.Any())
         {
             return [rows];
@@ -235,12 +239,12 @@ internal static class Validation
                 $"{target.Table}: extreme amounts",
                 true,
                 $"{extreme} of {total} amounts moved by more than a factor of {bounds.ExtremeRatio:0.##}.",
-                extreme * 100 > total * bounds.ExtremeShare ? Findings.Critical : Findings.Info),
+                Findings.ForShare(extreme, total, bounds.ExtremeShare, Findings.Critical)),
             new CheckResult(
                 $"{target.Table}: amounts",
                 true,
                 $"{large} of {total} amounts moved more than {bounds.LargeChangePercent:0.##} percent.",
-                large * 100 > total * bounds.LargeChangeShare ? Findings.Warning : Findings.Info),
+                Findings.ForShare(large, total, bounds.LargeChangeShare, Findings.Warning)),
         ];
     }
 

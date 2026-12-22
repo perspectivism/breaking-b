@@ -245,15 +245,15 @@ export class CptPage {
     return file.size === 0
       ? 'Upload a file of at most 50 MB.'
       : (sizeProblem(file, descriptionsMostBytes, 'Upload a file of at most 50 MB.') ??
-          headerProblem(this.firstLine()));
+          headerProblem(this.start()));
   });
   private readonly modifiers = viewChild(PaymentModifiers);
   protected readonly modeNames = modeNames;
   protected readonly modeHints = modeHints;
   protected readonly uploadHeader = uploadHeader;
   protected readonly uploadGuide = uploadGuide;
-  /** The chosen file's first line, read before it is sent, so a wrong header is caught at once. */
-  private readonly firstLine = signal<string | null>(null);
+  /** The chosen file's first bytes, read before it is sent, so a wrong header is caught at once. */
+  private readonly start = signal<Uint8Array | null>(null);
   protected readonly destinationNames = destinationNames;
   protected readonly removalWords = removalWords;
   protected readonly serving = computed(() => {
@@ -324,10 +324,9 @@ export class CptPage {
   /** Reads the chosen file's first line, then checks the file (DSN-09). */
   protected async pick(file: File | null): Promise<void> {
     this.file.set(file);
-    this.firstLine.set(null);
+    this.start.set(null);
     if (file !== null) {
-      const start = await file.slice(0, 4096).text();
-      this.firstLine.set(start.split(/\r?\n/)[0] ?? '');
+      this.start.set(new Uint8Array(await file.slice(0, 4096).arrayBuffer()));
     }
     this.checks.leave('cpt-file');
   }

@@ -15,9 +15,11 @@ internal static class Publisher
     internal const long BundleLock = 0x42_42_42_55_4E; // "BBBUN"
 
     /// <param name="content">The licensed content the rows hold, checked again under the lock a removal takes.</param>
+    /// <param name="critical">Critical findings that wait for an Admin's decision: their notice is written with the release, so
+    /// no published release lacks it.</param>
     public static async Task PublishAsync(
         ReleaseStore store, Release release, Artifact artifact, IReadOnlyList<(StagingTable Table, MappedFile File)> files, DateSpan dates, string actor,
-        LicensedContent content)
+        LicensedContent content, IReadOnlyList<CheckResult> critical)
     {
         var connection = store.Connection;
         await using var transaction = await connection.BeginTransactionAsync();
@@ -66,6 +68,12 @@ internal static class Publisher
             new { release.Id, dates.From, dates.Until, artifact.Sha256 },
             transaction);
         await store.MoveAsync(release.Id, ReleaseStatus.Published, "published", actor, transaction);
+        await store.ResolveEarlierFindingsAsync(release, transaction);
+        if (critical.Count > 0)
+        {
+            await store.NoticeFindingsAsync(release, critical, transaction);
+        }
+
         await AddBundleAsync(connection, transaction, $"published {release.DatasetId}: {release.Name}");
         await transaction.CommitAsync();
     }

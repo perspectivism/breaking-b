@@ -77,6 +77,16 @@ public sealed class SettingsLimitsTests
             "\"not-an-id\" is not an object ID",
             SettingsSections.Parse(section, JsonDocument.Parse($$"""{"{{field}}": ["not-an-id"]}""").RootElement).Problem,
             StringComparison.Ordinal);
+
+        // A null in the list is refused as the others are, not failed on; the shape is the one the web app checks.
+        Assert.Contains(
+            "null is not an object ID",
+            SettingsSections.Parse(section, JsonDocument.Parse($$"""{"{{field}}": [null]}""").RootElement).Problem,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "is not an object ID",
+            SettingsSections.Parse(section, JsonDocument.Parse($$"""{"{{field}}": ["{00000000-0000-0000-0000-000000000000}"]}""").RootElement).Problem,
+            StringComparison.Ordinal);
     }
 
     /// <summary>The settings reference and the API description state the same bounds the file does.</summary>

@@ -29,7 +29,6 @@ export const settingsLimits = {
   checkEveryHours: {
     min: 1,
     max: 744,
-    whole: true,
     message: 'Check each dataset every 1 to 744 hours (31 days).',
   },
   dailyRequests: {

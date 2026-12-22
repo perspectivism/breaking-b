@@ -23,13 +23,15 @@ The other checks find files that cannot be right, and they still hold: a damaged
 Chosen: option 2, decided by the maintainer.
 
 - **Always pass:** the three checks record their measurement and a severity, and never hold a release.
-- **Critical:** more than 50 percent of a table's rows removed, a fixed limit; or more amounts move by more than the extreme ratio than the extreme share allows. Admins get a notice and a webhook message once the release is published, and the release counts as needing attention until an Admin chooses **Keep** or **Roll back** on the Releases screen.
+- **Critical:** more than 50 percent of a table's rows removed, a fixed limit; or more amounts move by more than the extreme ratio than the extreme share allows. Admins get a notice and a webhook message, written in the transaction that publishes the release so that it is never in use without them, and the release counts as needing attention until an Admin chooses **Keep** or **Roll back** on the Releases screen, or a corrected revision of it is published.
 - **Warning:** more rows removed than the row limit allows, or more amounts move by more than the large change than the large change share allows. The Releases and Status screens show it. Breaking B has no daily digest, so a warning sends no message.
 - **Info:** anything else, including any number of added rows. The Releases screen shows it.
 - **Settings:** the publication bounds keep their names and defaults and now set the severities. Automatic publication still decides whether a release waits for approval.
 - **Metric:** `breakingb.validation.findings` counts critical and warning findings by dataset, check and severity.
 
-A release held for its approval shows its findings before the Admin decides.
+A release held for its approval shows its findings before the Admin decides, and its hold states the critical ones; approving it is that decision, so no notice follows.
+
+An earlier year loaded after a later one, with no release in use before it, is compared with the later release. The later year's added rows are then missing from the earlier one; they are not removals, so they count toward the critical limit only.
 
 ### Consequences
 

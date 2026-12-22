@@ -172,7 +172,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await ends.FillAsync("2020-01-01");
         await accept.ClickAsync();
         await Expect(ends).ToBeFocusedAsync();
-        await Expect(page.Locator("#ends-download-error")).ToHaveTextAsync("The license end date has passed.");
+        await Expect(page.Locator("#ends-download-error")).ToContainTextAsync("The license end date has passed.");
         await ends.FillAsync("");
         await Expect(page.Locator("#ends-download-error")).ToHaveCountAsync(0);
 

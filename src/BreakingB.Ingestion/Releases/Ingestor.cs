@@ -62,7 +62,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var failures = new List<string>();
         foreach (var (id, when, kind, dataset, message) in await NoticeOutbox.UnsentAsync(connection, 100))
         {
-            var link = app is null ? null : new Uri(app, kind == "held" ? "admin/releases" : "admin/status");
+            var link = app is null ? null : new Uri(app, kind switch { "held" => "admin/releases", "findings" => "admin/releases?show=findings", _ => "admin/status" });
             var all = true;
             foreach (var address in addresses)
             {

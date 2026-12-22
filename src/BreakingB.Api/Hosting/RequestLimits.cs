@@ -29,7 +29,7 @@ public static class RequestLimits
                 : MaxBody;
             if (context.Request.ContentLength > limit)
             {
-                await TooLarge(limit).ExecuteAsync(context);
+                await TooLarge(limit, context.Request.Path).ExecuteAsync(context);
                 return;
             }
 
@@ -47,7 +47,7 @@ public static class RequestLimits
             }
             catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
             {
-                await TooLarge(limit).ExecuteAsync(context);
+                await TooLarge(limit, context.Request.Path).ExecuteAsync(context);
             }
 
             return;
@@ -56,10 +56,12 @@ public static class RequestLimits
         await next(context);
     }
 
-    private static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult TooLarge(long limit) => TypedResults.Problem(
+    /// <summary>The refusal, in the words of the screen that sends the request: an 835 is attached to a job, not split into jobs.</summary>
+    private static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult TooLarge(long limit, PathString path) => TypedResults.Problem(
         title: "The request is too large",
         detail: limit == MaxBody ? "Send at most 1 MiB; more lines go in several requests."
             : limit == MaxImport ? $"Supply a file of at most {Endpoints.AdminEndpoints.ImportMostBytes / 1_000_000} MB."
+            : limit == MaxJobUpload && Endpoints.ReconciliationEndpoints.IsRemittance(path) ? $"Attach a file of at most {MaxJobUpload / 1_000_000} MB."
             : limit == MaxJobUpload ? $"Upload at most {MaxJobUpload / 1_000_000} MB; split a larger file into several jobs."
             : $"Upload at most {BreakingB.Admin.UploadFormat.MostBytes / 1_000_000} MB.",
         statusCode: StatusCodes.Status413PayloadTooLarge,

@@ -288,7 +288,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             results.Select(r => new { release, r.Name, r.Passed, r.Detail, r.Severity }));
 
     /// <summary>Tells the Admins a published release has critical findings, until one keeps it or rolls it back (ADR 0060).</summary>
-    public Task NoticeFindingsAsync(Release release, IEnumerable<CheckResult> critical) =>
+    public Task NoticeFindingsAsync(Release release, IEnumerable<CheckResult> critical, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(
             """
             INSERT INTO release.notice (kind, dataset_id, release_id, message) SELECT 'findings', @DatasetId, @Id, @message
@@ -299,7 +299,18 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
                 release.Id,
                 release.DatasetId,
                 message = $"{release.Name} is published with critical findings: {string.Join(" ", critical.Select(c => $"{c.Name}: {c.Detail}"))} Keep it or roll it back on the Releases page.",
-            });
+            },
+            transaction);
+
+    /// <summary>A revision replaces the one before: the earlier revision's findings no longer wait for anyone.</summary>
+    public Task ResolveEarlierFindingsAsync(Release release, NpgsqlTransaction transaction) =>
+        connection.ExecuteAsync(
+            """
+            UPDATE release.notice SET resolved_at = now() WHERE kind = 'findings' AND resolved_at IS NULL
+              AND release_id IN (SELECT id FROM release.release WHERE dataset_id = @DatasetId AND name = @Name AND revision < @Revision)
+            """,
+            new { release.DatasetId, release.Name, release.Revision },
+            transaction);
 
     /// <summary>An Admin kept the release: its critical findings need no more attention.</summary>
     public Task ResolveFindingsAsync(Guid release) =>

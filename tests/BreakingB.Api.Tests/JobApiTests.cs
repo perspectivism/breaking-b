@@ -548,6 +548,14 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         request.Content.Headers.ContentLength = 100_000_001;
         var response = await api.As("owner-large").SendAsync(request, Cancel);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("Upload at most 100 MB; split a larger file into several jobs.", (await response.JsonAsync()).GetProperty("detail").GetString());
+
+        // An 835 is attached to a job, so its refusal says so.
+        using var remittance = new HttpRequestMessage(HttpMethod.Post, new Uri($"/api/v1/jobs/{Guid.Empty}/remittances", UriKind.Relative)) { Content = new ByteArrayContent([]) };
+        remittance.Content.Headers.ContentLength = 100_000_001;
+        var attached = await api.As("owner-large").SendAsync(remittance, Cancel);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, attached.StatusCode);
+        Assert.Equal("Attach a file of at most 100 MB.", (await attached.JsonAsync()).GetProperty("detail").GetString());
     }
 
     [Fact]

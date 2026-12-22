@@ -268,9 +268,13 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             }
 
             await run.ReachAsync(ReleaseStatus.Staged, "indexed");
+            // An Admin who approves has seen the critical findings, so approving is their decision and asks no second one.
+            var critical = checks.Where(c => c.Severity == Findings.Critical).ToList();
             if (!approved && run.Settings.AutoPublish == false)
             {
-                throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, "Every check passed. Publication waits for approval.");
+                throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, critical.Count == 0
+                    ? "Every check passed. Publication waits for approval."
+                    : $"Every check passed, with critical findings: {string.Join(" ", critical.Select(c => $"{c.Name}: {c.Detail}"))} Publication waits for approval; approving keeps them.");
             }
 
             await RecordAdaptationsAsync(run, [.. loaded.Select(l => l.File)]);
@@ -281,11 +285,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 store, run.Release, artifact, loaded, dates, run.Actor,
                 new LicensedContent(
                     original && mayHoldLevelOne, keepDental, original && definition.Terms.License ? definition.Dataset : null,
-                    counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null, definition.RequiresLicense is not null));
-            if (checks.Where(c => c.Severity == Findings.Critical).ToList() is { Count: > 0 } critical)
-            {
-                await store.NoticeFindingsAsync(run.Release, critical);
-            }
+                    counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null, definition.RequiresLicense is not null),
+                approved ? [] : critical);
         }
         finally
         {

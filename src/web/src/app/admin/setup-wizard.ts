@@ -216,6 +216,7 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
             <input
               id="setup-every"
               type="number"
+              step="any"
               [value]="hoursOf(ingestion().checkEvery)"
               [attr.aria-invalid]="checks.error('setup-every') ? true : null"
               [attr.aria-describedby]="checks.describedBy('setup-every')"

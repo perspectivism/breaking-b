@@ -24,6 +24,19 @@ public static class Findings
 
     /// <summary>A release that drops more than this percentage of a table's rows is a critical finding, whatever the settings.</summary>
     public const int CriticalRemovalPercent = 50;
+
+    /// <summary>
+    /// The severity of the rows a release lacks of the one compared with: critical above half, a warning above the
+    /// setting. Compared with a later release (an earlier year loaded afterwards), the rows it lacks are mostly codes CMS
+    /// added since, so only the critical share counts.
+    /// </summary>
+    public static string ForRows(long missing, long before, decimal rowChangePercent, bool later) =>
+        missing * 100 > before * CriticalRemovalPercent ? Critical
+        : !later && missing * 100 > before * rowChangePercent ? Warning
+        : Info;
+
+    /// <summary>The severity of a share of amounts: <paramref name="above"/> when more than <paramref name="share"/> percent, otherwise info.</summary>
+    public static string ForShare(long count, long total, decimal share, string above) => count * 100 > total * share ? above : Info;
 }
 
 /// <summary>A release as the Releases screen lists it (ADM-04), with what an Admin needs to decide.</summary>

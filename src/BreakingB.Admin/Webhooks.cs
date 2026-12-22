@@ -33,6 +33,12 @@ public static class Webhooks
             return "Use an address on port 443, without a user name or fragment.";
         }
 
+        // An IPv6 literal is refused whatever it is: the web app checks the same, and a host name serves every webhook service.
+        if (uri.HostNameType == UriHostNameType.IPv6)
+        {
+            return "Use a host name or an IPv4 address.";
+        }
+
         if (uri.IsLoopback || uri.HostNameType == UriHostNameType.Basic || !uri.Host.Contains('.', StringComparison.Ordinal)
             || (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && !PublicAddress.Is(ip)))
         {

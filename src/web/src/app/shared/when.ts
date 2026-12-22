@@ -29,6 +29,11 @@ export function nextUtcDay(now: Date): string {
   ).toISOString();
 }
 
+/** The latest day that is today somewhere on Earth, at UTC+14, as YYYY-MM-DD (FutureCutoffException.Latest). */
+export function latestToday(now = new Date()): string {
+  return utcToday(new Date(now.getTime() + 14 * 3_600_000));
+}
+
 /** Today in Coordinated Universal Time (UTC), as YYYY-MM-DD: the day the server checks dates against. */
 export function utcToday(now = new Date()): string {
   return now.toISOString().slice(0, 10);

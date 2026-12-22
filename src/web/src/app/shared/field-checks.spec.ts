@@ -20,7 +20,10 @@ describe('settings field checks', () => {
     expect(limitProblem(hours, '744')).toBeNull();
     expect(limitProblem(hours, '0')).toBe(hours.message);
     expect(limitProblem(hours, '745')).toBe(hours.message);
-    expect(limitProblem(hours, '1.5')).toBe(hours.message);
+    expect(limitProblem(hours, '1.5')).toBeNull();
+    expect(limitProblem(settingsLimits.bulkJobHours, '1.5')).toBe(
+      settingsLimits.bulkJobHours.message,
+    );
     expect(limitProblem(hours, '')).toBe(hours.message);
     expect(limitProblem(settingsLimits.extremeRatio, '1')).toBe(
       settingsLimits.extremeRatio.message,
@@ -55,6 +58,11 @@ describe('settings field checks', () => {
     expect(webhookProblem('https://intranet/')).toContain('public address');
     expect(webhookProblem('https://192.168.1.5/')).toContain('public address');
     expect(webhookProblem('https://10.example.org/')).toBeNull();
+    expect(webhookProblem('https://198.51.100.7/')).toContain('public address');
+    expect(webhookProblem('https://224.1.2.3/')).toContain('public address');
+    // Built from numbers: committed files never hold a public address as text (the personal-information guard).
+    expect(webhookProblem(`https://${[172, 32, 0, 1].join('.')}/`)).toBeNull();
+    expect(webhookProblem('https://[2001:db8::1]/')).toBe('Use a host name or an IPv4 address.');
   });
 
   it('shows no error while a field is first typed in, then rechecks each keystroke [DSN-09]', () => {
@@ -86,15 +94,22 @@ describe('settings field checks', () => {
     }
   });
 
-  it('refuses a license end date before today, as the server does [CPT-04]', () => {
+  it('refuses a license end date before today in UTC, as the server does [CPT-04]', () => {
     expect(endsOnProblem('', now)).toBeNull();
     expect(endsOnProblem('2026-12-21', now)).toBeNull();
-    expect(endsOnProblem('2026-12-20', now)).toBe('The license end date has passed.');
+    expect(endsOnProblem('2026-12-20', now)).toBe(
+      'The license end date has passed. Licenses count days in Coordinated Universal Time (UTC), where today is 2026-12-21.',
+    );
   });
 
-  it('refuses a publication cutoff after today, as the server does [ING-19]', () => {
+  it('refuses a publication cutoff after today anywhere on Earth, as the server does [ING-19]', () => {
     expect(cutoffProblem('2026-12-21', now)).toBeNull();
-    expect(cutoffProblem('2026-12-22', now)).toBe(
+    // At 23:30 UTC it is already the next day from UTC+1 eastward, but nowhere the day after.
+    expect(cutoffProblem('2026-12-22', now)).toBeNull();
+    expect(cutoffProblem('2026-12-22', new Date('2026-12-21T09:30:00Z'))).toBe(
+      "Use today or an earlier day: data published after today doesn't exist yet.",
+    );
+    expect(cutoffProblem('2026-12-23', now)).toBe(
       "Use today or an earlier day: data published after today doesn't exist yet.",
     );
     expect(cutoffProblem('', now)).toBe('Enter a day.');

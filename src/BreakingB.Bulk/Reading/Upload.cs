@@ -110,6 +110,9 @@ public sealed record ReadClaim(int Claim, string Position, string? ControlNumber
 {
     /// <summary>Whether it is an 837I outpatient claim, type of bill 13x (EDI-02), whose lines take the hospital's CCN.</summary>
     public bool Institutional { get; init; }
+
+    /// <summary>Shows no value from the claim: its control number and parties are PHI (BULK-05).</summary>
+    public override string ToString() => $"{nameof(ReadClaim)} {{ Claim = {Claim}, Position = {Position}, Lines = {Lines.Count} }}";
 }
 
 /// <summary>
@@ -135,6 +138,9 @@ public sealed record SkippedClaim(int Claim, string Position, string Reason) : R
 
     /// <summary>An 837 claim's control number, cut to 38 characters as a priced claim's is; null for a CSV claim.</summary>
     public string? ControlNumber { get; init; }
+
+    /// <summary>Shows no value from the claim: its control number is PHI (BULK-05). The reason names none.</summary>
+    public override string ToString() => $"{nameof(SkippedClaim)} {{ Claim = {Claim}, Position = {Position}, Reason = {Reason} }}";
 }
 
 /// <summary>The whole file is refused (EDI-07 level 1). The message names the problem, never a value from the file.</summary>

@@ -29,17 +29,27 @@ export const uploadHeader = 'code,type,description';
 export const uploadGuide = docsLink('data-licensing.md#uploading-ama-descriptions');
 
 /**
- * The server's first-line check (UploadFormat.Read), with its message: the three column names, each perhaps in
- * double quotes, after an optional byte order mark. Null while the line is not read yet.
+ * The server's first-line check (UploadFormat.Read), with its messages, on the file's first bytes: UTF-8 text whose
+ * first line that is not blank holds the three column names, each perhaps in double quotes, after an optional byte
+ * order mark. Lines may end in CR LF, LF or CR. Null while the bytes are not read yet.
  */
-export function headerProblem(line: string | null): string | null {
-  if (line === null) {
+export function headerProblem(start: Uint8Array | null): string | null {
+  if (start === null) {
     return null;
   }
-  const names = line
-    .replace(/^\uFEFF/, '')
-    .split(',')
-    .map((n) => n.replace(/^"(.*)"$/, '$1'));
+  let text: string;
+  try {
+    // Streamed, so a character the first bytes cut in two is not taken for a wrong one.
+    text = new TextDecoder('utf-8', { fatal: true }).decode(start, { stream: true });
+  } catch {
+    return 'The file is not UTF-8 text.';
+  }
+  const line =
+    text
+      .replace(/^\uFEFF/, '')
+      .split(/\r\n|\r|\n/)
+      .find((l) => l !== '') ?? '';
+  const names = line.split(',').map((n) => n.replace(/^"(.*)"$/, '$1'));
   return names.join(',') === uploadHeader ? null : `The first line must be ${uploadHeader}.`;
 }
 

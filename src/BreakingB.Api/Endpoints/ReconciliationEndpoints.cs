@@ -145,7 +145,7 @@ public static class ReconciliationEndpoints
     private static async Task<IResult> RequeueAsync(Guid id, ReconciliationRequestBody body, HttpContext context, NpgsqlDataSource database, TimeProvider clock)
     {
         // A cutoff after today names releases not yet published (ING-19).
-        if (body.PublishedAsOf is { } cutoff && cutoff > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+        if (body.PublishedAsOf is { } cutoff && cutoff > BreakingB.Pricing.FutureCutoffException.Latest(clock.GetUtcNow()))
         {
             return Problems.Invalid([new FieldError("publishedAsOf", "Use today or an earlier day: data published after today doesn't exist yet.")]);
         }
