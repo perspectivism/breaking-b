@@ -43,13 +43,13 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 2. Run the release's script, pinned to a release (replace `<version>`):
 
    ```bash
-   curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash
+   curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash
    ```
 
    Or download, read, then run it; keep the file, in case the run has to be finished later:
 
    ```bash
-   curl -sLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh
+   curl -fsSLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh
    less deploy.sh
    bash deploy.sh
    ```

@@ -55,7 +55,7 @@ Ctrl+C in psql cancels the running query and keeps the connection. When psql exi
 **Connect:** each release has `db-connect.sh` as an asset, like `deploy.sh`; from a clone it is `deploy/scripts/db-connect.sh`.
 
 ```bash
-curl -sLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/db-connect.sh
+curl -fsSLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/db-connect.sh
 bash db-connect.sh --resource-group rg-breaking-b
 ```
 

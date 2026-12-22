@@ -23,7 +23,7 @@ Read the release notes first. A release that needs more than a rerun says so the
 Run the new release's `deploy.sh` with the same resource group and `--name`, as in [Deploy to Azure](azure.md#steps):
 
 ```bash
-curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
+curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
 ```
 
 It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. Azure Kubernetes Service (AKS) applies Kubernetes patches and node images by itself.
