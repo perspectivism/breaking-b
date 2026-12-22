@@ -102,8 +102,8 @@ file; flags win, then the environment, then the file, then a prompt):
   --yes                      ask nothing; use defaults
   --help
 
-Requires bash, the Azure CLI 2.73.0 or later, jq and curl; run from a
-checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
+Requires bash 5 or later, the Azure CLI 2.73.0 or later, jq and curl; run
+from a checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
 error.
 ```
 
@@ -129,7 +129,7 @@ file):
                              confirmation (type purge)
   --help
 
-Requires bash, the Azure CLI and jq, from a terminal of your own (Linux,
+Requires bash 5 or later, the Azure CLI and jq, from a terminal of your own (Linux,
 macOS or Windows Subsystem for Linux) or Azure Cloud Shell. Exit 1 on a
 failure, 2 on a usage error.
 ```
@@ -163,9 +163,9 @@ the Azure Kubernetes Service RBAC Writer role on its breaking-b
 namespace (deploy.sh gives it to the person deploying), and a database
 login from the deployment's readers list, which is read-only.
 
-Requires the Azure CLI, jq, kubectl, kubelogin (az aks install-cli
-installs both) and psql 16 or later. Exit 1 on a failure, 2 on a usage
-error.
+Requires bash 5 or later, the Azure CLI, jq, kubectl, kubelogin (az aks
+install-cli installs both) and psql 16 or later. Exit 1 on a failure, 2 on
+a usage error.
 ```
 
 ## Related

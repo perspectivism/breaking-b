@@ -22,7 +22,7 @@
 #                              confirmation (type purge)
 #   --help
 #
-# Requires bash, the Azure CLI and jq, from a terminal of your own (Linux,
+# Requires bash 5 or later, the Azure CLI and jq, from a terminal of your own (Linux,
 # macOS or Windows Subsystem for Linux) or Azure Cloud Shell. Exit 1 on a
 # failure, 2 on a usage error.
 # =====================================================================
@@ -31,6 +31,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
 # shellcheck source=scripts/lib/common.sh
 [[ $(type -t bb_value) == function ]] || source "$HERE/../../scripts/lib/common.sh"
+# Before anything else, so that the bash macOS ships says what to install.
+bb_bash_ok "$BASH_VERSION"
 
 readonly NAMESPACE=breaking-b
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.

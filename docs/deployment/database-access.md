@@ -47,7 +47,7 @@ Ctrl+C in psql cancels the running query and keeps the connection. When psql exi
 
 **Prerequisites:**
 
-- The Azure command-line interface (CLI), jq, kubectl, kubelogin (`az aks install-cli` installs both) and psql 16 or later. Azure Cloud Shell has them all; `db-connect.sh` lists any that are missing.
+- Bash 5 or later, the Azure command-line interface (CLI), jq, kubectl, kubelogin (`az aks install-cli` installs both) and psql 16 or later. Azure Cloud Shell has them all; `db-connect.sh` lists any that are missing.
 - Contributor on the cluster, to change its allowed addresses.
 - The Azure Kubernetes Service RBAC Writer role (RBAC: role-based access control) on the cluster's `breaking-b` namespace. `deploy.sh` gives it to the person who deploys, never to a service principal, such as a pipeline's identity; give it to others in the Azure portal, under the cluster's **Access control (IAM)**, scoped to the namespace. Writer can also run pods as any service account in that namespace, `migrate`, the database administrator, included, so whoever holds it can read and change everything in the database, whatever their database role; give it only to people who operate the deployment.
 - A database login: you, or a group you are in, on the deployment's readers list (`--readers` in [deploy.sh](azure.md), or `BREAKINGB_READERS`). Readers have read-only access. `deploy.sh` never removes a reader; [Run it again](azure.md#run-it-again-or-change-settings) says how.

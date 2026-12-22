@@ -60,7 +60,8 @@ body() { tail -n +2 "$1"; }
 # usage FILE: the script's help as BB_USAGE, which its usage() prints; piped
 # from curl, the script has no file of its own for usage() to read. Read with
 # read, not $(cat <<...): bash 3.2, macOS's, misparses a here-document inside
-# $( ) whose text has an apostrophe or a parenthesis.
+# $( ) whose text has an apostrophe or a parenthesis, and must reach the
+# check that asks for bash 5 (ADR 0061).
 usage() {
   echo "IFS= read -r -d '' BB_USAGE <<'$END' || true"
   sed -n '/^# Usage:/,/^# =====/p' "$1" | sed '$d' | sed 's/^# \{0,1\}//'

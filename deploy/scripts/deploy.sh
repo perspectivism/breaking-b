@@ -92,8 +92,8 @@
 #   --yes                      ask nothing; use defaults
 #   --help
 #
-# Requires bash, the Azure CLI 2.73.0 or later, jq and curl; run from a
-# checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
+# Requires bash 5 or later, the Azure CLI 2.73.0 or later, jq and curl; run
+# from a checkout, also Bicep 0.36.1 or later. Exit 1 on a failure, 2 on a usage
 # error.
 # =====================================================================
 set -euo pipefail
@@ -102,6 +102,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
 # The release asset carries the library inline (B13); a checkout sources it.
 # shellcheck source=scripts/lib/common.sh
 [[ $(type -t bb_value) == function ]] || source "$HERE/../../scripts/lib/common.sh"
+# Before anything else, so that the bash macOS ships says what to install.
+bb_bash_ok "$BASH_VERSION"
 
 # The minimums for Microsoft Graph Bicep resources (directory.bicep), from
 # learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools
@@ -941,7 +943,7 @@ if on "$AI"; then
   MODELS_JSON=$(bb_az_json cognitiveservices model list -l "$LOCATION")
   AI_USAGE=$(bb_az_json cognitiveservices usage list -l "$LOCATION")
   # Roles that share a model share its quota: thousands planned per model, as
-  # JSON, since bash 3.2 (macOS) has no associative arrays.
+  # JSON.
   planned='{}'
   while IFS= read -r role; do
     key=$(tr '[:lower:]' '[:upper:]' <<<"$role")

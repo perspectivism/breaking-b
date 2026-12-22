@@ -31,15 +31,17 @@
 # namespace (deploy.sh gives it to the person deploying), and a database
 # login from the deployment's readers list, which is read-only.
 #
-# Requires the Azure CLI, jq, kubectl, kubelogin (az aks install-cli
-# installs both) and psql 16 or later. Exit 1 on a failure, 2 on a usage
-# error.
+# Requires bash 5 or later, the Azure CLI, jq, kubectl, kubelogin (az aks
+# install-cli installs both) and psql 16 or later. Exit 1 on a failure, 2 on
+# a usage error.
 # =====================================================================
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
 # shellcheck source=scripts/lib/common.sh
 [[ $(type -t bb_value) == function ]] || source "$HERE/../../scripts/lib/common.sh"
+# Before anything else, so that the bash macOS ships says what to install.
+bb_bash_ok "$BASH_VERSION"
 
 readonly NAMESPACE=breaking-b
 readonly RELEASE=breaking-b

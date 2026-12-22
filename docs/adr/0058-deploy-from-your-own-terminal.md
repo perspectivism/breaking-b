@@ -1,6 +1,6 @@
 # 0058: Deploy from your own terminal, with the bash macOS ships
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by [ADR 0061](0061-deploy-scripts-need-bash-5.md)
 - **Date:** 2026-12-21
 - **Affected scope:** DEP-01, DEP-04, DEP-05, DEP-07, TDN-01, CI-01
 
@@ -26,9 +26,9 @@ Running from your own terminal had obstacles of its own:
 Chosen: option 3, decided by the maintainer. The Azure CLI itself needs no particular shell; only these scripts' syntax depended on bash 4, and the fixes were small.
 
 - **Tools:** `deploy.sh` needs bash, the Azure CLI, jq and curl; no Docker, editor or clone. It names every missing tool at once with its install command, from Microsoft Learn and jq's site. Bicep is checked only when the template still has to be built.
-- **Systems:** Linux, macOS with its bash 3.2 and BSD tools, and Windows Subsystem for Linux (WSL). Git Bash is refused with a pointer to WSL.
+- **Systems:** Linux, macOS with its bash 3.2 and BSD tools (bash 5 since [decision 0061](0061-deploy-scripts-need-bash-5.md)), and Windows Subsystem for Linux (WSL). Git Bash is refused with a pointer to WSL.
 - **A run that stops:** before the deployment, `deploy.sh` prints the `--after-deployment` command that finishes it; run too early, that command says to wait. `teardown.sh` prints its own command again before deleting. In Cloud Shell, found by its `ACC_LOCATION` variable, both warn of the 20-minute limit.
-- **Tests:** `BB_TEST_BASH` runs the deploy script tests with another bash; CI runs them on a standard macOS runner with `/bin/bash`, free in a public repository ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), retrieved 2026-12-21).
+- **Tests:** `BB_TEST_BASH` runs the deploy script tests with another bash; CI runs them on a standard macOS runner with `/bin/bash` (Homebrew's bash, in a workflow of its own, since decision 0061), free in a public repository ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), retrieved 2026-12-21).
 
 ### Consequences
 

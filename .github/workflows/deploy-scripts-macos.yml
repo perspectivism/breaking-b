@@ -1,0 +1,75 @@
+# The deploy script tests on macOS, with Homebrew's bash and the BSD tools
+# macOS ships (Spec 2 DEP-01, CI-01, ADR 0061). Runs when the scripts or
+# their tests change, and on request. A standard runner, free in a public
+# repository.
+name: Deploy scripts on macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-scripts-macos.yml"
+      - "deploy/scripts/**"
+      - "scripts/build/bundle-deploy.sh"
+      - "scripts/lib/**"
+      - "scripts/test-deploy.sh"
+  pull_request:
+    paths:
+      - ".github/workflows/deploy-scripts-macos.yml"
+      - "deploy/scripts/**"
+      - "scripts/build/bundle-deploy.sh"
+      - "scripts/lib/**"
+      - "scripts/test-deploy.sh"
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a pull request cancels its older run; each commit on main
+# gets a run of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Deploy scripts on macOS
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install bash 5 with Homebrew
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install bash
+          echo "BASH5=$(brew --prefix)/bin/bash" >>"$GITHUB_ENV"
+
+      # A checkout's scripts and the release assets, which carry the library
+      # inline: bash 3.2 must read each as far as its version check.
+      - name: The bash macOS ships is told what to install
+        run: |
+          [[ $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}') == 3 ]] || { /bin/bash --version; exit 1; }
+          bundle=$(mktemp -d)
+          # A synthetic template: the bundler checks only its size presets.
+          jq -n '{variables: {presets: (["small", "standard", "large"] | map({key: ., value: {tier: "Free",
+            systemVmSize: "Synthetic", vmSize: "Synthetic", dbSku: "Synthetic", dbTier: "Synthetic",
+            userMin: 1, userMax: 1, dbGiB: 32}}) | from_entries)}}' >"$bundle/main.json"
+          "$BASH5" scripts/build/bundle-deploy.sh --release v0.0.0 --commit "$GITHUB_SHA" \
+            --digest "sha256:$(printf '0%.0s' {1..64})" --repository "$GITHUB_REPOSITORY" \
+            --template "$bundle/main.json" --out "$bundle"
+          for script in deploy/scripts/{deploy,teardown,db-connect}.sh "$bundle"/{deploy,teardown,db-connect}.sh; do
+            if /bin/bash "$script" --help 2>"$bundle/err"; then exit 1; fi
+            grep -q "needs bash 5 or later" "$bundle/err" || { echo "$script:"; cat "$bundle/err"; exit 1; }
+          done
+
+      - name: Run the deploy script tests with Homebrew's bash
+        env:
+          BB_TEST_BASH: ${{ env.BASH5 }}
+        run: |
+          "$BASH5" -c '((BASH_VERSINFO[0] >= 5))' || { "$BASH5" --version; exit 1; }
+          "$BASH5" scripts/test-deploy.sh

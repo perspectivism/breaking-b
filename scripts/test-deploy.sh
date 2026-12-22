@@ -11,26 +11,45 @@
 #   PART  one of preflight, settings, assets, teardown, ownership, connect; without
 #         one, every part runs, at the same time
 # BB_TEST_BASH=PATH runs the scripts under test with that bash instead,
-# such as /bin/bash on macOS (3.2).
+# such as Homebrew's on macOS.
 # Exit 1 when a test fails.
 # =====================================================================
 # shellcheck disable=SC2016,SC2329 # fakes written as text; tests run through check
 set -euo pipefail
 
+# BB_TEST_PART_SECONDS (default 300) limits each part: one still running
+# then is stopped, with the test it was in, so a wait that never ends
+# shows where it is instead of running into the CI job's limit.
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PART=${1:-}
 if [[ -z $PART ]]; then
   logs=$(mktemp -d)
   trap 'rm -rf -- "${logs:?}"' EXIT
-  failed=0 pids=()
+  limit=${BB_TEST_PART_SECONDS:-300}
+  # stop_tree PID: stop PID and every process under it, listed first so
+  # that none starts another in between.
+  tree() { local child; echo "$1"; for child in $(pgrep -P "$1" || true); do tree "$child"; done; }
+  stop_tree() { local all; mapfile -t all < <(tree "$1"); kill "${all[@]}" 2>/dev/null || true; }
+  failed=0 pids=() watchers=()
   parts=(preflight settings assets teardown ownership connect)
   for each in "${parts[@]}"; do
-    "${BASH_SOURCE[0]}" "$each" >"$logs/$each" 2>&1 &
-    pids+=("$!")
+    BB_TEST_CURRENT=$logs/$each.current "$BASH" "${BASH_SOURCE[0]}" "$each" >"$logs/$each" 2>&1 &
+    pid=$!
+    pids+=("$pid")
+    (sleep "$limit" && touch "$logs/$each.stopped" && stop_tree "$pid") &
+    watchers+=("$!")
   done
   for i in "${!parts[@]}"; do
-    wait "${pids[$i]}" || { failed=1; echo "FAIL part ${parts[$i]}" >>"$logs/${parts[$i]}"; }
-    cat "$logs/${parts[$i]}"
+    each=${parts[$i]} status=0
+    wait "${pids[$i]}" || status=$?
+    stop_tree "${watchers[$i]}"
+    cat "$logs/$each"
+    if [[ -e $logs/$each.stopped ]]; then
+      echo "FAIL part $each: stopped after $limit seconds, in: $(cat "$logs/$each.current" 2>/dev/null || echo setup)"
+    elif ((status)) && ! grep -q "^FAIL " "$logs/$each"; then
+      echo "FAIL part $each"
+    fi
+    ((status == 0)) || failed=1
   done
   exit "$failed"
 fi
@@ -66,7 +85,7 @@ export BB_TEMPLATE_FILE=$WORK/main.json
 
 mkdir -p "$WORK/bin"
 # BB_TEST_BASH: run the scripts under test, and the fakes, with that bash,
-# such as macOS's /bin/bash 3.2; the tests themselves keep this one.
+# such as Homebrew's on macOS; the tests themselves keep this one.
 if [[ -n ${BB_TEST_BASH-} ]]; then
   [[ -x $BB_TEST_BASH ]] || { echo "BB_TEST_BASH is not a program: $BB_TEST_BASH" >&2; exit 2; }
   ln -s "$BB_TEST_BASH" "$WORK/bin/bash"
@@ -305,7 +324,10 @@ created() { grep -cE "^(group|deployment group|role assignment) create " "$FAKE/
 
 pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
-check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
+check() {
+  printf '%s\n' "$1" >"${BB_TEST_CURRENT:-/dev/null}"
+  if "${@:2}"; then pass "$1"; else fail "$1"; fi
+}
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
 mkdir "$WORK/bundle"
@@ -641,6 +663,17 @@ t42() {
     lib bb_shell_ok "$PATH"
 }
 check "Git Bash, which turns Azure resource IDs into Windows paths, is refused with a pointer to WSL (DEP-04)" t42
+
+mkdir -p "$WORK/darwin"
+printf '#!/bin/sh\necho Darwin\n' >"$WORK/darwin/uname"
+chmod +x "$WORK/darwin/uname"
+t42b() {
+  ! lib "bb_bash_ok 3.2.57" "$WORK/darwin:$PATH" 2>"$FAKE/out" &&
+    grep -q "^Error: This needs bash 5 or later, and this is bash 3.2.57. Install it (brew install bash, then open a new terminal), then run this again.$" "$FAKE/out" &&
+    ! lib "bb_bash_ok 4.4.23" "$PATH" 2>/dev/null &&
+    lib "bb_bash_ok 5.0.17" "$PATH" && lib "bb_bash_ok 10.0.0" "$PATH"
+}
+check "a bash older than 5, such as macOS's 3.2, is refused with how to install a current one (DEP-04, ADR 0061)" t42b
 
 world
 touch "$FAKE/no-bicep"

@@ -201,7 +201,8 @@ Teardown lists what the deployment owns, from tags and outputs; confirms; delete
 flowchart LR
   push[Push or pull request] --> guards[guards.yml: secrets, CPT, personal data]
   push --> docs[docs.yml: links, diagrams]
-  push --> ci[ci.yml: build, test, lint, drift, browser, licenses, macOS scripts]
+  push --> ci[ci.yml: build, test, lint, drift, browser, licenses]
+  push -->|deploy scripts changed| mac[deploy-scripts-macos.yml]
   push --> acc[accuracy.yml: golden masters]
   push --> ql[codeql.yml]
   push --> host[Host test: Compose and kind]

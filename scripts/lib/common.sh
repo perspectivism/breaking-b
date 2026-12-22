@@ -12,7 +12,8 @@
 # The config file holds lines KEY=VALUE with keys BREAKINGB_*. It is
 # read as data, never run, and holds no secrets.
 #
-# Works with bash 3.2 (macOS) and later: no associative arrays.
+# deploy.sh, teardown.sh and db-connect.sh need bash 5 or later: bb_bash_ok,
+# their first step, stops an older one (ADR 0061).
 # =====================================================================
 
 BB_YES=${BB_YES:-0}
@@ -122,6 +123,19 @@ bb_shell_ok() {
     MINGW* | MSYS*)
       bb_die "This is Git Bash or another MSYS shell, which changes Azure resource IDs into Windows paths. Run this from Windows Subsystem for Linux (WSL) or Azure Cloud Shell." ;;
   esac
+}
+
+# bb_bash_ok VERSION: stop when VERSION, this bash's, is older than 5
+# (ADR 0061). macOS ships 3.2; Homebrew's bash is current.
+bb_bash_ok() {
+  ((${1%%.*} >= 5)) && return 0
+  local how
+  case $(bb_system) in
+    macos) how="brew install bash, then open a new terminal" ;;
+    debian) how="sudo apt-get install bash" ;;
+    *) how="install it with your package manager" ;;
+  esac
+  bb_die "This needs bash 5 or later, and this is bash $1. Install it ($how), then run this again."
 }
 
 # bb_in_cloud_shell: true in Azure Cloud Shell, which sets ACC_LOCATION

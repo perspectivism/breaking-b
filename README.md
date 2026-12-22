@@ -128,7 +128,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 - An Azure subscription where you can create resources and app registrations.
 - A domain you own. People reach Breaking B at a hostname on it, such as `breaking-b.example.com`; you add the hostname's Domain Name System (DNS) record, or name an Azure DNS zone for the domain, and supply a certificate for it, during the deployment or after.
-- A terminal on Linux, macOS or Windows Subsystem for Linux (WSL) with the Azure command-line interface (CLI), jq and curl, signed in with `az login`. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) also works, but ends a session after 20 minutes without typing, and a deployment can take longer.
+- A terminal on Linux, macOS or Windows Subsystem for Linux (WSL) with bash 5 or later, the Azure command-line interface (CLI), jq and curl, signed in with `az login`. The script lists anything missing. [Azure Cloud Shell](https://shell.azure.com) also works, but ends a session after 20 minutes without typing, and a deployment can take longer.
 
 <!-- x-release-please-start-version -->
 
