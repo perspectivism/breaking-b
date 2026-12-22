@@ -96,6 +96,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Database", _database!.ConnectionString);
         builder.UseSetting("Pricing:Refresh", "false");
         builder.UseSetting("Authentication:Mode", SignIn);
+        // A class's tests share one identity and one fixed minute (SCL-11), so on
+        // a fast machine they could reach the per-minute limits by timing alone.
+        // The tests of those limits set their own in Settings.
+        builder.UseSetting("RateLimits:PersonPerMinute", "100000");
+        builder.UseSetting("RateLimits:ApplicationPerMinute", "100000");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
