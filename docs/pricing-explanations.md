@@ -24,7 +24,7 @@ CMS is the Centers for Medicare & Medicaid Services; CSV is comma-separated valu
 
 ## The worksheet
 
-One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code. **How to price**, at the top, lists the four steps; it is open while the worksheet is empty, and Help repeats it. Screenshots on this page use synthetic test data, not CMS amounts.
+One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code. **How to price**, at the top, lists the four steps; it is open when the worksheet opens empty, and Help repeats it. Screenshots on this page use synthetic test data, not CMS amounts.
 
 ![A worksheet line for a synthetic cane with its description, available pricing dates and modifier choices, and the charge field the code needs, with the reason for asking shown below it.](screenshots/worksheet-fields.png)
 

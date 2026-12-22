@@ -24,8 +24,8 @@
     }
   </div>
 </div>
-<!-- Open on an empty worksheet, folded once it has lines; Help repeats it (WS-01). -->
-<details class="how" [open]="worksheet().lines.length === 0">
+<!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
+<details class="how" [open]="startsEmpty">
   <summary>How to price</summary>
   <app-price-steps />
   <p>
@@ -979,20 +979,23 @@
     <button type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">Add a line</button>
   }
   <div class="edits" role="group" aria-label="Edits">
-    <button
-      type="button"
-      [attr.aria-disabled]="!store.canUndo() || locked()"
-      (click)="store.undo()"
-    >
-      Undo
-    </button>
-    <button
-      type="button"
-      [attr.aria-disabled]="!store.canRedo() || locked()"
-      (click)="store.redo()"
-    >
-      Redo
-    </button>
+    <!-- Offered once there is an edit to undo or redo. -->
+    @if (store.canUndo() || store.canRedo()) {
+      <button
+        type="button"
+        [attr.aria-disabled]="!store.canUndo() || locked()"
+        (click)="store.undo()"
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        [attr.aria-disabled]="!store.canRedo() || locked()"
+        (click)="store.redo()"
+      >
+        Redo
+      </button>
+    }
     @if (store.priced() && store.markers().pending) {
       <button type="button" [attr.aria-disabled]="locked()" (click)="store.restore()">
         Restore last priced inputs

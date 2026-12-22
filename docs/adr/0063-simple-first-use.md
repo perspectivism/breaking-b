@@ -36,7 +36,8 @@ Option 2. Option 3 was rejected: each held release is held for its own reason, a
 - **CPT content shows in the web app by default** once its license is ticked, in setup or on the Licenses page. The other channels stay off until an Admin turns them on (CPT-10).
 - **The screens are in the header**, with the current one marked. About, Glossary and the theme switch are in the footer (DSN-01).
 - **Search is on the worksheet**, above the lines it adds to (SRCH-01).
-- **How to price** heads the worksheet in four steps. It is open while the worksheet is empty, and Help repeats it (WS-01).
+- **How to price** heads the worksheet in four steps. It is open when the worksheet opens empty, and Help repeats it (WS-01).
+- **Undo and Redo appear once there is an edit** to undo or redo.
 - **Lines are quiet while typing**: no error and no field moves until the person leaves the field or prices (DSN-09).
 - **The deductible shows once a line has a date**, so it does not appear only after the first price.
 - **A removed line leaves the table.** A note under the lines offers it back until the next price (WS-07).

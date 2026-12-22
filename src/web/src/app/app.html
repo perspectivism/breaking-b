@@ -47,15 +47,18 @@
         <!-- The load setup started, above every screen until it ends and is dismissed (ADM-10). -->
         @if (setupLoad.state(); as load) {
           <div class="banner load" role="status">
-            <p>{{ load.text }}</p>
+            <p>
+              <app-status [kind]="load.running ? 'info' : 'neutral'">{{ load.text }}</app-status>
+              @if (!load.running) {
+                <button type="button" class="dismiss" (click)="setupLoad.dismiss()">Dismiss</button>
+              }
+            </p>
             @if (load.running) {
               <progress
                 [attr.value]="load.total > 0 ? load.done : null"
                 [max]="load.total || 1"
                 aria-label="Medicare data loaded"
               ></progress>
-            } @else {
-              <button type="button" (click)="setupLoad.dismiss()">Dismiss</button>
             }
           </div>
         }

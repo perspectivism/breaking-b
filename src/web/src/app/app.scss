@@ -113,8 +113,17 @@ main:focus {
     gap: var(--space-2);
     justify-items: start;
 
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+
     p {
       margin: 0;
+    }
+
+    .dismiss {
+      margin-inline-start: var(--space-3);
     }
 
     progress {

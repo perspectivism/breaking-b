@@ -82,6 +82,8 @@ type Located =
 export class WorksheetPage {
   private readonly api = inject(Api);
   protected readonly store = inject(WorksheetStore);
+  /** The worksheet opened with no lines, so How to price starts open; later edits leave it as the person set it. */
+  protected readonly startsEmpty = this.store.worksheet().lines.length === 0;
   protected readonly preference = inject(DescriptionPreference);
   protected readonly account = inject(AccountService);
   private readonly search = viewChild(CodeSearch);

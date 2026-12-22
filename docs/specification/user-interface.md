@@ -74,7 +74,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 
 **Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses; on the worksheet it starts with How to price.
 
-**Feedback:** an action says what it did beside the button that started it, in a status line screen readers announce, with a progress bar while a load runs. A person is named by role, "you" or "another person"; the audit log keeps the account ID.
+**Feedback:** an action says what it did beside the button that started it, in a status line screen readers announce, with a progress bar while a load runs. A person who took an action is named as "you" or "another person"; the audit log keeps the account ID.
 
 ## Screens
 
@@ -141,7 +141,7 @@ Phone:
 +----------------------------+
 ```
 
-Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Line 3 (E0100) removed. Undo** under the lines until the next price. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Line 3 (E0100) removed. Undo** under the lines until the next price. **Undo** and **Redo** appear once there is an edit to undo or redo. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
 Paste preview, both widths (the table scrolls in its own box on a phone):
 
