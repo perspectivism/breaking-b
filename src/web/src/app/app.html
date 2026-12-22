@@ -17,6 +17,10 @@
     <div class="search reserve"><input type="search" disabled /></div>
   }
   <div class="tools">
+    @if (account.ready() && !onWorksheet()) {
+      <!-- The way back to pricing from any other screen; the name at the left also leads there. -->
+      <a routerLink="/">Worksheet</a>
+    }
     <app-theme-switch />
     <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
     @if (account.state().kind === "signedIn") {

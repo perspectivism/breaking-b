@@ -87,9 +87,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(release).ToContainTextAsync("The file’s layout changed");
         await Expect(release).ToContainTextAsync("Columns gone: RVU_GROUND (number). New columns: GROUND_RVU (number).");
         await Expect(release).ToContainTextAsync("GROUND_RVU: 1.00, 1.75, 2.25");
+
+        // Ingestion approves only a release held for review or a failed check, so a layout change offers no Approve.
+        await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Approve" })).ToHaveCountAsync(0);
+
+        // What an action does is said in its release's card, and its buttons wait until ingestion has run it.
         await release.GetByRole(AriaRole.Button, new() { Name = "Reject" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ingestion carries this out" })).ToBeVisibleAsync();
+        await Expect(release.GetByRole(AriaRole.Status)).ToContainTextAsync("Ingestion carries this out when it next runs. This page updates when it is done.");
         await Expect(release).ToContainTextAsync("reject waits for ingestion");
+        await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Retry" })).ToBeDisabledAsync();
+
+        // The worksheet is a link away from every other screen.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet", Exact = true }).ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/$"));
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Worksheet", Exact = true })).ToHaveCountAsync(0);
     }
 
     [Fact]
@@ -403,6 +414,9 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Back" }));
         await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }));
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
+        // The Licenses page is next, opened while the account is checked again (ADM-10).
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Licenses", Level = 1 })).ToBeVisibleAsync();
+        await Expect(admin).ToHaveURLAsync(new Regex("/admin/licenses$"));
         await Expect(admin.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeVisibleAsync();
         await admin.GotoAsync("/admin/webhooks");
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();

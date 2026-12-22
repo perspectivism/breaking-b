@@ -43,9 +43,12 @@ export class AccountService {
     const state = this.state();
     return state.kind === 'signedIn' && state.roles.includes('Admin');
   });
-  /** Whether the account is an Admin, once that is known: a route asked for before then waits. */
+  /**
+   * Whether the account is an Admin, once that is known: a route asked for before then waits. It reads the signal
+   * itself, not the value the observable replays, which is the last one before a check started.
+   */
   readonly admin$: Observable<boolean> = toObservable(this.state).pipe(
-    filter((state) => state.kind !== 'checking'),
+    filter(() => this.state().kind !== 'checking'),
     take(1),
     map(() => this.isAdmin()),
   );
@@ -56,9 +59,9 @@ export class AccountService {
       state.kind === 'signedIn' && (state.roles.includes('User') || state.roles.includes('Admin'))
     );
   });
-  /** Whether the account can run bulk jobs, once that is known. */
+  /** Whether the account can run bulk jobs, once that is known, read as for admin$. */
   readonly jobs$: Observable<boolean> = toObservable(this.state).pipe(
-    filter((state) => state.kind !== 'checking'),
+    filter(() => this.state().kind !== 'checking'),
     take(1),
     map(() => this.canUseJobs()),
   );

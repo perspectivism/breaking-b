@@ -76,6 +76,7 @@ type Channels = Schemas['CptChannels'];
                   <input
                     type="checkbox"
                     [id]="'statement-' + l.id + '-' + $index"
+                    [disabled]="busy()"
                     [checked]="ticked()[l.id]?.[$index] === true"
                     (change)="tick(l, $index, $any($event.target).checked)"
                   />
@@ -92,6 +93,7 @@ type Channels = Schemas['CptChannels'];
                   <input
                     type="checkbox"
                     [id]="'serve-' + c.key"
+                    [disabled]="busy()"
                     [checked]="serve()[c.key] === true"
                     (change)="setChannel(c.key, $any($event.target).checked)"
                   />
@@ -129,6 +131,17 @@ type Channels = Schemas['CptChannels'];
       >
         Accept selected and load data
       </button>
+      <div class="loading" [attr.aria-busy]="busy()">
+        @if (busy()) {
+          <!-- Without a value, the bar shows work under way whose length is not known yet. -->
+          @if (progress(); as p) {
+            <progress [value]="p.done" [max]="p.total" aria-label="Releases loaded"></progress>
+          } @else {
+            <progress aria-label="Accepting"></progress>
+          }
+        }
+        <p role="status" class="hint">{{ loadNotice() }}</p>
+      </div>
     }
   `,
 })
@@ -145,6 +158,12 @@ export class LicensesPage {
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
+  /** What Accept selected and load data is doing, shown under the button, where the person is looking. */
+  protected readonly loadNotice = signal('');
+  /** The load's releases done and in all, once the server has listed them. */
+  protected readonly progress = signal<{ readonly done: number; readonly total: number } | null>(
+    null,
+  );
 
   /** The licenses not held whose every statement is ticked. */
   protected readonly chosen = computed(() =>
@@ -247,11 +266,17 @@ export class LicensesPage {
     }
     this.busy.set(true);
     this.notice.set('');
+    this.progress.set(null);
     const choices = this.chosen().map((l) => ({
       license: l.id,
       textSha256: l.textSha256 ?? '',
       confirmed: [...l.statements],
     }));
+    this.loadNotice.set(
+      choices.length > 0
+        ? `Accepting ${this.chosenNames()}…`
+        : 'Saving where CPT content is served…',
+    );
     try {
       if (choices.length > 0) {
         this.show(await firstValueFrom(this.api.acceptLicenses({ choices })));
@@ -262,23 +287,30 @@ export class LicensesPage {
         this.serve.set({ ...cpt.channels });
       }
     } catch (error) {
-      this.notice.set(refusal(error));
+      this.loadNotice.set(refusal(error));
       this.busy.set(false);
       return;
     }
 
     const accepted = choices.length > 0 ? 'Accepted. ' : 'Saved. ';
-    this.notice.set(`${accepted}Asking to load all of ${String(this.year)}…`);
+    this.loadNotice.set(`${accepted}Asking to load all of ${String(this.year)}…`);
     try {
       const end = await this.loads.follow({ year: this.year }, (status) => {
-        this.notice.set(`${accepted}All of ${String(this.year)}: ${loadOutcome(status)}`);
+        const done = status.releases.filter((r) => r.status !== 'loading').length;
+        this.progress.set({ done, total: status.releases.length });
+        this.loadNotice.set(
+          status.status === 'loading'
+            ? `${accepted}Loading all of ${String(this.year)}: ${String(done)} of ${String(status.releases.length)} releases done. The load runs on the server, so you can leave this page; the Medicare data page shows it.`
+            : `${accepted}All of ${String(this.year)}: ${loadOutcome(status)}`,
+        );
       });
-      this.notice.set(`${accepted}All of ${String(this.year)}: ${loadOutcome(end)}`);
+      this.loadNotice.set(`${accepted}All of ${String(this.year)}: ${loadOutcome(end)}`);
     } catch (error) {
       // Such as a year already loaded: what the licenses add still loads within about a minute.
-      this.notice.set(`${accepted}${loadFailure(error)}`);
+      this.loadNotice.set(`${accepted}${loadFailure(error)}`);
     } finally {
       this.busy.set(false);
+      this.progress.set(null);
     }
   }
 

@@ -84,7 +84,7 @@ The Licenses page lists every license this instance can accept, and first-run se
 | Provider taxonomy codes | CMS's taxonomy crosswalk, which bulk jobs read for an 837P rendering provider's type | Breaking B's notice: NUCC's terms permit this instance's use, or a license from NUCC does |
 | A contractor's terms of use | That contractor's files, used only under them; their CPT rows also need the AMA license | The terms the contractor shows |
 
-Each shows its text and source, and its statements unticked. **Accept selected and load data** accepts every license whose statements are all ticked, saves where CPT content is served, and loads all of the current year; files already loaded are loaded again with what the licenses add within about a minute. Each license can be withdrawn on its own, and every acceptance and withdrawal is in the audit log.
+Each shows its text and source, and its statements unticked. **Accept selected and load data** accepts every license whose statements are all ticked, saves where CPT content is served, and loads all of the current year; files already loaded are loaded again with what the licenses add within about a minute. While it works, the page's choices wait, and a bar under the button shows how many of the year's releases are done; the load goes on if you leave the page. Each license can be withdrawn on its own, and every acceptance and withdrawal is in the audit log.
 
 ## CPT content
 

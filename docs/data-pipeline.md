@@ -238,6 +238,8 @@ The Releases screen shows every measurement with its severity, and **With findin
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 
+On the Releases screen, **Approve** is offered for a release held for approval or for a failed check, the holds an approval clears. A release held for its license loads once the license is accepted on the Licenses page, and one held for its layout once its mapping is fixed. Ingestion carries out each action when it next runs; the release's card says what was asked, its buttons wait meanwhile, and the screen reads the releases again until ingestion is done.
+
 Each publication starts a new _bundle_, the set of releases in use. An estimate names its bundle, and an earlier bundle still prices as it did. You can also price [as published on a date](pricing-explanations.md#as-published-on-a-date).
 
 ## When CMS changes something
@@ -245,7 +247,7 @@ Each publication starts a new _bundle_, the set of releases in use. An estimate 
 1. **Tolerated:** a moved or renamed file, reordered columns, and known column names. The release publishes if its checks pass, and the alias used is recorded.
 2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with the type the mapping expects for each that disappeared, and sample values and the type they look like for each that appeared, except from files that may hold [licensed content](#licensed-content). The Releases screen in administration shows it:
 
-   ![A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.](screenshots/held-release.png)
+   ![A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Reject and Retry buttons.](screenshots/held-release.png)
 
 3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version, list pages on `www.cms.gov`, never mark files free of Level I content, and never leave a table that prices use without a file on dates it has one for, and waits for an Admin to approve or reject it. On the Sources screen, beside the held release's layout change, an Admin can first try it on that release: ingestion reads the archived file with it and runs every check, changing nothing, and shows what it found. Once approved, the next check reads the held release with it, and the release must still pass every check.
 4. **Proposed by AI,** when an Admin asks and AI is on: Microsoft Foundry reads the definition in use and the layout change, without sample values from files that may hold licensed content or any value shaped like a CPT code, and proposes a new list of files and columns, never code. Breaking B puts that list into the definition in use, so pages, links and terms stay as they were, saves it as a waiting edit with what the model was unsure of as comments, and tries it on the held release at once. It is approved or rejected like any edit. On the Releases screen, a release held for its layout shows **Ask Foundry to propose a mapping** while AI is on; the answer lists what the model was unsure of and points to the waiting edit on the Sources screen.

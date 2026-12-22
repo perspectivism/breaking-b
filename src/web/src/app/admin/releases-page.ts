@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
@@ -52,6 +52,15 @@ const statusNames: Readonly<Partial<Record<string, string>>> = {
   rejected: 'Rejected',
   rolled_back: 'Rolled back',
 };
+
+/** The holds ingestion carries out an approval for; for the others, approving changes nothing. */
+const approvable: ReadonlySet<string> = new Set(['approval', 'validation']);
+
+/** How often the page reads the releases again while ingestion has something to do, in milliseconds. */
+const recheckEvery = 5000;
+
+/** How long it keeps reading them again after the last action, in milliseconds. */
+const recheckFor = 15 * 60 * 1000;
 
 const reasons: Readonly<Partial<Record<string, string>>> = {
   approval: 'Waits for approval',
@@ -190,19 +199,41 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               published, or roll it back.
             </p>
           }
+          @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
+            <p class="hint">
+              It loads once its license is accepted: accept it on the
+              <a routerLink="/admin/licenses">Licenses page</a>. Ingestion then checks it again
+              within about a minute, and this page shows when it is no longer held.
+            </p>
+          }
           <div class="actions">
             @if (r.status === 'held') {
-              <button type="button" class="primary" (click)="act(r, 'approve')">Approve</button>
-              <button type="button" (click)="act(r, 'reject')">Reject</button>
-              <button type="button" (click)="act(r, 'retry')">Retry</button>
+              @if (approvable.has(r.heldReason ?? '')) {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="busy(r)"
+                  (click)="act(r, 'approve')"
+                >
+                  Approve
+                </button>
+              }
+              <button type="button" [disabled]="busy(r)" (click)="act(r, 'reject')">Reject</button>
+              <button type="button" [disabled]="busy(r)" (click)="act(r, 'retry')">Retry</button>
             }
             @if (r.status === 'published') {
               @if (r.findingsOpen) {
-                <button type="button" class="primary" (click)="act(r, 'keep')">Keep</button>
+                <button type="button" class="primary" [disabled]="busy(r)" (click)="act(r, 'keep')">
+                  Keep
+                </button>
               }
-              <button type="button" (click)="act(r, 'roll_back')">Roll back</button>
+              <button type="button" [disabled]="busy(r)" (click)="act(r, 'roll_back')">
+                Roll back
+              </button>
             }
           </div>
+          <!-- What happened to this release's last action, beside its buttons. -->
+          <p role="status" class="hint">{{ sent().get(r.id) ?? '' }}</p>
         </section>
       } @empty {
         <p class="hint">No releases to show.</p>
@@ -250,26 +281,90 @@ export class ReleasesPage {
     new Map(),
   );
   protected readonly reasons = reasons;
+  protected readonly approvable = approvable;
+  /** Per release, what its last action is doing, shown in its card. */
+  protected readonly sent = signal<ReadonlyMap<string, string>>(new Map());
+  /** The releases an action was just sent for, until the list shows it waiting. */
+  private readonly sending = signal<ReadonlySet<string>>(new Set());
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private recheckUntil = Date.now() + recheckFor;
   /** Holds that come before the file is retrieved: an Admin may supply it (ING-21). */
   protected readonly beforeFile: ReadonlySet<string> = new Set(['file', 'link']);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+    });
     this.read();
   }
 
   read(): void {
     this.failed.set(false);
+    clearTimeout(this.timer);
     const filter = this.filter();
     this.api
       .releases(filter === 'findings' ? undefined : filter || undefined, filter === 'findings')
       .subscribe({
         next: (response) => {
+          this.update(response.releases);
           this.releases.set(response.releases);
+          this.recheck(response.releases);
         },
         error: () => {
           this.failed.set(true);
         },
       });
+  }
+
+  /** Whether a release's buttons wait: an action of it is being sent, or waits for ingestion. */
+  protected busy(release: Release): boolean {
+    return release.pending !== null || this.sending().has(release.id);
+  }
+
+  /** Says, in each card, when ingestion has done what was asked; a release no longer listed is said above. */
+  private update(next: readonly Release[]): void {
+    const previous = this.releases() ?? [];
+    const messages = new Map(this.sent());
+    const gone: string[] = [];
+    for (const [id] of this.sent()) {
+      const now = next.find((r) => r.id === id);
+      const before = previous.find((r) => r.id === id);
+      if (this.sending().has(id)) {
+        continue;
+      }
+      if (now === undefined) {
+        messages.delete(id);
+        if (before) {
+          gone.push(before.name);
+        }
+      } else if (now.pending === null && before?.pending) {
+        messages.set(
+          id,
+          now.status === 'held'
+            ? 'Ingestion has run it, and it is still held for the reason above.'
+            : `Done: ${(statusNames[now.status] ?? now.status).toLowerCase()}.`,
+        );
+      }
+    }
+    this.sent.set(messages);
+    if (gone.length > 0) {
+      this.notice.set(`${gone.join(', ')}: done, so no longer shown here. Choose All to see it.`);
+    }
+  }
+
+  /**
+   * Reads the releases again while ingestion has something to do: an action waits, or a release waits for its license,
+   * which an acceptance has it check again. It stops a while after the last action.
+   */
+  private recheck(list: readonly Release[]): void {
+    const waiting = list.some(
+      (r) => r.pending !== null || (r.status === 'held' && r.heldReason === 'license'),
+    );
+    if (waiting && Date.now() < this.recheckUntil) {
+      this.timer = setTimeout(() => {
+        this.read();
+      }, recheckEvery);
+    }
   }
 
   protected show(status: string): void {
@@ -326,13 +421,24 @@ export class ReleasesPage {
       action === 'approve'
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }
         : { action, sha256: null, reviewedEvent: null };
+    this.recheckUntil = Date.now() + recheckFor;
+    this.sending.update((s) => new Set(s).add(release.id));
+    this.sent.update((m) => new Map(m).set(release.id, 'Sending…'));
+    const sent = (message: string) => {
+      this.sending.update((s) => {
+        const next = new Set(s);
+        next.delete(release.id);
+        return next;
+      });
+      this.sent.update((m) => new Map(m).set(release.id, message));
+    };
     this.api.command(release.id, body).subscribe({
       next: (response) => {
-        this.notice.set(`${release.name}: ${response.detail}`);
+        sent(`${response.detail} This page updates when it is done.`);
         this.read();
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        sent(refusal(error));
       },
     });
   }

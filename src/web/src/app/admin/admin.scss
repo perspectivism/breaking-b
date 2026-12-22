@@ -116,3 +116,11 @@ pre {
 .follow {
   margin-inline-start: var(--space-2);
 }
+
+// Accept selected and load data at work: a bar and what it is doing, under the button.
+.loading progress {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 30rem;
+  margin-block-start: var(--space-3);
+}
