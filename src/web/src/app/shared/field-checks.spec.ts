@@ -86,10 +86,10 @@ describe('settings field checks', () => {
   // Late on 2026-12-21 in UTC; the server counts days in UTC too.
   const now = new Date('2026-12-21T23:30:00Z');
 
-  it('takes the edition years the server takes, 1966 to next year [CPT-03]', () => {
-    expect(editionYearProblem('1966', now)).toBeNull();
+  it('takes the edition years the server takes, 1970 to next year [CPT-03]', () => {
+    expect(editionYearProblem('1970', now)).toBeNull();
     expect(editionYearProblem('2027', now)).toBeNull();
-    for (const wrong of ['1965', '2028', '2026.5', '', 'abc']) {
+    for (const wrong of ['1966', '1969', '2028', '2026.5', '', 'abc']) {
       expect(editionYearProblem(wrong, now)).toBe('Enter the edition year printed on the file.');
     }
   });

@@ -13,6 +13,13 @@ public sealed class AdminException(string message) : Exception(message);
 public static class CptActions
 {
     /// <summary>
+    /// The first edition year an uploaded AMA file may give; the browser checks the same (BrowserLimitsTests). CPT's
+    /// first edition (1966) had four-digit codes and its second (1970) the five-character codes <see cref="UploadFormat"/>
+    /// reads, so an earlier edition could never load.
+    /// </summary>
+    public const int FirstEditionYear = 1970;
+
+    /// <summary>
     /// Accepts the license text CMS shows now, for a mode, with exactly the confirmations that mode needs (CPT-04).
     /// An end date is recorded only when the license states one; an edition year never is one.
     /// </summary>
@@ -149,7 +156,7 @@ public static class CptActions
             throw new AdminException("Choose CPT codes from CMS files and your own AMA file, and accept the license first.");
         }
 
-        if (editionYear < 1966 || editionYear > today.Year + 1)
+        if (editionYear < FirstEditionYear || editionYear > today.Year + 1)
         {
             throw new AdminException("Enter the edition year printed on the file.");
         }

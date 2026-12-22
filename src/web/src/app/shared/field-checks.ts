@@ -35,8 +35,11 @@ export function objectIdsProblem(text: string): string | null {
     : `"${wrong}" is not an object ID, which looks like 00000000-0000-0000-0000-000000000000.`;
 }
 
-/** The first year the server takes for an uploaded CPT edition (CptActions.UploadAsync). */
-export const firstEditionYear = 1966;
+/**
+ * The first year the server takes for an uploaded CPT edition (CptActions.FirstEditionYear; BrowserLimitsTests): the
+ * 1970 edition was the first with the five-character codes the upload reads; 1966's had four digits.
+ */
+export const firstEditionYear = 1970;
 
 /** The last year the server takes for an uploaded CPT edition: next year, in UTC as the server counts. */
 export function lastEditionYear(now = new Date()): number {
@@ -69,10 +72,10 @@ export function cutoffProblem(text: string, now = new Date()): string | null {
     : null;
 }
 
-/** The server's limit on a bulk upload or an attached 835 file (UploadLimits.MostBytes). */
+/** The server's limit on a bulk upload or an attached 835 file (UploadLimits.MostBytes; BrowserLimitsTests). */
 export const jobMostBytes = 100_000_000;
 
-/** The server's limit on an uploaded CPT description file (UploadFormat.MostBytes). */
+/** The server's limit on an uploaded CPT description file (UploadFormat.MostBytes; BrowserLimitsTests). */
 export const descriptionsMostBytes = 50_000_000;
 
 /** An upload over the server's limit, found before any of it is sent; null when it fits. */
