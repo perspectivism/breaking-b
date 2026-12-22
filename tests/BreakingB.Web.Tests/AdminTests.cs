@@ -220,38 +220,40 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [Trait("Req", "CPT-04")]
     [Trait("Req", "CPT-11")]
     [Trait("Req", "ADM-10")]
-    public async Task An_admin_accepts_every_fully_ticked_license_at_once_and_can_withdraw_each()
+    public async Task An_admin_accepts_every_ticked_license_at_once_and_can_withdraw_each()
     {
         var page = await OpenAsync("/admin/licenses");
         var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept selected and load data" });
         var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
         var dental = page.GetByRole(AriaRole.Region, new() { Name = "Dental codes and descriptions" });
+        // Each text is folded until asked for, and none is ticked to begin with.
+        await cpt.GetByText("Read the license").ClickAsync();
         await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text");
+        await dental.GetByText("Read the license").ClickAsync();
         await Expect(dental.Locator("pre")).ToContainTextAsync("American Dental Association");
         await Expect(accept).ToBeDisabledAsync();
 
-        // None is ticked to begin with; a license with one statement unticked is not accepted.
-        var dentalStatements = dental.GetByRole(AriaRole.Checkbox);
-        Assert.Equal(2, await dentalStatements.CountAsync());
-        await dentalStatements.Nth(0).CheckAsync();
-        await Expect(accept).ToBeDisabledAsync();
-        await dentalStatements.Nth(1).CheckAsync();
-        var cptStatements = cpt.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement to accept" }).GetByRole(AriaRole.Checkbox);
-        for (var i = 0; i < await cptStatements.CountAsync(); i++)
-        {
-            await cptStatements.Nth(i).CheckAsync();
-        }
+        // One box accepts a license and confirms the statements listed beside it (CPT-04, ADR 0063).
+        var dentalBox = dental.GetByLabel("I accept the Dental codes and descriptions license");
+        await Expect(dentalBox).Not.ToBeCheckedAsync();
+        await Expect(dental.Locator(".confirms li")).ToHaveCountAsync(2);
+        await dentalBox.CheckAsync();
+        await Expect(accept).ToBeEnabledAsync();
 
-        await cpt.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
+        // Where CPT content shows is asked once its license is ticked, which shows it in the web app (CPT-10).
+        var web = page.GetByLabel("Web app", new() { Exact = true });
+        await Expect(web).ToHaveCountAsync(0);
+        await cpt.GetByLabel("I accept the CPT codes and descriptions license").CheckAsync();
+        await Expect(web).ToBeCheckedAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
         await accept.ClickAsync();
-        await Expect(cpt.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
-        await Expect(dental.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(cpt.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
 
         await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
-        await Expect(dental.GetByText("Not accepted")).ToBeVisibleAsync();
+        await Expect(dental.GetByLabel("I accept the Dental codes and descriptions license")).Not.ToBeCheckedAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
     }
@@ -332,13 +334,19 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GotoAsync("/");
         // The wizard is loaded on demand, which can take longer than the default wait while the whole suite runs.
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(admin.GetByLabel("No CPT codes", new() { Exact = true })).ToBeCheckedAsync();
+        // Step 1 lists every license with its text folded, none ticked: Breaking B never accepts for anyone (CPT-04).
+        var accept = admin.GetByLabel("Accept all", new() { Exact = false });
+        await Expect(accept).Not.ToBeCheckedAsync();
+        var cpt = admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
+        await Expect(cpt.GetByLabel("I accept the CPT codes and descriptions license")).Not.ToBeCheckedAsync();
+        await Expect(cpt.Locator("pre")).ToBeHiddenAsync();
+        await cpt.GetByText("Read the license").ClickAsync();
+        await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text");
         var violations = await admin.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
 
         // The steps say which one is open, and Help lists only what works on this screen (DSN-03).
-        await Expect(admin.GetByText("Step 1 of 5")).ToBeVisibleAsync();
-        await Expect(admin.GetByRole(AriaRole.List, new() { Name = "Setup steps" }).Locator("[aria-current=step]")).ToContainTextAsync("CPT codes");
+        await Expect(admin.GetByRole(AriaRole.List, new() { Name = "Setup steps" }).Locator("[aria-current=step]")).ToContainTextAsync("Licenses");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Help" }).ClickAsync();
         var help = admin.GetByRole(AriaRole.Dialog, new() { Name = "Help" });
         await Expect(help).ToContainTextAsync("Nothing is saved until you choose Finish setup.");
@@ -351,76 +359,77 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Medicare data" })).ToHaveCountAsync(0);
         await Expect(footer.GetByRole(AriaRole.Link, new() { Name = "Glossary" })).ToHaveCountAsync(0);
 
-        // Choosing CPT content needs the license accepted before going on: Next says so and stays on the step (DSN-09).
-        await admin.GetByLabel("CPT codes from CMS files", new() { Exact = true }).CheckAsync();
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
-        await Expect(admin.Locator("#setup-license")).ToBeFocusedAsync();
-        await Expect(admin.Locator("#setup-license")).ToHaveTextAsync("Accept the license below, or choose No CPT codes.");
-        await Expect(admin.GetByText("Step 1 of 5")).ToBeVisibleAsync();
-        // About opens over the wizard, which keeps the choice made.
+        // Accept all ticks each license; About opens over the wizard, which keeps the choice made.
+        await accept.CheckAsync();
+        await Expect(cpt.GetByLabel("I accept the CPT codes and descriptions license")).ToBeCheckedAsync();
         await footer.GetByRole(AriaRole.Link, new() { Name = "About" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "About Breaking B" })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeHiddenAsync();
         await admin.GetByRole(AriaRole.Link, new() { Name = "Back to setup" }).ClickAsync();
-        await Expect(admin.GetByLabel("CPT codes from CMS files", new() { Exact = true })).ToBeCheckedAsync();
-        // With the license text shown, the step is at its widest.
+        await Expect(accept).ToBeCheckedAsync();
+        // With a license text open, the step is at its widest.
         await FitsEveryWidthAsync(admin, "Set up Breaking B");
-        await admin.GetByLabel("No CPT codes", new() { Exact = true }).CheckAsync();
-        foreach (var heading in new[] { "Data updates", "Notifications", "AI features", "Finish" })
-        {
-            await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
-            await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 2 })).ToBeVisibleAsync();
-            if (heading == "Data updates")
-            {
-                // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)); older ones load on demand.
-                await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(["None", "1 year", "2 years", "3 years"]);
-                var every = admin.GetByLabel("Check each dataset every, in hours (1 to 744)");
-                await every.FillAsync("0");
-                await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
-                await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
-                await Expect(every).ToBeFocusedAsync();
-                await Expect(admin.Locator("#setup-every-error")).ToHaveTextAsync("Check each dataset every 1 to 744 hours (31 days).");
-                await every.FillAsync("24");
-                await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
-            }
 
-            if (heading == "Notifications")
-            {
-                var address = admin.GetByLabel("Webhook address (optional)");
-                await address.FillAsync("http://hooks.example.org/breaking-b");
-                await address.BlurAsync();
-                await Expect(admin.Locator("#setup-webhook-error")).ToHaveTextAsync("Enter an https:// address.");
-                await address.FillAsync("https://hooks.example.org/breaking-b");
-                await Expect(admin.Locator("#setup-webhook-error")).ToHaveCountAsync(0);
-            }
+        // Step 2 shows the defaults, the web app showing CPT codes once its license is ticked (CPT-10); the fields
+        // are folded under Change defaults.
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Options", Level = 2 })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("CPT codes shown in: Web app")).ToBeVisibleAsync();
+        var every = admin.GetByLabel("Check each dataset every, in hours (1 to 744)");
+        await Expect(every).ToBeHiddenAsync();
+        await admin.GetByText("Change defaults").ClickAsync();
+        // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)); older ones load on demand.
+        await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(["None", "1 year", "2 years", "3 years"]);
+        await every.FillAsync("0");
+        await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
 
-            if (heading == "AI features")
-            {
-                // No Foundry resource is connected here, and web lookup needs AI on.
-                await Expect(admin.GetByLabel("AI features on", new() { Exact = false })).ToBeDisabledAsync();
-                await Expect(admin.GetByLabel("Web lookup of missing codes", new() { Exact = false })).ToBeDisabledAsync();
+        var address = admin.GetByLabel("Webhook address (optional)");
+        await address.FillAsync("http://hooks.example.org/breaking-b");
+        await address.BlurAsync();
+        await Expect(admin.Locator("#setup-webhook-error")).ToHaveTextAsync("Enter an https:// address.");
+        await address.FillAsync("https://hooks.example.org/breaking-b");
+        await Expect(admin.Locator("#setup-webhook-error")).ToHaveCountAsync(0);
 
-                // It says so first, in a box, with how to connect one; AI is optional.
-                var off = admin.GetByRole(AriaRole.Note, new() { Name = "No Foundry resource is connected", Exact = false });
-                await Expect(off).ToContainTextAsync("AI is optional");
-                await Expect(off).ToContainTextAsync("scripts/ai-setup.sh");
-                await Expect(off.GetByRole(AriaRole.Link, new() { Name = "How to connect Foundry" })).ToHaveAttributeAsync("href", new Regex("docs/ai-features\\.md#local-setup$"));
+        // No Foundry resource is connected here, and web lookup needs AI on.
+        await Expect(admin.GetByLabel("AI features on", new() { Exact = false })).ToBeDisabledAsync();
+        await Expect(admin.GetByLabel("Web lookup of missing codes", new() { Exact = false })).ToBeDisabledAsync();
+        // It says so first, in a box, with how to connect one; AI is optional.
+        var off = admin.GetByRole(AriaRole.Note, new() { Name = "No Foundry resource is connected", Exact = false });
+        await Expect(off).ToContainTextAsync("AI is optional");
+        await Expect(off).ToContainTextAsync("scripts/ai-setup.sh");
+        await Expect(off.GetByRole(AriaRole.Link, new() { Name = "How to connect Foundry" })).ToHaveAttributeAsync("href", new Regex("docs/ai-features\\.md#local-setup$"));
+        // Programs have no identity of their own under development sign-in, so the list of those that may run paid
+        // lookups is not offered.
+        await Expect(admin.GetByLabel("Programs that may run paid web lookups", new() { Exact = false })).ToHaveCountAsync(0);
 
-                // Programs have no identity of their own under development sign-in, so the list of those that may
-                // run paid lookups is not offered.
-                await Expect(admin.GetByLabel("Programs that may run paid web lookups", new() { Exact = false })).ToHaveCountAsync(0);
-            }
-        }
-
-        await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
         // Buttons answer the pointer (DSN-01): plain and primary alike.
         await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Back" }));
         await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }));
+
+        // Finish checks the folded fields too: with them folded, it opens them and focuses the first error (DSN-09).
+        await admin.GetByText("Change defaults").ClickAsync();
+        await Expect(every).ToBeHiddenAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
-        // The Licenses page is next, opened while the account is checked again (ADM-10).
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Licenses", Level = 1 })).ToBeVisibleAsync();
-        await Expect(admin).ToHaveURLAsync(new Regex("/admin/licenses$"));
+        await Expect(every).ToBeFocusedAsync();
+        await Expect(admin.Locator("#setup-every-error")).ToHaveTextAsync("Check each dataset every 1 to 744 hours (31 days).");
+        await every.FillAsync("24");
+        await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
+        await Expect(admin.GetByText("Notifications: on the Status page and hooks.example.org")).ToBeVisibleAsync();
+
+        // Finish opens the worksheet, with the load of this year above it until it ends (ADM-10).
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Worksheet", Level = 1 })).ToBeVisibleAsync();
+        await Expect(admin).ToHaveURLAsync(new Regex("/$"));
+        await Expect(admin.GetByRole(AriaRole.Status).Filter(new() { HasText = $"{DateTime.Now.Year}" }).First).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
+
+        // Every license ticked was accepted.
+        await admin.GotoAsync("/admin/licenses");
+        foreach (var name in new[] { "CPT codes and descriptions", "Dental codes and descriptions", "Provider taxonomy codes" })
+        {
+            await Expect(admin.GetByRole(AriaRole.Region, new() { Name = name }).GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
+        }
+
         await admin.GotoAsync("/admin/webhooks");
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
 

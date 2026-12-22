@@ -53,7 +53,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["results-phone.png"] = t => t.ResultsAsync(375),
         ["results-phone-top.png"] = t => t.ResultsAsync(375, toAttention: true),
         ["search.png"] = t => t.SearchAsync(),
-        ["setup-cpt.png"] = t => t.SetupCptAsync(),
+        ["setup-licenses.png"] = t => t.SetupLicensesAsync(),
         ["web-lookup-finding.png"] = t => t.WebLookupAsync(),
         ["worksheet-fields.png"] = t => t.WorksheetFieldsAsync(),
         ["worksheet-hospital.png"] = t => t.WorksheetHospitalAsync(),
@@ -400,15 +400,16 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return id;
     }
 
-    /// <summary>First-run setup's CPT content step with CPT codes from CMS files chosen (ADM-10, CPT-04), on a synthetic license text.</summary>
-    private async Task<byte[]> SetupCptAsync()
+    /// <summary>First-run setup's Licenses step with the CPT license's synthetic text open (ADM-10, CPT-04).</summary>
+    private async Task<byte[]> SetupLicensesAsync()
     {
         await SetUpAsync(false);
         try
         {
             var page = await OpenAsync(1280, "/", "Set up Breaking B", "Admin");
-            await page.GetByLabel("CPT codes from CMS files", new() { Exact = true }).CheckAsync();
-            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement" })).ToBeVisibleAsync();
+            var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
+            await cpt.GetByText("Read the license").ClickAsync();
+            await Expect(cpt.Locator("pre")).ToBeVisibleAsync();
             return await page.Locator("main").ScreenshotAsync(Shot());
         }
         finally

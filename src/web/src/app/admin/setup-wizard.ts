@@ -1,39 +1,38 @@
 import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
-import {
-  ChannelsForm,
-  LicenseForm,
-  destinationNames,
-  modeHints,
-  modeNames,
-  uploadGuide,
-} from './cpt-parts';
+import { ChannelsForm, channelNames, destinationNames } from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
 import { FieldChecks, limitProblem, typed, webhookProblem } from '../shared/field-checks';
+import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
 import { settingsLimits } from './settings-limits';
 import { yearChoices, yearsHint, yearsText } from './years';
 
-type Step = 'cpt' | 'updates' | 'notices' | 'ai' | 'review';
+type Step = 'licenses' | 'options';
 
 const steps: readonly { readonly id: Step; readonly text: string }[] = [
-  { id: 'cpt', text: 'CPT codes' },
-  { id: 'updates', text: 'Data updates' },
-  { id: 'notices', text: 'Notifications' },
-  { id: 'ai', text: 'AI features' },
-  { id: 'review', text: 'Finish' },
+  { id: 'licenses', text: 'Licenses' },
+  { id: 'options', text: 'Options' },
 ];
 
+/** What Finish did, for the screen that opens next: whether to load data, and a license it could not accept. */
+export interface SetupDone {
+  readonly load: boolean;
+  readonly before: string;
+}
+
 /**
- * First-run setup (ADM-10): an Admin chooses CPT content, how data is updated, where notices go and whether AI
- * features are on, before anyone can use Breaking B. Nothing is saved until Finish, which the server saves whole or
- * not at all.
+ * First-run setup in two steps (ADM-10, ADR 0063): the licenses, each accepted with one box or all at once; then the
+ * options, shown as their defaults with the fields folded under Change defaults. Finish saves the options and the
+ * CPT license whole or not at all, accepts the other licenses, and hands over to the worksheet, which shows the load
+ * of the current year.
  */
 @Component({
   selector: 'app-setup-wizard',
-  imports: [AiSettingsForm, ChannelsForm, LicenseForm, Status],
+  imports: [AiSettingsForm, ChannelsForm, LicenseChecklist, Status],
   styleUrl: './admin.scss',
   styles: `
     // A numbered circle for each step, joined by a line: done steps show a check, the current one is filled (ADM-10).
@@ -91,18 +90,12 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
       color: var(--color-on-accent);
     }
 
-    .count {
-      margin: 0;
-    }
-
-    .option-hint {
-      margin: 0 0 var(--space-2);
-      padding-inline-start: var(--space-6);
+    .change h3 {
+      margin: var(--space-5) 0 var(--space-2);
     }
   `,
   template: `
     <h1>Set up Breaking B</h1>
-    <p>Choose how this instance works. You can change each choice later in Administration.</p>
     <ol class="steps" aria-label="Setup steps">
       @for (s of steps; track s.id; let n = $index) {
         <li [class.done]="n < index()" [attr.aria-current]="s.id === step() ? 'step' : null">
@@ -114,231 +107,229 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
         </li>
       }
     </ol>
-    <p class="count hint">Step {{ index() + 1 }} of {{ steps.length }}</p>
-    <p role="status" class="hint">{{ notice() }}</p>
     @if (setup(); as s) {
       @switch (step()) {
-        @case ('cpt') {
-          <h2>CPT codes</h2>
+        @case ('licenses') {
+          <h2>Licenses</h2>
           <p>
-            Medicare prices most physician services by Current Procedural Terminology (CPT) codes,
-            which the American Medical Association (AMA) owns. Breaking B can include them only if
-            you accept the AMA license that CMS shows with its files.
+            Some codes in Medicare's files belong to others: CPT codes to the American Medical
+            Association, dental codes to the American Dental Association, provider taxonomy codes to
+            the National Uniform Claim Committee. Breaking B loads them only under a license you
+            accept. Without any, it prices HCPCS Level II codes, such as drugs, supplies, equipment
+            and ambulance services.
           </p>
-          <fieldset>
-            <legend>Include</legend>
-            @for (m of modes; track m) {
-              <div class="check">
-                <input
-                  type="radio"
-                  name="cpt-mode"
-                  [id]="'mode-' + m"
-                  [checked]="mode() === m"
-                  [attr.aria-describedby]="'mode-hint-' + m"
-                  (change)="choose(m)"
-                />
-                <label [for]="'mode-' + m">{{ modeNames[m] }}</label>
-              </div>
-              <p class="hint option-hint" [id]="'mode-hint-' + m">
-                {{ modeHints[m] }}
-                @if (m === 'upload') {
-                  Setup doesn't take the file: once setup is finished, upload it in Administration,
-                  on the CPT content page.
-                  <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
-                    >How to convert your AMA file</a
-                  >
-                }
+          @if (licenses(); as list) {
+            <app-license-checklist [licenses]="list" [(chosen)]="chosen" [level]="3" />
+            @if (missing(); as m) {
+              <p role="alert">
+                <app-status kind="caution">{{ m }}</app-status>
               </p>
             }
-          </fieldset>
-          @if (mode() !== 'none') {
-            @if (checks.error('setup-license'); as message) {
-              <p class="error" id="setup-license" tabindex="-1">{{ message }}</p>
-            }
-            @if (acceptance()) {
-              <p><app-status kind="neutral">License accepted for this setup.</app-status></p>
-              <p class="hint">
-                Recommended: CPT codes from CMS files, adding your own AMA file if you license one;
-                and AI use of CPT content with Foundry. Most searches are then answered from data
-                Breaking B already has.
-              </p>
-            } @else {
-              <app-license-form
-                [cpt]="s.cpt"
-                [mode]="$any(mode())"
-                action="Accept and continue"
-                (accepted)="acceptance.set($event); checks.typed('setup-license')"
-              />
-            }
-            <app-channels-form [channels]="channels()" (changed)="channels.set($event)" />
-            <div class="check">
-              <input
-                id="setup-ai-cpt"
-                type="checkbox"
-                [checked]="aiCpt()"
-                (change)="useAiCpt($any($event.target).checked)"
-              />
-              <label for="setup-ai-cpt">Use CPT content with AI</label>
-            </div>
-            @if (aiCpt()) {
-              @if (aiDestinations(s.foundryConnected); as list) {
-                @if (list.length > 0) {
-                  <fieldset>
-                    <legend>Confirm each use</legend>
-                    @for (d of list; track d) {
-                      <div class="check">
-                        <input
-                          type="checkbox"
-                          [id]="'setup-ai-' + d"
-                          [checked]="aiUse().includes(d)"
-                          (change)="toggleAi(d, $any($event.target).checked)"
-                        />
-                        <label [for]="'setup-ai-' + d"
-                          >{{ destinationNames[d] }}: {{ s.cpt.aiStatements[d] }}</label
-                        >
-                      </div>
-                    }
-                  </fieldset>
-                } @else {
-                  <p class="hint">
-                    Nothing here uses AI yet: no Foundry resource is connected and the MCP channel
-                    is off.
-                  </p>
-                }
-              }
-            }
+          } @else if (licensesFailed()) {
+            <p role="alert">
+              <app-status kind="critical">The licenses could not be read.</app-status>
+              <button type="button" (click)="readLicenses()">Try again</button>
+            </p>
+          } @else {
+            <p class="hint">Reading…</p>
           }
         }
-        @case ('updates') {
-          <h2>Data updates</h2>
-          <div class="field">
-            <label for="setup-every">Check each dataset every, in hours (1 to 744)</label>
-            <input
-              id="setup-every"
-              type="number"
-              step="any"
-              [value]="hoursOf(ingestion().checkEvery)"
-              [attr.aria-invalid]="checks.error('setup-every') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('setup-every')"
-              (input)="
-                setIngestion({ checkEvery: durationOf(+$any($event.target).value) });
-                checks.typed('setup-every')
-              "
-              (blur)="checks.leave('setup-every')"
-            />
-            @if (checks.error('setup-every'); as message) {
-              <p class="error" id="setup-every-error">{{ message }}</p>
-            }
-          </div>
-          <div class="check">
-            <input
-              id="setup-publish"
-              type="checkbox"
-              [checked]="ingestion().autoPublish !== false"
-              (change)="setIngestion({ autoPublish: $any($event.target).checked })"
-            />
-            <label for="setup-publish"
-              >Publish a release that passes every check without asking</label
-            >
-          </div>
-          <div class="field">
-            <label for="setup-years">Earlier years to load</label>
-            <select
-              id="setup-years"
-              [attr.aria-invalid]="checks.error('setup-years') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('setup-years', 'setup-years-hint')"
-              (change)="
-                setIngestion({ yearsBack: +$any($event.target).value }); checks.typed('setup-years')
-              "
-              (blur)="checks.leave('setup-years')"
-            >
-              @for (y of yearChoices(+(ingestion().yearsBack ?? 0)); track y) {
-                <option [value]="y" [selected]="y === +(ingestion().yearsBack ?? 0)">
-                  {{ yearsText(y) }}
-                </option>
-              }
-            </select>
-            <p id="setup-years-hint" class="hint">{{ yearsHint }}</p>
-            @if (checks.error('setup-years'); as message) {
-              <p class="error" id="setup-years-error">{{ message }}</p>
-            }
-          </div>
-          <div class="check">
-            <input
-              id="setup-loads"
-              type="checkbox"
-              [checked]="ingestion().userLoads !== false"
-              (change)="setIngestion({ userLoads: $any($event.target).checked })"
-            />
-            <label for="setup-loads">Users may load data from the Medicare data page</label>
-          </div>
-        }
-        @case ('notices') {
-          <h2>Notifications</h2>
-          <p>
-            Held releases, changed sources and other notices for Admins appear on the Status page.
-            To also receive each one elsewhere, add a webhook.
-          </p>
-          <div class="field">
-            <label for="setup-webhook">Webhook address (optional)</label>
-            <input
-              id="setup-webhook"
-              type="url"
-              inputmode="url"
-              [value]="webhook()"
-              [attr.aria-invalid]="checks.error('setup-webhook') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('setup-webhook', 'setup-webhook-hint')"
-              (input)="webhook.set($any($event.target).value); checks.typed('setup-webhook')"
-              (blur)="checks.leave('setup-webhook')"
-            />
-            <p id="setup-webhook-hint" class="hint">
-              A public https:// address. It is shown and logged by its host only.
-            </p>
-            @if (checks.error('setup-webhook'); as message) {
-              <p class="error" id="setup-webhook-error">{{ message }}</p>
-            }
-          </div>
-        }
-        @case ('ai') {
-          <h2>AI features</h2>
-          <app-ai-settings
-            [(value)]="ai"
-            [terms]="s.webLookupTerms"
-            [connected]="s.foundryConnected"
-            prefix="setup-ai"
-          />
-        }
-        @case ('review') {
-          <h2>Finish</h2>
+        @case ('options') {
+          <h2>Options</h2>
+          <p>These suit most instances. You can change each later in Administration.</p>
           <ul>
-            <li>CPT codes: {{ modeNames[mode()] }}</li>
             <li>
-              Next: the Licenses page, where you can accept the dental and contractor licenses and
-              load data
+              Licenses:
+              {{ chosenNames() || 'none; you can accept them later on the Licenses page' }}
             </li>
+            @if (cpt()) {
+              <li>CPT codes shown in: {{ channelList() }}</li>
+            }
             <li>
-              Check data every {{ hoursOf(ingestion().checkEvery) }} hours;
+              Medicare data: checked for new files every
+              {{ hoursOf(ingestion().checkEvery) }} hours;
               {{
-                ingestion().autoPublish !== false ? 'publish by itself' : 'publish after approval'
-              }}
+                ingestion().autoPublish !== false
+                  ? 'a release that passes every check is published by itself'
+                  : 'each release waits for approval'
+              }}; earlier years loaded: {{ yearsText(+(ingestion().yearsBack ?? 0)).toLowerCase() }}
             </li>
-            <li>Webhook: {{ webhookHost() }}</li>
+            <li>
+              Notifications: on the Status page{{ webhook().trim() ? ' and ' + webhookHost() : '' }}
+            </li>
             <li>
               AI features: {{ ai().enabled ? 'on' : 'off' }}; web lookup:
               {{ ai().webLookup ? 'on' : 'off' }}
             </li>
           </ul>
+          <p>
+            Finish loads Medicare data for {{ year }} and opens the worksheet, which shows how far
+            the load has got.
+          </p>
+          <details
+            class="change"
+            [open]="changing()"
+            (toggle)="changing.set($any($event.target).open)"
+          >
+            <summary>Change defaults</summary>
+            @if (cpt()) {
+              <h3>CPT codes</h3>
+              <app-channels-form [channels]="channels()" (changed)="channels.set($event)" />
+              <div class="check">
+                <input
+                  id="setup-ai-cpt"
+                  type="checkbox"
+                  [checked]="aiCpt()"
+                  (change)="useAiCpt($any($event.target).checked)"
+                />
+                <label for="setup-ai-cpt">Use CPT content with AI</label>
+              </div>
+              <p class="hint">
+                Recommended with Foundry: most searches are then answered from data Breaking B
+                already has, before any web lookup.
+              </p>
+              @if (aiCpt()) {
+                @if (aiDestinations(s.foundryConnected); as list) {
+                  @if (list.length > 0) {
+                    <fieldset>
+                      <legend>Confirm each use</legend>
+                      @for (d of list; track d) {
+                        <div class="check">
+                          <input
+                            type="checkbox"
+                            [id]="'setup-ai-' + d"
+                            [checked]="aiUse().includes(d)"
+                            (change)="toggleAi(d, $any($event.target).checked)"
+                          />
+                          <label [for]="'setup-ai-' + d"
+                            >{{ destinationNames[d] }}: {{ s.cpt.aiStatements[d] }}</label
+                          >
+                        </div>
+                      }
+                    </fieldset>
+                  } @else {
+                    <p class="hint">
+                      Nothing here uses AI yet: no Foundry resource is connected and the MCP channel
+                      is off.
+                    </p>
+                  }
+                }
+              }
+            }
+            <h3>Medicare data</h3>
+            <div class="field">
+              <label for="setup-every">Check each dataset every, in hours (1 to 744)</label>
+              <input
+                id="setup-every"
+                type="number"
+                step="any"
+                [value]="hoursOf(ingestion().checkEvery)"
+                [attr.aria-invalid]="checks.error('setup-every') ? true : null"
+                [attr.aria-describedby]="checks.describedBy('setup-every')"
+                (input)="
+                  setIngestion({ checkEvery: durationOf(+$any($event.target).value) });
+                  checks.typed('setup-every')
+                "
+                (blur)="checks.leave('setup-every')"
+              />
+              @if (checks.error('setup-every'); as message) {
+                <p class="error" id="setup-every-error">{{ message }}</p>
+              }
+            </div>
+            <div class="check">
+              <input
+                id="setup-publish"
+                type="checkbox"
+                [checked]="ingestion().autoPublish !== false"
+                (change)="setIngestion({ autoPublish: $any($event.target).checked })"
+              />
+              <label for="setup-publish"
+                >Publish a release that passes every check without asking</label
+              >
+            </div>
+            <div class="field">
+              <label for="setup-years">Earlier years to load</label>
+              <select
+                id="setup-years"
+                [attr.aria-invalid]="checks.error('setup-years') ? true : null"
+                [attr.aria-describedby]="checks.describedBy('setup-years', 'setup-years-hint')"
+                (change)="
+                  setIngestion({ yearsBack: +$any($event.target).value });
+                  checks.typed('setup-years')
+                "
+                (blur)="checks.leave('setup-years')"
+              >
+                @for (y of yearChoices(+(ingestion().yearsBack ?? 0)); track y) {
+                  <option [value]="y" [selected]="y === +(ingestion().yearsBack ?? 0)">
+                    {{ yearsText(y) }}
+                  </option>
+                }
+              </select>
+              <p id="setup-years-hint" class="hint">{{ yearsHint }}</p>
+              @if (checks.error('setup-years'); as message) {
+                <p class="error" id="setup-years-error">{{ message }}</p>
+              }
+            </div>
+            <div class="check">
+              <input
+                id="setup-loads"
+                type="checkbox"
+                [checked]="ingestion().userLoads !== false"
+                (change)="setIngestion({ userLoads: $any($event.target).checked })"
+              />
+              <label for="setup-loads">Users may load data from the Medicare data page</label>
+            </div>
+            <h3>Notifications</h3>
+            <p>
+              Held releases, changed sources and other notices for Admins appear on the Status page.
+              To also receive each one elsewhere, add a webhook.
+            </p>
+            <div class="field">
+              <label for="setup-webhook">Webhook address (optional)</label>
+              <input
+                id="setup-webhook"
+                type="url"
+                inputmode="url"
+                [value]="webhook()"
+                [attr.aria-invalid]="checks.error('setup-webhook') ? true : null"
+                [attr.aria-describedby]="checks.describedBy('setup-webhook', 'setup-webhook-hint')"
+                (input)="webhook.set($any($event.target).value); checks.typed('setup-webhook')"
+                (blur)="checks.leave('setup-webhook')"
+              />
+              <p id="setup-webhook-hint" class="hint">
+                A public https:// address. It is shown and logged by its host only.
+              </p>
+              @if (checks.error('setup-webhook'); as message) {
+                <p class="error" id="setup-webhook-error">{{ message }}</p>
+              }
+            </div>
+            <h3>AI features</h3>
+            <app-ai-settings
+              [(value)]="ai"
+              [terms]="s.webLookupTerms"
+              [connected]="s.foundryConnected"
+              prefix="setup-ai"
+            />
+          </details>
         }
       }
       <div class="actions">
         @if (index() > 0) {
-          <button type="button" (click)="go(-1)">Back</button>
+          <button type="button" [disabled]="busy()" (click)="go(-1)">Back</button>
         }
-        @if (step() === 'review') {
-          <button type="button" class="primary" (click)="finish()">Finish setup</button>
+        @if (step() === 'options') {
+          <button type="button" class="primary" [disabled]="busy()" (click)="finish()">
+            Finish setup
+          </button>
         } @else {
           <button type="button" class="primary" (click)="go(1)">Next</button>
         }
+      </div>
+      <div class="loading" [attr.aria-busy]="busy()">
+        @if (busy()) {
+          <progress aria-label="Finishing setup"></progress>
+        }
+        <p role="status" class="hint">{{ notice() }}</p>
       </div>
     } @else if (failed()) {
       <p role="alert">
@@ -351,32 +342,34 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
   `,
 })
 export class SetupWizard {
-  readonly finished = output();
+  readonly finished = output<SetupDone>();
   private readonly api = inject(AdminApi);
+  protected readonly year = new Date().getFullYear();
   protected readonly setup = signal<Schemas['SetupResponse'] | null>(null);
   protected readonly failed = signal(false);
+  protected readonly licenses = signal<readonly Schemas['LicenseItem'][] | null>(null);
+  protected readonly licensesFailed = signal(false);
+  /** The IDs of the licenses ticked to accept; none until the Admin ticks them. */
+  protected readonly chosen = signal<readonly string[]>([]);
   protected readonly notice = signal('');
-  protected readonly step = signal<Step>('cpt');
-  protected readonly mode = signal<'none' | 'download' | 'upload'>('none');
-  protected readonly acceptance = signal<Schemas['AcceptanceBody'] | null>(null);
-  protected readonly channels = signal<Schemas['CptChannels']>({});
+  protected readonly busy = signal(false);
+  protected readonly step = signal<Step>('licenses');
+  /** Change defaults is open: by the Admin, or to show a field's error. */
+  protected readonly changing = signal(false);
+  /** The web app shows CPT content once its license is accepted; the other channels wait for an Admin (CPT-10). */
+  protected readonly channels = signal<Schemas['CptChannels']>({ web: true });
   protected readonly aiUse = signal<readonly string[]>([]);
   /** AI use of CPT content (CPT-05): off by default; its lines show only once it is on. */
   protected readonly aiCpt = signal(false);
   protected readonly webhook = signal('');
-  /** The review shows the host only: the rest of the address may hold a secret. */
+  /** The summary shows the host only: the rest of the address may hold a secret. */
   protected readonly webhookHost = computed(() => {
     const address = this.webhook().trim();
-    if (address === '') return 'none';
-    return URL.canParse(address) ? new URL(address).host : 'not a valid address';
+    return URL.canParse(address) ? new URL(address).host : 'an address that is not valid';
   });
   protected readonly ingestion = signal<Schemas['IngestionSettings']>({});
   protected readonly ai = signal<Schemas['AiSettings']>({});
   protected readonly steps = steps;
-  protected readonly modes = ['none', 'download', 'upload'] as const;
-  protected readonly modeNames = modeNames;
-  protected readonly modeHints = modeHints;
-  protected readonly uploadGuide = uploadGuide;
   protected readonly destinationNames = destinationNames;
   protected readonly hoursOf = hoursOf;
   protected readonly durationOf = durationOf;
@@ -386,7 +379,24 @@ export class SetupWizard {
   protected readonly yearsHint = yearsHint;
   private readonly aiForm = viewChild(AiSettingsForm);
 
-  /** Field errors (DSN-09), checked on leaving a field and on Next; Next stays enabled. */
+  /** The CPT license is among those chosen. */
+  protected readonly cpt = computed(() => this.chosen().includes('ama'));
+  protected readonly missing = computed(() => missingLicense(this.licenses() ?? [], this.chosen()));
+  protected readonly chosenNames = computed(() =>
+    (this.licenses() ?? [])
+      .filter((l) => this.chosen().includes(l.id))
+      .map((l) => l.name)
+      .join(', '),
+  );
+  protected readonly channelList = computed(
+    () =>
+      channelNames
+        .filter((c) => this.channels()[c.key] === true)
+        .map((c) => c.text.split(',')[0])
+        .join(', ') || 'nowhere yet',
+  );
+
+  /** Field errors (DSN-09), checked on leaving a field and on Finish; Finish stays enabled. */
   protected readonly checks = new FieldChecks((id) => this.problem(id));
 
   constructor() {
@@ -398,12 +408,13 @@ export class SetupWizard {
     this.api.setup().subscribe({
       next: (setup) => {
         if (setup.complete) {
-          this.finished.emit();
+          this.finished.emit({ load: false, before: '' });
           return;
         }
         this.setup.set(setup);
         this.ingestion.set(setup.ingestion);
         this.ai.set(setup.ai);
+        this.readLicenses();
       },
       error: () => {
         this.failed.set(true);
@@ -411,19 +422,20 @@ export class SetupWizard {
     });
   }
 
-  protected choose(mode: 'none' | 'download' | 'upload'): void {
-    this.mode.set(mode);
-    this.acceptance.set(null);
-    this.checks.typed('setup-license');
+  protected readLicenses(): void {
+    this.licensesFailed.set(false);
+    this.api.licenses().subscribe({
+      next: (body) => {
+        this.licenses.set(body.licenses);
+      },
+      error: () => {
+        this.licensesFailed.set(true);
+      },
+    });
   }
 
   private problem(id: string): string | null {
     switch (id) {
-      case 'setup-license':
-        // CPT content needs an accepted license unless it is None.
-        return this.mode() === 'none' || this.acceptance() !== null
-          ? null
-          : 'Accept the license below, or choose No CPT codes.';
       case 'setup-every':
         return limitProblem(settingsLimits.checkEveryHours, typed(id));
       case 'setup-years':
@@ -459,56 +471,78 @@ export class SetupWizard {
   }
 
   protected go(by: number): void {
-    if (by > 0 && !this.stepIsRight()) {
+    if (by > 0 && this.missing() !== null) {
       return;
     }
+    this.notice.set('');
     this.step.set(steps[this.index() + by]?.id ?? this.step());
   }
 
-  /** Checks the step's fields before Next; shows each error and focuses the first. */
-  private stepIsRight(): boolean {
-    switch (this.step()) {
-      case 'cpt':
-        return this.checks.all(['setup-license']);
-      case 'updates':
-        return this.checks.all(['setup-every', 'setup-years']);
-      case 'notices':
-        return this.checks.all(['setup-webhook']);
-      case 'ai':
-        return this.aiForm()?.check() !== false;
-      default:
-        return true;
+  /** The folded fields pass their checks; if not, Change defaults opens and the first error takes focus. */
+  private optionsAreRight(): boolean {
+    const ids = ['setup-every', 'setup-years', 'setup-webhook'];
+    const wrong =
+      ids.some((id) => this.problem(id) !== null) || this.aiForm()?.wouldRefuse() === true;
+    if (!wrong) {
+      return true;
     }
+    this.changing.set(true);
+    // Each check focuses its first error after the fold has opened.
+    return this.checks.all(ids) && this.aiForm()?.check() !== false;
   }
 
-  protected finish(): void {
-    const cpt = this.setup()?.cpt;
-    const none = this.mode() === 'none';
-    this.notice.set('');
-    this.api
-      .finishSetup({
-        cptMode: this.mode(),
-        acceptance: none ? null : this.acceptance(),
-        channels: none ? null : this.channels(),
-        aiUse:
-          none || !this.aiCpt()
-            ? null
-            : this.aiUse()
-                .filter((d) =>
-                  this.aiDestinations(this.setup()?.foundryConnected === true).includes(d),
-                )
-                .map((d) => ({ destination: d, confirmed: cpt?.aiStatements[d] ?? '' })),
-        ingestion: this.ingestion(),
-        ai: this.ai(),
-        webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),
-      })
-      .subscribe({
-        next: () => {
-          this.finished.emit();
-        },
-        error: (error: unknown) => {
-          this.notice.set(refusal(error));
-        },
-      });
+  protected async finish(): Promise<void> {
+    if (this.busy() || !this.optionsAreRight()) {
+      return;
+    }
+    const setup = this.setup();
+    const licenses = this.licenses() ?? [];
+    const chosen = licenses.filter((l) => this.chosen().includes(l.id));
+    const ama = chosen.find((l) => l.id === 'ama');
+    const others = chosen.filter((l) => l.id !== 'ama');
+    this.busy.set(true);
+    this.notice.set('Saving setup…');
+    try {
+      // The CPT license and every option are saved together, or none of them is.
+      await firstValueFrom(
+        this.api.finishSetup({
+          cptMode: ama ? 'download' : 'none',
+          acceptance: ama
+            ? {
+                mode: 'download',
+                textSha256: ama.textSha256 ?? '',
+                confirmed: [...ama.statements],
+                endsOn: null,
+              }
+            : null,
+          channels: ama ? this.channels() : null,
+          aiUse:
+            !ama || !this.aiCpt()
+              ? null
+              : this.aiUse()
+                  .filter((d) => this.aiDestinations(setup?.foundryConnected === true).includes(d))
+                  .map((d) => ({ destination: d, confirmed: setup?.cpt.aiStatements[d] ?? '' })),
+          ingestion: this.ingestion(),
+          ai: this.ai(),
+          webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),
+        }),
+      );
+    } catch (error) {
+      this.busy.set(false);
+      this.notice.set(refusal(error));
+      return;
+    }
+
+    // Setup is saved; a license refused now is said on the worksheet, and stays on the Licenses page to accept.
+    let before = '';
+    if (others.length > 0) {
+      this.notice.set('Accepting the licenses…');
+      try {
+        await firstValueFrom(this.api.acceptLicenses({ choices: others.map(choiceOf) }));
+      } catch (error) {
+        before = `Setup is finished, but the licenses were not accepted: ${refusal(error)} Accept them on the Licenses page. `;
+      }
+    }
+    this.finished.emit({ load: true, before });
   }
 }

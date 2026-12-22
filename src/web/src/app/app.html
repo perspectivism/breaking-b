@@ -44,6 +44,21 @@
             <a class="follow" routerLink="/admin/status">Open Status</a>
           </p>
         }
+        <!-- The load setup started, above every screen until it ends and is dismissed (ADM-10). -->
+        @if (setupLoad.state(); as load) {
+          <div class="banner load" role="status">
+            <p>{{ load.text }}</p>
+            @if (load.running) {
+              <progress
+                [attr.value]="load.total > 0 ? load.done : null"
+                [max]="load.total || 1"
+                aria-label="Medicare data loaded"
+              ></progress>
+            } @else {
+              <button type="button" (click)="setupLoad.dismiss()">Dismiss</button>
+            }
+          </div>
+        }
         <router-outlet />
       } @else {
         <!-- Until setup is finished only the wizard shows (ADM-10), and About, whose legal notices every screen links
@@ -57,7 +72,7 @@
         <div [hidden]="onAbout()">
           @if (account.isAdmin()) {
             @defer {
-              <app-setup-wizard (finished)="setupFinished()" />
+              <app-setup-wizard (finished)="setupFinished($event)" />
             } @placeholder {
               <p class="checking" role="status">Opening setup…</p>
             }

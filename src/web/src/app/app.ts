@@ -2,9 +2,10 @@ import { Component, computed, inject, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { catchError, filter, map, of, switchMap, take } from 'rxjs';
-import { SetupWizard } from './admin/setup-wizard';
+import { type SetupDone, SetupWizard } from './admin/setup-wizard';
 import { Api } from './api/api';
 import { AccountService } from './core/account';
+import { SetupLoad } from './core/setup-load';
 import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
@@ -28,6 +29,7 @@ import { ThemeSwitch } from './shell/theme-switch';
 })
 export class App {
   protected readonly account = inject(AccountService);
+  protected readonly setupLoad = inject(SetupLoad);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
   /** The screens this account can open, in the header (ADM-10, BULK-01). */
@@ -93,10 +95,13 @@ export class App {
     this.help().open();
   }
 
-  /** Setup done: the Licenses page is next, to accept the licenses that let in more codes and load data (ADM-10). */
-  protected setupFinished(): void {
+  /** Setup done: the worksheet opens, with the load of the current year above it (ADM-10, ADR 0063). */
+  protected setupFinished(done: SetupDone): void {
     this.account.check();
-    void this.router.navigateByUrl('/admin/licenses');
+    void this.router.navigateByUrl('/');
+    if (done.load) {
+      void this.setupLoad.start(new Date().getFullYear(), done.before);
+    }
   }
 
   protected key(event: KeyboardEvent): void {

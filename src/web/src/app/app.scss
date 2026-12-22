@@ -107,6 +107,21 @@ main:focus {
 .banner {
   margin: 0 0 var(--space-4);
 
+  // The load setup started: its sentence, then its bar or Dismiss.
+  &.load {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+
+    p {
+      margin: 0;
+    }
+
+    progress {
+      width: min(100%, 32rem);
+    }
+  }
+
   // A link after the banner's sentence, on the same line.
   .follow {
     margin-inline-start: var(--space-2);

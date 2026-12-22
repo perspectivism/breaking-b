@@ -109,12 +109,12 @@ screenshots:
     alt: The search box with "synthetic" typed and three ranked codes below it, each with its description.
     usedIn:
       - docs/search.md
-  - file: setup-cpt.png
+  - file: setup-licenses.png
     page: First-run setup
-    state: An Admin on an instance not yet set up, at the CPT codes step with CPT codes from CMS files chosen, on a synthetic license text.
+    state: An Admin on an instance not yet set up, at the Licenses step, with the CPT license's synthetic text open.
     viewport: 1280
     theme: light
-    alt: First-run setup at the CPT codes step, with CPT codes from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.
+    alt: "First-run setup at the Licenses step: Accept all unticked, and the CPT license with what it covers, its synthetic text open under Read the license, its I accept box unticked and the statements accepting it confirms."
     usedIn:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png

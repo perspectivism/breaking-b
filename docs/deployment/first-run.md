@@ -23,29 +23,29 @@ Until setup is finished, the application programming interface (API) and Model C
 
 ## Steps
 
-Sign in to the web app as an Admin; setup opens by itself and shows which of its five steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
+Sign in to the web app as an Admin; setup opens by itself and shows which of its two steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
 
-1. **CPT codes.** Healthcare Common Procedure Coding System (HCPCS) Level II codes are always included. Choose one:
-   - **No CPT codes**, the default: Level II only, such as drugs, supplies, equipment and ambulance services.
-   - **CPT codes from CMS files**: the CPT codes and descriptions in CMS's own pricing files, such as the physician fee schedule.
-   - **CPT codes from CMS files and your own AMA file**: the same, plus descriptions from a CPT data file you license from the American Medical Association (AMA), uploaded afterwards on the CPT content page.
+1. **Licenses.** Healthcare Common Procedure Coding System (HCPCS) Level II codes, such as drugs, supplies, equipment and ambulance services, need no license. The step lists every license that lets in more ([Licenses](#licenses)), each with what it covers, its text folded under **Read the license**, and one **I accept** box, with the statements that box confirms listed beside it. **Accept all** ticks every box. None is ticked to begin with.
 
-   For either of the last two, read CMS's license text as Breaking B last read it, tick each statement, and accept. Then choose where CPT content is served, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). Every channel and destination starts off. [Data licensing](../data-licensing.md#cpt-content) explains each.
+   ![First-run setup at the Licenses step: Accept all unticked, and the CPT license with what it covers, its synthetic text open under Read the license, its I accept box unticked and the statements accepting it confirms.](../screenshots/setup-licenses.png)
 
-   ![First-run setup at the CPT codes step, with CPT codes from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.](../screenshots/setup-cpt.png)
+2. **Options.** The defaults, in a short list, with **Change defaults** folded below them:
+   - **CPT codes**, once the CPT license is ticked: where CPT content is shown, the web app only by default, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). [Data licensing](../data-licensing.md#cpt-content) explains each.
+   - **Medicare data**: how often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
+   - **Notifications**: optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
+   - **AI features**: optional. Without a Foundry resource, the section opens with a box that says AI stays off and how to connect one: `scripts/ai-setup.sh` on a local instance, `deploy.sh --ai on` on Azure ([AI features](../ai-features.md#local-setup)). Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and, with Entra sign-in and Foundry connected, the programs that may run paid lookups, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center, not the Application (client) ID.
 
-2. **Data updates.** How often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
-3. **Notifications.** Optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
-4. **AI features.** Optional. Without a Foundry resource, the step opens with a box that says AI stays off and how to connect one: `scripts/ai-setup.sh` on a local instance, `deploy.sh --ai on` on Azure ([AI features](../ai-features.md#local-setup)). Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and, with Entra sign-in and Foundry connected, the programs that may run paid lookups, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center, not the Application (client) ID.
-5. **Finish.** Review and finish. The Licenses page opens, and everyone else can sign in.
+   **Finish setup** checks the folded fields too, opening them at the first error. It saves the CPT license with the options, or nothing; then accepts the other licenses ticked, opens the worksheet and loads the current year. A bar above every screen shows how many releases have loaded until the load ends. Everyone else can then sign in.
+
+To use your own AMA data file for CPT descriptions, choose it afterwards on the CPT content page.
 
 ## Licenses
 
-**Finish setup** opens the Licenses page. It lists the CPT license, the American Dental Association (ADA) license for dental codes, each Medicare contractor's terms of use, which cover the CPT rows of its fee files, and the license CMS shows for its outpatient code editor files. Each shows its text with its statements unticked. Tick every statement of each license you hold, choose where CPT content is served, then **Accept selected and load data**: Breaking B accepts them together and loads the current year, with what the licenses add within about a minute ([data licensing](../data-licensing.md#licenses-page)).
+The list holds the CPT license that CMS shows for its files, the American Dental Association (ADA) license for dental codes, the National Uniform Claim Committee (NUCC) notice for provider taxonomy codes, each Medicare contractor's terms of use, which cover the CPT rows of its fee files, and the license CMS shows for its outpatient code editor files. A license whose text Breaking B has not read yet says so and is accepted later. The **Licenses** page under **Administration** shows the same list, to accept more or withdraw one ([data licensing](../data-licensing.md#licenses-page)).
 
 ## What you get
 
-The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. It shows Grafana at `<publicUrl>/grafana/` on Azure and with Helm; it lists only `https://` addresses, so with Docker Compose Grafana is left out and stays at the `http://127.0.0.1` address in [Docker Compose](docker-compose.md).
+The Status page, under **Administration** in the header, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. It shows Grafana at `<publicUrl>/grafana/` on Azure and with Helm; it lists only `https://` addresses, so with Docker Compose Grafana is left out and stays at the `http://127.0.0.1` address in [Docker Compose](docker-compose.md).
 
 ![The Status page: what needs attention, including a release published with critical findings, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 
@@ -58,9 +58,10 @@ Each choice has its own page under **Administration**: Licenses, CPT content, Se
 | Symptom | Cause and fix |
 | --- | --- |
 | No setup page, only **Breaking B is being set up** | The account lacks the Admin role. Assign it in Entra, then sign in again |
-| No license text to accept | Breaking B reads CMS's license text at its next data check. Choose None now and accept later on the CPT content page |
+| A license says its text is not read yet | Breaking B reads CMS's license text at its next data check. Finish without it, and accept it later on the Licenses page |
 | **AI features** cannot be turned on | No Foundry resource is connected to this instance |
 | **Setup is already finished** | Another Admin finished it. Change each choice on its own page |
+| Setup finished, but a license was not accepted | The bar above the worksheet says why. Accept it on the Licenses page |
 
 ## Related
 

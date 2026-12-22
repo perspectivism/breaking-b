@@ -3,21 +3,22 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
 import { Status } from '../shared/status';
-import { when } from '../shared/when';
 import { AdminApi, refusal } from './admin-api';
+import { AccountService } from '../core/account';
 import { channelNames } from './cpt-parts';
+import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
 
 type License = Schemas['LicenseItem'];
 type Channels = Schemas['CptChannels'];
 
 /**
- * The license checklist (CPT-04, CPT-11, CPT-12, ADR 0047): every license this instance can accept, each with its text
- * and its statements, none ticked; where CPT content is served; and one button that accepts every license whose
- * statements are all ticked, saves the channels and loads the year. Breaking B never accepts on anyone's behalf.
+ * The Licenses page (CPT-04, CPT-11, CPT-12, ADR 0047, ADR 0063): the license checklist, none ticked; where CPT
+ * content is shown; and one button that accepts every ticked license, saves the channels and loads the year.
+ * Breaking B never accepts on anyone's behalf.
  */
 @Component({
   selector: 'app-licenses-page',
-  imports: [Status],
+  imports: [LicenseChecklist, Status],
   styleUrl: './admin.scss',
   template: `
     <h1>Licenses</h1>
@@ -25,7 +26,7 @@ type Channels = Schemas['CptChannels'];
       Some codes in Medicare's files belong to others: CPT codes to the American Medical
       Association, dental codes to the American Dental Association, provider taxonomy codes to the
       National Uniform Claim Committee. Breaking B loads and uses them only under a license you
-      accept here. Tick every statement of each license you hold, then accept them together.
+      accept here. Tick each license you hold, or Accept all, then accept them together.
     </p>
     <p role="status" class="hint">{{ notice() }}</p>
     @if (failed()) {
@@ -36,86 +37,42 @@ type Channels = Schemas['CptChannels'];
     } @else if (licenses().length === 0) {
       <p class="hint">Reading…</p>
     } @else {
-      @for (l of licenses(); track l.id) {
-        <section class="card" [attr.aria-labelledby]="'license-' + l.id">
-          <h2 [id]="'license-' + l.id">{{ l.name }}</h2>
-          <p>
-            @if (l.holds && l.held; as h) {
-              <app-status kind="neutral"
-                >Accepted by {{ h.acceptedBy }} on {{ when(h.acceptedAt) }}</app-status
-              >
-            } @else if (l.withdrawn) {
-              <app-status kind="caution">{{ l.withdrawn }}</app-status>
-            } @else if (l.waiting) {
-              <app-status kind="muted">{{ l.waiting }}</app-status>
-            } @else {
-              <app-status kind="muted">Not accepted</app-status>
-            }
-          </p>
-          <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
-          @if (l.requires; as needed) {
-            <p class="hint">Also needs the {{ nameOf(needed) }} license.</p>
+      <app-license-checklist
+        [licenses]="licenses()"
+        [chosen]="chosenIds()"
+        (chosenChange)="pick($event)"
+        [busy]="busy()"
+        [withdrawable]="true"
+        [me]="me()"
+        (withdraw)="withdraw($event)"
+      />
+      @if (cptOn()) {
+        <fieldset>
+          <legend>Show CPT codes and descriptions in</legend>
+          @for (c of channelNames; track c.key) {
+            <div class="check">
+              <input
+                type="checkbox"
+                [id]="'serve-' + c.key"
+                [disabled]="busy()"
+                [checked]="serve()[c.key] === true"
+                (change)="setChannel(c.key, $any($event.target).checked)"
+              />
+              <label [for]="'serve-' + c.key">{{ c.text }}</label>
+            </div>
           }
-          @if (l.text) {
-            @if (l.sourceUrl) {
-              <p class="hint">
-                From <span class="mono">{{ l.sourceUrl }}</span>.
-              </p>
-            }
-            <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{ l.text }}</pre>
-          }
-          @if (l.holds) {
-            <button type="button" [disabled]="busy()" (click)="withdraw(l)">
-              Withdraw {{ l.name }}
-            </button>
-          } @else if (!l.waiting && l.text) {
-            <fieldset>
-              <legend>Confirm each statement to accept</legend>
-              @for (statement of l.statements; track $index) {
-                <div class="check">
-                  <input
-                    type="checkbox"
-                    [id]="'statement-' + l.id + '-' + $index"
-                    [disabled]="busy()"
-                    [checked]="ticked()[l.id]?.[$index] === true"
-                    (change)="tick(l, $index, $any($event.target).checked)"
-                  />
-                  <label [for]="'statement-' + l.id + '-' + $index">{{ statement }}</label>
-                </div>
-              }
-            </fieldset>
-          }
-          @if (l.id === 'ama') {
-            <fieldset>
-              <legend>Serve CPT codes and descriptions in</legend>
-              @for (c of channelNames; track c.key) {
-                <div class="check">
-                  <input
-                    type="checkbox"
-                    [id]="'serve-' + c.key"
-                    [disabled]="busy()"
-                    [checked]="serve()[c.key] === true"
-                    (change)="setChannel(c.key, $any($event.target).checked)"
-                  />
-                  <label [for]="'serve-' + c.key">{{ c.text }}</label>
-                </div>
-              }
-            </fieldset>
-            <p class="hint">
-              AI use of CPT content, uploads and removal are on the CPT content page.
-            </p>
-          }
-        </section>
+        </fieldset>
+        <p class="hint">AI use of CPT content, uploads and removal are on the CPT content page.</p>
       }
 
       <h2>Accept and load</h2>
       <p class="hint">
         @if (chosen().length > 0) {
-          Accepts {{ chosenNames() }}, saves where CPT content is served, then loads all of
+          Accepts {{ chosenNames() }}, saves where CPT content is shown, then loads all of
           {{ year }}. Files already loaded are loaded again with what the licenses add, within about
           a minute.
         } @else {
-          Tick every statement of at least one license, or change where CPT content is served.
+          Tick at least one license, or change where CPT content is shown.
         }
       </p>
       @if (missing(); as m) {
@@ -146,13 +103,18 @@ type Channels = Schemas['CptChannels'];
   `,
 })
 export class LicensesPage {
-  protected readonly when = when;
   protected readonly channelNames = channelNames;
   protected readonly year = new Date().getFullYear();
   private readonly api = inject(AdminApi);
   private readonly loads = inject(Loads);
   protected readonly licenses = signal<readonly License[]>([]);
-  protected readonly ticked = signal<Readonly<Partial<Record<string, readonly boolean[]>>>>({});
+  /** The IDs of the licenses ticked to accept. */
+  protected readonly chosenIds = signal<readonly string[]>([]);
+  private readonly account = inject(AccountService);
+  protected readonly me = computed(() => {
+    const state = this.account.state();
+    return state.kind === 'signedIn' ? state.id : null;
+  });
   private readonly channels = signal<Channels>({});
   protected readonly serve = signal<Channels>({});
   protected readonly failed = signal(false);
@@ -165,16 +127,9 @@ export class LicensesPage {
     null,
   );
 
-  /** The licenses not held whose every statement is ticked. */
+  /** The licenses ticked to accept, in the checklist's order. */
   protected readonly chosen = computed(() =>
-    this.licenses().filter(
-      (l) =>
-        !l.holds &&
-        !l.waiting &&
-        l.text !== null &&
-        l.statements.length > 0 &&
-        l.statements.every((_, i) => this.ticked()[l.id]?.[i] === true),
-    ),
+    this.licenses().filter((l) => this.chosenIds().includes(l.id)),
   );
 
   protected readonly chosenNames = computed(() =>
@@ -184,19 +139,12 @@ export class LicensesPage {
   );
 
   /** A chosen license that needs another one neither held nor chosen. */
-  protected readonly missing = computed(() => {
-    for (const l of this.chosen()) {
-      const needed = l.requires;
-      if (
-        needed &&
-        !this.licenses().some((o) => o.id === needed && o.holds) &&
-        !this.chosen().some((o) => o.id === needed)
-      ) {
-        return `${l.name} also needs the ${this.nameOf(needed)} license: tick its statements too.`;
-      }
-    }
-    return null;
-  });
+  protected readonly missing = computed(() => missingLicense(this.licenses(), this.chosenIds()));
+
+  /** The CPT license is held or ticked, so where CPT content shows can be chosen. */
+  protected readonly cptOn = computed(() =>
+    this.licenses().some((l) => l.id === 'ama' && (l.holds || this.chosenIds().includes(l.id))),
+  );
 
   protected readonly channelsChanged = computed(() =>
     channelNames.some((c) => (this.serve()[c.key] ?? false) !== (this.channels()[c.key] ?? false)),
@@ -224,15 +172,13 @@ export class LicensesPage {
     });
   }
 
-  protected nameOf(id: string): string {
-    return this.licenses().find((l) => l.id === id)?.name ?? id;
-  }
-
-  protected tick(license: License, index: number, on: boolean): void {
-    this.ticked.update((t) => {
-      const current = t[license.id] ?? license.statements.map(() => false);
-      return { ...t, [license.id]: current.map((v, i) => (i === index ? on : v)) };
-    });
+  /** Ticking the CPT license shows CPT content in the web app, unless a channel is already chosen (CPT-10). */
+  protected pick(ids: readonly string[]): void {
+    const amaNew = ids.includes('ama') && !this.chosenIds().includes('ama');
+    this.chosenIds.set(ids);
+    if (amaNew && !channelNames.some((c) => this.serve()[c.key] === true)) {
+      this.setChannel('web', true);
+    }
   }
 
   protected setChannel(key: keyof Channels, on: boolean): void {
@@ -267,15 +213,11 @@ export class LicensesPage {
     this.busy.set(true);
     this.notice.set('');
     this.progress.set(null);
-    const choices = this.chosen().map((l) => ({
-      license: l.id,
-      textSha256: l.textSha256 ?? '',
-      confirmed: [...l.statements],
-    }));
+    const choices = this.chosen().map(choiceOf);
     this.loadNotice.set(
       choices.length > 0
         ? `Accepting ${this.chosenNames()}…`
-        : 'Saving where CPT content is served…',
+        : 'Saving where CPT content is shown…',
     );
     try {
       if (choices.length > 0) {
@@ -316,6 +258,6 @@ export class LicensesPage {
 
   private show(body: Schemas['LicensesBody']): void {
     this.licenses.set(body.licenses);
-    this.ticked.set({});
+    this.chosenIds.set([]);
   }
 }

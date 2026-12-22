@@ -75,7 +75,7 @@ A license page can also cover a file that is used without one. CMS links the phy
 
 ## Licenses page
 
-The Licenses page lists every license this instance can accept, and first-run setup ends on it ([decision 0047](adr/0047-license-checklist.md)):
+The Licenses page lists every license this instance can accept, as the first step of first-run setup does ([decision 0047](adr/0047-license-checklist.md), [decision 0063](adr/0063-simple-first-use.md)):
 
 | License | Covers | Accepted by confirming |
 | --- | --- | --- |
@@ -84,11 +84,11 @@ The Licenses page lists every license this instance can accept, and first-run se
 | Provider taxonomy codes | CMS's taxonomy crosswalk, which bulk jobs read for an 837P rendering provider's type | Breaking B's notice: NUCC's terms permit this instance's use, or a license from NUCC does |
 | A contractor's terms of use | That contractor's files, used only under them; their CPT rows also need the AMA license | The terms the contractor shows |
 
-Each shows its text and source, and its statements unticked. **Accept selected and load data** accepts every license whose statements are all ticked, saves where CPT content is served, and loads all of the current year; files already loaded are loaded again with what the licenses add within about a minute. While it works, the page's choices wait, and a bar under the button shows how many of the year's releases are done; the load goes on if you leave the page. Each license can be withdrawn on its own, and every acceptance and withdrawal is in the audit log.
+Each shows what it covers, its text and source folded under **Read the license**, and one **I accept** box, unticked, with the statements it confirms listed beside it. **Accept all** ticks every box. Ticking the CPT license turns on the web app channel when no channel is on yet. **Accept selected and load data** accepts every ticked license, saves where CPT content is shown, and loads all of the current year; files already loaded are loaded again with what the licenses add within about a minute. While it works, the page's choices wait, and a bar under the button shows how many of the year's releases are done; the load goes on if you leave the page. Each license can be withdrawn on its own, and every acceptance and withdrawal is in the audit log.
 
 ## CPT content
 
-An Admin chooses one mode on the CPT content page or in first-run setup:
+An Admin chooses one mode on the CPT content page; accepting the CPT license in first-run setup or on the Licenses page chooses CPT codes from CMS files:
 
 | Mode | What it does |
 | --- | --- |
@@ -96,7 +96,7 @@ An Admin chooses one mode on the CPT content page or in first-run setup:
 | CPT codes from CMS files | Keeps the CPT rows of the CMS files a license page covers |
 | CPT codes from CMS files and your own AMA file | Keeps the CPT rows, as the mode above does, and adds descriptions from the operator's own AMA data file. Pricing still uses CMS files |
 
-The last two need the license text CMS shows, whose terms are between the operator and the AMA, accepted with every statement the page lists, none pre-checked; the acceptance records who, when, the text's checksum and an end date only if the license states one. An edition year is never an end date. The permission ends, on the server that made the change at once and on the others within 10 seconds, when the Admin withdraws it, when CMS changes the text, or when a recorded end date passes, and CPT content stops being served until the text is accepted again.
+The last two need the license text CMS shows, whose terms are between the operator and the AMA, accepted by confirming every statement listed, none pre-checked: each with its own box on the CPT content page, all with the one **I accept** box on the license list; the acceptance records who, when, the text's checksum and an end date only if the license states one. An edition year is never an end date. The permission ends, on the server that made the change at once and on the others within 10 seconds, when the Admin withdraws it, when CMS changes the text, or when a recorded end date passes, and CPT content stops being served until the text is accepted again.
 
 - **Channels.** The web app, the Representational State Transfer (REST) application programming interface (API), bulk results and exports, archived file downloads and the Model Context Protocol (MCP) server each serve CPT content only when the Admin turns them on. MCP also needs the MCP line of the artificial intelligence (AI) use attestation, since its clients are AI agents. Elsewhere a CPT code or modifier is refused and search leaves it out. Bulk results and payment reconciliation reports check the exports channel each time they are shown or downloaded, not only when the job was priced: while it is off, a line priced with a Level I code or modifier is shown as unavailable for that reason, and a report row compared with one as having no comparable estimate, without amounts or steps, and job totals leave it out. The codes and amounts from the user's own files stay.
 - **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.

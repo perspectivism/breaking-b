@@ -68,6 +68,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0060: Change checks report instead of holding](0060-change-checks-report.md) | Accepted | ING-07, ING-13, ADM-04, ADM-06, OBS-01 |
 | [0061: The deploy scripts need bash 5](0061-deploy-scripts-need-bash-5.md) | Accepted | DEP-01, DEP-04, CI-01 |
 | [0062: Visits in a surgery's global package](0062-global-surgical-package.md) | Accepted | ENG-03, ENG-09, MOD-03, PS-05 |
+| [0063: Simple first use](0063-simple-first-use.md) | Accepted | ADM-04, ADM-10, CPT-04, CPT-10, DSN-01, DSN-09, SRCH-01, WS-01, WS-07 |
 
 ## Related
 
