@@ -200,10 +200,10 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Available pricing dates | `availablePricingDates` | `availablePricingDates` |
 | Estimate unavailable | `422`, `reason` | `unpriced`, `reason` |
 | ZIP code | `location.zip` | `location.zip` |
-| Find the hospital | `POST /api/v1/hospitals/search` | none: the CCN is passed directly ([open item 76](open-items.md)) |
-| Hospital's CMS Certification Number (CCN) | `location.ccn` | `location.ccn` |
-| Find the CBSA by county | `POST /api/v1/counties/search` | none: the CBSA is passed directly |
-| Area's core-based statistical area (CBSA) | `location.cbsa` | `location.cbsa` |
+| Hospital, searched by name, CCN or NPI | `POST /api/v1/hospitals/search` | none: the CCN is passed directly ([open item 76](open-items.md)) |
+| Hospital: the CCN of the one chosen | `location.ccn` | `location.ccn` |
+| County, searched by name or FIPS code | `POST /api/v1/counties/search` | none: the CBSA is passed directly |
+| County: the core-based statistical area (CBSA) it lies in | `location.cbsa` | `location.cbsa` |
 | Price by state instead | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |
 | Price as published on a date | `publishedAsOf` | `publishedAsOf` |

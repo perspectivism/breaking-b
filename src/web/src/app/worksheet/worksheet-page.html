@@ -205,114 +205,69 @@
       }
       @if (asksCcn()) {
         <div class="field">
-          <label for="hospital-search">Find the hospital</label>
-          <app-hospital-search
-            [date]="store.searchDate()"
-            [disabled]="locked()"
-            (chosen)="chooseHospital($event)"
-          />
-          <p id="hospital-search-hint" class="hint">
-            By name, CCN or NPI, from CMS's OPPS impact file for the year of service.
-          </p>
-        </div>
-        <div class="field">
           <label [for]="id('ccn', null)">
-            Hospital's CMS Certification Number (CCN)
-            @if (needsCcn()) {
-              <span class="need">needed for the hospital's amount</span>
-            } @else {
-              <span class="need">optional</span>
-            }
+            Hospital
+            <span class="need">name, CCN or NPI</span>
             <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('ccn')"
               >Changed</app-status
             >
           </label>
-          <input
-            [id]="id('ccn', null)"
-            type="text"
-            autocapitalize="characters"
-            spellcheck="false"
-            [maxLength]="shapes.ccn.maxLength"
+          <app-place-search
+            kind="hospital"
+            [fieldId]="id('ccn', null)"
             [value]="worksheet().ccn"
-            [readOnly]="locked()"
-            [attr.aria-invalid]="problem('ccn', null) ? true : null"
-            [attr.aria-describedby]="describedBy('ccn', null, 'ccn-hint')"
-            (input)="setWorksheet('ccn', $any($event.target).value)"
-            (blur)="leave('ccn', null)"
+            [date]="store.searchDate()"
+            placeholder="Search for the hospital"
+            [disabled]="locked()"
+            [invalid]="problem('ccn', null) !== null"
+            [describedBy]="describedBy('ccn', null, 'ccn-hint')"
+            (changed)="setWorksheet('ccn', $event)"
+            (left)="leave('ccn', null)"
           />
-          <p id="ccn-hint" class="hint">
-            @if (hospital(); as chosen) {
-              @if (chosen.ccn === worksheet().ccn) {
-                {{ chosen.name }}.
-              }
-            }
-            The CCN sets the wage index, with the hospital's reclassifications.
-          </p>
-          @if (problem("ccn", null); as message) {
-            <p class="error" [id]="id('ccn', null) + '-error'">{{ message }}</p>
+          @if (problem("ccn", null)) {
+            <p class="error" [id]="id('ccn', null) + '-error'">
+              Choose a hospital from the list, or enter its six-character CCN.
+            </p>
           }
+          <p id="ccn-hint" class="hint">Its CMS Certification Number (CCN) sets the local rate.</p>
         </div>
       }
-      @if (asksCbsa()) {
-        <div class="field">
-          <label for="county-search">Find the CBSA by county</label>
-          <app-county-search
-            [date]="store.searchDate()"
-            [disabled]="locked()"
-            (chosen)="chooseCounty($event)"
-          />
-          <p id="county-search-hint" class="hint">
-            By county and state, or FIPS code, from CMS's county to CBSA crosswalk for the year of
-            service. In Connecticut, choose the planning region.
-          </p>
-        </div>
+      <!-- Without a hospital, the area it is in gives a labeled estimate. -->
+      @if (asksCbsa() && (!hospitalKnown() || worksheet().cbsa !== "")) {
         <div class="field">
           <label [for]="id('cbsa', null)">
-            @if (asksCcn()) {
-              Area's core-based statistical area (CBSA), when the CCN is not known
-            } @else {
-              Ambulatory surgical center's core-based statistical area (CBSA)
-            }
-            @if (needsCbsa()) {
-              <span class="need">needed for the center's amount</span>
-            } @else {
-              <span class="need">optional</span>
-            }
+            {{ asksCcn() ? "Hospital not listed? Its county" : "The surgical center's county" }}
+            <span class="need">{{ needsCbsa() ? "sets the local rate" : "optional" }}</span>
             <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('cbsa')"
               >Changed</app-status
             >
           </label>
-          <input
-            [id]="id('cbsa', null)"
-            type="text"
-            inputmode="numeric"
-            [maxLength]="shapes.cbsa.maxLength"
+          <app-place-search
+            kind="county"
+            [fieldId]="id('cbsa', null)"
             [value]="worksheet().cbsa"
-            [readOnly]="locked()"
-            [attr.aria-invalid]="problem('cbsa', null) ? true : null"
-            [attr.aria-describedby]="describedBy('cbsa', null, 'cbsa-hint')"
-            (input)="setWorksheet('cbsa', $any($event.target).value)"
-            (blur)="leave('cbsa', null)"
+            [date]="store.searchDate()"
+            placeholder="County and state, or CBSA"
+            [disabled]="locked()"
+            [invalid]="problem('cbsa', null) !== null"
+            [describedBy]="describedBy('cbsa', null, 'cbsa-hint')"
+            (changed)="setWorksheet('cbsa', $event)"
+            (left)="leave('cbsa', null)"
           />
+          @if (problem("cbsa", null)) {
+            <p class="error" [id]="id('cbsa', null) + '-error'">
+              Choose a county from the list, or enter its area's five-digit number (CBSA).
+            </p>
+          }
           <p id="cbsa-hint" class="hint">
-            @if (county(); as chosen) {
-              @if (chosen.cbsa === worksheet().cbsa) {
-                {{ chosen.name }}, {{ chosen.state }}.
-              }
-            }
-            Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
-            them.
+            Rates follow its core-based statistical area (CBSA). In Connecticut, choose the planning
+            region.
             @if (asksCcn()) {
-              Without a CCN, the hospital's amount is a labeled estimate from the area's wage index.
-            } @else {
-              Half of the center's rate is adjusted by the area's wage index.
+              The estimate is labeled as based on the area.
             }
-            Left blank, the CBSA the ZIP code lies in is used where it lies in only one, labeled as
+            Left blank, the ZIP code's area is used where it lies in only one, labeled as
             approximate.
           </p>
-          @if (problem("cbsa", null); as message) {
-            <p class="error" [id]="id('cbsa', null) + '-error'">{{ message }}</p>
-          }
         </div>
       }
       <fieldset class="deductible">

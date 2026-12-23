@@ -195,7 +195,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
         await Expect(setting).ToBeFocusedAsync();
         await setting.SelectOptionAsync(new SelectOptionValue { Label = "Hospital outpatient (19, 22)" });
-        await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Combobox, new() { NameRegex = new Regex("^Hospital ") }).First).ToBeVisibleAsync();
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with a hospital outpatient department chosen.");
         Assert.Empty(await page.ViolationsAsync());
     }
@@ -939,18 +939,55 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await FillLineAsync(page, 1, Visit);
         await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
 
-        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" });
+        // One box, as for a code: a name is typed and chosen, and the box then holds the hospital's CCN, its name under it.
+        var search = page.Locator("#worksheet-ccn");
+        await Expect(page.Locator("#worksheet-cbsa")).ToBeVisibleAsync();
         await search.FillAsync("synthetic gen");
         await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SYNTHETIC GENERAL HOSPITAL" })).ToBeVisibleAsync();
         await search.PressAsync("ArrowDown");
         await search.PressAsync("Enter");
-        var ccn = page.GetByLabel("Hospital's CMS Certification Number (CCN)");
-        await Expect(ccn).ToHaveValueAsync(GeneralCcn);
-        await Expect(page.GetByText("SYNTHETIC GENERAL HOSPITAL.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(search).ToHaveValueAsync(GeneralCcn);
+        await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("SYNTHETIC GENERAL HOSPITAL");
+
+        // With the hospital known, its county is not asked, nor the ZIP code: the hospital is the place.
+        await Expect(page.Locator("#worksheet-cbsa")).ToHaveCountAsync(0);
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
         Assert.Empty(await page.ViolationsAsync());
+    }
+
+    // A CCN typed whole names its hospital with no choosing; text that is no hospital is never priced with, and says so once
+    // the box is left; the name comes back with a restored draft (PS-06, DSN-09).
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_typed_CCN_names_its_hospital_and_other_text_is_refused()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Visit);
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        var search = page.Locator("#worksheet-ccn");
+        await search.PressSequentiallyAsync("synthetic");
+        await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Hospitals found" })).ToBeVisibleAsync();
+        await Expect(page.Locator("#worksheet-ccn-error")).ToHaveCountAsync(0);
+        await search.BlurAsync();
+        await Expect(page.Locator("#worksheet-ccn-error")).ToHaveTextAsync("Choose a hospital from the list, or enter its six-character CCN.");
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        var prices = Count(page, "/api/v1/price");
+        await page.Locator("#price").ClickAsync();
+        await Expect(search).ToBeFocusedAsync();
+        Assert.Equal(0, prices());
+
+        await search.FillAsync(GeneralCcn.ToLowerInvariant());
+        await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("SYNTHETIC GENERAL HOSPITAL");
+        await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Hospitals found" })).ToBeHiddenAsync();
+        await search.BlurAsync();
+        await Expect(page.Locator("#worksheet-ccn-error")).ToHaveCountAsync(0);
+
+        await page.ReloadAsync();
+        await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("SYNTHETIC GENERAL HOSPITAL");
     }
 
     // The synthetic visit at a hospital in the synthetic CBSA, wage index 1.1 (TestWorld.ForZipAreas): 60 percent of the
@@ -968,13 +1005,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await FillLineAsync(page, 1, Visit);
             await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
 
-            var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Find the CBSA by county" });
+            var search = page.Locator("#worksheet-cbsa");
             await search.FillAsync("somewhere xx");
             await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SOMEWHERE, XX" })).ToContainTextAsync("Synthetic Urban");
             await search.PressAsync("ArrowDown");
             await search.PressAsync("Enter");
             await Expect(page.Locator("#worksheet-cbsa")).ToHaveValueAsync(new string('7', 5));
-            await Expect(page.GetByText("SOMEWHERE, XX.", new() { Exact = false })).ToBeVisibleAsync();
+            await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("SOMEWHERE, XX");
 
             await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await Expect(page.GetByText("$106.00").First).ToBeVisibleAsync();

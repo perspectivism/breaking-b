@@ -127,17 +127,17 @@ screenshots:
       - docs/ai-features.md
   - file: worksheet-fields.png
     page: Worksheet, Lines
-    state: A line for the cane with NU on 2026-05-01, with the charge field the code needs and the reason for it open.
+    state: A line for the cane with NU on 2026-05-01, with its Medicare rate and the charge field the code needs.
     viewport: 1280
     theme: light
-    alt: The search box above a line for a synthetic cane with its description, its Medicare rate of $100.00, its code, modifier, date and units, and the charge field the code needs, with the reason for asking open below it.
+    alt: The search box above a line for a synthetic cane with its description, its Medicare rate of $100.00, its code, modifier, date and units, and the charge field the code needs.
     usedIn:
       - docs/pricing-explanations.md
   - file: worksheet-hospital.png
     page: Worksheet, Setting
-    state: A line for the synthetic hospital visit on 2026-05-01 in a hospital outpatient department, with Find the hospital open on "synthetic".
+    state: A line for the synthetic hospital visit on 2026-05-01 in a hospital outpatient department, with the Hospital box open on "synthetic".
     viewport: 1280
     theme: light
-    alt: "The worksheet's setting and place of service set to Hospital outpatient (19, 22), with Find the hospital listing two synthetic hospitals found by name."
+    alt: 'The setting and place of service set to Hospital outpatient (19, 22), and "synthetic" typed in the Hospital box, which lists two synthetic hospitals with their CCNs.'
     usedIn:
       - docs/pricing-explanations.md

@@ -26,11 +26,10 @@ import { PhraseLookup } from '../lookup/phrase-lookup';
 import { typing } from '../shell/shortcuts';
 import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
 import { CodeSearch } from './code-search';
-import { CountySearch } from './county-search';
-import { HospitalSearch } from './hospital-search';
 import { ModifierPicker } from './modifier-picker';
 import { LineRates } from './line-rates';
 import { PasteRows } from './paste-rows';
+import { PlaceSearch } from './place-search';
 import { PricePanel } from './price-panel';
 import {
   blankLine,
@@ -45,6 +44,7 @@ import {
   type LineField,
   matches,
   nextLine,
+  normalize,
   removeLine,
   setCode,
   setLine,
@@ -105,13 +105,12 @@ function inDialog(event: KeyboardEvent): boolean {
   imports: [
     ClampedText,
     CodeSearch,
-    CountySearch,
     Explain,
-    HospitalSearch,
     ModifierPicker,
     NgTemplateOutlet,
     PasteRows,
     PhraseLookup,
+    PlaceSearch,
     PricePanel,
     Results,
     Status,
@@ -228,14 +227,11 @@ export class WorksheetPage {
   protected readonly asksCbsa = computed(() => hasArea(this.worksheet().setting));
   /** Whether the hospital is asked for: the hospital outpatient department setting is chosen (PS-06). */
   protected readonly asksCcn = computed(() => this.worksheet().setting === 'outpatientHospital');
-  protected readonly needsCcn = computed(() =>
-    [...this.store.needs().values()].some(
-      (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'ccn'),
-    ),
+  /** A hospital's CCN is entered whole, so the area that stands in for it is not asked. */
+  protected readonly hospitalKnown = computed(
+    () =>
+      this.asksCcn() && matches(inputShapes.ccn, normalize(inputShapes.ccn, this.worksheet().ccn)),
   );
-  /** The hospital last chosen in the search, named beside its CCN while the CCN is unchanged. */
-  protected readonly hospital = signal<Schemas['HospitalItem'] | null>(null);
-  protected readonly county = signal<Schemas['CountyItem'] | null>(null);
   protected readonly needsCbsa = computed(() =>
     [...this.store.needs().values()].some(
       (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'cbsa'),
@@ -516,18 +512,6 @@ export class WorksheetPage {
             : { ...ws, [field]: value },
       field === 'setting' ? null : `ws:${field}`,
     );
-  }
-
-  /** A county chosen in the search enters its CBSA (WS-01). */
-  protected chooseCounty(item: Schemas['CountyItem']): void {
-    this.county.set(item);
-    this.setWorksheet('cbsa', item.cbsa);
-  }
-
-  /** A hospital chosen in the search enters its CCN (PS-06). */
-  protected chooseHospital(item: Schemas['HospitalItem']): void {
-    this.hospital.set(item);
-    this.setWorksheet('ccn', item.ccn);
   }
 
   protected setRate(key: string, value: string): void {
@@ -1112,9 +1096,9 @@ export class WorksheetPage {
       case 'zip':
         return 'Add a ZIP code to see the rate';
       case 'ccn':
-        return 'Find the hospital to see the rate';
+        return 'Choose the hospital to see the rate';
       case 'cbsa':
-        return 'Find the county to see the rate';
+        return 'Choose the county to see the rate';
       case 'rentalMonth':
         return 'Enter the rental month to see the rate';
       case 'patients':

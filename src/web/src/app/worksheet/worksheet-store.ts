@@ -159,8 +159,9 @@ export class WorksheetStore {
     const ws = this.worksheet();
     // A hospital or an area found for the facility is a place of its own.
     const placed =
-      (ws.setting === 'outpatientHospital' && ws.ccn.trim() !== '') ||
-      (hasArea(ws.setting) && ws.cbsa.trim() !== '');
+      (ws.setting === 'outpatientHospital' &&
+        matches(inputShapes.ccn, normalize(inputShapes.ccn, ws.ccn))) ||
+      (hasArea(ws.setting) && matches(inputShapes.cbsa, ws.cbsa));
     return (
       !placed &&
       !this.national() &&

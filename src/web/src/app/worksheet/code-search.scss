@@ -88,3 +88,10 @@ input::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
 }
+
+// The hospital or county chosen, under its identifier.
+.named {
+  margin: var(--space-1) 0 0;
+  color: var(--color-accent);
+  font-weight: 600;
+}

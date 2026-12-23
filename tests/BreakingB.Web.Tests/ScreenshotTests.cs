@@ -129,11 +129,10 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await page.ScreenshotAsync(new() { Clip = new() { X = 0, Y = 0, Width = 1280, Height = list.Y + list.Height + 24 }, Animations = ScreenshotAnimations.Disabled });
     }
 
-    /// <summary>A line for the cane, which needs a charge, with the reason for the charge open.</summary>
+    /// <summary>A line for the cane, which needs a charge, with its Medicare rate.</summary>
     private async Task<byte[]> WorksheetFieldsAsync()
     {
         var page = await ReadyAsync(1280);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First.ClickAsync();
         await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
         return await page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).ScreenshotAsync(Shot());
     }
@@ -146,13 +145,13 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         await page.GetByLabel("Line 1 code").FillAsync(Visit);
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
         await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
-        await page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" }).FillAsync("synthetic");
+        await page.Locator("#worksheet-ccn").FillAsync("synthetic");
         await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SYNTHETIC GENERAL HOSPITAL" })).ToBeVisibleAsync();
         var area = await page.EvaluateAsync<double[]>(
             """
             () => {
               const top = document.querySelector('#setting').closest('.field').getBoundingClientRect();
-              const list = document.querySelector('app-hospital-search [role="listbox"]').getBoundingClientRect();
+              const list = document.querySelector('app-place-search [role="listbox"]').getBoundingClientRect();
               const left = Math.min(top.left, list.left);
               const right = Math.max(top.right, list.right);
               return [left + scrollX, top.top + scrollY, right - left, list.bottom - top.top];
