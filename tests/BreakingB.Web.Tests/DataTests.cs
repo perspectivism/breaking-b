@@ -28,6 +28,18 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     public async Task The_data_page_lists_releases_by_status_and_follows_a_load(int width)
     {
         var page = await OpenAsync(width);
+        // A worksheet line, so a load ended on this page makes it ask again what it needs (WS-02).
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        var asked = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/api/v1/required-inputs", StringComparison.Ordinal))
+            {
+                asked++;
+            }
+        };
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Medicare data", Level = 1 })).ToBeVisibleAsync();
 
@@ -59,8 +71,11 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByText($"{name}: Loading Medicare data.")).ToBeVisibleAsync();
         await Expect(row).ToContainTextAsync("Loading");
 
+        var before = asked;
         await web.FinishLoadsAsync(name);
         await Expect(page.GetByText($"{name}: Medicare data loaded.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await page.WaitForTimeoutAsync(500);
+        Assert.True(asked > before, "The worksheet line was not asked about again after the load.");
     }
 
     [Theory]

@@ -196,6 +196,17 @@ export class WorksheetStore {
     effect(() => {
       this.describe(this.worksheet().lines);
     });
+    // What each line needs may differ with data loaded on any page: every line asks again, keeping the fields shown
+    // until the answers come.
+    effect(() => {
+      if (this.loads.loaded() > 0) {
+        untracked(() => {
+          this.answered.clear();
+          this.stale = true;
+          this.ask(this.worksheet().lines, this.worksheet().setting);
+        });
+      }
+    });
     inject(DOCUMENT).defaultView?.addEventListener('beforeunload', (event) => {
       if (this.leaveWarning()) {
         event.preventDefault();
@@ -242,8 +253,7 @@ export class WorksheetStore {
     if (!this.inFlight()) {
       this.typing = null;
       this.undone.set(false);
-      this.history.update(undo);
-      this.follow();
+      this.step(undo);
     }
   }
 
@@ -251,9 +261,27 @@ export class WorksheetStore {
     if (!this.inFlight()) {
       this.typing = null;
       this.undone.set(false);
-      this.history.update(redo);
-      this.follow();
+      this.step(redo);
     }
+  }
+
+  /** Moves through history; a priced line it takes away is offered back in a note, as a removal is. */
+  private step(move: (h: History<Worksheet>) => History<Worksheet>): void {
+    const before = this.worksheet();
+    this.history.update(move);
+    const after = this.worksheet();
+    const priced = new Set(this.priced()?.worksheet.lines.map((l) => l.key));
+    const offered = new Set(this.removedLines().map((r) => r.line.key));
+    before.lines.forEach((line, index) => {
+      if (
+        priced.has(line.key) &&
+        !offered.has(line.key) &&
+        !after.lines.some((l) => l.key === line.key)
+      ) {
+        this.removedLines.update((r) => [...r, { line, index }]);
+      }
+    });
+    this.follow();
   }
 
   /** Ends a typing step, so the next keystroke starts a new one. */
@@ -318,12 +346,6 @@ export class WorksheetStore {
     };
     try {
       const end = await this.loads.follow(ids, show);
-      if (end.status === 'complete' || end.status === 'partial') {
-        // What each line needs may differ with the data loaded: ask again, keeping the fields shown until the answers come.
-        this.answered.clear();
-        this.stale = true;
-        this.ask(this.worksheet().lines, this.worksheet().setting);
-      }
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
         // Reported beside the load when the reprice ends; focus stays where the person is. One that cannot start, fails
         // or is canceled is left to them; with no lines there is nothing to reprice.
@@ -650,7 +672,6 @@ export class WorksheetStore {
     this.changedAmounts.set(new Set());
     this.removedLines.set([]);
     this.sequence = worksheet.lines.map((l) => l.key);
-    this.answered.clear();
     this.failure.set(null);
     this.serverProblems.set([]);
     this.restored.set(false);
@@ -660,7 +681,7 @@ export class WorksheetStore {
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
   // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
   // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
-  // Answers are kept by what was asked until data is loaded, so a line that comes back, by a note's Undo, the Edits Undo
+  // Answers are kept by what was asked until data is loaded on any page, so a line that comes back, by a note's Undo, the Edits Undo
   // or Redo, or a copy, shows whole at once rather than growing when the answer comes. A line already on the worksheet
   // asks again whenever its code, modifiers or date change.
   private readonly answered = new Map<string, LineNeeds>();

@@ -69,6 +69,8 @@ const labels: Record<Conditional, string> = {
 const noteHold = 300;
 /** How much of a copy shows below the window's edge after Duplicate, in pixels. */
 const copyShown = 80;
+/** How much of a copy showing already counts as a sign of it, in pixels. */
+const copyHint = 24;
 
 const lineFields: Partial<Record<keyof LineDraft, string>> = {
   charge: 'charge',
@@ -77,6 +79,7 @@ const lineFields: Partial<Record<keyof LineDraft, string>> = {
   modifiers: 'modifiers',
   patients: 'patients on the trip',
   qpStatus: 'qualifying participant status',
+  rateFinding: 'chosen web rate',
   rentalMonth: 'rental month',
   session: 'same session',
   suppliedRate: 'your rate',
@@ -88,6 +91,7 @@ const worksheetFields: Partial<Record<keyof Worksheet, string>> = {
   cbsa: 'CBSA',
   ccn: 'CCN',
   deductible: 'Part B deductible',
+  mipsPercent: 'MIPS percent',
   participation: 'Medicare participation',
   providerType: 'practitioner',
   publishedAsOf: 'published as of',
@@ -109,15 +113,30 @@ function fieldChanges(before: Worksheet, after: Worksheet): string[] {
   after.lines.forEach((line, i) => {
     const was = before.lines.find((l) => l.key === line.key);
     if (was) {
-      for (const [field, name] of Object.entries(lineFields)) {
-        const f = field as keyof LineDraft;
-        if (JSON.stringify(was[f]) !== JSON.stringify(line[f])) {
-          said.push(`line ${String(i + 1)} ${name}`);
-        }
+      const names = Object.entries(lineFields)
+        .filter(([field]) => {
+          const f = field as keyof LineDraft;
+          return JSON.stringify(was[f]) !== JSON.stringify(line[f]);
+        })
+        .map(([, name]) => name);
+      if (names.length > 0) {
+        said.push(`line ${String(i + 1)} ${andList(names)}`);
       }
     }
   });
   return said;
+}
+
+/** Whether two worksheets hold the same lines, in the same order. */
+function sameLines(a: readonly LineDraft[], b: readonly LineDraft[]): boolean {
+  return a.length === b.length && a.every((line, i) => line.key === b[i]?.key);
+}
+
+/** "a", "a and b", "a, b and c". */
+function andList(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 }
 
 /** What to say for a line that came, given its number, and when it was asked for. */
@@ -361,7 +380,8 @@ export class WorksheetPage {
           }, 1000);
         }
         const number = (key: string) => String(lines.findIndex((l) => l.key === key) + 1);
-        const said = this.leading ? [this.leading] : [];
+        const leading = this.leading;
+        const said = leading ? [leading] : [];
         this.leading = '';
         for (const [key, item] of news) {
           const names = added.filter((f) => f.key === key).map((f) => f.name);
@@ -379,7 +399,7 @@ export class WorksheetPage {
           said.push(`Line ${number(key)} now has ${fieldNames(names)}.`);
         }
         if (said.length > 0) {
-          this.say(said.join(' '));
+          this.say(said.join(' '), news.size === 0 && !leading);
         }
       });
     });
@@ -691,10 +711,23 @@ export class WorksheetPage {
         pageMoved();
       }
     };
-    const up = (): void => {
+    // A click comes after its pointer-up, on touch in a later task: the notes wait for it, or a moment, so the press
+    // acts on what was under it. A press that turns into scrolling has no click.
+    let timer = 0;
+    const clicked = (): void => {
+      document.removeEventListener('click', clicked, true);
+      clearTimeout(timer);
+      setTimeout(release);
+    };
+    const up = (event: PointerEvent): void => {
       document.removeEventListener('pointerup', up, true);
       document.removeEventListener('pointercancel', up, true);
-      setTimeout(release);
+      if (event.type === 'pointercancel') {
+        setTimeout(release);
+      } else {
+        document.addEventListener('click', clicked, true);
+        timer = window.setTimeout(clicked, 400);
+      }
     };
     const down = (event: PointerEvent): void => {
       if (outside(event.target)) {
@@ -733,12 +766,20 @@ export class WorksheetPage {
   }
 
   /** Says something for screen readers, heard again even when it repeats (WS-06). */
-  private say(text: string): void {
+  private say(text: string, after = false): void {
+    // Fields that appear just after something was said are said with it, not in its place.
+    const now = Date.now();
+    const full =
+      after && this.said.text && now - this.said.at < 1000 ? `${this.said.text} ${text}` : text;
+    this.said = { text: full, at: now };
     this.appeared.set('');
     setTimeout(() => {
-      this.appeared.set(text);
+      this.appeared.set(full);
     });
   }
+
+  /** What was said last, and when. */
+  private said = { text: '', at: 0 };
 
   /**
    * Says what an edit that is not typing did: the lines it took away at once, then a line it brought back with its
@@ -799,6 +840,9 @@ export class WorksheetPage {
       );
     } else {
       this.searchAdded.set(this.locked() ? 'Nothing added while pricing' : '');
+      if (this.locked()) {
+        this.say('Nothing added while pricing.');
+      }
     }
     this.afterRender(() => {
       const search = document.getElementById('code-search');
@@ -819,7 +863,11 @@ export class WorksheetPage {
   }
 
   private step(event: Event, way: 'undo' | 'redo'): void {
-    if (this.locked() || !(way === 'undo' ? this.store.canUndo() : this.store.canRedo())) {
+    if (
+      this.locked() ||
+      this.justPressed(event) ||
+      !(way === 'undo' ? this.store.canUndo() : this.store.canRedo())
+    ) {
       return;
     }
     const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -837,7 +885,11 @@ export class WorksheetPage {
     this.sayLines(
       before.lines,
       (key) => (way === 'undo' || offered.has(key) ? 'restored' : 'added'),
-      changed.length > 0 ? `${done}: ${changed.join(', ')}.` : '',
+      changed.length > 0
+        ? `${done}: ${changed.join(', ')}.`
+        : sameLines(before.lines, this.worksheet().lines)
+          ? `${done}.`
+          : '',
     );
     this.afterRender(() => {
       if (button && top !== undefined) {
@@ -869,10 +921,10 @@ export class WorksheetPage {
     if (copy) {
       this.addNews(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
       const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-      // The copy's start comes into view below the button, which stays in view.
+      // When none of the copy shows, its start comes into view below the button, which stays in view.
       this.afterRender(() => {
         const start = document.getElementById(this.id('code', copy.key))?.closest('tbody');
-        if (button && start) {
+        if (button && start && start.getBoundingClientRect().top > window.innerHeight - copyHint) {
           const by = Math.min(
             start.getBoundingClientRect().top + copyShown - window.innerHeight,
             button.getBoundingClientRect().top - 8,

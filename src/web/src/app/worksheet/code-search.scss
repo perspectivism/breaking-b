@@ -59,3 +59,9 @@ li[aria-selected="true"] {
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);
 }
+
+// The placeholder also says what search just added, so it takes the theme's secondary text colour, legible in both themes.
+input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}

@@ -182,8 +182,10 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(evidence).ToContainTextAsync("SHA-256");
         await Expect(evidence.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" })).ToBeVisibleAsync();
 
-        // The other end of the link moves focus back to the value.
-        await Press(evidence.GetByRole(AriaRole.Button).Filter(new() { HasText = "in step 1" }), touch);
+        // The other end of the link, no taller than its text, moves focus back to the value.
+        var back = evidence.GetByRole(AriaRole.Button).Filter(new() { HasText = "in step 1" });
+        Assert.Equal("0px", await back.EvaluateAsync<string>("b => getComputedStyle(b.querySelector('.where')).minHeight"));
+        await Press(back, touch);
         await Expect(published).ToBeFocusedAsync();
 
         // By keyboard: a value the charge came from, then its File rows view.

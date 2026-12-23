@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, type LoadWhat, type Schemas } from '../api/api';
 
@@ -41,6 +41,8 @@ export function loadOutcome(status: LoadStatus): string {
 @Injectable({ providedIn: 'root' })
 export class Loads {
   private readonly api = inject(Api);
+  /** Raised when a load followed on any page ends with data loaded, so what was read from the old data is read again. */
+  readonly loaded = signal(0);
 
   /**
    * Asks for the releases, or all of a year, joining any load already running, then checks as often as the server
@@ -62,6 +64,9 @@ export class Loads {
       }
       status = await firstValueFrom(this.api.loadStatus(status.id));
       update(status);
+    }
+    if (status.status === 'complete' || status.status === 'partial') {
+      this.loaded.update((n) => n + 1);
     }
     return status;
   }

@@ -197,8 +197,7 @@ kbd {
 }
 
 // What the ZIP code lookup says keeps room for its longest text, so nothing below it moves when the answer comes.
-.where {
-  display: block;
+.zip-where {
   min-height: 2lh;
 }
 
@@ -227,7 +226,7 @@ kbd {
     inset-inline-end: 0;
   }
 
-  .where {
+  .zip-where {
     min-height: 3lh;
   }
 

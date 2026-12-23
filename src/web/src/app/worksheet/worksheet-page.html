@@ -94,39 +94,42 @@
     @if (problem("zip", null); as message) {
       <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
     }
-    <div id="zip-where" class="where" aria-live="polite">
-      @switch (located().kind) {
-        @case ("none") {
-          <span class="hint">Its state and locality show here.</span>
-        }
-        @case ("checking") {
-          <span class="hint">Looking up this ZIP code…</span>
-        }
-        @case ("failed") {
-          <span class="hint"
-            >The ZIP code lookup failed. It is tried again when you leave a field or price.</span
-          >
-        }
-        @case ("done") {
-          @if (located(); as l) {
-            @if (l.kind === "done") {
-              @if (l.location.status === "found") {
-                <span class="hint">
-                  State {{ l.location.state }}
-                  @if (l.location.locality) {
-                    · locality {{ l.location.locality }}
-                  }
-                  @if (l.location.contractor) {
-                    · contractor {{ l.location.contractor }}
-                  }
-                </span>
-              } @else {
-                <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
+    <!-- Room for the lookup's longest text, kept whatever it says; the resting hint stays out of the live region. -->
+    <div class="zip-where">
+      @if (located().kind === "none") {
+        <span class="hint">Its state and locality show here.</span>
+      }
+      <div id="zip-where" class="where" aria-live="polite">
+        @switch (located().kind) {
+          @case ("checking") {
+            <span class="hint">Looking up this ZIP code…</span>
+          }
+          @case ("failed") {
+            <span class="hint"
+              >The ZIP code lookup failed. It is tried again when you leave a field or price.</span
+            >
+          }
+          @case ("done") {
+            @if (located(); as l) {
+              @if (l.kind === "done") {
+                @if (l.location.status === "found") {
+                  <span class="hint">
+                    State {{ l.location.state }}
+                    @if (l.location.locality) {
+                      · locality {{ l.location.locality }}
+                    }
+                    @if (l.location.contractor) {
+                      · contractor {{ l.location.contractor }}
+                    }
+                  </span>
+                } @else {
+                  <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
+                }
               }
             }
           }
         }
-      }
+      </div>
     </div>
   </div>
 
@@ -990,8 +993,8 @@
   @if (store.removed().length > 0) {
     <ul class="removed-notes note" aria-label="Removed lines">
       @for (r of store.removed(); track r.line.key) {
+        <!-- Undo comes first, so each note's Undo is in the same place whatever the note says. -->
         <li>
-          Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
           <button
             type="button"
             class="link"
@@ -1002,6 +1005,7 @@
           >
             Undo
           </button>
+          Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
         </li>
       }
     </ul>
