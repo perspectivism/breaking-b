@@ -200,6 +200,8 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Glossary", Level = 1 })).ToBeVisibleAsync();
         var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
         await Expect(top).ToHaveCountAsync(0);
+        // The heading stands before the terms come in; until they do there is nothing to scroll.
+        await page.WaitForFunctionAsync("() => document.documentElement.scrollHeight > 3 * window.innerHeight");
         await page.EvaluateAsync("() => window.scrollTo(0, document.documentElement.scrollHeight)");
         await top.ClickAsync();
         await Expect(top).ToHaveCountAsync(0);
@@ -254,6 +256,8 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
     {
         var page = await web.OpenAsync();
         await page.GotoAsync("/");
+        // A key pressed before the app has started goes nowhere.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("?");
 
         var help = page.GetByRole(AriaRole.Dialog, new() { Name = "Help" });
@@ -309,6 +313,8 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
     {
         var page = await web.OpenAsync(motion: ReducedMotion.Reduce);
         await page.GotoAsync("/");
+        // A key pressed before the app has started goes nowhere.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("?");
         await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Help" })).ToBeVisibleAsync();
 

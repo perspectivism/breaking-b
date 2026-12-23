@@ -398,6 +398,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await reconciliation.GetByRole(AriaRole.Button, new() { Name = "Delete reconciliation" }).ClickAsync();
         await Expect(rows).ToHaveCountAsync(0);
         await page.ReloadAsync();
+        await Expect(reconciliation).ToBeVisibleAsync();
         await Expect(files).ToHaveCountAsync(0);
 
         // Attach 835 on the complete job's page compares at once.
