@@ -191,6 +191,64 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Equal(1, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
     }
 
+    // CMS never moved the base units before 2022, whose addresses are under /medicare/. They were read without their license
+    // for good: the license page of such an address was not recognized, and another try read the same filtered copy again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "ING-14")]
+    public async Task Base_units_at_an_older_address_load_once_their_license_is_accepted(bool retried)
+    {
+        const string Folder = "/medicare/medicare-fee-for-service-payment/physicianfeesched/downloads/";
+        await using var bench = await Bench.CreateAsync("anesthesia-base-units");
+        (string Name, string Path, string Member)[] years =
+        [
+            ("2022 Anesthesia base units by CPT code (ZIP)", "/files/zip/2022.zip", "Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt"),
+            ("2018 Anesthesia Base Units by CPT Code (ZIP)", $"{Folder}2018-anesthesia-baseunits-cpt.zip", "cms1676f_cy_2018_anesthesia_base_units.txt"),
+            ("2011 Anesthesia Base Units by CPT Code (ZIP)", $"{Folder}2011anesbasefin.zip", "2011anesBASEfin.txt"),
+        ];
+        bench.Cms.Links(AnesthesiaPage, [.. years.Select(y => (y.Name, y.Path))]);
+        foreach (var (name, path, member) in years)
+        {
+            bench.Cms.File(path, Files.Zip(
+                (member, System.Text.Encoding.UTF8.GetBytes($"CODE\t{name[..4]}\n\tBASE\n\tUNIT\n{Files.LevelOneShape}\t5\n")), ("padding", new byte[10_000])));
+            bench.Cms.Page($"https://www.cms.gov/license/ama?file={path}", "<h1>The terms.</h1>");
+        }
+
+        await bench.CheckAsync();
+        foreach (var (name, _, _) in years)
+        {
+            Assert.Equal("held file", await bench.StatusAsync(name));
+        }
+
+        await bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        if (retried)
+        {
+            foreach (var (name, _, _) in years)
+            {
+                Assert.Equal("Done.", await bench.CommandAsync("retry", name));
+            }
+        }
+        else
+        {
+            await bench.CheckAsync();
+        }
+
+        foreach (var (name, _, _) in years)
+        {
+            Assert.Equal("rejected", await bench.StatusAsync(name));
+            Assert.Equal("published", await bench.StatusAsync(name, revision: 2));
+        }
+
+        Assert.Equal(3, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
+    }
+
     // The law gives the increase and the work floor in CMS's CY 2027 file only to services before April 1, 2027 (H.R. 1520,
     // sections 301 and 304), so no later day takes its factors, and the next file for 2027 waits for a person.
     [Fact]

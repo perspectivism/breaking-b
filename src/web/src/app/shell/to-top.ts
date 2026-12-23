@@ -16,14 +16,24 @@ const gap = 16;
       position: fixed;
       z-index: 0;
       inset-inline-end: var(--space-5);
-      box-shadow: var(--shadow-raised);
+      border: 1px solid var(--color-line);
+      border-radius: 50%;
+      background: var(--color-surface);
+      box-shadow: var(--shadow-card);
       animation: enter var(--motion-large) var(--motion-easing);
     }
   `,
   template: `
     @if (shown()) {
-      <button type="button" [style.inset-block-end.px]="bottom()" (click)="top()">
-        <span aria-hidden="true">↑</span> Back to top
+      <button
+        type="button"
+        class="icon"
+        aria-label="Back to top"
+        title="Back to top"
+        [style.inset-block-end.px]="bottom()"
+        (click)="top()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>
     }
   `,

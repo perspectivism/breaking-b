@@ -44,23 +44,27 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Medicare data", Level = 1 })).ToBeVisibleAsync();
 
         var codes = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data", Exact = true });
-        await Expect(codes.GetByText("Ready to price: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
+        await Expect(codes.GetByText("Dates you can price: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
         await Expect(page.GetByLabel("Year", new() { Exact = true })).ToHaveValueAsync("2026");
+        // The files behind each dataset are folded, with how many are loaded (ING-23).
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToHaveCountAsync(0);
+        await codes.GetByText(new System.Text.RegularExpressions.Regex(@"^2026 files: \d of \d loaded$")).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToContainTextAsync("Ready to price");
         await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2025");
         var held = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Synthetic codes April 2025" });
         await Expect(held).ToContainTextAsync("Needs Admin review");
         await Expect(held).ToContainTextAsync(App.HeldDetail);
-        await Expect(page.GetByText("Nothing listed for 2025.")).ToHaveCountAsync(2);
+        await Expect(page.GetByText("Medicare lists nothing here for 2025.")).ToHaveCountAsync(2);
 
-        // A held release is the Admin's to review, so 2025 has nothing for Load all; 2026 does (ADR 0045).
-        var loadAll = page.GetByRole(AriaRole.Button, new() { Name = "Load all of", Exact = false });
-        await Expect(loadAll).ToHaveCountAsync(0);
+        // A held release is the Admin's to review, so it offers no Load of its own; the year has one button (ADR 0045).
+        await Expect(held.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        var loadAll = page.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Load all ") });
         await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2026");
-        await Expect(loadAll).ToHaveAccessibleNameAsync("Load all of 2026");
-        await Expect(loadAll).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Loads every 2026 release not loaded yet"));
+        await Expect(loadAll).ToHaveAccessibleNameAsync("Load all 2026 rates");
+        await Expect(loadAll).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Everything Medicare has published for 2026 that is not loaded yet"));
 
         var name = width == 1280 ? App.AmbulanceWide : App.AmbulanceNarrow;
+        await OpenFilesAsync(page, "ambulance");
         var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = name });
         await Expect(row).ToContainTextAsync("Available to load");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
@@ -88,12 +92,17 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         var page = await web.OpenAsync(width, scheme, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/data");
+        await OpenFilesAsync(page, "hcpcs");
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToBeVisibleAsync();
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
     }
+
+    /// <summary>Opens a dataset's files, folded until asked for.</summary>
+    internal static Task OpenFilesAsync(IPage page, string dataset) =>
+        page.Locator("section.dataset").Filter(new() { HasText = $"Synthetic {dataset}" }).First.GetByText(new System.Text.RegularExpressions.Regex(@" files: ")).ClickAsync();
 
     public static TheoryData<int, ColorScheme> Screens()
     {
@@ -377,6 +386,7 @@ public sealed class LoadAfterLeavingTheDataPageTests(DataTests.App web) : IClass
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await DataTests.OpenFilesAsync(page, "ambulance");
         await page.GetByRole(AriaRole.Button, new() { Name = $"Load {DataTests.App.AmbulanceWide}", Exact = true }).ClickAsync();
         await Expect(page.GetByText($"{DataTests.App.AmbulanceWide}: Loading Medicare data.")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync();
@@ -412,11 +422,13 @@ public sealed class LoadWhileTheDataPageIsReopenedTests(DataTests.App web) : ICl
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await DataTests.OpenFilesAsync(page, "ambulance");
         await page.GetByRole(AriaRole.Button, new() { Name = $"Load {DataTests.App.AmbulanceWide}", Exact = true }).ClickAsync();
         await Expect(page.GetByText($"{DataTests.App.AmbulanceWide}: Loading Medicare data.")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync();
         await Expect(page.GetByLabel("ZIP code")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await DataTests.OpenFilesAsync(page, "ambulance");
         var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = DataTests.App.AmbulanceWide });
         await Expect(row).ToContainTextAsync("Loading");
 

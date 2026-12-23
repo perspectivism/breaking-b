@@ -48,12 +48,12 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var whoPays = page.GetByRole(AriaRole.Region, new() { Name = "Who pays the allowed amount" });
         var met = whoPays.GetByRole(AriaRole.Figure).Filter(new() { HasText = "If the deductible is met" });
         await Expect(met).ToContainTextAsync("Medicare pays $62.72");
-        await Expect(met).ToContainTextAsync("Reduction to Medicare payment $1.28");
+        await Expect(met).ToContainTextAsync("Federal cut $1.28");
         await Expect(met).ToContainTextAsync("Patient pays $16.00");
         var notMet = whoPays.GetByRole(AriaRole.Figure).Filter(new() { HasText = "If none of the deductible is paid" });
         await Expect(notMet).ToContainTextAsync("Medicare pays $0.00");
         await Expect(notMet).ToContainTextAsync("Patient pays $80.00");
-        await Expect(notMet).Not.ToContainTextAsync("Reduction to Medicare payment");
+        await Expect(notMet).Not.ToContainTextAsync("Federal cut");
         await Expect(whoPays.GetByRole(AriaRole.Figure)).ToHaveCountAsync(2);
         await Expect(whoPays).ToContainTextAsync("The patient does not pay it; the provider receives that much less.");
         await Expect(page.GetByText("$62.72")).ToHaveCountAsync(1);
@@ -76,7 +76,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         // Only rent already paid for the cane could change its amounts (chapter 20, 30.1.1): one attention note says so.
         var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
         await Expect(attention).ToContainTextAsync("Attention (1)");
-        await Expect(attention).ToContainTextAsync("Line 1 · Limits that depend on earlier rentals: It needs earlier claims that Breaking B cannot see.");
+        await Expect(attention).ToContainTextAsync("Line 1 · Limits that depend on earlier rentals: Not checked: Breaking B cannot see this patient's earlier claims.");
 
 
         // The line: fee schedule and allowed amounts, the rate's source badge, and charge review.
@@ -129,7 +129,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             // The attention list names the amounts the skipped check affects, with the catalog's text.
             var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
             await Expect(attention).ToContainTextAsync("Medically unlikely edits could change this amount and could not be evaluated.");
-            await Expect(attention).ToContainTextAsync("Affects the allowed amount, estimated Medicare payment and estimated patient responsibility.");
+            await Expect(attention).Not.ToContainTextAsync("Affects the");
             await Expect(page.Locator("app-line-result")).Not.ToContainTextAsync("Charge review:");
 
             // One line: its amounts are the totals, said once there, with the edits named once for the result (DSN-08).
@@ -167,44 +167,55 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var page = await PricedAsync(width, charge: "80", touch: touch);
         await Press(page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }), touch);
 
+        // First the few equations that change the amount: no times 1, minus $0.00 or repeated title (EXP-01).
+        var math = page.Locator("app-math");
+        await Expect(math.Locator(".part h4")).ToHaveTextAsync(
+        [
+            "The amount Medicare allows",
+            "If the deductible is met, the patient pays $16.00 and Medicare pays $62.72",
+            "If none of the deductible is paid, the patient pays $80.00 and Medicare pays $0.00",
+        ]);
+        await Expect(math.Locator(".equations li")).ToHaveCountAsync(7);
+        await Expect(math.Locator(".equations .numbers").First).ToContainTextAsync("lesser of $100.00 and $80.00", new() { UseInnerText = true });
+        await Expect(math.Locator(".equations .formula").Filter(new() { HasText = "× Coinsurance" }).First).ToBeVisibleAsync();
+
+        // A number opens where it came from right under its equation, and again closes it.
         var published = page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true });
         await Expect(published).ToHaveAccessibleDescriptionAsync("Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1");
-        // The formula with names, then the same with numbers, each number a link (EXP-01): one line, not three.
-        await Expect(page.Locator("app-math li").Nth(3).Locator("p.values")).ToContainTextAsync("= $80.00 × 20% = $16.00", new() { UseInnerText = true });
-        await Expect(page.Locator("app-math p.formula").Filter(new() { HasText = "Fee schedule amount = Amount for one unit × Units" }).First).ToBeVisibleAsync();
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Coinsurance 20%", Exact = true }).First).ToBeVisibleAsync();
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sequestration 2%", Exact = true }).First).ToBeVisibleAsync();
-        await Expect(page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First).ToBeVisibleAsync();
-
         await Press(published, touch);
-        await Expect(published).ToHaveAttributeAsync("aria-pressed", "true");
-        var evidence = page.GetByRole(AriaRole.Region, new() { Name = "Evidence" });
-        await Expect(evidence).ToContainTextAsync("rate_dme.txt, row 1, field \"Fee Amount\" (column C)");
-        await Expect(evidence).ToContainTextAsync("SHA-256");
-        await Expect(evidence.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" })).ToBeVisibleAsync();
+        await Expect(published).ToHaveAttributeAsync("aria-expanded", "true");
+        var origin = page.GetByRole(AriaRole.Region, new() { Name = "Where Published amount came from" });
+        await Expect(origin).ToContainTextAsync("Field \"Fee Amount\" (column C), row 1 of rate_dme.txt.");
+        await Press(origin.GetByText("File details and archived copy"), touch);
+        await Expect(origin).ToContainTextAsync("SHA-256");
+        await Expect(origin.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" })).ToBeVisibleAsync();
+        await Press(published, touch);
+        await Expect(origin).ToHaveCountAsync(0);
 
-        // The other end of the link, no taller than its text, moves focus back to the value.
-        var back = evidence.GetByRole(AriaRole.Button).Filter(new() { HasText = "in step 1" });
-        Assert.Equal("0px", await back.EvaluateAsync<string>("b => getComputedStyle(b.querySelector('.where')).minHeight"));
-        await Press(back, touch);
-        await Expect(published).ToBeFocusedAsync();
-
-        // By keyboard: a value the charge came from, then its File rows view.
+        // By keyboard, too.
         var charge = page.GetByRole(AriaRole.Button, new() { Name = "Charge $80.00", Exact = true });
         await charge.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
-        await Expect(charge).ToHaveAttributeAsync("aria-pressed", "true");
-        await Expect(evidence).ToContainTextAsync("Your entry in the worksheet: charge.");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Where Charge came from" })).ToContainTextAsync("Your entry in the worksheet: charge.");
 
-        await Press(evidence.GetByRole(AriaRole.Button, new() { Name = "File rows" }), touch);
-        var rows = evidence.GetByRole(AriaRole.Table, new() { Name = "rate_dme.txt, row 1" });
+        // The rows used from Medicare's files, each value leading back to its number.
+        await Press(math.GetByText("Rows used from Medicare’s files"), touch);
+        var rows = math.GetByRole(AriaRole.Table, new() { Name = "rate_dme.txt, row 1" });
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "Fee Amount" })).ToContainTextAsync("column C");
         await Press(rows.GetByRole(AriaRole.Button, new() { Name = "$100.00, step 1" }), touch);
         await Expect(published).ToBeFocusedAsync();
-        await Expect(published).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(published).ToHaveAttributeAsync("aria-expanded", "true");
+
+        // Every step, for whoever checks each one: the formula with names, then with the numbers.
+        await Press(math.GetByRole(AriaRole.Button, new() { Name = "Show every step (16)" }), touch);
+        await Expect(math.Locator(".steps > li")).ToHaveCountAsync(16);
+        await Expect(math.Locator(".steps > li").Nth(3).Locator(".numbers")).ToContainTextAsync("$80.00 × 20% = $16.00", new() { UseInnerText = true });
+        await Expect(math.Locator("p.formula").Filter(new() { HasText = "Fee schedule amount = Amount for one unit × Units" }).First).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sequestration 2%", Exact = true }).First).ToBeVisibleAsync();
+        await Press(math.GetByRole(AriaRole.Button, new() { Name = "Show the short version" }), touch);
 
         // A glossary term in the math opens by tap or click, never by hover; so does a field's explanation.
-        var term = page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First;
+        var term = math.GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First;
         var popover = page.GetByRole(AriaRole.Dialog, new() { Name = "Coinsurance" });
         if (!touch)
         {
@@ -281,7 +292,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         var result = page.Locator("app-line-result p.coverage");
         await Expect(result).ToContainTextAsync(text);
-        await Expect(result).ToContainTextAsync(Source);
+        await Expect(page.Locator("app-line-result details.badge")).ToContainTextAsync($"Coverage indicator: {Source}");
         await Expect(page.Locator(".coverage app-status.critical")).ToHaveCountAsync(0);
     }
 
@@ -341,6 +352,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var page = await PricedAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true }).ClickAsync();
+        await page.GetByText("File details and archived copy").ClickAsync();
         var download = page.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" });
 
         var file = await page.RunAndWaitForDownloadAsync(() => download.ClickAsync());
@@ -385,7 +397,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Choose another date" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 date of service")).ToBeFocusedAsync();
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Show provisional estimate as of 2026-09-30" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Estimate with the latest rates loaded (2026-09-30)" }).ClickAsync();
         var provisional = page.GetByRole(AriaRole.Region, new() { Name = "Provisional estimate" });
         await Expect(provisional).ToContainTextAsync("$10.00");
         await Expect(provisional).ToContainTextAsync("Provisional estimate as of 2026-09-30");
@@ -430,7 +442,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         // Its focus ring clears the top of the screen, and its next steps stand apart.
         Assert.True((await reason.BoundingBoxAsync())!.Y >= 8, $"The focused heading is clipped at {width} px.");
         var region = page.GetByRole(AriaRole.Region, new() { Name = $"Line 2 {Visit}" });
-        await Expect(region).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to see how it is paid.");
+        await Expect(region).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the place of service to see how it is paid.");
         Assert.True(await region.EvaluateAsync<bool>("""
             section => {
               const boxes = [...section.querySelectorAll("button")].map(b => b.getBoundingClientRect());
@@ -439,7 +451,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             }
             """), $"Next steps touch at {width} px.");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Change the place of service" }).ClickAsync();
         await Expect(page.Locator("#setting")).ToBeFocusedAsync();
 
         // The estimate's own Reprice also brings the new estimate into view with focus on its heading.
@@ -496,7 +508,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
 
         await page.ReloadAsync();
-        await Expect(page.GetByText("Draft restored")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Your claim was restored")).ToBeVisibleAsync();
         await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToHaveValueAsync("12.5");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove your rate from line 1" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToBeHiddenAsync();
@@ -574,6 +586,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByText("Charge review", new() { Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true }).ClickAsync();
+        await page.GetByText("File details and archived copy").ClickAsync();
         await Expect(page.GetByText("SHA-256")).ToBeVisibleAsync();
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
@@ -609,6 +622,37 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // A line that only lacks a modifier says so first and is put right in one press, alone or among priced lines; what CMS
+    // says of coverage is left out where it says nothing (RES-04).
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [Trait("Req", "RES-04")]
+    public async Task A_missing_modifier_is_added_and_priced_in_one_press(int lines)
+    {
+        var page = await OpenAsync();
+        for (var n = 1; n <= lines; n++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+            await page.GetByLabel($"Line {n} code").FillAsync(Cane);
+            await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
+            if (n < lines)
+            {
+                await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync("NU");
+            }
+        }
+
+        await page.Locator("#price").ClickAsync();
+        var estimate = page.GetByRole(AriaRole.Region, new() { Name = "Estimate", Exact = true });
+        var fix = estimate.GetByRole(AriaRole.Button, new() { Name = lines == 1 ? "Add NU and reprice" : "Add NU to line 2 and reprice" });
+        await Expect(fix).ToBeVisibleAsync();
+        await fix.ClickAsync();
+        await Expect(page.GetByLabel($"Line {lines} modifiers, separated by spaces")).ToHaveValueAsync("NU");
+        await Expect(estimate.GetByText("Estimate unavailable")).ToHaveCountAsync(0);
+        await Expect(estimate.Locator("app-line-result")).ToHaveCountAsync(lines);
+        await Expect(fix).ToHaveCountAsync(0);
+    }
+
     private async Task<IPage> OpenAsync(int width = 1280, ColorScheme scheme = ColorScheme.Light, bool touch = false)
     {
         var page = await web.OpenAsync(width, scheme, identity: $"results-{Guid.NewGuid():N}", touch: touch);
@@ -640,6 +684,68 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         return page;
+    }
+
+    // CMS's own file names are long, and a hospital's calculation has the most sources. Every part of it is opened here: it
+    // stays inside its card at every width, and on a wide screen it takes the width of the page.
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [InlineData(1800)]
+    [Trait("Req", "EXP-01")]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "RESP-01")]
+    public async Task An_open_hospital_calculation_fits_its_card_and_uses_the_page(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.RouteAsync("**/api/v1/price", async route =>
+            {
+                var response = await route.FetchAsync();
+                var body = (await response.TextAsync())
+                    .Replace("opps_hospital.txt", "508 Version OPPS Hospital Impact File/2026 NFRM OPPS Hospital Impact File.12.15.25.csv", StringComparison.Ordinal)
+                    .Replace("rate_opps.txt", "508-compliant-version-2026_October_Web_Addendum_B.10.14.26.txt", StringComparison.Ordinal);
+                await route.FulfillAsync(new() { Response = response, Body = body });
+            });
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(Visit);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync("SYN002");
+            await page.Locator("#price").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).First.ClickAsync();
+
+            // 60 percent of the $100 rate at the hospital's wage index of 0.9, and the other 40 percent: one equation.
+            var math = page.Locator("app-math");
+            await Expect(math.Locator(".equations .numbers").Filter(new() { HasText = "0.9" }).First).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"×\s*60%\s*×\s*0\.9\s*\+\s*\S+\s*×\s*40%\s*="), new() { UseInnerText = true });
+            await math.Locator(".equations .value").Nth(2).ClickAsync();
+            await math.GetByText("Rows used from Medicare’s files").ClickAsync();
+            var outside = await page.EvaluateAsync<string[]>(
+                """
+                () => {
+                  const card = document.querySelector('app-math').closest('.group').getBoundingClientRect();
+                  return [...document.querySelectorAll('app-math *')].filter(e => {
+                    const b = e.getBoundingClientRect();
+                    return b.width > 1 && (b.right > card.right + 1 || b.left < card.left - 1);
+                  }).map(e => e.outerHTML.slice(0, 120));
+                }
+                """);
+            Assert.Empty(outside);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            var share = await page.EvaluateAsync<double>("() => document.querySelector('app-math').closest('.group').getBoundingClientRect().width / document.querySelector('app-results').getBoundingClientRect().width");
+            Assert.True(share > 0.95, $"The open calculation takes {share:P0} of the width.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"math-{width}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     /// <summary>The web app with a citation for the synthetic files, and an archived copy it may serve.</summary>

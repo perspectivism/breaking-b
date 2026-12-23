@@ -334,6 +334,19 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release })];
 
+    /// <summary>
+    /// Whether every check that failed is one that now only reports how much a release changes (ADR 0060): a version before
+    /// that decision held the release for it, and nothing else holds it.
+    /// </summary>
+    public Task<bool> FailedOnlyReportedChecksAsync(Guid release) =>
+        connection.QuerySingleAsync<bool>(
+            """
+            SELECT coalesce(bool_and(severity IS NULL AND check_name ~ ': (amounts|extreme amounts|rows)$'), false)
+            FROM (SELECT DISTINCT ON (check_name) check_name, passed, severity FROM release.validation_result
+              WHERE release_id = @release ORDER BY check_name, id DESC) latest WHERE NOT passed
+            """,
+            new { release });
+
     /// <summary>Whether an acceptance of the text stands: not withdrawn, and before any end date the license states (CPT-10).</summary>
     /// <param name="license">The license the text is of: ama, or a contractor dataset whose terms are its license (CPT-12).</param>
     public Task<bool> IsAcceptedAsync(string licenseSha256, string license = LicenseIds.Ama) =>

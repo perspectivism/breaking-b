@@ -647,7 +647,7 @@ public sealed class EquipmentTests
         var before = World with { Equipment = World.Equipment with { Releases = [World.Equipment.Releases[0] with { Serves = [Span("2026-01-01", "2026-07-01")] }] } };
         var line = Request(Item(Cane, "NU"));
         var missing = PricingEngine.Standard.Price(line, before).Requested.Line();
-        Assert.Equal("Breaking B has no data for 2026-08-10 from this source: The dmepos data.", missing.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!.Text);
+        Assert.Equal("Medicare's rates for 2026-08-10 are not loaded: The dmepos data.", missing.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!.Text);
         Assert.Equal([Span("2026-01-01", "2026-07-01")], missing.AvailableDates);
 
         var held = PricingEngine.Standard.Price(line, before with { Held = new Dictionary<string, DateOnly> { ["dmepos"] = On("2026-06-20") } }).Requested.Line();

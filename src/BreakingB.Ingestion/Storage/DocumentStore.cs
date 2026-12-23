@@ -107,7 +107,8 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             new { document });
 
     /// <summary>
-    /// How many roles the version in use names otherwise than an Admin confirmed, or names before any confirmation.
+    /// How many roles the version in use names otherwise than an Admin confirmed, or names before any confirmation. One
+    /// confirmed before the document was read, just as it says, needs no second look.
     /// </summary>
     public Task<int> UnconfirmedModifiersAsync(string document) =>
         connection.QuerySingleAsync<int>(
@@ -115,7 +116,8 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             SELECT count(*)::int FROM release.payment_modifier_reading r
               JOIN release.document_version v ON v.id = r.version_id
               LEFT JOIN ops.payment_modifier m ON m.role = r.role
-            WHERE v.document_id = @document AND v.replaced_at IS NULL AND (m.role IS NULL OR m.cms_modifiers <> r.modifiers)
+            WHERE v.document_id = @document AND v.replaced_at IS NULL AND (m.role IS NULL
+              OR (m.cms_modifiers <> r.modifiers AND NOT (cardinality(m.cms_modifiers) = 0 AND m.modifiers = r.modifiers)))
             """,
             new { document });
 

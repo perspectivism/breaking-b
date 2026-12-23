@@ -22,7 +22,14 @@ public sealed record PaymentModifierRole(string Role, string Name, string Rule, 
 /// <param name="Words">The manual's words that name them.</param>
 /// <param name="Confirmed">The confirmed modifiers; null before the first confirmation.</param>
 /// <param name="ConfirmedFromCms">The manual's modifiers when they were confirmed.</param>
-/// <param name="Status">notRead, toConfirm, confirmed or changedByCms: the manual now says otherwise, and the confirmed list keeps pricing.</param>
+/// <param name="Status">
+/// notRead, toConfirm, confirmed or changedByCms: the document names otherwise than it did when confirmed, and the
+/// confirmed list keeps pricing. A list first read after a confirmation is toConfirm: CMS changed nothing.
+/// </param>
+/// <param name="ReadOn">The day the document in use was retrieved.</param>
+/// <param name="ConfirmedUrl">The document the confirmation was made against.</param>
+/// <param name="ConfirmedRevision">Its revision, as CMS names it.</param>
+/// <param name="ConfirmedReadOn">The day it was retrieved.</param>
 public sealed record PaymentModifierState(
     string Role,
     string Name,
@@ -38,8 +45,18 @@ public sealed record PaymentModifierState(
     IReadOnlyList<string>? ConfirmedFromCms,
     string? ConfirmedBy,
     DateTimeOffset? ConfirmedAt,
-    string Status)
+    string Status,
+    DateOnly? ReadOn = null,
+    string? ConfirmedUrl = null,
+    string? ConfirmedRevision = null,
+    DateOnly? ConfirmedReadOn = null)
 {
+    /// <summary>What CMS's document names now and did not when confirmed.</summary>
+    public IReadOnlyList<string> Added => Status == "changedByCms" ? [.. Found.Except(ConfirmedFromCms ?? [])] : [];
+
+    /// <summary>What CMS's document named when confirmed and does not now.</summary>
+    public IReadOnlyList<string> Removed => Status == "changedByCms" ? [.. (ConfirmedFromCms ?? []).Except(Found)] : [];
+
     /// <summary>Whether the confirmed modifiers differ from the manual's when they were confirmed.</summary>
     public bool ChangedByAdmin => Confirmed is not null && ConfirmedFromCms is not null && !Confirmed.SequenceEqual(ConfirmedFromCms);
 }
@@ -90,26 +107,33 @@ public static partial class PaymentModifiers
     /// <summary>Every role with the current manual's reading and the confirmation.</summary>
     public static async Task<IReadOnlyList<PaymentModifierState>> ReadAsync(NpgsqlConnection connection)
     {
-        var readings = (await connection.QueryAsync<(string Role, Guid Version, string[] Modifiers, string? Words, string? Section, int? Page, string Url, string? Revision)>(
+        var readings = (await connection.QueryAsync<Reading>(
             """
-            SELECT r.role, r.version_id, r.modifiers, r.words, r.section, r.page, v.url, v.publisher_version
+            SELECT r.role, r.modifiers, r.words, r.section, r.page, v.url, v.publisher_version AS Revision, v.retrieved_at::date AS ReadOn
             FROM release.payment_modifier_reading r JOIN release.document_version v ON v.id = r.version_id
             WHERE v.replaced_at IS NULL
             """)).ToDictionary(r => r.Role);
-        var confirmed = (await connection.QueryAsync<(string Role, string[] Modifiers, string[] Cms, string ConfirmedBy, DateTime ConfirmedAt)>(
-            "SELECT role, modifiers, cms_modifiers, confirmed_by, confirmed_at FROM ops.payment_modifier")).ToDictionary(c => c.Role);
+        var confirmed = (await connection.QueryAsync<Confirmation>(
+            """
+            SELECT m.role, m.modifiers, m.cms_modifiers AS Cms, m.confirmed_by AS ConfirmedBy, m.confirmed_at AS ConfirmedAt,
+              v.url, v.publisher_version AS Revision, v.retrieved_at::date AS ReadOn
+            FROM ops.payment_modifier m LEFT JOIN release.document_version v ON v.id = m.version_id
+            """)).ToDictionary(c => c.Role);
         return [.. Roles.Select(role =>
         {
-            var read = readings.TryGetValue(role.Role, out var r) ? r : default;
-            var found = read.Role is null ? [] : read.Modifiers;
-            var confirmation = confirmed.TryGetValue(role.Role, out var c) ? c : default;
-            var status = confirmation.Role is not null
-                ? read.Role is not null && !found.SequenceEqual(confirmation.Cms) ? "changedByCms" : "confirmed"
-                : read.Role is null ? "notRead" : "toConfirm";
+            var read = readings.GetValueOrDefault(role.Role);
+            string[] found = read?.Modifiers ?? [];
+            // Confirmed blank before CMS's document was read says nothing about it: there is no confirmation yet.
+            var made = confirmed.GetValueOrDefault(role.Role) is { } c && c.Modifiers.Length + c.Cms.Length > 0 ? c : null;
+            var status = made is null ? (found.Length == 0 ? "notRead" : "toConfirm")
+                : read is null || found.SequenceEqual(made.Cms) || (made.Cms.Length == 0 && found.SequenceEqual(made.Modifiers)) ? "confirmed"
+                : made.Cms.Length == 0 ? "toConfirm"
+                : "changedByCms";
             return new PaymentModifierState(
-                role.Role, role.Name, role.Rule, role.Document, read.Url, read.Revision, read.Section, read.Page, found, read.Words,
-                confirmation.Role is null ? null : confirmation.Modifiers, confirmation.Role is null ? null : confirmation.Cms, confirmation.ConfirmedBy,
-                confirmation.Role is null ? null : new DateTimeOffset(DateTime.SpecifyKind(confirmation.ConfirmedAt, DateTimeKind.Utc)), status);
+                role.Role, role.Name, role.Rule, role.Document, read?.Url, read?.Revision, read?.Section, read?.Page, found, read?.Words,
+                made?.Modifiers, made?.Cms, made?.ConfirmedBy,
+                made is null ? null : new DateTimeOffset(DateTime.SpecifyKind(made.ConfirmedAt, DateTimeKind.Utc)), status,
+                read?.ReadOn, made?.Url, made?.Revision, made?.ReadOn);
         })];
     }
 
@@ -158,10 +182,15 @@ public static partial class PaymentModifiers
 
     /// <summary>
     /// Confirms every role at once, beside the manual's current reading, and records it in the audit log. Nothing is
-    /// saved when there is a problem.
+    /// saved when there is a problem. A role left blank whose document is not read yet, or does not name it, stays
+    /// unconfirmed, so its list is still offered once it is read.
     /// </summary>
-    /// <exception cref="AdminException">CPT content is not enabled, or the confirmation has a problem.</exception>
-    public static async Task ConfirmAsync(NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers)
+    /// <param name="seen">What the Admin saw as CMS's lists, by role; a list read since is not confirmed unseen.</param>
+    /// <exception cref="AdminException">
+    /// CPT content is not enabled, the confirmation has a problem, or CMS's lists are not those the Admin saw.
+    /// </exception>
+    public static async Task ConfirmAsync(
+        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>> seen)
     {
         if (!await EnabledAsync(connection))
         {
@@ -174,9 +203,21 @@ public static partial class PaymentModifiers
         }
 
         var before = await ReadAsync(connection);
+        if (before.Where(s => !(seen.GetValueOrDefault(s.Role) ?? []).SequenceEqual(s.Found)).Select(s => s.Name).ToList() is { Count: > 0 } stale)
+        {
+            throw new AdminException(
+                $"Nothing was saved. Medicare's documents were read after this page was opened, and it did not show {(stale.Count == 1 ? $"the list for {stale[0]}" : $"{stale.Count} of the lists")}. The page now shows every list: check them, then confirm again.");
+        }
+
         await using var transaction = await connection.BeginTransactionAsync();
         foreach (var state in before)
         {
+            if (state.Found.Count == 0 && modifiers[state.Role].Count == 0)
+            {
+                await connection.ExecuteAsync("DELETE FROM ops.payment_modifier WHERE role = @Role", new { state.Role }, transaction);
+                continue;
+            }
+
             var version = await connection.QuerySingleOrDefaultAsync<Guid?>(
                 """
                 SELECT r.version_id FROM release.payment_modifier_reading r JOIN release.document_version v ON v.id = r.version_id
@@ -196,9 +237,49 @@ public static partial class PaymentModifiers
         }
 
         // The audit log names the roles that changed, never the modifiers: they are CPT content (CPT-07).
-        var changed = before.Where(s => s.Confirmed is null || !s.Confirmed.SequenceEqual(modifiers[s.Role])).Select(s => s.Role).ToList();
+        var changed = before.Where(s => !(s.Confirmed ?? []).SequenceEqual(modifiers[s.Role])).Select(s => s.Role).ToList();
         await Audit.AddAsync(connection, actor, "confirm payment modifiers", "cpt", null, new { roles = Roles.Count, changed }, transaction);
         await transaction.CommitAsync();
+    }
+
+    /// <summary>What the document in use says for a role, as the query names it.</summary>
+    private sealed class Reading
+    {
+        public required string Role { get; init; }
+
+        public required string[] Modifiers { get; init; }
+
+        public string? Words { get; init; }
+
+        public string? Section { get; init; }
+
+        public int? Page { get; init; }
+
+        public required string Url { get; init; }
+
+        public string? Revision { get; init; }
+
+        public DateOnly ReadOn { get; init; }
+    }
+
+    /// <summary>What an Admin confirmed for a role, and the document it was made against.</summary>
+    private sealed class Confirmation
+    {
+        public required string Role { get; init; }
+
+        public required string[] Modifiers { get; init; }
+
+        public required string[] Cms { get; init; }
+
+        public required string ConfirmedBy { get; init; }
+
+        public DateTime ConfirmedAt { get; init; }
+
+        public string? Url { get; init; }
+
+        public string? Revision { get; init; }
+
+        public DateOnly? ReadOn { get; init; }
     }
 
     [GeneratedRegex("^[0-9A-Z]{2}$", RegexOptions.CultureInvariant)]

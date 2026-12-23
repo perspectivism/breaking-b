@@ -2,38 +2,63 @@
   display: block;
 }
 
-// Steps beside their evidence on wide screens; stacked on narrow ones (RESP-01).
 .math {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-
-  @media (width >= 48rem) {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-  }
 }
 
+h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+p {
+  margin: 0;
+}
+
+.equations,
 .steps {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.equations li,
 .steps li {
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line);
+  border-top: 1px solid var(--color-line);
 }
 
 .steps li:focus-visible {
   outline-offset: -2px;
 }
 
-p {
-  margin: 0 0 var(--space-1);
+// Where there is room, what is worked out, then how: one row each, read down like a remittance.
+.equations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+
+  @container (width >= 44rem) {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+
+    .name {
+      grid-row: 1 / span 2;
+    }
+
+    .formula {
+      grid-column: 2;
+    }
+
+    .origin {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
-.rule {
+.name {
   font-weight: 600;
 }
 
@@ -43,111 +68,104 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+.case,
+.formula,
+.operator,
+.hint,
+.rounded {
+  color: var(--color-text-secondary);
+}
+
 .case {
   margin-inline-start: var(--space-2);
-  color: var(--color-text-secondary);
   font-weight: 400;
 }
 
-.formula,
-.operator,
-.equals,
-.hint,
-.rounded,
-.where {
-  color: var(--color-text-secondary);
-}
-
-.method {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-secondary);
+.formula {
   font-size: var(--font-size-small);
 }
 
-.terms,
-.values,
+.numbers,
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
+  gap: 0 var(--space-1);
+  align-items: baseline;
 }
 
+.derived,
 .result,
 .value {
   font-variant-numeric: tabular-nums;
 }
 
-// A linked value (EXP-10): outlined and tinted when chosen, so the highlight never relies on color alone.
+// A number with a source: dotted under, as a term is; outlined and tinted when chosen, never by color alone (EXP-10).
 .value {
   min-height: var(--target-size);
-  border-style: dashed;
-}
+  padding: 0 var(--space-1);
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.25em;
 
-.value .name {
-  color: var(--color-text-secondary);
+  .name {
+    color: var(--color-text-secondary);
+    font-weight: 400;
+  }
 }
 
 .value.selected,
 tr.selected {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--color-accent);
   background: var(--color-highlight);
 }
 
-.evidence {
-  padding: var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-
-  @media (width >= 48rem) {
-    position: sticky;
-    top: var(--space-3);
-  }
-}
-
-.evidence-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-
-h4 {
-  margin: 0;
-}
-
-.views {
-  display: flex;
+.origin {
+  display: grid;
   gap: var(--space-1);
+  justify-items: start;
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--color-accent);
+  background: var(--color-highlight);
+  overflow-wrap: anywhere;
 }
 
-.views [aria-pressed="true"] {
-  border-color: var(--color-accent);
-  font-weight: 600;
+summary {
+  min-height: var(--target-size);
 }
 
-.back {
-  margin-bottom: var(--space-2);
+.files table {
+  margin-bottom: var(--space-4);
+  table-layout: fixed;
 }
 
 table {
   width: 100%;
-  margin-bottom: var(--space-3);
+}
+
+// The position needs the least room, the value the most.
+th:nth-child(2) {
+  width: 26%;
+}
+
+caption,
+th,
+td {
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 caption {
+  padding: var(--space-2) 0 var(--space-1);
   font-weight: 600;
-  text-align: start;
 }
 
 th,
 td {
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-line);
-  text-align: start;
   vertical-align: top;
 }

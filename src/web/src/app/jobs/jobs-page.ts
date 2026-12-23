@@ -42,7 +42,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       </p>
       <label class="check">
         <input type="checkbox" [checked]="provisional()" (change)="toggleProvisional($event)" />
-        Include provisional estimates when requested-date pricing is incomplete
+        If rates for a date are not loaded, estimate with the latest loaded and label it
       </label>
       <div class="actions">
         <input

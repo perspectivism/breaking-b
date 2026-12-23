@@ -358,8 +358,11 @@ export function attention(group: Group): Attention[] {
   return [...items.values()];
 }
 
-/** "Affects the allowed amount and estimated Medicare payment." */
+/** "Affects the allowed amount and estimated Medicare payment."; nothing when it affects them all, which goes without saying. */
 export function affectsText(affects: readonly string[]): string {
+  if (totalKinds.every((k) => affects.includes(k))) {
+    return '';
+  }
   const names = amountKinds
     .filter((k) => affects.includes(k))
     .map((k) => amountName(k).charAt(0).toLowerCase() + amountName(k).slice(1));
@@ -442,7 +445,7 @@ export function bars(group: Group): Bar[] {
       name: scenarioName(scenario),
       segments: [
         segment('medicare', 'Medicare pays', paid),
-        segment('reduction', 'Reduction to Medicare payment', reduced),
+        segment('reduction', 'Federal cut', reduced),
         segment('patient', 'Patient pays', owed),
       ],
     });

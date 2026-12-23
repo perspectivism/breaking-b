@@ -33,8 +33,22 @@ public sealed class AddressTests
             "https://www.cms.gov/files/zip/a-b.zip",
             LicensePageLink.Resolve(Pattern, new Uri("https://www.cms.gov/license/ama?file=" + path))?.AbsoluteUri);
 
+    // CMS never moved its older files, such as the anesthesia base units before 2022; their license page is the same.
+    [Fact]
+    [Trait("Req", "ING-21")]
+    [Trait("Req", "CPT-04")]
+    public void An_older_file_has_a_license_page_too()
+    {
+        var file = new Uri("https://www.cms.gov/medicare/medicare-fee-for-service-payment/physicianfeesched/downloads/a.zip");
+        var page = LicensePageLink.For(Pattern, file);
+        Assert.Equal("https://www.cms.gov/license/ama?file=/medicare/medicare-fee-for-service-payment/physicianfeesched/downloads/a.zip", page?.AbsoluteUri);
+        Assert.Equal(file, LicensePageLink.Resolve(Pattern, page!));
+    }
+
     [Theory]
     [Trait("Req", "ING-21")]
+    [InlineData("https://www.cms.gov/license/ama?file=/medicare/payment/a.zip")]
+    [InlineData("https://www.cms.gov/license/ama?file=/medicare/downloads/../a.zip")]
     [InlineData("https://www.cms.gov/license/ama?file=https://example.com/files/a.zip")]
     [InlineData("https://www.cms.gov/license/ama?file=https://www.cms.gov/files/a.zip")]
     [InlineData("https://www.cms.gov/license/ama?file=//example.com/files/a.zip")]

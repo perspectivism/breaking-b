@@ -175,7 +175,7 @@ Full text: [Spec 2, section 9](../../specs/02-application/spec.md#9-explanations
 | --- | --- | --- |
 | EXP-01 | Step-by-step math with real numbers | Substituted values recompute to each step's result |
 | EXP-02 | Each adjustment is a line with its policy reference | No adjustment step lacks a source |
-| EXP-03 | Source citations, evidence panel and archived copies | Every value resolves to a file and row; download permission is checked at download |
+| EXP-03 | Source citations, file rows and archived copies | Every value resolves to a file and row; download permission is checked at download |
 | EXP-04 | Factor terms open glossary popovers | Every factor in a trace has an entry |
 | EXP-05 | The same trace everywhere; Copy calculation | API, MCP and export traces match; the copy omits claim identifiers |
 | EXP-06 | Warnings, assumptions and limitations listed | Every labeled default and limit appears in the result |

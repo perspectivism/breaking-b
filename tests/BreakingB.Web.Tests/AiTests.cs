@@ -31,7 +31,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.CheckAsync();
         await page.GetByLabel("Web lookup requests a day", new() { Exact = false }).FillAsync("40");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save AI features" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
 
         await page.ReloadAsync();
@@ -41,7 +41,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         // Back off, so the other tests in this class see AI as they expect.
         await page.GetByLabel("AI features on", new() { Exact = false }).UncheckAsync();
         await Expect(page.GetByLabel("Web lookup of missing codes", new() { Exact = false })).Not.ToBeCheckedAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save AI features" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
     }
 

@@ -206,10 +206,16 @@ export class WorksheetPage {
           typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'qpStatus'),
       ),
   );
-  /** Whether any line's rate depends on the setting (WS-03, PS-04), or one is already chosen. */
-  protected readonly asksSetting = computed(
-    () => this.worksheet().setting !== '' || this.settingChoices().length > 0,
-  );
+  /** What the place of service does for the claim as it stands (WS-03, PS-04). */
+  protected readonly settingHint = computed(() => {
+    const [setting, choices] = [this.worksheet().setting, this.settingChoices()];
+    if (setting === 'asc' || setting === 'outpatientHospital') {
+      return "The facility is paid an amount of its own, shown apart from the clinician's.";
+    }
+    return choices.length > 0 && setting === ''
+      ? 'It changes the rate: until you choose, both are shown.'
+      : 'It changes the rate of some services.';
+  });
   /** The settings the lines' payment systems offer; asc only where CMS's ASC lists have a code. */
   protected readonly settingChoices = computed(() => [
     ...new Set(

@@ -20,11 +20,11 @@ import { lineNames } from './view';
           [attr.aria-disabled]="store.inFlight()"
           (click)="store.acceptOffer(offer())"
         >
-          Show provisional estimate as of {{ set.date }}
+          Estimate with the latest rates loaded ({{ set.date }})
         </button>
         <p class="hint">{{ splitText(set) }}</p>
       } @else if (offer().sets.length > 1) {
-        <p>Provisional estimates are available as of earlier dates:</p>
+        <p>Rates for these lines are not loaded for the date entered. The latest loaded are:</p>
         <ul>
           @for (set of offer().sets; track set.date + set.lines.join()) {
             <li>{{ lineNames(set.lines) }}: as of {{ set.date }}. {{ splitText(set) }}</li>
@@ -35,7 +35,7 @@ import { lineNames } from './view';
           [attr.aria-disabled]="store.inFlight()"
           (click)="store.acceptOffer(offer())"
         >
-          Show provisional estimates
+          Estimate with the latest rates loaded
         </button>
       }
       @for (x of offer().refused; track x.line) {

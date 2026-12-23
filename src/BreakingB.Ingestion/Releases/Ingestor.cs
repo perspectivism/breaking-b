@@ -388,14 +388,16 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     {
         var artifact = await store.ArtifactAsync(release.Id);
         var unpermitted = release.HeldReason is HeldReason.License or HeldReason.Terms;
-        if (artifact is not null && !unpermitted && await ReplaceAsync(store, active, settings, release, artifact, published, startsOn, cancellationToken))
+        if (artifact is not null && !unpermitted
+            && await ReplaceAsync(store, active, settings, release, artifact, published, startsOn, System, cancellationToken) is not null)
         {
             return;
         }
 
         var waiting = release.Status == ReleaseStatus.Discovered
             || (release.Status == ReleaseStatus.Held && (artifact is null || unpermitted || release.HeldReason == HeldReason.Error
-                || (release.HeldReason is HeldReason.File or HeldReason.Layout && active.Definition.Version > release.DefinitionVersion)));
+                || (release.HeldReason is HeldReason.File or HeldReason.Layout && active.Definition.Version > release.DefinitionVersion)
+                || (release.HeldReason == HeldReason.Validation && await store.FailedOnlyReportedChecksAsync(release.Id))));
 
         // Only a load someone asked for, or a correction, gets this far outside the window.
         var started = release.Status == ReleaseStatus.Held || artifact is not null || release.Revision > 1;
@@ -415,9 +417,13 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         return datesItself || onward || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - settings.YearsBack;
     }
 
-    /// <summary>Loads the file that replaced the one retrieved, if any. A duplicate's link may have been corrected, too.</summary>
-    private async Task<bool> ReplaceAsync(
-        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, DateOnly? published, DateOnly? startsOn, CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads the file that replaced the one retrieved, if any, and returns its release. A duplicate's link may have been
+    /// corrected, too.
+    /// </summary>
+    private async Task<Release?> ReplaceAsync(
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, DateOnly? published, DateOnly? startsOn,
+        string actor, CancellationToken cancellationToken)
     {
         Fetched? fetched;
         try
@@ -428,24 +434,23 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         {
             // Nothing is wrong with the release already retrieved. The next check looks again.
             await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} cannot be checked for corrections: {e.Message}");
-            return false;
+            return null;
         }
 
         if (fetched is null)
         {
-            return false;
+            return null;
         }
 
         // The same file again: retrieved because a license changed what it keeps (CPT-04, CPT-11), or its archived copy was removed.
         var cause = fetched.File.Sha256 == artifact.Sha256 ? fetched.Again ?? "retrieved again" : "the publisher replaced the file";
         if (release.Status == ReleaseStatus.Held)
         {
-            await store.RejectAsync(release.Id, cause, System);
+            await store.RejectAsync(release.Id, cause, actor);
         }
 
         var revision = await store.GetAsync(await store.AddRevisionAsync(release, published, startsOn, cause));
-        await _pipeline.LoadAsync(store, active, settings, revision, System, cancellationToken, fetched: fetched);
-        return true;
+        return await _pipeline.LoadAsync(store, active, settings, revision, actor, cancellationToken, fetched: fetched);
     }
 
     /// <summary>Tries a waiting definition on a held release (ING-17); returns the problem, or what passed.</summary>
@@ -587,8 +592,14 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
                     return "It has changed since it was reviewed.";
                 }
 
-                var after = await _pipeline.LoadAsync(
-                    store, active, settings.For(release.DatasetId), release, command.RequestedBy, cancellationToken, command.Approval);
+                // Its archived copy may lack rows a license now covers, and CMS may have replaced the file: reading the same copy
+                // again would end the same way, so another try looks for the file first (ING-14, CPT-04).
+                var own = settings.For(release.DatasetId);
+                var after = command.Action == "retry" && release.HeldReason is (HeldReason.Error or HeldReason.File or HeldReason.Layout)
+                    && await store.ArtifactAsync(release.Id) is { } artifact
+                    ? await ReplaceAsync(store, active, own, release, artifact, release.PublisherDate, release.StartsOn, command.RequestedBy, cancellationToken)
+                    : null;
+                after ??= await _pipeline.LoadAsync(store, active, own, release, command.RequestedBy, cancellationToken, command.Approval);
                 return after.Status == ReleaseStatus.Published ? null
                     : after.Status == ReleaseStatus.Held ? $"It needs an Admin: {after.HeldDetail}"
                     : "Its file is the same as another release's.";

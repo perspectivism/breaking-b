@@ -839,7 +839,7 @@ export interface paths {
     };
     /**
      * Confirm every role's payment modifiers at once (ADR 0021)
-     * @description Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.
+     * @description Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. Refused when CMS's lists are not those seen, and a role left blank that no document names yet stays unconfirmed. The audit log names the roles that changed, never the modifiers.
      */
     put: {
       parameters: {
@@ -7602,6 +7602,8 @@ export interface components {
       findingsOpen: boolean;
       /** Format: date */
       from: null | string;
+      /** @description What went wrong, in a sentence, while the release is held; null otherwise. */
+      heldDetail?: null | string;
       heldReason: null | string;
       heldStage: null | string;
       /** Format: uuid */
@@ -8950,6 +8952,10 @@ export interface components {
       modifiers: {
         [key: string]: string[];
       };
+      /** @description CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. */
+      seen: {
+        [key: string]: string[];
+      };
     };
     PaymentModifiersBody: {
       /** @description Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none. */
@@ -8960,17 +8966,25 @@ export interface components {
       warnings: string[];
     };
     PaymentModifierState: {
+      added?: null | string[];
       changedByAdmin?: boolean;
       confirmed: null | string[];
       /** Format: date-time */
       confirmedAt: null | string;
       confirmedBy: null | string;
       confirmedFromCms: null | string[];
+      /** Format: date */
+      confirmedReadOn?: null | string;
+      confirmedRevision?: null | string;
+      confirmedUrl?: null | string;
       document: string;
       found: string[];
       name: string;
       /** Format: int32 */
       page: null | number | string;
+      /** Format: date */
+      readOn?: null | string;
+      removed?: null | string[];
       revision: null | string;
       role: string;
       rule: string;

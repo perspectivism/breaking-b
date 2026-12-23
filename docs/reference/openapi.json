@@ -4938,7 +4938,7 @@
           "Administration"
         ],
         "summary": "Confirm every role\u0027s payment modifiers at once (ADR 0021)",
-        "description": "Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.",
+        "description": "Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. Refused when CMS\u0027s lists are not those seen, and a role left blank that no document names yet stays unconfirmed. The audit log names the roles that changed, never the modifiers.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7799,6 +7799,13 @@
           "findingsOpen": {
             "type": "boolean",
             "description": "Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060)."
+          },
+          "heldDetail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What went wrong, in a sentence, while the release is held; null otherwise."
           }
         }
       },
@@ -12504,7 +12511,8 @@
       },
       "PaymentModifierConfirmation": {
         "required": [
-          "modifiers"
+          "modifiers",
+          "seen"
         ],
         "type": "object",
         "properties": {
@@ -12517,6 +12525,16 @@
               }
             },
             "description": "The modifiers by role key. An empty list says the role has no modifier."
+          },
+          "seen": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "CMS\u0027s lists as the Admin saw them: each role\u0027s found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list."
           }
         }
       },
@@ -12624,6 +12642,50 @@
           },
           "status": {
             "type": "string"
+          },
+          "readOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "confirmedUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmedRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmedReadOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "added": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "changedByAdmin": {
             "type": "boolean"

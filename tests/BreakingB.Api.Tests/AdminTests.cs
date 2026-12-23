@@ -355,7 +355,8 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.False(hidden.GetProperty("enabled").GetBoolean());
         Assert.DoesNotContain("QA", hidden.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(PaymentModifiers.Roles.Count, hidden.GetProperty("roles").GetArrayLength());
-        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All() }), "Enable CPT content first");
+        var seen = new Dictionary<string, string[]>();
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All() }), "Enable CPT content first");
 
         await AcceptDownloadAsync();
         var read = await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers"));
@@ -366,13 +367,18 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(7, unusual.GetProperty("page").GetInt32());
         Assert.Equal("notRead", Role(read, "bilateral").GetProperty("status").GetString());
 
-        // Every role at once, each modifier two letters or digits, one where the role takes one.
-        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = new Dictionary<string, string[]> { ["unusual-services"] = ["QC"] } }), "every role is confirmed at once");
-        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("unusual-services", ["QC", "QD"])) }), "Unusual services takes one modifier");
-        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("unusual-services", ["Q"])) }), "two letters or digits");
-        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("no-adjustment", ["QA", "QA"])) }), "given twice");
+        // A page opened before the documents were read has blank boxes: confirming them saves nothing.
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All() }), "did not show 2 of the lists");
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.payment_modifier"));
+        seen = new() { ["no-adjustment"] = ["QA", "QB"], ["unusual-services"] = ["QC"] };
 
-        var confirmed = await Ok(await Put("/cpt/payment-modifiers", new { modifiers = All(("no-adjustment", ["QA", "QB"]), ("unusual-services", ["QA"])) }));
+        // Every role at once, each modifier two letters or digits, one where the role takes one.
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = new Dictionary<string, string[]> { ["unusual-services"] = ["QC"] } }), "every role is confirmed at once");
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("unusual-services", ["QC", "QD"])) }), "Unusual services takes one modifier");
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("unusual-services", ["Q"])) }), "two letters or digits");
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("no-adjustment", ["QA", "QA"])) }), "given twice");
+
+        var confirmed = await Ok(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("no-adjustment", ["QA", "QB"]), ("unusual-services", ["QA"])) }));
         Assert.Equal("confirmed", Role(confirmed, "no-adjustment").GetProperty("status").GetString());
         Assert.True(Role(confirmed, "unusual-services").GetProperty("changedByAdmin").GetBoolean());
         Assert.Equal(["No change to the fee schedule amount and Unusual services share a modifier."], confirmed.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
@@ -380,6 +386,26 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.DoesNotContain("QA", audit, StringComparison.Ordinal);
         Assert.Contains("unusual-services", audit, StringComparison.Ordinal);
         Assert.Equal(["QA"], await connection.QuerySingleAsync<string[]>("SELECT modifiers FROM release.payment_modifier WHERE role = 'unusual-services'"));
+
+        // A role no document names yet, left blank, is not confirmed; once read, its list waits, and nothing says CMS changed it.
+        Assert.Equal("notRead", Role(confirmed, "bilateral").GetProperty("status").GetString());
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by) VALUES ('bilateral', '{}', '{}', 'admin');
+            INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words) SELECT id, 'bilateral', '{QE}', 'x' FROM release.document_version WHERE sha256 = repeat('e', 64);
+            """);
+        Assert.Equal("toConfirm", Role(await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers")), "bilateral").GetProperty("status").GetString());
+
+        // CMS names otherwise than when confirmed: what came, what went and the document confirmed against are said.
+        await connection.ExecuteAsync("DELETE FROM release.payment_modifier_reading WHERE role = 'no-adjustment'");
+        await connection.ExecuteAsync(
+            "INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words) SELECT id, 'no-adjustment', '{QB,QF}', 'x' FROM release.document_version WHERE sha256 = repeat('e', 64)");
+        var changed = Role(await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers")), "no-adjustment");
+        Assert.Equal("changedByCms", changed.GetProperty("status").GetString());
+        Assert.Equal(["QF"], changed.GetProperty("added").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal(["QA"], changed.GetProperty("removed").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal("Rev. 1", changed.GetProperty("confirmedRevision").GetString());
+        Assert.Equal(JsonValueKind.String, changed.GetProperty("confirmedReadOn").ValueKind);
 
         await Ok(await _admin.Post(Admin + "/cpt/removal", new { confirmation = AdminEndpoints.RemovalConfirmation }));
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT (SELECT count(*) FROM ops.payment_modifier) + (SELECT count(*) FROM release.payment_modifier_reading)"));

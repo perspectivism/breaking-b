@@ -467,6 +467,21 @@ export class WorksheetStore {
     this.price();
   }
 
+  /** The modifiers any one of which would let a line be priced: those its code needs while it has none (RES-04). */
+  modifierFixes(key: string | null): readonly string[] {
+    const line = this.worksheet().lines.find((l) => l.key === key);
+    const inputs = key ? this.needs().get(key)?.inputs : undefined;
+    return line?.modifiers.length === 0 && typeof inputs === 'object'
+      ? (inputs.required.find((i) => i.input === 'modifiers')?.choices ?? [])
+      : [];
+  }
+
+  /** Adds a modifier a result asked for and prices again, in one step. */
+  addModifier(key: string, modifier: string): void {
+    this.edit((ws) => setLine(ws, key, { modifiers: [modifier] }));
+    this.price(true);
+  }
+
   /** Removes a line's rate and its field. */
   removeRate(key: string): void {
     this.rateOffers.update((offers) => {

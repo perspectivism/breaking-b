@@ -43,12 +43,9 @@ import { sourceText } from '../shared/source-text';
       @if (description()) {
         <p class="description">{{ description() }}</p>
       }
-      @if (l.codeSource; as cs) {
-        <p class="badge">Code: {{ sourceText(cs) }}</p>
-      }
       @if (l.coverage; as c) {
         <!-- Just above the amounts, so a not-covered code is seen with them (CODE-06, DSN-06). -->
-        <app-coverage [coverage]="c" />
+        <app-coverage [coverage]="c" [sourced]="false" />
       }
       <dl class="amounts">
         @for (kind of kinds; track kind) {
@@ -127,6 +124,16 @@ import { sourceText } from '../shared/source-text';
       }
       @if (e.facts.chargeReview.status !== 'notCompared') {
         <p class="charge">Charge review: {{ e.facts.chargeReview.reason.text }}</p>
+      }
+      @if (l.codeSource; as cs) {
+        <!-- Where the code and its coverage came from, for whoever checks: once, folded (EXP-09). -->
+        <details class="badge">
+          <summary>Where the code and coverage come from</summary>
+          <p>Code: {{ sourceText(cs) }}</p>
+          @if (l.coverage?.source; as source) {
+            <p>Coverage indicator: {{ sourceText(source) }}</p>
+          }
+        </details>
       }
       <div class="actions">
         @if (e.trace?.length) {

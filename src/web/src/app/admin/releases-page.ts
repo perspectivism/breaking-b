@@ -1,5 +1,14 @@
-import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
@@ -46,6 +55,26 @@ interface LayoutDiff {
   readonly samples: Readonly<Record<string, readonly string[]>>;
   /** For a missing column, the type the mapping expects; for a new one, what its samples look like. */
   readonly types: Readonly<Record<string, string>>;
+}
+
+const measures: Readonly<Partial<Record<string, string>>> = {
+  amounts: 'Amounts changed',
+  change: 'Change',
+  dates: 'Dates covered',
+  'extreme amounts': 'Amounts changed many times over',
+  formula: 'Amounts match Medicare’s formula',
+  rows: 'Rows added and removed',
+};
+
+/** A check's recorded name in words: "ipps_outmigration: rows" is "Rows added and removed, ipps outmigration". */
+export function checkName(name: string): string {
+  const at = name.indexOf(': ');
+  const [first, second] = at < 0 ? [name, null] : [name.slice(0, at), name.slice(at + 2)];
+  const measure = measures[second ?? first];
+  if (measure === undefined) {
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  return second === null ? measure : `${measure}, ${first.replaceAll('_', ' ')}`;
 }
 
 /** Columns with their types, as "GPCI (number)"; "none" when there are none. */
@@ -97,13 +126,57 @@ const recheckFor = 15 * 60 * 1000;
 const reasons: Readonly<Partial<Record<string, string>>> = {
   approval: 'Waits for approval',
   error: 'Failed unexpectedly',
-  file: 'The file could not be used',
+  file: 'The file was downloaded but could not be read',
   layout: 'The file’s layout changed',
   license: 'Waits for acceptance of CMS’s license text',
   link: 'The link could not be read',
   terms: 'The source’s terms changed or are not verified',
   validation: 'A check failed',
 };
+
+type Held = Pick<Release, 'heldReason' | 'sha256' | 'status'> &
+  Partial<Pick<Release, 'heldDetail'>>;
+
+/** The kind of problem: a file never retrieved is a download that failed, not a file that cannot be used. */
+export function heldWhy(release: Held): string {
+  const reason = release.heldReason ?? '';
+  return reason === 'file' && release.sha256 === null
+    ? 'The file could not be downloaded'
+    : (reasons[reason] ?? reason);
+}
+
+/** What went wrong with a held file, in plain words where ingestion's own are technical. */
+export function heldDetail(detail: string): string {
+  if (detail.includes('no rows that are kept without a license')) {
+    return 'Every row of this file is a CPT code, and no license covered it when Breaking B read it, so nothing was kept.';
+  }
+  if (detail.includes('has no file named like')) {
+    return 'Medicare changed the names of the files inside this download, so Breaking B did not recognize the one it needs.';
+  }
+  return detail;
+}
+
+/** What happens next, or what an Admin can do, for the holds whose card offers nothing more specific. */
+export function heldNext(release: Held): string {
+  if (release.status !== 'held') {
+    return '';
+  }
+  switch (release.heldReason) {
+    case 'validation':
+      return 'If the change below is what Medicare published, approve it. Until then, prices keep using the release before it.';
+    case 'file':
+      if (release.heldDetail?.includes('no rows that are kept without a license')) {
+        return 'Accept the CPT license on the Licenses page. If you have, choose Retry: Breaking B downloads the file again and keeps its rows.';
+      }
+      return release.sha256 === null
+        ? 'Breaking B tries again at every data check. Retry asks for a try at the next one.'
+        : 'Breaking B reads it again when Medicare replaces the file or an update can read it. Until then, dates it covers use other files or cannot be priced.';
+    case 'error':
+      return 'Breaking B tries again at every data check.';
+    default:
+      return '';
+  }
+}
 
 /**
  * The Releases screen (ADM-04, ADM-05): every release with its state; a held one with why, its checks and its
@@ -130,6 +203,13 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
         <option value="" [selected]="filter() === ''">All</option>
       </select>
     </div>
+    @if (retryable().length > 1) {
+      <div class="actions">
+        <button type="button" [attr.aria-disabled]="retrying()" (click)="retryAll()">
+          Retry all {{ retryable().length }} that could not be loaded
+        </button>
+      </div>
+    }
     <p role="status" class="hint">{{ notice() }}</p>
     @if (releases(); as list) {
       @for (r of list; track r.id) {
@@ -140,7 +220,7 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
             }}</app-status>
             @if (r.heldReason) {
-              {{ reasons[r.heldReason] ?? r.heldReason }}
+              {{ why(r) }}
             }
             @if (r.from) {
               · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
@@ -149,6 +229,20 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               · {{ waitingText(r.pending) }}
             }
           </p>
+          <!-- What went wrong, in its own words, and what happens next: never only the kind of problem (ING-14). -->
+          @if (r.status === 'held' && r.heldDetail; as detail) {
+            @let told = heldDetail(detail);
+            <p>{{ told }}</p>
+            @if (told !== detail) {
+              <details>
+                <summary>Technical detail</summary>
+                <p class="hint">{{ detail }}</p>
+              </details>
+            }
+          }
+          @if (nextFor(r); as next) {
+            <p class="hint">{{ next }}</p>
+          }
           @if (r.checks.length > 0) {
             <h3>Checks</h3>
             <ul>
@@ -327,7 +421,7 @@ export class ReleasesPage {
 
   /** A check's recorded name, as a label, with the severity of a critical or warning finding. */
   protected checkLabel(check: Schemas['ReleaseCheck']): string {
-    const name = check.name.charAt(0).toUpperCase() + check.name.slice(1);
+    const name = checkName(check.name);
     return check.severity === 'critical' || check.severity === 'warning'
       ? `${name} (${check.severity})`
       : name;
@@ -346,7 +440,48 @@ export class ReleasesPage {
   protected readonly proposals = signal<ReadonlyMap<string, Schemas['MappingProposalResponse']>>(
     new Map(),
   );
-  protected readonly reasons = reasons;
+  /** Held releases that trying again can help: their file could not be downloaded or read, or something else failed. */
+  protected readonly retryable = computed(() =>
+    (this.releases() ?? []).filter(
+      (r) =>
+        r.status === 'held' &&
+        ['error', 'file', 'link'].includes(r.heldReason ?? '') &&
+        !this.busy(r),
+    ),
+  );
+  protected readonly retrying = signal(false);
+
+  /** Asks for each to be tried again; what each came to shows in its card when the next data check has run. */
+  protected async retryAll(): Promise<void> {
+    if (this.retrying()) {
+      return;
+    }
+    const list = this.retryable();
+    this.retrying.set(true);
+    let asked = 0;
+    let refused = '';
+    for (const release of list) {
+      this.notice.set(`Asking for another try: ${String(asked)} of ${String(list.length)}…`);
+      try {
+        await firstValueFrom(
+          this.api.command(release.id, { action: 'retry', sha256: null, reviewedEvent: null }),
+        );
+        asked++;
+      } catch (error) {
+        refused = refusal(error);
+      }
+    }
+    this.retrying.set(false);
+    this.recheckUntil = Date.now() + recheckFor;
+    this.notice.set(
+      `${String(asked)} of ${String(list.length)} are tried again at the next data check.${refused ? ` The rest were refused: ${refused}` : ''}`,
+    );
+    this.read();
+  }
+
+  protected readonly why = heldWhy;
+  protected readonly nextFor = heldNext;
+  protected readonly heldDetail = heldDetail;
   protected readonly approvable = approvable;
   /** Per release, what its last action is doing, shown in its card. */
   protected readonly sent = signal<ReadonlyMap<string, string>>(new Map());

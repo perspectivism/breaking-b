@@ -53,7 +53,7 @@ public sealed class KeyboardTests(KeyboardTests.App web) : IClassFixture<Keyboar
         // The math, and a section below the result.
         await TabToAsync(page, page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }));
         await page.Keyboard.PressAsync("Enter");
-        await Expect(page.Locator("app-math ol")).ToBeVisibleAsync();
+        await Expect(page.Locator("app-math ol").First).ToBeVisibleAsync();
         await TabToAsync(page, page.GetByText("Compare dates", new() { Exact = true }));
         await page.Keyboard.PressAsync("Enter");
         await Expect(page.GetByLabel("First date")).ToBeVisibleAsync();

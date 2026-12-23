@@ -136,7 +136,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GotoAsync("/jobs");
 
         // Estimates as of a reference date only when asked for (ENG-12).
-        await Expect(page.GetByLabel("Include provisional estimates when requested-date pricing is incomplete")).Not.ToBeCheckedAsync();
+        await Expect(page.GetByLabel("If rates for a date are not loaded, estimate with the latest loaded and label it")).Not.ToBeCheckedAsync();
         await AddAsync(page, "not,a,claim,file\n1,2,3,4\n");
         await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(page.GetByText("Refused")).ToBeVisibleAsync();

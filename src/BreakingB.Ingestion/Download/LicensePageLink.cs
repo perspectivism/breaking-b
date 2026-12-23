@@ -8,7 +8,8 @@ public static class LicensePageLink
 
     /// <summary>
     /// The file's own address, or null unless the link matches the pattern (such as
-    /// <c>/license/ama?file=&lt;path&gt;</c>) and names a path under <c>/files/</c>.
+    /// <c>/license/ama?file=&lt;path&gt;</c>) and names a path where CMS keeps files: under <c>/files/</c>, or a
+    /// <c>downloads</c> folder under <c>/medicare/</c>, where the older ones still are.
     /// </summary>
     public static Uri? Resolve(string pattern, Uri link)
     {
@@ -28,7 +29,8 @@ public static class LicensePageLink
         var path = Uri.UnescapeDataString(link.PathAndQuery[prefix.Length..]);
 
         // A leftover escape, parameter or control character is not a plain path. "//" and "\" could name a host.
-        if (!path.StartsWith("/files/", StringComparison.Ordinal)
+        if (!(path.StartsWith("/files/", StringComparison.Ordinal)
+                || (path.StartsWith("/medicare/", StringComparison.OrdinalIgnoreCase) && path.Contains("/downloads/", StringComparison.OrdinalIgnoreCase)))
             || path.Contains("//", StringComparison.Ordinal)
             || path.AsSpan().IndexOfAny("\\%?#&") >= 0
             || path.Any(char.IsControl)

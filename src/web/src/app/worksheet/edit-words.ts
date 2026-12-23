@@ -27,7 +27,7 @@ const worksheetFields: Record<Exclude<keyof Worksheet, 'lines' | 'uploadMarked'>
   providerType: 'practitioner',
   publishedAsOf: 'published as of',
   qpStatus: 'qualifying participant status',
-  setting: 'setting',
+  setting: 'place of service',
   state: 'state',
   zip: 'ZIP code',
 };

@@ -102,7 +102,7 @@ Desktop:
 +------------------------------------------------------------------------------+
 | Price a claim                 [Import CSV] [Paste rows] [New claim]          |
 | +--------------------------------------------------+ +---------------------+ |
-| | ZIP code [      ]     Part B deductible 2026 [v] | | Medicare allows     | |
+| | ZIP [   ] Deductible, 2026 [v] Place of service [v]| Medicare allows     | |
 | | <state, locality>     > Advanced pricing         | | $<amount>           | |
 | +--------------------------------------------------+ |                     | |
 | [ Search for a code or a service                   ] | [   Price claim   ] | |
@@ -124,7 +124,8 @@ Phone:
 +----------------------------+
 | Breaking B          [menu] |
 | ZIP code [      ]          |
-| Part B deductible [    v]  |
+| Part B deductible, 2026 [v]|
+| Place of service [      v] |
 | [ Search code or service ] |
 | +------------------------+ |
 | | Line 1    [copy] [bin] | |
@@ -188,7 +189,7 @@ Desktop, below the worksheet:
 | Who pays the allowed amount                                                  |
 | If the deductible is met          [ Medicare pays | reduction | patient ]    |
 | If none of the deductible is paid [ patient pays                      ]      |
-| Reduction to Medicare payment: the federal across-the-board cut ...          |
+| Federal cut: the across-the-board cut (sequestration) ...                    |
 | Calculated for 2026-11-03 - Priced for the location entered                  |
 +--------------------------------------+---------------------------------------+
 | Attention                            | Line 1  E0143                         |
@@ -202,22 +203,27 @@ Desktop, below the worksheet:
 +------------------------------------------------------------------------------+
 ```
 
-Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number linking to its evidence. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines", and that bar is not drawn. A line with no estimate is named once, above the payment systems, with **Why line N has no estimate**.
+Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number that has a source opening it under its equation. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines", and that bar is not drawn. A line with no estimate is named once, above the payment systems, with **Why line N has no estimate**.
 
-The math and its evidence, opened:
+The math, opened, with the source of one number shown:
 
 ```text
-+-- The math -------------------------+-- Evidence [Summary] [File rows] ------+
-| 1 Fee schedule amount               | DMEPOS fee schedule, DME26-D, CMS      |
-|   state amount             [<amt>]<-+->row <n>, "<field>" = <amt>            |
-| 2 Lesser of charge and amount       | Retrieved <date>  Checksum <...>       |
-|   min([<chg>], <amt>)     = <amt>   | [Open at CMS] [Download archived copy] |
-| 3 Coinsurance                       | Your entry: charge = <chg>             |
-|   <amt> x 20 percent      = <amt>   |                                        |
-+-------------------------------------+----------------------------------------+
++-- The math ------------------------------------------------------------------+
+| Based on  Hospital <CCN> <name>   APC <n>                                    |
+| The amount Medicare allows                                                   |
+|   Wage-adjusted rate    <rate> x 60% x [<index>] + <rate> x 40%  = <amt>     |
+|                         rate x labor share x wage index + ...                |
+|   | Hospital wage index <index>                                              |
+|   | <release>, effective <dates>. Field "<name>" (column F), row <n> of <file>|
+|   | Open the file at its publisher   > File details and archived copy        |
+| If the deductible is met, the patient pays <amt> and Medicare pays <amt>     |
+|   Coinsurance           <amt> x 20%                              = <amt>     |
+| [Show every step (22)]                                                       |
+| > Rows used from Medicare's files (3)                                        |
++------------------------------------------------------------------------------+
 ```
 
-Selecting either end of a link highlights both, with an outline as well as color, and moves focus on request.
+A number with a source is underlined with dots; pressing it opens the source, and again closes it. An open calculation takes the width of the page, also where payment systems sit side by side.
 
 Phone:
 
@@ -251,7 +257,7 @@ Estimate unavailable, both widths:
 | [Load data and reprice]                                |
 | Loads all <n> Medicare releases this line's payment    |
 | rules read for its date, in one step.                  |
-| [Show provisional estimate as of <date>]               |
+| [Estimate with the latest rates loaded (<date>)]       |
 | [Choose another date]                                  |
 +--------------------------------------------------------+
 +-- Ask about this price --------------------------------+
@@ -405,7 +411,7 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 
 ```text
 +------------------------------------------------------------------------------+
-| Payment reconciliation   Use only data published by [<date>]                 |
+| Payment reconciliation   Compare using the rates published by [<date>]       |
 | Matches ######### 90   Needs review ## 8   Potential underpayment # 2        |
 | Claim | Line | Estimated | Reported  | Difference | Adjustments | Status     |
 | 18    | 1    | $<amount> | $<amount> | $<amount>  | <codes>     | Matches    |
@@ -432,8 +438,8 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 
 ```text
 +------------------------------------------------------------------------------+
-| Medicare data                              Year [2026 v]  [Load all of 2026] |
-| Equipment           Ready to price: <dates>                      [Load year] |
+| Load a year of rates                       Year [2026 v] [Load all 2026 rates]|
+| Equipment           Dates you can price: <dates>    > 2026 files: 3 of 4      |
 | Release  | Effective | Published | Status                         |          |
 | DME26-D  | <dates>   | <date>    | Ready to price                 |          |
 | DME26-C  | <dates>   | <date>    | Available to load              | [Load]   |
@@ -444,8 +450,8 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 ```text
 +----------------------------+
 | Medicare data  [2026 v]    |
-| [Load all of 2026]         |
-| Equipment  [Load year]   v |
+| [Load all 2026 rates]      |
+| Equipment   <dates>        |
 |  DME26-D  Ready to price   |
 |  DME26-C  Available [Load] |
 +----------------------------+
@@ -532,9 +538,10 @@ Desktop, with the mapping screen open:
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
-| Settings | Updates, coverage window, user loads, notices, retention, AI limits, application permissions | Save, export, import |
+| Settings | Updates, bulk job retention and AI features; what few people change folded under **More data settings** | One **Save changes** for every section, export, import |
 | Roles | Who has which role, read-only | Open in Entra |
-| Audit | Who, when, old and new values | Filter |
+| Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
+| Sources | Each dataset, those whose pages cannot be read first; where it comes from folded | Search, move pages, edit the definition |
 
 Each opens in the same frame as Mappings, beside the menu:
 
@@ -561,10 +568,16 @@ CPT content
 | Accepted by <name> on <date>                              [Read] [Withdraw]  |
 | Serve in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP            |
 | AI use:   [ ] Foundry [ ] MCP clients [ ] Web search                         |
-| Payment modifiers (while CPT content is in force)                            |
-| Rule           | CMS's manual: found, words, page | Use     | Status         |
-| <rule>         | <modifiers> "<words>" <link>     | [     ] | To confirm     |
-|                                                                [Confirm all] |
+| Payment modifiers and code lists (while CPT content is in force)             |
+| Medicare changed 2 lists since you saved them ...                            |
+| [Use Medicare's 2 lists and save]                                            |
+| Copies the codes and modifiers from Medicare's documents ... and saves them  |
+| Rule           | Medicare's list             | List pricing uses | Status    |
+| <rule>         | <list>                      | [               ] | Medicare  |
+|                | Added <..>  Removed <..>    | [Use Medicare's   | changed   |
+|                | You confirmed <revision>    |  list]            | its list  |
+|                | Read it in <document, page> |                   |           |
+|                                                            [Save the lists]  |
 | Upload <file>  edition <year>  ends <date or none>                           |
 |                                                   [Remove all CPT content]   |
 

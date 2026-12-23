@@ -88,7 +88,7 @@ import { columnSummary, mostLines, parseRows } from './rows';
               {{ adding().length }} are added.
             </p>
           }
-          <p class="hint">Imported values are not saved in this browser tab.</p>
+          <p class="hint">Imported lines are lost if you reload this page.</p>
         }
       }
       <div class="actions">

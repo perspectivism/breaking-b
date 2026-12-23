@@ -18,7 +18,7 @@ import { Status } from '../shared/status';
         <app-status kind="critical">Not covered</app-status>
       }
       {{ c.text }}
-      @if (c.source) {
+      @if (c.source && sourced()) {
         <span class="badge">{{ sourceText(c.source) }}</span>
       }
     </p>
@@ -26,5 +26,7 @@ import { Status } from '../shared/status';
 })
 export class Coverage {
   readonly coverage = input.required<Schemas['CoverageBody']>();
+  /** Whether its source is said here; a priced line says it with the code's. */
+  readonly sourced = input(true);
   protected readonly sourceText = sourceText;
 }

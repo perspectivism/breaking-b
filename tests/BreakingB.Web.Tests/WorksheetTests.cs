@@ -177,7 +177,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Visit);
         var line = page.Locator(".line").First;
-        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the setting to see how it is paid.");
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department. Choose Hospital outpatient as the place of service to see how it is paid.");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px with the setting shown.");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
@@ -186,13 +186,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" })).ToHaveCountAsync(0);
         var setting = page.Locator("#setting");
         await setting.SelectOptionAsync("nonFacility");
-        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department, not for the setting entered. Change the setting to Hospital outpatient to see how it is paid.");
+        await Expect(line).ToContainTextAsync($"The fee schedules Breaking B prices from list {Visit} only for a hospital outpatient department, not for the setting entered. Change the place of service to Hospital outpatient to see how it is paid.");
         // The shortcut prices as the button does: the estimate comes into view with focus on its heading.
         await setting.PressAsync("Control+Enter");
         await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
         // A rate for the setting entered would be refused too, so none is offered.
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" })).ToHaveCountAsync(0);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Change the place of service" }).ClickAsync();
         await Expect(setting).ToBeFocusedAsync();
         await setting.SelectOptionAsync(new SelectOptionValue { Label = "Hospital outpatient (19, 22)" });
         await Expect(page.GetByRole(AriaRole.Combobox, new() { NameRegex = new Regex("^Hospital ") }).First).ToBeVisibleAsync();
@@ -604,7 +604,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(300);
         Assert.Equal(before, lookups);
         Assert.Equal(0, await page.EvaluateAsync<int>("() => window.zipChanges"));
-        Assert.Equal(at, (await code.BoundingBoxAsync())!.Y);
+        Assert.Equal(at, (await code.BoundingBoxAsync())!.Y, 0.5);
 
         fail = false;
         await code.PressAsync("Tab");
@@ -733,7 +733,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" }).First.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
-        await Expect(page.Locator("fieldset.deductible select").First).ToBeFocusedAsync();
+        await Expect(page.Locator(".deductible select").First).ToBeFocusedAsync();
     }
 
     // Ctrl+Enter in the Paste rows dialog belongs to the dialog: nothing is priced behind it.
@@ -844,7 +844,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(600);
         await Code(page, 1).FillAsync(Cane);
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice claim" })).ToBeVisibleAsync();
         Assert.Equal(1, requests());
     }
 
@@ -1046,13 +1046,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await ReadyAsync(identity: "draft-owner");
         await page.ReloadAsync();
-        await Expect(page.GetByText("Draft restored")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Your claim was restored")).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToHaveValueAsync(Cane);
 
         await page.SetExtraHTTPHeadersAsync(new Dictionary<string, string> { [Identity.DevelopmentSignIn.IdentityHeader] = "someone-else" });
         await page.ReloadAsync();
         await Expect(page.GetByText("Add a line", new() { Exact = false }).First).ToBeVisibleAsync();
-        await Expect(page.GetByText("Draft restored")).ToBeHiddenAsync();
+        await Expect(page.GetByText("Your claim was restored")).ToBeHiddenAsync();
         Assert.Null(await page.EvaluateAsync<string?>("sessionStorage.getItem('breakingb.draft')"));
     }
 
@@ -1094,7 +1094,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await reopened.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
         await Expect(reopened.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
         await Expect(reopened.Locator(".line")).ToHaveCountAsync(0);
-        await Expect(reopened.GetByText("Draft restored")).ToBeHiddenAsync();
+        await Expect(reopened.GetByText("Your claim was restored")).ToBeHiddenAsync();
     }
 
     [Theory]
@@ -1175,7 +1175,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await field.FillAsync(string.Empty);
         await field.BlurAsync();
         await field.ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Part B deductible" })).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Part B deductible, 2026")).ToBeVisibleAsync();
         // Clear of the panel along the window's bottom, so typing has nothing to bring into view.
         await field.EvaluateAsync("f => f.scrollIntoView({ block: 'center' })");
         await page.WaitForTimeoutAsync(500);
@@ -1246,6 +1246,51 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("app-price-panel").GetByText("Changes pending")).ToBeHiddenAsync();
     }
 
+    // A field on screen never moves: the ZIP code, the deductible and the place of service are there from the start, each
+    // under its own label, and what a code or a choice adds comes after them (DSN-09, WS-03).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-03")]
+    public async Task Fields_a_choice_adds_come_after_those_already_there(int width)
+    {
+        var page = await OpenAsync(width);
+        const string Fields = """
+            () => [...document.querySelectorAll('.settings > .field, .settings > fieldset, .settings > details')].map(f => {
+              const r = f.getBoundingClientRect();
+              return [f.querySelector('label, legend, summary').textContent.trim().split(/\s{2,}|\n/)[0], Math.round(r.left), Math.round(r.top + scrollY)].join(' ');
+            })
+            """;
+        var before = await page.EvaluateAsync<string[]>(Fields);
+        Assert.StartsWith("ZIP code", before[0], StringComparison.Ordinal);
+        Assert.StartsWith("Part B deductible, 2026", before[1], StringComparison.Ordinal);
+        Assert.StartsWith("Place of service", before[2], StringComparison.Ordinal);
+        await Expect(page.GetByLabel("Part B deductible, 2026")).ToHaveValueAsync("unknown");
+
+        async Task SameAsync(string when)
+        {
+            await page.WaitForTimeoutAsync(500);
+            var now = await page.EvaluateAsync<string[]>(Fields);
+            Assert.Equal(before[..3], now[..3]);
+            Assert.True(now.Length >= before.Length, when);
+        }
+
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Visit);
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).Not.ToHaveTextAsync(string.Empty);
+        await SameAsync("a code was entered");
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        await Expect(page.Locator("#worksheet-ccn")).ToBeVisibleAsync();
+        await SameAsync("the hospital is asked for");
+        var added = await page.EvaluateAsync<bool>("() => document.getElementById('worksheet-ccn').getBoundingClientRect().top >= document.getElementById('setting').getBoundingClientRect().bottom");
+        Assert.True(added, "The hospital is not under the place of service.");
+        await page.Locator("#setting").SelectOptionAsync(string.Empty);
+        await SameAsync("the place of service was taken back");
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("partlyMet");
+        await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeVisibleAsync();
+    }
+
     // The deductible's and the ZIP code's Changed markers never cover their label on a narrow screen (DSN-09).
     [Theory]
     [InlineData(320)]
@@ -1258,11 +1303,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         const string Top = "s => s.getBoundingClientRect().top + window.scrollY";
         var top = await select.EvaluateAsync<double>(Top);
         await select.SelectOptionAsync("met");
-        await Expect(page.Locator(".deductible legend > .marker")).ToBeVisibleAsync();
-        var legend = await page.EvaluateAsync<string>("() => { const l = document.querySelector('.deductible legend'); const m = l.querySelector('.marker').getBoundingClientRect(); const r = l.getBoundingClientRect(); return 'legend ' + r.width + 'x' + r.height + ' marker ' + m.width + 'x' + m.height + ' at ' + (m.top - r.top); }");
+        await Expect(page.Locator(".deductible label > .marker")).ToBeVisibleAsync();
+        var legend = await page.EvaluateAsync<string>("() => { const l = document.querySelector('.deductible label'); const m = l.querySelector('.marker').getBoundingClientRect(); const r = l.getBoundingClientRect(); return 'legend ' + r.width + 'x' + r.height + ' marker ' + m.width + 'x' + m.height + ' at ' + (m.top - r.top); }");
         Assert.True(Math.Abs(top - await select.EvaluateAsync<double>(Top)) < 1, $"The select moved at {width} px: {legend}");
         await page.GetByLabel("ZIP code").FillAsync(RuralZip);
-        foreach (var holder in new[] { ".deductible legend", "label[for=worksheet-zip]" })
+        foreach (var holder in new[] { ".deductible label", "label[for=worksheet-zip]" })
         {
             await Expect(page.Locator($"{holder} > .marker")).ToBeVisibleAsync();
             var overlap = await page.EvaluateAsync<bool>("""

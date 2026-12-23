@@ -243,9 +243,9 @@ Ambulatory surgical center payment rule rates.
 | Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | asc |
-| Definition | version 1 |
+| Definition | version 2 |
 
-`\d{4} (NFRM|FR) ASC Addenda AA\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the calendar year its link names.
+`\d{4} (NFRM|FR) ASC Addenda(- CY \d{4} ASC)? AA\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -257,7 +257,7 @@ Ambulatory surgical center payment rule rates.
 
 Not used: `Short Descriptor`.
 
-`\d{4} (NFRM|FR) ASC Addenda BB\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_ancillary`. Service dates: the calendar year its link names. A row that repeats another in every cell is read once.
+`\d{4} (NFRM|FR) ASC Addenda(- CY \d{4} ASC)? BB\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_ancillary`. Service dates: the calendar year its link names. A row that repeats another in every cell is read once.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

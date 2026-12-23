@@ -46,7 +46,7 @@ const removalWords = 'remove all CPT content';
       allow.
     </p>
     @if (cpt(); as c) {
-      <h2>In force</h2>
+      <h2>Current status</h2>
       <p>
         <app-status [kind]="c.mode === 'none' ? 'muted' : 'neutral'">{{
           modeNames[c.mode]
@@ -309,7 +309,7 @@ export class CptPage {
   protected accept(body: Schemas['AcceptanceBody']): void {
     this.change(
       this.api.accept(body),
-      'License accepted. It shows under In force, above.',
+      'License accepted. It shows under Current status, above.',
       'accept',
     );
   }

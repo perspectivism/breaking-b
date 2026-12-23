@@ -1,4 +1,12 @@
-import { columnsText, consequence, waitingText } from './releases-page';
+import {
+  checkName,
+  columnsText,
+  consequence,
+  heldDetail,
+  heldNext,
+  heldWhy,
+  waitingText,
+} from './releases-page';
 
 describe('layout change', () => {
   it('names each column with its type when known [ING-14]', () => {
@@ -23,5 +31,36 @@ describe('release decisions', () => {
   it('names a waiting decision in plain words [ADM-04]', () => {
     expect(waitingText('roll_back')).toBe('Rollback waits for the next data check');
     expect(waitingText('import')).toBe('The file you supplied waits for the next data check');
+  });
+});
+
+describe('held releases', () => {
+  it('tells a file that never arrived from one that cannot be read [ING-14]', () => {
+    const missing = { status: 'held', heldReason: 'file', sha256: null };
+    const unreadable = { ...missing, sha256: 'a'.repeat(64) };
+    expect(heldWhy(missing)).toBe('The file could not be downloaded');
+    expect(heldWhy(unreadable)).toBe('The file was downloaded but could not be read');
+    expect(heldNext(missing)).toContain('tries again at every data check');
+    expect(heldNext(unreadable)).not.toContain('tries again');
+    expect(heldNext({ ...missing, status: 'published' })).toBe('');
+  });
+
+  it('says what went wrong and what to do in plain words [ING-14]', () => {
+    const unlicensed = 'a.txt has no rows that are kept without a license.';
+    expect(heldDetail(unlicensed)).toContain('no license covered it');
+    expect(
+      heldNext({ status: 'held', heldReason: 'file', sha256: 'a', heldDetail: unlicensed }),
+    ).toContain('choose Retry');
+    expect(heldDetail('The archive has no file named like x.')).toContain('changed the names');
+    expect(heldDetail('Two files fill rate_pfs.')).toBe('Two files fill rate_pfs.');
+    expect(heldNext({ status: 'held', heldReason: 'validation', sha256: 'a' })).toContain(
+      'approve',
+    );
+  });
+
+  it('names a check in words', () => {
+    expect(checkName('ipps_outmigration: rows')).toBe('Rows added and removed, ipps outmigration');
+    expect(checkName('dates')).toBe('Dates covered');
+    expect(checkName('something else')).toBe('Something else');
   });
 });

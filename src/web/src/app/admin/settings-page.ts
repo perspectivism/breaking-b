@@ -1,5 +1,6 @@
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -24,18 +25,52 @@ const boundFields: readonly {
   { key: 'largeChangeShare', text: 'Warning above this percent of amounts with a large change' },
 ];
 
+/** The fields under More data settings. */
+const advancedIds = [
+  'user-years',
+  'loading-apps',
+  ...boundFields.map((b) => `bound-${b.key}`),
+  'dataset-settings',
+];
+
+const sectionNames: Readonly<Partial<Record<string, string>>> = {
+  ai: 'AI features',
+  ingestion: 'Data updates',
+  retention: 'Bulk jobs',
+};
+
 /**
- * The Settings screen (ADM-01, ADM-03, ADM-09): each section saved whole and checked by the server, which audits
- * every change. Export downloads every section; import applies a file, never the CPT section.
+ * The Settings screen (ADM-01, ADM-03, ADM-09): one button saves every section that changed, each whole and checked by
+ * the server, which audits every change. What few people change is folded. Export downloads every section; import applies a file, never the CPT section.
  */
 @Component({
   selector: 'app-settings-page',
   imports: [AiSettingsForm, RouterLink, Status],
   styleUrl: './admin.scss',
+  styles: `
+    // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
+    .save-bar {
+      position: sticky;
+      z-index: 1;
+      bottom: var(--space-2);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-4);
+      align-items: center;
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-card);
+      background: var(--color-surface);
+      box-shadow: var(--shadow-raised);
+
+      p {
+        margin: 0;
+      }
+    }
+  `,
   template: `
     <h1>Settings</h1>
     @if (ingestion(); as i) {
-      <section aria-labelledby="settings-ingestion">
+      <section class="card" aria-labelledby="settings-ingestion">
         <h2 id="settings-ingestion">Data updates</h2>
         <div class="field">
           <label for="check-every">Check each dataset every, in hours (1 to 744)</label>
@@ -87,92 +122,95 @@ const boundFields: readonly {
             <p class="error" id="years-back-error">{{ message }}</p>
           }
         </div>
-        <div class="field">
-          <label for="user-years">How many years back users may load (empty: no limit)</label>
-          <input
-            id="user-years"
-            type="number"
-            [value]="i.userLoadYearsBack ?? ''"
-            [attr.aria-invalid]="checks.error('user-years') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('user-years')"
-            (input)="
-              setIngestion(
-                'userLoadYearsBack',
-                $any($event.target).value === '' ? null : +$any($event.target).value
-              );
-              checks.typed('user-years')
-            "
-            (blur)="checks.leave('user-years')"
-          />
-          @if (checks.error('user-years'); as message) {
-            <p class="error" id="user-years-error">{{ message }}</p>
-          }
-        </div>
-        <div class="field">
-          <label for="loading-apps">Applications that may load data, one object ID per line</label>
-          <textarea
-            id="loading-apps"
-            rows="3"
-            [value]="(i.loadingApplications ?? []).join('\\n')"
-            [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('loading-apps')"
-            (input)="
-              setIngestion('loadingApplications', lines($any($event.target).value));
-              checks.typed('loading-apps')
-            "
-            (blur)="checks.leave('loading-apps')"
-          ></textarea>
-          @if (checks.error('loading-apps'); as message) {
-            <p class="error" id="loading-apps-error">{{ message }}</p>
-          }
-        </div>
-        <fieldset>
-          <legend>Report changes from the release before</legend>
-          <p class="hint">
-            A release is published either way. Removing more than half of a table's rows is always
-            critical.
-          </p>
-          @for (b of boundFields; track b.key) {
-            <div class="field">
-              <label [for]="'bound-' + b.key">{{ b.text }}</label>
-              <input
-                type="number"
-                step="any"
-                [id]="'bound-' + b.key"
-                [value]="i.bounds?.[b.key] ?? ''"
-                [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
-                [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
-                (input)="
-                  setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
-                "
-                (blur)="checks.leave('bound-' + b.key)"
-              />
-              @if (checks.error('bound-' + b.key); as message) {
-                <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
-              }
-            </div>
-          }
-        </fieldset>
-        <div class="field">
-          <label for="dataset-settings">Settings of single datasets, as JSON</label>
-          <textarea
-            id="dataset-settings"
-            rows="6"
-            [value]="datasets()"
-            [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('dataset-settings')"
-            (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
-            (blur)="checks.leave('dataset-settings')"
-          ></textarea>
-          @if (checks.error('dataset-settings'); as message) {
-            <p class="error" id="dataset-settings-error">{{ message }}</p>
-          }
-        </div>
-        <button type="button" class="primary" (click)="saveIngestion()">Save data updates</button>
-        <p role="status" class="hint">{{ said.at('ingestion') }}</p>
+        <details [open]="advanced()" (toggle)="advanced.set($any($event.target).open)">
+          <summary>More data settings</summary>
+          <div class="field">
+            <label for="user-years">How many years back users may load (empty: no limit)</label>
+            <input
+              id="user-years"
+              type="number"
+              [value]="i.userLoadYearsBack ?? ''"
+              [attr.aria-invalid]="checks.error('user-years') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('user-years')"
+              (input)="
+                setIngestion(
+                  'userLoadYearsBack',
+                  $any($event.target).value === '' ? null : +$any($event.target).value
+                );
+                checks.typed('user-years')
+              "
+              (blur)="checks.leave('user-years')"
+            />
+            @if (checks.error('user-years'); as message) {
+              <p class="error" id="user-years-error">{{ message }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="loading-apps"
+              >Applications that may load data, one object ID per line</label
+            >
+            <textarea
+              id="loading-apps"
+              rows="3"
+              [value]="(i.loadingApplications ?? []).join('\\n')"
+              [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('loading-apps')"
+              (input)="
+                setIngestion('loadingApplications', lines($any($event.target).value));
+                checks.typed('loading-apps')
+              "
+              (blur)="checks.leave('loading-apps')"
+            ></textarea>
+            @if (checks.error('loading-apps'); as message) {
+              <p class="error" id="loading-apps-error">{{ message }}</p>
+            }
+          </div>
+          <fieldset>
+            <legend>Report changes from the release before</legend>
+            <p class="hint">
+              A release is published either way. Removing more than half of a table's rows is always
+              critical.
+            </p>
+            @for (b of boundFields; track b.key) {
+              <div class="field">
+                <label [for]="'bound-' + b.key">{{ b.text }}</label>
+                <input
+                  type="number"
+                  step="any"
+                  [id]="'bound-' + b.key"
+                  [value]="i.bounds?.[b.key] ?? ''"
+                  [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
+                  [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
+                  (input)="
+                    setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
+                  "
+                  (blur)="checks.leave('bound-' + b.key)"
+                />
+                @if (checks.error('bound-' + b.key); as message) {
+                  <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
+                }
+              </div>
+            }
+          </fieldset>
+          <div class="field">
+            <label for="dataset-settings">Settings of single datasets, as JSON (for support)</label>
+            <textarea
+              id="dataset-settings"
+              rows="6"
+              [value]="datasets()"
+              [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('dataset-settings')"
+              (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
+              (blur)="checks.leave('dataset-settings')"
+            ></textarea>
+            @if (checks.error('dataset-settings'); as message) {
+              <p class="error" id="dataset-settings-error">{{ message }}</p>
+            }
+          </div>
+        </details>
       </section>
 
-      <section aria-labelledby="settings-retention">
+      <section class="card" aria-labelledby="settings-retention">
         <h2 id="settings-retention">Bulk jobs</h2>
         <div class="field">
           <label for="bulk-hours">Keep bulk jobs and their results, in hours (1 to 720)</label>
@@ -189,25 +227,21 @@ const boundFields: readonly {
             <p class="error" id="bulk-hours-error">{{ message }}</p>
           }
         </div>
-        <button type="button" class="primary" (click)="saveRetention()">Save bulk jobs</button>
-        <p role="status" class="hint">{{ said.at('retention') }}</p>
       </section>
 
-      <section aria-labelledby="settings-ai">
+      <section class="card" aria-labelledby="settings-ai">
         <h2 id="settings-ai">AI features</h2>
         @if (terms(); as t) {
           <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
         }
-        <button type="button" class="primary" (click)="saveAi()">Save AI features</button>
-        <p role="status" class="hint">{{ said.at('ai') }}</p>
       </section>
 
-      <section aria-labelledby="settings-cpt">
+      <section class="card" aria-labelledby="settings-cpt">
         <h2 id="settings-cpt">CPT content</h2>
         <p>Changed only on the <a routerLink="/admin/cpt">CPT content page</a>, under a license.</p>
       </section>
 
-      <section aria-labelledby="settings-file">
+      <section class="card" aria-labelledby="settings-file">
         <h2 id="settings-file">Export and import</h2>
         <p class="hint">
           An import applies every section it holds but CPT content, and changes nothing if any is
@@ -227,6 +261,13 @@ const boundFields: readonly {
         </div>
         <p role="status" class="hint">{{ said.at('file') }}</p>
       </section>
+      <!-- One button for the whole screen, in view wherever the change was made. -->
+      <div class="save-bar">
+        <button type="button" class="primary" [attr.aria-disabled]="saving()" (click)="saveAll()">
+          Save changes
+        </button>
+        <p role="status">{{ said.at('all') || (changed().length > 0 ? 'Not saved yet' : '') }}</p>
+      </div>
     } @else if (failed()) {
       <p role="alert">
         <app-status kind="critical">The settings could not be read.</app-status>
@@ -258,14 +299,7 @@ export class SettingsPage {
 
   /** Field errors (DSN-09): the server's limits, checked on leaving a field and on save. */
   protected readonly checks = new FieldChecks((id) => this.problem(id));
-  private readonly ingestionIds = [
-    'check-every',
-    'years-back',
-    'user-years',
-    'loading-apps',
-    ...boundFields.map((b) => `bound-${b.key}`),
-    'dataset-settings',
-  ];
+  private readonly ingestionIds = ['check-every', 'years-back', ...advancedIds];
   protected readonly switches: readonly { readonly key: keyof Ingestion; readonly text: string }[] =
     [
       { key: 'autoDownload', text: 'Download new releases when found' },
@@ -305,26 +339,78 @@ export class SettingsPage {
     this.ingestion.update((i) => (i ? { ...i, bounds: { ...i.bounds, [key]: value } } : i));
   }
 
-  protected saveIngestion(): void {
-    if (!this.checks.all(this.ingestionIds)) {
+  /** Each section as the server last gave it, to tell what changed. */
+  private readonly loaded = signal<Readonly<Record<string, string>>>({});
+  protected readonly saving = signal(false);
+  protected readonly advanced = signal(false);
+
+  private readonly current = computed((): Readonly<Record<string, string>> => ({
+    ingestion: JSON.stringify([this.ingestion(), this.datasets()]),
+    retention: JSON.stringify(this.retention()),
+    ai: JSON.stringify(this.ai()),
+  }));
+  /** The sections changed since they were read or saved. */
+  protected readonly changed = computed(() =>
+    Object.entries(this.current())
+      .filter(([section, value]) => this.loaded()[section] !== value)
+      .map(([section]) => section),
+  );
+
+  /**
+   * Saves every section that changed, each whole and on its own, as the server checks and audits them. One that is
+   * refused keeps what was typed and says why; the others are saved.
+   */
+  protected async saveAll(): Promise<void> {
+    if (this.saving()) {
       return;
     }
-    this.save('ingestion', {
-      ...this.ingestion(),
-      datasets: JSON.parse(this.datasets()) as unknown,
-    });
-  }
-
-  protected saveRetention(): void {
-    if (this.checks.all(['bulk-hours'])) {
-      this.save('retention', { bulkJobHours: this.retention() });
+    // A field in the fold is shown before its error takes focus.
+    if (advancedIds.some((id) => this.problem(id) !== null)) {
+      this.advanced.set(true);
     }
-  }
-
-  protected saveAi(): void {
-    if (this.aiForm()?.check() !== false) {
-      this.save('ai', this.ai());
+    if (
+      !this.checks.all([...this.ingestionIds, 'bulk-hours']) ||
+      this.aiForm()?.check() === false
+    ) {
+      this.said.set('all', 'Not saved: a field above needs fixing.');
+      return;
     }
+    const changed = this.changed();
+    if (changed.length === 0) {
+      this.said.set('all', 'Nothing has changed.');
+      return;
+    }
+    const values: Readonly<Record<string, unknown>> = {
+      ingestion: { ...this.ingestion(), datasets: JSON.parse(this.datasets()) as unknown },
+      retention: { bulkJobHours: this.retention() },
+      ai: this.ai(),
+    };
+    this.saving.set(true);
+    this.said.set('all', 'Saving…');
+    const saved: string[] = [];
+    const refused: string[] = [];
+    let last: Schemas['SettingsResponse'] | null = null;
+    for (const section of changed) {
+      try {
+        last = await firstValueFrom(this.api.saveSettings(section, values[section]));
+        this.loaded.update((l) => ({ ...l, [section]: this.current()[section] }));
+        saved.push(sectionNames[section] ?? section);
+      } catch (error) {
+        refused.push(`${sectionNames[section] ?? section}: ${refusal(error)}`);
+      }
+    }
+    this.saving.set(false);
+    if (refused.length > 0) {
+      this.said.set(
+        'all',
+        `${saved.length > 0 ? `Saved: ${saved.join(', ')}. ` : ''}Not saved: ${refused.join(' ')}`,
+      );
+      return;
+    }
+    if (last) {
+      this.show(last);
+    }
+    this.said.set('all', 'Saved.');
   }
 
   private problem(id: string): string | null {
@@ -349,19 +435,6 @@ export class SettingsPage {
       default:
         return null;
     }
-  }
-
-  protected save(section: string, value: unknown): void {
-    this.said.set(section, 'Saving…');
-    this.api.saveSettings(section, value).subscribe({
-      next: (response) => {
-        this.show(response);
-        this.said.set(section, 'Saved.');
-      },
-      error: (error: unknown) => {
-        this.said.set(section, refusal(error));
-      },
-    });
   }
 
   protected export(): void {
@@ -415,6 +488,7 @@ export class SettingsPage {
     this.ai.set(sections['ai'] as Schemas['AiSettings']);
     this.terms.set(response.webLookupTerms);
     this.connected.set(response.foundryConnected);
+    this.loaded.set(this.current());
     this.checks.clear();
     this.checks.reveal([...this.ingestionIds, 'bulk-hours']);
     setTimeout(() => this.aiForm()?.reveal());

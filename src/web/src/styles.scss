@@ -442,3 +442,24 @@ ul.tabs {
   flex-wrap: wrap;
   gap: var(--space-5);
 }
+
+// A card's heading starts at its top.
+.card > :first-child {
+  margin-block-start: 0;
+}
+
+// What Medicare changed in a list, each beside its name.
+.changed-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  margin: var(--space-2) 0;
+
+  dt {
+    color: var(--color-text-secondary);
+  }
+
+  dd {
+    margin: 0;
+  }
+}

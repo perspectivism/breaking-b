@@ -178,11 +178,11 @@ public sealed class QuestionTests : IAsyncLifetime
         var cited = Assert.Single(answer.GetProperty("citations").EnumerateArray());
         Assert.Equal("result", cited.GetProperty("kind").GetString());
         Assert.StartsWith("Line 1, ", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
-        Assert.Contains("no data for 2026-12-10", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.Contains("rates for 2026-12-10 are not loaded", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
 
         var sent = Assert.Single(Responses);
         Assert.Contains("R1", sent, StringComparison.Ordinal);
-        Assert.Contains("no data for 2026-12-10", sent, StringComparison.Ordinal);
+        Assert.Contains("rates for 2026-12-10 are not loaded", sent, StringComparison.Ordinal);
     }
 
     // A provisional estimate as of an earlier date is sent as records too, and its amounts are the engine's (ADR 0045).

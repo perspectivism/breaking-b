@@ -36,10 +36,16 @@ p {
   font-size: var(--font-size-small);
 }
 
+details.badge {
+  margin-bottom: var(--space-3);
+}
+
 .amounts {
   display: grid;
   grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content);
   gap: var(--space-1) var(--space-3);
+  // An amount stays near its name on a wide page.
+  max-width: 44rem;
   margin: var(--space-2) 0;
 }
 

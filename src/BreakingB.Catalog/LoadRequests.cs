@@ -65,7 +65,7 @@ public static class LoadRequests
             }
 
             await connection.ExecuteAsync(
-                "INSERT INTO ops.audit_entry (actor, action, subject) VALUES (@requester, 'request load', @id::text)", new { requester, id }, transaction);
+                "INSERT INTO ops.audit_entry (actor, action, subject) SELECT @requester, 'request load', name || ' ' || id FROM release.release WHERE id = @id", new { requester, id }, transaction);
             tickets.Add(new LoadTicket(id, job, open is not null, null));
         }
 

@@ -93,7 +93,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     /// <summary>
     /// The primary image (RESP-05): the cane with NU in state XX with an $80.00 charge, priced, with the amounts, the
-    /// breakdown and the math open on its first three steps, or only as far as the Attention note, so that the phone and
+    /// breakdown and the math open on its first two parts, or only as far as the Attention note, so that the phone and
     /// desktop images stand side by side at one height. A margin keeps the content off the edges, except below the last step,
     /// where it would cut into the next one.
     /// </summary>
@@ -101,16 +101,18 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         var page = await PricedAsync(width, "80.00");
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
-        await Expect(page.Locator("app-math ol > li").Nth(2)).ToBeVisibleAsync();
+        await Expect(page.Locator("app-math .equations").First).ToBeVisibleAsync();
         var area = await page.EvaluateAsync<double[]>(
             """
             toAttention => {
               const top = document.querySelector('app-results').getBoundingClientRect();
-              const last = toAttention ? document.querySelector('app-results .attention') : document.querySelectorAll('app-math ol > li')[2];
+              const last = toAttention ? document.querySelector('app-results .attention') : document.querySelectorAll('app-math .part')[1];
               return [top.left + scrollX, top.top + scrollY, top.width, last.getBoundingClientRect().bottom - top.top];
             }
             """,
             toAttention);
+        // The page's content security policy refuses a stylesheet added here, so what floats over the result is hidden one by one.
+        await page.EvaluateAsync("() => document.querySelectorAll('app-to-top, app-price-panel').forEach(e => { e.style.visibility = 'hidden'; e.style.setProperty('opacity', '0'); })");
         return await page.ScreenshotAsync(new()
         {
             FullPage = true,
@@ -428,7 +430,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     }
 
     // What floats over the page as it scrolls is left out: it belongs to no part shown.
-    private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled, Style = "app-to-top { display: none }" };
+    private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled };
 
     private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Price a claim", string? roles = null, string? identity = null)
     {

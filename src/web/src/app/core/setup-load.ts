@@ -33,7 +33,7 @@ export class SetupLoad {
         this.state.set({
           text:
             status.status === 'loading'
-              ? `${before}Loading Medicare data for ${name}: ${String(done)} of ${String(status.releases.length)} releases done. It runs on the server, so you can keep working.`
+              ? `${before}Loading Medicare data for ${name}: ${String(done)} of ${String(status.releases.length)} files loaded. It runs on the server, so you can keep working.`
               : `${before}${name}: ${loadOutcome(status)}`,
           running: status.status === 'loading',
           done,

@@ -123,7 +123,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
 | `no_comparable_estimate` | No comparable estimate for this line. |  | reconciliation |  |
-| `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | Breaking B has no data for the date of service from a source. | amount, result | Load data, Reference date, Other date, Supply a rate |
+| `no_data_for_date` | Medicare's rates for {date} are not loaded: {source}. | Medicare's rates for the date of service are not loaded. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check, fact | Load data |
 | `no_edit_matched` | No published edit matched the checks performed. |  | finding |  |
 | `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
@@ -181,12 +181,12 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `rental_ended` | Medicare pays rent for at most {months} months. | Medicare pays rent for a limited number of months. | amount, charge |  |
 | `reported_share_exceeds_allowed` | The deductible and coinsurance the remittance reports are more than the estimated allowed amount. |  | amount |  |
 | `requested_date` | Calculated for the requested date. |  | label |  |
-| `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
+| `requires_claim_history` | Not checked: Breaking B cannot see this patient's earlier claims. |  | check |  |
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `return_later_day` | No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line. |  | check |  |
-| `setting_needed` | The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the setting to see how it is paid. | The code is listed only for a facility setting; choose that setting. | result | Enter, Look up |
-| `setting_not_listed` | The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the setting to {choice} to see how it is paid. | The code is listed only for another setting; change the setting. | result | Enter, Look up |
+| `setting_needed` | The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the place of service to see how it is paid. | The code is listed only for a facility setting; choose that setting. | result | Enter, Look up |
+| `setting_not_listed` | The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the place of service to {choice} to see how it is paid. | The code is listed only for another setting; change the setting. | result | Enter, Look up |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | amount, check, fact | Supply a rate |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |

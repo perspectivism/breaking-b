@@ -21,7 +21,7 @@ public sealed class ReferenceDateTests
     {
         var offered = Price(Request(Line("1")), Data(), Rates(Half));
         Assert.Equal(["1 2026-06-30"], Show(offered.Offer));
-        Assert.Equal("Breaking B has no data for 2026-08-10 from this source: The synthetic rates.", offered.Offer!.Sets[0].Reason.Text);
+        Assert.Equal("Medicare's rates for 2026-08-10 are not loaded: The synthetic rates.", offered.Offer!.Sets[0].Reason.Text);
         Assert.Null(offered.Provisional);
 
         var priced = Price(Request(Line("1")).Accept("2026-06-30"), Data(), Rates(Half));

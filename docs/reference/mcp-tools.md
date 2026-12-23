@@ -651,7 +651,7 @@ Structured result:
   "estimate": null,
   "unpriced": {
     "reason": "no_data_for_date",
-    "detail": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
+    "detail": "Medicare's rates for 2026-12-10 are not loaded: Synthetic part-b-drugs data.",
     "line": "1",
     "dateOfService": "2026-12-10",
     "availablePricingDates": [
@@ -698,7 +698,7 @@ Structured result:
           "split": true,
           "reason": {
             "reason": "no_data_for_date",
-            "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
+            "text": "Medicare's rates for 2026-12-10 are not loaded: Synthetic part-b-drugs data."
           }
         }
       ],

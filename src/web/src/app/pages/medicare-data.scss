@@ -16,8 +16,35 @@ label {
   color: var(--color-text-secondary);
 }
 
-section {
-  margin-block: var(--space-5);
+.lead {
+  color: var(--color-text-secondary);
+}
+
+.panel,
+.dataset {
+  margin-block: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panel .primary {
+  margin-inline-start: var(--space-3);
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+}
+
+.dataset p {
+  margin-block: var(--space-1);
+}
+
+summary {
+  min-height: 1.5rem;
+  color: var(--color-text-secondary);
 }
 
 .year {

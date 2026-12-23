@@ -43,7 +43,8 @@ public sealed record LicensesBody(
 
 /// <summary>Every role's payment modifiers, confirmed at once (ADR 0021).</summary>
 public sealed record PaymentModifierConfirmation(
-    [property: Description("The modifiers by role key. An empty list says the role has no modifier.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Modifiers);
+    [property: Description("The modifiers by role key. An empty list says the role has no modifier.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Modifiers,
+    [property: Description("CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Seen);
 
 /// <summary>The CPT content page (ADM-02): what is in force, what the Admin chose, and what they may accept.</summary>
 public sealed record CptBody(

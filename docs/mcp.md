@@ -146,11 +146,11 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Attention | `attention` | `attention` |
 | Checks | `checks`; `POST /api/v1/policy-evaluation` | `checks` |
 | Show the math, **Copy calculation** | `trace`; `POST /api/v1/explanations` | `trace`; `explain_price` |
-| Evidence: Summary, File rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
+| Where a number came from, file rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
 | Supplied by an Admin | `GET /api/v1/sources/{id}`, `suppliedBy`: `import` (otherwise `download`) | none: results give `sourceId`; its provenance is read through REST |
 | CPT content, Serving now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
-| **Show provisional estimate(s)** | `offer`, `referenceDates` | `offer`, `referenceDates` |
+| **Estimate with the latest rates loaded** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
 | **Explain in plain language** | `POST /api/v1/codes/explain` | none: agents read the descriptions themselves |
 | **Ask about this price** | `POST /api/v1/questions` | none: agents ask their own model |
@@ -173,7 +173,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, Licenses, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/licenses`, `GET /api/v1/admin/cpt` | none |
 | Setup: **I accept**, **Accept all and start pricing**, **Accept all**, **Finish setup** | `GET /api/v1/admin/setup`, `GET /api/v1/admin/licenses`, `POST /api/v1/admin/setup` with the CPT license, `POST /api/v1/admin/licenses/acceptances` for the others, `POST /api/v1/catalog/loads` with `year` | none |
-| Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
+| Settings: **Save changes**, once for each section changed | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
 | Releases: **Approve**, **Reject**, **Retry**, **Keep**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `keep`, `roll_back` | none |
 | Releases: **Supply the file** | `POST /api/v1/admin/releases/{id}/import` | none |

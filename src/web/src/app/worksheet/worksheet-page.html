@@ -50,8 +50,8 @@
 
 @if (store.restored()) {
   <p class="note" role="status">
-    <app-status kind="info">Draft restored</app-status>
-    Saved in this browser tab for refresh recovery. Choose {{ store.action() }} to see its estimate.
+    <app-status kind="info">Your claim was restored</app-status>
+    This browser tab kept your lines. Choose {{ store.action() }} to see the estimate again.
   </p>
 }
 
@@ -136,6 +136,77 @@
         </div>
       </div>
 
+      <!-- The ZIP code, the deductible and the place of service never move: what a choice or a code adds comes after them, in
+           rows of its own (DSN-09). -->
+      <!-- One box a year, each under a label of its own (ADJ-07). -->
+      @for (year of years(); track year) {
+        <div class="field deductible">
+          <label [for]="'deductible-' + year">
+            Part B deductible, {{ year }}
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('deductible')"
+              >Changed</app-status
+            >
+          </label>
+          <select
+            [id]="'deductible-' + year"
+            [disabled]="locked()"
+            [value]="deductible(year).status"
+            aria-describedby="deductible-hint"
+            (change)="setDeductible(year, { status: deductibleStatus($any($event.target).value) })"
+          >
+            <option value="unknown">Not known</option>
+            <option value="met">Met</option>
+            <option value="notMet">Not met</option>
+            <option value="partlyMet">Partly met</option>
+          </select>
+          @if (deductible(year).status === "partlyMet") {
+            <label [for]="'remaining-' + year" class="amount-left"
+              >Amount left to pay, {{ year }}</label
+            >
+            <input
+              [id]="'remaining-' + year"
+              type="text"
+              inputmode="decimal"
+              placeholder="$"
+              [value]="deductible(year).remaining"
+              [readOnly]="locked()"
+              [attr.aria-invalid]="problem('remaining', null) ? true : null"
+              (input)="setDeductible(year, { remaining: $any($event.target).value })"
+              (blur)="leave('remaining', null)"
+            />
+            @if (problem("remaining", null); as message) {
+              <p class="error">{{ message }}</p>
+            }
+          }
+          @if ($first) {
+            <p id="deductible-hint" class="hint">What the patient pays first each year.</p>
+          }
+        </div>
+      }
+      <div class="field">
+        <label for="setting">
+          Place of service
+          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
+            >Changed</app-status
+          >
+        </label>
+        <select
+          id="setting"
+          [disabled]="locked()"
+          [value]="worksheet().setting"
+          aria-describedby="setting-hint"
+          (change)="setWorksheet('setting', $any($event.target).value)"
+        >
+          <option value="">Not known</option>
+          <option value="nonFacility">Office (11)</option>
+          <option value="facility">Facility, such as a hospital</option>
+          <option value="asc">Ambulatory surgical center (24)</option>
+          <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
+        </select>
+        <p id="setting-hint" class="hint">
+          {{ settingHint() }}
+        </p>
+      </div>
       @if (located(); as l) {
         @if ((l.kind === "done" && l.location.status === "notFound") || worksheet().state) {
           <div class="field">
@@ -167,41 +238,6 @@
             }
           </div>
         }
-      }
-      @if (asksSetting()) {
-        <div class="field">
-          <label for="setting">
-            Setting and place of service
-            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
-              >Changed</app-status
-            >
-          </label>
-          <select
-            id="setting"
-            [disabled]="locked()"
-            [value]="worksheet().setting"
-            aria-describedby="setting-hint"
-            (change)="setWorksheet('setting', $any($event.target).value)"
-          >
-            <option value="">Not known: show both rates</option>
-            <option value="nonFacility">Office (11)</option>
-            <option value="facility">Facility, such as a hospital</option>
-            @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
-              <option value="asc">Ambulatory surgical center (24)</option>
-            }
-            @if (
-              settingChoices().includes("outpatientHospital") ||
-              worksheet().setting === "outpatientHospital"
-            ) {
-              <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
-            }
-          </select>
-          <p id="setting-hint" class="hint">
-            The physician fee schedule has a facility rate and a non-facility rate. An ambulatory
-            surgical center or a hospital outpatient department takes the facility rate, and the
-            facility is paid an amount of its own, shown apart.
-          </p>
-        </div>
       }
       @if (asksCcn()) {
         <div class="field">
@@ -270,55 +306,6 @@
           </p>
         </div>
       }
-      <fieldset class="deductible">
-        <!-- The legend's marker shows only once changed: it widens the short legend, which has room for it (DSN-09). -->
-        <legend>
-          Part B deductible
-          @if (changedWorksheet("deductible")) {
-            <app-status kind="info" class="marker">Changed</app-status>
-          }
-        </legend>
-        @for (year of years(); track year) {
-          <div class="year">
-            <label [for]="'deductible-' + year">{{ year }}</label>
-            <select
-              [id]="'deductible-' + year"
-              [disabled]="locked()"
-              [value]="deductible(year).status"
-              (change)="
-                setDeductible(year, { status: deductibleStatus($any($event.target).value) })
-              "
-            >
-              <option value="unknown">Not known</option>
-              <option value="met">Met</option>
-              <option value="notMet">Not met</option>
-              <option value="partlyMet">Partly met</option>
-            </select>
-            @if (deductible(year).status === "partlyMet") {
-              <label [for]="'remaining-' + year" class="visually-hidden"
-                >Remaining in {{ year }}</label
-              >
-              <span class="currency" aria-hidden="true">$</span>
-              <input
-                [id]="'remaining-' + year"
-                class="remaining"
-                type="text"
-                inputmode="decimal"
-                placeholder="Remaining"
-                [value]="deductible(year).remaining"
-                [readOnly]="locked()"
-                [attr.aria-invalid]="problem('remaining', null) ? true : null"
-                (input)="setDeductible(year, { remaining: $any($event.target).value })"
-                (blur)="leave('remaining', null)"
-              />
-            }
-          </div>
-        }
-        @if (problem("remaining", null); as message) {
-          <p class="error">{{ message }}</p>
-        }
-      </fieldset>
-
       @if (asksClinician()) {
         <fieldset class="clinician">
           <legend>Who provided the services</legend>

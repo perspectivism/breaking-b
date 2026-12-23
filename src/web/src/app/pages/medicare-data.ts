@@ -24,6 +24,9 @@ const stages: Readonly<Partial<Record<string, string>>> = {
   validated: 'checked',
 };
 
+/** Said of a dataset with no dates to price. */
+const none = 'no dates yet';
+
 interface Year {
   readonly year: number;
   readonly items: readonly Item[];
@@ -50,34 +53,37 @@ interface Dataset {
   styleUrl: './medicare-data.scss',
   template: `
     <h1>Medicare data</h1>
-    <p>
-      The CMS releases Breaking B prices from, by dataset and year, and the dates of service each
-      dataset is ready to price. Listing reads the publishers' pages and downloads nothing; a load
-      runs the same checks as scheduled loading.
+    <p class="lead">
+      The dates of service Breaking B can price now, and Medicare's rates you can load.
     </p>
     @if (years().length > 0) {
-      <label for="data-year">Year</label>
-      <select id="data-year" (change)="chosenYear.set(+$any($event.target).value)">
-        @for (y of years(); track y) {
-          <option [value]="y" [selected]="y === year()">{{ y }}</option>
+      <section class="panel" aria-labelledby="load-heading">
+        <h2 id="load-heading">Load a year of rates</h2>
+        <label for="data-year">Year</label>
+        <select id="data-year" (change)="chosenYear.set(+$any($event.target).value)">
+          @for (y of years(); track y) {
+            <option [value]="y" [selected]="y === year()">{{ y }}</option>
+          }
+        </select>
+        @if (yearLoad().length > 0) {
+          <button
+            type="button"
+            class="primary"
+            [attr.aria-disabled]="busy()"
+            aria-describedby="load-all-hint"
+            (click)="load({ year: year() }, 'All of ' + year(), 'all')"
+          >
+            Load all {{ year() }} rates
+          </button>
+          <p class="hint" id="load-all-hint">
+            Everything Medicare has published for {{ year() }} that is not loaded yet. You can keep
+            working while it loads.
+          </p>
+        } @else {
+          <p class="hint">Every {{ year() }} rate Medicare has published is loaded or waiting.</p>
         }
-      </select>
-      @if (yearLoad().length > 0) {
-        <button
-          type="button"
-          class="primary"
-          [attr.aria-disabled]="busy()"
-          aria-describedby="load-all-hint"
-          (click)="load({ year: year() }, 'All of ' + year(), 'all')"
-        >
-          Load all of {{ year() }}
-        </button>
-        <p class="hint" id="load-all-hint">
-          Loads every {{ year() }} release not loaded yet, for every payment system, with the files
-          each needs, in one step.
-        </p>
-      }
-      <ng-container *ngTemplateOutlet="feedback; context: { $implicit: 'all' }" />
+        <ng-container *ngTemplateOutlet="feedback; context: { $implicit: 'all' }" />
+      </section>
     }
     <!-- What a load is doing, beside the button that asked for it: its sentence, a bar while it runs, and what
          was not loaded. -->
@@ -111,88 +117,106 @@ interface Dataset {
       <p class="hint">No releases are listed yet.</p>
     }
     @for (d of datasets(); track d.dataset) {
-      <section [attr.aria-labelledby]="'data-' + d.dataset">
+      <section class="dataset" [attr.aria-labelledby]="'data-' + d.dataset">
         <h2 [id]="'data-' + d.dataset">{{ d.title }}</h2>
-        <p>Ready to price: {{ d.ready }}</p>
-        @if (shownYears(d).length === 0) {
-          <p class="hint">Nothing listed for {{ year() }}.</p>
-        }
-        @for (y of shownYears(d); track y.year) {
-          <div class="year">
-            <h3>{{ y.year }}</h3>
-            @if (y.load.length > 0) {
-              <button
-                type="button"
-                [attr.aria-label]="'Load year ' + y.year + ', ' + d.title"
-                [attr.aria-disabled]="busy()"
-                (click)="load(y.load, d.title + ' ' + y.year, d.dataset + y.year)"
-              >
-                Load year
-              </button>
-            }
-            <ng-container
-              *ngTemplateOutlet="feedback; context: { $implicit: d.dataset + y.year }"
-            />
-          </div>
-          <div
-            class="scroll"
-            tabindex="0"
-            role="region"
-            [attr.aria-label]="d.title + ', ' + y.year"
+        <p>
+          <app-status [kind]="d.ready === none ? 'muted' : 'neutral'">{{
+            d.ready === none ? 'No dates loaded yet' : 'Dates you can price: ' + d.ready
+          }}</app-status>
+        </p>
+        <!-- The files behind it, folded: most people only need the dates above and the year's one button. -->
+        @if (shownYears(d).length > 0) {
+          <details
+            [open]="opened().has(d.dataset)"
+            (toggle)="fold(d.dataset, $any($event.target).open)"
           >
-            <table>
-              <caption class="visually-hidden">
-                {{
-                  d.title
-                }},
-                {{
-                  y.year
-                }}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Release</th>
-                  <th scope="col">Dates of service</th>
-                  <th scope="col">Published</th>
-                  <th scope="col">Status</th>
-                  <th scope="col"><span class="visually-hidden">Action</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of y.items; track r.releaseId) {
-                  <tr>
-                    <th scope="row">
-                      {{ r.name }}
-                      @if (revised(r)) {
-                        <span class="hint">revision {{ r.revision }}</span>
-                      }
-                    </th>
-                    <td>{{ dates(r) }}</td>
-                    <td>{{ r.publishedOn ?? '' }}</td>
-                    <td>
-                      <app-status [kind]="kind(r.status)">{{ statusText(r.status) }}</app-status>
-                      {{ detail(r) }}
-                    </td>
-                    <td>
-                      @if (r.load.length > 0) {
-                        <button
-                          type="button"
-                          [attr.aria-label]="'Load ' + r.name"
-                          [attr.aria-disabled]="busy()"
-                          (click)="load(r.load, r.name, r.releaseId)"
-                        >
-                          Load
-                        </button>
-                      }
-                      <ng-container
-                        *ngTemplateOutlet="feedback; context: { $implicit: r.releaseId }"
-                      />
-                    </td>
-                  </tr>
+            <summary>{{ year() }} files: {{ loadedOf(d) }}</summary>
+            @for (y of shownYears(d); track y.year) {
+              <div class="year">
+                <h3>{{ y.year }}</h3>
+                @if (y.load.length > 0) {
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Load year ' + y.year + ', ' + d.title"
+                    [attr.aria-disabled]="busy()"
+                    (click)="load(y.load, d.title + ' ' + y.year, d.dataset + y.year)"
+                  >
+                    Load year
+                  </button>
                 }
-              </tbody>
-            </table>
-          </div>
+                <ng-container
+                  *ngTemplateOutlet="feedback; context: { $implicit: d.dataset + y.year }"
+                />
+              </div>
+              <div
+                class="scroll cards"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="d.title + ', ' + y.year"
+              >
+                <table role="table">
+                  <caption class="visually-hidden">
+                    {{
+                      d.title
+                    }},
+                    {{
+                      y.year
+                    }}
+                  </caption>
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader" scope="col">File</th>
+                      <th role="columnheader" scope="col">Dates of service</th>
+                      <th role="columnheader" scope="col">Published</th>
+                      <th role="columnheader" scope="col">Status</th>
+                      <th role="columnheader" scope="col">
+                        <span class="visually-hidden">Action</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup">
+                    @for (r of y.items; track r.releaseId) {
+                      <tr role="row">
+                        <th role="rowheader" scope="row" data-label="File">
+                          {{ r.name }}
+                          @if (revised(r)) {
+                            <span class="hint">revision {{ r.revision }}</span>
+                          }
+                        </th>
+                        <td role="cell" data-label="Dates of service">{{ dates(r) }}</td>
+                        <td role="cell" data-label="Published" [class.empty]="!r.publishedOn">
+                          {{ r.publishedOn ?? '' }}
+                        </td>
+                        <td role="cell" data-label="Status">
+                          <app-status [kind]="kind(r.status)">{{
+                            statusText(r.status)
+                          }}</app-status>
+                          {{ detail(r) }}
+                        </td>
+                        <td role="cell">
+                          @if (r.load.length > 0) {
+                            <button
+                              type="button"
+                              [attr.aria-label]="'Load ' + r.name"
+                              [attr.aria-disabled]="busy()"
+                              (click)="load(r.load, r.name, r.releaseId)"
+                            >
+                              Load
+                            </button>
+                          }
+                          <ng-container
+                            *ngTemplateOutlet="feedback; context: { $implicit: r.releaseId }"
+                          />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </details>
+        } @else {
+          <p class="hint">Medicare lists nothing here for {{ year() }}.</p>
         }
       </section>
     }
@@ -206,6 +230,28 @@ export class MedicareData {
 
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
+  protected readonly none = none;
+  /** The datasets whose files are shown. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
+
+  protected fold(dataset: string, open: boolean): void {
+    this.opened.update((o) => {
+      const next = new Set(o);
+      if (open) {
+        next.add(dataset);
+      } else {
+        next.delete(dataset);
+      }
+      return next;
+    });
+  }
+
+  /** "3 of 4 loaded", for the year shown. */
+  protected loadedOf(dataset: Dataset): string {
+    const items = this.shownYears(dataset).flatMap((y) => y.items);
+    const loaded = items.filter((i) => i.status === 'readyToPrice').length;
+    return `${String(loaded)} of ${String(items.length)} loaded`;
+  }
   /** Each load's message, beside the button that asked for it. */
   protected readonly said = new Said();
   /** Where the last load was asked for, and how many of its releases are done. */
@@ -253,7 +299,7 @@ export class MedicareData {
           ready:
             spans.length > 0
               ? spans.map((s) => (s.from === s.to ? s.from : `${s.from} to ${s.to}`)).join(', ')
-              : 'no dates yet',
+              : none,
           years: years.map((year) => {
             const inYear = items.filter((i) => Number(i.year) === year);
             return { year, items: inYear, load: [...new Set(inYear.flatMap((i) => i.load))] };
@@ -358,7 +404,7 @@ export class MedicareData {
   }
 
   protected dates(item: Item): string {
-    return item.from && item.to ? `${item.from} to ${item.to}` : 'Known once loaded';
+    return item.from && item.to ? `${item.from} to ${item.to}` : 'Shown after loading';
   }
 
   protected name(releaseId: string): string {

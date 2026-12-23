@@ -101,7 +101,7 @@ public static class AdminEndpoints
             .WithDescription("CPT content: while it is not enabled, no modifier is shown.");
         admin.MapPut("/cpt/payment-modifiers", ConfirmModifiersAsync)
             .WithSummary("Confirm every role's payment modifiers at once (ADR 0021)")
-            .WithDescription("Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.");
+            .WithDescription("Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. Refused when CMS's lists are not those seen, and a role left blank that no document names yet stays unconfirmed. The audit log names the roles that changed, never the modifiers.");
         admin.MapPost("/cpt/removal", RemoveAsync).WithSummary("Remove all CPT content (CPT-06)");
     }
 
@@ -720,7 +720,7 @@ public static class AdminEndpoints
     private static async Task<Ok<PaymentModifiersBody>> ConfirmModifiersAsync(PaymentModifierConfirmation body, NpgsqlDataSource database, HttpContext context)
     {
         await using var connection = await database.OpenConnectionAsync();
-        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers);
+        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen);
         await Refresh(context);
         return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
     }

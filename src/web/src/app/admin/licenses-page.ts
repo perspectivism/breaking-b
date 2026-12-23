@@ -235,7 +235,7 @@ export class LicensesPage {
         this.progress.set({ done, total: status.releases.length });
         this.loadNotice.set(
           status.status === 'loading'
-            ? `${accepted}Loading all of ${String(this.year)}: ${String(done)} of ${String(status.releases.length)} releases done. The load runs on the server, so you can leave this page; the Medicare data page shows it.`
+            ? `${accepted}Loading all of ${String(this.year)}: ${String(done)} of ${String(status.releases.length)} files loaded. The load runs on the server, so you can leave this page; the Medicare data page shows it.`
             : `${accepted}All of ${String(this.year)}: ${loadOutcome(status)}`,
         );
       });

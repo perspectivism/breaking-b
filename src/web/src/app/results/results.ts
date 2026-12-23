@@ -77,10 +77,19 @@ import { bringIntoView } from '../shared/bring-into-view';
           @let u = p.outcome.result;
           <div class="unavailable">
             <h3><app-status kind="muted">Estimate unavailable</app-status></h3>
-            @if (u.coverage; as c) {
-              <app-coverage [coverage]="c" />
+            <!-- What is wrong, then the way to put it right; what CMS says of the code comes last. -->
+            <p class="lead">{{ u.detail }}</p>
+            @let key = store.keyOf(u.line ?? '1');
+            @for (m of store.modifierFixes(key); track m) {
+              <button
+                type="button"
+                class="primary"
+                [attr.aria-disabled]="store.inFlight()"
+                (click)="store.addModifier(key!, m)"
+              >
+                Add {{ m }} and reprice
+              </button>
             }
-            <p>{{ u.detail }}</p>
             <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
             @for (refused of u.refusedRates ?? []; track refused.line) {
               <p><app-status kind="caution">Your rate</app-status> {{ refused.text }}</p>
@@ -112,7 +121,7 @@ import { bringIntoView } from '../shared/bring-into-view';
               <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
             }
             @if (asksSetting(u.nextSteps)) {
-              <button type="button" (click)="chooseSetting()">Change the setting</button>
+              <button type="button" (click)="chooseSetting()">Change the place of service</button>
             }
             @if (rateStep(u.nextSteps); as step) {
               <button type="button" (click)="useRate(u.line, step.value ?? '')">
@@ -126,6 +135,11 @@ import { bringIntoView } from '../shared/bring-into-view';
               >
                 Look up the {{ fillsText(step.fills) }} on the web · Paid lookup
               </button>
+            }
+            @if (u.coverage; as c) {
+              @if (c.source || c.notCovered) {
+                <app-coverage [coverage]="c" />
+              }
             }
           </div>
           @if (account.aiOn() && ask(); as a) {

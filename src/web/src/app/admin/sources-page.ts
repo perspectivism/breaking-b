@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
@@ -77,29 +77,27 @@ const origins: Readonly<Partial<Record<string, string>>> = {
     }
 
     <h2>Datasets</h2>
+    <div class="field">
+      <label for="source-filter">Find a dataset</label>
+      <input
+        id="source-filter"
+        type="search"
+        autocomplete="off"
+        placeholder="Name or web address"
+        [value]="filter()"
+        (input)="filter.set($any($event.target).value)"
+      />
+    </div>
+    <p role="status" class="hint">{{ count() }}</p>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The sources could not be read.</app-status>
         <button type="button" (click)="read()">Try again</button>
       </p>
     }
-    @for (s of sources(); track s.dataset) {
+    @for (s of shown(); track s.dataset) {
       <section class="card" [attr.aria-labelledby]="'source-' + s.dataset">
         <h3 [id]="'source-' + s.dataset">{{ s.title }}</h3>
-        <p>
-          ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
-          {{ s.version }}, {{ origins[s.origin] ?? s.origin
-          }}{{ s.approvedBy ? ', approved by ' + who(s.approvedBy) : '' }}
-        </p>
-        <p>Landing pages:</p>
-        <ul>
-          @for (page of s.landingPages; track page) {
-            <li class="mono">{{ page }}</li>
-          }
-        </ul>
-        <p class="hint">
-          Terms checked at <span class="mono">{{ s.termsSource }}</span>
-        </p>
         @if (s.pageProblem; as problem) {
           <p><app-status kind="caution">Landing pages cannot be read</app-status> {{ problem }}</p>
           @if (account.webLookupOn()) {
@@ -160,42 +158,62 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             }
           }
         }
-        @if (editing() === s.dataset) {
-          @if (mode() === 'move') {
-            <div class="field">
-              <label [for]="'pages-' + s.dataset">New landing pages, one per line</label>
-              <textarea
-                [id]="'pages-' + s.dataset"
-                rows="3"
-                [value]="draft()"
-                (input)="draft.set($any($event.target).value)"
-              ></textarea>
-            </div>
-            <div class="actions">
-              <button type="button" class="primary" (click)="move(s)">Move</button>
-              <button type="button" (click)="editing.set(null)">Cancel</button>
-            </div>
+        <details
+          [open]="editing() === s.dataset || opened().has(s.dataset)"
+          (toggle)="fold(s.dataset, $any($event.target).open)"
+        >
+          <summary>Where it comes from, and changing it</summary>
+          <p>
+            ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
+            {{ s.version }}, {{ origins[s.origin] ?? s.origin
+            }}{{ s.approvedBy ? ', approved by ' + who(s.approvedBy) : '' }}
+          </p>
+          <p>Landing pages:</p>
+          <ul>
+            @for (page of s.landingPages; track page) {
+              <li class="mono">{{ page }}</li>
+            }
+          </ul>
+          <p class="hint">
+            Terms checked at <span class="mono">{{ s.termsSource }}</span>
+          </p>
+          @if (editing() === s.dataset) {
+            @if (mode() === 'move') {
+              <div class="field">
+                <label [for]="'pages-' + s.dataset">New landing pages, one per line</label>
+                <textarea
+                  [id]="'pages-' + s.dataset"
+                  rows="3"
+                  [value]="draft()"
+                  (input)="draft.set($any($event.target).value)"
+                ></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" class="primary" (click)="move(s)">Move</button>
+                <button type="button" (click)="editing.set(null)">Cancel</button>
+              </div>
+            } @else {
+              <div class="field">
+                <label [for]="'yaml-' + s.dataset">Definition, with a higher version</label>
+                <textarea
+                  [id]="'yaml-' + s.dataset"
+                  rows="16"
+                  [value]="draft()"
+                  (input)="draft.set($any($event.target).value)"
+                ></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" class="primary" (click)="save()">Save for approval</button>
+                <button type="button" (click)="editing.set(null)">Cancel</button>
+              </div>
+            }
           } @else {
-            <div class="field">
-              <label [for]="'yaml-' + s.dataset">Definition, with a higher version</label>
-              <textarea
-                [id]="'yaml-' + s.dataset"
-                rows="16"
-                [value]="draft()"
-                (input)="draft.set($any($event.target).value)"
-              ></textarea>
-            </div>
             <div class="actions">
-              <button type="button" class="primary" (click)="save()">Save for approval</button>
-              <button type="button" (click)="editing.set(null)">Cancel</button>
+              <button type="button" (click)="startMove(s)">Move landing pages</button>
+              <button type="button" (click)="startEdit(s)">Edit definition</button>
             </div>
           }
-        } @else {
-          <div class="actions">
-            <button type="button" (click)="startMove(s)">Move landing pages</button>
-            <button type="button" (click)="startEdit(s)">Edit definition</button>
-          </div>
-        }
+        </details>
         <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
       </section>
     }
@@ -226,6 +244,37 @@ export class SourcesPage {
   protected readonly mode = signal<'move' | 'edit'>('move');
   protected readonly draft = signal('');
   protected readonly origins = origins;
+  protected readonly filter = signal('');
+  /** The datasets whose details are shown. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
+  /** Those the search finds, any whose pages cannot be read first. */
+  protected readonly shown = computed(() => {
+    const words = this.filter().trim().toLowerCase();
+    return this.sources()
+      .filter((s) =>
+        [s.title, s.dataset, ...s.landingPages].some((t) => t.toLowerCase().includes(words)),
+      )
+      .sort((a, b) => Number(!!b.pageProblem) - Number(!!a.pageProblem));
+  });
+  protected readonly count = computed(() => {
+    const [found, all] = [this.shown().length, this.sources().length];
+    const wrong = this.sources().filter((s) => s.pageProblem).length;
+    const said =
+      found === all ? `${String(all)} datasets.` : `${String(found)} of ${String(all)} datasets.`;
+    return wrong === 0 ? said : `${said} ${String(wrong)} cannot be read, listed first.`;
+  });
+
+  protected fold(dataset: string, open: boolean): void {
+    this.opened.update((o) => {
+      const next = new Set(o);
+      if (open) {
+        next.add(dataset);
+      } else {
+        next.delete(dataset);
+      }
+      return next;
+    });
+  }
 
   constructor() {
     this.read();

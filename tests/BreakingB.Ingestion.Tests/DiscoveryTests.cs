@@ -89,7 +89,8 @@ public sealed class DiscoveryTests
     [Trait("Req", "ING-21")]
     [InlineData("/license/ama?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]
     [InlineData("/apps/ama/license.asp?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]
-    [InlineData("/apps/ama/license.asp?file=/Medicare/Downloads/a.zip", null)]
+    [InlineData("/apps/ama/license.asp?file=/Medicare/Downloads/a.zip", "https://www.cms.gov/Medicare/Downloads/a.zip")]
+    [InlineData("/apps/ama/license.asp?file=/Medicare/Payment/a.zip", null)]
     [InlineData("/new-license/page?document=/files/zip/a.zip", null)]
     [InlineData("/license/ama?file=https://example.com/files/a.zip", null)]
     public void License_link_gives_its_file_only_in_a_known_form(string href, string? file)

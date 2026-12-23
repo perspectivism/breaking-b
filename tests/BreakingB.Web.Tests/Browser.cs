@@ -165,6 +165,10 @@ public static class Pages
     public static async Task<bool> OverflowsAsync(this IPage page) =>
         await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > document.documentElement.clientWidth");
 
+    /// <summary>What reaches past the right edge, for the message of a test that found the page scrolling sideways.</summary>
+    public static async Task<string> PastTheEdgeAsync(this IPage page) =>
+        string.Join('\n', await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).filter(e => !e.closest('.scroll') && e.checkVisibility()).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + e.textContent.trim().slice(0, 40)).slice(0, 15)"));
+
     public static string Describe(this IEnumerable<AxeResultItem> violations) =>
         string.Join("\n", violations.Select(v => $"{v.Id}: {v.Help} ({string.Join(", ", v.Nodes.Select(n => n.Target?.ToString()))})"));
 }

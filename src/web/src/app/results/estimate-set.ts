@@ -65,7 +65,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   qpStatus: 'whether the clinician is a qualifying Alternative Payment Model participant',
   rentalMonth: 'the rental month',
   session: 'the session',
-  setting: 'the setting',
+  setting: 'the place of service',
   units: 'the units',
   zip: 'a ZIP code',
 };
@@ -124,6 +124,25 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         }
       }
     </div>
+    <!-- The modifier a line lacks, added and priced in one press (RES-04). -->
+    <ng-template #fix let-id>
+      @let key = store.keyOf(id);
+      @let fixes = store.modifierFixes(key);
+      @if (key && fixes.length > 0) {
+        <div class="actions">
+          @for (m of fixes; track m) {
+            <button
+              type="button"
+              class="primary"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.addModifier(key, m)"
+            >
+              Add {{ m }} to line {{ id }} and reprice
+            </button>
+          }
+        </div>
+      }
+    </ng-template>
     <ng-template #heading let-group>
       <h3 [id]="prefix() + group.key + '-heading'">
         {{ systemName(group.system) }}
@@ -239,9 +258,8 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
               @if (reduces(drawn)) {
                 <p class="hint">
-                  Reduction to Medicare payment: the federal across-the-board cut (sequestration) to
-                  what Medicare pays. The patient does not pay it; the provider receives that much
-                  less.
+                  Federal cut: the across-the-board cut (sequestration) to what Medicare pays. The
+                  patient does not pay it; the provider receives that much less.
                 </p>
               }
             </section>
@@ -273,6 +291,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                     {{ item.text }}
                     {{ affectsText(item.affects) }}
                   </p>
+                  @if (asksModifier(item.nextSteps)) {
+                    <ng-container
+                      [ngTemplateOutlet]="fix"
+                      [ngTemplateOutletContext]="{ $implicit: item.lines[0] }"
+                    />
+                  }
                   @for (
                     step of usable(item.nextSteps);
                     track step.action + (step.parameter ?? '')
@@ -321,9 +345,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <p><app-status kind="caution">Your rate</app-status> {{ r.text }}</p>
           }
         }
-        @if (line.coverage; as c) {
-          <app-coverage [coverage]="c" />
-        }
+        <ng-container [ngTemplateOutlet]="fix" [ngTemplateOutletContext]="{ $implicit: line.id }" />
         @if (line.availablePricingDates.length > 0) {
           <p class="hint">Available pricing dates: {{ ranges(line.availablePricingDates) }}</p>
         }
@@ -337,9 +359,16 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
           @if (usable(item.nextSteps).length > 0) {
             <div class="actions">
               @for (step of usable(item.nextSteps); track step.action + (step.parameter ?? '')) {
-                <button type="button" (click)="act(step, line.id)">{{ stepName(step) }}</button>
+                <button type="button" (click)="act(step, line.id)">
+                  {{ stepName(step, line.id) }}
+                </button>
               }
             </div>
+          }
+        }
+        @if (line.coverage; as c) {
+          @if (c.source || c.notCovered) {
+            <app-coverage [coverage]="c" />
           }
         }
       </section>
@@ -387,7 +416,7 @@ export class EstimateSet {
 
   protected readonly glossary = inject(GlossaryService);
   protected readonly rules = inject(RuleNames);
-  private readonly store = inject(WorksheetStore);
+  protected readonly store = inject(WorksheetStore);
   private readonly account = inject(AccountService);
   private readonly preference = inject(DescriptionPreference);
   private readonly document = inject(DOCUMENT);
@@ -439,7 +468,11 @@ export class EstimateSet {
     );
   }
 
-  protected stepName(step: Schemas['NextStepBody']): string {
+  protected asksModifier(steps: readonly Schemas['NextStepBody'][]): boolean {
+    return steps.some((s) => s.action === 'enterInput' && s.parameter === 'modifiers');
+  }
+
+  protected stepName(step: Schemas['NextStepBody'], line = ''): string {
     return step.action === 'load'
       ? 'Load data and reprice'
       : step.action === 'otherDate'
@@ -449,8 +482,12 @@ export class EstimateSet {
           : step.action === 'webLookup'
             ? `Look up the ${fillsText(step.fills)} on the web · Paid lookup`
             : step.parameter === 'setting'
-              ? 'Change the setting'
-              : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+              ? 'Change the place of service'
+              : step.parameter && inputNames[step.parameter]
+                ? `Enter ${inputNames[step.parameter] ?? ''}`
+                : line
+                  ? `Fix line ${line}`
+                  : 'Fix the line';
   }
 
   /** The lines an attention item is about, and the checks it comes from unless its text already names them. */
@@ -522,7 +559,7 @@ export class EstimateSet {
     const year = unknownDeductibleYear(dates, this.deductibles()) ?? '';
     const target =
       this.document.getElementById(`deductible-${year}`) ??
-      this.document.querySelector<HTMLElement>('fieldset.deductible select');
+      this.document.querySelector<HTMLElement>('.deductible select');
     bringIntoView(target, 'center');
   }
 

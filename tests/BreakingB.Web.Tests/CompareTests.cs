@@ -31,7 +31,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "What changed" })).ToContainTextAsync(
             "Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00");
 
-        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
     }
@@ -60,7 +60,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
 
         var table = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount over the range" });
         await Expect(table.GetByRole(AriaRole.Row)).ToHaveCountAsync(4);
-        await Expect(table.GetByRole(AriaRole.Row).Nth(3)).ToContainTextAsync("No estimate: Breaking B has no data for 2027-01-01");
+        await Expect(table.GetByRole(AriaRole.Row).Nth(3)).ToContainTextAsync("No estimate: Medicare's rates for 2027-01-01 are not loaded");
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();

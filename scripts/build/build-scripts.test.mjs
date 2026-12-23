@@ -14,7 +14,7 @@ import { diagram, withDiagram } from "./database-schema.mjs";
 import { render as renderReasons } from "./reason-codes.mjs";
 import { render as renderAccuracy, verifiedRules } from "./accuracy.mjs";
 import { render as renderRules } from "./rule-coverage.mjs";
-import { faults as screenshotFaults, images } from "./screenshots.mjs";
+import { faults as screenshotFaults, images, uneven } from "./screenshots.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
 const cases = [
@@ -376,5 +376,19 @@ test("[DOCS-06] a listed screenshot needs its file, its fields and the same alt 
       "b.png: not in docs/screenshots/",
       "b.png: docs/x.md does not show it",
     ],
+  );
+});
+
+test("[RESP-05] images side by side that show at different heights are refused with widths that match", () => {
+  const sizes = { "d.png": { width: 1200, height: 1200 }, "p.png": { width: 400, height: 1200 } };
+  const pair = (d, p) =>
+    `<table><tr><td><img src="d.png" width="${d}"></td><td><img src="p.png" width="${p}"></td></tr></table>`;
+  assert.deepEqual(
+    uneven(pair(600, 200), (src) => sizes[src]),
+    [],
+  );
+  assert.deepEqual(
+    uneven(pair(500, 300), (src) => sizes[src]),
+    ["images side by side differ in height: set d.png to width 600 and p.png to width 200"],
   );
 });

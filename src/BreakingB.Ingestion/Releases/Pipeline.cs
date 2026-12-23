@@ -236,7 +236,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 {
                     // A file of Level I rows only, such as the anesthesia base units, is of use only under a license.
                     throw new ContentException(mayHoldLevelOne && !licensed
-                        ? $"{file.Member} has no rows that are kept without a license; an Admin can upload it under a license attestation (CPT-09)."
+                        ? $"{file.Member} has no rows that are kept without a license: each is a CPT code. It is read again once a license covers it."
                         : $"{file.Member} has no rows.");
                 }
             }

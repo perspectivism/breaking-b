@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
-- **Affected scope:** ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, WS-01, WS-07, WS-08, WS-09
+- **Affected scope:** ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, EXP-01, EXP-03, EXP-10, WS-01, WS-07, WS-08, WS-09
 
 ## Context and problem statement
 
@@ -35,6 +35,7 @@ Option 2 of each.
 - **No sum across payment systems** in the panel, as in the estimate (ENG-09).
 - **Setup opens with one button**, **Accept all and start pricing**. ADR 0063 rejected an action that also approves held releases, and that still holds: this one accepts licenses only. Each license's text and statements are folded above it, and nothing is accepted until it is pressed.
 - **The system's own font**, so no font files are shipped.
+- **The math is what a biller checks** (EXP-01): one equation for each change to the amount, and who pays. The engine's own steps, 22 for a hospital line, are one click further, and what the API, MCP and copies carry stays complete.
 - **Reference facts fold away** under **About this code** and **What this estimate assumes**. What a line needs, or cannot do, stays in view.
 
 ### Consequences

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
@@ -7,7 +7,16 @@ import { AdminApi, refusal } from './admin-api';
 
 type Role = Schemas['PaymentModifierState'];
 
+/** The entries of a box: upper case, without blanks. */
+export function entries(text: string | undefined): string[] {
+  return (text ?? '')
+    .split(',')
+    .map((m) => m.trim().toUpperCase())
+    .filter((m) => m !== '');
+}
+
 const manualNames: Readonly<Record<string, string>> = {
+  'claims-manual-04': 'Claims Processing Manual, chapter 4',
   'claims-manual-12': 'Claims Processing Manual, chapter 12',
   'claims-manual-23': 'Claims Processing Manual, chapter 23',
   'preventive-aortic-aneurysm':
@@ -23,53 +32,127 @@ const manualNames: Readonly<Record<string, string>> = {
   'transmittal-14517': 'Transmittal R14071OTN',
 };
 
+/** Rules in the order a person needs them: those that ask for something first. */
+const order: Readonly<Record<string, number>> = {
+  changedByCms: 0,
+  toConfirm: 1,
+  blank: 2,
+  confirmed: 3,
+  notRead: 4,
+};
+
+/** A rule's state for the person: one saved blank although Medicare names something for it needs a look too. */
+export function stateOf(role: Role): string {
+  return role.status === 'confirmed' && role.found.length > 0 && role.confirmed?.length === 0
+    ? 'blank'
+    : role.status;
+}
+
 /**
- * The modifiers that trigger a payment rule (ADR 0021): what CMS's manuals say, beside what an Admin confirmed. They
- * are CPT content, so they show only while it is enabled. Every role is confirmed at once.
+ * The modifiers and codes that trigger a payment rule (ADR 0021): what Medicare's documents say, what changed since an
+ * Admin confirmed them, and the list pricing uses. They are CPT content, so they show only while it is enabled. Every
+ * list is saved at once; one button takes Medicare's for all that wait.
  */
 @Component({
   selector: 'app-payment-modifiers',
   imports: [Status],
   styleUrl: './admin.scss',
   template: `
-    <h2>Payment modifiers</h2>
+    <h2>Payment modifiers and code lists</h2>
     @if (body(); as b) {
       @if (b.enabled) {
-        <p class="hint">
-          Read from CMS’s manuals and instructions when they change. Check each against CMS’s words,
-          then confirm them all; pricing uses only confirmed modifiers. Separate modifiers or codes
-          with commas; leave a field empty for none. Until every list of preventive services has its
-          codes, what Medicare and the patient pay stays unknown for other CPT codes.
+        <p>
+          Some modifiers and codes change what Medicare pays: an assistant at surgery, for example,
+          is paid a share of the fee. Medicare names them in its manuals. Breaking B reads those
+          manuals and fills in the lists below; you save them once, and again if Medicare changes
+          them.
         </p>
+        @if (waiting().length > 0) {
+          <div class="notice" role="note">
+            <ul>
+              @for (text of summary(); track text) {
+                <li>{{ text }}</li>
+              }
+            </ul>
+            @if (takes().length > 0) {
+              <div class="actions">
+                <button
+                  type="button"
+                  class="primary"
+                  aria-describedby="use-all-hint"
+                  (click)="useAll()"
+                >
+                  Use Medicare’s {{ takes().length === 1 ? 'list' : takes().length + ' lists' }}
+                  and save
+                </button>
+              </div>
+              <p id="use-all-hint" class="hint">
+                Copies the codes and modifiers from Medicare’s documents into
+                {{ takes().length === 1 ? 'the list' : 'the ' + takes().length + ' lists' }} below
+                and saves {{ takes().length === 1 ? 'it' : 'them' }}, so claims that use
+                {{ takes().length === 1 ? 'it' : 'them' }} are priced right away. Lists you changed
+                yourself stay as they are, and you can edit any list later. If you are not sure,
+                press it: this is what Medicare publishes.
+              </p>
+            }
+          </div>
+        }
+        <p role="status" class="hint">{{ notice() }}</p>
         <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
           <table>
             <thead>
               <tr>
                 <th scope="col">Rule</th>
-                <th scope="col">CMS’s words</th>
-                <th scope="col">Use</th>
+                <th scope="col">Medicare’s list</th>
+                <th scope="col">List pricing uses</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody>
-              @for (r of b.roles; track r.role) {
+              @for (r of roles(); track r.role) {
+                @let state = stateOf(r);
                 <tr>
                   <th scope="row">{{ r.name }}</th>
                   <td>
                     @if (r.found.length > 0) {
-                      <span class="mono">{{ r.found.join(', ') }}</span>
-                      @if (r.words) {
-                        <q>{{ r.words }}</q>
-                      }
-                      @if (r.url) {
-                        <a [href]="r.url + (r.page ? '#page=' + r.page : '')" rel="noopener"
-                          >{{ manualNames[r.document] ?? r.document
-                          }}{{ r.section ? ', §' + r.section : ''
-                          }}{{ r.page ? ', page ' + r.page : '' }}</a
-                        >
-                      }
+                      <p class="mono">{{ r.found.join(', ') }}</p>
                     } @else {
-                      Not found in {{ manualNames[r.document] ?? r.document }}
+                      <p>
+                        {{
+                          r.status === 'notRead'
+                            ? 'Not read yet, or not found, in '
+                            : 'No longer named in '
+                        }}{{ nameOf(r) }}
+                      </p>
+                    }
+                    @if (r.status === 'changedByCms') {
+                      <!-- What changed, in full, never only that something did (ADR 0021). -->
+                      <dl class="changed-list">
+                        <dt>Added</dt>
+                        <dd class="mono">{{ (r.added ?? []).join(', ') || 'nothing' }}</dd>
+                        <dt>Removed</dt>
+                        <dd class="mono">{{ (r.removed ?? []).join(', ') || 'nothing' }}</dd>
+                        <dt>You confirmed</dt>
+                        <dd>{{ version(r.confirmedRevision, r.confirmedReadOn) }}</dd>
+                        <dt>Medicare’s now</dt>
+                        <dd>{{ version(r.revision, r.readOn) }}</dd>
+                      </dl>
+                    }
+                    @if (r.url) {
+                      <a
+                        [href]="r.url + (r.page ? '#page=' + r.page : '')"
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        >Read it in Medicare’s document: {{ nameOf(r)
+                        }}{{ r.section ? ', section ' + r.section : ''
+                        }}{{ r.page ? ', page ' + r.page : '' }}</a
+                      >
+                    }
+                    @if (r.words) {
+                      <details>
+                        <summary>Medicare’s words</summary>
+                        <q>{{ r.words }}</q>
+                      </details>
                     }
                   </td>
                   <td>
@@ -84,16 +167,29 @@ const manualNames: Readonly<Record<string, string>> = {
                       [value]="draft()[r.role] ?? ''"
                       (input)="edit(r.role, $any($event.target).value)"
                     />
+                    @if (r.found.length > 0 && differs(r)) {
+                      @if (!draft()[r.role]) {
+                        <p class="hint">Blank: a claim that needs this list is not priced.</p>
+                      }
+                      <button type="button" (click)="edit(r.role, r.found.join(', '))">
+                        Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
+                      </button>
+                    }
                   </td>
                   <td>
-                    <app-status [kind]="kinds[r.status] ?? 'muted'">{{
-                      statuses[r.status]
-                    }}</app-status>
+                    <app-status [kind]="kinds[state] ?? 'muted'">{{ statuses[state] }}</app-status>
                     @if (r.confirmedBy && r.confirmedAt) {
-                      by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
+                      <p class="hint">
+                        @if (r.status === 'changedByCms') {
+                          Pricing still uses the list saved
+                        } @else {
+                          Saved
+                        }
+                        by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
+                      </p>
                     }
-                    @if (r.changedByAdmin) {
-                      (differs from the manual)
+                    @if (r.changedByAdmin && state !== 'blank') {
+                      <p class="hint">Differs from Medicare’s list</p>
                     }
                   </td>
                 </tr>
@@ -106,21 +202,50 @@ const manualNames: Readonly<Record<string, string>> = {
             <app-status kind="caution">{{ w }}</app-status>
           </p>
         }
-        <button type="button" (click)="confirm()">Confirm all</button>
-        <p role="status" class="hint">{{ notice() }}</p>
+        @if (blank().length > 0) {
+          <div class="notice" role="alert">
+            <p>
+              Nothing is saved yet. {{ blank().length === 1 ? 'This list is' : 'These lists are' }}
+              blank although Medicare names codes or modifiers for
+              {{ blank().length === 1 ? 'it' : 'them' }}, so claims that need
+              {{ blank().length === 1 ? 'it' : 'them' }} would not be priced:
+              {{ blank().join('; ') }}.
+            </p>
+            <div class="actions">
+              <button type="button" class="primary" (click)="fill(); save()">
+                Fill in Medicare’s and save
+              </button>
+              <button type="button" (click)="save()">Save blank</button>
+            </div>
+          </div>
+        }
+        <div class="actions">
+          <button
+            type="button"
+            aria-describedby="save-lists-hint"
+            [class.primary]="takes().length === 0"
+            (click)="confirm()"
+          >
+            Save the lists
+          </button>
+        </div>
+        <p id="save-lists-hint" class="hint">
+          Saves every list as its box shows it now, with your own changes. Separate entries with
+          commas.
+        </p>
       } @else {
         <p class="hint">Shown once CPT content is in force: they are CPT content.</p>
       }
     } @else if (failed()) {
       <p role="alert">
         <app-status kind="critical">The payment modifiers could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
       </p>
     }
   `,
 })
 export class PaymentModifiers {
   protected readonly when = when;
-  protected readonly manualNames = manualNames;
   private readonly api = inject(AdminApi);
   protected readonly account = inject(AccountService);
   protected readonly body = signal<Schemas['PaymentModifiersBody'] | null>(null);
@@ -128,17 +253,54 @@ export class PaymentModifiers {
   protected readonly failed = signal(false);
   protected readonly notice = signal('');
   protected readonly statuses: Readonly<Record<string, string>> = {
-    changedByCms: 'CMS changed this; the confirmed list keeps pricing',
-    confirmed: 'Confirmed',
+    blank: 'Saved blank',
+    changedByCms: 'Medicare changed its list',
+    confirmed: 'In use',
     notRead: 'Not read yet',
-    toConfirm: 'To confirm',
+    toConfirm: 'Waits for you to save it',
   };
   protected readonly kinds: Readonly<Record<string, StatusKind>> = {
+    blank: 'caution',
     changedByCms: 'caution',
     confirmed: 'neutral',
     notRead: 'muted',
     toConfirm: 'info',
   };
+  protected readonly stateOf = stateOf;
+  /** Lists about to be saved blank although Medicare names something: asked about before anything is saved. */
+  protected readonly blank = signal<readonly string[]>([]);
+
+  protected readonly roles = computed(() =>
+    [...(this.body()?.roles ?? [])].sort(
+      (a, b) => (order[stateOf(a)] ?? 9) - (order[stateOf(b)] ?? 9) || a.name.localeCompare(b.name),
+    ),
+  );
+
+  /** The rules for which Medicare's list is not in use, though nobody chose that. */
+  protected readonly waiting = computed(() =>
+    this.roles().filter(
+      (r) => r.found.length > 0 && ['blank', 'changedByCms', 'toConfirm'].includes(stateOf(r)),
+    ),
+  );
+
+  /** Those the button takes: all but the lists an Admin set otherwise on purpose, which the Admin decides one by one. */
+  protected readonly takes = computed(() =>
+    this.waiting().filter((r) => stateOf(r) !== 'changedByCms' || !r.changedByAdmin),
+  );
+
+  protected readonly summary = computed(() => {
+    const count = (state: string) => this.waiting().filter((r) => stateOf(r) === state).length;
+    const lists = (n: number) => (n === 1 ? '1 list' : `${String(n)} lists`);
+    const [changed, first, blank] = [count('changedByCms'), count('toConfirm'), count('blank')];
+    return [
+      changed > 0 &&
+        `Medicare changed ${lists(changed)} since you saved ${changed === 1 ? 'it' : 'them'}. What was added and removed is shown below; pricing uses your saved ${changed === 1 ? 'list' : 'lists'} until you save again.`,
+      first > 0 &&
+        `${lists(first)} ${first === 1 ? 'waits' : 'wait'} for you to save ${first === 1 ? 'it' : 'them'}. Until then, claims that need ${first === 1 ? 'it' : 'them'} are not priced.`,
+      blank > 0 &&
+        `${lists(blank)} ${blank === 1 ? 'is' : 'are'} saved blank although Medicare names codes or modifiers for ${blank === 1 ? 'it' : 'them'}. Claims that need ${blank === 1 ? 'it' : 'them'} are not priced.`,
+    ].filter((t) => t !== false);
+  });
 
   constructor() {
     this.read();
@@ -156,26 +318,77 @@ export class PaymentModifiers {
     });
   }
 
+  protected nameOf(role: Role): string {
+    return manualNames[role.document] ?? role.document;
+  }
+
+  /** "Rev. 1, read on 2026-11-02". */
+  protected version(
+    revision: string | null | undefined,
+    readOn: string | null | undefined,
+  ): string {
+    return (
+      [revision, readOn && `read on ${readOn}`].filter(Boolean).join(', ') ||
+      'a version not recorded'
+    );
+  }
+
+  /** Whether the box holds something else than Medicare's list. */
+  protected differs(role: Role): boolean {
+    return entries(this.draft()[role.role]).join() !== role.found.join();
+  }
+
+  /** Takes Medicare's list for every rule that waits, and saves. */
+  protected useAll(): void {
+    this.fill(this.takes());
+    this.save();
+  }
+
+  /** Puts Medicare's list in the boxes of these rules, or of every blank one. */
+  protected fill(roles?: readonly Role[]): void {
+    const chosen = roles ?? this.roles().filter((r) => entries(this.draft()[r.role]).length === 0);
+    this.draft.update((d) => ({
+      ...d,
+      ...Object.fromEntries(chosen.map((r) => [r.role, r.found.join(', ')])),
+    }));
+  }
+
   protected edit(role: string, value: string): void {
+    this.blank.set([]);
     this.draft.update((d) => ({ ...d, [role]: value }));
   }
 
+  /** Saves what the boxes hold, after asking about any left blank although Medicare names something for it. */
   protected confirm(): void {
-    this.notice.set('');
-    const modifiers: Record<string, string[]> = {};
-    for (const [role, text] of Object.entries(this.draft())) {
-      modifiers[role] = text
-        .split(',')
-        .map((m) => m.trim().toUpperCase())
-        .filter((m) => m !== '');
+    const blank = this.roles().filter(
+      (r) => r.found.length > 0 && entries(this.draft()[r.role]).length === 0,
+    );
+    if (blank.length > 0) {
+      this.blank.set(blank.map((r) => r.name));
+      return;
     }
-    this.api.confirmPaymentModifiers(modifiers).subscribe({
+    this.save();
+  }
+
+  protected save(): void {
+    this.blank.set([]);
+    this.notice.set('Saving…');
+    const modifiers = Object.fromEntries(
+      Object.entries(this.draft()).map(([role, text]) => [role, entries(text)]),
+    );
+    const seen = Object.fromEntries(this.roles().map((r) => [r.role, r.found]));
+    this.api.confirmPaymentModifiers(modifiers, seen).subscribe({
       next: (body) => {
         this.show(body);
-        this.notice.set('Confirmed. Pricing uses them now.');
+        this.notice.set('Saved. Pricing uses these lists now.');
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        const text = refusal(error);
+        this.notice.set(text);
+        // Read since the page was opened: the boxes are filled again from what Medicare says now.
+        if (text.startsWith('Nothing was saved.')) {
+          this.read();
+        }
       },
     });
   }
@@ -185,7 +398,10 @@ export class PaymentModifiers {
     this.body.set(body);
     this.draft.set(
       Object.fromEntries(
-        body.roles.map((r: Role) => [r.role, (r.confirmed ?? r.found).join(', ')]),
+        body.roles.map((r: Role) => [
+          r.role,
+          (r.status === 'toConfirm' ? r.found : (r.confirmed ?? r.found)).join(', '),
+        ]),
       ),
     );
   }

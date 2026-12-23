@@ -33,6 +33,34 @@ export function images(doc, text) {
   return found;
 }
 
+/** A PNG's width and height, from its header. */
+export function size(png) {
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+/**
+ * Images side by side in one table row that do not show at one height, each as a sentence with the widths that would
+ * make them match; empty if none. `sizeOf` gives an image's own size by its path in the document.
+ */
+export function uneven(text, sizeOf) {
+  const found = [];
+  for (const [row] of text.matchAll(/<tr>[\s\S]*?<\/tr>/g)) {
+    const shown = [...row.matchAll(/<img\b[^>]*>/g)].flatMap(([tag]) => {
+      const src = /\ssrc="([^"]*)"/.exec(tag)?.[1];
+      const width = Number(/\swidth="(\d+)"/.exec(tag)?.[1]);
+      return src && width ? [{ src, width, ratio: sizeOf(src).height / sizeOf(src).width }] : [];
+    });
+    if (shown.length < 2) continue;
+    const heights = shown.map((i) => i.width * i.ratio);
+    if (Math.max(...heights) - Math.min(...heights) <= 3) continue;
+    const all = shown.reduce((sum, i) => sum + i.width, 0);
+    const height = all / shown.reduce((sum, i) => sum + 1 / i.ratio, 0);
+    const names = shown.map((i) => `${i.src} to width ${Math.round(height / i.ratio)}`);
+    found.push(`images side by side differ in height: set ${names.join(" and ")}`);
+  }
+  return found;
+}
+
 /** What is wrong with a manifest, given the images in the folder and the tracked Markdown documents; empty if nothing. */
 export function faults(manifest, files, docs) {
   const found = [];
@@ -92,5 +120,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
   const wrong = faults(manifest, files, docs);
   for (const text of wrong) console.error(`docs/screenshots/manifest.yaml: ${text}`);
+  // Both images of a pair end at the same line of the page (RESP-05).
+  for (const [doc, text] of Object.entries(docs)) {
+    const sizeOf = (src) => size(readFileSync(root + posix.join(posix.dirname(doc), src)));
+    for (const fault of uneven(text, sizeOf)) {
+      console.error(`${doc}: ${fault}`);
+      process.exitCode = 1;
+    }
+  }
   if (wrong.length) process.exitCode = 1;
 }

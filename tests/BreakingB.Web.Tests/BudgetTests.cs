@@ -80,7 +80,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
-        await Expect(page.Locator("app-math ol")).ToBeVisibleAsync();
+        await Expect(page.Locator("app-math ol").First).ToBeVisibleAsync();
 
         // Entries arrive after the next paint.
         await page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 100)))");

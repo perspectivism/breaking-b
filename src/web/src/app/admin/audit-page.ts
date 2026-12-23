@@ -2,13 +2,25 @@ import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi } from './admin-api';
+import { AccountService } from '../core/account';
 import { when } from '../shared/when';
+import { changesOf, named, subjectOf } from './audit-words';
 
-/** The audit log (ADM-08): every Admin action, newest first, with who and the old and new values. */
+/**
+ * The audit log (ADM-08): every Admin action, newest first, with who did it and each value as it was and is now, in
+ * words. The account's ID and the values as recorded are in each entry's full record.
+ */
 @Component({
   selector: 'app-audit-page',
   imports: [Status],
   styleUrl: './admin.scss',
+  styles: `
+    .changes {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+  `,
   template: `
     <h1>Audit log</h1>
     <div class="field">
@@ -16,45 +28,67 @@ import { when } from '../shared/when';
       <select id="audit-action" (change)="filter($any($event.target).value)">
         <option value="">All</option>
         @for (a of actions(); track a) {
-          <option [value]="a" [selected]="a === action()">{{ a }}</option>
+          <option [value]="a" [selected]="a === action()">{{ named(a) }}</option>
         }
       </select>
     </div>
     @if (failed()) {
       <p role="alert"><app-status kind="critical">The audit log could not be read.</app-status></p>
     }
-    <div class="scroll" tabindex="0" role="region" aria-label="Audit log">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Who</th>
-            <th scope="col">Action</th>
-            <th scope="col">Change</th>
+    <div class="scroll cards" tabindex="0" role="region" aria-label="Audit log">
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">What</th>
+            <th role="columnheader" scope="col">Who</th>
+            <th role="columnheader" scope="col">When</th>
+            <th role="columnheader" scope="col">What changed</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (e of entries(); track e.id) {
-            <tr>
-              <td>{{ when(e.at) }}</td>
-              <td class="mono">{{ e.actor }}</td>
-              <th scope="row">
-                {{ e.action }}
-                <div class="hint">{{ e.subject }}</div>
+            @let list = changesOf(e.oldValue, e.newValue);
+            <tr role="row">
+              <th role="rowheader" scope="row" data-label="What">
+                {{ named(e.action) }}
+                @if (subjectOf(e.subject); as subject) {
+                  <div class="hint">{{ subject }}</div>
+                }
               </th>
-              <td>
-                @if (e.oldValue !== null || e.newValue !== null) {
-                  <details>
-                    <summary>Values</summary>
+              <td role="cell" data-label="Who">{{ named(account.who(e.actor)) }}</td>
+              <td role="cell" data-label="When">{{ when(e.at) }}</td>
+              <td role="cell" data-label="What changed">
+                @if (list.length > 0) {
+                  <ul class="changes">
+                    @for (c of list; track c.name) {
+                      <li>
+                        {{ c.name }}:
+                        @if (c.was !== 'nothing') {
+                          <s>{{ c.was }}</s> <span class="visually-hidden">changed to</span>
+                        }
+                        <strong>{{ c.now }}</strong>
+                      </li>
+                    }
+                  </ul>
+                }
+                <details>
+                  <summary>Full record</summary>
+                  <p class="hint">
+                    Account ID <span class="mono">{{ e.actor }}</span>
+                  </p>
+                  <p class="hint">
+                    Subject <span class="mono">{{ e.subject }}</span>
+                  </p>
+                  @if (e.oldValue !== null || e.newValue !== null) {
                     <pre>{{ json(e.oldValue) }}</pre>
                     <pre>{{ json(e.newValue) }}</pre>
-                  </details>
-                }
+                  }
+                </details>
               </td>
             </tr>
           } @empty {
-            <tr>
-              <td colspan="4">No actions yet.</td>
+            <tr role="row">
+              <td role="cell" colspan="4">No actions yet.</td>
             </tr>
           }
         </tbody>
@@ -67,6 +101,10 @@ import { when } from '../shared/when';
 })
 export class AuditPage {
   protected readonly when = when;
+  protected readonly named = named;
+  protected readonly changesOf = changesOf;
+  protected readonly subjectOf = subjectOf;
+  protected readonly account = inject(AccountService);
   private readonly api = inject(AdminApi);
   protected readonly entries = signal<readonly Schemas['AuditEntry'][]>([]);
   protected readonly actions = signal<readonly string[]>([]);

@@ -58,7 +58,8 @@ public sealed record AdminRelease(
     IReadOnlyList<ReleaseCheck> Checks,
     JsonElement? LayoutDiff,
     string? Pending,
-    [property: Description("Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060).")] bool FindingsOpen);
+    [property: Description("Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060).")] bool FindingsOpen,
+    [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null);
 
 /// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
@@ -84,7 +85,8 @@ public static class Releases
               (SELECT x.diff::text FROM release.layout_diff x WHERE x.release_id = r.id ORDER BY x.id DESC LIMIT 1) AS LayoutDiff,
               (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id
                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending,
-              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL) AS FindingsOpen
+              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL) AS FindingsOpen,
+              CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
             WHERE (@dataset::text IS NULL OR r.dataset_id = @dataset) AND (@status::text IS NULL OR r.status = @status)
               AND (NOT @findings OR EXISTS (
@@ -101,7 +103,8 @@ public static class Releases
             r.Checks is null ? [] : JsonSerializer.Deserialize<List<ReleaseCheck>>(r.Checks, SettingsSections.Strict) ?? [],
             r.LayoutDiff is null ? null : JsonDocument.Parse(r.LayoutDiff).RootElement.Clone(),
             r.Pending,
-            r.FindingsOpen))];
+            r.FindingsOpen,
+            r.HeldDetail))];
     }
 
     /// <summary>
@@ -224,5 +227,5 @@ public static class Releases
 
     private sealed record Row(
         Guid Id, string Dataset, string DatasetTitle, string Name, int Revision, string Status, string? HeldStage, string? HeldReason,
-        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen);
+        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen, string? HeldDetail);
 }

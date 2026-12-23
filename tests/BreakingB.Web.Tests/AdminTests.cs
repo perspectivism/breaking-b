@@ -151,14 +151,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         // Saving out of bounds shows the error, focuses the field and sends nothing.
         await hours.FillAsync("721");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save bulk jobs" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(hours).ToBeFocusedAsync();
         await Expect(page.GetByText(Message)).ToBeVisibleAsync();
         await Expect(page.GetByText("Saved.")).ToHaveCountAsync(0);
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
 
-        // An object ID is checked the same way.
+        // An object ID is checked the same way, in the fold that holds what few people change.
+        await page.GetByText("More data settings").ClickAsync();
         var apps = page.GetByLabel("Applications that may load data, one object ID per line");
         await apps.FillAsync("not-an-id");
         await apps.BlurAsync();
@@ -177,8 +178,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         await Expect(page.GetByLabel("Show")).ToHaveValueAsync("findings");
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
-        await Expect(release).ToContainTextAsync("Rate_ambulance: rows (critical): 0 rows added and 3 removed, of 5.");
-        await Expect(release).ToContainTextAsync("Rate_ambulance: amounts (warning):");
+        await Expect(release).ToContainTextAsync("Rows added and removed, rate ambulance (critical): 0 rows added and 3 removed, of 5.");
+        await Expect(release).ToContainTextAsync("Amounts changed, rate ambulance (warning):");
         await Expect(release).ToContainTextAsync("Critical findings wait for your decision.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
@@ -234,17 +235,63 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // The payment modifiers, CPT content, show once it is in force: what the manual says, to confirm all at once.
         var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
         await Expect(unusual).ToContainTextAsync("QC");
-        await Expect(unusual).ToContainTextAsync("To confirm");
-        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not found");
+        await Expect(unusual).ToContainTextAsync("Waits for you to save it");
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not read yet, or not found, in Claims Processing Manual, chapter 23");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
+        await Expect(unusual.GetByRole(AriaRole.Link, new() { Name = "Read it in Medicare’s document" })).ToHaveAttributeAsync("href", "https://www.cms.gov/synthetic-chapter-12.pdf#page=7");
+        var saves = page.GetByRole(AriaRole.Button, new() { Name = "Save the lists" });
         await page.GetByLabel("Use for Unusual services").FillAsync("QC, QD");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
+        await saves.ClickAsync();
         await Expect(page.GetByText("Unusual services takes one modifier", new() { Exact = false })).ToBeVisibleAsync();
-        await page.GetByLabel("Use for Unusual services").FillAsync("qc");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
-        await Expect(page.GetByText("Pricing uses them now", new() { Exact = false })).ToBeVisibleAsync();
-        await Expect(unusual).ToContainTextAsync("Confirmed by");
+
+        // A list Medicare names something for is never saved blank unasked: its claims would not be priced.
+        await page.GetByLabel("Use for Unusual services").FillAsync("");
+        await Expect(unusual).ToContainTextAsync("Blank: a claim that needs this list is not priced.");
+        await saves.ClickAsync();
+        var asked = page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Nothing is saved yet." });
+        await Expect(asked).ToContainTextAsync("Unusual services");
+        await asked.GetByRole(AriaRole.Button, new() { Name = "Save blank" }).ClickAsync();
+        await Expect(unusual).ToContainTextAsync("Saved blank");
+        await Expect(page.GetByText("1 list is saved blank although Medicare names", new() { Exact = false })).ToBeVisibleAsync();
+
+        // One button takes Medicare's for every list that waits, and says under it what it does.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list and save" })).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Copies the codes and modifiers from Medicare’s documents"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list and save" }).ClickAsync();
+        await Expect(page.GetByText("Pricing uses these lists now", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(unusual).ToContainTextAsync("In use");
+        await Expect(page.GetByLabel("Use for Unusual services")).ToHaveValueAsync("QC");
+
+        // Medicare changes its list: what was added and removed, against which version, and a way to take it.
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await using var change = new Npgsql.NpgsqlCommand(
+                """
+                DELETE FROM release.payment_modifier_reading WHERE role = 'no-adjustment';
+                INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words, section, page)
+                  SELECT id, 'no-adjustment', '{QB,QF}', 'Synthetic: -QB and -QF', '20.5', 7 FROM release.document_version WHERE document_id = 'claims-manual-12';
+                """,
+                connection);
+            await change.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await page.ReloadAsync();
+        var changed = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "No change to the fee schedule amount" });
+        await Expect(changed).ToContainTextAsync("Medicare changed its list");
+        await Expect(changed.Locator("dl.changed-list")).ToContainTextAsync("AddedQFRemovedQA", new() { UseInnerText = false });
+        await Expect(changed).ToContainTextAsync("Pricing still uses the list saved");
+        violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        Assert.False(await page.OverflowsAsync());
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "lists.png"), FullPage = true });
+        }
+
+        await changed.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list for No change to the fee schedule amount" }).ClickAsync();
+        await saves.ClickAsync();
+        await Expect(changed).ToContainTextAsync("In use");
+        await Expect(changed.Locator("dl.changed-list")).ToHaveCountAsync(0);
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
         await Expect(page.GetByText("Serving now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
@@ -301,21 +348,57 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         var page = await OpenAsync("/admin/settings");
 
-        // Only the server knows which datasets exist; its refusal is shown as it gives it.
-        await page.GetByLabel("Settings of single datasets, as JSON").FillAsync("""{"no-such-dataset": {"paused": true}}""");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save data updates" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "No dataset has the ID no-such-dataset" })).ToBeVisibleAsync();
+        // With nothing changed the button says so.
+        var save = page.GetByRole(AriaRole.Button, new() { Name = "Save changes" });
+        var said = page.Locator(".save-bar [role=status]");
+        await save.ClickAsync();
+        await Expect(said).ToHaveTextAsync("Nothing has changed.");
 
+        // One button saves every section that changed. Only the server knows which datasets exist: its refusal is shown as
+        // it gives it, that section keeps what was typed, and the other is saved.
         var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
         await hours.FillAsync("48");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save bulk jobs" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
+        await page.GetByText("More data settings").ClickAsync();
+        var datasets = page.GetByLabel("Settings of single datasets, as JSON", new() { Exact = false });
+        await datasets.FillAsync("""{"no-such-dataset": {"paused": true}}""");
+        await save.ClickAsync();
+        await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: Data updates: ");
+        await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
+        await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
+        await page.GetByLabel("Earlier years to load").SelectOptionAsync("2");
+        await datasets.FillAsync("{}");
+        await save.ClickAsync();
+        await Expect(said).ToHaveTextAsync("Saved.");
+        await Expect(hours).ToHaveValueAsync("48");
 
+        // The log says what changed in words, and by whom; the record as kept is a press away.
         await page.GetByRole(AriaRole.Link, new() { Name = "Audit log" }).ClickAsync();
-        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "change setting" }).Filter(new() { HasText = "retention" }).First;
-        await Expect(row).ToBeVisibleAsync();
-        await row.GetByText("Values").ClickAsync();
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Change setting" }).Filter(new() { HasText = "retention" }).First;
+        await Expect(row).ToContainTextAsync(new Regex("Bulk job hours:\\s*48"));
+        await Expect(row).ToContainTextAsync("You");
+        await row.GetByText("Full record").ClickAsync();
         await Expect(row).ToContainTextAsync("\"bulkJobHours\": 48");
+        await Expect(row).ToContainTextAsync("Account ID");
+    }
+
+    // Sources lists many datasets, so a search finds one, and each keeps its pages and definition folded (ADM-05).
+    [Fact]
+    [Trait("Req", "ADM-05")]
+    public async Task A_source_is_found_by_name_and_opened()
+    {
+        var page = await OpenAsync("/admin/sources");
+        var all = page.Locator("section[aria-labelledby^='source-']");
+        await Expect(all).Not.ToHaveCountAsync(0);
+        await page.GetByLabel("Find a dataset").FillAsync("ambulance");
+        var one = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule" });
+        await Expect(one).ToBeVisibleAsync();
+        await Expect(page.GetByText(new Regex(@"^\d+ of \d+ datasets\."))).ToBeVisibleAsync();
+        await Expect(one.GetByRole(AriaRole.Button, new() { Name = "Move landing pages" })).ToBeHiddenAsync();
+        await one.GetByText("Where it comes from, and changing it").ClickAsync();
+        await one.GetByRole(AriaRole.Button, new() { Name = "Move landing pages" }).ClickAsync();
+        await Expect(one.GetByLabel("New landing pages, one per line")).ToBeVisibleAsync();
+        await page.GetByLabel("Find a dataset").FillAsync("no such dataset");
+        await Expect(all).ToHaveCountAsync(0);
     }
 
     [Fact]

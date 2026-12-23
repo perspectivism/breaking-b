@@ -265,6 +265,28 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal("held approval", await _bench.StatusAsync(Cy2026));
     }
 
+    // Before ADR 0060 a check of how much a release changes held it. One held then is checked again as now: it only reports.
+    [Theory]
+    [InlineData("rate_ambulance: rows", "published")]
+    [InlineData("dates", "held validation")]
+    [Trait("Req", "ING-13")]
+    public async Task A_release_an_earlier_version_held_for_how_much_it_changes_is_checked_again(string failed, string then)
+    {
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync(
+            """
+            UPDATE release.release SET held_reason = 'validation', held_stage = 'validated', held_detail = 'x' WHERE name = @Cy2026;
+            INSERT INTO release.validation_result (release_id, check_name, passed, detail)
+              SELECT id, @failed, false, '22 rows added and 22 removed, of 205.' FROM release.release WHERE name = @Cy2026;
+            """,
+            new { Cy2026, failed });
+        await _bench.SetAsync(new IngestionSettings());
+        await _bench.CheckAsync();
+        Assert.Equal(then, await _bench.StatusAsync(Cy2026));
+    }
+
     [Fact]
     [Trait("Req", "ING-22")]
     public async Task Wrong_file_linked_by_mistake_is_replaced_when_the_publisher_corrects_it()
