@@ -506,7 +506,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         var admin = await OpenAsync("/admin/status");
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 });
+        // The page says so at once; the request is recorded only when the server has answered.
+        await admin.RunAndWaitForResponseAsync(
+            () => admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 }),
+            r => r.Request.Method == "POST" && r.Url.EndsWith("/admin/checks", StringComparison.Ordinal));
         await Expect(admin.GetByText("Checking Medicare’s websites for new files.", new() { Exact = false })).ToBeVisibleAsync();
         await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
         await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
