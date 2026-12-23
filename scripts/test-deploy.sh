@@ -279,7 +279,8 @@ EOF
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$FAKE/kubelogin.log"\n' >"$WORK/bin/kubelogin"
 printf '#!/usr/bin/env bash\necho 203.0.113.7\n' >"$WORK/bin/dig"
 printf '#!/usr/bin/env bash\nexit 7\n' >"$WORK/bin/curl"
-chmod +x "$WORK"/bin/*
+# Not through the link to the bash under test: its mode is not ours to change.
+for fake in "$WORK"/bin/*; do [[ -L $fake ]] || chmod +x "$fake"; done
 
 # A fresh fake world: a new resource group, quota and permission enough,
 # names free, and a tenant without Microsoft Entra ID P1 or P2.
@@ -630,6 +631,26 @@ t40() {
     lib "bb_require_tools az jq" "$WORK/bin:$PATH" 2>>"$FAKE/out"
 }
 check "a missing tool stops the run with every missing tool named at once, each with how to install it (DEP-04)" t40
+
+# macOS's tr goes on after its reader has left, where the broken pipe signal
+# is ignored, as in a GitHub runner's shell: a name drawn from an endless
+# stream then never comes. This tr does the same.
+mkdir -p "$WORK/bsd"
+cat >"$WORK/bsd/tr" <<'EOF'
+#!/usr/bin/env perl
+use strict; use warnings;
+$SIG{PIPE} = 'IGNORE'; alarm 20; $| = 1;
+my %kept = map { $_ => 1 } ('a' .. 'z', 0 .. 9);
+while (read(STDIN, my $read, 4096)) { no warnings; print join '', grep { $kept{$_} } split //, $read; }
+EOF
+chmod +x "$WORK/bsd/tr"
+t40b() {
+  local one two
+  one=$(lib "bb_random 6" "$WORK/bsd:$PATH") && two=$(lib "bb_random 6" "$WORK/bsd:$PATH") &&
+    [[ $one =~ ^[a-z0-9]{6}$ && $two =~ ^[a-z0-9]{6}$ && $one != "$two" ]] &&
+    ! grep -n "</dev/urandom" "$DEPLOY" "$CONNECT" "$TEARDOWN" "$ROOT/scripts/lib/common.sh" >"$FAKE/out"
+}
+check "a random name never waits for an endless stream, which macOS's tr does not leave (DEP-01)" t40b
 
 t41() {
   local first second expected

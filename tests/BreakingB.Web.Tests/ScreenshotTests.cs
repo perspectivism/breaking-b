@@ -461,6 +461,10 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
         await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
+
+        // The description and the rate come by requests of their own, in any order; a slower machine may still wait for one.
+        await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic cane, any material");
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
         if (charge is not null)
         {
             await page.GetByLabel("Line 1 charge").FillAsync(charge);

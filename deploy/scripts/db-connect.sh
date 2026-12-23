@@ -173,7 +173,7 @@ for ((try = 1; ; try++)); do
   ((try < tries)) || bb_die "Could not reach the cluster's API server from $CIDR: $(tail -n1 "$WORK/get.err")"
   sleep "${BB_PROPAGATION_SLEEP:-10}"
 done
-POD=$RELEASE-db-tunnel-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 6 || true)
+POD=$RELEASE-db-tunnel-$(bb_random 6)
 # The network policy for this component lets it reach only the database.
 k apply -f - >/dev/null <<EOF
 apiVersion: v1

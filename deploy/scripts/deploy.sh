@@ -528,7 +528,7 @@ fi
 
 bb_step "2. Settings"
 GROUP=$(bb_value RESOURCE_GROUP rg-breaking-b "Resource group")
-random_name() { printf 'breakingb%s' "$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 5)"; }
+random_name() { printf 'breakingb%s' "$(bb_random 5)"; }
 NAME_DEFAULT=$(random_name)
 NAME=$(bb_value NAME "$NAME_DEFAULT" "Name prefix")
 [[ $NAME =~ ^[a-z][a-z0-9]{2,15}$ ]] || bb_die "The name prefix is 3 to 16 lowercase letters and digits, starting with a letter: $NAME"

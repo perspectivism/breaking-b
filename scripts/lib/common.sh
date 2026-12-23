@@ -161,6 +161,17 @@ bb_flag() {
   printf -v "BB_FLAG_$1" '%s' "$2"
 }
 
+# bb_random LENGTH: that many random lowercase letters and digits. It reads
+# a set number of bytes at a time: macOS's tr does not stop when its reader
+# does where the broken pipe signal is ignored, so an endless stream hangs.
+bb_random() {
+  local text=''
+  while ((${#text} < $1)); do
+    text+=$(head -c 256 /dev/urandom | LC_ALL=C tr -dc 'a-z0-9')
+  done
+  printf '%s' "${text:0:$1}"
+}
+
 # bb_config_get FILE KEY: the value of KEY in FILE, or nothing. Values
 # may be in single or double quotes; nothing in them is expanded.
 bb_config_get() {
