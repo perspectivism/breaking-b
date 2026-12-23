@@ -8,7 +8,7 @@ const moment = 500;
 const near = 10;
 
 let lastPress: { x: number; y: number; at: number; on: EventTarget | null } | null = null;
-let moved: { x: number; y: number; at: number; on: EventTarget | null } | null = null;
+let moved: { x: number; y: number; at: number; on: EventTarget | null; hold: number } | null = null;
 
 /** The control a press is on, so a press anywhere on the same button counts as the same. */
 function control(target: EventTarget | null): EventTarget | null {
@@ -22,7 +22,7 @@ function stale(event: MouseEvent): boolean {
   return (
     !(event.type.endsWith('click') && event.detail === 0) &&
     !!moved &&
-    performance.now() - moved.at < moment &&
+    performance.now() - moved.at < moved.hold &&
     Math.abs(event.clientX - moved.x) < near &&
     Math.abs(event.clientY - moved.y) < near &&
     control(event.target) !== moved.on
@@ -66,10 +66,13 @@ if (typeof document !== 'undefined') {
   );
 }
 
-/** Says the page just moved by itself: a press at the spot of the last one, in the next moment, does nothing. */
-export function pageMoved(): void {
+/**
+ * Says the page just moved by itself: a press at the spot of the last one, in the next moment, does nothing. A shorter
+ * hold suits a control put under the pointer on purpose, so steady presses there act at double-click speed.
+ */
+export function pageMoved(hold = moment): void {
   const at = performance.now();
-  moved = lastPress && at - lastPress.at < 5000 ? { ...lastPress, at } : null;
+  moved = lastPress && at - lastPress.at < 5000 ? { ...lastPress, at, hold } : null;
 }
 
 /** Moves focus to an element and brings it into view, as a step or a result asks. */

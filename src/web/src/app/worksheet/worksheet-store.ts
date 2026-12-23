@@ -318,6 +318,12 @@ export class WorksheetStore {
     };
     try {
       const end = await this.loads.follow(ids, show);
+      if (end.status === 'complete' || end.status === 'partial') {
+        // What each line needs may differ with the data loaded: ask again, keeping the fields shown until the answers come.
+        this.answered.clear();
+        this.stale = true;
+        this.ask(this.worksheet().lines, this.worksheet().setting);
+      }
       if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
         // Reported beside the load when the reprice ends; focus stays where the person is. One that cannot start, fails
         // or is canceled is left to them; with no lines there is nothing to reprice.
@@ -411,15 +417,21 @@ export class WorksheetStore {
    */
   private sequence: string[] = [];
 
-  /** Places keys new to the worksheet in the sequence, each after the line before it. */
+  /** Places keys new to the worksheet in the sequence: one added at the end goes last, one inserted after the line before it. */
   private follow(): void {
+    const lines = this.worksheet().lines;
     let previous: string | null = null;
-    for (const { key } of this.worksheet().lines) {
+    lines.forEach(({ key }, i) => {
       if (!this.sequence.includes(key)) {
-        this.sequence.splice(previous === null ? 0 : this.sequence.indexOf(previous) + 1, 0, key);
+        const last = lines.slice(i + 1).every((l) => !this.sequence.includes(l.key));
+        this.sequence.splice(
+          last ? this.sequence.length : previous === null ? 0 : this.sequence.indexOf(previous) + 1,
+          0,
+          key,
+        );
       }
       previous = key;
-    }
+    });
   }
 
   /** Puts a removed line back between the lines it was between, in whatever order the notes are undone (WS-07). */
@@ -443,11 +455,13 @@ export class WorksheetStore {
     }
   }
 
-  /** Discards pending edits: the displayed estimate is current again, with no request (WS-07). */
+  /** Discards pending edits: the displayed estimate is current again, with no request, and no removal is offered back (WS-07). */
   restore(): void {
     const priced = this.priced();
-    if (priced) {
+    if (priced && !this.inFlight()) {
       this.edit(() => priced.worksheet);
+      this.removedLines.set([]);
+      this.sequence = priced.worksheet.lines.map((l) => l.key);
     }
   }
 
@@ -636,6 +650,7 @@ export class WorksheetStore {
     this.changedAmounts.set(new Set());
     this.removedLines.set([]);
     this.sequence = worksheet.lines.map((l) => l.key);
+    this.answered.clear();
     this.failure.set(null);
     this.serverProblems.set([]);
     this.restored.set(false);
@@ -645,19 +660,24 @@ export class WorksheetStore {
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
   // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
   // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
-  // Answers are kept by what was asked while the page is open, so a line that comes back, by a note's Undo, the Edits
-  // Undo or Redo, or a copy, shows whole at once rather than growing when the answer comes.
+  // Answers are kept by what was asked until data is loaded, so a line that comes back, by a note's Undo, the Edits Undo
+  // or Redo, or a copy, shows whole at once rather than growing when the answer comes. A line already on the worksheet
+  // asks again whenever its code, modifiers or date change.
   private readonly answered = new Map<string, LineNeeds>();
+  /** Set when data was loaded: every line asks again. */
+  private stale = false;
 
   private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
+    const stale = this.stale;
+    this.stale = false;
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
       const own = known.get(line.key);
-      const had = own?.asked === asked ? own : (this.answered.get(asked) ?? own);
-      if (had?.asked === asked) {
+      const had = own ?? this.answered.get(asked);
+      if (had?.asked === asked && !stale) {
         next.set(line.key, had);
         continue;
       }

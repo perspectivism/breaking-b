@@ -43,7 +43,7 @@ type Found =
         spellcheck="false"
         aria-autocomplete="list"
         aria-controls="code-results"
-        placeholder="Search for a code or a service"
+        [placeholder]="showsAdded() && added() ? added() : 'Search for a code or a service'"
         aria-keyshortcuts="/"
         [attr.aria-expanded]="open()"
         [attr.aria-activedescendant]="active() >= 0 ? 'code-option-' + active() : null"
@@ -119,7 +119,10 @@ export class CodeSearch {
   /** Whether web lookup is on, so the last row offers Search with Foundry (AI-04). */
   readonly webLookup = input(false);
   readonly chosen = output<Schemas['SearchItem']>();
-  /** What choosing a code added, shown under the field until the next search or leaving it, since the line may be out of view. */
+  /**
+   * What choosing a code added, shown in the empty field until the next search or leaving it, since the line may be out
+   * of view; in the field, it covers nothing.
+   */
   readonly added = input('');
   protected readonly showsAdded = signal(false);
   /** Search with Foundry was chosen: the phrase and the local matches, which stay first (AI-04). */
@@ -160,9 +163,6 @@ export class CodeSearch {
     const found = this.found();
     if (!this.focused()) {
       return null;
-    }
-    if (this.showsAdded() && this.added()) {
-      return this.added();
     }
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';

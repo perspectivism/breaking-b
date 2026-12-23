@@ -155,10 +155,21 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await page.EvaluateAsync("() => document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))");
 
         // The worker publishes the release: the data now covers the date.
+        var asked = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/api/v1/required-inputs", StringComparison.Ordinal))
+            {
+                asked++;
+            }
+        };
         web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
         await web.FinishLoadsAsync("Synthetic drugs October 2026");
         await Expect(page.GetByText("Medicare data loaded. Repriced with it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeHiddenAsync();
+
+        // What the line needs is asked again for the data loaded, so its hints and fields follow it.
+        Assert.True(asked > 0, "The line was not asked about again after the load.");
 
         // The reprice is reported beside the load, without scrolling; focus, left on the button the new estimate removed,
         // goes to the estimate rather than the page (WS-07).

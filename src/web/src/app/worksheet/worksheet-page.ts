@@ -49,6 +49,7 @@ import {
   setLine,
   setPlace,
   today,
+  type Worksheet,
   type WorksheetField,
   years,
 } from './model';
@@ -63,6 +64,61 @@ const labels: Record<Conditional, string> = {
   rentalMonth: 'Rental month',
   patients: 'Patients on the trip',
 };
+
+/** How long steady presses on a note's Undo, put under the pointer on purpose, are held back: double-click speed. */
+const noteHold = 300;
+/** How much of a copy shows below the window's edge after Duplicate, in pixels. */
+const copyShown = 80;
+
+const lineFields: Partial<Record<keyof LineDraft, string>> = {
+  charge: 'charge',
+  code: 'code',
+  dateOfService: 'date of service',
+  modifiers: 'modifiers',
+  patients: 'patients on the trip',
+  qpStatus: 'qualifying participant status',
+  rentalMonth: 'rental month',
+  session: 'same session',
+  suppliedRate: 'your rate',
+  units: 'units',
+  zip: 'ZIP code',
+};
+
+const worksheetFields: Partial<Record<keyof Worksheet, string>> = {
+  cbsa: 'CBSA',
+  ccn: 'CCN',
+  deductible: 'Part B deductible',
+  participation: 'Medicare participation',
+  providerType: 'practitioner',
+  publishedAsOf: 'published as of',
+  qpStatus: 'qualifying participant status',
+  setting: 'setting',
+  state: 'state',
+  zip: 'ZIP code',
+};
+
+/** The fields an Undo or Redo changed, as said: "line 2 units", "ZIP code". */
+function fieldChanges(before: Worksheet, after: Worksheet): string[] {
+  const said: string[] = [];
+  for (const [field, name] of Object.entries(worksheetFields)) {
+    const f = field as keyof Worksheet;
+    if (JSON.stringify(before[f]) !== JSON.stringify(after[f])) {
+      said.push(name);
+    }
+  }
+  after.lines.forEach((line, i) => {
+    const was = before.lines.find((l) => l.key === line.key);
+    if (was) {
+      for (const [field, name] of Object.entries(lineFields)) {
+        const f = field as keyof LineDraft;
+        if (JSON.stringify(was[f]) !== JSON.stringify(line[f])) {
+          said.push(`line ${String(i + 1)} ${name}`);
+        }
+      }
+    }
+  });
+  return said;
+}
 
 /** What to say for a line that came, given its number, and when it was asked for. */
 interface News {
@@ -114,7 +170,7 @@ function inDialog(event: KeyboardEvent): boolean {
   ],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
-  host: { '(document:keydown)': 'key($event)' },
+  host: { '(document:keydown)': 'key($event)', '(focusout)': 'fieldLeft()' },
 })
 export class WorksheetPage {
   private readonly api = inject(Api);
@@ -421,9 +477,9 @@ export class WorksheetPage {
     pageMoved();
   }
 
-  private justPressed(event: Event): boolean {
+  private justPressed(event: Event, hold = 500): boolean {
     const on = event.currentTarget;
-    if (on === null || Date.now() - this.last.at >= 500) {
+    if (on === null || Date.now() - this.last.at >= hold) {
       return false;
     }
     if (on === this.last.from) {
@@ -577,7 +633,8 @@ export class WorksheetPage {
    * last, focus goes to the line's code.
    */
   protected bringBack(key: string, event: Event): void {
-    if (this.locked() || this.justPressed(event)) {
+    // The next Undo is put under the pointer on purpose: steady presses there act at double-click speed.
+    if (this.locked() || this.justPressed(event, noteHold)) {
       return;
     }
     const notes = this.store.removed();
@@ -605,7 +662,7 @@ export class WorksheetPage {
         if (box.top < 0 || box.bottom > window.innerHeight) {
           bringIntoView(undo);
         }
-        pageMoved();
+        pageMoved(noteHold);
       } else {
         this.moveTo(undo ?? document.getElementById('code-' + key));
       }
@@ -613,8 +670,9 @@ export class WorksheetPage {
   }
 
   /**
-   * Keeps the notes as tall as they were while focus stays in them, so the page can always scroll the next Undo to where
-   * the pressed one was, even at the page's end.
+   * Keeps the notes as tall as they were while the person works in them, so the page can always scroll the next Undo to
+   * where the pressed one was, even at the page's end. A pointer press elsewhere acts on what it pressed first: the notes
+   * give back their height only after its click. Focus moved elsewhere by a key gives it back at once.
    */
   private holdNotes(): void {
     const list = document.querySelector<HTMLElement>('.removed-notes');
@@ -622,13 +680,37 @@ export class WorksheetPage {
       return;
     }
     list.style.minHeight = `${String(list.offsetHeight)}px`;
-    const release = (event: FocusEvent): void => {
-      if (!(event.target instanceof Node) || !list.contains(event.target)) {
-        list.style.minHeight = '';
-        document.removeEventListener('focusin', release);
+    const outside = (target: EventTarget | null): boolean =>
+      !(target instanceof Node) || !list.contains(target);
+    const release = (): void => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('focusin', focused);
+      const height = list.offsetHeight;
+      list.style.minHeight = '';
+      if (list.isConnected && list.offsetHeight !== height) {
+        pageMoved();
       }
     };
-    document.addEventListener('focusin', release);
+    const up = (): void => {
+      document.removeEventListener('pointerup', up, true);
+      document.removeEventListener('pointercancel', up, true);
+      setTimeout(release);
+    };
+    const down = (event: PointerEvent): void => {
+      if (outside(event.target)) {
+        document.removeEventListener('pointerdown', down, true);
+        document.removeEventListener('focusin', focused);
+        document.addEventListener('pointerup', up, true);
+        document.addEventListener('pointercancel', up, true);
+      }
+    };
+    const focused = (event: FocusEvent): void => {
+      if (outside(event.target)) {
+        release();
+      }
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('focusin', focused);
   }
 
   /** A line as the notes and announcements name it: its code, modifiers, date of service and units. */
@@ -656,6 +738,33 @@ export class WorksheetPage {
     setTimeout(() => {
       this.appeared.set(text);
     });
+  }
+
+  /**
+   * Says what an edit that is not typing did: the lines it took away at once, then a line it brought back with its
+   * fields, once they are known.
+   */
+  private sayLines(
+    before: readonly LineDraft[],
+    came: 'restored' | ((key: string) => 'restored' | 'added'),
+    first: string,
+  ): void {
+    const after = this.worksheet().lines;
+    const gone = before
+      .map((line, i) => ({ line, n: i + 1 }))
+      .filter(({ line }) => !after.some((l) => l.key === line.key))
+      .map(({ line, n }) => `Line ${String(n)} removed: ${this.summary(line)}.`);
+    const coming = after.filter((line) => !before.some((l) => l.key === line.key));
+    for (const line of coming) {
+      const how = typeof came === 'string' ? came : came(line.key);
+      this.addNews(line.key, (n) => `Line ${n} ${how}: ${this.summary(line)}`);
+    }
+    const now = [first, ...gone].filter((s) => s !== '').join(' ');
+    if (coming.length > 0) {
+      this.leading = now;
+    } else if (now) {
+      this.say(now);
+    }
   }
 
   /** What to say for a line restored, copied or added, by key, once its fields are known; given its number. */
@@ -686,8 +795,10 @@ export class WorksheetPage {
     if (line) {
       this.addNews(line.key, (n) => `Line ${n} added: ${this.summary(line)}`);
       this.searchAdded.set(
-        `Line ${String(this.worksheet().lines.indexOf(line) + 1)} added: ${this.summary(line)}.`,
+        `Line ${String(this.worksheet().lines.indexOf(line) + 1)} added: ${[line.code, ...line.modifiers].join(' ')}`,
       );
+    } else {
+      this.searchAdded.set(this.locked() ? 'Nothing added while pricing' : '');
     }
     this.afterRender(() => {
       const search = document.getElementById('code-search');
@@ -713,30 +824,21 @@ export class WorksheetPage {
     }
     const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     const top = button?.getBoundingClientRect().top;
-    const before = this.worksheet().lines;
+    const before = this.worksheet();
+    // A line Redo brings back that a note offered was restored; one it adds again was added.
+    const offered = new Set(this.store.removed().map((r) => r.line.key));
     if (way === 'undo') {
       this.store.undo();
     } else {
       this.store.redo();
     }
-    const after = this.worksheet().lines;
-    const gone = before
-      .map((line, i) => ({ line, n: i + 1 }))
-      .filter(({ line }) => !after.some((l) => l.key === line.key))
-      .map(({ line, n }) => `Line ${String(n)} removed: ${this.summary(line)}.`)
-      .join(' ');
-    const came = after.filter((line) => !before.some((l) => l.key === line.key));
-    for (const line of came) {
-      this.addNews(
-        line.key,
-        (n) => `Line ${n} ${way === 'undo' ? 'restored' : 'added'}: ${this.summary(line)}`,
-      );
-    }
-    if (came.length > 0) {
-      this.leading = gone;
-    } else if (gone) {
-      this.say(gone);
-    }
+    const done = way === 'undo' ? 'Undone' : 'Redone';
+    const changed = fieldChanges(before, this.worksheet());
+    this.sayLines(
+      before.lines,
+      (key) => (way === 'undo' || offered.has(key) ? 'restored' : 'added'),
+      changed.length > 0 ? `${done}: ${changed.join(', ')}.` : '',
+    );
     this.afterRender(() => {
       if (button && top !== undefined) {
         const moved = button.getBoundingClientRect().top - top;
@@ -766,7 +868,36 @@ export class WorksheetPage {
     const copy = this.worksheet().lines.find((l) => !before.has(l.key));
     if (copy) {
       this.addNews(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
+      const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      // The copy's start comes into view below the button, which stays in view.
+      this.afterRender(() => {
+        const start = document.getElementById(this.id('code', copy.key))?.closest('tbody');
+        if (button && start) {
+          const by = Math.min(
+            start.getBoundingClientRect().top + copyShown - window.innerHeight,
+            button.getBoundingClientRect().top - 8,
+          );
+          if (by > 0) {
+            window.scrollBy(0, by);
+            pageMoved();
+          }
+        }
+      });
     }
+  }
+
+  /** Discards pending edits; what came back or went is said, and focus goes to the Edits Undo, which can take it back. */
+  protected restoreInputs(event: Event): void {
+    if (this.locked() || this.justPressed(event)) {
+      return;
+    }
+    const before = this.worksheet().lines;
+    this.store.restore();
+    this.pressed(event);
+    this.sayLines(before, 'restored', 'Last priced inputs restored.');
+    this.afterRender(() => {
+      this.moveTo(document.getElementById('edits-undo'));
+    });
   }
 
   /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */
@@ -814,9 +945,12 @@ export class WorksheetPage {
     return line ? `${field}-${line}` : `worksheet-${field}`;
   }
 
+  protected fieldLeft(): void {
+    this.left.update((n) => n + 1);
+  }
+
   protected leave(field: string, line: string | null): void {
     this.store.settle();
-    this.left.update((n) => n + 1);
     const id = this.id(field, line);
     this.touched.update((t) => new Set(t).add(id));
     this.quiet.update((q) => {

@@ -94,15 +94,17 @@
     @if (problem("zip", null); as message) {
       <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
     }
-    <div id="zip-where" class="where" aria-live="polite" [class.held]="located().kind !== 'none'">
+    <div id="zip-where" class="where" aria-live="polite">
       @switch (located().kind) {
+        @case ("none") {
+          <span class="hint">Its state and locality show here.</span>
+        }
         @case ("checking") {
           <span class="hint">Looking up this ZIP code…</span>
         }
         @case ("failed") {
           <span class="hint"
-            >This ZIP code could not be looked up now. It is tried again when you leave a field and
-            when you price.</span
+            >The ZIP code lookup failed. It is tried again when you leave a field or price.</span
           >
         }
         @case ("done") {
@@ -309,7 +311,7 @@
   }
   @if (asksDeductible()) {
     <fieldset class="deductible">
-      <!-- The legend's marker shows only once changed: it widens the short legend and moves nothing (DSN-09). -->
+      <!-- The legend's marker shows only once changed: it widens the short legend, which has room for it (DSN-09). -->
       <legend>
         Part B deductible
         @if (changedWorksheet("deductible")) {
@@ -1016,6 +1018,7 @@
     <!-- Offered once there is an edit to undo or redo. -->
     @if (store.canUndo() || store.canRedo()) {
       <button
+        id="edits-undo"
         type="button"
         [attr.aria-disabled]="!store.canUndo() || locked()"
         (click)="undoEdit($event)"
@@ -1031,7 +1034,7 @@
       </button>
     }
     @if (store.priced() && store.markers().pending) {
-      <button type="button" [attr.aria-disabled]="locked()" (click)="store.restore()">
+      <button type="button" [attr.aria-disabled]="locked()" (click)="restoreInputs($event)">
         Restore last priced inputs
       </button>
     }

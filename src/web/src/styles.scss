@@ -196,9 +196,15 @@ kbd {
   visibility: hidden;
 }
 
+// What the ZIP code lookup says keeps room for its longest text, so nothing below it moves when the answer comes.
+.where {
+  display: block;
+  min-height: 2lh;
+}
+
 // On a narrow screen what a worksheet setting needs takes a line of its own, and its Changed marker the label's top
 // corner, kept clear on the first line only, so the label wraps the same whatever it says and whether it has changed.
-// A ZIP code's lookup keeps two lines, so its answer moves nothing below it.
+// The deductible's box gives its legend room for the marker.
 @media (width < 40rem) {
   .need {
     display: block;
@@ -221,7 +227,11 @@ kbd {
     inset-inline-end: 0;
   }
 
-  .where.held {
-    min-height: 2lh;
+  .where {
+    min-height: 3lh;
+  }
+
+  .settings fieldset.deductible {
+    padding-inline: var(--space-3);
   }
 }
