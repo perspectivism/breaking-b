@@ -5,6 +5,7 @@ using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
 using BreakingB.Identity;
 using BreakingB.Ingestion.Releases;
+using BreakingB.Ingestion.Sources;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Authentication;
@@ -259,6 +260,9 @@ app.MapMcpMetadata();
 app.Map("/api/{**path}", (HttpContext context) => JobEndpoints.IsUpload(context.Request) ? JobEndpoints.UnsupportedType() : Results.NotFound());
 app.MapFallback((HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
 
+// Reading the source definitions takes seconds on a small or busy machine, so it is done before the first request, not
+// while an Admin waits for a setting to be saved or Sources to open.
+_ = Definitions.BuiltIn;
 app.Run();
 
 /// <summary>Visible to the in-process test host.</summary>
