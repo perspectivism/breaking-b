@@ -94,14 +94,15 @@
     @if (problem("zip", null); as message) {
       <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
     }
-    <div id="zip-where" class="where" aria-live="polite">
+    <div id="zip-where" class="where" aria-live="polite" [class.held]="located().kind !== 'none'">
       @switch (located().kind) {
         @case ("checking") {
           <span class="hint">Looking up this ZIP code…</span>
         }
         @case ("failed") {
           <span class="hint"
-            >This ZIP code could not be looked up now. It is checked again when you price.</span
+            >This ZIP code could not be looked up now. It is tried again when you leave a field and
+            when you price.</span
           >
         }
         @case ("done") {
@@ -308,11 +309,12 @@
   }
   @if (asksDeductible()) {
     <fieldset class="deductible">
+      <!-- The legend's marker shows only once changed: it widens the short legend and moves nothing (DSN-09). -->
       <legend>
         Part B deductible
-        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('deductible')"
-          >Changed</app-status
-        >
+        @if (changedWorksheet("deductible")) {
+          <app-status kind="info" class="marker">Changed</app-status>
+        }
       </legend>
       @for (year of years(); track year) {
         <div class="year">
@@ -509,6 +511,7 @@
     class="add-search"
     [date]="store.searchDate()"
     [webLookup]="account.webLookupOn()"
+    [added]="searchAdded()"
     (chosen)="addFound($event)"
     (lookupRequested)="lookUp($event.phrase, $event.items)"
     (loadRequested)="store.loadData($event)"

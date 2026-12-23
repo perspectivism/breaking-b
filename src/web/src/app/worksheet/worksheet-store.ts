@@ -59,8 +59,6 @@ export interface LineNeeds {
 export interface Removed {
   readonly line: LineDraft;
   readonly index: number;
-  /** The worksheet's line keys when it was removed, so it comes back between the same lines. */
-  readonly order: readonly string[];
 }
 
 interface FieldError {
@@ -127,7 +125,7 @@ export class WorksheetStore {
   private revealNext = false;
   /** Whether the worksheet was just cleared, so Undo can bring it back. */
   readonly cleared = signal(false);
-  /** Whether Undo just brought the worksheet back, said in its place until the next price, clear or leaving the page. */
+  /** Whether Undo just brought the worksheet back, said in its place until the next edit, price, clear or leaving the page. */
   readonly undone = signal(false);
   private clearedFrom: {
     history: History<Worksheet>;
@@ -135,6 +133,7 @@ export class WorksheetStore {
     accepted: readonly Accepted[];
     changedAmounts: ReadonlySet<string>;
     removedLines: readonly Removed[];
+    sequence: string[];
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
   readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
@@ -219,16 +218,16 @@ export class WorksheetStore {
     for (const line of before.lines) {
       if (!after.lines.some((l) => l.key === line.key)) {
         const index = before.lines.indexOf(line);
-        const order = before.lines.map((l) => l.key);
         this.removedLines.update((r) => [
           ...r.filter((x) => x.line.key !== line.key),
-          { line, index, order },
+          { line, index },
         ]);
       }
     }
     this.history.update((h) =>
       merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
     );
+    this.follow();
     this.restored.set(false);
     this.serverProblems.set([]);
     this.undone.set(false);
@@ -244,6 +243,7 @@ export class WorksheetStore {
       this.typing = null;
       this.undone.set(false);
       this.history.update(undo);
+      this.follow();
     }
   }
 
@@ -252,6 +252,7 @@ export class WorksheetStore {
       this.typing = null;
       this.undone.set(false);
       this.history.update(redo);
+      this.follow();
     }
   }
 
@@ -405,27 +406,37 @@ export class WorksheetStore {
   }
 
   /**
-   * Puts a removed line back where it was: before the first line that followed it and is still there, else after the
-   * last that preceded it, so lines brought back in any order keep theirs.
+   * Every line key in worksheet order, lines removed included, so a line brought back goes before the first line still
+   * there that followed it, whatever was removed or brought back in between.
    */
+  private sequence: string[] = [];
+
+  /** Places keys new to the worksheet in the sequence, each after the line before it. */
+  private follow(): void {
+    let previous: string | null = null;
+    for (const { key } of this.worksheet().lines) {
+      if (!this.sequence.includes(key)) {
+        this.sequence.splice(previous === null ? 0 : this.sequence.indexOf(previous) + 1, 0, key);
+      }
+      previous = key;
+    }
+  }
+
+  /** Puts a removed line back between the lines it was between, in whatever order the notes are undone (WS-07). */
   bringBack(key: string): void {
     const removed = this.removedLines().find((r) => r.line.key === key);
     if (removed) {
       this.edit((ws) => {
         const lines = [...ws.lines];
-        const at = removed.order.indexOf(key);
         const keys = lines.map((l) => l.key);
-        const next = removed.order.slice(at + 1).find((k) => keys.includes(k));
-        const previous = removed.order
-          .slice(0, Math.max(at, 0))
-          .reverse()
-          .find((k) => keys.includes(k));
+        const at = this.sequence.indexOf(key);
+        const next = at < 0 ? undefined : this.sequence.slice(at + 1).find((k) => keys.includes(k));
         const index =
           next !== undefined
             ? keys.indexOf(next)
-            : previous !== undefined
-              ? keys.indexOf(previous) + 1
-              : Math.min(removed.index, lines.length);
+            : at < 0
+              ? Math.min(removed.index, lines.length)
+              : lines.length;
         lines.splice(index, 0, removed.line);
         return { ...ws, lines };
       });
@@ -464,6 +475,7 @@ export class WorksheetStore {
       accepted: this.accepted(),
       changedAmounts: this.changedAmounts(),
       removedLines: this.removedLines(),
+      sequence: this.sequence,
     };
     this.reset(emptyWorksheet);
     this.drafts.clear();
@@ -490,6 +502,7 @@ export class WorksheetStore {
     this.accepted.set(before.accepted);
     this.changedAmounts.set(before.changedAmounts);
     this.removedLines.set(before.removedLines);
+    this.sequence = before.sequence;
   }
 
   /**
@@ -539,6 +552,7 @@ export class WorksheetStore {
         );
         this.priced.set({ worksheet, outcome, ids });
         this.removedLines.set([]);
+        this.sequence = this.worksheet().lines.map((l) => l.key);
         this.restored.set(false);
       }
       this.failure.set(failure);
@@ -621,6 +635,7 @@ export class WorksheetStore {
     this.accepted.set([]);
     this.changedAmounts.set(new Set());
     this.removedLines.set([]);
+    this.sequence = worksheet.lines.map((l) => l.key);
     this.failure.set(null);
     this.serverProblems.set([]);
     this.restored.set(false);
@@ -630,34 +645,18 @@ export class WorksheetStore {
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
   // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
   // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
-  private readonly kept = new Map<string, LineNeeds>();
+  // Answers are kept by what was asked while the page is open, so a line that comes back, by a note's Undo, the Edits
+  // Undo or Redo, or a copy, shows whole at once rather than growing when the answer comes.
+  private readonly answered = new Map<string, LineNeeds>();
 
   private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
-    // What a removed line needed is kept apart while its note offers it back.
-    const offered = new Set(untracked(() => this.removedLines()).map((r) => r.line.key));
-    for (const [key, had] of known) {
-      if (offered.has(key) && !lines.some((l) => l.key === key)) {
-        this.kept.set(key, had);
-      }
-    }
-    for (const key of this.kept.keys()) {
-      if (!offered.has(key)) {
-        this.kept.delete(key);
-      }
-    }
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
-      // A copy, or a line brought back, takes what is known for the same code, modifiers, date and setting, so it shows
-      // whole at once rather than growing when the answer comes.
-      const own = known.get(line.key) ?? this.kept.get(line.key);
-      const had =
-        own?.asked === asked
-          ? own
-          : ([...known.values()].find((k) => k.asked === asked && typeof k.inputs === 'object') ??
-            own);
+      const own = known.get(line.key);
+      const had = own?.asked === asked ? own : (this.answered.get(asked) ?? own);
       if (had?.asked === asked) {
         next.set(line.key, had);
         continue;
@@ -721,6 +720,13 @@ export class WorksheetStore {
   }
 
   private answer(key: string, asked: string, inputs: LineNeeds['inputs']): void {
+    if (typeof inputs === 'object') {
+      this.answered.delete(asked);
+      this.answered.set(asked, { asked, inputs });
+      if (this.answered.size > 500) {
+        this.answered.delete(this.answered.keys().next().value ?? '');
+      }
+    }
     this.needs.update((needs) => {
       if (needs.get(key)?.asked !== asked) {
         return needs; // Superseded by a later edit.

@@ -197,25 +197,31 @@ kbd {
 }
 
 // On a narrow screen what a worksheet setting needs takes a line of its own, and its Changed marker the label's top
-// corner, kept clear, so the label wraps the same whatever it says and whether it has changed.
+// corner, kept clear on the first line only, so the label wraps the same whatever it says and whether it has changed.
+// A ZIP code's lookup keeps two lines, so its answer moves nothing below it.
 @media (width < 40rem) {
   .need {
     display: block;
   }
 
-  .settings :is(label, legend):has(> .marker) {
+  .settings label:has(> .marker) {
     position: relative;
-    padding-inline-end: 6.5rem;
+
+    &::before {
+      content: "";
+      float: inline-end;
+      width: 6.5rem;
+      height: 1lh;
+    }
   }
 
-  // Only the first line holds the marker: what the setting needs, under it, takes the full width.
-  .settings :is(label, legend):has(> .marker) > .need {
-    margin-inline-end: -6.5rem;
-  }
-
-  .settings :is(label, legend) > .marker {
+  .settings label > .marker {
     position: absolute;
     inset-block-start: 0;
     inset-inline-end: 0;
+  }
+
+  .where.held {
+    min-height: 2lh;
   }
 }

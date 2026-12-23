@@ -114,7 +114,7 @@ Desktop:
 | 2 | E0260 | [RR x] +  | 2026-11-03 | 1     | [     ] | Month [1]? | copy del |
 |   Available pricing dates: <dates>                                           |
 |   > Coverage and coding edits                                                |
-| Line 3 (E0100) removed. Undo                                                 |
+| Line 3 removed: E0100 NU, 2026-05-01, 1 unit. Undo                           |
 | [+ Add line]   [Undo] [Redo] [Restore last priced inputs]         [ Price ]  |
 +------------------------------------------------------------------------------+
 ```
@@ -141,7 +141,7 @@ Phone:
 +----------------------------+
 ```
 
-Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Line 3 (E0100) removed. Undo** under the lines until the next price. **Undo** and **Redo** appear once there is an edit to undo or redo. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Line 3 removed: E0100 NU, 2026-05-01, 1 unit. Undo** under the lines until the next price. **Undo** and **Redo** appear once there is an edit to undo or redo. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
 Paste preview, both widths (the table scrolls in its own box on a phone):
 

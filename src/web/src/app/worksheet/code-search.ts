@@ -50,7 +50,7 @@ type Found =
         [value]="query()"
         (input)="type(box.value)"
         (keydown)="key($event)"
-        (blur)="open.set(false); focused.set(false)"
+        (blur)="open.set(false); focused.set(false); showsAdded.set(false)"
         (focus)="open.set(count() > 0); focused.set(true)"
       />
       <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
@@ -119,6 +119,9 @@ export class CodeSearch {
   /** Whether web lookup is on, so the last row offers Search with Foundry (AI-04). */
   readonly webLookup = input(false);
   readonly chosen = output<Schemas['SearchItem']>();
+  /** What choosing a code added, shown under the field until the next search or leaving it, since the line may be out of view. */
+  readonly added = input('');
+  protected readonly showsAdded = signal(false);
   /** Search with Foundry was chosen: the phrase and the local matches, which stay first (AI-04). */
   readonly lookupRequested = output<{
     readonly phrase: string;
@@ -157,6 +160,9 @@ export class CodeSearch {
     const found = this.found();
     if (!this.focused()) {
       return null;
+    }
+    if (this.showsAdded() && this.added()) {
+      return this.added();
     }
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
@@ -211,6 +217,7 @@ export class CodeSearch {
   }
 
   protected type(text: string): void {
+    this.showsAdded.set(false);
     this.query.set(text);
     this.found.set(text.trim() === '' ? { kind: 'idle' } : { kind: 'loading' });
     this.queries.next(text);
@@ -267,5 +274,6 @@ export class CodeSearch {
     this.chosen.emit(item);
     this.type('');
     this.open.set(false);
+    this.showsAdded.set(true);
   }
 }

@@ -64,6 +64,26 @@ const labels: Record<Conditional, string> = {
   patients: 'Patients on the trip',
 };
 
+/** What to say for a line that came, given its number, and when it was asked for. */
+interface News {
+  readonly text: (n: string) => string;
+  readonly at: number;
+}
+
+/** Field names as said: "a Charge field", "Charge and Rental month fields". */
+function fieldNames(names: readonly string[]): string {
+  return names.length === 1
+    ? `a ${names[0] ?? ''} field`
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''} fields`;
+}
+
+/** Where a pointer pressed, or null for a key: a click from a key has no detail. */
+function pointerAt(event: Event | undefined): { x: number; y: number } | null {
+  return event instanceof MouseEvent && event.detail > 0
+    ? { x: event.clientX, y: event.clientY }
+    : null;
+}
+
 type Located =
   | { readonly kind: 'none' }
   | { readonly kind: 'checking' }
@@ -141,6 +161,8 @@ export class WorksheetPage {
   private readonly paste = viewChild.required(PasteRows);
   /** Conditional fields that just appeared, and lines just removed, for screen readers (WS-06). */
   protected readonly appeared = signal('');
+  /** The line search just added, shown under the search field while it keeps focus (SRCH-01). */
+  protected readonly searchAdded = signal('');
   private shownFields: ReadonlySet<string> | null = null;
 
   protected readonly years = computed(() => years(this.worksheet()));
@@ -242,13 +264,11 @@ export class WorksheetPage {
     effect(() => {
       const lines = this.worksheet().lines;
       const needs = this.store.needs();
+      this.newsDue();
       const shown = new Map<string, { key: string; name: string }>();
-      lines.forEach((line, i) => {
+      lines.forEach((line) => {
         for (const field of this.fields(line)) {
-          shown.set(`${line.key}|${field}`, {
-            key: line.key,
-            name: `line ${String(i + 1)} ${labels[field].toLowerCase()}`,
-          });
+          shown.set(`${line.key}|${field}`, { key: line.key, name: labels[field] });
         }
       });
       untracked(() => {
@@ -257,38 +277,50 @@ export class WorksheetPage {
         const added = [...shown]
           .filter(([key]) => before && !before.has(key))
           .map(([, field]) => field);
-        // A line restored, copied or added says so, with its fields, once its inputs are known; other fields that appeared
-        // are named together.
-        const waiting = new Map<string, (n: string) => string>();
-        const news = new Map<string, (n: string) => string>();
-        for (const [key, text] of this.news) {
+        // A line restored, copied or added says so, with the fields it has, once its inputs are known or a second has
+        // passed; fields that appear on other lines are named by line.
+        const waiting = new Map<string, News>();
+        const news = new Map<string, News>();
+        const now = Date.now();
+        for (const [key, item] of this.news) {
           const line = lines.find((l) => l.key === key);
           const known = needs.get(key)?.inputs;
           if (
             line &&
+            now - item.at < 1000 &&
             (known === 'loading' ||
               (known === undefined &&
                 matches(inputShapes.code, line.code) &&
                 /^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService)))
           ) {
-            waiting.set(key, text);
+            waiting.set(key, item);
           } else if (line) {
-            news.set(key, text);
+            news.set(key, item);
           }
         }
         this.news = waiting;
-        const said = [...news].map(([key, text]) => {
-          const n = String(lines.findIndex((l) => l.key === key) + 1);
-          const names = added
-            .filter((f) => f.key === key)
-            .map((f) => f.name.replace(/^line \d+ /, ''));
-          return `${text(n)}${names.length > 0 ? `, with its ${names.join(' and ')}` : ''}.`;
-        });
-        const others = added
-          .filter((f) => !news.has(f.key) && !waiting.has(f.key))
-          .map((f) => f.name);
-        if (others.length > 0) {
-          said.push(`Added ${others.join(', ')}.`);
+        if (waiting.size > 0) {
+          setTimeout(() => {
+            this.newsDue.update((n) => n + 1);
+          }, 1000);
+        }
+        const number = (key: string) => String(lines.findIndex((l) => l.key === key) + 1);
+        const said = this.leading ? [this.leading] : [];
+        this.leading = '';
+        for (const [key, item] of news) {
+          const names = added.filter((f) => f.key === key).map((f) => f.name);
+          said.push(
+            `${item.text(number(key))}.${names.length > 0 ? ` It has ${fieldNames(names)}.` : ''}`,
+          );
+        }
+        const others = new Map<string, string[]>();
+        for (const f of added) {
+          if (!news.has(f.key) && !waiting.has(f.key)) {
+            others.set(f.key, [...(others.get(f.key) ?? []), f.name]);
+          }
+        }
+        for (const [key, names] of others) {
+          said.push(`Line ${number(key)} now has ${fieldNames(names)}.`);
         }
         if (said.length > 0) {
           this.say(said.join(' '));
@@ -297,9 +329,10 @@ export class WorksheetPage {
     });
     // Where the worksheet's ZIP code is, as pricing reads it (GEO-04). Looked up again only when the ZIP code or the date
     // changes, so other edits leave its live region quiet (WS-06).
-    // A lookup that failed is tried again on the next edit and when an estimate arrives.
+    // A lookup that failed is tried again when a field is left and when an estimate arrives; what it said stays until the
+    // answer comes, so typing moves nothing and the live region stays quiet.
     effect(() => {
-      this.worksheet();
+      this.left();
       this.store.priced();
       untracked(() => {
         if (this.located().kind === 'failed') {
@@ -322,7 +355,11 @@ export class WorksheetPage {
         return;
       }
       untracked(() => {
-        this.located.set({ kind: 'checking' });
+        const again = this.located().kind === 'failed' && this.lookedUp === `${zip}|${date}`;
+        this.lookedUp = `${zip}|${date}`;
+        if (!again) {
+          this.located.set({ kind: 'checking' });
+        }
       });
       const subscription = this.api.resolveLocation(zip, date).subscribe({
         next: (location) => {
@@ -363,27 +400,43 @@ export class WorksheetPage {
   }
 
   /**
-   * The button that last acted, the element it moved focus to, and when. A second press at once on either, such as a
-   * double click or Enter pressed twice, is not taken for another; a press on any other control acts. A second press
-   * of the pointer on what moved under it is held back by bringIntoView's guard (DSN-09).
+   * The button that last acted, where the pointer pressed it, the element it moved focus to, and when. Within half a
+   * second a second press on the same button, such as a double click, is not taken for another, nor is a key pressed
+   * again or a pointer pressed again at the same spot on what focus moved to. A press anywhere else acts (DSN-09).
    */
-  private last: { from: EventTarget | null; to: Element | null; at: number } = {
-    from: null,
-    to: null,
-    at: 0,
-  };
+  private last: {
+    from: EventTarget | null;
+    to: Element | null;
+    at: number;
+    point: { x: number; y: number } | null;
+  } = { from: null, to: null, at: 0, point: null };
 
   private pressed(event: Event | undefined): void {
-    this.last = { from: event?.currentTarget ?? null, to: null, at: Date.now() };
+    this.last = {
+      from: event?.currentTarget ?? null,
+      to: null,
+      at: Date.now(),
+      point: pointerAt(event),
+    };
     pageMoved();
   }
 
   private justPressed(event: Event): boolean {
     const on = event.currentTarget;
+    if (on === null || Date.now() - this.last.at >= 500) {
+      return false;
+    }
+    if (on === this.last.from) {
+      return true;
+    }
+    if (on !== this.last.to) {
+      return false;
+    }
+    const point = pointerAt(event);
+    const before = this.last.point;
     return (
-      on !== null &&
-      Date.now() - this.last.at < 500 &&
-      (on === this.last.from || on === this.last.to)
+      point === null ||
+      (before !== null && Math.hypot(point.x - before.x, point.y - before.y) <= 10)
     );
   }
 
@@ -535,8 +588,9 @@ export class WorksheetPage {
         ? event.currentTarget.getBoundingClientRect().top
         : null;
     if (note) {
-      this.news.set(key, (n) => `Line ${n} restored: ${this.summary(note.line)}`);
+      this.addNews(key, (n) => `Line ${n} restored: ${this.summary(note.line)}`);
     }
+    this.holdNotes();
     this.store.bringBack(key);
     this.pressed(event);
     this.afterRender(() => {
@@ -547,11 +601,34 @@ export class WorksheetPage {
         this.last.to = undo;
         undo.focus({ preventScroll: true });
         window.scrollBy(0, undo.getBoundingClientRect().top - pressedAt);
+        const box = undo.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > window.innerHeight) {
+          bringIntoView(undo);
+        }
         pageMoved();
       } else {
         this.moveTo(undo ?? document.getElementById('code-' + key));
       }
     });
+  }
+
+  /**
+   * Keeps the notes as tall as they were while focus stays in them, so the page can always scroll the next Undo to where
+   * the pressed one was, even at the page's end.
+   */
+  private holdNotes(): void {
+    const list = document.querySelector<HTMLElement>('.removed-notes');
+    if (!list || list.style.minHeight) {
+      return;
+    }
+    list.style.minHeight = `${String(list.offsetHeight)}px`;
+    const release = (event: FocusEvent): void => {
+      if (!(event.target instanceof Node) || !list.contains(event.target)) {
+        list.style.minHeight = '';
+        document.removeEventListener('focusin', release);
+      }
+    };
+    document.addEventListener('focusin', release);
   }
 
   /** A line as the notes and announcements name it: its code, modifiers, date of service and units. */
@@ -582,7 +659,19 @@ export class WorksheetPage {
   }
 
   /** What to say for a line restored, copied or added, by key, once its fields are known; given its number. */
-  private news = new Map<string, (n: string) => string>();
+  private news = new Map<string, News>();
+  /** Raised a second after news is held, so it is said even while the server is slow. */
+  private readonly newsDue = signal(0);
+  /** Said before the next news: lines the Edits Undo or Redo took away. */
+  private leading = '';
+  /** Raised when a field is left. */
+  private readonly left = signal(0);
+  /** The ZIP code and date last looked up. */
+  private lookedUp = '';
+
+  private addNews(key: string, text: (n: string) => string): void {
+    this.news.set(key, { text, at: Date.now() });
+  }
 
   /** Raised to look the ZIP code up again after a failed lookup. */
   private readonly lookAgain = signal(0);
@@ -595,7 +684,10 @@ export class WorksheetPage {
       (l) => l.code === item.code && (before.get(l.key) ?? '') === '',
     );
     if (line) {
-      this.news.set(line.key, (n) => `Line ${n} added: ${this.summary(line)}`);
+      this.addNews(line.key, (n) => `Line ${n} added: ${this.summary(line)}`);
+      this.searchAdded.set(
+        `Line ${String(this.worksheet().lines.indexOf(line) + 1)} added: ${this.summary(line)}.`,
+      );
     }
     this.afterRender(() => {
       const search = document.getElementById('code-search');
@@ -606,24 +698,56 @@ export class WorksheetPage {
     });
   }
 
-  /** Undoes or redoes an edit; the button stays in view when lines above it come or go. */
+  /** Undoes or redoes an edit. Lines that come or go are said, and the button stays where it was when lines above it change. */
   protected undoEdit(event: Event): void {
-    this.store.undo();
-    this.keepInView(event);
+    this.step(event, 'undo');
   }
 
   protected redoEdit(event: Event): void {
-    this.store.redo();
-    this.keepInView(event);
+    this.step(event, 'redo');
   }
 
-  private keepInView(event: Event): void {
-    const button = event.currentTarget;
+  private step(event: Event, way: 'undo' | 'redo'): void {
+    if (this.locked() || !(way === 'undo' ? this.store.canUndo() : this.store.canRedo())) {
+      return;
+    }
+    const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const top = button?.getBoundingClientRect().top;
+    const before = this.worksheet().lines;
+    if (way === 'undo') {
+      this.store.undo();
+    } else {
+      this.store.redo();
+    }
+    const after = this.worksheet().lines;
+    const gone = before
+      .map((line, i) => ({ line, n: i + 1 }))
+      .filter(({ line }) => !after.some((l) => l.key === line.key))
+      .map(({ line, n }) => `Line ${String(n)} removed: ${this.summary(line)}.`)
+      .join(' ');
+    const came = after.filter((line) => !before.some((l) => l.key === line.key));
+    for (const line of came) {
+      this.addNews(
+        line.key,
+        (n) => `Line ${n} ${way === 'undo' ? 'restored' : 'added'}: ${this.summary(line)}`,
+      );
+    }
+    if (came.length > 0) {
+      this.leading = gone;
+    } else if (gone) {
+      this.say(gone);
+    }
     this.afterRender(() => {
-      if (button instanceof HTMLElement) {
+      if (button && top !== undefined) {
+        const moved = button.getBoundingClientRect().top - top;
+        if (moved !== 0) {
+          window.scrollBy(0, moved);
+        }
         const box = button.getBoundingClientRect();
         if (box.top < 0 || box.bottom > window.innerHeight) {
           button.scrollIntoView({ block: 'nearest' });
+        }
+        if (moved !== 0) {
           pageMoved();
         }
       }
@@ -641,7 +765,7 @@ export class WorksheetPage {
     this.pressed(event);
     const copy = this.worksheet().lines.find((l) => !before.has(l.key));
     if (copy) {
-      this.news.set(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
+      this.addNews(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
     }
   }
 
@@ -692,6 +816,7 @@ export class WorksheetPage {
 
   protected leave(field: string, line: string | null): void {
     this.store.settle();
+    this.left.update((n) => n + 1);
     const id = this.id(field, line);
     this.touched.update((t) => new Set(t).add(id));
     this.quiet.update((q) => {
