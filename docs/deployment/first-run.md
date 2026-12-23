@@ -31,7 +31,7 @@ To decide each yourself, choose **Choose licenses and settings**, which shows wh
 
 1. **Licenses.** Healthcare Common Procedure Coding System (HCPCS) Level II codes, such as drugs, supplies, equipment and ambulance services, need no license. The step lists every license that lets in more ([Licenses](#licenses)), each with what it covers, its text folded under **Read the license**, and one **I accept** box, with the statements that box confirms listed beside it. **Accept all** ticks every box. None is ticked to begin with.
 
-   ![First-run setup's first page: each license with what it covers, the CPT license's statements and synthetic text open under Read the license and what you confirm, then how far the load of Medicare's prices is, with the time left and the step it is on, and the Accept all and start pricing button.](../screenshots/setup-licenses.png)
+   ![First-run setup's first page: each of the five licenses by name, the CPT license's coverage, statements and synthetic text open under Read the license and what you confirm, then the Accept all and start pricing button and, under it, how far the load of Medicare's prices is, with the time left and the step it is on.](../screenshots/setup-licenses.png)
 
 2. **Options.** The defaults, in a short list, with **Change defaults** folded below them:
    - **CPT codes**, once the CPT license is ticked: where CPT content is shown, the web app only by default, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). [Data licensing](../data-licensing.md#cpt-content) explains each.

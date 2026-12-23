@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { afterPress } from './after-press';
 import { bringIntoView } from './bring-into-view';
 import type { Limit } from '../admin/settings-limits';
 import { latestToday, utcToday } from './when';
@@ -106,7 +107,9 @@ export class FieldChecks {
   }
 
   leave(id: string): void {
-    this.show(id, this.check(id));
+    afterPress(() => {
+      this.show(id, this.check(id));
+    });
   }
 
   typed(id: string): void {

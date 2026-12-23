@@ -35,8 +35,10 @@
   color: var(--color-text-secondary);
 }
 
+// One height whatever it says, so the fields below never move while the person types: the caption, a rate and what decides
+// it, or two rates.
 .rate {
-  min-height: 3.75rem;
+  min-height: 5rem;
   text-align: end;
 
   p {
@@ -70,6 +72,12 @@
     margin-inline-start: var(--space-1);
     font-size: var(--font-size-large);
   }
+}
+
+// A range is one line on a phone too.
+.range .value {
+  font-size: var(--font-size-large);
+  white-space: nowrap;
 }
 
 .wants {
@@ -267,9 +275,7 @@ input.code {
   .rate {
     grid-row: 2;
     grid-column: 1 / -1;
-
-    // One height whatever it says, so the fields below never move while the person types.
-    min-height: 3.75rem;
+    min-height: 5.75rem;
     text-align: start;
   }
 

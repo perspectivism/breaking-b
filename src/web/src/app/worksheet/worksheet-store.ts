@@ -18,6 +18,7 @@ import {
   type LineDraft,
   markers,
   matches,
+  nextClaim,
   nextLine,
   normalize,
   problems,
@@ -27,6 +28,7 @@ import {
   setCode,
   setLine,
   today,
+  wholeDate,
   type Worksheet,
 } from './model';
 
@@ -120,6 +122,8 @@ export class WorksheetStore {
   readonly failure = signal<string | null>(null);
   /** Errors the server named, by line key (or null) and field. */
   readonly serverProblems = signal<readonly FieldProblem[]>([]);
+  /** Moves on when an answer could not be priced because a field is wrong, so the page shows which. */
+  readonly blocked = signal(0);
   readonly restored = signal(false);
   /** An estimate a Price asked to show has arrived: the results bring it into view and take it (WS-07). */
   readonly revealPending = signal(false);
@@ -145,7 +149,10 @@ export class WorksheetStore {
   /** Each code's descriptions, from search, while the page is open (DESC-01). */
   readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
   /** The date search looks codes up for: the first line's date of service, or today. */
-  readonly searchDate = computed(() => this.worksheet().lines[0]?.dateOfService || today());
+  readonly searchDate = computed(() => {
+    const date = this.worksheet().lines[0]?.dateOfService ?? '';
+    return wholeDate(date) ? date : today();
+  });
   /** Whether that date came from an upload: it is then never sent to AI or web search (WS-05, BULK-08). */
   readonly searchDateMarked = computed(
     () => this.worksheet().lines[0]?.uploadMarked.includes('dateOfService') ?? false,
@@ -594,8 +601,9 @@ export class WorksheetStore {
   }
 
   /**
-   * Empties the worksheet and deletes the draft. Undo brings back the worksheet, its estimate and its history until a
-   * line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
+   * Empties the worksheet and deletes the draft, keeping where services are given, which is the same for an office's next
+   * claim; the lines, the deductible and the rest are the patient's, and national rates are chosen again. Undo brings back the
+   * worksheet, its estimate and its history until a line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
    */
   clear(): void {
     if (!this.clearable()) {
@@ -611,7 +619,7 @@ export class WorksheetStore {
       sequence: this.sequence,
       national: this.national(),
     };
-    this.reset(emptyWorksheet);
+    this.reset(nextClaim(this.worksheet()));
     this.drafts.clear();
     this.undone.set(false);
     this.clearedFrom = before;
@@ -702,7 +710,7 @@ export class WorksheetStore {
         if (error instanceof HttpErrorResponse && error.status === 422 && problem?.reason) {
           done({ kind: 'unpriced', result: problem as Schemas['UnpricedBody'] }, null);
         } else if (error instanceof HttpErrorResponse && error.status === 400 && problem?.errors) {
-          done(null, 'Correct the fields marked below.', named(problem.errors, ids));
+          done(null, 'Correct the fields marked in red.', named(problem.errors, ids));
         } else {
           done(null, failureText(error));
         }
@@ -714,10 +722,16 @@ export class WorksheetStore {
 
   /** Answers what the estimate could not know, so only the amount that applies stays, and prices again (RES-06). */
   decide(field: 'setting' | 'qpStatus', value: string): void {
-    if (!this.inFlight()) {
-      this.edit((ws) => ({ ...ws, [field]: value }));
-      this.price(true);
+    if (this.inFlight()) {
+      return;
     }
+    // A field that is wrong comes first: the question stays until its answer can be priced.
+    if (this.problems().length > 0) {
+      this.blocked.update((n) => n + 1);
+      return;
+    }
+    this.edit((ws) => ({ ...ws, [field]: value }));
+    this.price(true);
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
@@ -811,10 +825,7 @@ export class WorksheetStore {
         next.set(line.key, had);
         continue;
       }
-      if (
-        !matches(inputShapes.code, line.code) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService)
-      ) {
+      if (!matches(inputShapes.code, line.code) || !wholeDate(line.dateOfService)) {
         if (had) {
           next.set(line.key, had);
         }

@@ -43,7 +43,7 @@ describe('the load bar', () => {
     // What can be priced and what cannot yet are told apart by their headings.
     expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'You can price these now',
-      'Not available yet: still downloading or being saved',
+      'Available soon: still downloading or being saved',
     ]);
     // Ready first, each with its words, never color alone.
     expect([...page.querySelectorAll('li')].map((l) => l.textContent.trim())).toEqual([
@@ -69,7 +69,7 @@ describe('the load bar', () => {
     expect((await shown({})).textContent).toContain('Connecting to Medicare’s website');
     TestBed.resetTestingModule();
     const ended = await shown({ done: 35, total: 35, percent: 100, checking: true });
-    expect(ended.textContent).toContain('You can price any claim now.');
+    expect(ended.textContent).toContain('You can price claims now.');
     expect(ended.querySelector('progress')).toBeNull();
   });
 

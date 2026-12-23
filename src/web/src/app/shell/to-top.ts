@@ -70,7 +70,7 @@ export class ToTop {
           this.document
             .elementsFromPoint(width - inset - x * size, innerHeight - bottom - y * size)
             .some((e) => {
-              const control = e.closest('button, input, select, summary, textarea');
+              const control = e.closest('a, button, input, label, select, summary, textarea');
               return control !== null && control.closest('app-to-top') === null;
             }),
         ),

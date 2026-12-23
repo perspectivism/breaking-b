@@ -686,7 +686,7 @@ public sealed class EquipmentTests
 
         // Priced, but the edits that could change the claim are not in: the amount stands and the result says so. Files that
         // no line's payment system reads hold nothing back.
-        var edits = PricingEngine.Standard.Price(cane, World with { Loading = new HashSet<string> { "ncci-mue-dme-supplier", "asc-rule" } });
+        var edits = PricingEngine.Standard.Price(cane, World with { SupplierUnitLimits = World.SupplierUnitLimits with { Releases = [] }, Loading = new HashSet<string> { "ncci-mue-dme-supplier", "asc-rule" } });
         Assert.NotNull(edits.Requested.Line().Estimates[0].Amounts[AmountKind.FeeSchedule].Value);
         Assert.Equal([ReasonCodes.StillLoading], edits.Notes.Select(n => n.Code));
         Assert.Empty(PricingEngine.Standard.Price(cane, World with { Loading = new HashSet<string> { "asc-rule" } }).Notes);

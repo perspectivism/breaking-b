@@ -3,7 +3,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { Api } from '../api/api';
 import { Loads } from '../core/loads';
 import { type Line, rateName, systemName } from '../results/view';
-import { type LineDraft, type Worksheet, matches, problems, request } from './model';
+import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
 import { inputShapes } from '../core/input-shapes';
 import { WorksheetStore } from './worksheet-store';
 
@@ -12,6 +12,8 @@ export interface Rate {
   /** What it applies to, such as "Office"; empty when the line has one rate. */
   readonly label: string;
   readonly value: string;
+  /** The highest, where one payment system has more rates than a line has room for: the estimate has each. */
+  readonly to?: string;
 }
 
 /** A line's rates, as far as it shows them. */
@@ -20,8 +22,6 @@ export interface Rates {
   readonly rates: readonly Rate[];
   /** Every rate is the national one; where only some are, each of those says so. */
   readonly national: boolean;
-  /** How many more the estimate has. */
-  readonly more: number;
 }
 
 /** What a line shows of Medicare's rate before the claim is priced (WS-08). */
@@ -42,8 +42,8 @@ export type LineRate =
 
 /** How long after the last keystroke rates are asked for, in milliseconds. */
 const pause = 350;
-/** The most rates a line shows; the estimate has them all. */
-const most = 3;
+/** The most rates of one payment system a line shows, which it keeps room for; more show as their range. */
+const most = 2;
 
 /** The reason that is no answer yet: Medicare's files for it are still coming in (ENG-14). */
 export const stillLoading = 'still_loading';
@@ -73,27 +73,31 @@ export function ratesOf(line: Line): LineRate {
   }
   const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
   const national = found.every((o) => isNational(o.estimate));
-  const systems = new Set(found.map((o) => o.estimate.paymentSystem)).size > 1;
-  const rates = new Map<string, Rate>();
-  for (const { estimate: e, value } of found) {
-    const label = [
-      systems ? systemName(e.paymentSystem) : '',
-      rateName(e.setting, e.qpStatus),
-      !national && isNational(e) ? 'national rate' : '',
-    ]
-      .filter((t) => t !== '')
-      .join(', ');
-    if (![...rates.values()].some((r) => r.value === value)) {
-      rates.set(label + value, { label, value });
+  const systems = [...new Set(found.map((o) => o.estimate.paymentSystem))];
+  const rates = systems.flatMap((system): Rate[] => {
+    const own = found.filter((o) => o.estimate.paymentSystem === system);
+    const values = [...new Set(own.map((o) => o.value))];
+    const name = (...parts: string[]) =>
+      [
+        systems.length > 1 ? systemName(system) : '',
+        ...parts,
+        !national && own.every((o) => isNational(o.estimate)) ? 'national rate' : '',
+      ]
+        .filter((t) => t !== '')
+        .join(', ');
+    // Both rates of the only payment system, each with what it applies to; else each system's rate, or its lowest and highest.
+    if (systems.length === 1 && values.length === most) {
+      return values.map((value) => {
+        const estimate = own.find((o) => o.value === value)?.estimate;
+        return { label: name(rateName(estimate?.setting, estimate?.qpStatus)), value };
+      });
     }
-  }
-  const all = [...rates.values()];
-  return {
-    kind: 'rates',
-    national,
-    rates: all.length === 1 ? [{ label: '', value: all[0].value }] : all.slice(0, most),
-    more: Math.max(0, all.length - most),
-  };
+    const [low, ...higher] = [...values].sort((x, y) => Number(x) - Number(y));
+    return [
+      { label: name(), value: low, ...(higher.length ? { to: higher[higher.length - 1] } : {}) },
+    ];
+  });
+  return { kind: 'rates', national, rates };
 }
 
 /**
@@ -280,12 +284,15 @@ export function refusal(error: unknown): string | null {
   if (!(error instanceof HttpErrorResponse)) {
     return null;
   }
-  const body = error.error as { detail?: unknown; errors?: Record<string, unknown> } | null;
+  const body = error.error as { detail?: unknown; errors?: unknown } | null;
   if (error.status === 422 && typeof body?.detail === 'string') {
     return body.detail;
   }
-  const first = error.status === 400 ? Object.values(body?.errors ?? {}).flat()[0] : null;
-  return typeof first === 'string' ? first : null;
+  const first: unknown = error.status === 400 ? Object.values(body?.errors ?? {}).flat()[0] : null;
+  // The first field refused, with its message.
+  const message: unknown =
+    typeof first === 'object' && first !== null && 'message' in first ? first.message : first;
+  return typeof message === 'string' ? message : null;
 }
 
 /** The code of the reason the server gives no price at all (422). */
@@ -299,7 +306,7 @@ function reasonOf(error: unknown): string | null {
 function ready(ws: Worksheet, line: LineDraft): boolean {
   return (
     matches(inputShapes.code, line.code) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService) &&
+    wholeDate(line.dateOfService) &&
     problems({ ...ws, lines: [line], deductible: {} }).length === 0
   );
 }

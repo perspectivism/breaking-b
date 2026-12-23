@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { focusLater } from '../shared/focus-later';
 import { linesOf } from '../results/view';
 import { Status } from '../shared/status';
 import { type LineDraft, mostLines } from './model';
@@ -199,6 +200,7 @@ export class PasteRows {
     if (this.adding().length > 0) {
       this.added.emit(this.adding());
       this.dialog().nativeElement.close();
+      focusLater('code-search');
     }
   }
 

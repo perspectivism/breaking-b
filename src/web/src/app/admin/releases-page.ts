@@ -10,6 +10,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -182,6 +183,14 @@ export function heldNext(release: Held): string {
         : 'Breaking B reads it again when Medicare replaces the file or an update can read it. Until then, dates it covers use other files or cannot be priced.';
     case 'error':
       return 'Breaking B tries again at every data check.';
+    case 'approval':
+      return 'It passed its checks and waits for your approval, as Settings asks for. Approve it to price with it.';
+    case 'terms':
+      return 'The publisher changed the terms this file comes under, or they were never checked. Read them on the publisher’s page. If they still let Breaking B use the file, an updated source definition records that; until then it is not used.';
+    case 'link':
+      return 'Breaking B does not know this kind of link, so it did not follow it. Download the file from the publisher yourself and supply it below, or wait for an update that knows the link.';
+    case 'layout':
+      return 'Medicare changed this file’s columns. Fix how it is read on the Sources page, or wait for an update; prices keep using the release before it.';
     default:
       return '';
   }
@@ -224,7 +233,7 @@ export function heldNext(release: Held): string {
         </button>
       </div>
     }
-    <p role="status" class="hint">{{ notice() }}</p>
+    <p role="status" class="hint" id="releases-notice" tabindex="-1">{{ notice() }}</p>
     @if (releases(); as list) {
       <!-- Those Breaking B checks again by itself, such as after a license was accepted: one card, nothing to do. -->
       @if (queued().length > 0) {
@@ -324,10 +333,17 @@ export function heldNext(release: Held): string {
               <input #file type="file" accept=".zip,application/zip" [id]="'import-' + r.id" />
             </div>
             <div class="actions">
-              <button type="button" (click)="supply(r, file.files?.item(0) ?? null)">
-                Supply the file
+              <button
+                type="button"
+                [attr.aria-disabled]="supplying() === r.id"
+                (click)="supply(r, file.files?.item(0) ?? null)"
+              >
+                {{ supplying() === r.id ? 'Sending the file…' : 'Supply the file' }}
               </button>
             </div>
+            <p role="status" [class.error]="supplied().get(r.id)?.wrong">
+              {{ supplied().get(r.id)?.text }}
+            </p>
           }
           @if (r.status === 'held' && r.heldReason === 'layout' && account.aiOn()) {
             <h3>Propose a mapping</h3>
@@ -526,9 +542,15 @@ export class ReleasesPage {
     this.notice.set(
       `${String(asked)} of ${String(list.length)} are tried again at the next data check.${refused ? ` The rest were refused: ${refused}` : ''}`,
     );
+    focusLater('releases-notice');
     this.read();
   }
 
+  /** What supplying a file came to, beside its button; and the release a file is on its way for. */
+  protected readonly supplied = signal<ReadonlyMap<string, { text: string; wrong: boolean }>>(
+    new Map(),
+  );
+  protected readonly supplying = signal<string | null>(null);
   protected readonly why = heldWhy;
   protected readonly nextFor = heldNext;
   protected readonly heldDetail = heldDetail;
@@ -636,17 +658,27 @@ export class ReleasesPage {
   }
 
   protected supply(release: Release, file: File | null): void {
-    if (file === null) {
-      this.notice.set(`${release.name}: choose the file first.`);
+    const say = (text: string, wrong: boolean): void => {
+      this.supplied.update((all) => new Map(all).set(release.id, { text, wrong }));
+    };
+    if (this.supplying() !== null) {
       return;
     }
+    if (file === null) {
+      say('Choose the file first, in the box above.', true);
+      document.getElementById(`import-${release.id}`)?.focus();
+      return;
+    }
+    this.supplying.set(release.id);
     this.api.supply(release.id, file).subscribe({
       next: (response) => {
-        this.notice.set(`${release.name}: ${response.detail}`);
+        this.supplying.set(null);
+        say(response.detail, false);
         this.read();
       },
       error: (error: unknown) => {
-        this.notice.set(refusal(error));
+        this.supplying.set(null);
+        say(refusal(error), true);
       },
     });
   }

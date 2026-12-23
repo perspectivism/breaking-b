@@ -1,3 +1,5 @@
+import { hoursOf } from './duration';
+
 /** One value an Admin's action changed. */
 export interface Change {
   readonly name: string;
@@ -23,6 +25,22 @@ export function named(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** A duration as the API writes it, in words: "1.12:00:00" as "1 day 12 hours". */
+export function lasting(duration: string): string {
+  const minutes = Math.round(hoursOf(duration) * 60);
+  const parts: [number, string][] = [
+    [Math.floor(minutes / 1440), 'day'],
+    [Math.floor(minutes / 60) % 24, 'hour'],
+    [minutes % 60, 'minute'],
+  ];
+  return (
+    parts
+      .filter(([n]) => n > 0)
+      .map(([n, unit]) => `${String(n)} ${unit}${n === 1 ? '' : 's'}`)
+      .join(' ') || '0 minutes'
+  );
+}
+
 function said(value: unknown): string {
   if (value === null || value === undefined || value === '') {
     return 'nothing';
@@ -32,6 +50,9 @@ function said(value: unknown): string {
   }
   if (Array.isArray(value)) {
     return value.length === 0 ? 'nothing' : value.map(said).join(', ');
+  }
+  if (typeof value === 'string' && /^(\d+\.)?\d{2}:\d{2}:\d{2}$/.test(value)) {
+    return lasting(value);
   }
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
@@ -52,9 +73,12 @@ function flat(value: unknown, path: string, into: Map<string, unknown>): Map<str
 /** What an action changed, each value as it was and as it is now; values it left alone are not listed. */
 export function changesOf(oldValue: unknown, newValue: unknown): Change[] {
   const [before, after] = [flat(oldValue, '', new Map()), flat(newValue, '', new Map())];
-  return [...new Set([...before.keys(), ...after.keys()])]
-    .map((name) => ({ name, was: said(before.get(name)), now: said(after.get(name)) }))
-    .filter((c) => c.was !== c.now);
+  return (
+    [...new Set([...before.keys(), ...after.keys()])]
+      .map((name) => ({ name, was: said(before.get(name)), now: said(after.get(name)) }))
+      // A value only one side records, such as the state a retry was asked in, was not changed to nothing.
+      .filter((c) => c.was !== c.now && !(after.size > 0 && !after.has(c.name)))
+  );
 }
 
 /** What an action was about, without the identifiers in it. */

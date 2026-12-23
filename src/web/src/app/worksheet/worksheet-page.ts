@@ -25,6 +25,7 @@ import { dollars, paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
 import { typing } from '../shell/shortcuts';
+import { afterPress } from '../shared/after-press';
 import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
 import { narrowWindow } from '../shared/narrow-window';
 import { CodeSearch } from './code-search';
@@ -186,6 +187,13 @@ export class WorksheetPage {
     const own = years(this.worksheet());
     return own.length > 0 ? own : [this.today.slice(0, 4)];
   });
+  /** A year answered that no line falls in: its answer is for that year only, so another year's box starts unanswered. */
+  protected readonly otherYear = computed(
+    () =>
+      Object.entries(this.worksheet().deductible).find(
+        ([year, d]) => d.status !== 'unknown' && !this.years().includes(year),
+      )?.[0] ?? null,
+  );
   /** Whether any line's code depends on who provided it (WS-03), or a setting is already set. */
   protected readonly asksClinician = computed(
     () =>
@@ -374,6 +382,24 @@ export class WorksheetPage {
           this.lookAgain.update((n) => n + 1);
         }
       });
+    });
+    // An answer that could not be priced for a wrong field, and fields the server refused, are shown as Price claim shows
+    // them: the first one in view, with focus.
+    effect(() => {
+      if (this.store.blocked() > 0) {
+        untracked(() => {
+          this.price();
+        });
+      }
+    });
+    effect(() => {
+      if (this.store.serverProblems().length > 0) {
+        setTimeout(() => {
+          bringIntoView(
+            document.querySelector<HTMLElement>('app-worksheet-page [aria-invalid="true"]'),
+          );
+        });
+      }
     });
     // A ZIP code whose file was still loading is looked up again as files come in (ENG-14).
     effect(() => {
@@ -1018,11 +1044,13 @@ export class WorksheetPage {
   protected leave(field: string, line: string | null): void {
     this.store.settle();
     const id = this.id(field, line);
-    this.touched.update((t) => new Set(t).add(id));
-    this.quiet.update((q) => {
-      const next = new Set(q);
-      next.delete(id);
-      return next;
+    afterPress(() => {
+      this.touched.update((t) => new Set(t).add(id));
+      this.quiet.update((q) => {
+        const next = new Set(q);
+        next.delete(id);
+        return next;
+      });
     });
   }
 
@@ -1119,8 +1147,12 @@ export class WorksheetPage {
         case 'zip':
           return !line.zip && !this.worksheet().zip.trim() && !this.worksheet().state;
         case 'ccn':
-          // Its county stands in for a hospital that is not listed.
-          return this.worksheet().ccn.trim() === '' && this.worksheet().cbsa.trim() === '';
+          // Its county stands in for a hospital that is not listed, and so does the area of a ZIP code.
+          return (
+            this.worksheet().ccn.trim() === '' &&
+            this.worksheet().cbsa.trim() === '' &&
+            this.worksheet().zip.trim() === ''
+          );
         case 'cbsa':
           return this.worksheet().cbsa.trim() === '';
         case 'rentalMonth':
@@ -1162,6 +1194,11 @@ export class WorksheetPage {
   /** The rates a line shows: its own, or while a change is being priced, those before it. */
   protected shownRates(rate: LineRate | undefined): Rates | null {
     return rate?.kind === 'rates' ? rate : rate?.kind === 'loading' ? rate.before : null;
+  }
+
+  /** Whether a rate shown is a range, for want of what decides it. */
+  protected ranged(shown: Rates): boolean {
+    return shown.rates.some((r) => r.to);
   }
 
   /** " for 3 units", after the rate's name, when the line has more than one. */

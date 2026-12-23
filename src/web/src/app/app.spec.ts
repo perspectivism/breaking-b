@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { SetupLoad } from './core/setup-load';
 
@@ -24,6 +24,7 @@ describe('App', () => {
   });
 
   async function signedIn(change: object = {}): Promise<HTMLElement> {
+    await TestBed.inject(Router).navigateByUrl('/');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     TestBed.inject(HttpTestingController).expectOne('/api/v1/account').flush(account(change));
@@ -87,6 +88,7 @@ describe('App', () => {
 
   it('shows only how far the load is while files load after setup, then what is left [ADM-10]', async () => {
     localStorage.setItem('breaking-b.setup-load', '1');
+    await TestBed.inject(Router).navigateByUrl('/');
     const progress = {
       files: 3,
       done: 2,

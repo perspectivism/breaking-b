@@ -87,7 +87,10 @@ export function visibleBottom(): number {
     box.top > 0 &&
     box.top < window.innerHeight &&
     box.bottom > window.innerHeight - 24;
-  return along ? box.top : window.innerHeight;
+  // So does a bar that keeps Save in view.
+  const save = document.querySelector('.save-bar')?.getBoundingClientRect();
+  const saves = save && save.top < window.innerHeight && save.bottom > window.innerHeight - 24;
+  return along ? box.top : saves ? save.top : window.innerHeight;
 }
 
 /** Moves focus to an element and brings it into view, as a step or a result asks. */

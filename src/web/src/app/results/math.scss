@@ -158,6 +158,11 @@ td {
   text-align: start;
 }
 
+// An amount stays whole on a phone.
+.files .amount {
+  white-space: nowrap;
+}
+
 caption {
   padding: var(--space-2) 0 var(--space-1);
   font-weight: 600;

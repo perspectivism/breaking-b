@@ -383,6 +383,9 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("no-adjustment", ["QA", "QA"])) }), "given twice");
 
         var confirmed = await Ok(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("no-adjustment", ["QA", "QB"]), ("unusual-services", ["QA"])) }));
+
+        // Another Admin's page, opened before that save, does not write over it unseen (ADR 0021).
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, version = "", modifiers = All(("no-adjustment", ["QA"]), ("unusual-services", ["QC"])) }), "Someone else saved these lists");
         Assert.Equal("confirmed", Role(confirmed, "no-adjustment").GetProperty("status").GetString());
 
         // Pricing has them at once, not when the next data loads, and so does a request that names an older bundle.

@@ -739,7 +739,7 @@ public static class AdminEndpoints
     private static async Task<Ok<PaymentModifiersBody>> ConfirmModifiersAsync(PaymentModifierConfirmation body, NpgsqlDataSource database, HttpContext context)
     {
         await using var connection = await database.OpenConnectionAsync();
-        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen);
+        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen, body.Version);
         await context.RequestServices.GetRequiredService<Snapshots>().RefreshListsAsync(connection);
         await Refresh(context);
         return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));

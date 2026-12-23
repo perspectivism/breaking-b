@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { StepLinks } from './step-links';
 import type { Schemas } from '../api/api';
 import { GlossaryService } from '../core/glossary';
 import { Status } from '../shared/status';
@@ -151,7 +152,13 @@ import { sourceText } from '../shared/source-text';
       </div>
       <div [id]="key() + '-math'" [hidden]="!open()">
         @if (open() && e.trace) {
-          <app-math [trace]="e.trace" [key]="key()" [label]="'line ' + l.id" />
+          <app-math
+            [trace]="e.trace"
+            [key]="key()"
+            [label]="'line ' + l.id"
+            [line]="l.id"
+            [of]="of()"
+          />
         }
       </div>
     </article>
@@ -182,6 +189,23 @@ export class LineResult {
   protected readonly copied = signal('');
   protected readonly multiple = computed(() => this.line().estimates.length > 1);
   protected readonly rate = computed(() => rateText(this.estimate().facts.rateSource));
+
+  /** Whose estimate it is, for a number that leads to another line's step. */
+  protected readonly of = computed(() => {
+    const e = this.estimate();
+    return [e.paymentSystem, e.setting ?? '', e.qpStatus ?? ''].join('|');
+  });
+  private readonly steps = inject(StepLinks);
+
+  constructor() {
+    // A number of another line came from a step here: the math opens, and shows the step itself.
+    effect(() => {
+      const asked = this.steps.asked();
+      if (asked && asked.line === this.line().id && asked.of === this.of()) {
+        this.open.set(true);
+      }
+    });
+  }
 
   private readonly rules = inject(RuleNames);
   private readonly sources = inject(Sources);

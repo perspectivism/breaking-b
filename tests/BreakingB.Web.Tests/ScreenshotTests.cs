@@ -412,6 +412,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
             await cpt.GetByText("Read the license and what you confirm").ClickAsync();
             await Expect(cpt.Locator("pre")).ToBeVisibleAsync();
+            // Back to top shows or not with where the click left the page.
+            await page.EvaluateAsync("() => document.querySelectorAll('app-to-top').forEach(e => { e.style.visibility = 'hidden'; })");
             return await page.Locator("main").ScreenshotAsync(Shot());
         }
         finally
@@ -434,7 +436,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Price a claim", string? roles = null, string? identity = null)
     {
-        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: identity ?? $"screenshots-{Guid.NewGuid():N}", roles: roles);
+        // A phone's picture has two pixels a point, as phones do, so its text is sharp where a page shows it small.
+        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: identity ?? $"screenshots-{Guid.NewGuid():N}", roles: roles, scale: width < 768 ? 2 : 1);
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync(path);
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 1 })).ToBeVisibleAsync();

@@ -16,6 +16,13 @@
         >
       }
     </nav>
+  } @else if (checking() && expected.length > 0) {
+    <!-- The same row while sign-in is checked, unseen, so that nothing moves when the screens come (DSN-04). -->
+    <div class="sections tabs reserve" aria-hidden="true">
+      @for (text of expected; track text) {
+        <span class="tab">{{ text }}</span>
+      }
+    </div>
   }
   <div class="tools">
     <app-theme-switch />

@@ -9201,12 +9201,16 @@ export interface components {
       seen?: null | {
         [key: string]: string[];
       };
+      /** @description The version from the GET. Refused when another Admin saved since, so nobody's lists are overwritten unseen; not compared without it. */
+      version?: null | string;
     };
     PaymentModifiersBody: {
       /** @description Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none. */
       enabled: boolean;
       /** @description Every role, in key order, with what the current manual says and what an Admin confirmed. */
       roles: components['schemas']['PaymentModifierState'][];
+      /** @description Which confirmation the lists show, to send back when saving; empty before the first. */
+      version?: string;
       /** @description Roles that share a modifier in the lists in use, other than those the manual shares. */
       warnings: string[];
     };

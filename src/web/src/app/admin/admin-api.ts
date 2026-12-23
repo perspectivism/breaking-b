@@ -274,10 +274,12 @@ export class AdminApi {
   confirmPaymentModifiers(
     modifiers: Record<string, readonly string[]>,
     seen: Record<string, readonly string[]>,
+    version: string,
   ): Observable<Schemas['PaymentModifiersBody']> {
     return this.http.put<Schemas['PaymentModifiersBody']>(`${admin}/cpt/payment-modifiers`, {
       modifiers,
       seen,
+      version,
     });
   }
 

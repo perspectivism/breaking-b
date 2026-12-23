@@ -180,17 +180,24 @@ public static partial class PaymentModifiers
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> InUse(IReadOnlyList<PaymentModifierState> states) =>
         states.ToDictionary(s => s.Role, s => s.Confirmed ?? s.Found);
 
+    /// <summary>Which confirmation these states show: when the latest was made, and how many there are.</summary>
+    public static string VersionOf(IReadOnlyList<PaymentModifierState> states) =>
+        states.Max(s => s.ConfirmedAt) is { } latest
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{latest.UtcTicks}-{states.Count(s => s.ConfirmedAt is not null)}")
+            : "";
+
     /// <summary>
     /// Confirms every role at once, beside the manual's current reading, and records it in the audit log. Nothing is
     /// saved when there is a problem. A role left blank whose document is not read yet, or does not name it, stays
     /// unconfirmed, so its list is still offered once it is read.
     /// </summary>
     /// <param name="seen">What the Admin saw as CMS's lists, by role; a list read since is not confirmed unseen. Null from a caller of the first API version, which may then leave no list blank that CMS names.</param>
+    /// <param name="shown">The confirmation the Admin saw, from <see cref="VersionOf"/>; null to compare none.</param>
     /// <exception cref="AdminException">
-    /// CPT content is not enabled, the confirmation has a problem, or CMS's lists are not those the Admin saw.
+    /// CPT content is not enabled, the confirmation has a problem, another Admin saved since, or CMS's lists are not those the Admin saw.
     /// </exception>
     public static async Task ConfirmAsync(
-        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>>? seen)
+        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>>? seen, string? shown = null)
     {
         if (!await EnabledAsync(connection))
         {
@@ -216,6 +223,12 @@ public static partial class PaymentModifiers
         }
 
         await using var transaction = await connection.BeginTransactionAsync();
+        await connection.ExecuteAsync("SELECT pg_advisory_xact_lock(hashtext('payment lists'))", transaction: transaction);
+        if (shown is not null && VersionOf(await ReadAsync(connection)) != shown)
+        {
+            throw new AdminException("Nothing was saved. Someone else saved these lists after this page was opened. The page now shows theirs: check them, then save again.");
+        }
+
         foreach (var state in before)
         {
             if (state.Found.Count == 0 && modifiers[state.Role].Count == 0)

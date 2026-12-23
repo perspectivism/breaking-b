@@ -41,7 +41,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         var failed = string.Join(", ", report.GetProperty("failed").EnumerateArray().Select(a => a.GetString()));
         Timed(
             report.GetProperty("performance").GetDouble() >= Performance,
-            $"Performance {report.GetProperty("performance")}: {report.GetProperty("metrics")}; largest element: {report.GetProperty("largestElement")}; savings: {report.GetProperty("opportunities")}");
+            $"Performance {report.GetProperty("performance")}: {report.GetProperty("metrics")}; largest element: {report.GetProperty("largestElement")}; shift: {report.GetProperty("cumulativeLayoutShift")}, moved: {report.GetProperty("moved")}; savings: {report.GetProperty("opportunities")}");
         Assert.True(report.GetProperty("accessibility").GetDouble() >= Accessibility, $"Accessibility {report.GetProperty("accessibility")}; failed: {failed}");
         Timed(report.GetProperty("largestContentfulPaint").GetDouble() <= LargestContentfulPaint, $"Largest Contentful Paint {report.GetProperty("largestContentfulPaint")} ms, over {LargestContentfulPaint}");
         Assert.True(report.GetProperty("cumulativeLayoutShift").GetDouble() <= CumulativeLayoutShift, $"Cumulative Layout Shift {report.GetProperty("cumulativeLayoutShift")}; moved: {report.GetProperty("moved")}");

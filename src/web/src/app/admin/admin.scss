@@ -160,3 +160,9 @@ pre {
     margin: 0 0 var(--space-1);
   }
 }
+
+// A long file name or address breaks rather than widening the page (RESP-01).
+.card,
+.notice {
+  overflow-wrap: anywhere;
+}

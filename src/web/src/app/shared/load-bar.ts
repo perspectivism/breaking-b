@@ -35,7 +35,15 @@ export function timeLeft(minutes: number | null): string {
       }
     </div>
     @if (ended()) {
-      <p>Every file has been downloaded, checked and saved. You can price any claim now.</p>
+      <p>
+        {{
+          missing().length > 0
+            ? 'The load has ended. ' +
+              missing().join(', ') +
+              ' cannot be priced for today yet: a file it needs is not in use.'
+            : 'You can price claims now. New files from Medicare come in by themselves.'
+        }}
+      </p>
     } @else {
       <div class="track">
         <progress [value]="percent()" max="100" aria-label="Medicare’s prices loaded"></progress>
@@ -55,8 +63,8 @@ export function timeLeft(minutes: number | null): string {
         <span class="count">{{ percent() }}%</span>
       </p>
       <p class="why">
-        Breaking B downloads the price files Medicare publishes, checks each one and saves it to
-        your database. This happens once; later updates load by themselves.
+        Breaking B is bringing in Medicare’s official prices, checking each file and saving it for
+        you. This happens once; later updates come in by themselves.
       </p>
     }
     @if (!compact() && systems().length > 0 && !ended()) {
@@ -75,7 +83,7 @@ export function timeLeft(minutes: number | null): string {
         <p>{{ first() }}</p>
       }
       @if (later().length > 0) {
-        <h3>Not available yet: still downloading or being saved</h3>
+        <h3>Available soon: still downloading or being saved</h3>
         <ul>
           @for (s of later(); track s.system) {
             <li>
@@ -85,8 +93,8 @@ export function timeLeft(minutes: number | null): string {
           }
         </ul>
         <p class="why">
-          Each one opens by itself. You can enter your whole claim now: every line shows its rate as
-          soon as its files are in.
+          Each one becomes available by itself. You can enter your whole claim now: every line shows
+          its rate as soon as it is ready.
         </p>
       }
     }
@@ -137,6 +145,12 @@ export class LoadBar {
           a.minutes - b.minutes ||
           a.name.localeCompare(b.name),
       ),
+  );
+  /** Those whose file for today was held or could not be loaded. */
+  protected readonly missing = computed(() =>
+    this.systems()
+      .filter((s) => s.state === 'missing')
+      .map((s) => s.name),
   );
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));

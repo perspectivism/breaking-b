@@ -24,6 +24,57 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         return data;
     }
 
+    // The screens' row has its place before sign-in says which there are, so nothing under it moves (DSN-04).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [InlineData(768)]
+    [InlineData(1280)]
+    [Trait("Req", "DSN-04")]
+    public async Task The_page_stays_where_it_is_as_sign_in_ends(int width)
+    {
+        var page = await web.OpenAsync(width, identity: "still-admin", roles: "Admin,User");
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
+        var release = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/account", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        const string Main = "() => document.getElementById('main')?.getBoundingClientRect().top ?? -1";
+        await page.WaitForFunctionAsync("() => document.querySelector('.reserve.sections') !== null");
+        var before = await page.EvaluateAsync<double>(Main);
+        release.SetResult();
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
+        Assert.Equal(before, await page.EvaluateAsync<double>(Main), 1.0);
+    }
+
+    // A screen shows once it is whole: painted while it is being filled, its lines would drop as what is above them comes. The
+    // CPU is slowed, so that the browser paints in between.
+    [Fact]
+    [Trait("Req", "DSN-04")]
+    public async Task The_worksheet_never_drops_as_it_loads()
+    {
+        for (var n = 0; n < 8; n++)
+        {
+            var page = await web.OpenAsync(412, identity: $"whole-{n}");
+            await page.Context.AddInitScriptAsync("""
+                window.__moved = [];
+                new PerformanceObserver(list => { for (const e of list.getEntries()) window.__moved.push(e.value.toFixed(3) + ': ' + e.sources.map(s => `${s.node?.localName ?? 'gone'}.${s.node?.className ?? ''}`).join(', ')); })
+                  .observe({ type: 'layout-shift', buffered: true });
+                """);
+            var devtools = await page.Context.NewCDPSessionAsync(page);
+            await devtools.SendAsync("Emulation.setCPUThrottlingRate", new() { ["rate"] = 2 + (n % 4) });
+            await page.GotoAsync("/");
+            await Expect(page.Locator("#clear-worksheet")).ToBeVisibleAsync();
+            await page.WaitForTimeoutAsync(400);
+            Assert.Empty(await page.EvaluateAsync<string[]>("() => window.__moved"));
+            await page.Context.CloseAsync();
+        }
+    }
+
     [Fact]
     [Trait("Req", "SEC-07")]
     public async Task The_page_runs_under_its_content_security_policy()

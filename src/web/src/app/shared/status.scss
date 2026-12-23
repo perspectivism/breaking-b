@@ -1,6 +1,8 @@
 :host {
   display: inline-flex;
-  align-items: center;
+
+  // Its word stands on the line of the text beside it; the icon would lift it.
+  align-items: baseline;
   gap: var(--space-1);
 }
 
@@ -11,6 +13,7 @@
 
 svg {
   flex: none;
+  align-self: center;
   fill: none;
   stroke: currentcolor;
   stroke-width: 1.5;

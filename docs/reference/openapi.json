@@ -12800,6 +12800,13 @@
               }
             },
             "description": "CMS\u0027s lists as the Admin saw them: each role\u0027s found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version from the GET. Refused when another Admin saved since, so nobody\u0027s lists are overwritten unseen; not compared without it."
           }
         }
       },
@@ -12982,6 +12989,10 @@
               "type": "string"
             },
             "description": "Roles that share a modifier in the lists in use, other than those the manual shares."
+          },
+          "version": {
+            "type": "string",
+            "description": "Which confirmation the lists show, to send back when saving; empty before the first."
           }
         }
       },

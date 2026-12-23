@@ -8,7 +8,7 @@ screenshots:
     state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release.
     viewport: 1280
     theme: light
-    alt: "The Status page: what needs attention, including a release published with critical findings, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status."
+    alt: "The Status page: what needs attention, including a release published with critical findings, when Medicare was last checked for new files with the Check for new files now button, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status."
     usedIn:
       - docs/deployment/azure.md
       - docs/deployment/first-run.md
@@ -114,7 +114,7 @@ screenshots:
     state: An Admin on an instance not yet set up, on its first page, with the CPT license's synthetic text open.
     viewport: 1280
     theme: light
-    alt: "First-run setup's first page: each license with what it covers, the CPT license's statements and synthetic text open under Read the license and what you confirm, and the Accept all and start pricing button."
+    alt: "First-run setup's first page: each of the five licenses by name, the CPT license's coverage, statements and synthetic text open under Read the license and what you confirm, then the Accept all and start pricing button and, under it, how far the load of Medicare's prices is, with the time left and the step it is on."
     usedIn:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png

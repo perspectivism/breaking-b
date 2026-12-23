@@ -59,7 +59,12 @@ import { changesOf, named, subjectOf } from './audit-words';
                   <div class="hint">{{ subject }}</div>
                 }
               </th>
-              <td role="cell" data-label="Who">{{ named(account.who(e.actor)) }}</td>
+              <td role="cell" data-label="Who">
+                {{ named(account.who(e.actor)) }}
+                @if (account.who(e.actor) !== 'you') {
+                  <div class="hint mono">{{ e.actor }}</div>
+                }
+              </td>
               <td role="cell" data-label="When">{{ when(e.at) }}</td>
               <td role="cell" data-label="What changed">
                 @if (list.length > 0) {

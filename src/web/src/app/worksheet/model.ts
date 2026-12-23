@@ -122,6 +122,20 @@ export const emptyWorksheet: Worksheet = {
   uploadMarked: [],
 };
 
+/** A new claim at the same office: where services are given stays, unless it came with an upload; all else is empty. */
+export function nextClaim(ws: Worksheet): Worksheet {
+  const kept = (field: 'cbsa' | 'ccn' | 'setting' | 'state' | 'zip') =>
+    ws.uploadMarked.includes(field) ? emptyWorksheet[field] : ws[field];
+  return {
+    ...emptyWorksheet,
+    cbsa: kept('cbsa'),
+    ccn: kept('ccn'),
+    setting: kept('setting'),
+    state: kept('state'),
+    zip: kept('zip'),
+  };
+}
+
 /** The fields tied to a code: a new code clears them in the same edit, so one undo restores them (WS-04). */
 export const codeFields: readonly LineField[] = [
   'modifiers',
@@ -388,8 +402,6 @@ export function money(text: string): string {
     .replace(/,(?=\d{3}(\D|$))/g, '');
 }
 
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
 export function problems(ws: Worksheet): FieldProblem[] {
   const found: FieldProblem[] = [];
   const add = (line: string | null, field: FieldProblem['field'], message: string) =>
@@ -404,7 +416,7 @@ export function problems(ws: Worksheet): FieldProblem[] {
     ) {
       add(line.key, 'modifiers', inputShapes.modifier.message);
     }
-    if (!datePattern.test(line.dateOfService) || Number.isNaN(Date.parse(line.dateOfService))) {
+    if (!wholeDate(line.dateOfService) || Number.isNaN(Date.parse(line.dateOfService))) {
       add(line.key, 'dateOfService', 'Enter the date of service.');
     }
     for (const [field, shape] of [
@@ -466,10 +478,20 @@ export interface Priceable {
   readonly ids: ReadonlyMap<string, string>;
 }
 
+/** The year Medicare began: a date before it is one still being typed, whose year starts as 0002. */
+const firstYear = 1966;
+
+/** Whether a date is typed in full, so that something can be asked for it. */
+export function wholeDate(date: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number(date.slice(0, 4)) >= firstYear;
+}
+
 /** The calendar years the lines' dates of service fall in, for the deductible settings (ADJ-07). */
 export function years(ws: Worksheet): string[] {
   return [
-    ...new Set(ws.lines.map((l) => l.dateOfService.slice(0, 4)).filter((y) => /^\d{4}$/.test(y))),
+    ...new Set(
+      ws.lines.filter((l) => wholeDate(l.dateOfService)).map((l) => l.dateOfService.slice(0, 4)),
+    ),
   ].sort();
 }
 

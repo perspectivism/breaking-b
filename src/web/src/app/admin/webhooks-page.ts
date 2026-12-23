@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
 import { Status } from '../shared/status';
@@ -52,7 +53,7 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
       </p>
     }
     <h2>Addresses</h2>
-    <p role="status" class="hint">{{ said.at('list') }}</p>
+    <p role="status" class="hint" id="webhooks-said" tabindex="-1">{{ said.at('list') }}</p>
     @for (w of webhooks(); track w.id) {
       <div class="card">
         <p class="mono">{{ w.address }}</p>
@@ -142,6 +143,7 @@ export class WebhooksPage {
       next: (r) => {
         this.webhooks.set(r.webhooks);
         this.said.set('list', `${webhook.address}: removed.`);
+        focusLater('webhooks-said');
       },
       error: (error: unknown) => {
         this.said.set(webhook.id, refusal(error));

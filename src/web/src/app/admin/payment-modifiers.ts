@@ -3,6 +3,7 @@ import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
+import { focusLater } from '../shared/focus-later';
 import { AdminApi, refusal } from './admin-api';
 
 type Role = Schemas['PaymentModifierState'];
@@ -103,7 +104,7 @@ export function stateOf(role: Role): string {
             }
           </div>
         }
-        <p role="status" class="hint">{{ notice() }}</p>
+        <p role="status" class="hint" id="lists-notice" tabindex="-1">{{ notice() }}</p>
         <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
           <table>
             <thead>
@@ -289,7 +290,9 @@ export class PaymentModifiers {
   /** The rules for which Medicare's list is not in use, though nobody chose that. */
   protected readonly waiting = computed(() =>
     this.roles().filter(
-      (r) => r.found.length > 0 && ['blank', 'changedByCms', 'toConfirm'].includes(stateOf(r)),
+      (r) =>
+        stateOf(r) === 'changedByCms' ||
+        (r.found.length > 0 && ['blank', 'toConfirm'].includes(stateOf(r))),
     ),
   );
 
@@ -311,6 +314,9 @@ export class PaymentModifiers {
         `${lists(blank)} ${blank === 1 ? 'is' : 'are'} saved blank although Medicare names codes or modifiers for ${blank === 1 ? 'it' : 'them'}. Claims that need ${blank === 1 ? 'it' : 'them'} are not priced.`,
     ].filter((t) => t !== false);
   });
+
+  /** A save is on its way, so a second press sends nothing. */
+  private saving = false;
 
   constructor() {
     this.read();
@@ -381,20 +387,28 @@ export class PaymentModifiers {
   }
 
   protected save(): void {
+    if (this.saving) {
+      return;
+    }
+    this.saving = true;
     this.blank.set([]);
     this.notice.set('Saving…');
     const modifiers = Object.fromEntries(
       Object.entries(this.draft()).map(([role, text]) => [role, entries(text)]),
     );
     const seen = Object.fromEntries(this.roles().map((r) => [r.role, r.found]));
-    this.api.confirmPaymentModifiers(modifiers, seen).subscribe({
+    this.api.confirmPaymentModifiers(modifiers, seen, this.body()?.version ?? '').subscribe({
       next: (body) => {
+        this.saving = false;
         this.show(body);
-        this.notice.set('Saved. Pricing uses these lists now.');
+        this.notice.set('Saved. Pricing uses these lists within a minute.');
+        focusLater('lists-notice');
       },
       error: (error: unknown) => {
+        this.saving = false;
         const text = refusal(error);
         this.notice.set(text);
+        focusLater('lists-notice');
         // Read since the page was opened: the boxes are filled again from what Medicare says now.
         if (text.startsWith('Nothing was saved.')) {
           this.read();

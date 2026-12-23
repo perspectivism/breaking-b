@@ -587,9 +587,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     private static (List<(FileMapping Mapping, MappedFile File)> Files, DateSpan Dates) Open(
         Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne, bool keepDental = false)
     {
-        // Of the mappings for one file of a table, the one for the release's period reads it.
+        // Of the mappings for one file of a table, the one for the release's period reads it. A workbook read only under a
+        // license is a second copy in years that have the plain file too, as in CMS's 2026 rule addenda, and is left alone.
         var period = new DateOnly(run.Release.Year, run.Release.Month ?? 1, 1);
-        var mappings = run.Active.Definition.Files.Where(m => keepLevelOne || !m.LicensedOnly)
+        var mappings = run.Active.Definition.Files.Where(m => !m.LicensedOnly || (keepLevelOne && m.Holds(period)))
             .Where(m => m.Holds(period) || !run.Active.Definition.Files.Any(o => o != m && (o.Table, o.Member) == (m.Table, m.Member))).ToList();
         var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null && !m.Optional) || source.Has(m.Member))
             .Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne, keepDental))).ToList();

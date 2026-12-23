@@ -5,9 +5,11 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { GlossaryService } from '../core/glossary';
@@ -15,6 +17,8 @@ import { Term } from '../shared/term';
 import { Citation } from './citation';
 import { type CitationState, RuleNames, Sources } from './sources';
 import { releaseText, sourceText } from '../shared/source-text';
+import { bringIntoView } from '../shared/bring-into-view';
+import { StepLinks } from './step-links';
 import { type Equation, type NumberToken, type Token, shortMath } from './short-math';
 import { roundedTo, scenarioName, shown } from './view';
 
@@ -106,6 +110,11 @@ interface FileRow {
                           e.result
                         }}</strong></span
                       >
+                      @if (e.step.roundedToCents) {
+                        <span class="rounded">rounded to cents</span>
+                      } @else if (roundedTo(e.step); as places) {
+                        <span class="rounded">rounded to {{ places }}</span>
+                      }
                     }
                   </p>
                   <p class="formula">{{ e.words }}</p>
@@ -228,6 +237,7 @@ interface FileRow {
                       <button
                         type="button"
                         class="value"
+                        [class.amount]="amount.test(shown(link.value))"
                         [attr.aria-label]="shown(link.value) + ', step ' + link.step.step"
                         (click)="go(link.id)"
                       >
@@ -296,9 +306,12 @@ interface FileRow {
             <p>Your entry in the worksheet: {{ source.input }}.</p>
           }
           @case ('step') {
-            <p>Calculated in step {{ source.step }}.</p>
-            <button type="button" (click)="focusStep(source.step)">
-              Go to step {{ source.step }}
+            <p>
+              Calculated in step {{ source.step
+              }}{{ source.line ? ' of line ' + source.line : '' }}.
+            </p>
+            <button type="button" (click)="goToStep(source)">
+              Go to step {{ source.step }}{{ source.line ? ' of line ' + source.line : '' }}
             </button>
           }
           @case ('policy') {
@@ -325,7 +338,11 @@ export class TheMath {
   /** Unique on the page: prefixes every ID. */
   readonly key = input.required<string>();
   readonly label = input.required<string>();
+  /** The line, and the payment system, setting and status, that a number of another line may lead to. */
+  readonly line = input('');
+  readonly of = input('');
 
+  private readonly steps = inject(StepLinks);
   protected readonly rules = inject(RuleNames);
   protected readonly glossary = inject(GlossaryService);
   protected readonly sources = inject(Sources);
@@ -336,6 +353,18 @@ export class TheMath {
   protected readonly scenarioName = scenarioName;
   protected readonly roundedTo = roundedTo;
   protected readonly shown = shown;
+
+  constructor() {
+    effect(() => {
+      const asked = this.steps.asked();
+      if (asked && asked.line === this.line() && asked.of === this.of()) {
+        untracked(() => {
+          this.steps.asked.set(null);
+          this.show(asked.step);
+        });
+      }
+    });
+  }
 
   /** Whether a step starts a rule or a deductible case, so its title is said once for the steps under it. */
   protected starts(index: number): boolean {
@@ -497,8 +526,21 @@ export class TheMath {
     return citation.kind === 'loaded' ? (citation.source.url ?? citation.source.landingPage) : null;
   }
 
-  protected focusStep(step: number | string | null | undefined): void {
-    this.document.getElementById(this.stepId(step ?? ''))?.focus();
+  /** Every step opens for it, since the short version writes few of them; a step of another line is that line's to open. */
+  protected goToStep(source: Schemas['SourceBody']): void {
+    const step = String(source.step ?? '');
+    if (source.line) {
+      this.steps.asked.set({ line: source.line, of: this.of(), step });
+      return;
+    }
+    this.show(step);
+  }
+
+  private show(step: string): void {
+    this.full.set(true);
+    setTimeout(() => {
+      bringIntoView(this.document.getElementById(this.stepId(step)));
+    });
   }
 
   protected published(source: Schemas['SourceBody']): string {
@@ -520,6 +562,9 @@ export class TheMath {
       null
     );
   }
+
+  /** An amount, a factor or a percentage, rather than a name or a list. */
+  protected readonly amount = /^[−$]*[\d,.]+%?$/;
 
   protected position(field: Schemas['SourceField'] | null): string {
     if (!field) {

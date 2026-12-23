@@ -79,6 +79,58 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByText("1 of Medicare's files is not in use yet and may need you.", new() { Exact = false })).ToBeVisibleAsync();
     }
 
+    // Supplying a file answers beside its button, and a long file name breaks rather than widening the page (RESP-01).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "RESP-01")]
+    public async Task Supplying_a_file_answers_in_the_releases_own_card(int width)
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var name = $"{new string('x', 160)}{width}";
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            VALUES ('ambulance', @name, 2029, 'https://www.cms.gov/a', 'https://www.cms.gov/x.zip', 'held', 'discovered', 'file', 'The address ' || @name || ' did not answer.')
+            """,
+            new { name });
+        try
+        {
+            var page = await OpenAsync("/admin/releases");
+            await page.SetViewportSizeAsync(width, 800);
+            var card = page.GetByRole(AriaRole.Region, new() { Name = name, Exact = false });
+            await card.GetByRole(AriaRole.Button, new() { Name = "Supply the file" }).ClickAsync();
+            await Expect(card.GetByText("Choose the file first, in the box above.")).ToBeInViewportAsync();
+            await Expect(card.GetByLabel("CMS file (ZIP)")).ToBeFocusedAsync();
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM release.release WHERE name = @name", new { name });
+        }
+    }
+
+    // Back to top stands above the bar that keeps Save in view, never under it (DSN-03).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "DSN-03")]
+    public async Task Back_to_top_stands_above_the_bar_with_Save(int width)
+    {
+        var page = await OpenAsync("/admin/settings");
+        await page.SetViewportSizeAsync(width, 500);
+        await Expect(page.Locator(".save-bar")).ToBeVisibleAsync();
+        await page.GetByText("More data settings").ClickAsync();
+        await page.WaitForTimeoutAsync(400);
+        await page.EvaluateAsync("() => window.scrollTo({ top: 620, behavior: 'instant' })");
+        var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
+        await Expect(top).ToBeInViewportAsync(new() { Ratio = 1 });
+        await page.WaitForTimeoutAsync(400);
+        var clear = await page.EvaluateAsync<bool>("() => document.querySelector('app-to-top button').getBoundingClientRect().bottom <= document.querySelector('.save-bar').getBoundingClientRect().top + 1");
+        Assert.True(clear, "Back to top lies under the bar with Save.");
+    }
+
     [Fact]
     [Trait("Req", "ADM-04")]
     [Trait("Req", "ADM-05")]
@@ -260,7 +312,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // One button takes Medicare's for every list that waits, and says under it what it does.
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list and save" })).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Copies the codes and modifiers from Medicare’s documents"));
         await page.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list and save" }).ClickAsync();
-        await Expect(page.GetByText("Pricing uses these lists now", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Pricing uses these lists within a minute", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(unusual).ToContainTextAsync("In use");
         await Expect(page.GetByLabel("Use for Unusual services")).ToHaveValueAsync("QC");
 
@@ -414,6 +466,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByText("synthetic", new() { Exact = false })).ToHaveCountAsync(0);
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
         await Expect(page.GetByText("None. Notices are shown", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    // Check for new files now says that it runs, then what it found, without a reload (ADM-06).
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task Check_for_new_files_now_is_followed_to_its_end()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var admin = await OpenAsync("/admin/status");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByText("Checking Medicare’s websites for new files.", new() { Exact = false })).ToBeVisibleAsync();
+        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
+        await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeEnabledAsync();
     }
 
     private async Task<IPage> OpenAsync(string path, int width = 1280)
@@ -669,7 +735,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await start.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Nothing can be priced yet" })).ToBeVisibleAsync();
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Not available yet: still downloading or being saved" })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Available soon: still downloading or being saved" })).ToBeVisibleAsync();
 
         // Search and the line say that files are still loading, and Price claim waits.
         await admin.GetByLabel("Search for a code or a service").FillAsync("E0100");
@@ -700,22 +766,6 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Medicare’s prices are ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-    }
-
-    // Check for new files now says that it runs, then what it found, without a reload (ADM-06).
-    [Fact]
-    [Trait("Req", "ADM-06")]
-    public async Task Check_for_new_files_now_is_followed_to_its_end()
-    {
-        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await connection.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('setup', '{\"complete\": true}', 'test') ON CONFLICT (key) DO UPDATE SET value = excluded.value");
-        var admin = await web.OpenAsync(identity: "check-admin", roles: "Admin");
-        await admin.GotoAsync("/admin/status");
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 });
-        await Expect(admin.GetByText("Checking Medicare’s websites for new files.", new() { Exact = false })).ToBeVisibleAsync();
-        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
-        await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeEnabledAsync();
     }
 
     public sealed class App : WebApp

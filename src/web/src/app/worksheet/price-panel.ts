@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import { amountText, groups, shownValue, partial, rateName, systemName } from '../results/view';
+import { amountText, groups, partial, shownValue, systemName } from '../results/view';
 import { DataWatch } from '../core/data-watch';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
@@ -15,21 +15,27 @@ import { WorksheetStore } from './worksheet-store';
   template: `
     <aside class="panel" aria-label="Claim summary">
       <div class="figures" [class.dim]="store.markers().pending">
-        <!-- Two amounts at most, so the panel never covers the claim; more are counted, never added up (ENG-09). -->
-        @if (totals().length > 2) {
+        <!-- One amount for each payment system, never added up (ENG-09), and two at most, so the panel never covers the
+             claim. Where the setting or the clinician decides between several of one system, their range, which is never
+             taken for the claim's. -->
+        @for (figure of totals().length > 2 ? [] : totals(); track figure.key) {
           <p class="fade">
-            <span class="caption">Medicare allows</span>
-            <span class="total small">{{ range() }}</span>
-            <span class="caption more">Which one applies? See below.</span>
-          </p>
-        }
-        @for (total of totals().length > 2 ? [] : totals(); track total.key) {
-          <p class="fade">
-            <span class="caption">Medicare allows{{ total.name ? ', ' + total.name : '' }}</span>
-            <span class="total" [class.small]="totals().length > 1">{{ total.amount }}</span>
-            @if (total.partial) {
+            <span class="caption">Medicare allows{{ figure.name ? ', ' + figure.name : '' }}</span>
+            <span class="total" [class.small]="figure.choice || totals().length > 1">{{
+              figure.amount
+            }}</span>
+            @if (figure.choice) {
+              <span class="caption more">Which one applies? See below.</span>
+            } @else if (figure.partial) {
               <span class="caption">for the lines with a price</span>
             }
+          </p>
+        }
+        @if (totals().length > 2) {
+          <p class="fade">
+            <span class="caption">Medicare pays under</span>
+            <span class="total small">{{ totals().length }} fee schedules</span>
+            <span class="caption more">Each has its own amount below.</span>
           </p>
         }
         @if (totals().length === 0) {
@@ -88,39 +94,40 @@ export class PricePanel {
   readonly price = output();
   readonly canceled = output();
 
-  /** The allowed amount of each payment system, setting and status: never one sum across them (ENG-09). */
+  /** The allowed amount of each payment system, or its range where the setting or the clinician decides: never one sum (ENG-09). */
   protected readonly totals = computed(() => {
     const outcome = this.store.priced()?.outcome;
     if (outcome?.kind !== 'priced') {
       return [];
     }
+    const systems = new Map<string, { value: string; amount: string; partial: boolean }[]>();
     const parts = groups(outcome.result.lines, outcome.result.totals);
-    const all = parts.flatMap((g) => {
+    for (const g of parts) {
       const total = g.totals.get('allowed');
       const shown = total && shownValue(total);
-      return total && shown?.status === 'available'
-        ? [
-            {
-              key: g.key,
-              name: [systemName(g.system), rateName(g.setting, g.qpStatus)]
-                .filter((t) => t !== '')
-                .join(', '),
-              amount: amountText(shown),
-              value: shown.value ?? '0',
-              partial: partial(total),
-            },
-          ]
-        : [];
-    });
+      if (total && shown?.status === 'available') {
+        const found = systems.get(g.system) ?? [];
+        found.push({
+          value: shown.value ?? '0',
+          amount: amountText(shown),
+          partial: partial(total),
+        });
+        systems.set(g.system, found);
+      }
+    }
     // The one amount of an estimate with several parts is named: the others could not be priced.
-    return parts.length === 1 ? all.map((t) => ({ ...t, name: '' })) : all;
-  });
-
-  /** The lowest and the highest amount: the setting, the clinician or the system decides which applies. */
-  protected readonly range = computed(() => {
-    const sorted = [...this.totals()].sort((a, b) => Number(a.value) - Number(b.value));
-    const [low, high] = [sorted[0]?.amount, sorted.at(-1)?.amount];
-    return low === high ? low : `${low} to ${high ?? ''}`;
+    const named = new Set(parts.map((g) => g.system)).size > 1;
+    return [...systems].map(([system, amounts]) => {
+      const sorted = [...amounts].sort((a, b) => Number(a.value) - Number(b.value));
+      const [low, high] = [sorted[0].amount, sorted[sorted.length - 1].amount];
+      return {
+        key: system,
+        name: named ? systemName(system) : '',
+        amount: low === high ? low : `${low} to ${high}`,
+        choice: low !== high,
+        partial: amounts.some((a) => a.partial),
+      };
+    });
   });
 
   /** Newer data came into use after the estimate shown: it stays as it was priced until the person asks (WS-10). */
@@ -157,6 +164,9 @@ export class PricePanel {
     }
     if (this.waiting()) {
       return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so Price claim opens by itself once they are in.';
+    }
+    if (this.store.problems().length > 0 && this.rates.rates().size === lines) {
+      return 'Something above still needs an answer: Price claim shows where.';
     }
     const rated = [...this.rates.rates().values()].filter((r) => r.kind === 'rates').length;
     return rated === lines

@@ -96,9 +96,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await PricedAsync(lines: 2);
         var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true });
+        // As the estimate arrives New claim can come to stand where Price claim was pressed: a press at once is that one's second.
+        await page.WaitForTimeoutAsync(600);
         await clear.ClickAsync();
 
-        var said = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim." });
+        var said = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim" });
         await Expect(said).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToBeHiddenAsync();
         var undo = said.GetByRole(AriaRole.Button, new() { Name = "Undo" });
@@ -270,7 +272,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var box = (await clear.BoundingBoxAsync())!;
         await page.Mouse.DblClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
 
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim." })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim" })).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToBeHiddenAsync();
         await Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
         Assert.False(chose, $"The second press opened Import CSV at {width} px.");
@@ -379,7 +381,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
 
         await page.Keyboard.UpAsync("Enter");
-        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim." })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim" })).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToBeHiddenAsync();
     }
 
@@ -1264,8 +1266,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             """;
         var before = await page.EvaluateAsync<string[]>(Fields);
         Assert.StartsWith("ZIP code", before[0], StringComparison.Ordinal);
-        Assert.StartsWith("Part B deductible, 2026", before[1], StringComparison.Ordinal);
-        Assert.StartsWith("Place of service", before[2], StringComparison.Ordinal);
+        Assert.StartsWith("Place of service", before[1], StringComparison.Ordinal);
+        Assert.StartsWith("Part B deductible, 2026", before[2], StringComparison.Ordinal);
         await Expect(page.GetByLabel("Part B deductible, 2026")).ToHaveValueAsync("unknown");
 
         async Task SameAsync(string when)
@@ -1289,6 +1291,176 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await SameAsync("the place of service was taken back");
         await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("partlyMet");
         await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeVisibleAsync();
+        await SameAsync("the amount left is asked for");
+        await AddLineAsync(page);
+        await page.GetByLabel("Line 2 date of service").FillAsync("2025-05-01");
+        await Expect(page.GetByLabel("Part B deductible, 2025")).ToBeVisibleAsync();
+        var place = (await page.EvaluateAsync<string[]>(Fields))[1];
+        Assert.Equal(before[1], place);
+    }
+
+    // A date typed by keyboard passes through years such as 0002: none asks for a deductible or a rate, or moves a field.
+    [Fact]
+    [Trait("Req", "WS-02")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_date_being_typed_asks_for_nothing_yet()
+    {
+        var page = await ReadyAsync(2);
+        await page.EvaluateAsync(
+            """
+            () => {
+              window.years = new Set();
+              new MutationObserver(() => document.querySelectorAll('.deductible > label').forEach(l => window.years.add(l.textContent.trim().split(/\s{2,}/)[0])))
+                .observe(document.body, { childList: true, subtree: true, characterData: true });
+            }
+            """);
+        var date = page.GetByLabel("Line 2 date of service");
+        await date.FocusAsync();
+        await date.PressSequentiallyAsync("05012025", new() { Delay = 120 });
+        await Expect(date).ToHaveValueAsync("2025-05-01");
+        await Expect(page.GetByLabel("Part B deductible, 2025")).ToBeVisibleAsync();
+        var seen = await page.EvaluateAsync<string[]>("() => [...window.years]");
+        Assert.All(seen, y => Assert.Matches("20(25|26)", y));
+    }
+
+    // An answer about one year's deductible is not another year's: the box for the line's year says why it is empty.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    public async Task A_deductible_answer_stays_with_its_year()
+    {
+        var page = await ReadyAsync(1);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+        await page.GetByLabel("Line 1 date of service").FillAsync("2025-05-01");
+        await Expect(page.GetByLabel("Part B deductible, 2025")).ToHaveValueAsync("unknown");
+        await Expect(page.Locator("#deductible-hint")).ToHaveTextAsync("Your answer was for 2026. Each year has its own deductible.");
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
+        await Expect(page.GetByLabel("Part B deductible, 2026")).ToHaveValueAsync("met");
+        await Expect(page.Locator("#deductible-hint")).ToHaveTextAsync("What the patient pays first each year.");
+    }
+
+    // A code with several rates, for the place and the clinician, moves neither its own box nor what is under it.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-08")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_code_with_four_rates_moves_nothing(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            var code = Code(page, 1);
+            const string At = "e => e.getBoundingClientRect().top + scrollY";
+            // The new line has finished sliding in.
+            await page.WaitForTimeoutAsync(500);
+            var before = await code.EvaluateAsync<double>(At);
+            await code.FillAsync(PhysicianService);
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("The place and the clinician decide which.");
+            Assert.Equal(before, await code.EvaluateAsync<double>(At), 1.0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // A claim under two fee schedules: each has its own amount, and only the physician's is a choice; its range is never
+    // taken for the claim's (ENG-09, RES-06). With a field that is wrong, the answer waits and the field takes focus.
+    [Fact]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "ENG-09")]
+    public async Task Which_one_applies_counts_only_the_amounts_its_answer_decides()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync();
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, PhysicianService);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, Cane, "NU");
+            await page.Locator("#price").ClickAsync();
+            var which = page.GetByRole(AriaRole.Region, new() { Name = "Which one applies?" });
+            await Expect(which).ToContainTextAsync("Medicare pays 4 different amounts for Physician fee schedule.");
+            var panel = page.Locator("app-price-panel .figures");
+            await Expect(panel).ToContainTextAsync("Medicare allows, Equipment and supplies");
+            await Expect(panel).ToContainTextAsync("Medicare allows, Physician fee schedule");
+            await Expect(panel.Locator(".total")).ToHaveCountAsync(2);
+
+            await page.GetByLabel("Line 2 units").FillAsync("x");
+            await which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" }).ClickAsync();
+            await Expect(which).ToBeVisibleAsync();
+            await Expect(page.GetByLabel("Line 2 units")).ToBeFocusedAsync();
+            await page.GetByLabel("Line 2 units").FillAsync("1");
+            await which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" }).ClickAsync();
+            await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // The next claim is usually at the same office: its place stays, the patient's deductible and lines go (WS-07).
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_new_claim_keeps_the_office_and_forgets_the_patient()
+    {
+        var page = await PricedAsync();
+        await page.Locator("#setting").SelectOptionAsync("nonFacility");
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+        await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
+        await Expect(page.Locator(".line")).ToHaveCountAsync(0);
+        await Expect(page.GetByLabel("ZIP code")).ToHaveValueAsync(Zip);
+        await Expect(page.Locator("#setting")).ToHaveValueAsync("nonFacility");
+        await Expect(page.Locator(".deductible select")).ToHaveValueAsync("unknown");
+        await page.Locator("#undo-clear").ClickAsync();
+        await Expect(page.Locator(".line")).ToHaveCountAsync(1);
+        await Expect(page.Locator(".deductible select")).ToHaveValueAsync("met");
+    }
+
+    // A field only the server can refuse takes focus and comes into view, as one the page refuses does (DSN-09).
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "DSN-09")]
+    public async Task A_field_the_server_refuses_is_brought_into_view(int width)
+    {
+        var page = await ReadyAsync(1, width);
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("partlyMet");
+        await page.GetByLabel("Amount left to pay, 2026").FillAsync("99999");
+        await page.Locator("#price").ClickAsync();
+        await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeFocusedAsync();
+        await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeInViewportAsync();
+    }
+
+    // A number worked out on another line leads to that line's own step (EXP-10).
+    [Fact]
+    [Trait("Req", "EXP-10")]
+    public async Task Go_to_a_step_opens_the_line_it_is_on()
+    {
+        var page = await ReadyAsync(2);
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
+        await page.Locator("#price").ClickAsync();
+        var second = page.Locator("app-line-result").Nth(1);
+        await second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("math", RegexOptions.IgnoreCase) }).First.ClickAsync();
+        await second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Show every step") }).ClickAsync();
+        var numbers = second.Locator("app-math .steps button");
+        var go = second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Go to step \\d+ of line 1$") });
+        for (var i = 0; i < await numbers.CountAsync() && await go.CountAsync() == 0; i++)
+        {
+            await numbers.Nth(i).ClickAsync();
+        }
+
+        await go.ClickAsync();
+        await Expect(page.Locator("app-line-result").First.Locator("app-math li:focus")).ToBeInViewportAsync();
     }
 
     // The deductible's and the ZIP code's Changed markers never cover their label on a narrow screen (DSN-09).
@@ -2190,12 +2362,23 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
             // What the code asks about the clinician comes under the line: the box being typed in does not move.
             await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Who provided the services" })).ToBeVisibleAsync();
+            // Each field is a label over its box, whatever is said under the box: nothing lies on anything else (DSN-04).
+            var covered = await page.EvaluateAsync<string[]>(
+                """
+                () => [...document.querySelectorAll('.settings > .field, .clinician > .field')].flatMap(f => {
+                  const parts = [...f.querySelectorAll('label, input, select, .hint')].filter(e => !e.closest('.unshown')).map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.height > 0);
+                  return parts.flatMap(([a, x], i) => parts.slice(i + 1).filter(([b, y]) => !a.contains(b) && !b.contains(a) &&
+                    x.bottom > y.top + 1 && y.bottom > x.top + 1 && x.right > y.left + 1 && y.right > x.left + 1).map(([b]) => a.textContent.trim().slice(0, 40) + ' / ' + b.textContent.trim().slice(0, 40)));
+                })
+                """);
+            Assert.Empty(covered);
             Assert.Equal(before, await code.EvaluateAsync<double>("e => e.getBoundingClientRect().top"), 1.0);
 
             await page.GetByLabel("Line 1 date of service").FillAsync(Day);
             var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
             await Expect(rate).ToContainTextAsync("$");
             var units = page.GetByLabel("Line 1 units");
+            await page.WaitForTimeoutAsync(500);
             var place = await units.EvaluateAsync<double>("e => e.getBoundingClientRect().top + scrollY");
             await units.FillAsync("2");
 

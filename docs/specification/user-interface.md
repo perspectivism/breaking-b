@@ -102,7 +102,7 @@ Desktop:
 +------------------------------------------------------------------------------+
 | Price a claim                              [Import CSV] [Paste rows]         |
 | +--------------------------------------------------+ +---------------------+ |
-| | ZIP [   ] Deductible, 2026 [v] Place of service [v]| Medicare allows     | |
+| | ZIP [   ] Place of service [v] Deductible, 2026 [v]| Medicare allows     | |
 | | <state, locality>     > Advanced pricing         | | $<amount>           | |
 | +--------------------------------------------------+ |                     | |
 | [ Search for a code or a service                   ] | [   Price claim   ] | |
@@ -124,8 +124,8 @@ Phone:
 +----------------------------+
 | Breaking B          [menu] |
 | ZIP code [      ]          |
-| Part B deductible, 2026 [v]|
 | Place of service [      v] |
+| Part B deductible, 2026 [v]|
 | [ Search code or service ] |
 | +------------------------+ |
 | | Line 1    [copy] [bin] | |
@@ -143,7 +143,7 @@ Phone:
 +----------------------------+
 ```
 
-**New claim** is under **Price claim** in the panel, or on a phone in the top row. After pricing the page rests at the estimate, so **Start a new claim** stands beside its heading, too. A press leaves **Undo** beside it. The empty claim's text links to what it names: the search box, **Import CSV** and **Paste rows**.
+**New claim** is under **Price claim** in the panel, or on a phone in the top row. After pricing the page rests at the estimate, so **Start a new claim** stands beside its heading, too. A press keeps the office's ZIP code and place of service, clears the rest and leaves **Undo** beside it. The empty claim's text links to what it names: the search box, **Import CSV** and **Paste rows**.
 
 Every screen says under its title what it is for and when to come to it; Administration says so once above its tabs, too.
 
@@ -514,17 +514,17 @@ It opens on one page with one main button (ADM-10):
 | | > Read the license and what you confirm                                  | |
 | | ...                                                                      | |
 | +--------------------------------------------------------------------------+ |
+| [                     Accept all and start pricing                         ] |
+| Choosing this accepts every license above and confirms its statements.       |
 | Getting Medicare's prices ready                      About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
-| <what is happening, and that nobody has to wait for it>                      |
-| [                     Accept all and start pricing                         ] |
-| Choosing this accepts every license above and confirms its statements.       |
+| <what can be priced now, and what is available soon>                         |
 | Prefer to choose? Choose licenses and settings                               |
 +------------------------------------------------------------------------------+
 ```
 
-The button waits until every license's text has been read, which comes before any file. After setup the same bar stands above every screen until the load ends, with each payment system as ready to price, loading now or up next (ENG-14).
+The button waits until every license's text has been read, which comes before any file. After setup the same bar stands above every screen until the load ends, with the payment systems that can be priced now and those available soon (ENG-14).
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 

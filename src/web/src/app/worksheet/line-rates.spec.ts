@@ -6,6 +6,7 @@ function line(
   estimates: readonly {
     readonly value: string | null;
     readonly setting?: string;
+    readonly system?: string;
     readonly basis?: string;
     readonly why?: string;
   }[],
@@ -13,7 +14,7 @@ function line(
 ): Line {
   return {
     estimates: estimates.map((e) => ({
-      paymentSystem: 'physician-fee-schedule',
+      paymentSystem: e.system ?? 'physician-fee-schedule',
       setting: e.setting ?? null,
       facts: { geographicBasis: e.basis ?? 'local' },
       amounts: {
@@ -33,7 +34,7 @@ describe('ratesOf [WS-08]', () => {
           { value: '10.00', setting: 'nonFacility' },
         ]),
       ),
-    ).toEqual({ kind: 'rates', more: 0, national: false, rates: [{ label: '', value: '10.00' }] });
+    ).toEqual({ kind: 'rates', national: false, rates: [{ label: '', value: '10.00' }] });
   });
 
   it('names what each rate applies to when they differ', () => {
@@ -44,6 +45,26 @@ describe('ratesOf [WS-08]', () => {
       ]),
     );
     expect(rate.kind === 'rates' && rate.rates.map((r) => r.value)).toEqual(['8.00', '10.00']);
+    expect(rate.kind === 'rates' && rate.rates.every((r) => r.label !== '')).toBe(true);
+  });
+
+  it('shows the range of more than two, and never one across payment systems', () => {
+    const many = line([
+      { value: '8.00', setting: 'facility' },
+      { value: '100.00', setting: 'nonFacility' },
+      { value: '9.00', setting: 'facility' },
+    ]);
+    expect(ratesOf(many)).toMatchObject({ rates: [{ label: '', value: '8.00', to: '100.00' }] });
+    const mixed = line([
+      { value: '8.00', setting: 'facility' },
+      { value: '10.00', setting: 'nonFacility' },
+      { value: '500.00', system: 'asc' },
+    ]);
+    const rate = ratesOf(mixed);
+    expect(rate.kind === 'rates' && rate.rates.map((r) => [r.value, r.to])).toEqual([
+      ['8.00', '10.00'],
+      ['500.00', undefined],
+    ]);
     expect(rate.kind === 'rates' && rate.rates.every((r) => r.label !== '')).toBe(true);
   });
 

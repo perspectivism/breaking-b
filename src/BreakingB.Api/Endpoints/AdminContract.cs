@@ -12,11 +12,14 @@ public sealed record PaymentModifiersBody(
     [property: Description("Every role, in key order, with what the current manual says and what an Admin confirmed.")] IReadOnlyList<PaymentModifierState> Roles,
     [property: Description("Roles that share a modifier in the lists in use, other than those the manual shares.")] IReadOnlyList<string> Warnings)
 {
+    [Description("Which confirmation the lists show, to send back when saving; empty before the first.")]
+    public string Version { get; init; } = "";
+
     public static async Task<PaymentModifiersBody> ReadAsync(NpgsqlConnection connection)
     {
         var states = await PaymentModifiers.ReadAsync(connection);
         return await PaymentModifiers.EnabledAsync(connection)
-            ? new(true, states, PaymentModifiers.Warnings(PaymentModifiers.InUse(states)))
+            ? new(true, states, PaymentModifiers.Warnings(PaymentModifiers.InUse(states))) { Version = PaymentModifiers.VersionOf(states) }
             : new(false, [.. states.Select(s => s with { Found = [], Words = null, Confirmed = null, ConfirmedFromCms = null })], []);
     }
 }
@@ -44,7 +47,8 @@ public sealed record LicensesBody(
 /// <summary>Every role's payment modifiers, confirmed at once (ADR 0021).</summary>
 public sealed record PaymentModifierConfirmation(
     [property: Description("The modifiers by role key. An empty list says the role has no modifier.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Modifiers,
-    [property: Description("CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something.")] IReadOnlyDictionary<string, IReadOnlyList<string>>? Seen = null);
+    [property: Description("CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something.")] IReadOnlyDictionary<string, IReadOnlyList<string>>? Seen = null,
+    [property: Description("The version from the GET. Refused when another Admin saved since, so nobody's lists are overwritten unseen; not compared without it.")] string? Version = null);
 
 /// <summary>The CPT content page (ADM-02): what is in force, what the Admin chose, and what they may accept.</summary>
 public sealed record CptBody(
@@ -153,7 +157,8 @@ public sealed record AdminStatus(
             warnings.Add(new("no_admin", "No one holds the Admin role. Assign one in Entra to keep this instance managed.", "roles"));
         }
 
-        foreach (var (reason, count) in held)
+        // Each held release's own notice below says which and why, so only those waiting for a license are counted here.
+        foreach (var (reason, count) in held.Where(h => h.Reason == "license" || notices.All(n => n.Kind != "held")))
         {
             warnings.Add(reason == "license"
                 ? new("license", $"{Files(count, "waits", "wait")} for a license nobody has accepted.", "licenses")
@@ -179,7 +184,8 @@ public sealed record AdminStatus(
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
-            [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))]) { FileCheck = await FileChecks.ReadAsync(connection) };
+            [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))])
+        { FileCheck = await FileChecks.ReadAsync(connection) };
     }
 
     private static string Files(int count, string one, string many) => count == 1 ? $"1 of Medicare's files {one}" : $"{count} of Medicare's files {many}";

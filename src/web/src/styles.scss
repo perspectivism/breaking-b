@@ -433,9 +433,25 @@ details[open]::details-content {
   visibility: hidden;
 }
 
+// A screen being filled, for the moment before it is whole; what is hidden takes its room but is never seen to move. Here,
+// since a component's own styles do not reach the screen the router puts in it.
+main.drawing > * {
+  visibility: hidden;
+}
+
 // What the ZIP code lookup says keeps room for its longest text, so nothing below it moves when the answer comes.
 .zip-where {
   min-height: 3.25rem;
+}
+
+@media (width < 48rem) {
+  .zip-where {
+    min-height: 4.75rem;
+  }
+
+  #setting-hint {
+    min-height: 2lh;
+  }
 }
 
 // On a narrow screen what a worksheet setting needs takes a line of its own, and its Changed marker the label's top
@@ -541,7 +557,8 @@ details[open]::details-content {
   padding: 0;
   list-style: none;
 
-  a {
+  a,
+  .tab {
     display: block;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-control);
@@ -559,7 +576,7 @@ details[open]::details-content {
 }
 
 @media (width < 48rem) {
-  .tabs a {
+  .tabs :is(a, .tab) {
     padding-inline: var(--space-2);
   }
 }

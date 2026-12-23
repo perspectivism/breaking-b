@@ -173,6 +173,19 @@ describe('The deductible choice (ADJ-07)', () => {
   });
 });
 
+describe('The place an estimate is for (PS-06)', () => {
+  it('says in view that an area stands in for a hospital', () => {
+    const priced = line('1', []);
+    expect(facts(groups([priced], [])[0]).geography).toEqual(['Priced for the location entered']);
+    for (const reason of ['area_wage_index', 'hospital_not_known']) {
+      priced.estimates[0].facts.defaults = [{ reason, text: '' }];
+      expect(facts(groups([priced], [])[0]).geography).toEqual([
+        'Estimated for the area, because no hospital was chosen',
+      ]);
+    }
+  });
+});
+
 describe('An entered deductible (ADJ-07)', () => {
   const dates = ['2025-12-30', '2026-01-02', '2026-03-01'];
 

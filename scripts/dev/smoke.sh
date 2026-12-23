@@ -24,7 +24,7 @@
 #       snapshot of it, or "local" for any other build.
 #
 # The synthetic configuration (docs/deployment/helm.md#host-test) loads
-# no data, so pricing answers 422 no_data_for_date with every amount
+# no data, so pricing answers 422 still_loading with every amount
 # null: the request still passes sign-in, the rate limit, the engine and
 # the problem-details contract (API-03, RES-04). Runs under POSIX sh with
 # curl 7.75 or later, in the pinned curl image or on a workstation.
@@ -83,11 +83,13 @@ check() {
   # A HCPCS Level II code (a cane) in a made-up ZIP code, built here so no file holds one.
   zip="$(printf '%05d' 10)"
   line="{\"lines\":[{\"id\":\"1\",\"code\":\"E0100\",\"dateOfService\":\"2026-05-01\",\"location\":{\"zip\":\"$zip\"}}]}"
+  # With nothing listed yet every file is still to come; releases up to 0.1.0 say there is no data for the date.
   [ "$(status POST "$base/api/v1/price" "$line")" = 422 ] \
-    && has '"type":"/problems/estimate-unavailable"' && has '"reason":"no_data_for_date"' \
+    && has '"type":"/problems/estimate-unavailable"' \
+    && { has '"reason":"still_loading"' || has '"reason":"no_data_for_date"'; } \
     && has '"amounts":{"feeSchedule":null,"allowed":null,"medicarePayment":null,"patientResponsibility":null}' \
     || fail "synthetic pricing request"
-  ok "synthetic pricing request: 422 no_data_for_date"
+  ok "synthetic pricing request: 422 without data"
 
   [ "$(status POST "$base/api/v1/price" '{"lines":[{"id":1}]}')" = 400 ] && has '"status":400' || fail "request of the wrong shape"
   ok "request of the wrong shape: 400"

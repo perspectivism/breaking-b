@@ -1,4 +1,4 @@
-import { changesOf, named, subjectOf } from './audit-words';
+import { changesOf, lasting, named, subjectOf } from './audit-words';
 
 describe('audit words [ADM-08]', () => {
   it('lists only what changed, as it was and as it is now', () => {
@@ -22,5 +22,19 @@ describe('audit words [ADM-08]', () => {
   it('names settings in words and drops identifiers from subjects', () => {
     expect(named('roll_back')).toBe('Roll back');
     expect(subjectOf('dmepos 00000000-0000-7000-8000-000000000031')).toBe('dmepos');
+  });
+});
+
+describe('what changed', () => {
+  it('writes durations in words, and leaves out what only one side records [ADM-07]', () => {
+    expect(lasting('12:00:00')).toBe('12 hours');
+    expect(lasting('1.00:00:00')).toBe('1 day');
+    expect(lasting('1.01:30:00')).toBe('1 day 1 hour 30 minutes');
+    expect(changesOf({ checkEvery: '12:00:00' }, { checkEvery: '1.00:00:00' })).toEqual([
+      { name: 'Check every', was: '12 hours', now: '1 day' },
+    ]);
+    expect(changesOf({ status: 'held' }, { action: 'retry' })).toEqual([
+      { name: 'Action', was: 'nothing', now: 'retry' },
+    ]);
   });
 });

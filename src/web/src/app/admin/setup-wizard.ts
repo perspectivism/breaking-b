@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { focusLater } from '../shared/focus-later';
 import { LoadBar } from '../shared/load-bar';
 import { Status } from '../shared/status';
 import { loadEnded } from '../core/setup-load';
@@ -191,10 +192,10 @@ const followEvery = 3000;
                   @for (l of toAccept(); track l.id) {
                     <section [attr.aria-labelledby]="'start-' + l.id">
                       <h2 [id]="'start-' + l.id">{{ l.name }}</h2>
-                      <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
                       @if (readable(l)) {
                         <details>
                           <summary>Read the license and what you confirm</summary>
+                          <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
                           <p>Accepting it confirms:</p>
                           <ul>
                             @for (statement of l.statements; track $index) {
@@ -223,19 +224,8 @@ const followEvery = 3000;
                   Breaking B loads Medicare's {{ year }} prices and opens your first claim.
                 </p>
               }
-              <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
-              <div class="loading-files">
-                <app-load-bar [compact]="true" [progress]="progress()" />
-                @if (!loaded()) {
-                  <p class="hint">
-                    You do not have to wait for this: accept now, and it goes on while you enter
-                    your claim. What loads before you accept needs no license; the rest waits for
-                    you.
-                  </p>
-                }
-              </div>
               @if (failure()) {
-                <p role="alert">
+                <p role="alert" id="setup-failure" tabindex="-1">
                   <app-status kind="critical">Not started</app-status> {{ failure() }}
                 </p>
               }
@@ -269,6 +259,16 @@ const followEvery = 3000;
                   Choose licenses and settings
                 </button>
               </p>
+              <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
+              <div class="loading-files">
+                <app-load-bar [compact]="true" [progress]="progress()" />
+                @if (!loaded()) {
+                  <p>
+                    <strong>You can start right away.</strong> Accept the licenses and enter your
+                    first claim. Each price becomes available as soon as it is ready.
+                  </p>
+                }
+              </div>
             } @else if (licensesFailed()) {
               <p role="alert">
                 <app-status kind="critical">The licenses could not be read.</app-status>
@@ -280,7 +280,7 @@ const followEvery = 3000;
           </div>
         }
         @case ('licenses') {
-          <h2>Licenses</h2>
+          <h2 id="setup-licenses" tabindex="-1">Licenses</h2>
           <p>
             Some codes in Medicare's files belong to others: CPT codes to the American Medical
             Association, dental codes to the American Dental Association, provider taxonomy codes to
@@ -514,7 +514,7 @@ const followEvery = 3000;
         @if (busy()) {
           <progress aria-label="Finishing setup"></progress>
         }
-        <p role="status" class="hint">{{ notice() }}</p>
+        <p role="status" class="hint" id="setup-notice" tabindex="-1">{{ notice() }}</p>
       </div>
     } @else if (failed()) {
       <p role="alert">
@@ -753,6 +753,7 @@ export class SetupWizard {
     if (!this.busy()) {
       this.notice.set('');
       this.step.set('licenses');
+      focusLater('setup-licenses');
     }
   }
 
@@ -808,7 +809,8 @@ export class SetupWizard {
           ingestion: this.ingestion(),
           ai: this.ai(),
           webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),
-          useMedicareLists: ama !== undefined && this.useLists(),
+          // Kept without the license too: its lists are then used once someone accepts it (ADR 0021).
+          useMedicareLists: this.useLists(),
         }),
       );
     } catch (error) {
@@ -816,6 +818,7 @@ export class SetupWizard {
       this.busy.set(false);
       this.notice.set(this.step() === 'start' ? '' : refusal(error));
       this.failure.set(this.step() === 'start' ? refusal(error) : '');
+      focusLater('setup-failure', 'setup-notice');
       return;
     }
 

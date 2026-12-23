@@ -66,7 +66,8 @@ public class WebApp : ApiFactory
         ReducedMotion motion = ReducedMotion.NoPreference,
         string? identity = null,
         bool touch = false,
-        string? roles = null)
+        string? roles = null,
+        float scale = 1)
     {
         var headers = new Dictionary<string, string>();
         if (identity is not null)
@@ -86,6 +87,7 @@ public class WebApp : ApiFactory
             ColorScheme = scheme,
             ReducedMotion = motion,
             HasTouch = touch,
+            DeviceScaleFactor = scale,
             ExtraHTTPHeaders = headers.Count == 0 ? null : headers,
         });
         await context.AddInitScriptAsync("""

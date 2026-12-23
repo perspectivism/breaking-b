@@ -73,11 +73,6 @@ main {
   padding: var(--space-5) var(--space-4);
 }
 
-// A screen being filled, for the moment before it is whole; what is hidden takes its room but is never seen to move.
-main.drawing > * {
-  visibility: hidden;
-}
-
 main:focus {
   outline: none;
 }

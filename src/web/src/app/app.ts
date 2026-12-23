@@ -15,6 +15,27 @@ import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
 import { ToTop } from './shell/to-top';
 
+const sectionsKey = 'breaking-b.sections';
+
+function remember(sections: readonly string[]): void {
+  try {
+    localStorage.setItem(sectionsKey, JSON.stringify(sections));
+  } catch {
+    // Without storage the next visit keeps room for every screen.
+  }
+}
+
+function remembered(): readonly string[] {
+  // Before the first sign-in here, those everyone has.
+  const most = ['Worksheet', 'Bulk jobs', 'Medicare data'];
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(sectionsKey) ?? 'null');
+    return Array.isArray(kept) ? kept.filter((s) => typeof s === 'string') : most;
+  } catch {
+    return most;
+  }
+}
+
 /** Every screen's header (name, the screens, theme, help) and footer (About, glossary, version). */
 @Component({
   imports: [
@@ -46,6 +67,8 @@ export class App {
     { path: '/data', text: 'Medicare data' },
     ...(this.account.isAdmin() ? [{ path: '/admin', text: 'Administration' }] : []),
   ]);
+  /** The screens' names as they were last time, or those everyone has: their row keeps its place until sign-in says which. */
+  protected readonly expected = remembered();
   protected readonly noAdmin = computed(() => {
     const state = this.account.state();
     return state.kind === 'signedIn' && state.noAdmin;
@@ -55,7 +78,8 @@ export class App {
       filter((e) => e instanceof NavigationEnd),
       map((e) => e.urlAfterRedirects),
     ),
-    { initialValue: this.router.url },
+    // Until the first page is known, nothing is drawn for it: a banner would come and go (DSN-04).
+    { initialValue: this.router.navigated ? this.router.url : '' },
   );
   /**
    * What needs an Admin, each with the page to go to (ING-07, ING-14); none while Medicare's files still load, which the
@@ -65,6 +89,7 @@ export class App {
     const state = this.account.state();
     if (
       state.kind !== 'signedIn' ||
+      this.url() === '' ||
       this.url().startsWith('/admin') ||
       this.setupLoad.state()?.running === true
     ) {
@@ -124,6 +149,12 @@ export class App {
   private readonly watch = inject(DataWatch);
 
   constructor() {
+    effect(() => {
+      const { kind } = this.account.state();
+      if (kind === 'signedIn') {
+        remember(this.account.ready() ? this.sections().map((s) => s.text) : []);
+      }
+    });
     effect(() => {
       if (this.account.ready()) {
         untracked(() => {

@@ -7725,6 +7725,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `modifiers` | map of string[] | yes | The modifiers by role key. An empty list says the role has no modifier. |
 | `seen` | map of string[] |  | CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something. |
+| `version` | string |  | The version from the GET. Refused when another Admin saved since, so nobody's lists are overwritten unseen; not compared without it. |
 
 ### PaymentModifiersBody
 
@@ -7733,6 +7734,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `enabled` | boolean | yes | Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none. |
 | `roles` | [PaymentModifierState](#paymentmodifierstate)[] | yes | Every role, in key order, with what the current manual says and what an Admin confirmed. |
 | `warnings` | string[] | yes | Roles that share a modifier in the lists in use, other than those the manual shares. |
+| `version` | string |  | Which confirmation the lists show, to send back when saving; empty before the first. |
 
 ### PaymentModifierState
 

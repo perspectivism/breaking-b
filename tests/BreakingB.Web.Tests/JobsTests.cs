@@ -45,7 +45,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var zip = claim.GetByLabel("Line 1 ZIP code");
         await zip.FillAsync("123");
         await Expect(zip).Not.ToHaveAttributeAsync("aria-invalid", "true");
-        await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
+        // A slow press: the error waits for its end, or Save would move from under the pointer and the press be lost.
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync(new() { Delay = 300 });
         await Expect(zip).ToBeFocusedAsync();
         await Expect(claim.Locator("#edit-1-zip-error")).ToHaveTextAsync("Enter five digits, or nine.");
         await zip.FillAsync(TestWorld.Zip);

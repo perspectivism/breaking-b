@@ -173,3 +173,8 @@ p {
     display: none;
   }
 }
+
+// Room for two lines, so a longer sentence never moves the button.
+.progress {
+  min-height: 3rem;
+}

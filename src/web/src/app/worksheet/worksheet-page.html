@@ -129,8 +129,33 @@
         </div>
       </div>
 
-      <!-- The ZIP code, the deductible and the place of service never move: what a choice or a code adds comes after them, in
-           rows of its own (DSN-09). -->
+      <!-- The ZIP code and the place of service never move: what a date, a choice or a code adds comes after them (DSN-09). -->
+      <div class="field">
+        <label for="setting">
+          Place of service
+          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
+            >Changed</app-status
+          >
+        </label>
+        <div class="control">
+          <select
+            id="setting"
+            [disabled]="locked()"
+            [value]="worksheet().setting"
+            aria-describedby="setting-hint"
+            (change)="setWorksheet('setting', $any($event.target).value)"
+          >
+            <option value="">Not known</option>
+            <option value="nonFacility">Office (11)</option>
+            <option value="facility">Facility, such as a hospital</option>
+            <option value="asc">Ambulatory surgical center (24)</option>
+            <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
+          </select>
+          <p id="setting-hint" class="hint">
+            {{ settingHint() }}
+          </p>
+        </div>
+      </div>
       <!-- One box a year, each under a label of its own (ADJ-07). -->
       @for (year of years(); track year) {
         <div class="field deductible">
@@ -175,37 +200,17 @@
               }
             }
             @if ($first) {
-              <p id="deductible-hint" class="hint">What the patient pays first each year.</p>
+              <p id="deductible-hint" class="hint">
+                @if (otherYear(); as other) {
+                  Your answer was for {{ other }}. Each year has its own deductible.
+                } @else {
+                  What the patient pays first each year.
+                }
+              </p>
             }
           </div>
         </div>
       }
-      <div class="field">
-        <label for="setting">
-          Place of service
-          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
-            >Changed</app-status
-          >
-        </label>
-        <div class="control">
-          <select
-            id="setting"
-            [disabled]="locked()"
-            [value]="worksheet().setting"
-            aria-describedby="setting-hint"
-            (change)="setWorksheet('setting', $any($event.target).value)"
-          >
-            <option value="">Not known</option>
-            <option value="nonFacility">Office (11)</option>
-            <option value="facility">Facility, such as a hospital</option>
-            <option value="asc">Ambulatory surgical center (24)</option>
-            <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
-          </select>
-          <p id="setting-hint" class="hint">
-            {{ settingHint() }}
-          </p>
-        </div>
-      </div>
       @if (located(); as l) {
         @if ((l.kind === "done" && l.location.status === "notFound") || worksheet().state) {
           <div class="field">
@@ -458,15 +463,21 @@
                     </p>
                     <div [class.before]="rate?.kind === 'loading'">
                       @for (r of shown.rates; track r.label + r.value) {
-                        <p class="fade" [class.several]="shown.rates.length > 1">
+                        <p
+                          class="fade"
+                          [class.several]="shown.rates.length > 1"
+                          [class.range]="r.to"
+                        >
                           @if (r.label) {
                             <span class="hint">{{ r.label }}</span>
                           }
-                          <span class="value">{{ dollars(r.value) }}</span>
+                          <span class="value"
+                            >{{ dollars(r.value) }}{{ r.to ? " to " + dollars(r.to) : "" }}</span
+                          >
                         </p>
                       }
-                      @if (shown.more > 0) {
-                        <p class="hint">and {{ shown.more }} more in the estimate</p>
+                      @if (ranged(shown)) {
+                        <p class="hint">The place and the clinician decide which.</p>
                       }
                     </div>
                   } @else if (rate?.kind === "loading") {
@@ -1014,23 +1025,25 @@
                   >Changed</app-status
                 >
               </label>
-              <input
-                [id]="id('mipsPercent', null)"
-                type="text"
-                inputmode="decimal"
-                [value]="worksheet().mipsPercent"
-                [readOnly]="locked()"
-                [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
-                [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
-                (input)="setClinician('mipsPercent', $any($event.target).value)"
-                (blur)="leave('mipsPercent', null)"
-              />
-              <p id="mips-hint" class="hint">
-                The percent on the clinician's payments this year, such as -2.25.
-              </p>
-              @if (problem("mipsPercent", null); as message) {
-                <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
-              }
+              <div class="control">
+                <input
+                  [id]="id('mipsPercent', null)"
+                  type="text"
+                  inputmode="decimal"
+                  [value]="worksheet().mipsPercent"
+                  [readOnly]="locked()"
+                  [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
+                  [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
+                  (input)="setClinician('mipsPercent', $any($event.target).value)"
+                  (blur)="leave('mipsPercent', null)"
+                />
+                <p id="mips-hint" class="hint">
+                  The percent on the clinician's payments this year, such as -2.25.
+                </p>
+                @if (problem("mipsPercent", null); as message) {
+                  <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+                }
+              </div>
             </div>
           </fieldset>
         }
@@ -1195,7 +1208,7 @@
   </button>
   <p class="cleared" role="status">
     @if (store.cleared()) {
-      Ready for a new claim.
+      Ready for a new claim{{ worksheet().zip || worksheet().setting ? " at the same place" : "" }}.
       <button id="undo-clear" type="button" class="link" (click)="undoClear($event)">Undo</button>
     } @else if (store.undone() && worksheet().lines.length > 0) {
       Claim restored.

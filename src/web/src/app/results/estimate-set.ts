@@ -98,8 +98,8 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
         <h3 [id]="prefix() + 'which'">Which one applies?</h3>
         <p>
-          Medicare pays {{ groups().length }} different amounts here. Answer below and only the one
-          that applies stays.
+          Medicare pays {{ choices().count }} different amounts for {{ choices().systems }}. Answer
+          below and only the one that applies stays.
         </p>
         @if (open().place) {
           <div role="group" [attr.aria-labelledby]="prefix() + 'which-place'">
@@ -489,6 +489,20 @@ export class EstimateSet {
         has((g) => g.setting === 'nonFacility'),
       status:
         ws.qpStatus === '' && has((g) => g.qpStatus === 'qp') && has((g) => g.qpStatus === 'notQp'),
+    };
+  });
+
+  /** How many amounts the open questions decide between, and whose: another payment system's amount is no alternative. */
+  protected readonly choices = computed(() => {
+    const systems = [...new Set(this.groups().map((g) => g.system))].filter(
+      (s) => this.groups().filter((g) => g.system === s).length > 1,
+    );
+    return {
+      count: this.groups().filter((g) => systems.includes(g.system)).length,
+      systems:
+        systems.length === 1 && this.groups().every((g) => g.system === systems[0])
+          ? 'this claim'
+          : systems.map(systemName).join(' and '),
     };
   });
 

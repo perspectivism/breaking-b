@@ -163,6 +163,15 @@ export function geographyName(basis: string): string {
   return geographyNames[basis] ?? basis;
 }
 
+/** What place an estimate is for: a hospital's own rate can differ from the area's that stands in for it (PS-06). */
+function placeOf(estimate: Schemas['EstimateBody']): string {
+  return estimate.facts.defaults.some((d) => areaOnly.includes(d.reason))
+    ? 'Estimated for the area, because no hospital was chosen'
+    : geographyName(estimate.facts.geographicBasis);
+}
+
+const areaOnly: readonly string[] = ['area_wage_index', 'hospital_not_known'];
+
 const checkWords: Readonly<Record<string, string>> = {
   checked: 'Checked',
   partiallyChecked: 'Partially checked',
@@ -331,7 +340,7 @@ export function facts(group: Group): Facts {
   return {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
-    geography: unique(group.entries.map((e) => geographyName(e.estimate.facts.geographicBasis))),
+    geography: unique(group.entries.map((e) => placeOf(e.estimate))),
     defaults: [...defaults.values()].filter((d) => d.reason !== unknownDeductible),
     deductible: defaults.get(unknownDeductible) ?? null,
   };
@@ -630,7 +639,7 @@ export function calculation(
     );
   }
   out.push(estimate.facts.dateBasis.text);
-  out.push(geographyName(estimate.facts.geographicBasis));
+  out.push(placeOf(estimate));
   for (const d of estimate.facts.defaults) {
     out.push(d.text);
   }

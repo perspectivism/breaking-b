@@ -37,8 +37,8 @@ files:
     fields: &rankFields
       code: { column: HCPCS Code, type: code }
       rank: { column: Rank Used for Primary Assignment, type: money }
-    ignore: &rankIgnore
-      [
+    ignore:
+      &rankIgnore [
         Short Descriptor,
         SI,
         APC Assignment,
@@ -49,7 +49,8 @@ files:
         Deleted Code,
       ]
   # The 2027 file CMS posted again on December 22, 2026 has the ranks in addendum J's workbook only, which is read only
-  # under the CPT license: a workbook has no copy without its Level I rows (CPT-09).
+  # under the CPT license: a workbook has no copy without its Level I rows (CPT-09). The 2026 download has both; its CSV is
+  # read.
   - table: opps_rank
     member: '\d{4} (NFRM|FR) Addendum J[ .0-9]*\.xlsx'
     absentBefore: 2027-01-01
