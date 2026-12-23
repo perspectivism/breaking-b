@@ -1452,11 +1452,14 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var second = page.Locator("app-line-result").Nth(1);
         await second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("math", RegexOptions.IgnoreCase) }).First.ClickAsync();
         await second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Show every step") }).ClickAsync();
-        var numbers = second.Locator("app-math .steps button");
+        var numbers = second.Locator("app-math .steps button.value[aria-expanded]");
+        await Expect(numbers.First).ToBeVisibleAsync();
         var go = second.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Go to step \\d+ of line 1$") });
         for (var i = 0; i < await numbers.CountAsync() && await go.CountAsync() == 0; i++)
         {
+            // Where the number came from is drawn before the next is pressed, which would close it.
             await numbers.Nth(i).ClickAsync();
+            await Expect(numbers.Nth(i)).ToHaveAttributeAsync("aria-expanded", "true");
         }
 
         await go.ClickAsync();
