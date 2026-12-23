@@ -73,7 +73,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         await page.GotoAsync("/");
 
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").PressSequentiallyAsync(Cane);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").PressSequentiallyAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");

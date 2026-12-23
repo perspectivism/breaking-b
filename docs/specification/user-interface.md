@@ -141,7 +141,7 @@ Phone:
 +----------------------------+
 ```
 
-Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with **Undo** Line 3 removed: E0100 NU, 2026-05-01, 1 unit. under the lines until the next price. **Undo** and **Redo** appear once there is an edit to undo or redo. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with a note (**Undo** Line 3 removed: E0100 NU, 2026-05-01, 1 unit) under the lines until the next price. **Add a line**, **Undo** and **Redo** are always under the lines, and **Restore last priced inputs** once there is an estimate, each dimmed while it has nothing to do, so none moves. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
 Paste preview, both widths (the table scrolls in its own box on a phone):
 

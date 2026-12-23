@@ -71,6 +71,8 @@ const noteHold = 300;
 const copyShown = 80;
 /** How much of a copy showing already counts as a sign of it, in pixels. */
 const copyHint = 24;
+/** How long the note over Duplicate says where the copy is, in milliseconds. */
+const copiedShown = 4000;
 
 /** What to say for a line that came, given its number, and when it was asked for. */
 interface News {
@@ -574,16 +576,16 @@ export class WorksheetPage {
     const left = lines.length - 1;
     this.say(
       `Line ${String(at + 1)} removed${line ? `: ${this.summary(line)}` : ''}. ` +
-        `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left. ` +
-        'Undo is in the note under the lines.',
+        `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left.` +
+        // A blank line leaves no note.
+        (this.store.removed().some((r) => r.line.key === key)
+          ? ' Undo is in the note under the lines.'
+          : ''),
     );
     this.afterRender(() => {
       const now = this.worksheet().lines;
       const next = now.at(Math.min(at, now.length - 1));
-      this.moveTo(
-        document.getElementById(next ? 'remove-' + next.key : 'add-line') ??
-          document.getElementById('add-first-line'),
-      );
+      this.moveTo(document.getElementById(next ? 'remove-' + next.key : 'add-line'));
     });
   }
 
@@ -707,15 +709,21 @@ export class WorksheetPage {
 
   /** Says something for screen readers, heard again even when it repeats (WS-06). */
   private say(text: string, after = false): void {
-    // Fields that appear just after an Undo, Redo or Restore was said are added to it, once, so neither replaces the
-    // other and the first is not said again.
+    // Fields that appear just after an Undo, Redo or Restore was said are added after it, once, so neither replaces the
+    // other. What is said is set in a later task, so the addition waits its turn behind it.
     const now = Date.now();
     if (after && this.joinable && now - this.saidAt < 1000) {
       this.joinable = false;
-      this.appendix.set(text);
+      const joined = this.turn;
+      setTimeout(() => {
+        if (joined === this.turn) {
+          this.appendix.set(text);
+        }
+      });
       return;
     }
     this.joinable = false;
+    this.turn += 1;
     this.saidAt = now;
     this.appendix.set('');
     this.appeared.set('');
@@ -727,7 +735,9 @@ export class WorksheetPage {
   /** When something was last said, and whether fields that appear next are added to it. */
   private saidAt = 0;
   private joinable = false;
-  /** Added to what was said, as a node of its own, so only it is read. */
+  /** Counts what was said, so an addition never joins a later message. */
+  private turn = 0;
+  /** Added to what was said, in a node of its own: the region is not atomic, so only the new text is read. */
   protected readonly appendix = signal('');
 
   /**
@@ -740,17 +750,21 @@ export class WorksheetPage {
     first: string,
   ): void {
     const after = this.worksheet().lines;
+    // A line a note offers back is named as the note names it.
+    const offered = new Map(this.store.removed().map((r) => [r.line.key, r.line]));
     const gone = before
       .map((line, i) => ({ line, n: i + 1 }))
       .filter(({ line }) => !after.some((l) => l.key === line.key))
-      .map(({ line, n }) => `Line ${String(n)} removed: ${this.summary(line)}.`);
+      .map(
+        ({ line, n }) =>
+          `Line ${String(n)} removed: ${this.summary(offered.get(line.key) ?? line)}.`,
+      );
     const coming = after.filter((line) => !before.some((l) => l.key === line.key));
     for (const line of coming) {
       const how = typeof came === 'string' ? came : came(line.key);
       this.addNews(line.key, (n) => `Line ${n} ${how}: ${this.summary(line)}`);
     }
     // A priced line taken away is offered back in a note, as after Remove.
-    const offered = new Set(this.store.removed().map((r) => r.line.key));
     const noted = before.some(
       (line) => offered.has(line.key) && !after.some((l) => l.key === line.key),
     );
@@ -865,6 +879,18 @@ export class WorksheetPage {
     });
   }
 
+  /** The line last duplicated and its copy, for a moment. */
+  private readonly copied = signal<{ from: string; copy: string } | null>(null);
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The number of a line's copy just made, while it is there: the copy itself may be below the window. */
+  protected copyOf(key: string): number {
+    const copied = this.copied();
+    return copied?.from === key
+      ? this.worksheet().lines.findIndex((l) => l.key === copied.copy) + 1
+      : 0;
+  }
+
   protected duplicate(key: string, event: Event): void {
     if (this.locked() || this.justPressed(event)) {
       return;
@@ -877,14 +903,19 @@ export class WorksheetPage {
     const copy = this.worksheet().lines.find((l) => !before.has(l.key));
     if (copy) {
       this.addNews(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
+      clearTimeout(this.copiedTimer);
+      this.copied.set({ from: key, copy: copy.key });
+      this.copiedTimer = setTimeout(() => {
+        this.copied.set(null);
+      }, copiedShown);
       const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
       // From a key, when none of the copy shows, its start comes into view below the button, which stays in view. A
-      // pointer press moves nothing under the pointer: the copy is said.
-      const key = !(event instanceof MouseEvent) || event.detail === 0;
+      // pointer press moves nothing under the pointer: the note over the button says where the copy is.
+      const byKey = !(event instanceof MouseEvent) || event.detail === 0;
       this.afterRender(() => {
         const start = document.getElementById(this.id('code', copy.key))?.closest('tbody');
         if (
-          key &&
+          byKey &&
           button &&
           start &&
           start.getBoundingClientRect().top > window.innerHeight - copyHint
@@ -904,7 +935,7 @@ export class WorksheetPage {
 
   /** Discards pending edits; what came back or went is said, and focus goes to the Edits Undo, which can take it back. */
   protected restoreInputs(event: Event): void {
-    if (this.locked() || this.justPressed(event)) {
+    if (this.locked() || this.justPressed(event) || !this.store.markers().pending) {
       return;
     }
     const before = this.worksheet().lines;

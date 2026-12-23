@@ -99,7 +99,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");

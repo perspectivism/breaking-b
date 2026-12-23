@@ -141,7 +141,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     private async Task<byte[]> WorksheetHospitalAsync()
     {
         var page = await OpenAsync(1280);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Visit);
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
         await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
@@ -354,7 +354,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         {
             var page = await OpenAsync(1280);
             await page.GetByLabel("ZIP code").FillAsync(Zip);
-            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
             await page.GetByLabel("Line 1 code").FillAsync(Cane);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
             await page.GetByLabel("Line 1 date of service").FillAsync("2027-02-01");
@@ -453,7 +453,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         var page = await OpenAsync(width);
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);

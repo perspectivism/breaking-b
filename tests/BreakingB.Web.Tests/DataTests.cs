@@ -29,7 +29,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     {
         var page = await OpenAsync(width);
         // A worksheet line, so a load ended on this page makes it ask again what it needs (WS-02).
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         var asked = 0;
@@ -113,7 +113,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     public async Task Search_offers_to_load_the_codes_for_a_date_not_loaded()
     {
         var page = await OpenAsync();
-        var add = page.GetByRole(AriaRole.Button, new() { Name = "add a line" });
+        var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" });
         await add.ClickAsync();
         await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-03");
         var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
@@ -137,7 +137,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         try
         {
             var page = await OpenAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
             await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-03");
             await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync(Cane);
 
@@ -158,7 +158,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     public async Task Load_data_and_reprice_loads_the_missing_release_then_prices_again()
     {
         var page = await OpenAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
@@ -284,7 +284,7 @@ public sealed class LoadWhileEditingTests(DataTests.App web) : IClassFixture<Dat
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
@@ -311,7 +311,7 @@ public sealed class LoadThenFailedRepriceTests(DataTests.App web) : IClassFixtur
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
@@ -338,7 +338,7 @@ public sealed class LoadAfterClickingThePageTests(DataTests.App web) : IClassFix
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
@@ -368,7 +368,7 @@ public sealed class LoadAfterLeavingTheDataPageTests(DataTests.App web) : IClass
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
@@ -392,5 +392,31 @@ public sealed class LoadAfterLeavingTheDataPageTests(DataTests.App web) : IClass
         }
 
         Assert.True(asked > 0, "The worksheet line was not asked about again after the load ended.");
+    }
+}
+
+/// <summary>The Medicare data page opened again while a load runs, on its own catalog.</summary>
+public sealed class LoadWhileTheDataPageIsReopenedTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    // The page opened again while a load it no longer follows runs says when it ends, and reads the list again (ING-23).
+    [Fact]
+    [Trait("Req", "ING-23")]
+    public async Task The_data_page_opened_again_says_when_a_running_load_ends()
+    {
+        var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = $"Load {DataTests.App.AmbulanceWide}", Exact = true }).ClickAsync();
+        await Expect(page.GetByText($"{DataTests.App.AmbulanceWide}: Loading Medicare data.")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync();
+        await Expect(page.GetByLabel("ZIP code")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = DataTests.App.AmbulanceWide });
+        await Expect(row).ToContainTextAsync("Loading");
+
+        await web.FinishLoadsAsync(DataTests.App.AmbulanceWide);
+        await Expect(page.GetByText("Medicare data loaded.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(row).Not.ToContainTextAsync("Loading");
     }
 }

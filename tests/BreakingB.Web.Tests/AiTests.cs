@@ -656,7 +656,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line", Exact = true }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(code);
         return page;
     }

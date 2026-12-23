@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Api, type LoadWhat, type Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Said } from '../shared/said';
@@ -263,9 +263,26 @@ export class MedicareData {
       .sort((a, b) => a.title.localeCompare(b.title));
   });
 
+  /** The end of the load asked for here, which its own follower says. */
+  private own: Schemas['LoadStatusBody'] | null = null;
+
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.stopped = true;
+    });
+    // A load asked for before this page was opened again, or on the worksheet, ends: say so and read the list again.
+    const before = this.loads.ended();
+    effect(() => {
+      const end = this.loads.ended();
+      if (end && end !== before && end !== this.own) {
+        untracked(() => {
+          if (!this.busy()) {
+            this.loadAt.set('');
+            this.said.set('all', loadOutcome(end));
+          }
+          this.read();
+        });
+      }
     });
     this.read();
   }
@@ -307,6 +324,7 @@ export class MedicareData {
         },
         () => this.stopped,
       );
+      this.own = end;
       this.said.set(place, `${what}: ${loadOutcome(end)}`);
     } catch (error) {
       this.said.set(place, loadFailure(error));

@@ -23,7 +23,7 @@ public sealed class ModifierTests(ModifierTests.App web) : IClassFixture<Modifie
         var page = await web.OpenAsync(width, identity: $"modifiers-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
         await Expect(page.GetByText("Choices: NU.")).ToBeVisibleAsync();
 

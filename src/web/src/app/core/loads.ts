@@ -46,6 +46,8 @@ export class Loads {
   private readonly api = inject(Api);
   /** Raised when a load followed on any page ends with data loaded, so what was read from the old data is read again. */
   readonly loaded = signal(0);
+  /** How the last load followed on any page ended, failed ones included. */
+  readonly ended = signal<LoadStatus | null>(null);
 
   /**
    * Asks for the releases, or all of a year, joining any load already running, then checks as often as the server
@@ -70,6 +72,7 @@ export class Loads {
       status = await firstValueFrom(this.api.loadStatus(status.id));
       tell(status);
     }
+    this.ended.set(status);
     if (status.status === 'complete' || status.status === 'partial') {
       this.loaded.update((n) => n + 1);
     }

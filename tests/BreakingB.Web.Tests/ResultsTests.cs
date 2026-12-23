@@ -267,7 +267,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     public async Task Coverage_indicator_shows_with_its_source_on_the_worksheet_line_and_in_the_result()
     {
         var page = await OpenAsync(1280, ColorScheme.Light, false);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).First.ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
 
@@ -290,7 +290,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     public async Task A_not_covered_code_is_marked_critical_on_the_worksheet_line_and_in_the_result()
     {
         var page = await OpenAsync(1280, ColorScheme.Light, false);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).First.ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Unpriced);
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
 
@@ -372,7 +372,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     public async Task Estimate_unavailable_offers_the_reference_date_and_another_date(int width)
     {
         var page = await OpenAsync(width);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
@@ -462,7 +462,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     {
         var page = await OpenAsync(width);
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Unpriced);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
@@ -510,7 +510,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         for (var n = 1; n <= 2; n++)
         {
-            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
             await page.GetByLabel($"Line {n} code").FillAsync(Unpriced);
             await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync("NU");
             await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
@@ -624,7 +624,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         for (var n = 1; n <= lines; n++)
         {
-            var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" }));
+            var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" });
             await add.First.ClickAsync();
             await page.GetByLabel($"Line {n} code").FillAsync(Cane);
             await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync("NU");

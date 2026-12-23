@@ -2,7 +2,7 @@ import type { LineDraft, Worksheet } from './model';
 
 // The words the worksheet says when lines and fields change (WS-06).
 
-const lineFields: Partial<Record<keyof LineDraft, string>> = {
+const lineFields: Record<Exclude<keyof LineDraft, 'key' | 'uploadMarked'>, string> = {
   charge: 'charge',
   code: 'code',
   dateOfService: 'date of service',
@@ -10,6 +10,7 @@ const lineFields: Partial<Record<keyof LineDraft, string>> = {
   patients: 'patients on the trip',
   qpStatus: 'qualifying participant status',
   rateFinding: 'chosen web rate',
+  rateSystem: 'payment system for your rate',
   rentalMonth: 'rental month',
   session: 'same session',
   suppliedRate: 'your rate',
@@ -17,7 +18,7 @@ const lineFields: Partial<Record<keyof LineDraft, string>> = {
   zip: 'ZIP code',
 };
 
-const worksheetFields: Partial<Record<keyof Worksheet, string>> = {
+const worksheetFields: Record<Exclude<keyof Worksheet, 'lines' | 'uploadMarked'>, string> = {
   cbsa: 'CBSA',
   ccn: 'CCN',
   deductible: 'Part B deductible',

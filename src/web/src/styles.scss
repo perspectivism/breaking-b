@@ -234,3 +234,28 @@ kbd {
     padding-inline: var(--space-3);
   }
 }
+
+// What a button just did, over it for a moment: it takes no space and no press.
+.actions:has(> .copy-note) {
+  position: relative;
+}
+
+.copy-note {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: 100%;
+  inset-inline-end: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+// Over Duplicate, the first button; on a phone at the end, clear of the value in the field above.
+@media (width > 40rem) {
+  .copy-note {
+    inset-inline: 0 auto;
+  }
+}

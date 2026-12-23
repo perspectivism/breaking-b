@@ -174,7 +174,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
     public async Task Rows_pasted_over_a_blank_line_leave_no_note_and_are_said_together()
     {
         var page = await OpenAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await PasteAsync(page, $"HCPCS\tMod\tDOS\n{Cane}\tNU\t{Day}\n{Cane}\tNU\t{Day}\n", "Add 2 of 2 lines");
         await Expect(page.GetByLabel("Line 2 charge")).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" })).ToHaveCountAsync(0);

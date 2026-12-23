@@ -521,23 +521,14 @@
     (lookupRequested)="lookUp($event.phrase, $event.items)"
     (loadRequested)="store.loadData($event)"
   />
-  <p class="visually-hidden" role="status">
+  <p class="visually-hidden" role="status" aria-atomic="false">
     <span>{{ appeared() }}</span>
     <span>{{ appendix() ? " " + appendix() : "" }}</span>
   </p>
   @if (worksheet().lines.length === 0) {
     <p class="empty">
-      Search above by code or by words such as "wheelchair", or
-      <button
-        id="add-first-line"
-        type="button"
-        class="link"
-        [attr.aria-disabled]="locked()"
-        (click)="addBlank()"
-      >
-        add a line
-      </button>
-      and type its code.
+      Search above by code or by words such as "wheelchair", or choose
+      <strong>Add a line</strong> and type its code.
     </p>
   } @else {
     <table>
@@ -665,6 +656,10 @@
               }
             </td>
             <td class="actions">
+              <!-- Over the button for a moment, moving nothing; the status region says it to screen readers. -->
+              @if (copyOf(line.key); as copy) {
+                <span class="copy-note" aria-hidden="true">Copied to line {{ copy }}, below</span>
+              }
               <button
                 type="button"
                 [attr.aria-disabled]="locked()"
@@ -1015,37 +1010,32 @@
   }
 </section>
 
+<!-- Every button keeps its place, dimmed while it has nothing to do, so steady presses stay on one button and typing moves
+     nothing (WS-07). Restore joins them with the first estimate. -->
 <div class="bar">
-  @if (worksheet().lines.length > 0) {
-    <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
-      Add a line
-    </button>
-  }
+  <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
+    Add a line
+  </button>
   <div class="edits" role="group" aria-label="Edits">
-    <!-- Offered once there is an edit to undo or redo. -->
-    @if (store.canUndo() || store.canRedo()) {
-      <button
-        id="edits-undo"
-        type="button"
-        [attr.aria-disabled]="!store.canUndo() || locked()"
-        (click)="undoEdit($event)"
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        [attr.aria-disabled]="!store.canRedo() || locked()"
-        (click)="redoEdit($event)"
-      >
-        Redo
-      </button>
-    }
-    <!-- Kept in its place once priced, hidden while nothing is pending, so Undo and Redo never move as it comes and goes. -->
+    <button
+      id="edits-undo"
+      type="button"
+      [attr.aria-disabled]="!store.canUndo() || locked()"
+      (click)="undoEdit($event)"
+    >
+      Undo
+    </button>
+    <button
+      type="button"
+      [attr.aria-disabled]="!store.canRedo() || locked()"
+      (click)="redoEdit($event)"
+    >
+      Redo
+    </button>
     @if (store.priced()) {
       <button
         type="button"
-        [class.unshown]="!store.markers().pending"
-        [attr.aria-disabled]="locked()"
+        [attr.aria-disabled]="!store.markers().pending || locked()"
         (click)="restoreInputs($event)"
       >
         Restore last priced inputs

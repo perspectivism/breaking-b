@@ -25,6 +25,13 @@ describe('edit words [WS-06]', () => {
     expect(fieldChanges(before, after)).toEqual(['line 1 chosen web rate']);
   });
 
+  it('names the payment system chosen for a typed rate', () => {
+    const line = newLine({ code: 'E0105', suppliedRate: '12.5', rateSystem: 'dmepos' });
+    const before = { ...emptyWorksheet, lines: [line] };
+    const after = { ...emptyWorksheet, lines: [{ ...line, rateSystem: '' }] };
+    expect(fieldChanges(before, after)).toEqual(['line 1 payment system for your rate']);
+  });
+
   it('says lists and field names as a sentence does', () => {
     expect(andList(['1'])).toBe('1');
     expect(andList(['1', '2', '3'])).toBe('1, 2 and 3');

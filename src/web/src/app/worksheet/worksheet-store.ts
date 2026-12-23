@@ -224,13 +224,15 @@ export class WorksheetStore {
       return;
     }
     const merge = typing !== null && typing === this.typing && this.history().past.length > 0;
-    this.typing = typing;
     const before = this.worksheet();
     const after = change(before);
-    // An edit that changes nothing, such as a date filled again with the same value, makes no undo step.
+    // An edit that changes nothing, such as a date filled again with the same value, makes no undo step, and what is
+    // typed after it starts a step of its own rather than joining an earlier one.
     if (!merge && same(after, before)) {
+      this.typing = null;
       return;
     }
+    this.typing = typing;
     for (const line of before.lines) {
       // A blank line, such as one a paste fills in place of, is not offered back.
       if (!blankLine(line) && !after.lines.some((l) => l.key === line.key)) {
@@ -267,7 +269,7 @@ export class WorksheetStore {
     if (!this.inFlight()) {
       this.typing = null;
       this.undone.set(false);
-      this.step(undo);
+      this.step(undo, (_, priced) => priced);
     }
   }
 
@@ -275,15 +277,18 @@ export class WorksheetStore {
     if (!this.inFlight()) {
       this.typing = null;
       this.undone.set(false);
-      this.step(redo);
+      this.step(redo, (line) => line);
     }
   }
 
   /**
-   * Moves through history. A priced line it takes away is offered back in a note, as a removal is, as it was priced:
-   * walking back past its adding leaves no blank line to offer, and an older note for it is replaced.
+   * Moves through history. A priced line it takes away is offered back in a note, as a removal is, in place of an older
+   * note for it: an Undo walked back past its adding, so as it was priced; a Redo removes it again, so as it stood.
    */
-  private step(move: (h: History<Worksheet>) => History<Worksheet>): void {
+  private step(
+    move: (h: History<Worksheet>) => History<Worksheet>,
+    offer: (line: LineDraft, priced: LineDraft) => LineDraft,
+  ): void {
     const before = this.worksheet();
     this.history.update(move);
     const after = this.worksheet();
@@ -293,7 +298,7 @@ export class WorksheetStore {
       if (was && !after.lines.some((l) => l.key === line.key)) {
         this.removedLines.update((r) => [
           ...r.filter((x) => x.line.key !== line.key),
-          { line: was, index },
+          { line: offer(line, was), index },
         ]);
       }
     });
