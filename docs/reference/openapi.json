@@ -10966,7 +10966,8 @@
           "counts",
           "totals",
           "reasons",
-          "chargeReviews"
+          "chargeReviews",
+          "linesWithoutEstimate"
         ],
         "type": "object",
         "properties": {
@@ -11017,6 +11018,14 @@
             "items": {
               "$ref": "#/components/schemas/ChargeReviewCount"
             }
+          },
+          "linesWithoutEstimate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

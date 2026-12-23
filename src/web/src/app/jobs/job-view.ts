@@ -76,6 +76,16 @@ export function rowStatus(row: ResultRow): string {
   return said + (row.flagged ? ', flagged' : '') + (row.edited ? ', edited before pricing' : '');
 }
 
+/**
+ * An incomplete total, with how many of its own lines have no amount; the lines with no estimate, which no total can
+ * claim, are counted once above the totals (ENG-09).
+ */
+export function partial(excluded: number): string {
+  return excluded === 0
+    ? 'Partial'
+    : `Partial: ${countOf(excluded, 'lines')} ${excluded === 1 ? 'has' : 'have'} no amount`;
+}
+
 /** A decimal string as dollars, or nothing when there is no amount. */
 export function dollars(value: string): string {
   return value === '' ? '' : `$${value}`;

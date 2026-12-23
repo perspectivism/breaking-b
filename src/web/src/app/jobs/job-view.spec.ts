@@ -9,6 +9,7 @@ import {
   resultRow,
   rowStatus,
   dollars,
+  partial,
   shownEstimate,
   stateKind,
   stateName,
@@ -116,6 +117,11 @@ describe('job view', () => {
     expect(rowStatus({ ...row, edited: true })).toBe('Priced, edited before pricing');
     expect(dollars('8.00')).toBe('$8.00');
     expect(dollars('')).toBe('');
+    expect([partial(0), partial(1), partial(2)]).toEqual([
+      'Partial',
+      'Partial: 1 line has no amount',
+      'Partial: 2 lines have no amount',
+    ]);
   });
 
   it('shows the non-facility, not-qualifying estimate of a line that has several [BULK-11]', () => {

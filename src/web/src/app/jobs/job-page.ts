@@ -38,6 +38,7 @@ import {
   statusName,
   rowStatus,
   dollars,
+  partial,
 } from './job-view';
 
 /** A line being edited in review: its fields as typed. */
@@ -147,6 +148,7 @@ export class JobPage implements OnInit {
   protected readonly statusName = statusName;
   protected readonly rowStatus = rowStatus;
   protected readonly dollars = dollars;
+  protected readonly partial = partial;
   protected readonly statusKind = statusKind;
   protected readonly systemName = systemName;
   protected readonly chargeReviewName = chargeReviewName;

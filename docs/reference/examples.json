@@ -5124,7 +5124,8 @@
             "status": "chargeBelowFeeSchedule",
             "lines": 1
           }
-        ]
+        ],
+        "linesWithoutEstimate": 0
       }
     }
   },
@@ -5451,7 +5452,7 @@
     "response": {
       "status": 200,
       "headers": {},
-      "body": "Measure,Group,Unit,Value,Lines included,Lines excluded,Complete\r\nStatus,priced,lines,2,,,\r\nStatus,flagged,claims,0,,,\r\nStatus,skipped,claims,0,,,\r\nAllowed total,\u0022dmepos, requested date\u0022,dollars,80.00,1,0,yes\r\nAllowed total,\u0022part-b-drugs, requested date\u0022,dollars,30.00,1,0,yes\r\nCharge review,chargeAboveFeeSchedule,lines,1,,,\r\nCharge review,chargeBelowFeeSchedule,lines,1,,,\r\n"
+      "body": "Measure,Group,Unit,Value,Lines included,Lines excluded,Complete\r\nStatus,priced,lines,2,,,\r\nStatus,flagged,claims,0,,,\r\nStatus,skipped,claims,0,,,\r\nAllowed total,\u0022dmepos, requested date\u0022,dollars,80.00,1,0,yes\r\nAllowed total,\u0022part-b-drugs, requested date\u0022,dollars,30.00,1,0,yes\r\nLines without an estimate,left out of every total,lines,0,,,\r\nCharge review,chargeAboveFeeSchedule,lines,1,,,\r\nCharge review,chargeBelowFeeSchedule,lines,1,,,\r\n"
     }
   },
   {
@@ -5519,7 +5520,8 @@
               "status": "chargeBelowFeeSchedule",
               "lines": 1
             }
-          ]
+          ],
+          "linesWithoutEstimate": 0
         },
         "lines": [
           {

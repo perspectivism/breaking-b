@@ -5393,7 +5393,8 @@ Response `200`:
       "status": "chargeBelowFeeSchedule",
       "lines": 1
     }
-  ]
+  ],
+  "linesWithoutEstimate": 0
 }
 ```
 
@@ -5682,7 +5683,7 @@ The summary as CSV, to go with results.csv.
 Response `200`:
 
 ```json
-"Measure,Group,Unit,Value,Lines included,Lines excluded,Complete\r\nStatus,priced,lines,2,,,\r\nStatus,flagged,claims,0,,,\r\nStatus,skipped,claims,0,,,\r\nAllowed total,\"dmepos, requested date\",dollars,80.00,1,0,yes\r\nAllowed total,\"part-b-drugs, requested date\",dollars,30.00,1,0,yes\r\nCharge review,chargeAboveFeeSchedule,lines,1,,,\r\nCharge review,chargeBelowFeeSchedule,lines,1,,,\r\n"
+"Measure,Group,Unit,Value,Lines included,Lines excluded,Complete\r\nStatus,priced,lines,2,,,\r\nStatus,flagged,claims,0,,,\r\nStatus,skipped,claims,0,,,\r\nAllowed total,\"dmepos, requested date\",dollars,80.00,1,0,yes\r\nAllowed total,\"part-b-drugs, requested date\",dollars,30.00,1,0,yes\r\nLines without an estimate,left out of every total,lines,0,,,\r\nCharge review,chargeAboveFeeSchedule,lines,1,,,\r\nCharge review,chargeBelowFeeSchedule,lines,1,,,\r\n"
 ```
 
 ### GET `/api/v1/jobs/{id}/results.json`
@@ -5751,7 +5752,8 @@ Response `200`:
         "status": "chargeBelowFeeSchedule",
         "lines": 1
       }
-    ]
+    ],
+    "linesWithoutEstimate": 0
   },
   "lines": [
     {
@@ -7262,6 +7264,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `totals` | [SummaryTotal](#summarytotal)[] | yes |  |
 | `reasons` | [ReasonCount](#reasoncount)[] | yes |  |
 | `chargeReviews` | [ChargeReviewCount](#chargereviewcount)[] | yes |  |
+| `linesWithoutEstimate` | integer | yes |  |
 
 ### JsonElement
 

@@ -192,12 +192,13 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     // amount (the cane rented, which this world publishes no amount for) says No amount there, as the totals do.
     [Fact]
     [Trait("Req", "BULK-11")]
+    [Trait("Req", "ENG-09")]
     [Trait("Req", "RESP-01")]
     public async Task The_lines_table_leads_with_the_amounts_and_shows_cards_on_a_phone()
     {
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
-        await AddAsync(page, $"claim,code,modifier,units,date,charge,zip\n1,{TestWorld.Cane},NU,1,2026-05-01,45,{TestWorld.Zip}\n1,{TestWorld.Cane},RR,1,2026-05-01,45,{TestWorld.Zip}\n");
+        await AddAsync(page, $"claim,code,modifier,units,date,charge,zip\n1,{TestWorld.Cane},NU,1,2026-05-01,45,{TestWorld.Zip}\n1,{TestWorld.Cane},RR,1,2026-05-01,45,{TestWorld.Zip}\n2,E9999,,1,2026-05-01,45,{TestWorld.Zip}\n");
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Price all" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
@@ -210,9 +211,14 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         string[] CsvRow(string modifier) => csv.Single(r => r[Array.IndexOf(csv[0], "Modifiers")] == modifier);
         string Csv(string column) => CsvRow("NU")[Array.IndexOf(csv[0], column)];
 
+        // The code not in the code set has no estimate: it is counted once above the totals, never in a total's lines (ENG-09).
+        await Expect(page.GetByText("1 line has no estimate, so the totals leave it out.")).ToBeVisibleAsync();
+        var totals = page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" });
+        await Expect(totals.Locator("td[data-label='Lines included']")).ToHaveTextAsync("1 of 2 lines");
+        await Expect(totals.Locator("td[data-label='Complete']")).ToHaveTextAsync("Partial: 1 line has no amount");
+
         var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
-        AriaRole row = AriaRole.Row;
-        ILocator Line(string modifier) => lines.GetByRole(row).Filter(new() { Has = page.Locator("td[data-label='Modifiers']", new() { HasTextRegex = new Regex($"^\\s*{modifier}\\s*$") }) });
+        ILocator Line(string modifier) => lines.GetByRole(AriaRole.Row).Filter(new() { Has = page.Locator("td[data-label='Modifiers']", new() { HasTextRegex = new Regex($"^\\s*{modifier}\\s*$") }) });
         var sold = Line("NU");
         var rented = Line("RR");
         await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Priced");

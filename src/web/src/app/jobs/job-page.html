@@ -352,6 +352,16 @@
           @if (s.totals.length === 0) {
             <p class="hint">No line has an allowed amount.</p>
           } @else {
+            @if (Number(s.linesWithoutEstimate) > 0) {
+              <p>
+                {{ countOf(Number(s.linesWithoutEstimate), "lines") }}
+                {{
+                  Number(s.linesWithoutEstimate) === 1
+                    ? "has no estimate, so the totals leave it out."
+                    : "have no estimate, so the totals leave them out."
+                }}
+              </p>
+            }
             <div class="scroll cards" tabindex="0" role="region" aria-label="Allowed totals">
               <table role="table">
                 <thead role="rowgroup">
@@ -396,10 +406,7 @@
                         @if (t.complete) {
                           Yes
                         } @else {
-                          <app-status kind="caution"
-                            >Partial: {{ countOf(Number(t.excluded), "lines") }}
-                            {{ Number(t.excluded) === 1 ? "has" : "have" }} no amount</app-status
-                          >
+                          <app-status kind="caution">{{ partial(Number(t.excluded)) }}</app-status>
                         }
                       </td>
                     </tr>
