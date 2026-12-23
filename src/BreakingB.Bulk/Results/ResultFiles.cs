@@ -167,6 +167,8 @@ public static class ResultFiles
             text.Append(Row(["Allowed total", $"{total.PaymentSystem}{place}, {basis}", "dollars", total.Allowed, Number(total.Included), Number(total.Excluded), total.Complete ? "yes" : "no"]));
         }
 
+        text.Append(Row(["Lines without an estimate", "left out of every total", "lines", Number(summary.LinesWithoutEstimate), null, null, null]));
+
         foreach (var reason in summary.Reasons)
         {
             text.Append(Row(["Reason code", $"{reason.Reason}: {reason.Text}", "lines", Number(reason.Lines), null, null, null]));
@@ -236,7 +238,10 @@ public sealed record SummaryCount(string Status, string Of, int Count);
 /// <param name="Geography">national or local where the payment system has lines of both, totaled apart; otherwise null.</param>
 public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string? Allowed, int Included, int Excluded, bool Complete, string? Geography = null);
 
-/// <summary>A job's summary (BULK-11): counts by status, totals, and counts by reason code and charge review.</summary>
+/// <summary>
+/// A job's summary (BULK-11): counts by status, totals, the lines with no estimate that every total leaves out, and
+/// counts by reason code and charge review.
+/// </summary>
 public sealed record JobSummary(
     int ClaimsRead,
     int LinesRead,
@@ -244,7 +249,8 @@ public sealed record JobSummary(
     IReadOnlyList<SummaryCount> Counts,
     IReadOnlyList<SummaryTotal> Totals,
     IReadOnlyList<ReasonCount> Reasons,
-    IReadOnlyList<ChargeReviewCount> ChargeReviews)
+    IReadOnlyList<ChargeReviewCount> ChargeReviews,
+    int LinesWithoutEstimate)
 {
     public static JobSummary Of(JobRow job, SummaryRows rows) => new(
         job.ClaimsRead,
@@ -255,10 +261,12 @@ public sealed record JobSummary(
             new SummaryCount("flagged", "claims", rows.FlaggedClaims),
             new SummaryCount("skipped", "claims", job.ClaimsSkipped),
         ],
-        // A total leaving out an unavailable line is not complete (ENG-09); a line whose payment system is not known
-        // could belong to any of them, so it counts against each.
+        // A total leaving out an unavailable line is not complete (ENG-09). A line with no estimate has no payment system,
+        // so it could belong to any total: each stays incomplete, and the line is counted once, apart, as the worksheet
+        // names it once, never in every total's lines.
         [.. rows.Totals.Select(t => new SummaryTotal(
-            t.PaymentSystem, t.DateBasis, t.ReferenceDate, t.Allowed is { } allowed ? ResultWriter.Money(allowed) : null, t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0, t.Geography))],
+            t.PaymentSystem, t.DateBasis, t.ReferenceDate, t.Allowed is { } allowed ? ResultWriter.Money(allowed) : null, t.Included, t.Excluded, t.Excluded + rows.Unplaced == 0, t.Geography))],
         rows.Reasons,
-        rows.ChargeReviews);
+        rows.ChargeReviews,
+        rows.Unplaced);
 }

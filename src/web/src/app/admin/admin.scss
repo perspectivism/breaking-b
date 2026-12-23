@@ -124,3 +124,16 @@ pre {
   max-inline-size: 30rem;
   margin-block-start: var(--space-3);
 }
+
+.confirm {
+  width: min(100% - var(--space-4), 34rem);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-background);
+  color: var(--color-text);
+
+  h2 {
+    margin-block-start: 0;
+  }
+}

@@ -45,7 +45,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             <p>
               Tried on {{ w.trialRelease }}:
               @if (w.trialPassed === null || w.trialPassed === undefined) {
-                <app-status kind="info">Waits for ingestion</app-status>
+                <app-status kind="info">Waits for the next data check</app-status>
               } @else {
                 <app-status [kind]="w.trialPassed ? 'neutral' : 'critical'">{{
                   w.trialPassed ? 'Passed' : 'Failed'
@@ -283,7 +283,7 @@ export class SourcesPage {
         this.waiting.set(response.waiting);
         this.said.set(
           id,
-          `Ingestion tries it on ${release.name} when it next runs; nothing changes.`,
+          `It is tried on ${release.name} at the next data check; nothing changes.`,
         );
       },
       error: (error: unknown) => {

@@ -8530,6 +8530,8 @@ export interface components {
       counts: components['schemas']['SummaryCount'][];
       /** Format: int32 */
       linesRead: number | string;
+      /** Format: int32 */
+      linesWithoutEstimate: number | string;
       reasons: components['schemas']['ReasonCount'][];
       totals: components['schemas']['SummaryTotal'][];
     };

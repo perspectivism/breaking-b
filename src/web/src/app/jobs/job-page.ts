@@ -36,6 +36,9 @@ import {
   stateName,
   statusKind,
   statusName,
+  rowStatus,
+  dollars,
+  partial,
 } from './job-view';
 
 /** A line being edited in review: its fields as typed. */
@@ -113,6 +116,8 @@ export class JobPage implements OnInit {
   protected readonly summary = signal<Schemas['JobSummary'] | null>(null);
   protected readonly rows = signal<readonly ResultRow[]>([]);
   protected readonly filter = signal<ResultFilter>({});
+  /** Every column of the CSV download, or only the claim, code, status and amounts (BULK-11). */
+  protected readonly allColumns = signal(false);
   protected readonly flagged = signal<readonly Schemas['JobClaimBody'][]>([]);
   protected readonly skipped = signal<readonly Schemas['SkippedRow'][]>([]);
   protected readonly moreFlagged = signal<number | null>(null);
@@ -141,6 +146,9 @@ export class JobPage implements OnInit {
   protected readonly formatName = formatName;
   protected readonly stateKind = stateKind;
   protected readonly statusName = statusName;
+  protected readonly rowStatus = rowStatus;
+  protected readonly dollars = dollars;
+  protected readonly partial = partial;
   protected readonly statusKind = statusKind;
   protected readonly systemName = systemName;
   protected readonly chargeReviewName = chargeReviewName;
@@ -267,6 +275,10 @@ export class JobPage implements OnInit {
     return status === 'flagged'
       ? f.flagged === true
       : f.status === status && f.flagged === undefined;
+  }
+
+  protected showAllColumns(event: Event): void {
+    this.allColumns.set((event.target as HTMLInputElement).checked);
   }
 
   protected async filterBy(event: Event, part: 'status' | 'flagged' | 'reason'): Promise<void> {

@@ -720,17 +720,23 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Req", "BULK-11")]
-    public async Task A_total_is_not_complete_while_a_line_whose_payment_system_is_unknown_has_no_amount()
+    public async Task A_total_is_not_complete_while_a_line_whose_payment_system_is_unknown_has_no_amount_counted_once_apart()
     {
         var client = api.As("owner-subtotal");
         // The drug line prices; the cane without a ZIP code is held, so its payment system is never reached.
         var csv = $"claim,code,modifier,units,date\nTESTCLAIM1,{TestWorld.Drug},,3,2026-08-01\nTESTCLAIM2,{TestWorld.Cane},NU,1,2026-05-01\n";
         var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
         await api.RunJobsAsync();
-        var total = Assert.Single((await (await client.Get(location + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+        // The held line is counted once, apart, not in the drug total's lines; the total still is not complete.
+        var summary = await (await client.Get(location + "/summary")).JsonAsync();
+        var total = Assert.Single(summary.GetProperty("totals").EnumerateArray());
         Assert.Equal("30.00", total.GetProperty("allowed").GetString());
-        Assert.Equal(1, total.GetProperty("excluded").GetInt32());
+        Assert.Equal((1, 0), (total.GetProperty("included").GetInt32(), total.GetProperty("excluded").GetInt32()));
         Assert.False(total.GetProperty("complete").GetBoolean());
+        Assert.Equal(1, summary.GetProperty("linesWithoutEstimate").GetInt32());
+        var summaryCsv = await (await client.Get(location + "/summary.csv")).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("Lines without an estimate,left out of every total,lines,1,,,", summaryCsv, StringComparison.Ordinal);
+        Assert.EndsWith(",dollars,30.00,1,0,no", Assert.Single(summaryCsv.Split("\r\n"), r => r.StartsWith("Allowed total,", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     // SV103 is MJ on a line with an anesthesia modifier and UN on any other (S1 Table 35). Anesthesia is priced from its
@@ -817,22 +823,25 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         try
         {
             var client = api.As("owner-places");
-            // A ZIP code no locality lists leaves its line without an amount or a payment system; it counts against each total.
+            // A ZIP code no locality lists leaves its line without an amount or a payment system: it is counted once, apart, and no total is complete.
             var unknown = 41.ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
             var visits = $"claim,code,units,date,zip\nTESTCLAIM2,{TestWorld.Visit},1,2026-08-01,\nTESTCLAIM3,{TestWorld.Visit},1,2026-08-01,\nTESTCLAIM4,{TestWorld.Visit},1,2026-08-01,{unknown}\n";
             async Task<List<(string?, string?, int, int)>> TotalsAsync(string csv)
             {
                 var job = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
                 await api.RunJobsAsync();
-                return [.. (await (await client.Get(job + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray()
+                var summary = await (await client.Get(job + "/summary")).JsonAsync();
+                Assert.Equal(1, summary.GetProperty("linesWithoutEstimate").GetInt32());
+                Assert.All(summary.GetProperty("totals").EnumerateArray(), t => Assert.False(t.GetProperty("complete").GetBoolean()));
+                return [.. summary.GetProperty("totals").EnumerateArray()
                     .Where(t => t.GetProperty("paymentSystem").GetString() == "physician-fee-schedule")
                     .Select(t => (t.GetProperty("geography").GetString(), t.GetProperty("allowed").GetString(), t.GetProperty("included").GetInt32(), t.GetProperty("excluded").GetInt32()))];
             }
 
-            Assert.Equal([("local", "60.00", 1, 1), ("national", "120.00", 2, 1)], await TotalsAsync(visits + $"TESTCLAIM1,{TestWorld.Visit},1,2026-08-01,{TestWorld.Zip}\n"));
+            Assert.Equal([("local", "60.00", 1, 0), ("national", "120.00", 2, 0)], await TotalsAsync(visits + $"TESTCLAIM1,{TestWorld.Visit},1,2026-08-01,{TestWorld.Zip}\n"));
 
             // Only national amounts priced: one total, not complete.
-            Assert.Equal([(null, "120.00", 2, 1)], await TotalsAsync(visits));
+            Assert.Equal([(null, "120.00", 2, 0)], await TotalsAsync(visits));
 
             var csv = $"claim,code,units,date,zip\nTESTCLAIM1,{TestWorld.Visit},1,2026-08-01,{TestWorld.Zip}\nTESTCLAIM2,{TestWorld.Visit},1,2026-08-01,\n";
             var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();

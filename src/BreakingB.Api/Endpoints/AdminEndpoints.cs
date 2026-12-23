@@ -353,7 +353,7 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         var command = await Releases.CommandAsync(connection, Caller.From(context.User).Id, id, body.Action, body.Sha256, body.ReviewedEvent);
-        return TypedResults.Accepted((string?)null, new CommandResponse(command, "Ingestion carries this out when it next runs."));
+        return TypedResults.Accepted((string?)null, new CommandResponse(command, "This takes effect at the next data check."));
     }
 
     /// <summary>Whether the request supplies a release's file, which has its own body limit.</summary>
@@ -386,7 +386,7 @@ public static class AdminEndpoints
             .Where(a => a.Definition.Terms.LevelOne == LevelOneContent.Absent).Select(a => a.Definition.Dataset).ToHashSet(StringComparer.Ordinal);
         var command = await Releases.ImportAsync(
             connection, Caller.From(context.User).Id, id, name, sha256, content, free, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-        return TypedResults.Accepted((string?)null, new CommandResponse(command, "Ingestion checks and loads the file when it next runs."));
+        return TypedResults.Accepted((string?)null, new CommandResponse(command, "The file is checked and loaded at the next data check."));
     }
 
     private static async Task<Ok<SourcesResponse>> SourcesAsync(NpgsqlDataSource database)

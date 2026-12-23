@@ -638,7 +638,7 @@ public sealed record ChargeReviewCount(string Status, int Lines);
 /// <param name="Geography">national or local where the payment system has both, which are never added together; otherwise null.</param>
 public sealed record TotalRow(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, int Included, int Excluded, string? Geography = null);
 
-/// <param name="Unplaced">Lines with no allowed amount and no payment system: any total could need them (ENG-09).</param>
+/// <param name="Unplaced">Lines with no allowed amount and no payment system: any total could need them, so none is complete, and they are counted once, apart (ENG-09).</param>
 public sealed record SummaryRows(
     IReadOnlyList<StatusCount> Statuses, int FlaggedClaims, IReadOnlyList<ReasonCount> Reasons, IReadOnlyList<ChargeReviewCount> ChargeReviews, IReadOnlyList<TotalRow> Totals,
     int Unplaced);
