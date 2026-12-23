@@ -32,7 +32,8 @@
           }
         ],
         "next": null,
-        "load": null
+        "load": null,
+        "stillLoading": false
       }
     }
   },
@@ -69,7 +70,8 @@
           }
         ],
         "next": null,
-        "load": null
+        "load": null,
+        "stillLoading": false
       }
     }
   },
@@ -4053,7 +4055,7 @@
           {
             "dataset": "hcpcs",
             "title": "Synthetic hcpcs data",
-            "checkedAt": null,
+            "checkedAt": "2026-12-09T12:00:00Z",
             "heldSince": null,
             "releases": [
               {
@@ -4922,7 +4924,8 @@
         "ai": {
           "enabled": false,
           "webLookup": false
-        }
+        },
+        "licensesToAccept": 0
       }
     }
   },
@@ -6499,7 +6502,7 @@
             {
               "dataset": "hcpcs",
               "title": "Synthetic hcpcs data",
-              "checkedAt": null,
+              "checkedAt": "2026-12-09T12:00:00Z",
               "heldSince": null,
               "releases": [
                 {
@@ -6919,7 +6922,7 @@
           },
           {
             "dataset": "hcpcs",
-            "at": "2026-12-09T12:00:00\u002B00:00",
+            "at": "2026-12-09T12:00:00Z",
             "paused": false
           }
         ],
@@ -6971,11 +6974,12 @@
         "warnings": [
           {
             "kind": "held",
-            "text": "1 release is held for review.",
+            "text": "1 of Medicare\u0027s files is not in use yet and may need you.",
             "screen": "releases"
           }
         ],
-        "findings": []
+        "findings": [],
+        "fileCheck": null
       }
     }
   },
@@ -7357,7 +7361,8 @@
             "layoutDiff": null,
             "pending": "load",
             "findingsOpen": false,
-            "heldDetail": null
+            "heldDetail": null,
+            "queued": false
           },
           {
             "id": "00000000-0000-4000-8000-000000000002",
@@ -7378,7 +7383,8 @@
             "layoutDiff": null,
             "pending": null,
             "findingsOpen": false,
-            "heldDetail": "Publishing needs an Admin\u0027s approval."
+            "heldDetail": "Publishing needs an Admin\u0027s approval.",
+            "queued": false
           }
         ]
       }
@@ -7757,7 +7763,7 @@
           {
             "dataset": "opps-rule",
             "title": "Hospital outpatient payment rule addenda",
-            "version": 3,
+            "version": 4,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8205,7 +8211,7 @@
           {
             "dataset": "opps-rule",
             "title": "Hospital outpatient payment rule addenda",
-            "version": 3,
+            "version": 4,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -9795,6 +9801,7 @@
             "notPricedByMedicare": false
           }
         ],
+        "stillLoading": false,
         "load": null
       }
     }
@@ -9830,6 +9837,7 @@
             "notPricedByMedicare": false
           }
         ],
+        "stillLoading": false,
         "load": null
       }
     }
@@ -11613,7 +11621,7 @@
           {
             "dataset": "hcpcs",
             "title": "Synthetic hcpcs data",
-            "checkedAt": null,
+            "checkedAt": "2026-12-09T12:00:00Z",
             "heldSince": null,
             "releases": [
               {

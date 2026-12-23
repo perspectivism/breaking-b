@@ -6,6 +6,9 @@
     <EmbeddedResource Include="../../data/rules/settings-limits.json" LogicalName="settings-limits.json" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BreakingB.Ingestion.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="CsvHelper" />
     <PackageReference Include="OpenTelemetry" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />

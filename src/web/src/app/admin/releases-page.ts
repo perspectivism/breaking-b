@@ -226,7 +226,32 @@ export function heldNext(release: Held): string {
     }
     <p role="status" class="hint">{{ notice() }}</p>
     @if (releases(); as list) {
-      @for (r of list; track r.id) {
+      <!-- Those Breaking B checks again by itself, such as after a license was accepted: one card, nothing to do. -->
+      @if (queued().length > 0) {
+        <section class="card" aria-labelledby="queued">
+          <h2 id="queued">
+            {{
+              queued().length === 1
+                ? '1 file is waiting its turn'
+                : queued().length + ' files are waiting their turn'
+            }}
+          </h2>
+          <p>
+            <app-status kind="info">Nothing to do.</app-status>
+            Breaking B is working through Medicare’s files and checks these again by itself, under
+            the licenses you have accepted. This page updates as each is done.
+          </p>
+          <details>
+            <summary>Show the files</summary>
+            <ul>
+              @for (r of queued(); track r.id) {
+                <li>{{ r.datasetTitle }}: {{ r.name }}</li>
+              }
+            </ul>
+          </details>
+        </section>
+      }
+      @for (r of listed(); track r.id) {
         <section class="card" [attr.aria-labelledby]="'release-' + r.id">
           <h2 [id]="'release-' + r.id">{{ r.datasetTitle }}: {{ r.name }}</h2>
           <p>
@@ -390,7 +415,11 @@ export function heldNext(release: Held): string {
           <p role="status" class="hint">{{ sent().get(r.id) ?? '' }}</p>
         </section>
       } @empty {
-        <p class="hint">No releases to show.</p>
+        @if (queued().length === 0) {
+          <p class="hint">
+            {{ filter() === 'held' ? 'No file is held. Nothing to do.' : 'No releases to show.' }}
+          </p>
+        }
       }
     } @else if (failed()) {
       <p role="alert">
@@ -459,9 +488,11 @@ export class ReleasesPage {
   protected readonly proposals = signal<ReadonlyMap<string, Schemas['MappingProposalResponse']>>(
     new Map(),
   );
+  protected readonly queued = computed(() => (this.releases() ?? []).filter((r) => r.queued));
+  protected readonly listed = computed(() => (this.releases() ?? []).filter((r) => !r.queued));
   /** Held releases that trying again can help: their file could not be downloaded or read, or something else failed. */
   protected readonly retryable = computed(() =>
-    (this.releases() ?? []).filter(
+    this.listed().filter(
       (r) =>
         r.status === 'held' &&
         ['error', 'file', 'link'].includes(r.heldReason ?? '') &&
@@ -579,7 +610,7 @@ export class ReleasesPage {
    */
   private recheck(list: readonly Release[]): void {
     const waiting = list.some(
-      (r) => r.pending !== null || (r.status === 'held' && r.heldReason === 'license'),
+      (r) => r.pending !== null || r.queued || (r.status === 'held' && r.heldReason === 'license'),
     );
     if (waiting && Date.now() < this.recheckUntil) {
       this.timer = setTimeout(() => {

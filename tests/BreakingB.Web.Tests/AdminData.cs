@@ -21,7 +21,11 @@ public static class AdminData
             INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
             VALUES (@LicenseSha, 'https://license.example.com/synthetic', 'Synthetic license text for tests. It is not CMS''s text.', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')
             ON CONFLICT DO NOTHING;
-            INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('ambulance', 'Ambulance fee schedule', true, true) ON CONFLICT DO NOTHING;
+            INSERT INTO release.license_text (sha256, source_url, body, license, first_read_at, last_read_at)
+            SELECT repeat(l.sha, 64), 'https://license.example.com/' || l.id, 'Synthetic terms for tests. They are not the publisher''s text.', l.id, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'
+            FROM (VALUES ('contractor-fees-first-coast', '3'), ('ioce', '4')) AS l (id, sha) ON CONFLICT DO NOTHING;
+            -- A check that failed counts as done whatever licenses a test accepts, so the held release keeps asking for an Admin.
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve, failed_runs) VALUES ('ambulance', 'Ambulance fee schedule', true, true, 1) ON CONFLICT DO NOTHING;
             """,
             new { LicenseSha });
         var held = await connection.QuerySingleAsync<Guid>(

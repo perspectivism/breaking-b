@@ -93,6 +93,108 @@ public sealed class IoceLoadTests : IAsyncDisposable
         Assert.NotNull(removed.Code("G0186", day));
     }
 
+    // First-run setup offers every license within moments (ADM-10): their texts are read before any file, every dataset is
+    // known from the start, and an acceptance during the first load is acted on without waiting for its end.
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-04")]
+    public async Task License_texts_are_read_before_any_file_and_an_acceptance_is_acted_on_during_the_load()
+    {
+        _bench = await Bench.CreateAsync("ioce");
+        const string path = "/files/zip/i-oce-quarterly-data-files-v273-r0.zip";
+        _bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("October 2026", "V273.R0")));
+        _bench.Cms.Page(IoceSourceTests.License("V273.R0"), $"<h1>{Terms}</h1><form action=\"{path}\"><button>Accept</button></form>");
+        _bench.Cms.File(path, IoceSourceTests.Release(
+            IoceSourceTests.Codes(["G0186", "100", "105", "1", "0", "0", "0"]), IoceSourceTests.Modifiers(["RT", "100", "105", "0"])));
+        var cancel = TestContext.Current.CancellationToken;
+
+        await _bench.Ingestor.ReadLicensesAsync(cancel);
+        Assert.Equal(["ioce"], await _bench.ListAsync<string>("SELECT license FROM release.license_text WHERE license = 'ioce'"));
+        Assert.Equal(Sources.Definitions.BuiltIn.Count, await _bench.QueryAsync<long>("SELECT count(*) FROM release.dataset"));
+        Assert.Equal((0, 0L), (_bench.Cms.FilesSent, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release")));
+
+        // Pricing knows, by its own role, that the files are still to come (ENG-14).
+        Assert.Contains("ioce", await LoadingAsync());
+
+        // Read once: the next start does not ask for the page again.
+        var asked = _bench.Cms.Requests.Count(r => r == IoceSourceTests.License("V273.R0"));
+        await _bench.Ingestor.ReadLicensesAsync(cancel);
+        Assert.Equal(asked, _bench.Cms.Requests.Count(r => r == IoceSourceTests.License("V273.R0")));
+
+        // An Admin accepts while the first pass runs, right after this dataset was held for its license.
+        const string name = "I/OCE Quarterly Data Files V273.R0";
+        var accepted = false;
+        await _bench.Ingestor.CheckAsync(cancel, answer: async () =>
+        {
+            if (!accepted && await _bench.ListAsync<string>("SELECT status FROM release.release") is ["held"])
+            {
+                accepted = true;
+                await _bench.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha, 'https://www.cms.gov/x', @Terms, 'ama') ON CONFLICT DO NOTHING", new { sha = PageText.Sha256(Terms), Terms });
+                await AcceptAsync("ama", Terms);
+                await AcceptAsync("ioce", Terms);
+                await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses')");
+                await _bench.Ingestor.AnswerAsync(cancel);
+            }
+        });
+        Assert.True(accepted);
+        Assert.Equal("published", await _bench.StatusAsync(name));
+        Assert.Empty(await LoadingAsync());
+    }
+
+    // What a license accepted since lets in is still to come, until the dataset is checked under it.
+    [Fact]
+    [Trait("Req", "ENG-14")]
+    public async Task Files_that_wait_for_a_license_are_loading_once_it_is_accepted_and_not_before()
+    {
+        _bench = await Bench.CreateAsync("ioce");
+        const string path = "/files/zip/i-oce-quarterly-data-files-v273-r0.zip";
+        _bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("October 2026", "V273.R0")));
+        _bench.Cms.Page(IoceSourceTests.License("V273.R0"), $"<h1>{Terms}</h1><form action=\"{path}\"><button>Accept</button></form>");
+        await _bench.CheckAsync();
+        Assert.Empty(await LoadingAsync());
+        await AcceptAsync("ioce", Terms);
+        Assert.Equal(["ioce"], await LoadingAsync());
+    }
+
+    // Every quarter's files start each code's versions later, which is no change: the codes are compared, not where their
+    // window starts, so an ordinary quarter raises no critical finding (ING-13).
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task A_quarter_that_only_moves_the_window_of_versions_changes_no_rows()
+    {
+        _bench = await Bench.CreateAsync("ioce");
+        _bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("October 2026", "V273.R0"), ("July 2026", "V272.R0")));
+        foreach (var (version, start) in new[] { ("V272.R0", "99"), ("V273.R0", "100") })
+        {
+            var path = $"/files/zip/i-oce-quarterly-data-files-{version.ToLowerInvariant().Replace('.', '-')}.zip";
+            _bench.Cms.Page(IoceSourceTests.License(version), $"<h1>{Terms}</h1><form action=\"{path}\"><button>Accept</button></form>");
+            _bench.Cms.File(path, IoceSourceTests.Release(
+                IoceSourceTests.Codes(["G0186", start, "105", "1", "0", "0", "0"], ["C9758", start, "105", "0", "0", "0", "1"]), IoceSourceTests.Modifiers(["RT", start, "105", "0"])));
+        }
+
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha, 'https://www.cms.gov/x', @Terms, 'ama') ON CONFLICT DO NOTHING", new { sha = PageText.Sha256(Terms), Terms });
+        await AcceptAsync("ama", Terms);
+        await AcceptAsync("ioce", Terms);
+        await _bench.CheckAsync();
+        Assert.Equal(["published", "published"], await _bench.ListAsync<string>("SELECT status FROM release.release"));
+        Assert.Contains("0 rows added and 0 removed, of 2.", await _bench.ListAsync<string>("SELECT detail FROM release.validation_result WHERE check_name = 'ioce_code: rows'"));
+        Assert.Empty(await _bench.ListAsync<string>("SELECT message FROM release.notice WHERE kind = 'findings'"));
+    }
+
+    // A first load brings what payment systems price from before the rules and edits (ADM-10).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    public void What_prices_a_claim_loads_first() =>
+        Assert.Equal(PricingEngine.Standard.BaseDatasets.Order(StringComparer.Ordinal), BreakingB.Admin.LoadProgress.LoadedFirst.Order(StringComparer.Ordinal));
+
+    private async Task<IReadOnlySet<string>> LoadingAsync()
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench!.Database.ConnectionString) { Options = "-c role=app_reader" });
+        await using var connection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        return await PricingData.ReadLoadingAsync(connection);
+    }
+
     private Task AcceptAsync(string license, string terms) =>
         _bench!.ExecuteAsync(
             """

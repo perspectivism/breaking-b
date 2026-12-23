@@ -60,6 +60,7 @@ Prices can be reloaded from the archive, so damage to them alone never needs a r
 
 | Symptom | Cause and fix |
 | --- | --- |
+| `helm upgrade` or `helm rollback` stops with `conflict with "kubectl"`, naming `.spec.replicas` | Someone set the number of pods by hand, as with `kubectl scale`, so Helm leaves that field to them and stops. Add `--force-conflicts` to take it back: the chart's own number then applies. With `api.autoscaling.enabled`, the chart never sets the number, so scaling does not conflict. |
 | The `migrate` Job fails | Its log names the script; the previous release keeps serving. On Azure, Flux retries three times, then rolls back. |
 | Pods stay on the old release | Flux has not reconciled yet, or the upgrade was rolled back; see [Flux](troubleshooting.md#flux). |
 

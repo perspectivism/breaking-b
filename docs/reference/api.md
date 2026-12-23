@@ -126,7 +126,8 @@ Response `200`:
     }
   ],
   "next": null,
-  "load": null
+  "load": null,
+  "stillLoading": false
 }
 ```
 
@@ -169,7 +170,8 @@ Response `200`:
     }
   ],
   "next": null,
-  "load": null
+  "load": null,
+  "stillLoading": false
 }
 ```
 
@@ -2678,6 +2680,12 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/data-version`
+
+Which data is being priced with, for a page or program that stays open to notice newer data (WS-10)
+
+**Responses:** 200 [DataVersionResponse](#dataversionresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ### GET `/api/v1/catalog`
 
 Every release the publisher lists, and its status.
@@ -3101,7 +3109,8 @@ Response `200`:
   "ai": {
     "enabled": false,
     "webLookup": false
-  }
+  },
+  "licensesToAccept": 0
 }
 ```
 
@@ -3259,6 +3268,12 @@ Response `400`:
 }
 ```
 
+### GET `/api/v1/admin/setup/progress`
+
+How far the load of Medicare's files is; it starts before setup (ADM-10)
+
+**Responses:** 200 [SetupProgress](#setupprogress) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ### GET `/api/v1/admin/status`
 
 Addresses, data in use, checks and warnings (ADM-06)
@@ -3326,7 +3341,7 @@ Response `200`:
     },
     {
       "dataset": "hcpcs",
-      "at": "2026-12-09T12:00:00+00:00",
+      "at": "2026-12-09T12:00:00Z",
       "paused": false
     }
   ],
@@ -3370,13 +3385,20 @@ Response `200`:
   "warnings": [
     {
       "kind": "held",
-      "text": "1 release is held for review.",
+      "text": "1 of Medicare's files is not in use yet and may need you.",
       "screen": "releases"
     }
   ],
-  "findings": []
+  "findings": [],
+  "fileCheck": null
 }
 ```
+
+### POST `/api/v1/admin/checks`
+
+Check every dataset for new files now, not at its next scheduled check (ADM-06)
+
+**Responses:** 202 [FileCheck](#filecheck) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
 ### GET `/api/v1/admin/settings`
 
@@ -3808,7 +3830,8 @@ Response `200`:
       "layoutDiff": null,
       "pending": "load",
       "findingsOpen": false,
-      "heldDetail": null
+      "heldDetail": null,
+      "queued": false
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -3829,7 +3852,8 @@ Response `200`:
       "layoutDiff": null,
       "pending": null,
       "findingsOpen": false,
-      "heldDetail": "Publishing needs an Admin's approval."
+      "heldDetail": "Publishing needs an Admin's approval.",
+      "queued": false
     }
   ]
 }
@@ -6401,9 +6425,10 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `roles` | string[] | yes | Its roles, such as User or Admin. |
 | `noAdmin` | boolean | yes | True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read. |
 | `setupComplete` | boolean | yes | Whether an Admin has finished first-run setup (ADM-10). |
-| `heldReleases` | integer |  | For an Admin, how many releases are held (ING-14); 0 for anyone else. |
-| `openNotices` | integer |  | For an Admin, how many notices are open (ING-07); 0 for anyone else. |
+| `heldReleases` | integer |  | For an Admin, how many held releases need them (ING-14), without those checked again by themselves; 0 for anyone else. |
+| `openNotices` | integer |  | For an Admin, how many notices about anything but a held release are open (ING-07); 0 for anyone else. |
 | `ai` | [AiOffer](#aioffer) |  |  |
+| `licensesToAccept` | integer |  | For an Admin, how many licenses could not be read during setup and can be accepted now (ADM-10); 0 for anyone else. |
 
 ### Addresses
 
@@ -6437,6 +6462,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `pending` | string | yes |  |
 | `findingsOpen` | boolean | yes | Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060). |
 | `heldDetail` | string |  | What went wrong, in a sentence, while the release is held; null otherwise. |
+| `queued` | boolean |  | Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do. |
 
 ### AdminStatus
 
@@ -6451,6 +6477,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `hasAdmin` | boolean | yes | Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). |
 | `warnings` | [Warning](#warning)[] | yes |  |
 | `findings` | [ReleaseFinding](#releasefinding)[] | yes | Releases in use with critical or warning findings, worst first. |
+| `fileCheck` | [FileCheck](#filecheck) |  |  |
 
 ### AiLine
 
@@ -6844,6 +6871,13 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `bundleId` | string | yes | The bundle being priced with. |
 | `items` | [DatasetItem](#datasetitem)[] | yes |  |
 
+### DataVersionResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bundleId` | string | yes | The bundle being priced with, higher with each file that comes into use; null before the first. |
+| `stillLoading` | boolean | yes | Whether files are still being loaded for the first time (ENG-14). |
+
 ### DateBasisBody
 
 | Field | Type | Required | Description |
@@ -7012,6 +7046,14 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `defaults` | [ReasonBody](#reasonbody)[] | yes | Labeled defaults, assumptions and warnings. |
 | `chargeReview` | [ChargeReviewBody](#chargereviewbody) | yes |  |
 | `rateSource` | [RateSourceBody](#ratesourcebody) |  |  |
+
+### FileCheck
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `requestedAt` | string (date-time) | yes |  |
+| `finishedAt` | string (date-time) | yes |  |
+| `detail` | string | yes |  |
 
 ### FindingBody
 
@@ -8160,6 +8202,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `items` | [SearchItem](#searchitem)[] | yes |  |
 | `next` | string | yes | Always null in this version: the first 20 are all there is. |
 | `load` | string (uuid)[] |  | For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. |
+| `stillLoading` | boolean |  | True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). |
 
 ### SettingsBody
 
@@ -8193,6 +8236,20 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `ai` | [AiSettings](#aisettings) | yes |  |
 | `webhook` | string |  | An optional webhook for notices (ADR 0017): a public https:// address. |
 | `useMedicareLists` | boolean |  | Use the payment modifiers and code lists CMS's documents name as soon as each is first read (ADR 0021), confirmed in the caller's name. One CMS changes later still waits for an Admin. |
+
+### SetupProgress
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `files` | integer | yes | Files loaded and in use so far. |
+| `done` | integer | yes | Datasets checked under the licenses accepted now. |
+| `total` | integer | yes | Datasets in all, without paused ones; 0 until Breaking B has begun. |
+| `percent` | integer | yes | The part of the work done, from 0 to 100, by how long each dataset takes to download and save. |
+| `minutesLeft` | integer | yes | About how many minutes are left, at this instance's own speed so far; null while that is not known. |
+| `current` | string | yes | The dataset being loaded for the first time. |
+| `saving` | boolean | yes | Whether its file has arrived and is being checked and saved to the database, rather than downloaded. |
+| `checking` | boolean | yes | Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read. |
+| `systems` | [SystemLoad](#systemload)[] | yes | Each payment system, with whether it can price today yet. |
 
 ### SetupResponse
 
@@ -8360,6 +8417,14 @@ string (binary)
 | `paymentSystem` | string |  | The payment system the rate belongs to, such as dmepos. |
 | `setting` | string |  |  |
 | `state` | string |  | The state it is for; omitted when it is for any. |
+
+### SystemLoad
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `system` | string | yes |  |
+| `state` | string | yes | ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. |
+| `minutesLeft` | integer | yes | About how many minutes until its files are in; null when they are, or while that is not known. |
 
 ### SystemPricingDates
 

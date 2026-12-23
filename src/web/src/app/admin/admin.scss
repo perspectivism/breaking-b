@@ -143,3 +143,20 @@ pre {
   width: 100%;
   max-width: 24rem;
 }
+
+// What the last check came to, with the button that asks for another beside it.
+.check-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: center;
+  justify-content: space-between;
+
+  > div {
+    flex: 1 1 24rem;
+  }
+
+  p {
+    margin: 0 0 var(--space-1);
+  }
+}

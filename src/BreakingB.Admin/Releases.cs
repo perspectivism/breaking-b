@@ -59,7 +59,8 @@ public sealed record AdminRelease(
     JsonElement? LayoutDiff,
     string? Pending,
     [property: Description("Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060).")] bool FindingsOpen,
-    [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null);
+    [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
+    [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false);
 
 /// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
@@ -69,9 +70,17 @@ public static class Releases
     /// <summary>The commands an Admin may give; ingestion checks each against the release's state when it runs it.</summary>
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal) { "approve", "keep", "reject", "retry", "roll_back" };
 
+    /// <summary>
+    /// The datasets still to be checked under the licenses accepted now. What their held releases say was true before
+    /// that check, which reads each again by itself, so until then they ask nothing of an Admin (ING-14).
+    /// </summary>
+    internal static async Task<string[]> LoadingAsync(NpgsqlConnection connection) =>
+        [.. (await LoadProgress.DatasetsAsync(connection)).Where(d => !d.Done).Select(d => d.Id)];
+
     /// <param name="findings">Only releases whose last checks found something critical or worth a warning.</param>
     public static async Task<IReadOnlyList<AdminRelease>> ListAsync(NpgsqlConnection connection, string? dataset, string? status, bool findings = false)
     {
+        var loading = await LoadingAsync(connection);
         var rows = await connection.QueryAsync<Row>(
             """
             SELECT r.id, r.dataset_id AS Dataset, d.title AS DatasetTitle, r.name, r.revision, r.status, r.held_stage AS HeldStage,
@@ -104,7 +113,8 @@ public static class Releases
             r.LayoutDiff is null ? null : JsonDocument.Parse(r.LayoutDiff).RootElement.Clone(),
             r.Pending,
             r.FindingsOpen,
-            r.HeldDetail))];
+            r.HeldDetail,
+            r.Status == "held" && r.HeldReason != "approval" && loading.Contains(r.Dataset)))];
     }
 
     /// <summary>

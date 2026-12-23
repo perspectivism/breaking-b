@@ -121,7 +121,7 @@ public static class JobEndpoints
     }
 
     private static async Task<IResult> UploadAsync(
-        HttpContext context, Intake intake, IdempotencyKeys keys, InstanceGates gates, NpgsqlDataSource database, TimeProvider clock,
+        HttpContext context, Intake intake, IdempotencyKeys keys, InstanceGates gates, NpgsqlDataSource database, Snapshots snapshots, TimeProvider clock,
         [FromQuery][Description("Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them.")] bool? priceAll,
         [FromQuery][Description("Price a line as of a reference date when its own date cannot be priced (ENG-12).")] bool? provisional,
         [FromHeader(Name = "Idempotency-Key")][Description("1 to 255 characters. Send the same key only to retry the same upload.")] string? key)
@@ -134,6 +134,7 @@ public static class JobEndpoints
                 statusCode: StatusCodes.Status415UnsupportedMediaType, type: "/problems/unsupported-media-type");
         }
 
+        snapshots.RequireLoaded();
         var caller = Caller.From(context.User);
         var options = new UploadOptions(priceAll == true, provisional == true);
         if (key is { Length: > 255 } or { Length: 0 })
@@ -296,6 +297,11 @@ public static class JobEndpoints
     private static async Task<IResult> ReviewAsync(
         Guid id, JobReviewBody body, HttpContext context, NpgsqlDataSource database, PricingService pricing, InstanceGates gates, Snapshots snapshots, TimeProvider clock)
     {
+        if (body.PriceAll == true)
+        {
+            snapshots.RequireLoaded();
+        }
+
         var caller = Caller.From(context.User);
         var claims = body.Claims ?? [];
         if (claims.Count > MostClaimsPerPage || claims.Sum(c => c.Lines.Count) > MostClaimsPerPage * UploadLimits.Standard.MostLinesPerClaim)

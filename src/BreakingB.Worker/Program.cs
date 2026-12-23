@@ -176,6 +176,7 @@ try
             await ingestor.RemoveCptContentAsync(stop.Token);
             await ingestor.RunCommandsAsync(stop.Token);
             await ingestor.CheckLicensedAsync(stop.Token);
+            await ingestor.CheckRequestedAsync(stop.Token);
             await SendNoticesAsync();
             return 0;
         case ["ingest", "watch"]:
@@ -201,6 +202,7 @@ try
                             await ingestor.RemoveCptContentAsync(stop.Token);
                             await ingestor.RunCommandsAsync(stop.Token);
                             await ingestor.CheckLicensedAsync(stop.Token);
+                            await ingestor.CheckRequestedAsync(stop.Token);
                             await SendNoticesAsync();
                         }
                     }

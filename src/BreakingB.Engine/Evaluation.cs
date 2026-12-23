@@ -322,6 +322,13 @@ internal sealed class Evaluation
             Estimate(line, new LineContext(request, basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut });
         }
 
+        // "Not on any list" is only known once every list is in (ENG-14).
+        if (line.Gap?.Code is ReasonCodes.CodeUnknown or ReasonCodes.ModifierUnknown or ReasonCodes.NoPaymentSystem
+            && _data.LoadingOf(_systems.SelectMany(s => s.BaseDatasets).ToHashSet(StringComparer.Ordinal), basis.Day) is { Count: > 0 } left)
+        {
+            line.Gap = Snapshot.StillLoading(string.Join(", ", left));
+        }
+
         return line;
     }
 

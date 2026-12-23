@@ -433,6 +433,39 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         return await store.IsAcceptedAsync(sha256, definition.Dataset);
     }
 
+    /// <summary>
+    /// Reads and keeps the text of a dataset's license, from its terms or from the license page CMS shows for one of its
+    /// files, without downloading the file. False when no page answers.
+    /// </summary>
+    public async Task<bool> ReadLicenseAsync(ReleaseStore store, SourceDefinition definition, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (definition.Terms.License)
+            {
+                var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
+                await store.RecordLicenseTextAsync(PageText.Sha256(terms), definition.Terms.Source, terms, definition.Dataset);
+                return true;
+            }
+
+            var page = (await Listing.ReadAsync(downloader, definition, cancellationToken))
+                .Select(r => Discovery.LooksLikeLicensePage(r.Link) ? r.Link : r.File is { } file ? LicensePageLink.For(definition.LicensePages[0], file) : null)
+                .FirstOrDefault(p => p is not null);
+            if (page is null)
+            {
+                return false;
+            }
+
+            var text = await ReadTermsAsync(page.AbsoluteUri, HeldReason.License, cancellationToken);
+            await store.RecordLicenseTextAsync(PageText.Sha256(text), page.AbsoluteUri, text, definition.Terms.OwnLicense ? definition.Dataset : LicenseIds.Ama);
+            return true;
+        }
+        catch (Exception e) when (e is DownloadException or HoldException)
+        {
+            return false;
+        }
+    }
+
     private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main")
     {
         try
@@ -556,7 +589,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     {
         // Of the mappings for one file of a table, the one for the release's period reads it.
         var period = new DateOnly(run.Release.Year, run.Release.Month ?? 1, 1);
-        var mappings = run.Active.Definition.Files
+        var mappings = run.Active.Definition.Files.Where(m => keepLevelOne || !m.LicensedOnly)
             .Where(m => m.Holds(period) || !run.Active.Definition.Files.Any(o => o != m && (o.Table, o.Member) == (m.Table, m.Member))).ToList();
         var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null && !m.Optional) || source.Has(m.Member))
             .Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne, keepDental))).ToList();

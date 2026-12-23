@@ -31,6 +31,14 @@ export class AdminApi {
     return this.http.get<Schemas['SetupResponse']>(`${admin}/setup`);
   }
 
+  setupProgress(): Observable<Schemas['SetupProgress']> {
+    return this.http.get<Schemas['SetupProgress']>(`${admin}/setup/progress`);
+  }
+
+  checkFiles(): Observable<Schemas['FileCheck']> {
+    return this.http.post<Schemas['FileCheck']>(`${admin}/checks`, null);
+  }
+
   finishSetup(body: Schemas['SetupBody']): Observable<Schemas['SetupResponse']> {
     return this.http.post<Schemas['SetupResponse']>(`${admin}/setup`, body);
   }

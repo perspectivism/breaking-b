@@ -12,9 +12,9 @@ internal static class Workbook
     // One cell in the far corner makes every cell before it count, so a small file can hold billions.
     private const long MaximumCells = 5_000_000;
 
-    /// <summary>The rows of its one sheet; a blank row counts as a row.</summary>
+    /// <summary>The rows of its one sheet, or of the one named; a blank row counts as a row.</summary>
     /// <exception cref="ContentException">It is damaged, too large or not such a workbook.</exception>
-    public static IReadOnlyList<string[]> Read(Stream workbook, string name)
+    public static IReadOnlyList<string[]> Read(Stream workbook, string name, string? sheet = null)
     {
         using var copy = new MemoryStream();
         var buffer = new byte[81920];
@@ -32,9 +32,17 @@ internal static class Workbook
         try
         {
             using var reader = ExcelReaderFactory.CreateOpenXmlReader(copy);
-            if (reader.ResultsCount != 1)
+            if (sheet is null && reader.ResultsCount != 1)
             {
                 throw new ContentException($"{name} has {reader.ResultsCount} sheets.");
+            }
+
+            while (sheet is not null && reader.Name != sheet)
+            {
+                if (!reader.NextResult())
+                {
+                    throw new ContentException($"{name} has no sheet named {sheet}.");
+                }
             }
 
             var rows = new List<string[]>();

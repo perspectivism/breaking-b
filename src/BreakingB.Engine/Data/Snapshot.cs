@@ -131,6 +131,12 @@ public sealed record Snapshot
     /// <summary>The datasets with a release that waits for its license or terms to be accepted (ING-20).</summary>
     public IReadOnlySet<string> AwaitingLicense { get; init; } = FrozenSet<string>.Empty;
 
+    /// <summary>
+    /// The datasets whose files are still to be loaded for the first time, or again for the rows a license now lets in: what
+    /// they would say is not known yet, so nothing says a code has no price because of them (ENG-14, ADR 0065).
+    /// </summary>
+    public IReadOnlySet<string> Loading { get; init; } = FrozenSet<string>.Empty;
+
     /// <summary>Whether this instance uses CPT content (CPT-01).</summary>
     public bool CptContent { get; init; }
 
@@ -203,7 +209,21 @@ public sealed record Snapshot
 
     /// <summary>Why a dataset does not price a day.</summary>
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>
-        Held.TryGetValue(dataset.Id, out var since) && dataset.Releases.SelectMany(r => r.Serves).All(s => s.Until <= day)
+        Loading.Contains(dataset.Id) ? StillLoading(dataset.Title)
+        : Held.TryGetValue(dataset.Id, out var since) && dataset.Releases.SelectMany(r => r.Serves).All(s => s.Until <= day)
             ? new Reason(ReasonCodes.SourceHeld, ("source", dataset.Title), ("since", Reason.Day(since)))
             : new Reason(ReasonCodes.NoDataForDate, ("source", dataset.Title), ("date", Reason.Day(day)));
+
+    internal static Reason StillLoading(string source) => new(ReasonCodes.StillLoading, ("source", source));
+
+    /// <summary>
+    /// What a person would call each dataset of a list whose files for a day are still to come. Releases load newest first,
+    /// so a day already served, with the rows this instance's licenses let in, waits for none of the older ones.
+    /// </summary>
+    internal IReadOnlyList<string> LoadingOf(IReadOnlySet<string> datasets, DateOnly day) =>
+        Loading.Overlaps(datasets)
+            ? [.. Datasets.Where(d => datasets.Contains(d.Id) && Loading.Contains(d.Id)
+                    && !d.Releases.Any(r => r.Serves.Any(s => s.Contains(day)) && !(CptContent && WithoutLevelOne.Contains(r.Release))))
+                .Select(d => d.Title).Distinct().Order(StringComparer.Ordinal)]
+            : [];
 }

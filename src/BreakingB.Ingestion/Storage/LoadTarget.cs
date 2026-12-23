@@ -140,7 +140,7 @@ public sealed class LoadTarget
         new("ioce_code",
         [
             new("code", ColumnKind.Code, Key: true),
-            new("lo_version", ColumnKind.Number, Key: true),
+            new("lo_version", ColumnKind.Number, Key: true, Window: true),
             new("hi_version", ColumnKind.Number),
             new("bilateral_conditional", ColumnKind.Text),
             new("bilateral_independent", ColumnKind.Text),
@@ -150,7 +150,7 @@ public sealed class LoadTarget
         new("ioce_modifier",
         [
             new("modifier", ColumnKind.Modifier, Key: true),
-            new("lo_version", ColumnKind.Number, Key: true),
+            new("lo_version", ColumnKind.Number, Key: true, Window: true),
             new("hi_version", ColumnKind.Number),
             new("non_discount", ColumnKind.Text),
         ]),
@@ -511,7 +511,8 @@ public enum ColumnKind
 
 /// <param name="Key">Whether the column identifies the row, within a release and a date.</param>
 /// <param name="Optional">Whether the value may be missing.</param>
-public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false);
+/// <param name="Window">Whether every release writes this part of the key anew, as where its range of versions starts, so that it tells nothing about what changed.</param>
+public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false, bool Window = false);
 
 /// <summary>Values that must exist in another table, of the same release or another dataset, under the same column names.</summary>
 public sealed record Reference(string Dataset, string Table, IReadOnlyList<string> Columns);

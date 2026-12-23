@@ -494,6 +494,97 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal("keep", await connection.ExecuteScalarAsync<string>("SELECT action FROM ops.release_command WHERE release_id = @published", new { published }));
     }
 
+    // After an Admin accepts licenses, what was held is checked again by itself: until then it is no problem to report, and
+    // the progress says how many datasets are left (ADM-10).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "ING-14")]
+    public async Task A_held_release_that_waits_to_be_checked_again_asks_nothing_of_an_admin()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve, checked_at, checked_under) VALUES ('synthetic-queued', 'Synthetic queued', true, true, now(), 'before');
+            WITH held AS (
+              INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+              VALUES ('synthetic-queued', 'Synthetic queued', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/q.zip', 'held', 'discovered', 'license', 'An Admin has not accepted its license.') RETURNING id)
+            INSERT INTO release.notice (kind, dataset_id, release_id, message) SELECT 'held', 'synthetic-queued', id, 'Synthetic queued is held.' FROM held;
+            """);
+        try
+        {
+            var (progress, account, waiting) = await ReadAsync();
+            Assert.True(progress.GetProperty("done").GetInt32() < progress.GetProperty("total").GetInt32());
+            Assert.True(progress.GetProperty("checking").GetBoolean());
+            Assert.True(await QueuedAsync());
+            Assert.DoesNotContain(waiting, w => w!.Contains("Synthetic queued", StringComparison.Ordinal));
+
+            // Checked under the licenses accepted now and still held: it needs an Admin.
+            await connection.ExecuteAsync($"UPDATE release.dataset SET checked_under = ({BreakingB.Database.Queues.LicenseState}) WHERE id = 'synthetic-queued'");
+            var after = await ReadAsync();
+            Assert.Equal(progress.GetProperty("done").GetInt32() + 1, after.Progress.GetProperty("done").GetInt32());
+            Assert.Equal(account.GetProperty("heldReleases").GetInt32() + 1, after.Account.GetProperty("heldReleases").GetInt32());
+            Assert.Equal(account.GetProperty("openNotices").GetInt32(), after.Account.GetProperty("openNotices").GetInt32());
+            Assert.False(await QueuedAsync());
+            Assert.Contains("Synthetic queued is held.", after.Warnings);
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM release.notice WHERE dataset_id = 'synthetic-queued'; DELETE FROM release.release WHERE dataset_id = 'synthetic-queued'; DELETE FROM release.dataset WHERE id = 'synthetic-queued'");
+        }
+
+        async Task<(JsonElement Progress, JsonElement Account, List<string?> Warnings)> ReadAsync() => (
+            await Ok(await _admin.Get($"{Admin}/setup/progress")),
+            await Ok(await _admin.Get("/api/v1/account")),
+            [.. (await Ok(await _admin.Get($"{Admin}/status"))).GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("text").GetString())]);
+
+        async Task<bool> QueuedAsync() =>
+            Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?dataset=synthetic-queued"))).GetProperty("releases").EnumerateArray()).GetProperty("queued").GetBoolean();
+    }
+
+    // Check for new files now: asked twice while one waits, it is one request; its outcome shows on the Status page (ADM-06).
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task A_check_for_new_files_is_asked_once_followed_and_audited()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var asked = await _admin.Post(Admin + "/checks", new { });
+        Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
+        await _admin.Post(Admin + "/checks", new { });
+        Assert.Equal(1, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'check'"));
+        var waiting = (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("fileCheck");
+        Assert.Equal(JsonValueKind.Null, waiting.GetProperty("finishedAt").ValueKind);
+        Assert.Contains((await Ok(await _admin.Get(Admin + "/audit"))).GetProperty("entries").EnumerateArray(), e => e.GetProperty("action").GetString() == "check for new files");
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.As("someone").Post(Admin + "/checks", new { })).StatusCode);
+
+        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, 'No new files.' FROM ops.cpt_removal WHERE scope = 'check'");
+        Assert.Equal("No new files.", (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("fileCheck").GetProperty("detail").GetString());
+        await _admin.Post(Admin + "/checks", new { });
+        Assert.Equal(2, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'check'"));
+    }
+
+    // A license whose website did not answer during setup: once an hourly check has read it, every Admin is told (ADM-10).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-04")]
+    public async Task A_license_first_read_after_setup_is_offered_to_admins_until_someone_accepts_it()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        async Task<int> OfferedAsync(HttpClient client) => (await Ok(await client.Get("/api/v1/account"))).GetProperty("licensesToAccept").GetInt32();
+        var before = await OfferedAsync(_admin);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, license, first_read_at, last_read_at)
+            VALUES (repeat('7', 64), 'https://license.example.com/late', 'Synthetic late license.', 'synthetic-late', now() + interval '1 day', now() + interval '1 day')
+            """);
+        Assert.Equal((before + 1, 0), (await OfferedAsync(_admin), await OfferedAsync(api.As("someone"))));
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by, withdrawn_at, withdrawn_by)
+            VALUES ('synthetic-late', 'use', repeat('7', 64), 'https://license.example.com/late', 'admin', now(), 'admin')
+            """);
+        Assert.Equal(before, await OfferedAsync(_admin));
+    }
+
     [Fact]
     [Trait("Req", "ING-07")]
     [Trait("Req", "ING-14")]
@@ -501,8 +592,9 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     {
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
         await SeedReleasesAsync(connection);
+        await connection.ExecuteAsync($"UPDATE release.dataset SET checked_at = now(), checked_under = ({BreakingB.Database.Queues.LicenseState})");
         var (held, notices) = await connection.QuerySingleAsync<(int, int)>(
-            "SELECT (SELECT count(*)::int FROM release.release WHERE status = 'held'), (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL)");
+            "SELECT (SELECT count(*)::int FROM release.release WHERE status = 'held'), (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL AND kind <> 'held')");
         Assert.True(held > 0);
 
         var admin = await Ok(await _admin.Get("/api/v1/account"));

@@ -8,10 +8,15 @@ public sealed record IngestionSettings
 {
     public const string Key = "ingestion";
 
+    // Hospital and surgical center rates move a little every quarter: from April to October 2026, up to 0.9 percent of
+    // them more than doubled or halved, mostly drugs and new services.
     // Drug prices move more than the rest. From April 2023 to October 2026, up to 2.8 percent of the
     // limits in a quarter more than doubled or halved, and up to 11 percent moved over 25 percent.
     private static readonly Dictionary<string, PublicationBounds> MeasuredBounds = new()
     {
+        ["asc"] = new PublicationBounds { ExtremeShare = 2 },
+        ["opps"] = new PublicationBounds { ExtremeShare = 2 },
+        ["opps-apc"] = new PublicationBounds { ExtremeShare = 2 },
         ["part-b-drugs"] = new PublicationBounds { ExtremeShare = 4, LargeChangeShare = 15 },
     };
 

@@ -15,6 +15,11 @@ public static class Queues
         + " + (SELECT count(*) FROM job.reconciliation r JOIN job.job j ON j.id = r.job_id WHERE j.expires_at > now() AND j.state = 'complete'"
         + " AND (r.state = 'queued' OR (r.state = 'running' AND r.lease_expires <= now())))";
 
+    /// <summary>The CPT license state a check runs under: the newest acceptance and withdrawal, and the last change of the CPT content mode.</summary>
+    public const string LicenseState =
+        "SELECT concat((SELECT max(accepted_at) FROM ops.license_acceptance), '|', (SELECT max(withdrawn_at) FROM ops.license_acceptance), '|',"
+        + " (SELECT updated_at FROM ops.setting WHERE key = 'cpt'))";
+
     /// <summary>Requests about data that an ingest run carries out: commands and CPT removals not done yet.</summary>
     public const string WaitingRequests =
         "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id))"

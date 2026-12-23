@@ -122,6 +122,9 @@ public sealed record AdminStatus(
     IReadOnlyList<Warning> Warnings,
     [property: Description("Releases in use with critical or warning findings, worst first.")] IReadOnlyList<ReleaseFinding> Findings)
 {
+    [Description("The last check for new files an Admin asked for (ADM-06); null when nobody has.")]
+    public FileCheck? FileCheck { get; init; }
+
     public static async Task<AdminStatus> ReadAsync(
         NpgsqlConnection connection, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
         IReadOnlyList<BreakingB.Ai.ModelLine> models, BreakingB.Ai.SignedIn signedIn, TimeProvider clock)
@@ -153,8 +156,8 @@ public sealed record AdminStatus(
         foreach (var (reason, count) in held)
         {
             warnings.Add(reason == "license"
-                ? new("license", $"{Releases(count)} awaiting acceptance of CMS's license text.", "cpt")
-                : new("held", $"{Releases(count)} held for review.", "releases"));
+                ? new("license", $"{Files(count, "waits", "wait")} for a license nobody has accepted.", "licenses")
+                : new("held", $"{Files(count, "is", "are")} not in use yet and may need you.", "releases"));
         }
 
         if (cpt.Withdrawn is { } withdrawn)
@@ -176,10 +179,10 @@ public sealed record AdminStatus(
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
-            [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))]);
+            [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))]) { FileCheck = await FileChecks.ReadAsync(connection) };
     }
 
-    private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";
+    private static string Files(int count, string one, string many) => count == 1 ? $"1 of Medicare's files {one}" : $"{count} of Medicare's files {many}";
 }
 
 public sealed record SystemPricingDates(string System, IReadOnlyList<string> Datasets, IReadOnlyList<DateSpan> Spans)
@@ -187,6 +190,49 @@ public sealed record SystemPricingDates(string System, IReadOnlyList<string> Dat
     public static IReadOnlyList<SystemPricingDates> Of(IReadOnlyList<BreakingB.Engine.SystemDates> dates) =>
         [.. dates.Select(d => new SystemPricingDates(d.System, d.Datasets, [.. d.Ranges.Select(r => new DateSpan(r.From, r.Until.AddDays(-1)))]))];
 }
+
+/// <summary>The load of Medicare's files, which runs from the moment Breaking B starts and again for what a license lets in (ADM-10).</summary>
+public sealed record SetupProgress(
+    [property: Description("Files loaded and in use so far.")] int Files,
+    [property: Description("Datasets checked under the licenses accepted now.")] int Done,
+    [property: Description("Datasets in all, without paused ones; 0 until Breaking B has begun.")] int Total,
+    [property: Description("The part of the work done, from 0 to 100, by how long each dataset takes to download and save.")] int Percent,
+    [property: Description("About how many minutes are left, at this instance's own speed so far; null while that is not known.")] int? MinutesLeft,
+    [property: Description("The dataset being loaded for the first time.")] string? Current,
+    [property: Description("Whether its file has arrived and is being checked and saved to the database, rather than downloaded.")] bool Saving,
+    [property: Description("Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read.")] bool Checking,
+    [property: Description("Each payment system, with whether it can price today yet.")] IReadOnlyList<SystemLoad> Systems)
+{
+    public const string Ready = "ready";
+    public const string Loading = "loading";
+    public const string Waiting = "waiting";
+    public const string Missing = "missing";
+
+    /// <param name="ready">The payment systems whose prices for today are in.</param>
+    public static SetupProgress Of(LoadProgress load, IReadOnlyList<BreakingB.Engine.SystemDates> systems, IReadOnlySet<string> ready)
+    {
+        var ended = load.Total > 0 && load.Done == load.Total;
+        return new SetupProgress(
+            load.Files, load.Done, load.Total, load.Percent, load.MinutesLeft, load.Current?.Title, load.Saving, load.Checking,
+            [.. systems.Select(s =>
+            {
+                var left = s.Datasets.Where(load.Left.ContainsKey).ToList();
+                return new SystemLoad(
+                    s.System,
+                    ready.Contains(s.System) ? Ready
+                    : ended ? Missing
+                    // Its files may be in and not in use yet, which takes moments.
+                    : load.Current is { } current && s.Datasets.Contains(current.Id) || (load.Total > 0 && left.Count == 0) ? Loading
+                    : Waiting,
+                    ready.Contains(s.System) ? null : left.Max(d => load.Left[d]));
+            })]);
+    }
+}
+
+public sealed record SystemLoad(
+    string System,
+    [property: Description("ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today.")] string State,
+    [property: Description("About how many minutes until its files are in; null when they are, or while that is not known.")] int? MinutesLeft);
 
 public sealed record JobCounts(int Queued, int Running);
 

@@ -164,3 +164,12 @@ p {
     font-size: var(--font-size-large);
   }
 }
+
+.newer {
+  margin: 0;
+  font-weight: 600;
+
+  &:empty {
+    display: none;
+  }
+}

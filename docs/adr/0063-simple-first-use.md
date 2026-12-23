@@ -33,7 +33,7 @@ Option 2. Option 3 was rejected: each held release is held for its own reason, a
 - **Setup has two steps** (ADM-10).
   - Licenses: each license's text is folded, and one **I accept** box accepts the license and confirms the statements listed beside it. **Accept all** ticks every box, and none is ticked to begin with (CPT-04).
   - Options: the defaults in a list, with the fields folded under **Change defaults**.
-  - **Finish setup** saves the CPT license with the options, or nothing. It then accepts the other licenses and opens the worksheet. It loads the current year, and a bar above every screen counts the releases loaded.
+  - **Finish setup** saves the CPT license with the options, or nothing. It then accepts the other licenses and opens the worksheet. A bar above every screen shows how far the load of Medicare's files is ([ADR 0065](0065-first-load.md)).
   - The CPT content page keeps a box per statement, and the choice of your own AMA file.
 - **CPT content shows in the web app by default** once its license is ticked, in setup or on the Licenses page. The other channels stay off until an Admin turns them on (CPT-10).
 - **The screens are in the header**, with the current one marked. About, Glossary and the theme switch are in the footer (DSN-01).

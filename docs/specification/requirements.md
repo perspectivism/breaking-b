@@ -166,6 +166,7 @@ Full text: [Spec 2, section 8](../../specs/02-application/spec.md#8-pricing-engi
 | ENG-11 | Data gaps withhold only what depends on them | All spec tests for this requirement |
 | ENG-12 | Opt-in estimate as of a reference date | All spec tests for this requirement |
 | ENG-13 | Opt-in supplied rate per line | All spec tests for this requirement |
+| ENG-14 | Files still loading are never presented as a missing price | All spec tests for this requirement |
 
 ## Explanations
 
@@ -211,6 +212,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | WS-07 | Edits, pricing, undo and draft recovery | All spec tests for this requirement |
 | WS-08 | Medicare's rate on each line as it is typed | It is the amount the estimate then uses; what is missing is said as what to do |
 | WS-09 | One main button in a panel that stays in view | It says what to do when it cannot price; focus is never under it |
+| WS-10 | An open page notices newer data without a reload | All spec tests for this requirement |
 | RES-01 | Complete side-by-side results | Every listed element renders when present |
 | RES-02 | Step-by-step math with popovers | Math opens in one action |
 | RES-03 | Ask about this price on each result | Chips work; upload-derived estimates offer no free text |

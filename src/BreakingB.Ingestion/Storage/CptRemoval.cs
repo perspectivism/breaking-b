@@ -267,9 +267,10 @@ internal static class CptRemoval
     }
 
     /// <summary>The requests to check again the datasets newly accepted licenses change (CPT-04), oldest first.</summary>
-    public static async Task<List<Guid>> PendingChecksAsync(NpgsqlConnection connection) =>
+    /// <param name="scope">licenses for those an acceptance made; check for those an Admin asked for (ADM-06).</param>
+    public static async Task<List<Guid>> PendingChecksAsync(NpgsqlConnection connection, string scope = "licenses") =>
         [.. await connection.QueryAsync<Guid>(
-            "SELECT id FROM ops.cpt_removal r WHERE scope = 'licenses' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY requested_at")];
+            "SELECT id FROM ops.cpt_removal r WHERE scope = @scope AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY requested_at", new { scope })];
 
     /// <summary>Closes requests to check again, once the datasets they changed were checked.</summary>
     public static async Task CloseChecksAsync(NpgsqlConnection connection, List<Guid> pending, string detail, CancellationToken cancellationToken)

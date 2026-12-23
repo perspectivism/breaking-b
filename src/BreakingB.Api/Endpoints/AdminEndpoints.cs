@@ -42,8 +42,10 @@ public static class AdminEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         admin.MapGet("/setup", SetupAsync).WithSummary("First-run setup: whether it is done, and the choices it offers (ADM-10)");
+        admin.MapGet("/setup/progress", SetupProgressAsync).WithSummary("How far the load of Medicare's files is; it starts before setup (ADM-10)");
         admin.MapPost("/setup", FinishSetupAsync).WithSummary("Finish first-run setup with the Admin's choices (ADM-10)");
         admin.MapGet("/status", StatusAsync).WithSummary("Addresses, data in use, checks and warnings (ADM-06)");
+        admin.MapPost("/checks", CheckFilesAsync).WithSummary("Check every dataset for new files now, not at its next scheduled check (ADM-06)");
         admin.MapGet("/settings", SettingsAsync).WithSummary("Every settings section, saved or default (ADM-01)");
         admin.MapPut("/settings/{section}", SaveSettingsAsync).WithSummary("Save one settings section, checked against its schema (ADM-01)");
         admin.MapGet("/settings/export", ExportAsync).WithSummary("The settings as a JSON file, for backup and migration (ADM-01)");
@@ -109,6 +111,15 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         return TypedResults.Ok(await SetupBodyAsync(connection, configuration, clock));
+    }
+
+    private static async Task<Ok<SetupProgress>> SetupProgressAsync(NpgsqlDataSource database, Snapshots snapshots, TimeProvider clock)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var load = await LoadProgress.ReadAsync(connection, clock.GetUtcNow());
+        var data = snapshots.Current ?? new BreakingB.Engine.Snapshot();
+        var engine = BreakingB.Engine.PricingEngine.Standard;
+        return TypedResults.Ok(SetupProgress.Of(load, engine.PricingDates(data), engine.Ready(data, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))));
     }
 
     private static async Task<SetupResponse> SetupBodyAsync(NpgsqlConnection connection, IConfiguration configuration, TimeProvider clock)
@@ -599,6 +610,14 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         return TypedResults.Ok(new WebhooksResponse(await Webhooks.ListAsync(connection)));
+    }
+
+    // Ingestion carries it out, as every request about data; the Status page follows it.
+    private static async Task<Accepted<FileCheck>> CheckFilesAsync(NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await FileChecks.RequestAsync(connection, Caller.From(context.User).Id);
+        return TypedResults.Accepted((string?)null, (await FileChecks.ReadAsync(connection))!);
     }
 
     private static async Task<Ok<WebhooksResponse>> AddWebhookAsync(WebhookBody body, NpgsqlDataSource database, HttpContext context)

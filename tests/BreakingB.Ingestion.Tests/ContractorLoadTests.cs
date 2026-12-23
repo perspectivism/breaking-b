@@ -58,6 +58,36 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
     }
 
+    // Check for new files now: a website that was down at the last check is asked again at once, its terms are read, and
+    // whoever asked is told what came of it; nothing asked checks nothing (ADM-06).
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    [Trait("Req", "ADM-10")]
+    public async Task A_check_an_admin_asks_for_runs_at_once_and_says_what_it_found()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        _bench.Cms.Fail(ContractorSourceTests.Terms, System.Net.HttpStatusCode.ServiceUnavailable);
+        await _bench.CheckAsync();
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM release.license_text"));
+        var asked = _bench.Cms.Requests.Count;
+        await _bench.Ingestor.CheckRequestedAsync(cancel);
+        Assert.Equal(asked, _bench.Cms.Requests.Count);
+
+        _bench.Cms.Page(ContractorSourceTests.Terms, ContractorSourceTests.TermsText);
+        await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'check')");
+        await _bench.Ingestor.CheckRequestedAsync(cancel);
+        Assert.Equal(TermsSha256, await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'"));
+        const string Outcome = "SELECT detail FROM release.cpt_removal_outcome ORDER BY finished_at DESC LIMIT 1";
+        Assert.StartsWith("No new files", await _bench.QueryAsync<string>(Outcome), StringComparison.Ordinal);
+
+        // Checked a moment ago, so not due by itself: asked for, it is checked all the same.
+        await AcceptTermsAsync();
+        await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'check')");
+        await _bench.Ingestor.CheckRequestedAsync(cancel);
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+        Assert.StartsWith("1 new file is in use", await _bench.QueryAsync<string>(Outcome), StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "PS-09")]
     [Trait("Req", "EXP-03")]

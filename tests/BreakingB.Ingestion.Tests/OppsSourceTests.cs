@@ -139,7 +139,8 @@ public sealed class OppsSourceTests
                 "APC,Group Title,SI,Relative Weight,Payment Rate,National Unadjusted Copayment,Minimum Unadjusted Copayment,IRA Coinsurance percentage,Adjusted Beneficiary Copayment,Drug and Device Pass-Through Expiration during Calendar Year,Note",
                 "1509,Synthetic Software,O1,,$750.00,.,$150.00,,,,",
                 "2030,Synthetic Device,H,,,.,.,,,12/31/2027,")))));
-        var files = Definition("opps-rule").Files;
+        // The 2027 ranks come from a workbook, read below through the pipeline.
+        var files = Definition("opps-rule").Files.Where(f => !f.LicensedOnly).ToList();
         var read = files.Select(f => new MappedFile(archive, f, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
 
         Assert.Equal(["C9600|1", "C9601|3550"], read[0].Read().Select(Flat));
@@ -162,7 +163,7 @@ public sealed class OppsSourceTests
             using var archive = new SourceArchive(new MemoryStream(Files.Zip((ComplexityMember, Csv([
                 "Primary HCPCS Code,Primary Short Descriptor,Primary SI,Primary APC Assignment,Secondary J1 or Add-on HCPCS Code,Secondary Short Descriptor,Secondary SI,Secondary APC Assignment,Complexity Adjusted HCPCS Assignment,Complexity Adjusted APC Assignment",
                 .. rows])))));
-            return [.. new MappedFile(archive, Definition("opps-rule").Files[1], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat)];
+            return [.. new MappedFile(archive, Definition("opps-rule").Files.Single(f => f.Table == "opps_complexity"), keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat)];
         }
 
         const string Row = "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194";
@@ -381,11 +382,18 @@ public sealed class OppsSourceTests
         .. rows,
     ]) + "\r\n");
 
+    private static readonly string[] RankColumns =
+    [
+        "HCPCS Code", "Short Descriptor", "SI", "APC Assignment", "APC Geometric Mean Cost of Single J1 Unit Claims", "Full Claim Population Service Frequency",
+        "Single J1 Unit Claim Service Frequency", "Geometric Mean Cost of Single J1 Unit Claims", "Rank Used for Primary Assignment", "Deleted Code",
+    ];
+
     /// <summary>A final rule's addenda, with one code and its APC at the rate given; enough to load.</summary>
     internal static byte[] RuleAddenda(string year, string rate) => Files.Zip(
-        ($"{year} FR Addendum J - Rank for Primary Assignment.11.10.26.csv", Csv(
-            "HCPCS Code,Short Descriptor,SI,APC Assignment,APC Geometric Mean Cost of Single J1 Unit Claims,Full Claim Population Service Frequency,Single J1 Unit Claim Service Frequency,Geometric Mean Cost of Single J1 Unit Claims,Rank Used for Primary Assignment,Deleted Code",
-            "C9600,Synthetic,J1,5193,1.00,1,1,1.00,1,")),
+        // From 2027 CMS has the ranks in the addendum's workbook only, one sheet of several.
+        string.CompareOrdinal(year, "2027") < 0
+            ? ($"{year} FR Addendum J - Rank for Primary Assignment.11.10.26.csv", Csv(string.Join(",", RankColumns), "C9600,Synthetic,J1,5193,1.00,1,1,1.00,1,"))
+            : ($"{year} FR Addendum J.xlsx", Files.NamedWorkbook(["Rank for Primary Assignment", "Add-On Codes List"], RankColumns, ["C9600", "Synthetic", "J1", "5193", "1.00", "1", "1", "1.00", "1", ""])),
         ($"{year} FR Addendum J - Complexity Adjustments.11.10.26.csv", Csv(
             "Primary HCPCS Code,Primary Short Descriptor,Primary SI,Primary APC Assignment,Secondary J1 or Add-on HCPCS Code,Secondary Short Descriptor,Secondary SI,Secondary APC Assignment,Complexity Adjusted HCPCS Assignment,Complexity Adjusted APC Assignment",
             "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194")),

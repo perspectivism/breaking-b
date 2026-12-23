@@ -340,6 +340,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/checks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check every dataset for new files now, not at its next scheduled check (ADM-06) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Accepted */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FileCheck'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/cpt': {
     parameters: {
       query?: never;
@@ -2738,6 +2810,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/setup/progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How far the load of Medicare's files is; it starts before setup (ADM-10) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SetupProgress'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/sources': {
     parameters: {
       query?: never;
@@ -3980,6 +4124,78 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['CptStatusResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/data-version': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which data is being priced with, for a page or program that stays open to notice newer data (WS-10) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['DataVersionResponse'];
           };
         };
         /** @description Unauthorized */
@@ -7565,17 +7781,23 @@ export interface components {
       ai?: null | components['schemas']['AiOffer'];
       /**
        * Format: int32
-       * @description For an Admin, how many releases are held (ING-14); 0 for anyone else.
+       * @description For an Admin, how many held releases need them (ING-14), without those checked again by themselves; 0 for anyone else.
        * @default 0
        */
       heldReleases: number | string;
       /** @description The account's object ID. */
       id: string;
+      /**
+       * Format: int32
+       * @description For an Admin, how many licenses could not be read during setup and can be accepted now (ADM-10); 0 for anyone else.
+       * @default 0
+       */
+      licensesToAccept: number | string;
       /** @description True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read. */
       noAdmin: boolean;
       /**
        * Format: int32
-       * @description For an Admin, how many notices are open (ING-07); 0 for anyone else.
+       * @description For an Admin, how many notices about anything but a held release are open (ING-07); 0 for anyone else.
        * @default 0
        */
       openNotices: number | string;
@@ -7616,6 +7838,11 @@ export interface components {
       pending: null | string;
       /** Format: date-time */
       publishedAt: null | string;
+      /**
+       * @description Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.
+       * @default false
+       */
+      queued: boolean;
       /** Format: int32 */
       revision: number | string;
       sha256: null | string;
@@ -7629,6 +7856,7 @@ export interface components {
       /** @description For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none. */
       availablePricingDates: components['schemas']['SystemPricingDates'][];
       datasets: components['schemas']['DatasetsResponse'];
+      fileCheck?: null | components['schemas']['FileCheck'];
       /** @description Releases in use with critical or warning findings, worst first. */
       findings: components['schemas']['ReleaseFinding'][];
       /** @description Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). */
@@ -8083,6 +8311,12 @@ export interface components {
       bundleId: null | string;
       items: components['schemas']['DatasetItem'][];
     };
+    DataVersionResponse: {
+      /** @description The bundle being priced with, higher with each file that comes into use; null before the first. */
+      bundleId: null | string;
+      /** @description Whether files are still being loaded for the first time (ENG-14). */
+      stillLoading: boolean;
+    };
     DateBasisBody: {
       /**
        * Format: date
@@ -8255,6 +8489,13 @@ export interface components {
       /** @description local, national (no place entered) or uniform (the same everywhere). */
       geographicBasis: string;
       rateSource?: null | components['schemas']['RateSourceBody'];
+    };
+    FileCheck: {
+      detail: null | string;
+      /** Format: date-time */
+      finishedAt: null | string;
+      /** Format: date-time */
+      requestedAt: string;
     };
     FindingBody: {
       /** @description A decimal string, for a rate. A reference: never in totals. */
@@ -9451,6 +9692,8 @@ export interface components {
       load?: null | string[];
       /** @description Always null in this version: the first 20 are all there is. */
       next: null | string;
+      /** @description True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). */
+      stillLoading?: boolean;
     };
     SettingsBody: {
       /** @description By calendar year, such as "2026". A year that is not listed is unknown. */
@@ -9490,6 +9733,41 @@ export interface components {
       useMedicareLists: boolean;
       /** @description An optional webhook for notices (ADR 0017): a public https:// address. */
       webhook?: null | string;
+    };
+    SetupProgress: {
+      /** @description Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read. */
+      checking: boolean;
+      /** @description The dataset being loaded for the first time. */
+      current: null | string;
+      /**
+       * Format: int32
+       * @description Datasets checked under the licenses accepted now.
+       */
+      done: number | string;
+      /**
+       * Format: int32
+       * @description Files loaded and in use so far.
+       */
+      files: number | string;
+      /**
+       * Format: int32
+       * @description About how many minutes are left, at this instance's own speed so far; null while that is not known.
+       */
+      minutesLeft: null | number | string;
+      /**
+       * Format: int32
+       * @description The part of the work done, from 0 to 100, by how long each dataset takes to download and save.
+       */
+      percent: number | string;
+      /** @description Whether its file has arrived and is being checked and saved to the database, rather than downloaded. */
+      saving: boolean;
+      /** @description Each payment system, with whether it can price today yet. */
+      systems: components['schemas']['SystemLoad'][];
+      /**
+       * Format: int32
+       * @description Datasets in all, without paused ones; 0 until Breaking B has begun.
+       */
+      total: number | string;
     };
     SetupResponse: {
       ai: components['schemas']['AiSettings'];
@@ -9692,6 +9970,16 @@ export interface components {
       source?: string;
       /** @description The state it is for; omitted when it is for any. */
       state?: null | string;
+    };
+    SystemLoad: {
+      /**
+       * Format: int32
+       * @description About how many minutes until its files are in; null when they are, or while that is not known.
+       */
+      minutesLeft: null | number | string;
+      /** @description ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. */
+      state: string;
+      system: string;
     };
     SystemPricingDates: {
       datasets: string[];

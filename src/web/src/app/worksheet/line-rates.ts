@@ -32,13 +32,27 @@ export type LineRate =
       readonly before: Rates | null;
     }
   | Rates
-  | { readonly kind: 'none'; readonly text: string }
+  | {
+      readonly kind: 'none';
+      readonly text: string;
+      /** Its files are still coming in, so there is no saying yet that it has no rate (ENG-14). */
+      readonly waiting?: boolean;
+    }
   | { readonly kind: 'failed' };
 
 /** How long after the last keystroke rates are asked for, in milliseconds. */
 const pause = 350;
 /** The most rates a line shows; the estimate has them all. */
 const most = 3;
+
+/** The reason that is no answer yet: Medicare's files for it are still coming in (ENG-14). */
+export const stillLoading = 'still_loading';
+/** How soon rates that wait for files are asked for again, in milliseconds. */
+const again = 6000;
+
+/** What a line says instead of a rate while its files load, never that it has none. */
+const loadingText =
+  'Still loading Medicare’s files for this code. Its rate appears here by itself.';
 
 /** A line's rates in a price response: its fee schedule amounts, each value once. */
 export function ratesOf(line: Line): LineRate {
@@ -50,6 +64,10 @@ export function ratesOf(line: Line): LineRate {
     amount?.value ? [{ estimate, value: amount.value }] : [],
   );
   if (found.length === 0) {
+    const reasons = [line.unavailable?.reason, ...amounts.map((a) => a.amount?.reason?.reason)];
+    if (reasons.includes(stillLoading)) {
+      return { kind: 'none', text: loadingText, waiting: true };
+    }
     const why = amounts.map((a) => a.amount?.reason?.text).find((t) => t);
     return { kind: 'none', text: line.unavailable?.text ?? why ?? '' };
   }
@@ -92,6 +110,11 @@ export class LineRates {
   private readonly answers = signal<
     ReadonlyMap<string, { asked: string; code: string; rate: LineRate }>
   >(new Map());
+  /** Medicare's files the lines' claim still waits for, in a sentence; empty when it waits for none (ENG-14). */
+  readonly waitsFor = signal('');
+  private readonly tries = signal(0);
+  /** Moves on whenever rates are asked for again because files came in or may have. */
+  readonly tried = computed(() => this.tries() + this.loads.loaded());
   private readonly asked = computed(() => {
     const ws = this.store.worksheet();
     // The charge changes what Medicare pays, never its rate, so typing it asks nothing.
@@ -120,15 +143,32 @@ export class LineRates {
     let last = '';
     effect((cleanup) => {
       const { ids, body, loaded } = this.asked();
-      const text = JSON.stringify(body) + String(loaded);
-      if (text === last || !body.lines?.length) {
+      const text = JSON.stringify(body) + String(loaded) + String(this.tries());
+      if (!body.lines?.length) {
+        this.waitsFor.set('');
+        return;
+      }
+      if (text === last) {
         return;
       }
       const wants = untracked(() => this.signatures());
+      // Asked again by itself while files come in, so the rate and Price claim are there as soon as they can be.
+      const wait = (what: string): void => {
+        this.waitsFor.set(what);
+        if (what !== '') {
+          const next = setTimeout(() => {
+            this.tries.update((n) => n + 1);
+          }, again);
+          stop = () => {
+            clearTimeout(next);
+          };
+        }
+      };
       const timer = setTimeout(() => {
         const subscription = this.api.previewPrice(body).subscribe({
           next: (response) => {
             last = text;
+            wait(response.notes.find((n) => n.reason === stillLoading)?.text ?? '');
             const byId = new Map(response.lines.map((l) => [l.input.id ?? '', l]));
             this.answers.set(
               new Map(
@@ -150,7 +190,12 @@ export class LineRates {
             // A single line with no price says why (RES-04), and so does an input the server refuses. Any other
             // failure says the rate could not be read, never that there is none; the next change asks again.
             const why = refusal(error);
-            const rate: LineRate = why === null ? { kind: 'failed' } : { kind: 'none', text: why };
+            const waiting = reasonOf(error) === stillLoading;
+            const rate: LineRate =
+              why === null
+                ? { kind: 'failed' }
+                : { kind: 'none', text: waiting ? loadingText : why, waiting };
+            wait(waiting ? (why ?? '') : '');
             last = rate.kind === 'none' ? text : '';
             this.answers.set(
               new Map(
@@ -241,6 +286,13 @@ export function refusal(error: unknown): string | null {
   }
   const first = error.status === 400 ? Object.values(body?.errors ?? {}).flat()[0] : null;
   return typeof first === 'string' ? first : null;
+}
+
+/** The code of the reason the server gives no price at all (422). */
+function reasonOf(error: unknown): string | null {
+  const body =
+    error instanceof HttpErrorResponse ? (error.error as { reason?: unknown } | null) : null;
+  return typeof body?.reason === 'string' ? body.reason : null;
 }
 
 /** Whether a line can be priced as it stands: its code and date are whole, and nothing on it is wrong. */

@@ -229,6 +229,11 @@ kbd {
     animation: none !important;
     transition: none !important;
   }
+
+  details::details-content,
+  ::backdrop {
+    transition: none !important;
+  }
 }
 
 // Progress text that shows only after the progress delay, so a quick answer shows none.
@@ -258,12 +263,157 @@ kbd {
   }
 }
 
-dialog[open] {
-  animation: enter var(--motion-large) var(--motion-easing);
+// Dialogs and popovers ease in and out: they stay drawn until they have faded (DSN-07).
+dialog,
+[popover] {
+  opacity: 0;
+  translate: 0 0.75rem;
+  transition:
+    opacity var(--motion-large) var(--motion-easing),
+    translate var(--motion-large) var(--motion-easing),
+    overlay var(--motion-large) allow-discrete,
+    display var(--motion-large) allow-discrete;
 
   &::backdrop {
-    animation: fade var(--motion-large) var(--motion-easing);
+    opacity: 0;
     background: var(--color-backdrop);
+    transition:
+      opacity var(--motion-large) var(--motion-easing),
+      overlay var(--motion-large) allow-discrete,
+      display var(--motion-large) allow-discrete;
+  }
+}
+
+[popover]::backdrop {
+  background: none;
+}
+
+dialog[open],
+[popover]:popover-open {
+  opacity: 1;
+  translate: 0;
+
+  &::backdrop {
+    opacity: 1;
+  }
+}
+
+@starting-style {
+  dialog[open],
+  [popover]:popover-open {
+    opacity: 0;
+    translate: 0 0.75rem;
+
+    &::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
+// Folded parts slide open and closed, with an arrow that turns (DSN-07). A browser that cannot animate to a natural
+// height fades them instead. Clipped only while they move, so a list that opens inside one is never cut.
+summary {
+  list-style: none;
+  transition: color var(--motion-small) var(--motion-easing);
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &::before {
+    content: "";
+    display: inline-block;
+    width: 0.45em;
+    height: 0.45em;
+    margin-inline: var(--space-1) var(--space-3);
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    vertical-align: 0.15em;
+    rotate: -45deg;
+    transition: rotate var(--motion-large) var(--motion-easing);
+  }
+
+  &:hover {
+    color: var(--color-accent);
+  }
+}
+
+details[open] > summary::before {
+  rotate: 45deg;
+}
+
+details::details-content {
+  opacity: 0;
+  transition:
+    opacity var(--motion-large) var(--motion-easing),
+    content-visibility var(--motion-large) allow-discrete;
+}
+
+// Shown at once as it opens, so a field inside can take focus while it slides; only closing keeps it drawn for the slide.
+details[open]::details-content {
+  opacity: 1;
+  transition: opacity var(--motion-large) var(--motion-easing);
+}
+
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size var(--motion-large) var(--motion-easing),
+      opacity var(--motion-large) var(--motion-easing),
+      content-visibility var(--motion-large) allow-discrete;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
+    overflow-y: visible;
+    transition:
+      block-size var(--motion-large) var(--motion-easing),
+      opacity var(--motion-large) var(--motion-easing),
+      overflow-y var(--motion-large) step-end allow-discrete;
+  }
+}
+
+// The way back to the screen before: an arrow that leans the way it goes, and a target as large as a button.
+.back {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-size);
+  padding-inline: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color var(--motion-small) var(--motion-easing),
+    border-color var(--motion-small) var(--motion-easing);
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+    transition: translate var(--motion-small) var(--motion-easing);
+  }
+
+  &:hover {
+    border-color: var(--color-accent);
+    background: var(--color-highlight);
+
+    svg {
+      translate: -3px 0;
+    }
   }
 }
 

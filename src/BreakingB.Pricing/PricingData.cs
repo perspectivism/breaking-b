@@ -71,6 +71,7 @@ public static class PricingData
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
             AcceptedTerms = await ReadAcceptedTermsAsync(connection),
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
+            Loading = await ReadLoadingAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
             Asc = With(asc, [.. FirstQuarters(ascRule, asc).Select(r => new Served<AscRelease>(r.Rule.Release, r.Rule.Name, r.Quarter, r.Rule.Data))]),
             AscCodePairs = await releases.EachAsync("asc-code-pairs", ReadAscCodePairsAsync),
@@ -116,6 +117,16 @@ public static class PricingData
     /// <summary>The datasets whose own terms an Admin has accepted (CPT-12, ADR 0050).</summary>
     public static async Task<IReadOnlySet<string>> ReadAcceptedTermsAsync(NpgsqlConnection connection) =>
         (await connection.QueryAsync<string>("SELECT dataset_id FROM release.accepted_terms")).ToFrozenSet();
+
+    /// <summary>
+    /// The datasets still to be loaded (ENG-14): never checked since the start, or checked before a license was accepted and
+    /// without what it lets in. One an Admin paused, or whose check failed, is not waited for.
+    /// </summary>
+    public static async Task<IReadOnlySet<string>> ReadLoadingAsync(NpgsqlConnection connection) =>
+        // Before ingestion has listed any, everything is still to come.
+        await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.dataset)")
+            ? (await connection.QueryAsync<string>("SELECT dataset_id FROM release.still_loading")).ToFrozenSet()
+            : new Snapshot().Datasets.Select(d => d.Id).ToFrozenSet();
 
     private static async Task<IReadOnlySet<string>> ReadAwaitingLicenseAsync(NpgsqlConnection connection) =>
         (await connection.QueryAsync<string>(

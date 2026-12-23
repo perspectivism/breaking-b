@@ -130,7 +130,6 @@ main:focus {
   &.load {
     display: grid;
     gap: var(--space-2);
-    justify-items: start;
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-card);
@@ -140,12 +139,12 @@ main:focus {
       margin: 0;
     }
 
-    .dismiss {
-      margin-inline-start: var(--space-3);
-    }
-
-    progress {
-      width: min(100%, 32rem);
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-4);
+      align-items: center;
+      justify-content: flex-end;
     }
   }
 

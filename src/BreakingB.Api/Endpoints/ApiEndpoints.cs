@@ -74,6 +74,9 @@ public static class ApiEndpoints
             .WithSummary("Confirm and run a lookup an agent asked for (web app only, paid)");
         v1.MapGet("/glossary", ([FromQuery] string? term) => TypedResults.Ok(CatalogService.Glossary(term))).WithSummary("Terms and their sources");
         v1.MapGet("/datasets", DatasetsAsync).WithSummary("The releases being priced with, and their pricing dates");
+        v1.MapGet("/data-version", (Snapshots snapshots) => TypedResults.Ok(new DataVersionResponse(
+                snapshots.Current?.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture), snapshots.Current?.Loading.Count > 0)))
+            .WithSummary("Which data is being priced with, for a page or program that stays open to notice newer data (WS-10)");
         v1.MapGet("/catalog", ([FromQuery] string? dataset, [FromQuery] int? year, CatalogService catalog) => ListAsync(catalog, dataset, year))
             .WithSummary("Every release the publisher lists, and its status");
         v1.MapPost("/catalog/loads", LoadAsync).RequireAuthorization(Policies.Load).AddEndpointFilter(Limit(LimitKind.Creations))
@@ -137,18 +140,18 @@ public static class ApiEndpoints
         var caller = Caller.From(context.User);
         var roles = await directory.ListAsync(context.RequestAborted);
         var state = await gates.CurrentAsync(context.RequestAborted);
-        var (held, notices) = (0, 0);
+        var (held, notices, licenses) = (0, 0, 0);
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
         if (caller.IsAdmin)
         {
-            (held, notices) = await BreakingB.Admin.StatusQueries.AttentionAsync(connection);
+            (held, notices, licenses) = await BreakingB.Admin.StatusQueries.AttentionAsync(connection);
         }
 
         // What the web app offers (AI-01, AI-04, AI-14); a request can still find AI unavailable and says why.
         var ai = await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key);
         return TypedResults.Ok(new AccountResponse(
             caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)], roles.HasAdmin == false, state?.SetupComplete == true, held, notices,
-            new AiOffer(ai.Enabled && foundry.Connected, ai.LookupOn && foundry.Connected)));
+            new AiOffer(ai.Enabled && foundry.Connected, ai.LookupOn && foundry.Connected), licenses));
     }
 
     private static async Task<Ok<CptStatusResponse>> CptStatusAsync(HttpContext context, InstanceGates gates)
@@ -193,7 +196,8 @@ public static class ApiEndpoints
             return found;
         }
 
-        return LoadEligibility.CodeSetToLoad(catalog, body.Date ?? today, today, Rights(context)) is { } load ? TypedResults.Ok(response with { Load = load }) : found;
+        // While the code set itself is loading, there is nothing to ask for.
+        return !response.StillLoading && LoadEligibility.CodeSetToLoad(catalog, body.Date ?? today, today, Rights(context)) is { } load ? TypedResults.Ok(response with { Load = load }) : found;
     }
 
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> SearchAsync(
@@ -630,9 +634,14 @@ public sealed record AccountResponse(
     [property: System.ComponentModel.Description("Its roles, such as User or Admin.")] IReadOnlyList<string> Roles,
     [property: System.ComponentModel.Description("True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read.")] bool NoAdmin,
     [property: System.ComponentModel.Description("Whether an Admin has finished first-run setup (ADM-10).")] bool SetupComplete,
-    [property: System.ComponentModel.Description("For an Admin, how many releases are held (ING-14); 0 for anyone else.")] int HeldReleases = 0,
-    [property: System.ComponentModel.Description("For an Admin, how many notices are open (ING-07); 0 for anyone else.")] int OpenNotices = 0,
-    [property: System.ComponentModel.Description("Which AI features the web app offers.")] AiOffer? Ai = null);
+    [property: System.ComponentModel.Description("For an Admin, how many held releases need them (ING-14), without those checked again by themselves; 0 for anyone else.")] int HeldReleases = 0,
+    [property: System.ComponentModel.Description("For an Admin, how many notices about anything but a held release are open (ING-07); 0 for anyone else.")] int OpenNotices = 0,
+    [property: System.ComponentModel.Description("Which AI features the web app offers.")] AiOffer? Ai = null,
+    [property: System.ComponentModel.Description("For an Admin, how many licenses could not be read during setup and can be accepted now (ADM-10); 0 for anyone else.")] int LicensesToAccept = 0);
+
+public sealed record DataVersionResponse(
+    [property: System.ComponentModel.Description("The bundle being priced with, higher with each file that comes into use; null before the first.")] string? BundleId,
+    [property: System.ComponentModel.Description("Whether files are still being loaded for the first time (ENG-14).")] bool StillLoading);
 
 /// <summary>Which AI features the web app offers; a request can still find AI unavailable and says why.</summary>
 public sealed record AiOffer(

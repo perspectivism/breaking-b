@@ -12,7 +12,7 @@ public static class TestCatalog
         await using var connection = await database.OpenConnectionAsync();
         await connection.ExecuteAsync(
             """
-            INSERT INTO release.dataset (id, title) VALUES ('hcpcs', 'Synthetic hcpcs data');
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('hcpcs', 'Synthetic hcpcs data', now());
             INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
             VALUES ('00000000-0000-7000-8000-000000000010', 'https://www.cms.gov/h', '2026-12-01', 'test', true, true, true, true, false);
             INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
@@ -42,7 +42,7 @@ public static class TestCatalog
         await using var connection = await database.OpenConnectionAsync();
         await connection.ExecuteAsync(
             """
-            INSERT INTO release.dataset (id, title) VALUES ('physician-fee-schedule', 'Synthetic physician data') ON CONFLICT DO NOTHING;
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('physician-fee-schedule', 'Synthetic physician data', now()) ON CONFLICT DO NOTHING;
             INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
             VALUES ('00000000-0000-7000-8000-000000000020', 'https://www.cms.gov/p', '2026-12-01', 'test', true, true, true, true, false);
             INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
@@ -75,7 +75,7 @@ public static class TestCatalog
         await using var connection = await database.OpenConnectionAsync();
         await connection.ExecuteAsync(
             """
-            INSERT INTO release.dataset (id, title) VALUES ('dmepos', 'Synthetic dmepos data') ON CONFLICT DO NOTHING;
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('dmepos', 'Synthetic dmepos data', now()) ON CONFLICT DO NOTHING;
             INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
             VALUES ('00000000-0000-7000-8000-000000000020', 'https://www.cms.gov/rates', '2026-12-01', 'test', true, true, true, true, false);
             INSERT INTO release.release (id, dataset_id, name, year, landing_url, link)

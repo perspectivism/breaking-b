@@ -54,7 +54,7 @@ public sealed class MappedFile
         if (mapping.Format is MappedFormat.Excel or MappedFormat.Parquet)
         {
             using var member = archive.Open(Member);
-            _sheet = mapping.Format == MappedFormat.Excel ? Workbook.Read(member, Member) : Columnar.Read(member, Member);
+            _sheet = mapping.Format == MappedFormat.Excel ? Workbook.Read(member, Member, mapping.Sheet) : Columnar.Read(member, Member);
         }
         else
         {

@@ -334,7 +334,7 @@ public sealed class EmptyDatabaseTests(EmptyDatabaseTests.Factory api) : IClassF
             Listed = await Dapper.SqlMapper.ExecuteScalarAsync<Guid>(
                 connection,
                 """
-                INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('hcpcs', 'HCPCS codes', true, true);
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve, checked_at) VALUES ('hcpcs', 'HCPCS codes', true, true, now());
                 INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
                 VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, false);
                 INSERT INTO release.release (dataset_id, name, year, month, landing_url, link)

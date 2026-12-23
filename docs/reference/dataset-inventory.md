@@ -895,9 +895,18 @@ Hospital outpatient payment rule addenda.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | opps |
-| Definition | version 3 |
+| Definition | version 4 |
 
 `\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_rank`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Rank Used for Primary Assignment` | `rank` | money |  |
+
+Not used: `Short Descriptor`, `SI`, `APC Assignment`, `APC Geometric Mean Cost of Single J1 Unit Claims`, `Full Claim Population Service Frequency`, `Single J1 Unit Claim Service Frequency`, `Geometric Mean Cost of Single J1 Unit Claims`, `Deleted Code`.
+
+`\d{4} (NFRM|FR) Addendum J[ .0-9]*\.xlsx`, Excel, fills `ref.opps_rank`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

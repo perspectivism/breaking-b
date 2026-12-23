@@ -33,6 +33,18 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     /// <summary>The newest bundle, or why there is none.</summary>
     public Snapshot Require() => Current ?? throw new SnapshotUnavailableException("Data is still loading.");
 
+    /// <summary>
+    /// Refuses a job while files are still loading (ENG-14): it is priced with the data in use when it is queued, so lines
+    /// whose files came later would stay without a price.
+    /// </summary>
+    public void RequireLoaded()
+    {
+        if (Current?.Loading.Count > 0)
+        {
+            throw new SnapshotUnavailableException("Medicare's files are still loading, so some lines would get no price. Try again once they are in.");
+        }
+    }
+
     /// <summary>The catalog as of the last refresh, for next steps: a hint, so it may be a little old.</summary>
     public DataCatalog? Catalog => Volatile.Read(ref _state)?.Catalog;
 
@@ -61,6 +73,12 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 && !accepted.SetEquals(current.AcceptedTerms))
             {
                 state = state with { Snapshot = current with { AcceptedTerms = accepted } };
+            }
+
+            // What is still loading changes without a new bundle, and matters most while there is none (ENG-14).
+            if (state.Snapshot is { } data && await PricingData.ReadLoadingAsync(connection) is var loading && !loading.SetEquals(data.Loading))
+            {
+                state = state with { Snapshot = data with { Loading = loading } };
             }
 
             Volatile.Write(ref _state, state);
@@ -161,7 +179,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     // Licenses and a contractor's terms apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11, CPT-12).
     private static Snapshot LicensedAsNow(Snapshot data, Snapshot current) =>
         (data.CptContent, data.DentalContent, data.TaxonomyContent) == (current.CptContent, current.DentalContent, current.TaxonomyContent)
-        && data.AcceptedTerms.SetEquals(current.AcceptedTerms) && Same(data, current.PaymentModifiers, current.PaymentModifiersChanged)
+        && data.AcceptedTerms.SetEquals(current.AcceptedTerms) && data.Loading.SetEquals(current.Loading) && Same(data, current.PaymentModifiers, current.PaymentModifiersChanged)
             ? data
             : data with
             {
@@ -169,6 +187,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 DentalContent = current.DentalContent,
                 TaxonomyContent = current.TaxonomyContent,
                 AcceptedTerms = current.AcceptedTerms,
+                Loading = current.Loading,
                 PaymentModifiers = current.PaymentModifiers,
                 PaymentModifiersChanged = current.PaymentModifiersChanged,
             };

@@ -1,5 +1,5 @@
 dataset: opps-rule
-version: 3
+version: 4
 title: Hospital outpatient payment rule addenda
 # The addenda CMS publishes with each year's OPPS/ASC final rule, on that rule's page, through CMS's license page. A new
 # year's rule page is added as a landing page (ING-17).
@@ -31,12 +31,13 @@ terms:
 files:
   - table: opps_rank
     member: '\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv'
+    absentFrom: 2027-01-01
     format: csv
     dates: { linkYear: true }
-    fields:
+    fields: &rankFields
       code: { column: HCPCS Code, type: code }
       rank: { column: Rank Used for Primary Assignment, type: money }
-    ignore:
+    ignore: &rankIgnore
       [
         Short Descriptor,
         SI,
@@ -47,6 +48,17 @@ files:
         Geometric Mean Cost of Single J1 Unit Claims,
         Deleted Code,
       ]
+  # The 2027 file CMS posted again on December 22, 2026 has the ranks in addendum J's workbook only, which is read only
+  # under the CPT license: a workbook has no copy without its Level I rows (CPT-09).
+  - table: opps_rank
+    member: '\d{4} (NFRM|FR) Addendum J[ .0-9]*\.xlsx'
+    absentBefore: 2027-01-01
+    format: excel
+    sheet: Rank for Primary Assignment
+    licensedOnly: true
+    dates: { linkYear: true }
+    fields: *rankFields
+    ignore: *rankIgnore
   - table: opps_complexity
     member: '\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv'
     format: csv

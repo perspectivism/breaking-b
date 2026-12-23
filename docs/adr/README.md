@@ -70,6 +70,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0062: Visits in a surgery's global package](0062-global-surgical-package.md) | Accepted | ENG-03, ENG-09, MOD-03, PS-05 |
 | [0063: Simple first use](0063-simple-first-use.md) | Accepted | ADM-04, ADM-10, CPT-04, CPT-10, DSN-01, DSN-09, SRCH-01, WS-01, WS-07 |
 | [0064: Claim-first design](0064-claim-first-design.md) | Accepted | ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, EXP-01, EXP-03, EXP-10, PS-06, RES-06, WS-01, WS-07, WS-08, WS-09 |
+| [0065: Pricing while the first files load](0065-first-load.md) | Accepted | ADM-06, ADM-10, BULK-01, CPT-04, DSN-07, ENG-14, ING-14, SRCH-01, WS-08, WS-10 |
 
 ## Related
 

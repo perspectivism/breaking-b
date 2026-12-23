@@ -197,10 +197,15 @@ internal static class Validation
             staged = $"(SELECT * FROM {table.Name} WHERE true {dental})";
         }
 
+        // Rows that differ only in where the release's own window starts are one row, neither added nor removed.
+        var rowsOf = target.Columns.Any(c => c.Window)
+            ? $"DISTINCT ON ({string.Join(", ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c => c.Name))}) *"
+            : "*";
         var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
-            FROM {staged} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range} {dental}) o ON {Same(target)}
+            FROM (SELECT {rowsOf} FROM {staged} s) n
+            FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range} {dental}) o ON {Same(target)}
             """,
             new { baseline },
             commandTimeout: 0);
@@ -250,6 +255,6 @@ internal static class Validation
 
     // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;
     // as text, so the join stays one PostgreSQL can hash or merge.
-    private static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c.Key).Select(c =>
+    private static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
         c.Optional ? $"coalesce(n.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"n.{c.Name} = o.{c.Name}"));
 }

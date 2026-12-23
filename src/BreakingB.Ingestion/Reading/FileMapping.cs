@@ -27,7 +27,16 @@ public sealed class FileMapping
     /// </summary>
     public bool Optional { get; init; }
 
+    /// <summary>
+    /// The file is read only while an accepted license lets its Level I rows in, and left out of the filtered copy (CPT-09): a
+    /// workbook has no copy without those rows. Without the license the release has no rows of the table.
+    /// </summary>
+    public bool LicensedOnly { get; init; }
+
     public required MappedFormat Format { get; init; }
+
+    /// <summary>The sheet to read of a workbook that has several; without it, the workbook must have one.</summary>
+    public string? Sheet { get; init; }
 
     /// <summary>The record layout published beside a fixed-width file, which its fields must agree with.</summary>
     public LayoutRule? Layout { get; init; }
@@ -117,6 +126,11 @@ public sealed class FileMapping
         if ((Layout is not null || Records is not null) && Format != MappedFormat.Fixed)
         {
             throw new InvalidDataException($"The mapping for {Table}: layout and records are for fixed-width files.");
+        }
+
+        if (Sheet is not null && Format != MappedFormat.Excel)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: sheet is for workbooks.");
         }
 
         if (HeaderRows < 0 || (HeaderRows != 1 && Format == MappedFormat.Fixed) || (HeaderRows == 0 && Format != MappedFormat.Csv))
@@ -254,7 +268,7 @@ public enum MappedFormat
     /// <summary>Separated by commas or tabs.</summary>
     Csv,
 
-    /// <summary>A workbook with one sheet.</summary>
+    /// <summary>A workbook with one sheet, or whose sheet is named.</summary>
     Excel,
     Fixed,
 

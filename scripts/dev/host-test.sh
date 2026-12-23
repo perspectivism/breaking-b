@@ -456,8 +456,11 @@ rate_limit() {
   return 1
 }
 
+# Forced, because the rate limit test scaled the api with kubectl: Helm applies
+# on the server, which refuses a field another client set last, here the
+# replica count (docs/deployment/upgrade.md, Troubleshooting).
 rollback() {
-  h rollback "$release" 1 --wait --timeout 15m
+  h rollback "$release" 1 --force-conflicts --wait --timeout 15m
 }
 
 step "Worktree of $short" worktree

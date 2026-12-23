@@ -21,6 +21,8 @@ export type AccountState =
       /** For an Admin, held releases and open notices (ING-07, ING-14); 0 for anyone else. */
       readonly heldReleases: number;
       readonly openNotices: number;
+      /** Licenses that could not be read during setup and can be accepted now (ADM-10). */
+      readonly licensesToAccept: number;
       /** Which AI features the web app offers (AI-01, AI-04, AI-14). */
       readonly ai: { readonly enabled: boolean; readonly webLookup: boolean };
     }
@@ -104,6 +106,13 @@ export class AccountService {
     this.check();
   }
 
+  /** Reads the account again behind what is shown, such as what needs an Admin once files have loaded. */
+  refresh(): void {
+    if (this.state().kind === 'signedIn') {
+      this.ask();
+    }
+  }
+
   check(): void {
     if (signedOutAt() > 0 && signedInAt() < signedOutAt()) {
       this.signedOut();
@@ -162,6 +171,7 @@ export class AccountService {
           setupComplete: account.setupComplete,
           heldReleases: Number(account.heldReleases),
           openNotices: Number(account.openNotices),
+          licensesToAccept: Number(account.licensesToAccept),
           ai: { enabled: account.ai?.enabled ?? false, webLookup: account.ai?.webLookup ?? false },
         });
       },

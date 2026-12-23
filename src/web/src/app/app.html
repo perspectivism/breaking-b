@@ -51,28 +51,28 @@
             >
           </p>
         }
-        @if (attention(); as text) {
+        @for (item of attention(); track item.path) {
           <p class="banner" role="status">
-            <app-status kind="caution">{{ text }}</app-status>
-            <a class="follow" routerLink="/admin/status">Open Status</a>
+            <app-status kind="caution">{{ item.text }}</app-status>
+            <a class="follow" [routerLink]="item.path">{{ item.link }}</a>
           </p>
         }
-        <!-- The load setup started, above every screen until it ends and is dismissed (ADM-10). -->
+        <!-- The load of Medicare's files after setup, above every screen until it ends or is hidden (ADM-10). -->
         @if (setupLoad.state(); as load) {
-          <div class="banner load" role="status">
-            <p>
-              <app-status [kind]="load.running ? 'info' : 'neutral'">{{ load.text }}</app-status>
-              @if (!load.running) {
-                <button type="button" class="dismiss" (click)="setupLoad.dismiss()">Dismiss</button>
-              }
-            </p>
-            @if (load.running) {
-              <progress
-                [attr.value]="load.total > 0 ? load.done : null"
-                [max]="load.total || 1"
-                aria-label="Medicare data loaded"
-              ></progress>
+          <div class="banner load">
+            @if (load.before) {
+              <p role="status">
+                <app-status kind="caution">{{ load.before }}</app-status>
+              </p>
             }
+            @defer {
+              <app-load-bar [progress]="load.progress" />
+            }
+            <div class="foot">
+              <button type="button" (click)="setupLoad.dismiss()">
+                {{ load.running ? "Hide" : "Dismiss" }}
+              </button>
+            </div>
           </div>
         }
         <router-outlet (activate)="draw()" />
@@ -81,7 +81,10 @@
              (LIC-07). The wizard stays while About is open, so no choice is lost. -->
         @if (onAbout()) {
           <p>
-            <a routerLink="/">{{ account.isAdmin() ? "Back to setup" : "Back" }}</a>
+            <a class="back" routerLink="/"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg
+              >{{ account.isAdmin() ? "Back to setup" : "Back" }}</a
+            >
           </p>
           <router-outlet (activate)="draw()" />
         }

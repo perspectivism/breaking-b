@@ -232,8 +232,8 @@ public sealed class SourceDefinition
             throw new InvalidDataException("No file states the dates.");
         }
 
-        // The filtered copy (CPT-09) is text, so a workbook is read only where nothing is kept without a license.
-        if (Terms.LevelOne != LevelOneContent.Absent && !Terms.LicenseRequired && Files.Any(f => f.Format is Reading.MappedFormat.Excel or Reading.MappedFormat.Parquet))
+        // The filtered copy (CPT-09) is text, so a workbook is read only where nothing of it is kept without a license.
+        if (Terms.LevelOne != LevelOneContent.Absent && !Terms.LicenseRequired && Files.Any(f => !f.LicensedOnly && f.Format is (Reading.MappedFormat.Excel or Reading.MappedFormat.Parquet)))
         {
             throw new InvalidDataException("A workbook or Parquet file cannot be read from a release that may hold Level I content.");
         }

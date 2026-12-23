@@ -21,6 +21,9 @@ public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: 
 {
     [Description("For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise.")]
     public IReadOnlyList<Guid>? Load { get; init; }
+
+    [Description("True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).")]
+    public bool StillLoading { get; init; }
 }
 
 public sealed record SearchItem(

@@ -375,6 +375,16 @@ export class WorksheetPage {
         }
       });
     });
+    // A ZIP code whose file was still loading is looked up again as files come in (ENG-14).
+    effect(() => {
+      this.rates.tried();
+      untracked(() => {
+        const at = this.located();
+        if (at.kind === 'done' && at.location.reason?.reason === 'still_loading') {
+          this.lookAgain.update((n) => n + 1);
+        }
+      });
+    });
     const where = computed(
       () => ({
         zip: this.worksheet().zip.trim(),
@@ -390,7 +400,11 @@ export class WorksheetPage {
         return;
       }
       untracked(() => {
-        const again = this.located().kind === 'failed' && this.lookedUp === `${zip}|${date}`;
+        const at = this.located();
+        const again =
+          (at.kind === 'failed' ||
+            (at.kind === 'done' && at.location.reason?.reason === 'still_loading')) &&
+          this.lookedUp === `${zip}|${date}`;
         this.lookedUp = `${zip}|${date}`;
         if (!again) {
           this.located.set({ kind: 'checking' });
@@ -1225,6 +1239,10 @@ export class WorksheetPage {
         'There is nothing to price yet. Add a code in the search box, then choose Price claim.',
       );
       bringIntoView(document.getElementById('code-search'));
+      return;
+    }
+    if (this.rates.waitsFor() !== '') {
+      this.notice.set(this.rates.waitsFor());
       return;
     }
     this.attempted.set(true);

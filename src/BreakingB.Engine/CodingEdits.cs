@@ -503,7 +503,8 @@ internal static class CodingEdits
 
     // Why the data for a date is missing (EXP-08).
     private static Reason Missing(Snapshot data, string dataset) =>
-        !data.AwaitingLicense.Contains(dataset) ? new Reason(ReasonCodes.NoDatasetForDateOrSetting)
+        data.Loading.Contains(dataset) ? Snapshot.StillLoading("the coding edits")
+        : !data.AwaitingLicense.Contains(dataset) ? new Reason(ReasonCodes.NoDatasetForDateOrSetting)
         : data.CptContent ? new Reason(ReasonCodes.SourceAuthorizationMissing)
         : new Reason(ReasonCodes.CptContentDisabled);
 

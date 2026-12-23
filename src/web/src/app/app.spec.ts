@@ -3,12 +3,16 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { SetupLoad } from './core/setup-load';
 
 const account = (change: object = {}) => ({
   id: 'someone',
   roles: ['User'],
   noAdmin: false,
   setupComplete: true,
+  heldReleases: 0,
+  openNotices: 0,
+  licensesToAccept: 0,
   ...change,
 });
 
@@ -70,9 +74,44 @@ describe('App', () => {
 
   it('tells an Admin on every page when releases are held or notices are open [ING-07] [ING-14]', async () => {
     const page = await signedIn({ roles: ['Admin'], heldReleases: 2, openNotices: 1 });
-    const banner = page.querySelector('.banner');
-    expect(banner?.textContent).toContain('2 releases are held and 1 notice is open.');
-    expect(banner?.querySelector('a')?.getAttribute('href')).toBe('/admin/status');
+    const banners = [...page.querySelectorAll('.banner')];
+    expect(banners.map((b) => b.querySelector('app-status')?.textContent.trim())).toEqual([
+      '2 of Medicare’s files are not in use yet.',
+      '1 notice needs a look.',
+    ]);
+    expect(banners.map((b) => b.querySelector('a')?.getAttribute('href'))).toEqual([
+      '/admin/releases',
+      '/admin/status',
+    ]);
+  });
+
+  it('shows only how far the load is while files load after setup, then what is left [ADM-10]', async () => {
+    localStorage.setItem('breaking-b.setup-load', '1');
+    const progress = {
+      files: 3,
+      done: 2,
+      total: 5,
+      current: 'ZIP codes',
+      checking: true,
+      systems: [],
+      percent: 30,
+      minutesLeft: 4,
+      saving: false,
+    };
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/account').flush(account({ roles: ['Admin'], heldReleases: 70 }));
+    await fixture.whenStable();
+    http.expectOne('/api/v1/admin/setup/progress').flush(progress);
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.banner')).toHaveLength(1);
+    expect(page.querySelector('.banner')?.textContent).not.toContain('70');
+    TestBed.inject(SetupLoad).dismiss();
+    await fixture.whenStable();
+    expect(page.querySelector('.banner')?.textContent).toContain('70 of Medicare’s files');
+    expect(localStorage.getItem('breaking-b.setup-load')).toBeNull();
   });
 
   it('shows no Admin banner when nothing waits', async () => {

@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { amountText, groups, shownValue, partial, rateName, systemName } from '../results/view';
+import { DataWatch } from '../core/data-watch';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
 
@@ -41,10 +42,10 @@ import { WorksheetStore } from './worksheet-store';
           id="price"
           type="button"
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          [attr.aria-disabled]="store.inFlight()"
+          [attr.aria-disabled]="store.inFlight() || waiting()"
           (click)="price.emit()"
         >
-          {{ store.action() }}
+          {{ waiting() ? 'Waiting for Medicare’s files…' : store.action() }}
         </button>
         <!-- One cell under the button for Changes pending, or the progress and Cancel while pricing: nothing moves, and a
              second press never lands on Cancel. -->
@@ -65,6 +66,11 @@ import { WorksheetStore } from './worksheet-store';
         </div>
       </div>
       <ng-content />
+      <p role="status" class="newer">
+        @if (newer()) {
+          Medicare’s prices were updated after this estimate. Reprice claim to use the new ones.
+        }
+      </p>
       <div role="alert">
         @if (notice() || store.failure()) {
           <p class="notice enter">{{ notice() || store.failure() }}</p>
@@ -76,6 +82,7 @@ import { WorksheetStore } from './worksheet-store';
 export class PricePanel {
   protected readonly store = inject(WorksheetStore);
   private readonly rates = inject(LineRates);
+  private readonly watch = inject(DataWatch);
   /** Why Price did nothing, and what to do. */
   readonly notice = input('');
   readonly price = output();
@@ -116,6 +123,20 @@ export class PricePanel {
     return low === high ? low : `${low} to ${high ?? ''}`;
   });
 
+  /** Newer data came into use after the estimate shown: it stays as it was priced until the person asks (WS-10). */
+  protected readonly newer = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    const [now, then] = [
+      this.watch.bundle(),
+      outcome?.kind === 'priced' && !this.store.worksheet().publishedAsOf
+        ? Number(outcome.result.bundleId ?? 0)
+        : 0,
+    ];
+    return now !== null && then > 0 && now > then;
+  });
+  /** Files that can change this claim are still loading, so it is not priced yet (ENG-14). */
+  protected readonly waiting = computed(() => this.rates.waitsFor() !== '');
+
   protected readonly heading = computed(() => {
     const lines = this.store.worksheet().lines.length;
     if (this.store.priced() && lines > 0) {
@@ -133,6 +154,9 @@ export class PricePanel {
       return this.store.provisional()
         ? 'As of another date. See below.'
         : 'See below for why, and what to do.';
+    }
+    if (this.waiting()) {
+      return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so Price claim opens by itself once they are in.';
     }
     const rated = [...this.rates.rates().values()].filter((r) => r.kind === 'rates').length;
     return rated === lines

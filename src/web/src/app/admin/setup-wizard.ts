@@ -1,7 +1,9 @@
-import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { LoadBar } from '../shared/load-bar';
 import { Status } from '../shared/status';
+import { loadEnded } from '../core/setup-load';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { ChannelsForm, channelNames, destinationNames } from './cpt-parts';
@@ -25,16 +27,20 @@ export interface SetupDone {
   readonly before: string;
 }
 
+/** How often the page looks how far the first load is, in milliseconds. */
+const followEvery = 3000;
+
 /**
  * First-run setup (ADM-10, ADR 0063). It opens on one page that lists the licenses and has one button: it accepts them
- * all, keeps the defaults, loads the current year and opens the worksheet. Choosing instead takes two steps: the
- * licenses, each accepted with one box or all at once; then the options, shown as their defaults with the fields folded under Change defaults. Finish saves the options and the
- * CPT license whole or not at all, accepts the other licenses, and hands over to the worksheet, which shows the load
- * of the current year.
+ * all, keeps the defaults, loads the current year and opens the worksheet. Medicare's files load from the moment
+ * Breaking B starts, license texts first, and the page follows both by itself. Choosing instead takes two steps: the
+ * licenses, each accepted with one box or all at once; then the options, shown as their defaults with the fields folded
+ * under Change defaults. Finish saves the options and the CPT license whole or not at all, accepts the other licenses,
+ * and hands over to the worksheet, which shows the load of the current year.
  */
 @Component({
   selector: 'app-setup-wizard',
-  imports: [AiSettingsForm, ChannelsForm, LicenseChecklist, Status],
+  imports: [AiSettingsForm, ChannelsForm, LicenseChecklist, LoadBar, Status],
   styleUrl: './admin.scss',
   styles: `
     // A numbered circle for each step, joined by a line: done steps show a check, the current one is filled (ADM-10).
@@ -136,6 +142,16 @@ export interface SetupDone {
       }
     }
 
+    .loading-files {
+      display: grid;
+      gap: var(--space-2);
+      margin-block: var(--space-4);
+
+      p {
+        margin: 0;
+      }
+    }
+
     .change h3 {
       margin: var(--space-5) 0 var(--space-2);
     }
@@ -160,50 +176,64 @@ export interface SetupDone {
         @case ('start') {
           <div class="start">
             @if (licenses(); as list) {
-              @if (offered().length > 0) {
+              @if (toAccept().length > 0) {
                 <p class="lead">
                   Accept
                   {{
-                    offered().length === 1
+                    toAccept().length === 1
                       ? 'this license'
-                      : 'these ' + offered().length + ' licenses'
+                      : 'these ' + toAccept().length + ' licenses'
                   }}
                   and Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
                   first claim.
                 </p>
                 <div class="card">
-                  @for (l of offered(); track l.id) {
+                  @for (l of toAccept(); track l.id) {
                     <section [attr.aria-labelledby]="'start-' + l.id">
                       <h2 [id]="'start-' + l.id">{{ l.name }}</h2>
                       <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
-                      <details>
-                        <summary>Read the license and what you confirm</summary>
-                        <p>Accepting it confirms:</p>
-                        <ul>
-                          @for (statement of l.statements; track $index) {
-                            <li>{{ statement }}</li>
-                          }
-                        </ul>
-                        <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
-                          l.text
-                        }}</pre>
-                      </details>
+                      @if (readable(l)) {
+                        <details>
+                          <summary>Read the license and what you confirm</summary>
+                          <p>Accepting it confirms:</p>
+                          <ul>
+                            @for (statement of l.statements; track $index) {
+                              <li>{{ statement }}</li>
+                            }
+                          </ul>
+                          <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
+                            l.text
+                          }}</pre>
+                        </details>
+                      } @else if (reading()) {
+                        <p><app-status kind="info">Getting the license text…</app-status></p>
+                      } @else {
+                        <p>
+                          <app-status kind="caution">Could not be read</app-status> The website that
+                          has this license did not answer. Breaking B keeps trying; this page shows
+                          it as soon as it can be read. You can also start without it: Breaking B
+                          tries again every hour and tells you when it is ready to accept.
+                        </p>
+                      }
                     </section>
                   }
                 </div>
               } @else {
                 <p class="lead">
-                  Breaking B loads Medicare's {{ year }} prices and opens your first claim. No
-                  license can be accepted right now; the Licenses page has them later.
+                  Breaking B loads Medicare's {{ year }} prices and opens your first claim.
                 </p>
               }
-              @if (waiting(); as names) {
-                <p>
-                  <app-status kind="info">Not ready yet</app-status> {{ names }}: Medicare's license
-                  text has not been read. You can accept it later on the Licenses page; codes under
-                  it are priced from then on.
-                </p>
-              }
+              <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
+              <div class="loading-files">
+                <app-load-bar [compact]="true" [progress]="progress()" />
+                @if (!loaded()) {
+                  <p class="hint">
+                    You do not have to wait for this: accept now, and it goes on while you enter
+                    your claim. What loads before you accept needs no license; the rest waits for
+                    you.
+                  </p>
+                }
+              </div>
               @if (failure()) {
                 <p role="alert">
                   <app-status kind="critical">Not started</app-status> {{ failure() }}
@@ -212,10 +242,18 @@ export interface SetupDone {
               <button
                 type="button"
                 class="primary"
-                [attr.aria-disabled]="busy()"
+                [attr.aria-disabled]="busy() || reading()"
                 (click)="startNow()"
               >
-                {{ offered().length > 0 ? 'Accept all and start pricing' : 'Start pricing' }}
+                {{
+                  reading()
+                    ? 'Getting the licenses ready…'
+                    : unread().length > 0 && offered().length > 0
+                      ? 'Accept the ' + offered().length + ' above that can be read, and start'
+                      : offered().length > 0
+                        ? 'Accept all and start pricing'
+                        : 'Start pricing'
+                }}
               </button>
               <p class="hint">
                 @if (offered().length > 0) {
@@ -459,7 +497,10 @@ export interface SetupDone {
       }
       @if (step() !== 'start') {
         <div class="actions">
-          <button type="button" [disabled]="busy()" (click)="go(-1)">Back</button>
+          <button type="button" class="back" [disabled]="busy()" (click)="go(-1)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg
+            >Back
+          </button>
           @if (step() === 'options') {
             <button type="button" class="primary" [disabled]="busy()" (click)="finish()">
               Finish setup
@@ -530,13 +571,22 @@ export class SetupWizard {
   /** Medicare's published lists are used as soon as they are read (ADR 0021): on unless the Admin says otherwise. */
   protected readonly useLists = signal(true);
   protected readonly offersCpt = computed(() => this.offered().some((l) => l.id === 'ama'));
-  /** Licenses not held whose text is not here to accept yet, by name. */
-  protected readonly waiting = computed(() =>
-    (this.licenses() ?? [])
-      .filter((l) => !l.holds && !this.offered().some((o) => o.id === l.id))
-      .map((l) => l.name)
-      .join(', '),
+  /** Every license not held yet: those that can be accepted, and those whose text is still to come. */
+  protected readonly toAccept = computed(() => (this.licenses() ?? []).filter((l) => !l.holds));
+  /** Those whose text is not here, so nobody can accept them yet. */
+  protected readonly unread = computed(() => this.toAccept().filter((l) => !this.readable(l)));
+  protected readonly progress = signal<Schemas['SetupProgress'] | null>(null);
+  protected readonly loaded = computed(() => {
+    const progress = this.progress();
+    return progress !== null && loadEnded(progress);
+  });
+  /** License texts are read before any file, so until files are checked the missing ones are on their way. */
+  protected readonly reading = computed(
+    () => this.unread().length > 0 && this.progress()?.checking !== true,
   );
+  protected readable(license: Schemas['LicenseItem']): boolean {
+    return license.text !== null && license.waiting === null;
+  }
   /** Why the last try did not start, said above the button that was pressed. */
   protected readonly failure = signal('');
   protected readonly missing = computed(() => missingLicense(this.licenses() ?? [], this.chosen()));
@@ -558,7 +608,37 @@ export class SetupWizard {
   protected readonly checks = new FieldChecks((id) => this.problem(id));
 
   constructor() {
+    // The page follows the first load by itself: a license text appears, and the count grows, without a reload.
+    const timer = setInterval(() => {
+      if (this.setup() !== null && !this.busy() && !document.hidden) {
+        this.follow();
+      }
+    }, followEvery);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+    });
     this.read();
+  }
+
+  private follow(): void {
+    this.api.setupProgress().subscribe({
+      next: (progress) => {
+        this.progress.set(progress);
+      },
+      error: () => {
+        // The next look says; the page works without the count.
+      },
+    });
+    if (this.unread().length > 0) {
+      this.api.licenses().subscribe({
+        next: (body) => {
+          this.licenses.set(body.licenses);
+        },
+        error: () => {
+          // What is shown stands.
+        },
+      });
+    }
   }
 
   read(): void {
@@ -573,6 +653,7 @@ export class SetupWizard {
         this.ingestion.set(setup.ingestion);
         this.ai.set(setup.ai);
         this.readLicenses();
+        this.follow();
       },
       error: () => {
         this.failed.set(true);
@@ -656,7 +737,7 @@ export class SetupWizard {
 
   /** Accepts every license offered and keeps the defaults: the person's one deliberate choice (CPT-04). */
   protected async startNow(): Promise<void> {
-    if (this.busy()) {
+    if (this.busy() || this.reading()) {
       return;
     }
     const before = this.chosen();

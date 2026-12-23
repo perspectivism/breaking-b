@@ -167,6 +167,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-11 | B4, B6, B7, C3, E1, E2 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-12 | B4, B6, B7, B9, E2 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 | ENG-13 | B4, B6, B7, B10, E1 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |
+| ENG-14 | F1 | Engine, Pricing, Ingestion, Web | engine, ingestion, API, browser | `docs/deployment/first-run.md` |
 
 ## Explanations
 
@@ -208,6 +209,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | WS-07 | B7, B10 | Web | browser | `docs/pricing-explanations.md` |
 | WS-08 | B7 | Web, API | unit, browser | `docs/pricing-explanations.md` |
 | WS-09 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
+| WS-10 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
 | RES-01 | B7, C1, E2 | Web | browser | `docs/pricing-explanations.md` |
 | RES-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-03 | B10 | Web, Ai | browser, AI (fakes) | `docs/ai-features.md` |

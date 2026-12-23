@@ -665,6 +665,33 @@ public sealed class EquipmentTests
         Assert.Equal(ReasonCodes.NoPaymentSystem, PricingEngine.Standard.Price(Request(Item("E0170", "NU")), World).Requested.Line().Unavailable!.Code);
     }
 
+    // While files load for the first time, no answer says that there is no price, no such code or no edit: each says that
+    // its files are still loading, and the result names what the claim waits for.
+    [Fact]
+    [Trait("Req", "ENG-14")]
+    public void What_is_still_loading_is_never_called_missing_unknown_or_unpriced()
+    {
+        var cane = Request(Item(Cane, "NU"));
+        var empty = World with { Equipment = World.Equipment with { Releases = [] }, Loading = new HashSet<string> { "dmepos" } };
+        var result = PricingEngine.Standard.Price(cane, empty);
+        Assert.Equal(ReasonCodes.StillLoading, result.Requested.Line().Unavailable?.Code ?? result.Requested.Line().Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!.Code);
+        Assert.Equal([ReasonCodes.StillLoading], result.Notes.Select(n => n.Code));
+        Assert.Contains("The dmepos data", result.Notes[0].Text, StringComparison.Ordinal);
+        Assert.Null(result.Offer);
+
+        // A code on no list yet may be on one that is not in.
+        var unlisted = Request(Item("E0170", "NU"));
+        Assert.Equal(ReasonCodes.NoPaymentSystem, PricingEngine.Standard.Price(unlisted, World).Requested.Line().Unavailable!.Code);
+        Assert.Equal(ReasonCodes.StillLoading, PricingEngine.Standard.Price(unlisted, World with { Loading = new HashSet<string> { "part-b-drugs" } }).Requested.Line().Unavailable!.Code);
+
+        // Priced, but the edits that could change the claim are not in: the amount stands and the result says so. Files that
+        // no line's payment system reads hold nothing back.
+        var edits = PricingEngine.Standard.Price(cane, World with { Loading = new HashSet<string> { "ncci-mue-dme-supplier", "asc-rule" } });
+        Assert.NotNull(edits.Requested.Line().Estimates[0].Amounts[AmountKind.FeeSchedule].Value);
+        Assert.Equal([ReasonCodes.StillLoading], edits.Notes.Select(n => n.Code));
+        Assert.Empty(PricingEngine.Standard.Price(cane, World with { Loading = new HashSet<string> { "asc-rule" } }).Notes);
+    }
+
     [Fact]
     [Trait("Req", "ENG-11")]
     public void Place_is_a_base_input()

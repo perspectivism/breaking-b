@@ -1202,6 +1202,13 @@
       "nextSteps": []
     },
     {
+      "code": "still_loading",
+      "text": "Medicare's files are still loading: {source}. Its price is known once they are in.",
+      "summary": "Medicare's files this needs are still loading.",
+      "appliesTo": ["amount", "check", "result"],
+      "nextSteps": []
+    },
+    {
       "code": "supplied_rate",
       "text": "Estimate using your supplied rate.",
       "appliesTo": ["label"],

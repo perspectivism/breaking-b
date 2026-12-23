@@ -10,21 +10,39 @@ public static class StatusQueries
         [.. (await connection.QueryAsync<(string Id, DateTime? CheckedAt)>("SELECT id, checked_at FROM release.dataset ORDER BY id"))
             .Select(d => (d.Id, d.CheckedAt is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : (DateTimeOffset?)null))];
 
-    /// <summary>Held releases and open notices, for the banner an Admin sees on every page (ING-07, ING-14).</summary>
-    public static async Task<(int Held, int Notices)> AttentionAsync(NpgsqlConnection connection) =>
-        await connection.QuerySingleAsync<(int, int)>(
-            """
-            SELECT (SELECT count(*)::int FROM release.release WHERE status = 'held'),
-              (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL) + (SELECT count(*)::int FROM ops.alert WHERE resolved_at IS NULL)
-            """);
+    // Held releases that ask something of an Admin: not those that wait to be checked again by themselves.
+    private const string Held = "status = 'held' AND (held_reason = 'approval' OR dataset_id <> ALL (@loading))";
 
-    /// <summary>Held releases by the reason they are held.</summary>
+    /// <summary>
+    /// Held releases that need an Admin, and open notices about anything else, for the banner an Admin sees on every page
+    /// (ING-07, ING-14). A held release has a notice of its own, so it is counted once. The licenses are those whose text
+    /// could not be read during setup and has been since, and that nobody has accepted (ADM-10).
+    /// </summary>
+    public static async Task<(int Held, int Notices, int Licenses)> AttentionAsync(NpgsqlConnection connection) =>
+        await connection.QuerySingleAsync<(int, int, int)>(
+            $"""
+            SELECT (SELECT count(*)::int FROM release.release WHERE {Held}),
+              (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL AND kind <> 'held') + (SELECT count(*)::int FROM ops.alert WHERE resolved_at IS NULL),
+              (SELECT count(*)::int FROM (SELECT license FROM release.license_text GROUP BY license
+                 HAVING min(first_read_at) > (SELECT updated_at FROM ops.setting WHERE key = @setup)) late
+               WHERE NOT EXISTS (SELECT FROM ops.license_acceptance a WHERE a.license = late.license))
+            """,
+            new { loading = await Releases.LoadingAsync(connection), setup = SetupState.Key });
+
+    /// <summary>Held releases that need an Admin, by the reason they are held.</summary>
     public static async Task<IReadOnlyList<(string? Reason, int Count)>> HeldAsync(NpgsqlConnection connection) =>
         [.. await connection.QueryAsync<(string? Reason, int Count)>(
-            "SELECT held_reason, count(*)::int FROM release.release WHERE status = 'held' GROUP BY held_reason ORDER BY held_reason")];
+            $"SELECT held_reason, count(*)::int FROM release.release WHERE {Held} GROUP BY held_reason ORDER BY held_reason",
+            new { loading = await Releases.LoadingAsync(connection) })];
 
     public static async Task<IReadOnlyList<(string Kind, string Message)>> OpenNoticesAsync(NpgsqlConnection connection) =>
-        [.. await connection.QueryAsync<(string, string)>("SELECT kind, message FROM release.notice WHERE resolved_at IS NULL ORDER BY at")];
+        [.. await connection.QueryAsync<(string, string)>(
+            $"""
+            SELECT kind, message FROM release.notice n WHERE resolved_at IS NULL
+              AND (kind <> 'held' OR release_id IS NULL OR EXISTS (SELECT FROM release.release r WHERE r.id = n.release_id AND {Held.Replace("dataset_id", "r.dataset_id", StringComparison.Ordinal)}))
+            ORDER BY at
+            """,
+            new { loading = await Releases.LoadingAsync(connection) })];
 
     /// <summary>
     /// The releases in use whose last checks found something critical or worth a warning (ADR 0060), worst first, with

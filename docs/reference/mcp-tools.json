@@ -5224,6 +5224,10 @@
             ]
           }
         },
+        "stillLoading": {
+          "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).",
+          "type": "boolean"
+        },
         "load": {
           "description": "For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise.",
           "type": [
@@ -5353,6 +5357,10 @@
               "matched"
             ]
           }
+        },
+        "stillLoading": {
+          "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).",
+          "type": "boolean"
         },
         "load": {
           "description": "For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise.",

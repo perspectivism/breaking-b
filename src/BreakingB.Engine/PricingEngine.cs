@@ -42,6 +42,9 @@ public sealed class PricingEngine
         [.. _systems.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new SystemDates(
             s.Id, s.BaseDatasets, Common([.. s.BaseDatasets.Select(d => data.Serves(d).ToList()), Implemented(s)])))];
 
+    /// <summary>The datasets that list what each payment system prices: a code in none of them has no price.</summary>
+    public IReadOnlySet<string> BaseDatasets => _systems.SelectMany(s => s.BaseDatasets).ToHashSet(StringComparer.Ordinal);
+
     // The dates before the system's first change of method that this version does not implement.
     private static List<DateRange> Implemented(PaymentSystem system) =>
         [new(DateOnly.MinValue, system.MethodChanges.Where(m => !m.Implemented).Select(m => m.From).DefaultIfEmpty(DateOnly.MaxValue).Min())];
@@ -89,6 +92,7 @@ public sealed class PricingEngine
         var provisional = Provisional(request, data, dates);
         return result with
         {
+            Notes = [.. result.Notes, .. StillLoading(requested, data)],
             Requested = presentation.Show(requested),
             Provisional = provisional is null ? null : presentation.Show(provisional),
             Supplied = supplied.Count == 0 ? null : presentation.Show(Evaluation.Of(_systems, request, data, new EvaluationOptions { Supplied = supplied })),
@@ -96,6 +100,32 @@ public sealed class PricingEngine
             Offer = Remaining(offer, provisional),
         };
     }
+
+    // Anything a line's payment systems read for its day that is still being loaded can change its amounts, so the result
+    // says so (ENG-14). A line no system took yet may turn out to be any system's.
+    private IEnumerable<Reason> StillLoading(Evaluation requested, Snapshot data)
+    {
+        if (data.Loading.Count == 0)
+        {
+            return [];
+        }
+
+        var left = requested.Lines.SelectMany(l => data.LoadingOf(
+            (l.Gap?.Code == ReasonCodes.StillLoading ? _systems : l.Drafts.Select(d => d.System)).SelectMany(s => s.Datasets).ToHashSet(StringComparer.Ordinal), l.Basis.Day))
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        return left.Count > 0 ? [Snapshot.StillLoading(string.Join(", ", left))] : [];
+    }
+
+    /// <summary>
+    /// The payment systems whose base amounts for a day are in: those that still wait for a file, or for rows a license now
+    /// lets in, are not (ENG-14).
+    /// </summary>
+    public IReadOnlySet<string> Ready(Snapshot data, DateOnly day) =>
+        _systems.Where(s => s.BaseDatasets.All(d => data.Serves(d).Any(r => r.Contains(day))) && data.LoadingOf(s.BaseDatasets.ToHashSet(StringComparer.Ordinal), day).Count == 0)
+            .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Whether a file that lists codes for a day is still to come, so that a code not found may be in it (ENG-14).</summary>
+    public bool ListsLoading(Snapshot data, DateOnly day) => data.LoadingOf(BaseDatasets, day).Count > 0;
 
     /// <summary>The inputs that matter for a line, and the dates it can be priced on (ENG-06, ENG-11).</summary>
     /// <param name="dates">Whether to find the dates, which evaluates the line once for each day its data changes.</param>

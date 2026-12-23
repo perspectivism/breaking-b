@@ -1266,6 +1266,66 @@
         }
       }
     },
+    "/api/v1/data-version": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Which data is being priced with, for a page or program that stays open to notice newer data (WS-10)",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataVersionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog": {
       "get": {
         "tags": [
@@ -2249,6 +2309,66 @@
         }
       }
     },
+    "/api/v1/admin/setup/progress": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "How far the load of Medicare\u0027s files is; it starts before setup (ADM-10)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupProgress"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/status": {
       "get": {
         "tags": [
@@ -2302,6 +2422,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/checks": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Check every dataset for new files now, not at its next scheduled check (ADM-06)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCheck"
                 }
               }
             }
@@ -7616,7 +7796,7 @@
               "integer",
               "string"
             ],
-            "description": "For an Admin, how many releases are held (ING-14); 0 for anyone else.",
+            "description": "For an Admin, how many held releases need them (ING-14), without those checked again by themselves; 0 for anyone else.",
             "format": "int32",
             "default": 0
           },
@@ -7626,7 +7806,7 @@
               "integer",
               "string"
             ],
-            "description": "For an Admin, how many notices are open (ING-07); 0 for anyone else.",
+            "description": "For an Admin, how many notices about anything but a held release are open (ING-07); 0 for anyone else.",
             "format": "int32",
             "default": 0
           },
@@ -7640,6 +7820,16 @@
                 "$ref": "#/components/schemas/AiOffer"
               }
             ]
+          },
+          "licensesToAccept": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "For an Admin, how many licenses could not be read during setup and can be accepted now (ADM-10); 0 for anyone else.",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -7806,6 +7996,11 @@
               "string"
             ],
             "description": "What went wrong, in a sentence, while the release is held; null otherwise."
+          },
+          "queued": {
+            "type": "boolean",
+            "description": "Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.",
+            "default": false
           }
         }
       },
@@ -7868,6 +8063,17 @@
               "$ref": "#/components/schemas/ReleaseFinding"
             },
             "description": "Releases in use with critical or warning findings, worst first."
+          },
+          "fileCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The last check for new files an Admin asked for (ADM-06); null when nobody has.",
+                "$ref": "#/components/schemas/FileCheck"
+              }
+            ]
           }
         }
       },
@@ -9275,6 +9481,26 @@
           }
         }
       },
+      "DataVersionResponse": {
+        "required": [
+          "bundleId",
+          "stillLoading"
+        ],
+        "type": "object",
+        "properties": {
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The bundle being priced with, higher with each file that comes into use; null before the first."
+          },
+          "stillLoading": {
+            "type": "boolean",
+            "description": "Whether files are still being loaded for the first time (ENG-14)."
+          }
+        }
+      },
       "DatasetItem": {
         "required": [
           "dataset",
@@ -9981,6 +10207,33 @@
               {
                 "$ref": "#/components/schemas/RateSourceBody"
               }
+            ]
+          }
+        }
+      },
+      "FileCheck": {
+        "required": [
+          "requestedAt",
+          "finishedAt",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -14466,6 +14719,10 @@
               "format": "uuid"
             },
             "description": "For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise."
+          },
+          "stillLoading": {
+            "type": "boolean",
+            "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14)."
           }
         }
       },
@@ -14618,6 +14875,90 @@
             "type": "boolean",
             "description": "Use the payment modifiers and code lists CMS\u0027s documents name as soon as each is first read (ADR 0021), confirmed in the caller\u0027s name. One CMS changes later still waits for an Admin.",
             "default": false
+          }
+        }
+      },
+      "SetupProgress": {
+        "required": [
+          "files",
+          "done",
+          "total",
+          "percent",
+          "minutesLeft",
+          "current",
+          "saving",
+          "checking",
+          "systems"
+        ],
+        "type": "object",
+        "properties": {
+          "files": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Files loaded and in use so far.",
+            "format": "int32"
+          },
+          "done": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Datasets checked under the licenses accepted now.",
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Datasets in all, without paused ones; 0 until Breaking B has begun.",
+            "format": "int32"
+          },
+          "percent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "The part of the work done, from 0 to 100, by how long each dataset takes to download and save.",
+            "format": "int32"
+          },
+          "minutesLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "About how many minutes are left, at this instance\u0027s own speed so far; null while that is not known.",
+            "format": "int32"
+          },
+          "current": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The dataset being loaded for the first time."
+          },
+          "saving": {
+            "type": "boolean",
+            "description": "Whether its file has arrived and is being checked and saved to the database, rather than downloaded."
+          },
+          "checking": {
+            "type": "boolean",
+            "description": "Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read."
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemLoad"
+            },
+            "description": "Each payment system, with whether it can price today yet."
           }
         }
       },
@@ -15315,6 +15656,33 @@
               "string"
             ],
             "description": "The state it is for; omitted when it is for any."
+          }
+        }
+      },
+      "SystemLoad": {
+        "required": [
+          "system",
+          "state",
+          "minutesLeft"
+        ],
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today."
+          },
+          "minutesLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "About how many minutes until its files are in; null when they are, or while that is not known.",
+            "format": "int32"
           }
         }
       },

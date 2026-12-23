@@ -13,6 +13,13 @@ import { Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 
+/** Why nothing was found: while files still load, that a code is not in yet, never that there is none (ENG-14). */
+function noMatch(early: boolean): string {
+  return early
+    ? 'Not found yet: Medicare’s code lists are still loading. Try again in a few minutes, or enter the code in a line.'
+    : 'No codes match. Check the spelling, or enter the code in a line.';
+}
+
 type Found =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
@@ -21,6 +28,8 @@ type Found =
       readonly items: readonly Schemas['SearchItem'][];
       /** The releases that would load the date's codes, when this caller may load them (SRCH-02). */
       readonly load: readonly string[];
+      /** Files that list codes are still loading, so one not found may only not be in yet (ENG-14). */
+      readonly early: boolean;
     }
   | { readonly kind: 'failed' };
 
@@ -171,9 +180,7 @@ export class CodeSearch {
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
-    return found.kind === 'done' && this.count() === 0
-      ? 'No codes match. Check the spelling, or enter the code in a line.'
-      : null;
+    return found.kind === 'done' && this.count() === 0 ? noMatch(found.early) : null;
   });
   protected readonly focused = signal(false);
   protected readonly status = computed(() => {
@@ -188,7 +195,7 @@ export class CodeSearch {
           return `No codes are loaded for ${this.date()}. Load data for ${this.date()} is in the list.`;
         }
         return found.items.length === 0
-          ? 'No codes match. Check the spelling, or enter the code in a line.'
+          ? noMatch(found.early)
           : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
       default:
         return '';
@@ -203,7 +210,12 @@ export class CodeSearch {
           q.trim() === ''
             ? of<Found>({ kind: 'idle' })
             : this.api.searchCodes(q.trim(), this.date()).pipe(
-                map((r): Found => ({ kind: 'done', items: r.items, load: r.load ?? [] })),
+                map((r): Found => ({
+                  kind: 'done',
+                  items: r.items,
+                  load: r.load ?? [],
+                  early: r.stillLoading === true,
+                })),
                 catchError(() => of<Found>({ kind: 'failed' })),
               ),
         ),

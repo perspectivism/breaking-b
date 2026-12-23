@@ -1,11 +1,13 @@
-import { Component, computed, inject, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { catchError, filter, map, of, switchMap, take } from 'rxjs';
 import { type SetupDone, SetupWizard } from './admin/setup-wizard';
 import { Api } from './api/api';
 import { AccountService } from './core/account';
+import { DataWatch } from './core/data-watch';
 import { SetupLoad } from './core/setup-load';
+import { LoadBar } from './shared/load-bar';
 import { Status } from './shared/status';
 import { drawWhole } from './shell/draw';
 import { HelpPanel } from './shell/help-panel';
@@ -17,6 +19,7 @@ import { ToTop } from './shell/to-top';
 @Component({
   imports: [
     HelpPanel,
+    LoadBar,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -55,25 +58,48 @@ export class App {
     { initialValue: this.router.url },
   );
   /**
-   * What an Admin should look at, as one sentence, or null when nothing waits (ING-07, ING-14). The Status page lists
-   * the same under Needs attention, so the banner is left off Administration, whose menu then never moves.
+   * What needs an Admin, each with the page to go to (ING-07, ING-14); none while Medicare's files still load, which the
+   * bar says. The Status page lists the same, so the banner is left off Administration, whose menu then never moves.
    */
   protected readonly attention = computed(() => {
     const state = this.account.state();
-    if (state.kind !== 'signedIn' || this.url().startsWith('/admin')) return null;
-    const parts = [
-      state.heldReleases === 1
-        ? '1 release is held'
-        : state.heldReleases > 1
-          ? `${String(state.heldReleases)} releases are held`
-          : '',
-      state.openNotices === 1
-        ? '1 notice is open'
-        : state.openNotices > 1
-          ? `${String(state.openNotices)} notices are open`
-          : '',
-    ].filter((p) => p !== '');
-    return parts.length === 0 ? null : `${parts.join(' and ')}.`;
+    if (
+      state.kind !== 'signedIn' ||
+      this.url().startsWith('/admin') ||
+      this.setupLoad.state()?.running === true
+    ) {
+      return [];
+    }
+    const { heldReleases: held, openNotices: notices, licensesToAccept: licenses } = state;
+    return [
+      ...(licenses > 0
+        ? [
+            {
+              text: `${String(licenses)} ${licenses === 1 ? 'license is' : 'licenses are'} ready to accept. The website could not be reached during setup.`,
+              link: licenses === 1 ? 'Read and accept it' : 'Read and accept them',
+              path: '/admin/licenses',
+            },
+          ]
+        : []),
+      ...(held > 0
+        ? [
+            {
+              text: `${String(held)} of Medicare’s files ${held === 1 ? 'is' : 'are'} not in use yet.`,
+              link: 'See why, and what to do',
+              path: '/admin/releases',
+            },
+          ]
+        : []),
+      ...(notices > 0
+        ? [
+            {
+              text: `${String(notices)} ${notices === 1 ? 'notice needs' : 'notices need'} a look.`,
+              link: notices === 1 ? 'Read it' : 'Read them',
+              path: '/admin/status',
+            },
+          ]
+        : []),
+    ];
   });
   private readonly api = inject(Api);
   // About needs sign-in, so it is asked once someone is signed in.
@@ -95,16 +121,35 @@ export class App {
     () => this.account.state().kind === 'signedIn' && !this.account.ready(),
   );
 
+  private readonly watch = inject(DataWatch);
+
+  constructor() {
+    effect(() => {
+      if (this.account.ready()) {
+        untracked(() => {
+          this.watch.start();
+        });
+      }
+    });
+    effect(() => {
+      if (this.account.ready() && this.account.isAdmin()) {
+        untracked(() => {
+          this.setupLoad.resume();
+        });
+      }
+    });
+  }
+
   protected openHelp(): void {
     this.help().open();
   }
 
-  /** Setup done: the worksheet opens, with the load of the current year above it (ADM-10, ADR 0063). */
+  /** Setup done: the worksheet opens, with the load of Medicare's files above it (ADM-10, ADR 0063). */
   protected setupFinished(done: SetupDone): void {
     this.account.check();
     void this.router.navigateByUrl('/');
     if (done.load) {
-      void this.setupLoad.start(new Date().getFullYear(), done.before);
+      this.setupLoad.start(done.before);
     }
   }
 

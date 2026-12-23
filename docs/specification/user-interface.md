@@ -514,11 +514,17 @@ It opens on one page with one main button (ADM-10):
 | | > Read the license and what you confirm                                  | |
 | | ...                                                                      | |
 | +--------------------------------------------------------------------------+ |
+| Getting Medicare's prices ready                      About <n> minutes left  |
+| [=========>                    ]                                             |
+| Downloading or Saving to the database: <set of files>                   <n>% |
+| <what is happening, and that nobody has to wait for it>                      |
 | [                     Accept all and start pricing                         ] |
 | Choosing this accepts every license above and confirms its statements.       |
 | Prefer to choose? Choose licenses and settings                               |
 +------------------------------------------------------------------------------+
 ```
+
+The button waits until every license's text has been read, which comes before any file. After setup the same bar stands above every screen until the load ends, with each payment system as ready to price, loading now or up next (ENG-14).
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
@@ -551,7 +557,7 @@ Desktop, with the mapping screen open:
 
 | Screen | Content | Actions |
 | --- | --- | --- |
-| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings, releases in use with critical or warning findings | Copy an address |
+| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings, releases in use with critical or warning findings | Check for new files now, copy an address |
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |

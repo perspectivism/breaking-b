@@ -91,11 +91,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
 
     /// <summary>The CPT license state: the newest acceptance and withdrawal, and the last change of the CPT content mode.</summary>
     public Task<string> CptStateAsync() =>
-        connection.QuerySingleAsync<string>(
-            """
-            SELECT concat((SELECT max(accepted_at) FROM ops.license_acceptance), '|', (SELECT max(withdrawn_at) FROM ops.license_acceptance), '|',
-              (SELECT updated_at FROM ops.setting WHERE key = 'cpt'))
-            """);
+        connection.QuerySingleAsync<string>(BreakingB.Database.Queues.LicenseState);
 
     /// <summary>Counts a check of the dataset that failed; the next one that succeeds clears the count (OBS-05).</summary>
     public Task MarkFailedAsync(string dataset) =>
@@ -389,6 +385,10 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     /// <summary>Whether Level I rows are kept: with CPT codes from CMS files (CPT-02) and with CPT codes from CMS files and your own AMA file, where pricing still uses CMS files (CPT-03); otherwise they are dropped (CPT-09).</summary>
     public Task<bool> KeepsLevelOneAsync() =>
         connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))");
+
+    /// <summary>The licenses whose text has been read at least once.</summary>
+    public async Task<IReadOnlySet<string>> LicensesReadAsync() =>
+        (await connection.QueryAsync<string>("SELECT DISTINCT license FROM release.license_text")).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Keeps a license page's text verbatim, once per version, with the license it is of.</summary>
     public Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body, string license = LicenseIds.Ama) =>

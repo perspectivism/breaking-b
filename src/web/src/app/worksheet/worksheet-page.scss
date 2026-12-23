@@ -154,6 +154,24 @@ h2 {
   grid-column: 1 / -1;
 }
 
+// Fields beside each other share two rows, one for labels and one for the rest, so a label that wraps moves every box in
+// its row and none stands lower than the others.
+.settings > .field,
+.clinician > .field {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+
+  > label {
+    align-self: end;
+  }
+
+  > .control {
+    min-width: 0;
+  }
+}
+
 .field label {
   position: relative;
   display: block;

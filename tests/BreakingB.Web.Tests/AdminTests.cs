@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 using static Microsoft.Playwright.Assertions;
@@ -74,7 +76,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
         var dates = page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" });
         await Expect(dates.GetByRole(AriaRole.Row)).Not.ToHaveCountAsync(1);
-        await Expect(page.GetByText("held for review", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("1 of Medicare's files is not in use yet and may need you.", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -543,11 +545,11 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
         await Expect(admin.GetByText("Notifications: on the Status page and hooks.example.org")).ToBeVisibleAsync();
 
-        // Finish opens the worksheet, with the load of this year above it until it ends (ADM-10).
+        // Finish opens the worksheet, with how far the load of Medicare's files is above it (ADM-10).
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
-        await Expect(admin.GetByRole(AriaRole.Status).Filter(new() { HasText = $"{DateTime.Now.Year}" }).First).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready)$") })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
 
         // Every license ticked was accepted.
@@ -610,8 +612,8 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
 /// <summary>First-run setup with its one main button (ADM-10), on an instance of its own.</summary>
 public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixture<SetupScreenTests.App>
 {
-    // Accept all and start pricing accepts every license offered, keeps the defaults and opens the claim, with the load
-    // of the current year above it (ADM-10, CPT-04).
+    // Accept all and start pricing accepts every license offered, keeps the defaults and opens the claim, with how
+    // far the load is above it (ADM-10, CPT-04).
     [Fact]
     [Trait("Req", "ADM-10")]
     [Trait("Req", "CPT-04")]
@@ -628,5 +630,106 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         await admin.GotoAsync("/admin/licenses");
         await Expect(admin.GetByText("Accepted by", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept the ") })).ToHaveCountAsync(0);
+    }
+}
+
+/// <summary>First-run setup and the worksheet while Medicare's files load for the first time (ADM-10, ENG-14), on an instance of its own.</summary>
+public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<FirstLoadTests.App>
+{
+    // The page follows the load by itself: a license that comes in late can be accepted without a reload, on this page; the
+    // bar says what happens; and a line whose files are not in yet is never said to have no price.
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "ENG-14")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Setup_follows_the_load_and_the_worksheet_says_what_is_still_loading()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("DELETE FROM release.license_text WHERE license = 'ioce'");
+        var admin = await web.OpenAsync(identity: "first-load-admin", roles: "Admin");
+        await admin.GotoAsync("/");
+        var start = admin.Locator("button.primary");
+        await Expect(start).ToHaveTextAsync("Getting the licenses ready…", new() { Timeout = 15_000 });
+        await Expect(admin.GetByText("Connecting to Medicare’s website…")).ToBeVisibleAsync();
+
+        // The last text comes in, and the first files.
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (repeat('4', 64), 'https://license.example.com/ioce', 'Synthetic terms for tests.', 'ioce');
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('hcpcs', 'Synthetic codes', true, true), ('dmepos', 'Synthetic equipment', true, true), ('zip-locality', 'Synthetic ZIP codes', true, true) ON CONFLICT DO NOTHING;
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('hcpcs', 'Synthetic codes 2026', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/c.zip');
+            """);
+        await Expect(start).ToHaveTextAsync("Accept all and start pricing", new() { Timeout = 10_000 });
+        await Expect(admin.GetByText("Downloading: Synthetic codes")).ToBeVisibleAsync();
+        var violations = await admin.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
+        await start.ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Nothing can be priced yet" })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Not available yet: still downloading or being saved" })).ToBeVisibleAsync();
+
+        // Search and the line say that files are still loading, and Price claim waits.
+        await admin.GetByLabel("Search for a code or a service").FillAsync("E0100");
+        await Expect(admin.GetByText("Not found yet: Medicare’s code lists are still loading.", new() { Exact = false }).First).ToBeVisibleAsync();
+        await admin.GetByLabel("Search for a code or a service").FillAsync("");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await admin.GetByLabel("ZIP code", new() { Exact = false }).First.FillAsync("00000");
+        await admin.GetByLabel("Line 1 code").FillAsync("E0100");
+        await Expect(admin.GetByText("Still loading; it appears here by itself")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…");
+        await Expect(admin.GetByText("No Medicare rate")).ToHaveCountAsync(0);
+        await Expect(admin.GetByText("Medicare's ZIP codes are still loading.", new() { Exact = false })).ToBeVisibleAsync();
+
+        // A line's fields stand beside each other on a wide window, and the settings' boxes at one height.
+        var tops = await admin.EvaluateAsync<double[]>("() => [...document.querySelectorAll('.fields input')].slice(0, 4).map(e => e.getBoundingClientRect().top)");
+        Assert.True(tops.Max() - tops.Min() < 2, $"The line's boxes are at {string.Join(", ", tops)}.");
+        await admin.GetByLabel("Place of service").SelectOptionAsync("asc");
+        await Expect(admin.GetByLabel("The surgical center's county", new() { Exact = false })).ToBeVisibleAsync();
+        await admin.SetViewportSizeAsync(1600, 900);
+        var boxes = await admin.EvaluateAsync<double[]>("() => [...document.querySelectorAll('.settings > .field > .control')].map(e => e.getBoundingClientRect().top)");
+        Assert.True(boxes.Length >= 4 && boxes.Max() - boxes.Min() < 2, $"The settings' boxes are at {string.Join(", ", boxes)}.");
+        await admin.SetViewportSizeAsync(1280, 800);
+        violations = await admin.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        // The bar follows the load after a reload too, until it ends.
+        await admin.ReloadAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Medicare’s prices are ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    // Check for new files now says that it runs, then what it found, without a reload (ADM-06).
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task Check_for_new_files_now_is_followed_to_its_end()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('setup', '{\"complete\": true}', 'test') ON CONFLICT (key) DO UPDATE SET value = excluded.value");
+        var admin = await web.OpenAsync(identity: "check-admin", roles: "Admin");
+        await admin.GotoAsync("/admin/status");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByText("Checking Medicare’s websites for new files.", new() { Exact = false })).ToBeVisibleAsync();
+        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
+        await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeEnabledAsync();
+    }
+
+    public sealed class App : WebApp
+    {
+        protected override bool SetUp => false;
+
+        protected override bool Priced => false;
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await AdminData.SeedAsync(Database.Source);
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await connection.ExecuteAsync("DELETE FROM release.notice; DELETE FROM release.layout_diff; DELETE FROM release.validation_result; DELETE FROM release.release_event; DELETE FROM release.release; DELETE FROM release.dataset");
+        }
     }
 }

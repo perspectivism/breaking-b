@@ -794,6 +794,7 @@ Reads only. Repeating a call has no further effect.
 | Result field | Type | Description |
 | --- | --- | --- |
 | `items` | object[] |  |
+| `stillLoading` | boolean | True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). |
 | `load` | string (uuid)[] | For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise. |
 
 Example arguments:
@@ -828,6 +829,7 @@ Structured result:
       "notPricedByMedicare": false
     }
   ],
+  "stillLoading": false,
   "load": null
 }
 ```
@@ -846,6 +848,7 @@ Reads only. Repeating a call has no further effect.
 | Result field | Type | Description |
 | --- | --- | --- |
 | `items` | object[] |  |
+| `stillLoading` | boolean | True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). |
 | `load` | string (uuid)[] | For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise. |
 
 Example arguments:
@@ -880,6 +883,7 @@ Structured result:
       "notPricedByMedicare": false
     }
   ],
+  "stillLoading": false,
   "load": null
 }
 ```

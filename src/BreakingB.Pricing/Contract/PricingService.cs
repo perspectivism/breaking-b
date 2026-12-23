@@ -135,6 +135,11 @@ public sealed class PricingService(Snapshots snapshots)
     /// </summary>
     public SearchResponse MarkNotPriced(SearchResponse found, DateOnly date)
     {
+        if (snapshots.Current is { } current && Engine.ListsLoading(current, date))
+        {
+            return found with { StillLoading = true };
+        }
+
         if (snapshots.Current is not { } data
             || new[] { data.Physician.On(date)?.Release, data.Lab.On(date)?.Release, data.BaseUnits.On(date)?.Release, data.Drugs.On(date)?.Release }
                 .Any(r => r is null || data.WithoutLevelOne.Contains(r.Value)))

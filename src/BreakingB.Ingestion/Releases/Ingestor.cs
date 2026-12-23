@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Documents;
@@ -25,7 +26,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             () => RemoveCptContentAsync(cancellationToken),
             () => RunCommandsAsync(cancellationToken),
             () => CheckMappingPackAsync(packs, application, cancellationToken),
-            () => CheckAsync(cancellationToken),
+            () => ReadLicensesAsync(cancellationToken),
+            () => CheckAsync(cancellationToken, answer: () => AnswerAsync(cancellationToken)),
             () => CheckDocumentsAsync(DocumentList.BuiltIn, cancellationToken),
         ];
         foreach (var part in parts)
@@ -41,6 +43,60 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         Report(failures);
+    }
+
+    /// <summary>
+    /// Reads the text of each license that has none yet, before any file: first-run setup can then offer them all within
+    /// moments of the first start, not when each one's dataset comes up (ADM-10, CPT-04). A page that cannot be read is
+    /// tried again with its dataset and at the next check.
+    /// </summary>
+    public async Task ReadLicensesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        var store = new ReleaseStore(connection);
+        var all = (await DefinitionStore.ActiveAsync(connection)).Select(a => a.Definition).ToList();
+
+        // All at once, so the first load can say how many there are.
+        foreach (var definition in all)
+        {
+            await store.RecordDatasetAsync(definition);
+        }
+
+        var definitions = all.Where(d => d.Terms.Permits).ToList();
+
+        var known = await store.LicensesReadAsync();
+        foreach (var own in definitions.Where(d => (d.Terms.License || d.Terms.OwnLicense) && !known.Contains(d.Dataset)))
+        {
+            await _pipeline.ReadLicenseAsync(store, own, cancellationToken);
+        }
+
+        // Every dataset's files of Level I content show the same text, so the first page that answers gives it.
+        foreach (var definition in known.Contains(LicenseIds.Ama) ? [] : definitions.Where(d => d.LicensePages.Count > 0 && !d.Terms.OwnLicense))
+        {
+            if (await _pipeline.ReadLicenseAsync(store, definition, cancellationToken))
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Carries out what someone asked for while a long check runs, such as the licenses accepted at setup during the first
+    /// load, between two datasets rather than after the last. Nothing asked is one quick query.
+    /// </summary>
+    public async Task AnswerAsync(CancellationToken cancellationToken)
+    {
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            if (await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, BreakingB.Database.Queues.WaitingRequests) == 0)
+            {
+                return;
+            }
+        }
+
+        await RemoveCptContentAsync(cancellationToken);
+        await RunCommandsAsync(cancellationToken);
+        await CheckLicensedAsync(cancellationToken);
     }
 
     /// <summary>
@@ -125,10 +181,62 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     }
 
     /// <summary>
+    /// Checks every dataset for new files at once when an Admin asked for it (ADM-06), the licenses not read yet first. What
+    /// was checked since the request is not checked again.
+    /// </summary>
+    public async Task CheckRequestedAsync(CancellationToken cancellationToken)
+    {
+        List<Guid> pending;
+        DateTimeOffset asked;
+        long before;
+        const string InUse = "SELECT count(*) FROM release.release WHERE status = 'published'";
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            pending = await CptRemoval.PendingChecksAsync(connection, "check");
+            if (pending.Count == 0)
+            {
+                return;
+            }
+
+            asked = time.GetUtcNow();
+            before = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, InUse);
+        }
+
+        await ReadLicensesAsync(cancellationToken);
+        Exception? failure = null;
+        try
+        {
+            await CheckAsync(cancellationToken, answer: () => AnswerAsync(cancellationToken), since: asked);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Said to whoever asked, then reported as any check's failure is.
+            failure = e;
+        }
+
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            var added = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, InUse) - before;
+            var failed = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, "SELECT count(*) FROM release.dataset WHERE failed_runs > 0");
+            var found = added switch { <= 0 => "No new files", 1 => "1 new file is in use", _ => $"{added} new files are in use" };
+            await CptRemoval.CloseChecksAsync(
+                connection, pending,
+                failed == 0 ? $"{found}." : $"{found}. {(failed == 1 ? "1 set of files" : $"{failed} sets of files")} could not be checked; Breaking B tries again every hour.", cancellationToken);
+        }
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    /// <summary>
     /// Checks every dataset that is due, or with <paramref name="licensedOnly"/> only those last checked under other
     /// licenses. A failure in one does not stop the others.
     /// </summary>
-    public async Task CheckAsync(CancellationToken cancellationToken, bool licensedOnly = false)
+    /// <param name="answer">Carries out what was asked for meanwhile, after each dataset.</param>
+    /// <param name="since">Every dataset not checked since this time is due, whatever the schedule.</param>
+    public async Task CheckAsync(CancellationToken cancellationToken, bool licensedOnly = false, Func<Task>? answer = null, DateTimeOffset? since = null)
     {
         IngestionSettings settings;
         IReadOnlyList<ActiveDefinition> definitions;
@@ -140,19 +248,27 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
         var failures = new List<Exception>();
 
-        // What other datasets are checked against comes first.
-        foreach (var active in definitions.OrderByDescending(a => definitions.Any(d => d.Definition.DependsOn.Contains(a.Definition.Dataset))))
+        foreach (var active in definitions.OrderBy(a => LoadProgress.OrderOf(a.Definition.Dataset)).ThenBy(a => a.Definition.Dataset, StringComparer.Ordinal))
         {
             try
             {
                 // One each: what happens to a connection ends with its dataset.
                 await using var connection = await database.OpenConnectionAsync(cancellationToken);
-                await CheckAsync(new ReleaseStore(connection), active, settings, licensedOnly, cancellationToken);
+                await CheckAsync(new ReleaseStore(connection), active, settings, licensedOnly, since, cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 failures.Add(new DatasetCheckException(active.Definition.Dataset, e));
                 await MarkFailedAsync(active.Definition.Dataset);
+            }
+
+            try
+            {
+                await (answer?.Invoke() ?? Task.CompletedTask);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                failures.Add(e);
             }
         }
 
@@ -298,7 +414,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
     }
 
-    private async Task CheckAsync(ReleaseStore store, ActiveDefinition active, IngestionSettings settings, bool licensedOnly, CancellationToken cancellationToken)
+    private async Task CheckAsync(ReleaseStore store, ActiveDefinition active, IngestionSettings settings, bool licensedOnly, DateTimeOffset? since, CancellationToken cancellationToken)
     {
         var definition = active.Definition;
         var own = settings.For(definition.Dataset);
@@ -306,7 +422,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await store.RecordDatasetAsync(definition);
         await using var gate = await DatasetLock.TakeAsync(store.Connection, definition.Dataset, TimeSpan.Zero, cancellationToken);
         var state = await store.CptStateAsync();
-        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : now - settings.CheckEvery, state))
+        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : since ?? now - settings.CheckEvery, state))
         {
             return;
         }

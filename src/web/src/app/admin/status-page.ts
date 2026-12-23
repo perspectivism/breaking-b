@@ -1,11 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
 import { Status } from '../shared/status';
-import { AdminApi } from './admin-api';
+import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
 import { gaps, spansText } from './spans';
+
+/** How often a check someone asked for is followed, in milliseconds. */
+const followEvery = 5000;
 
 /**
  * The Status page (ADM-06): where the instance's parts are, what to act on, the releases in use with findings
@@ -53,6 +56,21 @@ import { gaps, spansText } from './spans';
           }
         </ul>
       }
+
+      <h2>New files from Medicare</h2>
+      <div class="card check-now">
+        <div>
+          <p>{{ checkText(s) }}</p>
+          <p class="hint">
+            Breaking B looks for new files by itself. Check now when Medicare has just published
+            one, or when its website was down.
+          </p>
+        </div>
+        <button type="button" [attr.aria-disabled]="checking(s)" (click)="check(s)">
+          {{ checking(s) ? 'Checking…' : 'Check for new files now' }}
+        </button>
+      </div>
+      <p role="alert" class="error">{{ checkFailed() }}</p>
 
       <h2>Release findings</h2>
       <p class="hint">
@@ -262,6 +280,9 @@ import { gaps, spansText } from './spans';
 export class StatusPage {
   protected readonly when = when;
   private readonly api = inject(AdminApi);
+  protected readonly checkFailed = signal('');
+  private readonly sending = signal(false);
+  private timer: ReturnType<typeof setTimeout> | undefined;
   protected readonly status = signal<Schemas['AdminStatus'] | null>(null);
   protected readonly failed = signal(false);
   protected readonly systemName = systemName;
@@ -279,12 +300,57 @@ export class StatusPage {
   };
   protected readonly screens: Readonly<Partial<Record<string, string>>> = {
     cpt: 'CPT content',
+    licenses: 'Licenses',
     releases: 'Releases',
     roles: 'Roles',
   };
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+    });
     this.read();
+  }
+
+  /** Whether a check someone asked for has not finished. */
+  protected checking(status: Schemas['AdminStatus']): boolean {
+    return this.sending() || (status.fileCheck != null && status.fileCheck.finishedAt === null);
+  }
+
+  /** What the last check asked for came to, or when each set of files was last looked at. */
+  protected checkText(status: Schemas['AdminStatus']): string {
+    const last = status.fileCheck;
+    if (this.checking(status)) {
+      return 'Checking Medicare’s websites for new files. This can take a few minutes; new files load by themselves, and this page says when it is done.';
+    }
+    const latest = status.datasets.items
+      .map((d) => d.checkedAt)
+      .filter((at): at is string => at !== null)
+      .sort()
+      .at(-1);
+    if (last?.finishedAt && (latest === undefined || last.finishedAt >= latest)) {
+      return `Checked ${when(last.finishedAt)}. ${last.detail ?? ''}`;
+    }
+    return latest ? `Last checked ${when(latest)}.` : 'Not checked yet.';
+  }
+
+  /** Asks for every set of files to be checked now, then follows it here (ADM-06). */
+  protected check(status: Schemas['AdminStatus']): void {
+    if (this.checking(status)) {
+      return;
+    }
+    this.checkFailed.set('');
+    this.sending.set(true);
+    this.api.checkFiles().subscribe({
+      next: () => {
+        this.sending.set(false);
+        this.read();
+      },
+      error: (error: unknown) => {
+        this.sending.set(false);
+        this.checkFailed.set(refusal(error));
+      },
+    });
   }
 
   read(): void {
@@ -292,6 +358,12 @@ export class StatusPage {
     this.api.status().subscribe({
       next: (status) => {
         this.status.set(status);
+        clearTimeout(this.timer);
+        if (this.checking(status)) {
+          this.timer = setTimeout(() => {
+            this.read();
+          }, followEvery);
+        }
       },
       error: () => {
         this.failed.set(true);
