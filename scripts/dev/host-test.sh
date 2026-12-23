@@ -391,12 +391,33 @@ install_previous() {
   h install "$release" "$work"/previous/breaking-b-*.tgz "${previous_values[@]}" --wait --timeout 15m
 }
 
+# The api pods that stop the moment they are told to (releases up to 0.1.0):
+# they have no pause before stopping, so for a moment the Service still sends
+# requests to a pod that is gone, and those hang.
+pods_without_pause() {
+  k get pods -l "app.kubernetes.io/name=breaking-b,app.kubernetes.io/component=api" -o json |
+    jq -r '.items[] | select(any(.spec.containers[]; .lifecycle.preStop != null) | not) | "pod/" + .metadata.name'
+}
+
+# No chart can add the pause to a pod that already runs, so the smoke test
+# waits until those pods are gone and the Service has had the pause's 10
+# seconds to notice. An upgrade from a release with the pause waits for
+# nothing: there the smoke test shows that no request is lost.
 install_candidate() {
-  local verb=install
-  [ -z "$previous" ] || verb=upgrade
+  local verb=install names="" old=()
+  if [ -n "$previous" ]; then
+    verb=upgrade
+    names="$(pods_without_pause)"
+  fi
   h "$verb" "$release" "$work"/breaking-b-*.tgz \
     -f "$tree/deploy/helm/breaking-b/tests/values-kind.yaml" -f "$tree/scripts/dev/host-test/values.yaml" \
     --set "image.tag=$tag" --wait --timeout 15m
+  if [ -n "$names" ]; then
+    mapfile -t old <<<"$names"
+    echo "host-test: $previous stops its pods without a pause; waiting until they are gone"
+    k wait --for=delete "${old[@]}" --timeout=60s
+    sleep 10
+  fi
 }
 
 smoke() {

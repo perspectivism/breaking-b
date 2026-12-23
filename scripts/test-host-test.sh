@@ -101,4 +101,30 @@ jq -n --arg c "$(git -C "$WORK/repo" rev-parse HEAD~1)" '{commit: $c, result: "p
 t4() { run || true; grep -q "Host-run files changed since the last run ($(git -C "$WORK/repo" rev-parse --short=12 HEAD~1))" "$FAKE/out"; }
 check "a later run lists the host-run files changed since the last run's commit" t4
 
+# The upgrade step alone, with a kubectl that answers as the previous release's pods would.
+upgrade_from() {
+  (
+    set -e
+    eval "$(sed -n '/^pods_without_pause() {/,/^}/p; /^install_candidate() {/,/^}/p' "$SCRIPT")"
+    k() { if [[ $1 == get ]]; then cat "$FAKE/pods.json"; else echo "kubectl $*"; fi; }
+    h() { echo "helm $1"; }
+    sleep() { echo "sleep $*"; }
+    # shellcheck disable=SC2034 # read by the function under test
+    previous=0.1.0 release=r work=$FAKE tree=$FAKE tag=t
+    install_candidate
+  ) >"$FAKE/out" 2>&1
+}
+
+world
+echo '{"items":[{"metadata":{"name":"a"},"spec":{"containers":[{"name":"api"}]}},{"metadata":{"name":"b"},"spec":{"containers":[{"name":"api"}]}}]}' >"$FAKE/pods.json"
+t5() {
+  upgrade_from && [[ $(grep -v "^host-test:" "$FAKE/out") == $'helm upgrade\nkubectl wait --for=delete pod/a pod/b --timeout=60s\nsleep 10' ]]
+}
+check "an upgrade from a release whose pods stop at once waits until they are gone" t5
+
+world
+echo '{"items":[{"metadata":{"name":"a"},"spec":{"containers":[{"name":"api","lifecycle":{"preStop":{"sleep":{"seconds":10}}}}]}}]}' >"$FAKE/pods.json"
+t6() { upgrade_from && [[ $(cat "$FAKE/out") == "helm upgrade" ]]; }
+check "an upgrade from a release whose pods pause before stopping waits for nothing" t6
+
 exit "$FAILED"
