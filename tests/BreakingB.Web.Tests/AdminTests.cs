@@ -92,9 +92,34 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Approve" })).ToHaveCountAsync(0);
 
         // What an action does is said in its release's card, and its buttons wait until ingestion has run it.
-        await release.GetByRole(AriaRole.Button, new() { Name = "Reject" }).ClickAsync();
-        await Expect(release.GetByRole(AriaRole.Status)).ToContainTextAsync("Ingestion carries this out when it next runs. This page updates when it is done.");
-        await Expect(release).ToContainTextAsync("reject waits for ingestion");
+        // Rejecting cannot be undone, so it is confirmed with what it does; the second press of a double click, Cancel and
+        // Escape send nothing, and focus returns to the button (ADM-04).
+        var reject = release.GetByRole(AriaRole.Button, new() { Name = "Reject" });
+        var confirm = page.GetByRole(AriaRole.Dialog, new() { Name = "Reject Ambulance fee schedule: 2027 Synthetic?" });
+        var commands = 0;
+        page.Request += (_, request) => commands += request.Url.EndsWith("/commands", StringComparison.Ordinal) ? 1 : 0;
+        await reject.ClickAsync();
+        await Expect(confirm).ToContainTextAsync("Breaking B will never price from this release.");
+        await Expect(confirm).ToContainTextAsync("This cannot be undone.");
+        await Expect(confirm.GetByRole(AriaRole.Button, new() { Name = "Cancel" })).ToBeFocusedAsync();
+        await confirm.GetByRole(AriaRole.Button, new() { Name = "Reject release" }).ClickAsync();
+        await Expect(confirm).ToBeVisibleAsync();
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await page.WaitForTimeoutAsync(600);
+        await confirm.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Expect(confirm).ToBeHiddenAsync();
+        await Expect(reject).ToBeFocusedAsync();
+        await reject.ClickAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(confirm).ToBeHiddenAsync();
+        Assert.Equal(0, commands);
+        await reject.ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        await confirm.GetByRole(AriaRole.Button, new() { Name = "Reject release" }).ClickAsync();
+        await Expect(release.GetByRole(AriaRole.Status)).ToContainTextAsync("This takes effect at the next data check. This page updates when it is done.");
+        await Expect(release).ToContainTextAsync("Rejection waits for the next data check");
+        Assert.Equal(1, commands);
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Retry" })).ToBeDisabledAsync();
 
         // The screens are in the header, the current one marked; the worksheet is a click away.
@@ -157,8 +182,18 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(release).ToContainTextAsync("Critical findings wait for your decision.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
+
+        // Rolling back says which dates it changes, and fits a phone; Keep, which can be followed by a rollback, asks nothing.
+        await page.SetViewportSizeAsync(320, 800);
+        await release.GetByRole(AriaRole.Button, new() { Name = "Roll back" }).ClickAsync();
+        var confirm = page.GetByRole(AriaRole.Dialog, new() { Name = "Roll back Ambulance fee schedule: 2028 Synthetic?" });
+        await Expect(confirm).ToContainTextAsync("use the release before it, or cannot be priced if there is none.");
+        await Expect(confirm.GetByRole(AriaRole.Button, new() { Name = "Roll back release" })).ToBeInViewportAsync(new() { Ratio = 1 });
+        Assert.False(await page.OverflowsAsync(), "The question scrolls sideways at 320 px.");
+        await page.Keyboard.PressAsync("Escape");
+        await page.SetViewportSizeAsync(1280, 800);
         await release.GetByRole(AriaRole.Button, new() { Name = "Keep" }).ClickAsync();
-        await Expect(release).ToContainTextAsync("keep waits for ingestion");
+        await Expect(release).ToContainTextAsync("Keep waits for the next data check");
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
     }
 

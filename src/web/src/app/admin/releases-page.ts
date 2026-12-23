@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
@@ -6,6 +6,38 @@ import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 
 type Release = Schemas['AdminRelease'];
+
+type Action = 'approve' | 'keep' | 'reject' | 'retry' | 'roll_back';
+
+/** The decisions that cannot be taken back, so each is confirmed with what it does. */
+type Final = 'reject' | 'roll_back';
+
+/** What a waiting request does, in plain words, by the action ingestion will run. */
+const waiting: Readonly<Partial<Record<string, string>>> = {
+  approve: 'Approval',
+  import: 'The file you supplied',
+  keep: 'Keep',
+  load: 'Loading',
+  reject: 'Rejection',
+  retry: 'Another try',
+  roll_back: 'Rollback',
+};
+
+/** "Rejection waits for the next data check." */
+export function waitingText(action: string): string {
+  return `${waiting[action] ?? action} waits for the next data check`;
+}
+
+/** What rejecting or rolling back a release does, said before it is asked for. */
+export function consequence(action: Final, release: Pick<Release, 'from' | 'to'>): string {
+  if (action === 'reject') {
+    return 'Breaking B will never price from this release. Prices keep using the releases already in use.';
+  }
+  const dates = release.from
+    ? `Dates of service ${release.from} ${release.to ? `to ${release.to}` : 'and later'}`
+    : 'Its dates of service';
+  return `Breaking B stops pricing from this release. ${dates} use the release before it, or cannot be priced if there is none.`;
+}
 
 /** A held release's layout change, as ingestion records it (ING-14): the columns that went and came, with samples. */
 interface LayoutDiff {
@@ -86,8 +118,8 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
   template: `
     <h1>Releases</h1>
     <p>
-      Decisions are carried out by ingestion when it next runs. An approval names the file and step
-      you reviewed, so a release that changed since is not approved unseen.
+      A decision takes effect at the next data check. If a release changes after you review it, your
+      approval does not apply to the changed one.
     </p>
     <div class="field">
       <label for="release-status">Show</label>
@@ -114,7 +146,7 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
             }
             @if (r.pending) {
-              · <strong>{{ r.pending }}</strong> waits for ingestion
+              · {{ waitingText(r.pending) }}
             }
           </p>
           @if (r.checks.length > 0) {
@@ -195,14 +227,14 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
           }
           @if (r.status === 'published' && r.findingsOpen) {
             <p class="hint">
-              Critical findings wait for your decision. Keep the release if the change is what CMS
-              published, or roll it back.
+              Critical findings wait for your decision. If the change is what CMS published, choose
+              Keep: it closes this warning, and you can still roll the release back later.
             </p>
           }
           @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
             <p class="hint">
               It loads once its license is accepted: accept it on the
-              <a routerLink="/admin/licenses">Licenses page</a>. Ingestion then checks it again
+              <a routerLink="/admin/licenses">Licenses page</a>. Breaking B then checks it again
               within about a minute, and this page shows when it is no longer held.
             </p>
           }
@@ -212,23 +244,32 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
                 <button
                   type="button"
                   class="primary"
-                  [disabled]="busy(r)"
+                  [attr.aria-disabled]="busy(r)"
                   (click)="act(r, 'approve')"
                 >
                   Approve
                 </button>
               }
-              <button type="button" [disabled]="busy(r)" (click)="act(r, 'reject')">Reject</button>
-              <button type="button" [disabled]="busy(r)" (click)="act(r, 'retry')">Retry</button>
+              <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'reject')">
+                Reject…
+              </button>
+              <button type="button" [attr.aria-disabled]="busy(r)" (click)="act(r, 'retry')">
+                Retry
+              </button>
             }
             @if (r.status === 'published') {
               @if (r.findingsOpen) {
-                <button type="button" class="primary" [disabled]="busy(r)" (click)="act(r, 'keep')">
+                <button
+                  type="button"
+                  class="primary"
+                  [attr.aria-disabled]="busy(r)"
+                  (click)="act(r, 'keep')"
+                >
                   Keep
                 </button>
               }
-              <button type="button" [disabled]="busy(r)" (click)="act(r, 'roll_back')">
-                Roll back
+              <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'roll_back')">
+                Roll back…
               </button>
             }
           </div>
@@ -246,6 +287,31 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
     } @else {
       <p class="hint">Reading releases…</p>
     }
+    <!-- A decision that cannot be taken back says what it does first. Cancel has the focus. -->
+    <dialog
+      #confirm
+      class="confirm"
+      aria-labelledby="confirm-heading"
+      aria-describedby="confirm-text"
+      (close)="asked.set(null)"
+    >
+      @if (asked(); as a) {
+        <h2 id="confirm-heading">
+          {{ a.action === 'reject' ? 'Reject' : 'Roll back' }} {{ a.release.datasetTitle }}:
+          {{ a.release.name }}?
+        </h2>
+        <div id="confirm-text">
+          <p>{{ consequence(a.action, a.release) }}</p>
+          <p>This cannot be undone. A corrected release published later is not affected.</p>
+        </div>
+      }
+      <div class="actions">
+        <button type="button" (click)="cancel()">Cancel</button>
+        <button type="button" class="primary" (click)="decide()">
+          {{ asked()?.action === 'roll_back' ? 'Roll back release' : 'Reject release' }}
+        </button>
+      </div>
+    </dialog>
   `,
 })
 export class ReleasesPage {
@@ -341,7 +407,7 @@ export class ReleasesPage {
         messages.set(
           id,
           now.status === 'held'
-            ? 'Ingestion has run it, and it is still held for the reason above.'
+            ? 'Done, but the release is still held for the reason above.'
             : `Done: ${(statusNames[now.status] ?? now.status).toLowerCase()}.`,
         );
       }
@@ -413,10 +479,46 @@ export class ReleasesPage {
     });
   }
 
-  protected act(
-    release: Release,
-    action: 'approve' | 'keep' | 'reject' | 'retry' | 'roll_back',
-  ): void {
+  protected readonly waitingText = waitingText;
+  protected readonly consequence = consequence;
+  /** The decision being confirmed. */
+  protected readonly asked = signal<{ release: Release; action: Final } | null>(null);
+  private readonly confirm = viewChild.required<ElementRef<HTMLDialogElement>>('confirm');
+  private askedAt = 0;
+
+  /** Asks before a decision that cannot be taken back. */
+  protected ask(release: Release, action: Final): void {
+    if (this.busy(release)) {
+      return;
+    }
+    this.asked.set({ release, action });
+    this.askedAt = Date.now();
+    this.confirm().nativeElement.showModal();
+  }
+
+  /** The second press of a double click on Reject or Roll back answers nothing: it was made before the question showed. */
+  private tooSoon(): boolean {
+    return Date.now() - this.askedAt < 500;
+  }
+
+  protected cancel(): void {
+    if (!this.tooSoon()) {
+      this.confirm().nativeElement.close();
+    }
+  }
+
+  protected decide(): void {
+    const asked = this.asked();
+    if (asked && !this.tooSoon()) {
+      this.confirm().nativeElement.close();
+      this.act(asked.release, asked.action);
+    }
+  }
+
+  protected act(release: Release, action: Action): void {
+    if (this.busy(release)) {
+      return;
+    }
     const body: Schemas['CommandBody'] =
       action === 'approve'
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }

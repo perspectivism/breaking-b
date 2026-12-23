@@ -552,7 +552,7 @@ Desktop, with the mapping screen open:
 | Screen | Content | Actions |
 | --- | --- | --- |
 | Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings, releases in use with critical or warning findings | Copy an address |
-| Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject, keep, roll back, import a file |
+| Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
 | Settings | Updates, coverage window, user loads, notices, retention, AI limits, application permissions | Save, export, import |

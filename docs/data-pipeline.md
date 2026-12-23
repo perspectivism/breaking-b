@@ -238,7 +238,7 @@ The Releases screen shows every measurement with its severity, and **With findin
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 
-On the Releases screen, **Approve** is offered for a release held for approval or for a failed check, the holds an approval clears. A release held for its license loads once the license is accepted on the Licenses page, and one held for its layout once its mapping is fixed. Ingestion carries out each action when it next runs; the release's card says what was asked, its buttons wait meanwhile, and the screen reads the releases again until ingestion is done.
+On the Releases screen, **Approve** is offered for a release held for approval or for a failed check, the holds an approval clears. A release held for its license loads once the license is accepted on the Licenses page, and one held for its layout once its mapping is fixed. **Reject** and **Roll back** cannot be undone, so each first says what it does and asks for confirmation: a rejected or rolled-back release is never loaded again, though a corrected one published later is. **Keep** asks nothing, since a kept release can still be rolled back. Ingestion carries out each action when it next runs, which the screen calls the next data check; the release's card says what was asked, its buttons wait meanwhile, and the screen reads the releases again until ingestion is done.
 
 Each publication starts a new _bundle_, the set of releases in use. An estimate names its bundle, and an earlier bundle still prices as it did. You can also price [as published on a date](pricing-explanations.md#as-published-on-a-date).
 

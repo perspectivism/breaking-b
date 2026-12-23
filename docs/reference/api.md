@@ -3862,7 +3862,7 @@ Response `202`:
 ```json
 {
   "id": "00000000-0000-4000-8000-000000000009",
-  "detail": "Ingestion carries this out when it next runs."
+  "detail": "This takes effect at the next data check."
 }
 ```
 
