@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
+import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { channelNames } from './cpt-parts';
@@ -31,7 +32,6 @@ type Channels = Schemas['CptChannels'];
       National Uniform Claim Committee. Breaking B loads and uses them only under a license you
       accept here. Tick each license you hold, or Accept all, then accept them together.
     </p>
-    <p role="status" class="hint">{{ notice() }}</p>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The licenses could not be read.</app-status>
@@ -46,6 +46,7 @@ type Channels = Schemas['CptChannels'];
         (chosenChange)="pick($event)"
         [busy]="busy()"
         [withdrawable]="true"
+        [said]="withdrawal()"
         (withdraw)="withdraw($event)"
       />
       @if (cptOn()) {
@@ -74,7 +75,7 @@ type Channels = Schemas['CptChannels'];
           {{ year }}. Files already loaded are loaded again with what the licenses add, within about
           a minute.
         } @else {
-          Tick at least one license, or change where CPT content is shown.
+          Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
         }
       </p>
       @if (missing(); as m) {
@@ -116,7 +117,9 @@ export class LicensesPage {
   protected readonly serve = signal<Channels>({});
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
-  protected readonly notice = signal('');
+  protected readonly withdrawal = signal<{ readonly id: string; readonly text: string } | null>(
+    null,
+  );
   /** What Accept selected and load data is doing, shown under the button, where the person is looking. */
   protected readonly loadNotice = signal('');
   /** The load's releases done and in all, once the server has listed them. */
@@ -187,18 +190,20 @@ export class LicensesPage {
       return;
     }
     this.busy.set(true);
-    this.notice.set('');
+    this.withdrawal.set(null);
     this.api.withdrawLicense(license.id).subscribe({
       next: (body) => {
         this.busy.set(false);
         this.show(body);
-        this.notice.set(
-          `${license.name}: withdrawn. Its content stops being used within a minute.`,
-        );
+        this.withdrawal.set({
+          id: license.id,
+          text: 'Withdrawn. Its content stops being used within a minute.',
+        });
+        focusLater(`license-${license.id}`);
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.notice.set(refusal(error));
+        this.withdrawal.set({ id: license.id, text: refusal(error) });
       },
     });
   }
@@ -208,7 +213,7 @@ export class LicensesPage {
       return;
     }
     this.busy.set(true);
-    this.notice.set('');
+    this.withdrawal.set(null);
     this.progress.set(null);
     const choices = this.chosen().map(choiceOf);
     this.loadNotice.set(
@@ -253,9 +258,17 @@ export class LicensesPage {
     }
   }
 
+  private order: readonly string[] = [];
+
   private show(body: Schemas['LicensesBody']): void {
-    // Those still to be accepted come first: they are what a person comes here for.
-    this.licenses.set([...body.licenses].sort((a, b) => Number(a.holds) - Number(b.holds)));
+    // Those still to be accepted come first: they are what a person comes here for. Once shown, each stays where it is.
+    if (this.order.length === 0) {
+      this.order = [...body.licenses]
+        .sort((a, b) => Number(a.holds) - Number(b.holds))
+        .map((l) => l.id);
+    }
+    const at = (l: License) => (this.order.indexOf(l.id) + 1 || Infinity) - 1;
+    this.licenses.set([...body.licenses].sort((a, b) => at(a) - at(b)));
     this.chosenIds.set([]);
   }
 }

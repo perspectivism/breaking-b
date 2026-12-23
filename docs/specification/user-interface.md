@@ -533,7 +533,7 @@ The button waits until every license's text has been read, which comes before an
 | > You can price <n> of <n> kinds of service now.                             |
 ```
 
-If a service cannot be priced once the load has ended, the heading says so instead of "ready", with a link to Releases.
+The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading says so instead of "ready", with a link to Releases; more than two are counted, and named under **Which ones**. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 

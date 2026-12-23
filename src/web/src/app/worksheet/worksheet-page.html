@@ -180,6 +180,7 @@
               <option value="partlyMet">Partly met</option>
             </select>
             @if (deductible(year).status === "partlyMet") {
+              @let left = leftField(year);
               <label [for]="'remaining-' + year" class="amount-left"
                 >Amount left to pay, {{ year }}</label
               >
@@ -190,12 +191,13 @@
                 placeholder="$"
                 [value]="deductible(year).remaining"
                 [readOnly]="locked()"
-                [attr.aria-invalid]="problem('remaining', null) ? true : null"
+                [attr.aria-invalid]="problem(left, null) ? true : null"
+                [attr.aria-describedby]="describedBy(left, null)"
                 (input)="setDeductible(year, { remaining: $any($event.target).value })"
-                (blur)="leave('remaining', null)"
+                (blur)="leave(left, null)"
               />
-              @if (problem("remaining", null); as message) {
-                <p class="error">{{ message }}</p>
+              @if (problem(left, null); as message) {
+                <p class="error" [id]="id(left, null) + '-error'">{{ message }}</p>
               }
             }
             @if ($first) {
@@ -472,7 +474,7 @@
                           }
                           <span class="value">{{ dollars(r.value) }}</span>
                           @if (r.to) {
-                            <span class="value">to {{ dollars(r.to) }}</span>
+                            &ngsp;<span class="value">to {{ dollars(r.to) }}</span>
                           }
                         </p>
                       }

@@ -66,8 +66,13 @@ const followEvery = 5000;
             one, or when its website was down.
           </p>
         </div>
-        <button type="button" [attr.aria-disabled]="checking(s)" (click)="check(s)">
-          {{ checking(s) ? 'Checking…' : 'Check for new files now' }}
+        <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">
+          <span [class.away]="checking(s)" [attr.aria-hidden]="checking(s) ? true : null"
+            >Check for new files now</span
+          >
+          @if (checking(s)) {
+            <span>Checking…</span>
+          }
         </button>
       </div>
       <p role="alert" class="error">{{ checkFailed() }}</p>
@@ -321,7 +326,7 @@ export class StatusPage {
   protected checkText(status: Schemas['AdminStatus']): string {
     const last = status.fileCheck;
     if (this.checking(status)) {
-      return 'Checking Medicare’s websites for new files. This page says when it is done.';
+      return 'Checking now. This page says when it is done.';
     }
     const latest = status.datasets.items
       .map((d) => d.checkedAt)

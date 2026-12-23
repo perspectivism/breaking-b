@@ -396,7 +396,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(["No change to the fee schedule amount and Unusual services share a modifier."], confirmed.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
         var audit = await connection.QuerySingleAsync<string>("SELECT new_value::text FROM ops.audit_entry WHERE action = 'confirm payment modifiers' ORDER BY id DESC LIMIT 1");
         Assert.DoesNotContain("QA", audit, StringComparison.Ordinal);
-        Assert.Contains("unusual-services", audit, StringComparison.Ordinal);
+        Assert.Contains("Unusual services", audit, StringComparison.Ordinal);
         Assert.Equal(["QA"], await connection.QuerySingleAsync<string[]>("SELECT modifiers FROM release.payment_modifier WHERE role = 'unusual-services'"));
 
         // A role no document names yet, left blank, is not confirmed; once read, its list waits, and nothing says CMS changed it.

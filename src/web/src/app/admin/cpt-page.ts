@@ -68,7 +68,7 @@ const removalWords = 'remove all CPT content';
       @if (c.accepted; as a) {
         <p>
           Accepted by {{ account.who(a.acceptedBy) }} on {{ when(a.acceptedAt) }} for
-          {{ modeNames[a.purpose] ?? a.purpose }} {{ a.endsOn ? '; ends ' + a.endsOn : '' }}.
+          {{ modeNames[a.purpose] ?? a.purpose }}{{ a.endsOn ? '; ends ' + a.endsOn : '' }}.
         </p>
         <button type="button" (click)="withdraw()">Withdraw the license</button>
       }

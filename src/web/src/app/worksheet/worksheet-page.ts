@@ -596,7 +596,7 @@ export class WorksheetPage {
 
   protected setDeductible(year: string, change: Partial<Deductible>): void {
     if (change.remaining !== undefined) {
-      this.typing('remaining', null);
+      this.typing(`remaining-${year}`, null);
     }
     this.store.edit(
       (ws) => {
@@ -605,6 +605,11 @@ export class WorksheetPage {
       },
       change.remaining !== undefined ? `remaining:${year}` : null,
     );
+  }
+
+  /** The field a year's amount left to pay is checked and refused as. */
+  protected leftField(year: string): `remaining-${string}` {
+    return `remaining-${year}`;
   }
 
   protected deductible(year: string): Deductible {

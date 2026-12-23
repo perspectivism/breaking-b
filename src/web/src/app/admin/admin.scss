@@ -160,13 +160,28 @@ pre {
     margin: 0 0 var(--space-1);
   }
 
-  // Two lines on a phone whatever it says, so nothing below moves as a check begins and ends.
+  // Two lines on a phone or tablet whatever it says, so nothing below moves as a check begins and ends.
   .check-text {
     min-height: 1lh;
   }
+
+  // As wide as its longest label, which stays in place unseen while the other shows.
+  .steady {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+
+    > span {
+      grid-area: 1 / 1;
+    }
+
+    .away {
+      visibility: hidden;
+    }
+  }
 }
 
-@media (width < 48rem) {
+@media (width < 64rem) {
   .check-now .check-text {
     min-height: 2lh;
   }

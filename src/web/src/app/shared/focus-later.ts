@@ -11,7 +11,8 @@ export function focusLater(...ids: readonly string[]): void {
         return;
       }
       const target = ids.map((id) => document.getElementById(id)).find((e) => e !== null);
-      target?.focus();
+      // The page itself is as tall as the page: scrolling to it would take the header out of view.
+      target?.focus({ preventScroll: target.id === 'main' });
     });
   });
 }

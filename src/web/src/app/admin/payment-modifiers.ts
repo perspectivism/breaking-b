@@ -188,18 +188,24 @@ export function stateOf(role: Role): string {
                       @if (!draft()[r.role]) {
                         <p class="hint">Blank: a claim that needs this list is not priced.</p>
                       }
-                      <button type="button" (click)="edit(r.role, r.found.join(', '))">
+                      <button type="button" (click)="put(r.role, r.found.join(', '))">
                         Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
                       </button>
                     } @else if (r.status === 'changedByCms' && r.found.length === 0) {
                       @if (draft()[r.role]) {
                         <p class="hint">Medicare names nothing here any more.</p>
-                        <button type="button" (click)="edit(r.role, '')">
+                        <button type="button" (click)="put(r.role, '')">
                           Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
                         </button>
                       } @else {
-                        <p class="hint">Cleared. Choose Save the lists to finish.</p>
+                        <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                          Cleared. Choose Save the lists to finish.
+                        </p>
                       }
+                    } @else if (filled().has(r.role)) {
+                      <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                        Medicare’s list is filled in. Choose Save the lists to finish.
+                      </p>
                     }
                   </td>
                   <td>
@@ -228,6 +234,23 @@ export function stateOf(role: Role): string {
             <app-status kind="caution">{{ w }}</app-status>
           </p>
         }
+        <div class="actions">
+          <button
+            type="button"
+            aria-describedby="save-lists-hint"
+            [class.primary]="takes().length === 0"
+            (click)="confirm()"
+          >
+            Save the lists
+          </button>
+        </div>
+        <!-- What saving came to, where the button is: the table between here and the top is several screens long. -->
+        <p role="status" id="lists-saved" tabindex="-1">
+          @if (atSave() && notice()) {
+            <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
+          }
+        </p>
+        <!-- Under the button that asks it, which so stays where it was pressed. -->
         @if (blank().length > 0) {
           <div class="notice" role="alert">
             <p>
@@ -245,22 +268,6 @@ export function stateOf(role: Role): string {
             </div>
           </div>
         }
-        <div class="actions">
-          <button
-            type="button"
-            aria-describedby="save-lists-hint"
-            [class.primary]="takes().length === 0"
-            (click)="confirm()"
-          >
-            Save the lists
-          </button>
-        </div>
-        <!-- What saving came to, where the button is: the table between here and the top is several screens long. -->
-        <p role="status" id="lists-saved" tabindex="-1">
-          @if (atSave() && notice()) {
-            <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
-          }
-        </p>
         <p id="save-lists-hint" class="hint">
           Saves every list as its box shows it now, with your own changes. Separate entries with
           commas.
@@ -396,13 +403,33 @@ export class PaymentModifiers {
     }));
   }
 
+  /** The boxes a button filled in since the last save, which say what is left to do. */
+  protected readonly filled = signal<ReadonlySet<string>>(new Set());
+
+  /** What a button in the row puts in its box. The button goes away, so a keyboard goes to what it did. */
+  protected put(role: string, value: string): void {
+    this.edit(role, value);
+    this.filled.update((f) => new Set(f).add(role));
+    focusLater(`put-${role}`);
+  }
+
+  /** What the last save came to says nothing about what the boxes hold now. */
+  private forget(): void {
+    if (this.atSave()) {
+      this.notice.set('');
+      this.refused.set(false);
+    }
+  }
+
   protected edit(role: string, value: string): void {
     this.blank.set([]);
+    this.forget();
     this.draft.update((d) => ({ ...d, [role]: value }));
   }
 
   /** Saves what the boxes hold, after asking about any left blank although Medicare names something for it. */
   protected confirm(): void {
+    this.forget();
     const blank = this.roles().filter(
       (r) => r.found.length > 0 && entries(this.draft()[r.role]).length === 0,
     );
@@ -449,6 +476,7 @@ export class PaymentModifiers {
 
   private show(body: Schemas['PaymentModifiersBody']): void {
     this.failed.set(false);
+    this.filled.set(new Set());
     this.body.set(body);
     this.draft.set(
       Object.fromEntries(

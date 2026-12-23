@@ -184,6 +184,16 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_request_without_a_body_is_told_so()
+    {
+        using var content = new StringContent(string.Empty, System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync(new Uri("/api/v1/price", UriKind.Relative), content, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("The request has no body. Send it as JSON.", (await response.JsonAsync()).GetProperty("detail").GetString());
+    }
+
+    [Fact]
     [Trait("Req", "SCL-10")]
     public async Task Api_answers_carry_the_server_time_and_nothing_else_about_the_server()
     {

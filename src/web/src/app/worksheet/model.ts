@@ -365,7 +365,8 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
 export interface FieldProblem {
   /** The line's key, or null for a worksheet field. */
   readonly line: string | null;
-  readonly field: LineField | WorksheetField | 'remaining';
+  /** A year's deductible has a field of its own, such as `remaining-2027`: a claim can span two. */
+  readonly field: LineField | WorksheetField | `remaining-${string}`;
   readonly message: string;
 }
 
@@ -446,12 +447,12 @@ export function problems(ws: Worksheet): FieldProblem[] {
   if (ws.state.trim() !== '' && !matches(inputShapes.state, ws.state)) {
     add(null, 'state', inputShapes.state.message);
   }
-  for (const deductible of Object.values(ws.deductible)) {
+  for (const [year, deductible] of Object.entries(ws.deductible)) {
     if (
       deductible.status === 'partlyMet' &&
       !matches(inputShapes.money, money(deductible.remaining))
     ) {
-      add(null, 'remaining', inputShapes.money.message);
+      add(null, `remaining-${year}`, inputShapes.money.message);
     }
   }
   if (hasArea(ws.setting) && ws.cbsa.trim() !== '' && !matches(inputShapes.cbsa, ws.cbsa)) {

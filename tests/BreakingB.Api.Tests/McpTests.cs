@@ -139,6 +139,21 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         var expected = await (await rest.Post("/api/v1/codes/search", new { q = "E0100", date = "2025-05-01", byCode = true })).JsonAsync();
         Assert.True(JsonElement.DeepEquals(expected.GetProperty("load"), unloaded.GetProperty("load")));
         Assert.Equal(JsonValueKind.Null, (await CallAsync(client, "search_codes", new { q = "E0100", date = "2026-05-01" })).GetProperty("load").ValueKind);
+
+        // While the code set itself is loading there is nothing to ask for, over either (ENG-14).
+        var snapshots = api.Services.GetRequiredService<BreakingB.Pricing.Snapshots>();
+        var (current, catalog) = (snapshots.Current!, snapshots.Catalog);
+        snapshots.Use(current with { Loading = new HashSet<string> { "dmepos", "part-b-drugs" } }, catalog);
+        try
+        {
+            var waiting = await CallAsync(client, "search_codes", new { q = "E0100", date = "2025-05-01", byCode = true });
+            Assert.True(waiting.GetProperty("stillLoading").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, waiting.GetProperty("load").ValueKind);
+        }
+        finally
+        {
+            snapshots.Use(current, catalog);
+        }
     }
 
     [Fact]

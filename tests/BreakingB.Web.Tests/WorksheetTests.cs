@@ -1362,6 +1362,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             var before = await code.EvaluateAsync<double>(At);
             await code.FillAsync(PhysicianService);
             await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("The place and the clinician decide which.");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync(new Regex(@"\$[\d.,]+ to \$"));
             Assert.Equal(before, await code.EvaluateAsync<double>(At), 1.0);
         }
         finally
@@ -1471,6 +1472,33 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.Locator("#price").ClickAsync();
         await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeFocusedAsync();
         await Expect(page.GetByLabel("Amount left to pay, 2026")).ToBeInViewportAsync();
+    }
+
+    // A claim over two years has two deductibles: what is wrong with one is said at that one, and it alone takes focus.
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "ADJ-06")]
+    public async Task A_refused_deductible_is_said_at_its_own_year()
+    {
+        var page = await ReadyAsync(2);
+        await page.GetByLabel("Line 2 date of service").FillAsync("2027-02-01");
+        var (first, second) = (page.GetByLabel("Amount left to pay, 2026"), page.GetByLabel("Amount left to pay, 2027"));
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("partlyMet");
+        await first.FillAsync("50");
+        await page.GetByLabel("Part B deductible, 2027").SelectOptionAsync("partlyMet");
+        await second.FillAsync("99999");
+        await page.Locator("#price").ClickAsync();
+        await Expect(second).ToBeFocusedAsync();
+        await Expect(second).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(second).ToHaveAccessibleDescriptionAsync(new Regex("2027"));
+        await Expect(first).Not.ToHaveAttributeAsync("aria-invalid", "true");
+
+        // One the page itself refuses, the same.
+        await second.FillAsync("60");
+        await first.FillAsync("x");
+        await page.Locator("#price").ClickAsync();
+        await Expect(first).ToBeFocusedAsync();
+        await Expect(second).Not.ToHaveAttributeAsync("aria-invalid", "true");
     }
 
     // A number worked out on another line leads to that line's own step (EXP-10).

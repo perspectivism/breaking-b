@@ -41,8 +41,9 @@ export function timeLeft(minutes: number | null): string {
       <p>
         {{
           missing().length > 0
-            ? 'The load has ended. ' +
-              missing().join(', ') +
+            ? (missing().length > 2
+                ? missing().length + ' kinds of service'
+                : missing().join(' and ')) +
               ' cannot be priced for today yet: ' +
               (missing().length === 1 ? 'a file it needs is' : 'files they need are') +
               ' not in use.'
@@ -52,6 +53,12 @@ export function timeLeft(minutes: number | null): string {
           <a routerLink="/admin/releases">See why, and what to do</a>
         }
       </p>
+      @if (missing().length > 2) {
+        <details>
+          <summary>Which ones</summary>
+          <p class="services">{{ missing().join(', ') }}</p>
+        </details>
+      }
     } @else {
       <div class="track">
         <progress [value]="percent()" max="100" aria-label="Medicare’s prices loaded"></progress>
@@ -67,7 +74,7 @@ export function timeLeft(minutes: number | null): string {
             <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
           }
         </svg>
-        <span>{{ step() }}</span>
+        <span class="doing">{{ step() }}</span>
         <span class="count">{{ percent() }}%</span>
       </p>
       @if (compact()) {
@@ -138,7 +145,7 @@ export class LoadBar {
   protected readonly sum = computed(() => {
     const [ready, all] = [this.ready().length, this.systems().length];
     return ready === 0
-      ? `Nothing can be priced yet. ${this.first(true)}`
+      ? `No prices are in yet. ${this.first(true)}`
       : ready === all
         ? 'You can price every kind of service now.'
         : `You can price ${String(ready)} of ${String(all)} kinds of service now.`;
@@ -191,11 +198,11 @@ export class LoadBar {
   protected first(short = false): string {
     const soonest = Math.min(...this.later().map((s) => s.minutes || Infinity));
     if (!Number.isFinite(soonest)) {
-      return 'The first prices are on their way.';
+      return short ? 'The first are on their way.' : 'The first prices are on their way.';
     }
     const time = soonest === 1 ? 'a minute' : `${String(soonest)} minutes`;
     return short
-      ? `First prices in about ${time}.`
+      ? `The first come in about ${time}.`
       : `The first prices are ready in about ${time}.`;
   }
   protected readonly said = computed(() => {

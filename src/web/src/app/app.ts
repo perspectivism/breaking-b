@@ -185,6 +185,8 @@ export class App {
   protected setupFinished(done: SetupDone): void {
     this.account.check();
     void this.router.navigateByUrl('/').then(() => {
+      // The setup page is long, and its button far down it: the claim opens at its top, header and all.
+      window.scrollTo({ top: 0, behavior: 'instant' });
       this.focusMain();
     });
     if (done.load) {

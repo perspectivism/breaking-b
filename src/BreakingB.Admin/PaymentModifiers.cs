@@ -255,9 +255,9 @@ public static partial class PaymentModifiers
                 transaction);
         }
 
-        // The audit log names the roles that changed, never the modifiers: they are CPT content (CPT-07).
-        var changed = before.Where(s => !(s.Confirmed ?? []).SequenceEqual(modifiers[s.Role])).Select(s => s.Role).ToList();
-        await Audit.AddAsync(connection, actor, "confirm payment modifiers", "cpt", null, new { roles = Roles.Count, changed }, transaction);
+        // The audit log names the lists that changed, never what is in them: that is CPT content (CPT-07).
+        var changed = before.Where(s => !(s.Confirmed ?? []).SequenceEqual(modifiers[s.Role])).Select(s => s.Name).ToList();
+        await Audit.AddAsync(connection, actor, "confirm payment modifiers", "cpt", null, new { listsSaved = Roles.Count, listsChanged = changed }, transaction);
         await transaction.CommitAsync();
     }
 

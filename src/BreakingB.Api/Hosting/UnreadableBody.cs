@@ -64,5 +64,11 @@ internal static partial class UnreadableBody
             context.ProblemDetails.Detail = $"{error.Field}: {error.Message}";
             context.ProblemDetails.Extensions["errors"] = new[] { error };
         }
+        else if (context.Exception is BadHttpRequestException && context.HttpContext.Request is { ContentLength: null or 0 } request && !HttpMethods.IsGet(request.Method))
+        {
+            context.ProblemDetails.Title = "The request is not valid";
+            context.ProblemDetails.Type = "/problems/invalid-request";
+            context.ProblemDetails.Detail = "The request has no body. Send it as JSON.";
+        }
     }
 }

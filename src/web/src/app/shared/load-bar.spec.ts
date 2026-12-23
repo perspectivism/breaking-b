@@ -106,6 +106,23 @@ describe('the load bar', () => {
     expect(page.querySelector('a')?.getAttribute('href')).toBe('/admin/releases');
   });
 
+  it('counts the services that cannot be priced when they are many, and names them on request [ADM-10]', async () => {
+    const page = await shown({
+      done: 35,
+      total: 35,
+      percent: 100,
+      checking: true,
+      systems: ['asc', 'anesthesia', 'opps'].map((system) => ({
+        system,
+        state: 'missing',
+        minutesLeft: null,
+      })),
+    });
+    expect(page.textContent).toContain('3 kinds of service cannot be priced for today yet');
+    expect(page.querySelector('summary')?.textContent).toBe('Which ones');
+    expect(page.querySelector('details')?.textContent).toContain('Anesthesia');
+  });
+
   it('says it is starting, then that it is done [ADM-10]', async () => {
     expect((await shown({})).textContent).toContain('Connecting to Medicare’s website');
     TestBed.resetTestingModule();

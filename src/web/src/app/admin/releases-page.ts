@@ -244,7 +244,7 @@ export function heldNext(release: Held): string {
     </div>
     @if (retryable().length > 1) {
       <div class="actions">
-        <button type="button" [attr.aria-disabled]="retrying()" (click)="retryAll()">
+        <button type="button" id="retry-all" [attr.aria-disabled]="retrying()" (click)="retryAll()">
           Retry all {{ retryable().length }} that could not be loaded
         </button>
       </div>
@@ -558,7 +558,10 @@ export class ReleasesPage {
     this.notice.set(
       `${String(asked)} of ${String(list.length)} are tried again at the next data check.${refused ? ` The rest were refused: ${refused}` : ''}`,
     );
-    focusLater('releases-notice');
+    // The button goes away once the list is read again, so a keyboard goes to what it came to now.
+    if (document.activeElement?.id === 'retry-all') {
+      document.getElementById('releases-notice')?.focus({ preventScroll: true });
+    }
     this.read();
   }
 

@@ -111,6 +111,38 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         }
     }
 
+    // Retry all goes away with what it retried, so a keyboard goes on from what it came to (A11Y-01).
+    [Fact]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Retry_all_leaves_the_keyboard_at_what_it_came_to()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            SELECT 'ambulance', 'Synthetic retry ' || n, 2025, 'https://www.cms.gov/a', 'https://www.cms.gov/retry-' || n || '.zip', 'held', 'discovered', 'link', 'The file could not be downloaded.' FROM generate_series(1, 3) n
+            """);
+        try
+        {
+            var page = await OpenAsync("/admin/releases");
+            var retry = page.GetByRole(AriaRole.Button, new() { Name = "Retry all 3 that could not be loaded" });
+            await retry.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Expect(page.Locator("#releases-notice")).ToContainTextAsync("3 of 3 are tried again at the next data check.");
+            await Expect(retry).ToHaveCountAsync(0);
+            await Expect(page.Locator("#releases-notice")).ToBeFocusedAsync();
+        }
+        finally
+        {
+            await connection.ExecuteAsync(
+                """
+                DELETE FROM ops.release_command WHERE release_id IN (SELECT id FROM release.release WHERE name LIKE 'Synthetic retry %');
+                DELETE FROM release.release WHERE name LIKE 'Synthetic retry %';
+                """);
+        }
+    }
+
     // Back to top stands above the bar that keeps Save in view, never under it (DSN-03).
     [Theory]
     [InlineData(375)]
@@ -322,6 +354,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await saves.ClickAsync();
         var asked = page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Nothing is saved yet." });
         await Expect(asked).ToContainTextAsync("Unusual services");
+        // What was refused before says nothing about the question asked now.
+        await Expect(page.Locator("#lists-saved")).ToBeEmptyAsync();
         await asked.GetByRole(AriaRole.Button, new() { Name = "Save blank" }).ClickAsync();
         await Expect(unusual).ToContainTextAsync("Saved blank");
         await Expect(page.GetByText("1 list is saved blank although Medicare names", new() { Exact = false })).ToBeVisibleAsync();
@@ -359,7 +393,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "lists.png"), FullPage = true });
         }
 
-        await changed.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list for No change to the fee schedule amount" }).ClickAsync();
+        await changed.GetByRole(AriaRole.Button, new() { Name = "Use Medicare’s list for No change to the fee schedule amount" }).PressAsync("Enter");
+        await Expect(changed.GetByText("Medicare’s list is filled in. Choose Save the lists to finish.")).ToBeFocusedAsync();
         await saves.ClickAsync();
         await Expect(changed).ToContainTextAsync("In use");
         await Expect(changed.Locator("dl.changed-list")).ToHaveCountAsync(0);
@@ -372,8 +407,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         await page.ReloadAsync();
         await Expect(changed).ToContainTextAsync("No longer named in");
-        await changed.GetByRole(AriaRole.Button, new() { Name = "Clear this list for No change to the fee schedule amount" }).ClickAsync();
-        await Expect(changed).ToContainTextAsync("Cleared. Choose Save the lists to finish.");
+        await changed.GetByRole(AriaRole.Button, new() { Name = "Clear this list for No change to the fee schedule amount" }).PressAsync("Enter");
+        await Expect(changed.GetByText("Cleared. Choose Save the lists to finish.")).ToBeFocusedAsync();
         await saves.ClickAsync();
         await Expect(page.Locator("#lists-saved")).ToContainTextAsync("Saved.");
         await Expect(changed).ToContainTextAsync("Not named by Medicare");
@@ -419,7 +454,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
 
-        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
+        // Withdrawing says so in the license's own card, which stays where it is and keeps the keyboard.
+        var order = await page.Locator(".license-name").AllInnerTextsAsync();
+        // The load that accepting asked for is over: a key pressed on a disabled button does nothing.
+        await Expect(dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" })).ToBeEnabledAsync(new() { Timeout = 15_000 });
+        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).PressAsync("Enter");
+        await Expect(dental.GetByRole(AriaRole.Status)).ToHaveTextAsync("Withdrawn. Its content stops being used within a minute.");
+        await Expect(dental.GetByRole(AriaRole.Status)).ToBeInViewportAsync();
+        await Expect(dental.GetByRole(AriaRole.Heading)).ToBeFocusedAsync();
+        Assert.Equal(order, await page.Locator(".license-name").AllInnerTextsAsync());
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).Not.ToBeCheckedAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
@@ -506,11 +549,30 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         var admin = await OpenAsync("/admin/status");
+        const string Below = "() => [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Release findings').getBoundingClientRect().top + scrollY";
+        const string Button = "() => { const b = document.querySelector('.check-now button').getBoundingClientRect(); return b.top + scrollY + b.width * 10000; }";
+        var before = new Dictionary<int, (double Below, double Button)>();
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeVisibleAsync();
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            before[width] = (await admin.EvaluateAsync<double>(Below), await admin.EvaluateAsync<double>(Button));
+        }
+
         // The page says so at once; the request is recorded only when the server has answered.
         await admin.RunAndWaitForResponseAsync(
             () => admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 }),
             r => r.Request.Method == "POST" && r.Url.EndsWith("/admin/checks", StringComparison.Ordinal));
-        await Expect(admin.GetByText("Checking Medicare’s websites for new files.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("Checking now. This page says when it is done.")).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Checking…" })).ToBeVisibleAsync();
+        // Neither the button nor what is below it moves as the check begins, at any width.
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            var now = (Below: await admin.EvaluateAsync<double>(Below), Button: await admin.EvaluateAsync<double>(Button));
+            Assert.True(Math.Abs(now.Below - before[width].Below) <= 1 && Math.Abs(now.Button - before[width].Button) <= 1, $"At {width} px: {before[width]} became {now}.");
+        }
+
         await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
         await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeEnabledAsync();
@@ -709,6 +771,51 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
     }
 }
 
+/// <summary>First-run setup refused because a license changed while the page was open (CPT-04), on an instance of its own.</summary>
+public sealed class ChangedLicenseSetupTests(SetupScreenTests.App web) : IClassFixture<SetupScreenTests.App>
+{
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-04")]
+    public async Task A_license_that_changed_shows_its_new_text_and_setup_goes_on()
+    {
+        var admin = await web.OpenAsync(identity: "changed-license-admin", roles: "Admin");
+        await admin.GotoAsync("/");
+        var start = admin.GetByRole(AriaRole.Button, new() { Name = "Accept all and start pricing" });
+        await Expect(start).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+        // Ticked one by one: the tick was for the old text, so it goes, and the step to tick it again opens.
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Choose licenses and settings" }).ClickAsync();
+        var box = admin.GetByLabel("I accept: CPT codes and descriptions");
+        await box.CheckAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+        await ChangeAsync('6');
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
+        await Expect(admin.Locator("#setup-notice")).ToContainTextAsync("text has changed since you opened it");
+        await Expect(box).Not.ToBeCheckedAsync();
+        await admin.GetByText("Read the license").First.ClickAsync();
+        await Expect(admin.GetByLabel("CPT codes and descriptions: license text")).ToContainTextAsync("Synthetic text 6");
+
+        // With the one button: the refusal, the new text, and the next press goes through.
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
+        await ChangeAsync('7');
+        await start.ClickAsync();
+        await Expect(admin.Locator("#setup-failure")).ToContainTextAsync("text has changed since you opened it");
+        await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
+        await Expect(admin.GetByLabel("CPT codes and descriptions: license text")).ToContainTextAsync("Synthetic text 7");
+        await start.ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    private async Task ChangeAsync(char mark)
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            "INSERT INTO release.license_text (sha256, source_url, body, license, first_read_at, last_read_at) SELECT repeat(@mark, 64), source_url, 'Synthetic text ' || @mark, license, at, at FROM (SELECT source_url, license, greatest(now(), last_read_at) + interval '1 minute' AS at FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC LIMIT 1) newest",
+            new { mark = mark.ToString() });
+    }
+}
+
 /// <summary>First-run setup with its one main button (ADM-10), on an instance of its own.</summary>
 public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixture<SetupScreenTests.App>
 {
@@ -752,15 +859,21 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         var start = admin.Locator("button.primary");
         await Expect(start).ToHaveTextAsync("Getting the licenses ready…", new() { Timeout = 15_000 });
         await Expect(admin.GetByText("Connecting to Medicare’s website…")).ToBeVisibleAsync();
+        await Expect(admin.GetByText("Choosing this accepts every license above and confirms its statements.", new() { Exact = false })).ToBeVisibleAsync();
+        var places = await PlacesAsync(admin);
 
-        // The last text comes in, and the first files.
+        // The files start while one text is not here, then the last text comes in: the button stays where it is.
         await connection.ExecuteAsync(
             """
-            INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (repeat('4', 64), 'https://license.example.com/ioce', 'Synthetic terms for tests.', 'ioce');
             INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('hcpcs', 'Synthetic codes', true, true), ('dmepos', 'Synthetic equipment', true, true), ('zip-locality', 'Synthetic ZIP codes', true, true) ON CONFLICT DO NOTHING;
             INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('hcpcs', 'Synthetic codes 2026', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/c.zip');
             """);
+        await Expect(start).ToHaveTextAsync(new Regex(@"^\s*Accept \d and start pricing\s*$"), new() { Timeout = 10_000 });
+        await Expect(admin.GetByText("licenses above that can be read and confirms their statements.", new() { Exact = false })).ToBeVisibleAsync();
+        Assert.Equal(places, await PlacesAsync(admin));
+        await connection.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (repeat('4', 64), 'https://license.example.com/ioce', 'Synthetic terms for tests.', 'ioce')");
         await Expect(start).ToHaveTextAsync("Accept all and start pricing", new() { Timeout = 10_000 });
+        Assert.Equal(places, await PlacesAsync(admin));
         await Expect(admin.GetByText("Downloading: Synthetic codes")).ToBeVisibleAsync();
         var violations = await admin.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
@@ -769,9 +882,10 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await start.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.Locator("#main")).ToBeFocusedAsync();
+        Assert.Equal(0, await admin.EvaluateAsync<double>("scrollY"));
         // One line says what can be priced, and the services are folded under it, so the bar leaves the first screen to the claim.
         var services = admin.Locator("app-load-bar summary");
-        await Expect(services).ToContainTextAsync("Nothing can be priced yet.");
+        await Expect(services).ToContainTextAsync("No prices are in yet.");
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
             await admin.ScreenshotAsync(new() { Path = Path.Combine(folder, "bar-1280.png") });
@@ -785,6 +899,23 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
             await admin.SetViewportSizeAsync(width, 800);
             var height = await admin.EvaluateAsync<double>("() => document.querySelector('.banner.load').getBoundingClientRect().height");
             Assert.True(height < (width == 320 ? 280 : 180), $"The bar is {height} px tall at {width} px.");
+        }
+
+        // A file's title can be long: the bar is as tall as with a short one, at any width.
+        const string Tall = "() => Math.round(document.querySelector('.banner.load').getBoundingClientRect().height)";
+        var tall = new Dictionary<int, int>();
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            tall[width] = await admin.EvaluateAsync<int>(Tall);
+        }
+
+        await connection.ExecuteAsync("UPDATE release.dataset SET title = 'Synthetic codes with a title as long as the longest that Medicare gives any' WHERE id = 'hcpcs'");
+        await Expect(admin.GetByText("with a title as long as", new() { Exact = false }).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            Assert.True(tall[width] == await admin.EvaluateAsync<int>(Tall), $"The bar changes height with the title at {width} px.");
         }
 
         await services.ClickAsync();
@@ -829,8 +960,25 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Some of Medicare’s prices are not in use yet" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.GetByRole(AriaRole.Link, new() { Name = "See why, and what to do" }).First).ToHaveAttributeAsync("href", "/admin/releases");
         await Expect(waits).ToBeEmptyAsync(new() { Timeout = 15_000 });
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" }).ClickAsync();
+        await admin.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" }).PressAsync("Enter");
         await Expect(admin.Locator("#main")).ToBeFocusedAsync();
+        // The header stays in view.
+        Assert.Equal(0, await admin.EvaluateAsync<double>("scrollY"));
+    }
+
+    /// <summary>Where the setup button is at each width.</summary>
+    private static async Task<string> PlacesAsync(IPage page)
+    {
+        var places = new List<string>();
+        foreach (var width in Pages.Widths)
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            places.Add($"{width}: {await page.EvaluateAsync<int>("() => Math.round(document.querySelector('button.primary').getBoundingClientRect().top + scrollY)")}");
+        }
+
+        await page.SetViewportSizeAsync(1280, 800);
+        return string.Join(", ", places);
     }
 
     public sealed class App : WebApp

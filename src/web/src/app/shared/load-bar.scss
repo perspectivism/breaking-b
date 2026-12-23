@@ -49,6 +49,22 @@ summary {
   }
 }
 
+// A file's title can be long: it takes one line, or two on a phone, and never moves what is below.
+.doing {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @media (width < 48rem) {
+    display: -webkit-box;
+    height: 2lh;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+
 .services {
   display: grid;
   gap: var(--space-2);
@@ -106,6 +122,11 @@ summary {
   display: flex;
   gap: var(--space-2);
   align-items: center;
+
+  // Its text may take two lines: the arrow and the percentage stand beside the first.
+  @media (width < 48rem) {
+    align-items: start;
+  }
 
   svg {
     flex: none;

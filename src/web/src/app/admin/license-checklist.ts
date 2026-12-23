@@ -60,6 +60,10 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
       font-size: var(--font-size-large);
       font-weight: 600;
     }
+
+    .said:empty {
+      margin: 0;
+    }
   `,
   template: `
     @if (offered().length > 1) {
@@ -77,7 +81,13 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
     }
     @for (l of licenses(); track l.id) {
       <section class="card" [attr.aria-labelledby]="'license-' + l.id">
-        <p class="license-name" role="heading" [attr.aria-level]="level()" [id]="'license-' + l.id">
+        <p
+          class="license-name"
+          role="heading"
+          tabindex="-1"
+          [attr.aria-level]="level()"
+          [id]="'license-' + l.id"
+        >
           {{ l.name }}
         </p>
         <!-- An unticked box says Not accepted already, so only a state the box cannot show is said. -->
@@ -93,6 +103,10 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
               <app-status kind="muted">{{ l.waiting }}</app-status>
             }
           </p>
+        }
+        @if (withdrawable()) {
+          <!-- What withdrawing it came to, in its own card: the page is several screens long. -->
+          <p role="status" class="said">{{ said()?.id === l.id ? said()?.text : '' }}</p>
         }
         <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
         @if (l.requires; as needed) {
@@ -152,6 +166,8 @@ export class LicenseChecklist {
   /** The heading level of each license's name, below the page's own headings. */
   readonly level = input(2);
   readonly withdraw = output<License>();
+  /** What the last withdrawal came to, and of which license. */
+  readonly said = input<{ readonly id: string; readonly text: string } | null>(null);
 
   protected readonly offered = computed(() => acceptable(this.licenses()));
   protected readonly allChosen = computed(

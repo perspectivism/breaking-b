@@ -143,6 +143,16 @@ const followEvery = 3000;
       }
     }
 
+    // As tall as the row that replaces it once the text is here, so the button under the list stays put.
+    .start section :is(summary, p.one-line) {
+      min-height: 2rem;
+      margin-block: 0;
+
+      @media (width < 40rem) {
+        min-height: 3.25rem;
+      }
+    }
+
     .loading-files {
       display: grid;
       gap: var(--space-2);
@@ -184,8 +194,6 @@ const followEvery = 3000;
                     toAccept().length === 1
                       ? 'this license'
                       : 'these ' + toAccept().length + ' licenses'
-                  }}{{
-                    !reading() && unread().length > 0 ? ', or those that can be read,' : ''
                   }}
                   and Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
                   first claim.
@@ -256,15 +264,7 @@ const followEvery = 3000;
                 }}
               </button>
               <p class="hint">
-                @if (offered().length > 0) {
-                  Choosing this accepts
-                  {{
-                    unread().length > 0
-                      ? 'the ' + offered().length + ' licenses above that can be read'
-                      : 'every license above'
-                  }}
-                  and confirms {{ unread().length > 0 ? 'their' : 'its' }} statements.
-                }
+                {{ accepts() }}
                 @if (offersCpt()) {
                   It also uses the lists of codes and modifiers that change what Medicare pays, as
                   Medicare's manuals publish them. If Medicare changes one later, you are shown what
@@ -600,6 +600,21 @@ export class SetupWizard {
   protected readonly toAccept = computed(() => (this.licenses() ?? []).filter((l) => !l.holds));
   /** Those whose text is not here, so nobody can accept them yet. */
   protected readonly unread = computed(() => this.toAccept().filter((l) => !this.readable(l)));
+  /** What the button accepts. While the texts come in it says what it will: all of them. */
+  protected readonly accepts = computed(() => {
+    const [all, some] = [this.toAccept().length, this.offered().length];
+    if (all === 0 || (some === 0 && !this.reading())) {
+      return '';
+    }
+    if (this.reading() || some === all) {
+      return all === 1
+        ? 'Choosing this accepts the license above and confirms its statements.'
+        : 'Choosing this accepts every license above and confirms its statements.';
+    }
+    return some === 1
+      ? 'Choosing this accepts the one license above that can be read and confirms its statements.'
+      : `Choosing this accepts the ${String(some)} licenses above that can be read and confirms their statements.`;
+  });
   protected readonly progress = signal<Schemas['SetupProgress'] | null>(null);
   protected readonly loaded = computed(() => {
     const progress = this.progress();
@@ -664,7 +679,7 @@ export class SetupWizard {
     if (this.unread().length > 0) {
       this.api.licenses().subscribe({
         next: (body) => {
-          this.licenses.set(body.licenses);
+          this.showLicenses(body.licenses);
         },
         error: () => {
           // What is shown stands.
@@ -691,6 +706,29 @@ export class SetupWizard {
         this.failed.set(true);
       },
     });
+  }
+
+  /** Shows the licenses as they are now, and says whether one the Admin ticked has another text than the one read. */
+  private async readAgain(): Promise<boolean> {
+    try {
+      return this.showLicenses((await firstValueFrom(this.api.licenses())).licenses);
+    } catch {
+      // What is shown stands; the refusal says what to do.
+      return false;
+    }
+  }
+
+  private showLicenses(now: readonly Schemas['LicenseItem'][]): boolean {
+    const before = this.licenses() ?? [];
+    const other = this.chosen().filter((id) => {
+      const [was, is] = [before.find((l) => l.id === id), now.find((l) => l.id === id)];
+      return was !== undefined && was.textSha256 !== is?.textSha256;
+    });
+    this.licenses.set(now);
+    if (other.length > 0) {
+      this.chosen.update((c) => c.filter((id) => !other.includes(id)));
+    }
+    return other.length > 0;
   }
 
   protected readLicenses(): void {
@@ -777,7 +815,7 @@ export class SetupWizard {
     await this.finish();
     // Not finished: nothing stays ticked that the person did not tick.
     if (this.failedToFinish) {
-      this.chosen.set(before);
+      this.chosen.update((c) => before.filter((id) => c.includes(id)));
     }
   }
 
@@ -847,6 +885,10 @@ export class SetupWizard {
       );
     } catch (error) {
       this.failedToFinish = true;
+      // A license's text may be what changed: the new one shows, and a tick given to the old one goes.
+      if ((await this.readAgain()) && this.step() !== 'start') {
+        this.step.set('licenses');
+      }
       this.busy.set(false);
       this.notice.set(this.step() === 'start' ? '' : refusal(error));
       this.failure.set(this.step() === 'start' ? refusal(error) : '');

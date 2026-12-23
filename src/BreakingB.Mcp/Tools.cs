@@ -92,7 +92,8 @@ public sealed class Tools(
         CancellationToken cancellationToken = default)
     {
         var found = await SearchAsync(q, date, async (text, day) => pricing.MarkNotPriced(await semantic.CodesAsync(text, day, cancellationToken, byCode == true), day), cancellationToken);
-        return snapshots.Catalog is { } catalog && LoadEligibility.CodeSetToLoad(catalog, date ?? Today, Today, rights(CallerOf(context))) is { } load
+        // While the code set itself is loading, there is nothing to ask for, as over REST.
+        return !found.StillLoading && snapshots.Catalog is { } catalog && LoadEligibility.CodeSetToLoad(catalog, date ?? Today, Today, rights(CallerOf(context))) is { } load
             ? found with { Load = load }
             : found;
     }

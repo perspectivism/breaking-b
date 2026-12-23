@@ -940,9 +940,8 @@ function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>):
         message: e.message,
       } as FieldProblem;
     }
-    const field = e.field.startsWith('settings.deductible')
-      ? 'remaining'
-      : e.field.replace(/^settings\./, '');
+    const year = /^settings\.deductible\.(\d{4})\b/.exec(e.field)?.[1];
+    const field = year ? `remaining-${year}` : e.field.replace(/^settings\./, '');
     return { line: null, field, message: e.message } as FieldProblem;
   });
 }
