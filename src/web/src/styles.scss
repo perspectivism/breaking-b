@@ -6,6 +6,19 @@
   box-sizing: border-box;
 }
 
+// The scroll bar's room is always kept, so going from a short screen to a long one never moves the page sideways.
+html {
+  scrollbar-gutter: stable;
+}
+
+// Whatever the keyboard or a step brings into view stops above the claim's panel, which a narrow window keeps along its
+// bottom (WS-09, WCAG 2.4.11).
+@media (width < 60rem) {
+  html:has(app-price-panel) {
+    scroll-padding-bottom: 8rem;
+  }
+}
+
 body {
   margin: 0;
   background-color: var(--color-background);
@@ -18,6 +31,8 @@ body {
 h1 {
   margin: 0 0 var(--space-4);
   font-size: var(--font-size-heading);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 a {
@@ -34,13 +49,22 @@ button,
 input,
 select,
 textarea {
-  min-height: var(--target-size);
-  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-size);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-control);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
+}
+
+input:is([type="checkbox"], [type="radio"]) {
+  min-height: var(--target-size);
+  accent-color: var(--color-accent);
+}
+
+button {
+  font-weight: 600;
 }
 
 // A choice with long names is no wider than its column, so the page never scrolls sideways (RESP-01).
@@ -75,8 +99,10 @@ button.link {
   min-height: var(--target-size);
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
   color: var(--color-accent);
+  font-weight: inherit;
   text-align: start;
   text-decoration: underline;
 
@@ -85,11 +111,41 @@ button.link {
   }
 }
 
+// The one button a screen is for: larger, filled and raised, so it is never in doubt (DSN-02).
 button.primary {
+  min-height: 3.25rem;
+  padding-inline: var(--space-5);
   border-color: var(--color-accent);
   background: var(--color-accent);
+  box-shadow: var(--shadow-card);
   color: var(--color-on-accent);
-  font-weight: 600;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+// A button shown as an icon, named for screen readers and in its tooltip.
+button.icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-size);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--color-text-secondary);
+
+  &:hover {
+    color: var(--color-accent);
+  }
+
+  svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
 }
 
 // Every button answers the pointer: a tint and an accent edge on hover, a deeper tint and a slight
@@ -180,6 +236,37 @@ kbd {
   animation: appear 0s linear var(--progress-delay) both;
 }
 
+// What a person's own action adds slides in; what an answer adds fades in where it stands (DSN-07).
+.enter {
+  animation: enter var(--motion-large) var(--motion-easing);
+}
+
+.fade {
+  animation: fade var(--motion-large) var(--motion-easing);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+dialog[open] {
+  animation: enter var(--motion-large) var(--motion-easing);
+
+  &::backdrop {
+    animation: fade var(--motion-large) var(--motion-easing);
+    background: light-dark(#10212a80, #000000b3);
+  }
+}
+
 @keyframes appear {
   from {
     visibility: hidden;
@@ -198,12 +285,11 @@ kbd {
 
 // What the ZIP code lookup says keeps room for its longest text, so nothing below it moves when the answer comes.
 .zip-where {
-  min-height: 2lh;
+  min-height: 3.25rem;
 }
 
 // On a narrow screen what a worksheet setting needs takes a line of its own, and its Changed marker the label's top
 // corner, kept clear on the first line only, so the label wraps the same whatever it says and whether it has changed.
-// The deductible's box gives its legend room for the marker.
 @media (width < 40rem) {
   .need {
     display: block;
@@ -224,14 +310,6 @@ kbd {
     position: absolute;
     inset-block-start: 0;
     inset-inline-end: 0;
-  }
-
-  .zip-where {
-    min-height: 3lh;
-  }
-
-  .settings fieldset.deductible {
-    padding-inline: var(--space-3);
   }
 }
 
@@ -302,4 +380,65 @@ kbd {
   .cards td:is(:empty, .empty) {
     display: none;
   }
+}
+
+// Links between screens: every one as heavy as the current one, which a tint marks, so choosing one moves none.
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  a {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color var(--motion-small) var(--motion-easing);
+  }
+
+  a:hover,
+  [aria-current="page"] {
+    background: var(--color-highlight);
+    color: var(--color-accent);
+  }
+}
+
+@media (width < 48rem) {
+  .tabs a {
+    padding-inline: var(--space-2);
+  }
+}
+
+ul.tabs {
+  margin-block-end: var(--space-4);
+}
+
+// A job's lines. On a phone its rows are cards in the page instead. A code, its modifiers, a date and an amount never break inside;
+// a reason wraps in a column wide enough to read.
+@media (width > 40rem) {
+  .results {
+    max-height: 70vh;
+    overflow: auto;
+  }
+
+  .results :is(.code, .date, td.amount, button) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .results .reason {
+    min-width: 12rem;
+  }
+}
+
+// Two small tables side by side where they fit.
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
 }

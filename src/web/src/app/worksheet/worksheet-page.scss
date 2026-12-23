@@ -2,7 +2,39 @@
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+// The claim and, beside it, its panel, which stays in view while the lines scroll; on a narrow window the panel stays
+// along the bottom (WS-09).
+.work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
   gap: var(--space-5);
+  align-items: start;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+app-price-panel {
+  position: sticky;
+  top: var(--space-4);
+}
+
+@media (width < 60rem) {
+  .work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  app-price-panel {
+    z-index: 1;
+    top: auto;
+    bottom: var(--space-2);
+  }
 }
 
 h2 {
@@ -17,11 +49,12 @@ h2 {
   gap: var(--space-2);
 }
 
-// The buttons, and under them, at their end, what Clear worksheet did.
+// The buttons, and before them what New claim did; under them on a phone, where its row is kept.
 .tools {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-flow: row-reverse wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
 }
 
 .buttons {
@@ -30,14 +63,31 @@ h2 {
 
 .cleared {
   margin: 0;
-  min-height: var(--target-size);
+}
+
+@media (width < 60rem) {
+  .tools {
+    flex-flow: column;
+    align-items: flex-end;
+  }
+
+  .cleared {
+    min-height: var(--target-size);
+  }
+}
+
+@media (width < 40rem) {
+  .buttons button {
+    padding-inline: var(--space-2);
+    font-size: var(--font-size-small);
+  }
 }
 
 .head {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
 
   h1 {
@@ -48,7 +98,7 @@ h2 {
 .note,
 .hint,
 .need,
-.empty {
+.empty-note {
   color: var(--color-text-secondary);
 }
 
@@ -77,12 +127,20 @@ h2 {
   margin-inline-start: var(--space-2);
 }
 
-// As wide as the page at most, however long a setting's name (RESP-01).
+// One card, its fields side by side where they fit (RESP-01).
 .settings {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  max-width: 40rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.clinician,
+.advanced {
+  grid-column: 1 / -1;
 }
 
 .field label {
@@ -93,7 +151,6 @@ h2 {
 
 .field input {
   width: 100%;
-  max-width: 16rem;
 }
 
 .deductible,
@@ -101,12 +158,13 @@ h2 {
   display: grid;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
+  padding: 0;
+  border: 0;
+  align-content: start;
 
   legend {
-    padding: 0 var(--space-1);
+    margin-bottom: var(--space-1);
+    padding: 0;
     font-weight: 600;
   }
 }
@@ -134,228 +192,6 @@ h2 {
   margin-top: var(--space-3);
 }
 
-// Lines: a table on wide screens, one card per line on phones and tablets (RESP-02).
-table {
-  width: 100%;
-}
-
-th,
-td {
-  padding: var(--space-2);
-  text-align: start;
-  vertical-align: top;
-}
-
-thead th {
-  border-bottom: 1px solid var(--color-line);
-  font-size: var(--font-size-small);
-}
-
-tbody.line,
-tbody.removed {
-  border-bottom: 1px solid var(--color-line);
-}
-
-.number {
-  white-space: nowrap;
-}
-
-.cell-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-input.code {
-  width: 6rem;
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-}
-
-app-modifier-picker.modifiers {
-  width: 8rem;
-}
-
-input.units {
-  width: 5rem;
-}
-
-.actions {
-  white-space: nowrap;
-
-  button + button {
-    margin-inline-start: var(--space-2);
-  }
-}
-
-.details td {
-  padding-top: 0;
-}
-
-.description {
-  margin: 0;
-}
-
-.others {
-  margin: var(--space-1) 0;
-  padding-inline-start: var(--space-4);
-
-  .source {
-    margin-inline-end: var(--space-2);
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-small);
-  }
-}
-
-.conditional {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-top: var(--space-2);
-
-  .field input {
-    width: 10rem;
-  }
-}
-
-.why {
-  display: block;
-  font-size: var(--font-size-small);
-}
-
-.why-text p {
-  margin: 0 0 var(--space-1);
-}
-
-.coverage .source,
-.coding-edits .source {
-  display: block;
-}
-
-.coding-edits ul {
-  margin: 0;
-  padding-inline-start: var(--space-3);
-}
-
-.edits-label,
-.primaries p {
-  margin: 0;
-}
-
-@media (width < 60rem) {
-  thead {
-    display: none;
-  }
-
-  table,
-  tbody,
-  tr,
-  th,
-  td {
-    display: block;
-  }
-
-  tbody.line,
-  tbody.removed {
-    margin-bottom: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-card);
-  }
-
-  th,
-  td {
-    padding: var(--space-1) 0;
-  }
-
-  .cell-label {
-    display: block;
-    position: static;
-    width: auto;
-    height: auto;
-    margin-bottom: var(--space-1);
-    overflow: visible;
-    clip-path: none;
-    font-size: var(--font-size-small);
-    font-weight: 600;
-  }
-
-  input.code,
-  app-modifier-picker.modifiers,
-  input.units,
-  input[type="date"] {
-    width: 100%;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
-
-    button + button {
-      margin-inline-start: 0;
-    }
-  }
-}
-
-// Add, the edits, Price, and what is happening (WS-07).
-.bar,
-.price {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-// At the end of the row, also when it wraps.
-.price {
-  margin-inline-start: auto;
-  justify-content: flex-end;
-
-  p {
-    margin: 0;
-  }
-}
-
-// The progress, sized for its text before it shows.
-.progress {
-  display: inline-grid;
-  color: var(--color-text-secondary);
-
-  &::before {
-    content: "Pricing…";
-  }
-
-  &::before,
-  span {
-    grid-area: 1 / 1;
-  }
-}
-
-// The cell before Price, sized for the wider of what it holds.
-.state {
-  display: grid;
-  align-items: center;
-
-  > * {
-    grid-area: 1 / 1;
-  }
-}
-
-.busy {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-.idle,
-.progress::before {
-  visibility: hidden;
-}
-
 // Until the results code loads: the same heading (h2, above) and text as app-results shows empty, so nothing moves.
 .estimate p {
   margin: 0 0 var(--space-2);
@@ -364,24 +200,28 @@ input.units {
 // Search adds a line: above the lines, as wide as a sentence.
 .add-search {
   display: block;
-  max-width: 36rem;
-  margin-block-end: var(--space-3);
+  margin-block-end: var(--space-4);
 }
 
-// Removed lines, each with Undo, under the table until the next price.
-.removed-notes {
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-// A line's reference details, folded under its inputs.
-.line-details summary {
-  min-block-size: 24px;
-  color: var(--color-text-secondary);
+// Add a line, and the edits.
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 // The closed Paste rows dialog takes no row of the page grid.
 app-paste-rows {
   display: contents;
+}
+
+@media (width < 40rem) {
+  .settings {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  // The legend and its Changed marker share one line.
+  legend .marker {
+    margin-inline-start: 0;
+  }
 }

@@ -1,0 +1,147 @@
+:host {
+  display: block;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-panel);
+  background: linear-gradient(160deg, var(--color-panel), var(--color-panel-deep));
+  box-shadow: var(--shadow-card);
+  color: var(--color-on-panel);
+}
+
+p {
+  margin: 0;
+}
+
+.figures {
+  display: grid;
+  gap: var(--space-3);
+  transition: opacity var(--motion-small) var(--motion-easing);
+}
+
+// The amounts are for the inputs before the changes (WS-07); Changes pending says so.
+.dim {
+  opacity: 0.75;
+}
+
+.caption,
+.state {
+  display: block;
+  color: var(--color-on-panel-secondary);
+}
+
+.heading {
+  font-size: var(--font-size-large);
+  font-weight: 700;
+}
+
+.total {
+  display: block;
+  font-size: var(--font-size-amount);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.total.small {
+  font-size: var(--font-size-heading);
+}
+
+#price {
+  width: 100%;
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-on-panel);
+  box-shadow: var(--shadow-card);
+  color: var(--color-panel-deep);
+  font-size: 1.125rem;
+  font-weight: 700;
+
+  &:not([aria-disabled="true"]):hover {
+    background: var(--color-on-panel-secondary);
+  }
+}
+
+:focus-visible {
+  outline-color: var(--color-panel-notice);
+}
+
+.state {
+  display: grid;
+  min-height: 1.5rem;
+  margin-top: var(--space-2);
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+.busy {
+  display: flex;
+  justify-content: space-between;
+
+  .link {
+    color: var(--color-on-panel);
+  }
+}
+
+.idle {
+  visibility: hidden;
+}
+
+.notice {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-panel-notice);
+  color: var(--color-on-panel-notice);
+  font-weight: 600;
+}
+
+// Along the bottom of a narrow window: the amount and the button in one row, what is happening under them.
+@media (width < 60rem) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .figures {
+    gap: var(--space-1);
+  }
+
+  .progress {
+    display: none;
+  }
+
+  #price {
+    min-height: 3rem;
+  }
+
+  .caption {
+    font-size: var(--font-size-small);
+  }
+
+  .total {
+    font-size: var(--font-size-heading);
+  }
+
+  .total.small {
+    font-size: var(--font-size-large);
+  }
+
+  .state {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-small);
+  }
+
+  [role="alert"] {
+    grid-column: 1 / -1;
+  }
+}

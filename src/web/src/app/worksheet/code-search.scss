@@ -10,6 +10,29 @@ input {
   width: 100%;
 }
 
+// The way to add a line, with its icon: the largest field on the page, with the accent's edge. The hospital and county
+// searches, which share this file, look like the fields beside them.
+svg + input {
+  min-height: 3.5rem;
+  padding-inline-start: var(--space-7);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  font-size: 1.0625rem;
+}
+
+svg {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-start: var(--space-4);
+  width: 1.5rem;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
 ul,
 .message {
   position: absolute;

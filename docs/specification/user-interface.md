@@ -22,15 +22,16 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 ## Visual direction
 
-A calm ledger: plain surfaces, aligned figures, one accent. Amounts lead; color always means something. B7 checks every pair of colors for WCAG 2.2 AA contrast in both themes and may adjust a value to pass.
+Clear cards on a quiet ground, aligned figures, one accent and one main button on each screen. Amounts lead; color always means something. B7 checks every pair of colors for WCAG 2.2 AA contrast in both themes and may adjust a value to pass.
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| Background, surface | `#f7f8fa`, `#ffffff` | `#12161c`, `#1b212a` |
-| Text, secondary text | `#1a2230`, `#4e5a6b` | `#e8ecf2`, `#a9b4c3` |
-| Line | `#d5dbe3` | `#364150` |
-| Accent (links, focus, **Price**) | `#0b5c7a` | `#6cc5e6` |
-| Button hover, pressed | `#e3f0f6`, `#c9e2ec` | `#20394a`, `#2c5068` |
+| Background, surface | `#eef2f4`, `#ffffff` | `#0d1418`, `#162026` |
+| Text, secondary text | `#10212a`, `#4c5e68` | `#eaf1f4`, `#a3b4bd` |
+| Line | `#d9e2e6` | `#2a3840` |
+| Accent (links, focus, main buttons) | `#0b5c7a` | `#6cc5e6` |
+| Claim panel | `#0e5b79` to `#0a3a4e` | the same |
+| Button hover, pressed | `#e2f1f6`, `#c9e2ec` | `#173340`, `#2c5068` |
 | Primary button hover, pressed | `#084a63`, `#05384c` | `#8fd4ed`, `#b0e2f4` |
 | Info | `#2456a6` | `#8fb8f5` |
 | Caution | `#7a4d00` | `#f0bd5c` |
@@ -41,10 +42,10 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Token | Value |
 | --- | --- |
 | Type | System sans-serif; tabular figures for amounts; system monospace for math |
-| Sizes | 14, 16 (body), 20, 24, 32 px (lead amounts) |
+| Sizes | 14, 16 (body), 20, 30, 40 px (lead amounts) |
 | Spacing | 4, 8, 12, 16, 24, 32, 48 px |
-| Corners | 4 px controls, 8 px cards |
-| Elevation | Popovers and dialogs only; cards use a line |
+| Corners | 10 px controls, 16 px cards, 20 px claim panel |
+| Elevation | Cards just above the page; popovers and dialogs over it |
 | Motion | [Design values](non-functional-requirements.md#design-values) |
 | Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
 | Cursor | Hand on whatever one click acts on: buttons, links, checkboxes and radio buttons with their labels, dropdowns, expandable rows, suggestion lists, file choosers; "not allowed" while disabled; help on glossary terms |
@@ -72,7 +73,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Supplied by the user    | Dotted border, text color: "Your rate"          |
 | Edited before pricing   | Dotted border, info: "Edited"                   |
 
-**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses; on the worksheet it starts with How to price.
+**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with the shortcuts and legend the current screen uses; on the worksheet it starts with the four steps of pricing.
 
 **Feedback:** an action says what it did beside the button that started it, in a status line screen readers announce, with a progress bar while a load runs. A person who took an action is named as "you" or "another person"; the audit log keeps the account ID.
 
@@ -89,7 +90,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Admin: status, releases, mappings, CPT content, settings, roles, audit | `/admin/...` | Admin |
 | Style guide | `/style-guide` | Development builds |
 
-Every screen has the same header (name; the screens the account can open, Worksheet, Bulk jobs, Medicare data and Administration, with the current one marked; Help; Sign out) and footer (About, Glossary, the theme switch, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Code search is on the worksheet, above the lines it adds to. Empty, loading and error states are designed: an empty worksheet points to the search above it; loading shows placeholders of the final size; an error says what happened and what to do.
+Every screen has the same header (name; the screens the account can open, Worksheet, Bulk jobs, Medicare data and Administration, with the current one on a tint; the theme button; Help; Sign out) and footer (About, Glossary, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Code search is on the worksheet, above the lines it adds to. Empty, loading and error states are designed: an empty worksheet points to the search above it; loading shows placeholders of the final size; an error says what happened and what to do.
 
 ## Search and worksheet
 
@@ -99,23 +100,21 @@ Desktop:
 +------------------------------------------------------------------------------+
 | Breaking B  Worksheet  Bulk jobs  Medicare data  Administration Help Sign out|
 +------------------------------------------------------------------------------+
-| Worksheet                     [Import CSV] [Paste rows] [Clear worksheet]    |
-| > How to price  (open while the worksheet is empty: four numbered steps)     |
-| Location [ZIP    ] or [State and county]   Deductible 2026 [Unknown v]       |
-| Lines                                                                        |
-| [ / Search for a code or a service           ]                               |
-| | E0143  <primary description>                            |                  |
-| |        matched: "folding walker"                        |                  |
-| | E0135  <primary description>   Other descriptions (2) v |                  |
-| | Load data for <date>                                    |                  |
-| | Search with Foundry - Paid lookup                       |                  |
-| # | Code  | Modifiers | Date       | Units | Charge  | Needed     |          |
-| 1 | E0143 | [NU x] +  | 2026-11-03 | 1     | [     ] |            | copy del |
-| 2 | E0260 | [RR x] +  | 2026-11-03 | 1     | [     ] | Month [1]? | copy del |
-|   Available pricing dates: <dates>                                           |
-|   > Coverage and coding edits                                                |
+| Price a claim                 [Import CSV] [Paste rows] [New claim]          |
+| +--------------------------------------------------+ +---------------------+ |
+| | ZIP code [      ]     Part B deductible 2026 [v] | | Medicare allows     | |
+| | <state, locality>     > Advanced pricing         | | $<amount>           | |
+| +--------------------------------------------------+ |                     | |
+| [ Search for a code or a service                   ] | [   Price claim   ] | |
+| +--------------------------------------------------+ | Changes pending     | |
+| | Line 1                    Medicare rate  [copy]  | | <what to do, when   | |
+| | <description>             $<amount>      [bin]   | |  it cannot price>   | |
+| | Code   Modifiers  Date         Units  Charge     | +---------------------+ |
+| | E0143  [NU x] +   2026-11-03   1      [      ]   |   stays in view        |
+| | > About this code                                |                        |
+| +--------------------------------------------------+                        |
 | [Undo] Line 3 removed: E0100 NU, 2026-05-01, 1 unit.                         |
-| [+ Add line]   [Undo] [Redo] [Restore last priced inputs]         [ Price ]  |
+| [Add a line] [Undo] [Redo] [Restore last priced inputs]                      |
 +------------------------------------------------------------------------------+
 ```
 
@@ -124,20 +123,22 @@ Phone:
 ```text
 +----------------------------+
 | Breaking B          [menu] |
-| Location [ZIP    ]         |
-| More settings           v  |
+| ZIP code [      ]          |
+| Part B deductible [    v]  |
 | [ Search code or service ] |
 | +------------------------+ |
-| | Line 1        copy del | |
-| | E0143 <description>    | |
-| | Modifiers [NU x] +     | |
-| | Date [2026-11-03]      | |
-| | Units [1]  Charge [  ] | |
-| | New or used?  why?     | |
-| | ( ) New ( ) Used       | |
+| | Line 1    [copy] [bin] | |
+| | <description>          | |
+| | Medicare rate $<amt>   | |
+| | Code [    ] Mods [   ] | |
+| | Date [    ] Units [  ] | |
+| | Charge [  ]            | |
 | +------------------------+ |
-| [+ Add line]  [Undo][Redo] |
-| [         Price          ] |
+| [Add a line] [Undo][Redo]  |
+|+--------------------------+|
+|| Medicare allows          ||
+|| $<amt>     [Price claim] ||
+|+--------------------------+|
 +----------------------------+
 ```
 
@@ -478,59 +479,35 @@ Both are one column, so phones show the same. A build without a release commit s
 
 ## First-run setup
 
+It opens on one page with one main button (ADM-10):
+
 ```text
 +------------------------------------------------------------------------------+
-| Set up Breaking B                                                            |
-| (1) CPT codes - (2) Data updates - (3) Notifications - (4) AI features       |
-| - (5) Finish                                                                 |
-| Step 1 of 5                                                                  |
-| ( ) No CPT codes                                                             |
-| ( ) CPT codes from CMS files                                                 |
-| ( ) CPT codes from CMS files and your own AMA file                           |
-|     each with a line on what it includes and needs                           |
+| Start pricing in one click                                                   |
+| Accept these <n> licenses and Breaking B does the rest: it loads             |
+| Medicare's <year> prices and opens your first claim.                         |
 | +--------------------------------------------------------------------------+ |
-| | <CMS's license text, verbatim>                                           | |
+| | <license>   Covers: <what>. Licensor: <who>.                             | |
+| | > Read the license and what you confirm                                  | |
+| | ...                                                                      | |
 | +--------------------------------------------------------------------------+ |
-| [ ] I have read and accept ...                                               |
-| [ ] I confirm that my use ...                                                |
-| Serve CPT content in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP|
-|                                                             [Back] [Next]    |
+| [                     Accept all and start pricing                         ] |
+| Choosing this accepts every license above and confirms its statements.       |
+| Prefer to choose? Choose licenses and settings                               |
 +------------------------------------------------------------------------------+
 ```
 
-The license and channels appear only after one of the last two is chosen. Each step is numbered in a circle; a done step shows a check, and the current one is filled. The other steps share the frame:
+**Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
 ```text
-| 2 Updates   Check [daily v]  [x] Download automatically                      |
-|             Publish ( ) when every check passes  ( ) after my approval       |
-|             Years to keep loaded [current and upcoming v]                    |
-|             [x] Users may load data from the catalog                         |
-| 3 Notices   In the application: always on                                    |
-|             Webhook [ https://...            ] [Send test]   [+ Add]         |
-| 4 AI        [ ] Turn on AI features   (connected to <resource>)              |
-|             CPT content may go to, each "I confirm ...":                     |
-|             [ ] Foundry models  [ ] MCP clients  [ ] Web search              |
-|             [ ] Web lookup. Paid. <data handling and cost terms>             |
-|             Output tokens [1500]  Lookups a batch [20], a day [100]          |
-| 5 Finish    Your choices, each with [Change]              [Open Breaking B]  |
+| (1) Licenses - (2) Options                                                   |
+| 1 Licenses  [ ] Accept all <n> licenses                                      |
+|             <license>  > Read the license   [ ] I accept the <license>       |
+|             Accepting it confirms: <statements>                              |
+| 2 Options   <the defaults, in a list>                                        |
+|             > Change defaults   (CPT codes, Medicare data, notifications, AI)|
+|                                           [Back] [Next] or [Finish setup]    |
 ```
-
-```text
-+----------------------------+   +----------------------------+
-| Set up       Step 1 of 5   |   | Set up       Step 4 of 5   |
-| CPT codes                  |   | AI                         |
-| ( ) No CPT codes           |   | [ ] Turn on AI features    |
-| ( ) CPT codes from CMS ... |   | CPT: [ ]AI [ ]MCP [ ]Web   |
-| ( ) ... and your AMA file  |   | [ ] Web lookup. Paid.      |
-| [license text, scrolls]    |   |     <terms>                |
-| [ ] I have read ...        |   | Output tokens [1500]       |
-| [ ] I confirm ...          |   | Lookups a day [100]        |
-| Serve in: [ ] Web ...      |   |                            |
-| [Back]              [Next] |   | [Back]              [Next] |
-+----------------------------+   +----------------------------+
-```
-
-Steps 2, 3 and 5 stack their fields the same way on a phone.
 
 ## Administration
 
@@ -653,9 +630,9 @@ stateDiagram-v2
   Current --> Pending : any edit
   Pending --> Current : undo to the priced state
   Pending --> Pricing : Reprice
-  Editing --> Cleared : Clear worksheet
-  Current --> Cleared : Clear worksheet
-  Pending --> Cleared : Clear worksheet
+  Editing --> Cleared : New claim
+  Current --> Cleared : New claim
+  Pending --> Cleared : New claim
   Cleared --> Editing : Undo, or add a line
   Cleared --> Current : Undo, when it was priced
   Cleared --> Pending : Undo, when edits were pending

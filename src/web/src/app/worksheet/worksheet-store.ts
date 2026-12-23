@@ -12,6 +12,7 @@ import {
   blankLine,
   emptyWorksheet,
   type FieldProblem,
+  hasArea,
   hasUploadMarks,
   inSetting,
   type LineDraft,
@@ -134,6 +135,7 @@ export class WorksheetStore {
     changedAmounts: ReadonlySet<string>;
     removedLines: readonly Removed[];
     sequence: string[];
+    national: boolean;
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
   readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
@@ -150,11 +152,39 @@ export class WorksheetStore {
   );
 
   readonly markers = computed(() => markers(this.worksheet(), this.priced()?.worksheet ?? null));
-  readonly problems = computed(() => problems(this.worksheet()));
+  /** The person chose national rates for want of a ZIP code (WS-01). Page memory only, until the next claim. */
+  readonly national = signal(false);
+  /** Whether a line has nowhere to be priced for: where a service was given changes most rates (WS-01). */
+  readonly wantsZip = computed(() => {
+    const ws = this.worksheet();
+    // A hospital or an area found for the facility is a place of its own.
+    const placed =
+      (ws.setting === 'outpatientHospital' && ws.ccn.trim() !== '') ||
+      (hasArea(ws.setting) && ws.cbsa.trim() !== '');
+    return (
+      !placed &&
+      !this.national() &&
+      ws.zip.trim() === '' &&
+      ws.state.trim() === '' &&
+      ws.lines.some((l) => l.zip.trim() === '')
+    );
+  });
+  readonly problems = computed((): readonly FieldProblem[] => [
+    ...(this.wantsZip()
+      ? [
+          {
+            field: 'zip' as const,
+            line: null,
+            message: 'Enter the ZIP code where the service was given.',
+          },
+        ]
+      : []),
+    ...problems(this.worksheet()),
+  ]);
   readonly canUndo = computed(() => this.history().past.length > 0);
   readonly canRedo = computed(() => this.history().future.length > 0);
-  /** Price before the first result, Reprice after (WS-07). */
-  readonly action = computed(() => (this.priced() ? 'Reprice' : 'Price'));
+  /** Price claim before the first result, Reprice claim after (WS-07). */
+  readonly action = computed(() => (this.priced() ? 'Reprice claim' : 'Price claim'));
   readonly current = computed(() => !!this.priced() && !this.markers().pending);
   readonly removed = computed(() => {
     const present = new Set(this.worksheet().lines.map((l) => l.key));
@@ -533,6 +563,7 @@ export class WorksheetStore {
       changedAmounts: this.changedAmounts(),
       removedLines: this.removedLines(),
       sequence: this.sequence,
+      national: this.national(),
     };
     this.reset(emptyWorksheet);
     this.drafts.clear();
@@ -560,6 +591,7 @@ export class WorksheetStore {
     this.changedAmounts.set(before.changedAmounts);
     this.removedLines.set(before.removedLines);
     this.sequence = before.sequence;
+    this.national.set(before.national);
   }
 
   /**
@@ -690,6 +722,7 @@ export class WorksheetStore {
     this.history.set(start(worksheet));
     this.priced.set(null);
     this.accepted.set([]);
+    this.national.set(false);
     this.changedAmounts.set(new Set());
     this.removedLines.set([]);
     this.sequence = worksheet.lines.map((l) => l.key);

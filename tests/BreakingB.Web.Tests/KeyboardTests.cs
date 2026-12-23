@@ -22,7 +22,7 @@ public sealed class KeyboardTests(KeyboardTests.App web) : IClassFixture<Keyboar
         var page = await web.OpenAsync(identity: $"keyboard-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
 
         // Search: the slash key moves to the box; arrows and Enter add the code as a line.
         await page.Keyboard.PressAsync("/");

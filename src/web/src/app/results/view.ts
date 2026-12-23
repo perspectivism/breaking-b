@@ -2,7 +2,7 @@ import type { Schemas } from '../api/api';
 import { releaseText, sourceText } from '../shared/source-text';
 import type { Deductible } from '../worksheet/model';
 
-type Line = Schemas['LineBodyResult'];
+export type Line = Schemas['LineBodyResult'];
 type Estimate = Schemas['EstimateBody'];
 type Total = Schemas['TotalBody'];
 type Source = Schemas['SourceBody'];

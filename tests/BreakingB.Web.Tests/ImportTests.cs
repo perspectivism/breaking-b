@@ -51,7 +51,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await Expect(page.GetByText("Imported", new() { Exact = true })).ToHaveCountAsync(1);
         Assert.Null(await Draft(page));
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
         Assert.All(sent(), body => Assert.DoesNotContain(Patient, body, StringComparison.Ordinal));
         Assert.NotEmpty(sent());
@@ -84,7 +84,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
         await Expect(page.GetByLabel("Line 1 charge")).ToHaveValueAsync("120.00");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
 
         var current = await ExportAsync(page);
@@ -197,7 +197,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         // The synthetic data covers 2026, so the browser's today, the default date of service, is in it.
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         return page;
     }

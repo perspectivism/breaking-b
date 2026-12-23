@@ -77,7 +77,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         await page.GetByLabel("Line 1 code").PressSequentiallyAsync(Cane);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").PressSequentiallyAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
         await Expect(page.Locator("app-math ol")).ToBeVisibleAsync();

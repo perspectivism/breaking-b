@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -10,7 +11,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { AccountService } from '../core/account';
@@ -20,17 +20,18 @@ import { Results } from '../results/results';
 import { ClampedText } from '../shared/clamped-text';
 import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
-import { paymentSystems, systemName } from '../results/view';
+import { dollars, paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
-import { PriceSteps } from '../shell/price-steps';
 import { typing } from '../shell/shortcuts';
-import { bringIntoView, pageMoved } from '../shared/bring-into-view';
+import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
 import { CodeSearch } from './code-search';
 import { CountySearch } from './county-search';
 import { HospitalSearch } from './hospital-search';
 import { ModifierPicker } from './modifier-picker';
+import { LineRates } from './line-rates';
 import { PasteRows } from './paste-rows';
+import { PricePanel } from './price-panel';
 import {
   blankLine,
   type ClinicianField,
@@ -52,7 +53,7 @@ import {
   type WorksheetField,
   years,
 } from './model';
-import { andList, fieldChanges, fieldNames, sameLines } from './edit-words';
+import { andList, fieldChanges, fieldNames, orList, sameLines } from './edit-words';
 import { WorksheetStore } from './worksheet-store';
 
 /** Fields a line shows only when its code needs them (WS-02). */
@@ -108,22 +109,24 @@ function inDialog(event: KeyboardEvent): boolean {
     Explain,
     HospitalSearch,
     ModifierPicker,
+    NgTemplateOutlet,
     PasteRows,
     PhraseLookup,
-    PriceSteps,
+    PricePanel,
     Results,
-    RouterLink,
     Status,
   ],
   templateUrl: './worksheet-page.html',
-  styleUrl: './worksheet-page.scss',
+  styleUrls: ['./worksheet-page.scss', './claim-lines.scss'],
   host: { '(document:keydown)': 'key($event)', '(focusout)': 'fieldLeft()' },
 })
 export class WorksheetPage {
   private readonly api = inject(Api);
   protected readonly store = inject(WorksheetStore);
-  /** The worksheet opened with no lines, so How to price starts open; later edits leave it as the person set it. */
-  protected readonly startsEmpty = this.store.worksheet().lines.length === 0;
+  protected readonly rates = inject(LineRates);
+  protected readonly dollars = dollars;
+  /** Why Price did nothing, beside its button, until the person changes something. */
+  protected readonly notice = signal('');
   protected readonly preference = inject(DescriptionPreference);
   protected readonly account = inject(AccountService);
   private readonly search = viewChild(CodeSearch);
@@ -140,7 +143,6 @@ export class WorksheetPage {
   /** Today, for a line whose date of service is empty. */
   protected readonly today = today();
   protected readonly conditional = conditional;
-  protected readonly labels = labels;
   protected readonly systemName = systemName;
   protected readonly systems = paymentSystems;
   protected readonly worksheet = this.store.worksheet;
@@ -168,14 +170,14 @@ export class WorksheetPage {
   protected readonly searchAdded = signal('');
   private shownFields: ReadonlySet<string> | null = null;
 
-  protected readonly years = computed(() => years(this.worksheet()));
   /**
-   * Whether the deductible is asked: once a line has a date of service, whatever its code, since nearly every Part B
-   * service uses it and a field that waits for each code's answer moves the page; or when one is already set.
+   * The years whose deductible is asked: the lines' own, or this year's before there are any, since nearly every Part B
+   * service uses it and a field that waits for the first line moves the page.
    */
-  protected readonly asksDeductible = computed(
-    () => this.years().length > 0 || Object.keys(this.worksheet().deductible).length > 0,
-  );
+  protected readonly years = computed(() => {
+    const own = years(this.worksheet());
+    return own.length > 0 ? own : [this.today.slice(0, 4)];
+  });
   /** Whether any line's code depends on who provided it (WS-03), or a setting is already set. */
   protected readonly asksClinician = computed(
     () =>
@@ -239,11 +241,6 @@ export class WorksheetPage {
       (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'cbsa'),
     ),
   );
-  protected readonly needsZip = computed(() =>
-    [...this.store.needs().values()].find(
-      (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'zip'),
-    ),
-  );
   private readonly shown = computed(() => {
     const all = [...this.store.problems(), ...this.store.serverProblems()];
     const attempted = this.attempted();
@@ -258,6 +255,13 @@ export class WorksheetPage {
   });
 
   constructor() {
+    // What Price could not do is said until something changes.
+    effect(() => {
+      this.worksheet();
+      untracked(() => {
+        this.notice.set('');
+      });
+    });
     // An estimate that arrives after the person left the worksheet is not brought into view when they come back.
     inject(DestroyRef).onDestroy(() => {
       this.store.dropReveal();
@@ -466,7 +470,7 @@ export class WorksheetPage {
     this.last.to = target;
     target.focus({ preventScroll: true });
     const box = target.getBoundingClientRect();
-    if (box.top < 0 || box.bottom > window.innerHeight) {
+    if (box.top < 0 || box.bottom > visibleBottom()) {
       bringIntoView(target);
     }
   }
@@ -621,7 +625,7 @@ export class WorksheetPage {
         undo.focus({ preventScroll: true });
         window.scrollBy(0, undo.getBoundingClientRect().top - pressedAt);
         const box = undo.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > window.innerHeight) {
+        if (box.top < 0 || box.bottom > visibleBottom()) {
           bringIntoView(undo);
         }
         pageMoved(noteHold);
@@ -818,7 +822,7 @@ export class WorksheetPage {
     this.afterRender(() => {
       const search = document.getElementById('code-search');
       const box = search?.getBoundingClientRect();
-      if (box && (box.top < 0 || box.bottom > window.innerHeight)) {
+      if (box && (box.top < 0 || box.bottom > visibleBottom())) {
         search?.scrollIntoView({ block: 'nearest' });
       }
     });
@@ -869,7 +873,7 @@ export class WorksheetPage {
           window.scrollBy(0, moved);
         }
         const box = button.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > window.innerHeight) {
+        if (box.top < 0 || box.bottom > visibleBottom()) {
           button.scrollIntoView({ block: 'nearest' });
         }
         if (moved !== 0) {
@@ -913,15 +917,15 @@ export class WorksheetPage {
       // pointer press moves nothing under the pointer: the note over the button says where the copy is.
       const byKey = !(event instanceof MouseEvent) || event.detail === 0;
       this.afterRender(() => {
-        const start = document.getElementById(this.id('code', copy.key))?.closest('tbody');
+        const start = document.getElementById(this.id('code', copy.key))?.closest('.line');
         if (
           byKey &&
           button &&
           start &&
-          start.getBoundingClientRect().top > window.innerHeight - copyHint
+          start.getBoundingClientRect().top > visibleBottom() - copyHint
         ) {
           const by = Math.min(
-            start.getBoundingClientRect().top + copyShown - window.innerHeight,
+            start.getBoundingClientRect().top + copyShown - visibleBottom(),
             button.getBoundingClientRect().top - 8,
           );
           if (by > 0) {
@@ -1069,6 +1073,70 @@ export class WorksheetPage {
       : null;
   }
 
+  /** Prices without a ZIP code, on purpose: national rates, labeled so (WS-01). */
+  protected useNational(on: boolean): void {
+    if (this.locked()) {
+      return;
+    }
+    this.store.national.set(on);
+    this.notice.set('');
+    if (!on) {
+      document.getElementById(this.id('zip', null))?.focus();
+    }
+  }
+
+  /** What a line still needs before Medicare's rate can show, as what to do; empty when nothing is missing. */
+  protected wants(line: LineDraft): string {
+    const required = this.inputs(line.key)?.required ?? [];
+    const input = required.find((i) => {
+      switch (i.input) {
+        case 'modifiers':
+          return line.modifiers.length === 0;
+        case 'zip':
+          return !line.zip && !this.worksheet().zip.trim() && !this.worksheet().state;
+        case 'ccn':
+        case 'cbsa':
+          return this.worksheet()[i.input].trim() === '';
+        case 'rentalMonth':
+        case 'patients':
+          return line[i.input].trim() === '';
+        default:
+          return false;
+      }
+    });
+    switch (input?.input) {
+      case 'modifiers':
+        return input.choices.length > 0
+          ? `Add modifier ${orList(input.choices)} to see the rate`
+          : 'Add a modifier to see the rate';
+      case 'zip':
+        return 'Add a ZIP code to see the rate';
+      case 'ccn':
+        return 'Find the hospital to see the rate';
+      case 'cbsa':
+        return 'Find the county to see the rate';
+      case 'rentalMonth':
+        return 'Enter the rental month to see the rate';
+      case 'patients':
+        return 'Enter the number of patients to see the rate';
+      default:
+        return '';
+    }
+  }
+
+  /** " for 3 units", after the rate's name, when the line has more than one. */
+  protected forUnits(line: LineDraft): string {
+    const units = line.units.trim();
+    return units === '' || units === '1' ? '' : ` for ${units} units`;
+  }
+
+  /** Whether a line's date is outside every date its code can be priced for. */
+  protected outsideDates(line: LineDraft): boolean {
+    const dates = this.inputs(line.key)?.availablePricingDates ?? [];
+    const day = line.dateOfService;
+    return dates.length > 0 && day !== '' && !dates.some((d) => d.from <= day && day <= d.to);
+  }
+
   /** Whether a line shows its rate field: a result offered it, or the line holds a rate (ENG-13). */
   protected showsRate(line: LineDraft): boolean {
     return (
@@ -1079,6 +1147,15 @@ export class WorksheetPage {
   /** The conditional fields a line shows: those its code needs, and any that already hold a value. */
   protected fields(line: LineDraft): Conditional[] {
     return conditional.filter((f) => this.need(line.key, f) || line[f].trim() !== '');
+  }
+
+  protected nameOf(field: Conditional): string {
+    return labels[field];
+  }
+
+  /** Those shown under the line: the charge has its place beside the units. */
+  protected below(line: LineDraft): Conditional[] {
+    return this.fields(line).filter((f) => f !== 'charge');
   }
 
   protected item(code: string): Schemas['SearchItem'] | null {
@@ -1117,9 +1194,28 @@ export class WorksheetPage {
     if (this.locked()) {
       return;
     }
+    if (this.worksheet().lines.length === 0) {
+      this.notice.set(
+        'There is nothing to price yet. Add a code in the search box, then choose Price claim.',
+      );
+      bringIntoView(document.getElementById('code-search'));
+      return;
+    }
     this.attempted.set(true);
     this.quiet.set(new Set());
-    if (this.store.problems().length > 0) {
+    const wrong = this.store.problems();
+    if (wrong.length > 0) {
+      const first = wrong[0];
+      const at = wrong.map((p) => p.line).find((key) => key !== null);
+      this.notice.set(
+        wrong.length === 1
+          ? `${first.line === null ? '' : `Line ${String(this.position(first.line))}: `}${first.message}`
+          : `${String(wrong.length)} fields need fixing before this can be priced. ${
+              first.line === null || at === undefined
+                ? first.message
+                : `Start with line ${String(this.position(at))}.`
+            }`,
+      );
       // The errors show at once; focus goes to the first, after they render.
       setTimeout(() => {
         bringIntoView(

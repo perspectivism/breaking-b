@@ -1,0 +1,260 @@
+// The claim's lines, a card each (WS-04): what was billed and Medicare's rate, then its fields.
+.claim-lines {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line,
+.empty {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.line-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: start;
+  margin-bottom: var(--space-3);
+}
+
+.what h3 {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+
+.description {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.rate {
+  min-height: 3.75rem;
+  text-align: end;
+
+  p {
+    margin-block: 0;
+  }
+}
+
+.caption {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.value {
+  font-size: var(--font-size-heading);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.several {
+  display: inline-block;
+  margin-inline-start: var(--space-3);
+
+  .value {
+    margin-inline-start: var(--space-1);
+    font-size: var(--font-size-large);
+  }
+}
+
+.wants {
+  max-width: 14rem;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-highlight);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  text-align: start;
+}
+
+// Apart enough that a press on one is never taken for a second press on the other (DSN-09).
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fields {
+  display: grid;
+  // The last column is the charge's, kept while a code asks for none, so nothing moves when one does.
+  grid-template-columns: 6.5rem minmax(7rem, 1fr) minmax(9.5rem, 10.5rem) 5rem 7rem;
+  gap: var(--space-3);
+}
+
+.cell-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.cell input {
+  width: 100%;
+}
+
+.fields .field label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+input.code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.details {
+  margin-top: var(--space-2);
+}
+
+.others {
+  margin: var(--space-1) 0;
+  padding-inline-start: var(--space-4);
+
+  .source {
+    margin-inline-end: var(--space-2);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-small);
+  }
+}
+
+.conditional {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+
+  .field input {
+    width: 10rem;
+  }
+}
+
+.why {
+  display: block;
+  font-size: var(--font-size-small);
+}
+
+// The charge's column is too narrow for its reason, so it opens over the line, moving nothing.
+.fields .field {
+  position: relative;
+
+  .why-text {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    width: min(20rem, 70vw);
+    padding: var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
+  }
+}
+
+.why-text p {
+  margin: 0 0 var(--space-1);
+}
+
+.coverage .source,
+.coding-edits .source {
+  display: block;
+}
+
+.coding-edits ul {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+}
+
+.edits-label,
+.primaries p {
+  margin: 0;
+}
+
+// A line's reference details, folded under its inputs.
+.line-details summary {
+  min-block-size: 24px;
+  color: var(--color-text-secondary);
+}
+
+// Removed lines, each with Undo, under the lines until the next price.
+.removed-notes {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.empty {
+  padding-block: var(--space-6);
+  text-align: center;
+
+  p {
+    max-width: 30rem;
+    margin: var(--space-2) auto 0;
+    color: var(--color-text-secondary);
+  }
+
+  h3 {
+    margin: var(--space-2) 0 0;
+    font-size: var(--font-size-large);
+  }
+
+  svg {
+    width: 7.5rem;
+  }
+
+  .page {
+    fill: var(--color-highlight);
+  }
+
+  circle {
+    fill: var(--color-accent);
+  }
+
+  .writing,
+  .plus {
+    stroke: var(--color-accent);
+    stroke-linecap: round;
+    stroke-width: 5;
+  }
+
+  .plus {
+    stroke: var(--color-on-accent);
+    stroke-width: 4;
+  }
+}
+
+@media (width < 40rem) {
+  .line,
+  .empty {
+    padding: var(--space-4);
+  }
+
+  .line-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rate {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    // One height whatever it says, so the fields below never move while the person types.
+    min-height: 3.75rem;
+    text-align: start;
+  }
+
+  .wants {
+    max-width: none;
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

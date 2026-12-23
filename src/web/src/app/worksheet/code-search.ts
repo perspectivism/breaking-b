@@ -34,6 +34,10 @@ type Found =
   template: `
     <label for="code-search" class="visually-hidden">Search for a code or a service</label>
     <div class="combo">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </svg>
       <input
         #box
         id="code-search"

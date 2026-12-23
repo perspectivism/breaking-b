@@ -161,7 +161,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
@@ -196,7 +196,8 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         var page = await web.OpenAsync(width, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
         return page;
     }
 
@@ -284,10 +285,11 @@ public sealed class LoadWhileEditingTests(DataTests.App web) : IClassFixture<Dat
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
         await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
         await page.GetByLabel("Line 1 units").FillAsync("abc");
@@ -311,10 +313,11 @@ public sealed class LoadThenFailedRepriceTests(DataTests.App web) : IClassFixtur
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
         await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
         await page.RouteAsync("**/api/v1/price", route => route.AbortAsync());
@@ -338,10 +341,11 @@ public sealed class LoadAfterClickingThePageTests(DataTests.App web) : IClassFix
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
         await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
         // As a click outside the main area does, focus leaves the button for the page.
@@ -368,6 +372,7 @@ public sealed class LoadAfterLeavingTheDataPageTests(DataTests.App web) : IClass
         var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");

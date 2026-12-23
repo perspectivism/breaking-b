@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
@@ -162,11 +163,12 @@ public static class ApiEndpoints
         context.RequestServices.GetRequiredService<LoadPermissions>().For(Caller.From(context.User));
 
     private static async Task<Results<Ok<PriceResponse>, ProblemHttpResult>> PriceAsync(
-        PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, InstanceGates gates, TimeProvider clock, HttpContext context)
+        PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, InstanceGates gates, TimeProvider clock, HttpContext context,
+        [Description("True for rates shown while a person types (WS-08): priced the same, with no web lookup offered.")] bool preview = false)
     {
         var caller = Caller.From(context.User);
         var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), gates.ChannelOf(caller));
-        if (outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, context.RequestAborted))
+        if (!preview && outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, context.RequestAborted))
         {
             outcome = BreakingB.Ai.WebLookup.Offer(outcome, body);
         }

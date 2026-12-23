@@ -67,6 +67,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(page.Locator("#deductible-2026")).ToBeFocusedAsync();
 
         // Facts beside the amounts: date and date basis, geographic basis and the labeled defaults.
+        await page.GetByText("What this estimate assumes").First.ClickAsync();
         var facts = page.GetByRole(AriaRole.List, new() { Name = "Facts" });
         await Expect(facts).ToContainTextAsync("Date of service 2026-05-01. Calculated for the requested date.");
         await Expect(facts).ToContainTextAsync("Priced for the location entered");
@@ -253,7 +254,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(groups).ToHaveCountAsync(2);
             await Expect(groups.Nth(0)).ToHaveAttributeAsync("open", string.Empty);
             await Expect(groups.Nth(1)).Not.ToHaveAttributeAsync("open", string.Empty);
-            await groups.Nth(1).Locator("summary").ClickAsync();
+            await groups.Nth(1).Locator("> summary").ClickAsync();
             await Expect(groups.Nth(1).Locator("app-line-result")).ToBeVisibleAsync();
         }
 
@@ -277,7 +278,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(worksheet).ToContainTextAsync(text);
         await Expect(worksheet).ToContainTextAsync(Source);
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         var result = page.Locator("app-line-result p.coverage");
         await Expect(result).ToContainTextAsync(text);
         await Expect(result).ToContainTextAsync(Source);
@@ -300,7 +301,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(worksheet.Locator("app-status.critical")).ToHaveTextAsync("Not covered");
 
         // The code has no amount, so the status sits where the amounts would be.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         var result = page.GetByRole(AriaRole.Region, new() { Name = "Estimate", Exact = true }).Locator("p.coverage");
         await Expect(result).ToContainTextAsync(text);
         await Expect(result.Locator("app-status.critical")).ToHaveTextAsync("Not covered");
@@ -355,7 +356,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         try
         {
             await download.ClickAsync();
-            await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Download refused");
+            await Expect(page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Download refused" })).ToBeVisibleAsync();
         }
         finally
         {
@@ -375,7 +376,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Drug);
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
 
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
         await Expect(page.GetByText("Available pricing dates: 2026-07-01 to 2026-09-30").First).ToBeVisibleAsync();
@@ -466,7 +467,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByLabel("Line 1 code").FillAsync(Unpriced);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync(Day);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" }).ClickAsync();
@@ -475,7 +476,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         // No fee schedule Breaking B prices lists the code, so the person says which payment system the rate is for.
         await rate.FillAsync("12.5");
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
-        await Expect(page.GetByText("Choose the payment system your rate is for.")).ToBeVisibleAsync();
+        await Expect(page.Locator(".line .error").GetByText("Choose the payment system your rate is for.")).ToBeVisibleAsync();
 
         // A rate for a payment system that does not match the line is refused, and the line says so (ENG-13).
         // A person takes longer than the moment a press at the same spot is held back after the page moved (DSN-09).
@@ -516,7 +517,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
         }
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await page.Locator("app-results").GetByRole(AriaRole.Button, new() { Name = "Use your own rate" }).First.ClickAsync();
         await page.GetByLabel("Line 1 your rate for one unit").FillAsync("12.5");
         await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("physician-fee-schedule");
@@ -613,7 +614,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var page = await web.OpenAsync(width, scheme, identity: $"results-{Guid.NewGuid():N}", touch: touch);
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
         return page;
     }
 
@@ -635,7 +637,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             }
         }
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         return page;
     }

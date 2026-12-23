@@ -1,36 +1,33 @@
-import { Component, inject, signal } from '@angular/core';
-import { Theme, ThemeService } from '../core/theme';
+import { Component, computed, inject } from '@angular/core';
+import { ThemeService } from '../core/theme';
 
-/** System, Light or Dark, always in the header (DSN-01). */
+/** The light and dark switch, in the header (DSN-01): the page follows the operating system until it is used. */
 @Component({
   selector: 'app-theme-switch',
-  styleUrl: './theme-switch.scss',
   template: `
-    <label for="theme" (pointerdown)="byPointer.set(true)">Theme</label>
-    <select
-      id="theme"
-      [class.by-pointer]="byPointer()"
-      [value]="theme.choice()"
-      (pointerdown)="byPointer.set(true)"
-      (keydown)="byPointer.set(false)"
-      (blur)="byPointer.set(false)"
-      (change)="choose($event)"
+    <button
+      type="button"
+      class="icon"
+      [attr.aria-label]="label()"
+      [title]="label()"
+      (click)="theme.toggle()"
     >
-      <option value="system">System</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        @if (theme.dark()) {
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"
+          />
+        } @else {
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
+        }
+      </svg>
+    </button>
   `,
 })
 export class ThemeSwitch {
   protected readonly theme = inject(ThemeService);
-  /**
-   * Whether a mouse, pen or touch focused the list. Browsers show the focus ring on a list even after a click, unlike on
-   * a button; it stays for keyboard use, as Focus Visible (WCAG 2.4.7) requires, and returns at the first key.
-   */
-  protected readonly byPointer = signal(false);
-
-  protected choose(event: Event): void {
-    this.theme.choose((event.target as HTMLSelectElement).value as Theme);
-  }
+  protected readonly label = computed(() =>
+    this.theme.dark() ? 'Use the light theme' : 'Use the dark theme',
+  );
 }

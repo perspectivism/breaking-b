@@ -137,3 +137,9 @@ pre {
     margin-block-start: 0;
   }
 }
+
+// A list of choices is as wide as they are, not as the page.
+.field select {
+  width: auto;
+  max-width: 100%;
+}

@@ -5,24 +5,9 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 @Component({
   selector: 'app-admin-layout',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
-  styles: `
-    nav ul {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1) var(--space-3);
-      margin: 0 0 var(--space-4);
-      padding: 0;
-      list-style: none;
-    }
-
-    [aria-current='page'] {
-      font-weight: 600;
-      text-decoration: none;
-    }
-  `,
   template: `
     <nav aria-label="Administration">
-      <ul>
+      <ul class="tabs">
         @for (link of links; track link.path) {
           <li>
             <a

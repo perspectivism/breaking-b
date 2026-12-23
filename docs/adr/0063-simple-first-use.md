@@ -4,6 +4,8 @@
 - **Date:** 2026-12-22
 - **Affected scope:** ADM-04, ADM-10, CPT-04, CPT-10, DSN-01, DSN-09, SRCH-01, WS-01, WS-07
 
+[ADR 0064](0064-claim-first-design.md) later changed the setup page, the place of the theme switch and the guide on the worksheet.
+
 ## Context and problem statement
 
 A walk through the web app as a new Admin and as a medical biller found it hard to use:

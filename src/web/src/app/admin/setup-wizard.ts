@@ -7,13 +7,14 @@ import { AiSettingsForm } from './ai-settings';
 import { ChannelsForm, channelNames, destinationNames } from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
 import { FieldChecks, limitProblem, typed, webhookProblem } from '../shared/field-checks';
-import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
+import { LicenseChecklist, acceptable, choiceOf, missingLicense } from './license-checklist';
 import { settingsLimits } from './settings-limits';
 import { yearChoices, yearsHint, yearsText } from './years';
 
-type Step = 'licenses' | 'options';
+/** One page with one button, or the two steps that choose each license and setting. */
+type Step = 'start' | 'licenses' | 'options';
 
-const steps: readonly { readonly id: Step; readonly text: string }[] = [
+const steps: readonly { readonly id: Exclude<Step, 'start'>; readonly text: string }[] = [
   { id: 'licenses', text: 'Licenses' },
   { id: 'options', text: 'Options' },
 ];
@@ -25,8 +26,9 @@ export interface SetupDone {
 }
 
 /**
- * First-run setup in two steps (ADM-10, ADR 0063): the licenses, each accepted with one box or all at once; then the
- * options, shown as their defaults with the fields folded under Change defaults. Finish saves the options and the
+ * First-run setup (ADM-10, ADR 0063). It opens on one page that lists the licenses and has one button: it accepts them
+ * all, keeps the defaults, loads the current year and opens the worksheet. Choosing instead takes two steps: the
+ * licenses, each accepted with one box or all at once; then the options, shown as their defaults with the fields folded under Change defaults. Finish saves the options and the
  * CPT license whole or not at all, accepts the other licenses, and hands over to the worksheet, which shows the load
  * of the current year.
  */
@@ -90,25 +92,138 @@ export interface SetupDone {
       color: var(--color-on-accent);
     }
 
+    // One page, one button.
+    :host:has(.start) {
+      display: block;
+      max-width: 42rem;
+      margin-inline: auto;
+    }
+
+    .start {
+      .card {
+        padding: var(--space-3) var(--space-5);
+      }
+
+      section p {
+        margin-block: var(--space-1);
+        color: var(--color-text-secondary);
+      }
+
+      .lead {
+        margin: 0 0 var(--space-4);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-large);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: var(--font-size-body);
+      }
+
+      section {
+        padding-block: var(--space-3);
+      }
+
+      section + section {
+        border-top: 1px solid var(--color-line);
+      }
+
+      .primary {
+        width: 100%;
+        min-height: 4rem;
+        margin-block: var(--space-4) var(--space-2);
+        font-size: var(--font-size-large);
+      }
+    }
+
     .change h3 {
       margin: var(--space-5) 0 var(--space-2);
     }
   `,
   template: `
-    <h1>Set up Breaking B</h1>
-    <ol class="steps" aria-label="Setup steps">
-      @for (s of steps; track s.id; let n = $index) {
-        <li [class.done]="n < index()" [attr.aria-current]="s.id === step() ? 'step' : null">
-          <span class="marker" aria-hidden="true">{{ n < index() ? '✓' : n + 1 }}</span>
-          <span>{{ s.text }}</span>
-          @if (n < index()) {
-            <span class="visually-hidden">, done</span>
-          }
-        </li>
-      }
-    </ol>
+    <h1>{{ step() === 'start' ? 'Start pricing in one click' : 'Set up Breaking B' }}</h1>
+    @if (step() !== 'start') {
+      <ol class="steps" aria-label="Setup steps">
+        @for (s of steps; track s.id; let n = $index) {
+          <li [class.done]="n < index()" [attr.aria-current]="s.id === step() ? 'step' : null">
+            <span class="marker" aria-hidden="true">{{ n < index() ? '✓' : n + 1 }}</span>
+            <span>{{ s.text }}</span>
+            @if (n < index()) {
+              <span class="visually-hidden">, done</span>
+            }
+          </li>
+        }
+      </ol>
+    }
     @if (setup(); as s) {
       @switch (step()) {
+        @case ('start') {
+          <div class="start">
+            @if (licenses(); as list) {
+              @if (offered().length > 0) {
+                <p class="lead">
+                  Accept
+                  {{
+                    offered().length === 1
+                      ? 'this license'
+                      : 'these ' + offered().length + ' licenses'
+                  }}
+                  and Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
+                  first claim.
+                </p>
+                <div class="card">
+                  @for (l of offered(); track l.id) {
+                    <section [attr.aria-labelledby]="'start-' + l.id">
+                      <h2 [id]="'start-' + l.id">{{ l.name }}</h2>
+                      <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
+                      <details>
+                        <summary>Read the license and what you confirm</summary>
+                        <p>Accepting it confirms:</p>
+                        <ul>
+                          @for (statement of l.statements; track $index) {
+                            <li>{{ statement }}</li>
+                          }
+                        </ul>
+                        <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
+                          l.text
+                        }}</pre>
+                      </details>
+                    </section>
+                  }
+                </div>
+              } @else {
+                <p class="lead">
+                  Breaking B loads Medicare's {{ year }} prices and opens your first claim. No
+                  license can be accepted right now; the Licenses page has them later.
+                </p>
+              }
+              <button
+                type="button"
+                class="primary"
+                [attr.aria-disabled]="busy()"
+                (click)="startNow()"
+              >
+                {{ offered().length > 0 ? 'Accept all and start pricing' : 'Start pricing' }}
+              </button>
+              <p class="hint">
+                @if (offered().length > 0) {
+                  Choosing this accepts every license above and confirms its statements.
+                }
+                Prefer to choose?
+                <button type="button" class="link" [attr.aria-disabled]="busy()" (click)="choose()">
+                  Choose licenses and settings
+                </button>
+              </p>
+            } @else if (licensesFailed()) {
+              <p role="alert">
+                <app-status kind="critical">The licenses could not be read.</app-status>
+                <button type="button" (click)="readLicenses()">Try again</button>
+              </p>
+            } @else {
+              <p class="hint">Reading the licenses…</p>
+            }
+          </div>
+        }
         @case ('licenses') {
           <h2>Licenses</h2>
           <p>
@@ -313,18 +428,18 @@ export interface SetupDone {
           </details>
         }
       }
-      <div class="actions">
-        @if (index() > 0) {
+      @if (step() !== 'start') {
+        <div class="actions">
           <button type="button" [disabled]="busy()" (click)="go(-1)">Back</button>
-        }
-        @if (step() === 'options') {
-          <button type="button" class="primary" [disabled]="busy()" (click)="finish()">
-            Finish setup
-          </button>
-        } @else {
-          <button type="button" class="primary" (click)="go(1)">Next</button>
-        }
-      </div>
+          @if (step() === 'options') {
+            <button type="button" class="primary" [disabled]="busy()" (click)="finish()">
+              Finish setup
+            </button>
+          } @else {
+            <button type="button" class="primary" (click)="go(1)">Next</button>
+          }
+        </div>
+      }
       <div class="loading" [attr.aria-busy]="busy()">
         @if (busy()) {
           <progress aria-label="Finishing setup"></progress>
@@ -353,7 +468,7 @@ export class SetupWizard {
   protected readonly chosen = signal<readonly string[]>([]);
   protected readonly notice = signal('');
   protected readonly busy = signal(false);
-  protected readonly step = signal<Step>('licenses');
+  protected readonly step = signal<Step>('start');
   /** Change defaults is open: by the Admin, or to show a field's error. */
   protected readonly changing = signal(false);
   /** The web app shows CPT content once its license is accepted; the other channels wait for an Admin (CPT-10). */
@@ -381,6 +496,8 @@ export class SetupWizard {
 
   /** The CPT license is among those chosen. */
   protected readonly cpt = computed(() => this.chosen().includes('ama'));
+  /** The licenses the one button accepts: those with their text read. */
+  protected readonly offered = computed(() => acceptable(this.licenses() ?? []));
   protected readonly missing = computed(() => missingLicense(this.licenses() ?? [], this.chosen()));
   protected readonly chosenNames = computed(() =>
     (this.licenses() ?? [])
@@ -475,8 +592,31 @@ export class SetupWizard {
       return;
     }
     this.notice.set('');
-    this.step.set(steps[this.index() + by]?.id ?? this.step());
+    this.step.set(steps[this.index() + by]?.id ?? 'start');
   }
+
+  /** Accepts every license offered and keeps the defaults: the person's one deliberate choice (CPT-04). */
+  protected async startNow(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    const before = this.chosen();
+    this.chosen.set(this.offered().map((l) => l.id));
+    await this.finish();
+    // Not finished: nothing stays ticked that the person did not tick.
+    if (this.failedToFinish) {
+      this.chosen.set(before);
+    }
+  }
+
+  protected choose(): void {
+    if (!this.busy()) {
+      this.notice.set('');
+      this.step.set('licenses');
+    }
+  }
+
+  private failedToFinish = false;
 
   /** The folded fields pass their checks; if not, Change defaults opens and the first error takes focus. */
   private optionsAreRight(): boolean {
@@ -492,7 +632,8 @@ export class SetupWizard {
   }
 
   protected async finish(): Promise<void> {
-    if (this.busy() || !this.optionsAreRight()) {
+    // The first page shows no option to be wrong: they are the server's defaults.
+    if (this.busy() || (this.step() === 'options' && !this.optionsAreRight())) {
       return;
     }
     const setup = this.setup();
@@ -500,6 +641,7 @@ export class SetupWizard {
     const chosen = licenses.filter((l) => this.chosen().includes(l.id));
     const ama = chosen.find((l) => l.id === 'ama');
     const others = chosen.filter((l) => l.id !== 'ama');
+    this.failedToFinish = false;
     this.busy.set(true);
     this.notice.set('Saving setup…');
     try {
@@ -528,6 +670,7 @@ export class SetupWizard {
         }),
       );
     } catch (error) {
+      this.failedToFinish = true;
       this.busy.set(false);
       this.notice.set(refusal(error));
       return;

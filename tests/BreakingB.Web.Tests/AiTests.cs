@@ -67,7 +67,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     {
         // AI off: no button.
         var page = await WorksheetAsync("E0100");
-        await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic cane, any material");
+        await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic cane, any material");
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" })).ToHaveCountAsync(0);
 
         await web.AiAsync(true);
@@ -82,7 +82,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await Expect(explanation).ToContainTextAsync("AI explanation");
             await Expect(explanation).ToContainTextAsync("A synthetic walking cane made of any material.");
             await Expect(explanation).ToContainTextAsync("Explains the CMS long description: “Synthetic cane, any material”");
-            await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic cane, any material");
+            await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic cane, any material");
 
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             var violations = await page.AccessibilityAsync();
@@ -106,7 +106,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             var page = await WorksheetAsync(TestWorld.Cane, 320);
             await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
 
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
@@ -154,7 +154,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
             await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
 
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
@@ -190,7 +190,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row")
                 .FillAsync($"code\tmodifiers\tdate of service\tZIP\n{TestWorld.Cane}\tNU\t2026-05-01\t{TestWorld.Zip}\n");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
 
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
@@ -544,7 +544,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
             await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
 
             // Web lookup comes last, and nothing is sent before the preview is approved.

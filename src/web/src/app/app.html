@@ -5,7 +5,7 @@
   >
   @if (account.ready()) {
     <!-- The screens, always in the same place, the current one marked. -->
-    <nav class="sections" aria-label="Main">
+    <nav class="sections tabs" aria-label="Main">
       @for (link of sections(); track link.path) {
         <a
           [routerLink]="link.path"
@@ -18,7 +18,20 @@
     </nav>
   }
   <div class="tools">
-    <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
+    <app-theme-switch />
+    <button
+      type="button"
+      class="icon"
+      aria-label="Help"
+      title="Help"
+      aria-keyshortcuts="?"
+      (click)="openHelp()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 17h.01" />
+      </svg>
+    </button>
     @if (account.state().kind === "signedIn") {
       <button type="button" (click)="account.signOut()">Sign out</button>
     } @else if (checking()) {
@@ -115,7 +128,6 @@
   @if (account.ready()) {
     <a routerLink="/glossary">Glossary</a>
   }
-  <app-theme-switch />
   @if (about(); as build) {
     <span>Version {{ build.version }}{{ build.localBuild ? " (local build)" : "" }}</span>
   }
@@ -124,4 +136,5 @@
     Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk.
   </p>
 </footer>
+<app-to-top />
 <app-help-panel [search]="onWorksheet()" [worksheet]="onWorksheet()" [setup]="inSetup()" />

@@ -209,6 +209,8 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | WS-05 | CSV import, Paste rows and the upload mark | Unrecognized columns never leave the browser; marks survive edits and limit Ask |
 | WS-06 | Fields announced as they appear | A live region announces each |
 | WS-07 | Edits, pricing, undo and draft recovery | All spec tests for this requirement |
+| WS-08 | Medicare's rate on each line as it is typed | It is the amount the estimate then uses; what is missing is said as what to do |
+| WS-09 | One main button in a panel that stays in view | It says what to do when it cannot price; focus is never under it |
 | RES-01 | Complete side-by-side results | Every listed element renders when present |
 | RES-02 | Step-by-step math with popovers | Math opens in one action |
 | RES-03 | Ask about this price on each result | Chips work; upload-derived estimates offer no free text |

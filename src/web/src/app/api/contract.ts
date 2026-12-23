@@ -7016,7 +7016,10 @@ export interface paths {
      */
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. */
+          preview?: boolean;
+        };
         header?: never;
         path?: never;
         cookie?: never;

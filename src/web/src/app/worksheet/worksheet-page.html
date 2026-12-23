@@ -1,5 +1,5 @@
 <div class="head">
-  <h1>Worksheet</h1>
+  <h1>Price a claim</h1>
   <div class="tools">
     <div class="buttons">
       <input
@@ -25,30 +25,21 @@
         [attr.aria-disabled]="locked() || !store.clearable()"
         (click)="clear($event)"
       >
-        Clear worksheet
+        New claim
       </button>
     </div>
     <!-- Under the buttons, at their end. Its row is always held, so nothing moves when it says something or stops,
          and a second press lands on the same button (DSN-09). -->
     <p class="cleared" role="status">
       @if (store.cleared()) {
-        Worksheet cleared.
+        Ready for a new claim.
         <button id="undo-clear" type="button" class="link" (click)="undoClear($event)">Undo</button>
       } @else if (store.undone() && worksheet().lines.length > 0) {
-        Worksheet restored.
+        Claim restored.
       }
     </p>
   </div>
 </div>
-<!-- Open when the worksheet opens empty, folded when it opens with lines; Help repeats it (WS-01). -->
-<details class="how" [open]="startsEmpty">
-  <summary>How to price</summary>
-  <app-price-steps />
-  <p>
-    Choose Help or press ? for shortcuts and what each status means. The
-    <a routerLink="/glossary">Glossary</a> explains Medicare terms.
-  </p>
-</details>
 <app-paste-rows
   #paste
   [date]="store.searchDate()"
@@ -64,1017 +55,1024 @@
   </p>
 }
 
-<section class="settings" aria-labelledby="settings-heading">
-  <h2 id="settings-heading">Location and settings</h2>
-  <div class="field">
-    <label [for]="id('zip', null)">
-      ZIP code
-      @if (needsZip()) {
-        <span class="need">needed for a local amount</span>
-      } @else {
-        <span class="need">optional</span>
-      }
-      <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('zip')"
-        >Changed</app-status
-      >
-    </label>
-    <input
-      [id]="id('zip', null)"
-      type="text"
-      inputmode="numeric"
-      autocomplete="postal-code"
-      [maxLength]="shapes.zip.maxLength"
-      [value]="worksheet().zip"
-      [readOnly]="locked()"
-      [attr.aria-invalid]="problem('zip', null) ? true : null"
-      [attr.aria-describedby]="describedBy('zip', null, 'zip-rest', 'zip-where')"
-      (input)="setWorksheet('zip', $any($event.target).value)"
-      (blur)="leave('zip', null)"
-    />
-    @if (problem("zip", null); as message) {
-      <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
-    }
-    <!-- Room for the lookup's longest text, kept whatever it says; the resting hint stays out of the live region. -->
-    <div class="zip-where">
-      @if (located().kind === "none") {
-        <span id="zip-rest" class="hint">Its state and locality show here.</span>
-      }
-      <div id="zip-where" aria-live="polite">
-        @switch (located().kind) {
-          @case ("checking") {
-            <span class="hint">Looking up this ZIP code…</span>
-          }
-          @case ("failed") {
-            <span class="hint"
-              >The ZIP code lookup failed. It is tried again when you leave a field or price.</span
+<div class="work">
+  <div class="entry">
+    <section class="settings" aria-labelledby="settings-heading">
+      <h2 id="settings-heading" class="visually-hidden">Location and settings</h2>
+      <div class="field">
+        <label [for]="id('zip', null)">
+          ZIP code
+          <span class="need">{{
+            store.national() ? "using national rates" : "sets your local rates"
+          }}</span>
+          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('zip')"
+            >Changed</app-status
+          >
+        </label>
+        <input
+          [id]="id('zip', null)"
+          type="text"
+          inputmode="numeric"
+          autocomplete="postal-code"
+          [maxLength]="shapes.zip.maxLength"
+          [value]="worksheet().zip"
+          [readOnly]="locked()"
+          [attr.aria-invalid]="problem('zip', null) ? true : null"
+          [attr.aria-describedby]="describedBy('zip', null, 'zip-rest', 'zip-where')"
+          (input)="setWorksheet('zip', $any($event.target).value)"
+          (blur)="leave('zip', null)"
+        />
+        @if (problem("zip", null); as message) {
+          <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
+        }
+        <!-- Room for the lookup's longest text, kept whatever it says; the resting hint stays out of the live region. -->
+        <div class="zip-where">
+          @if (located().kind === "none") {
+            @if (store.national() || !problem("zip", null)) {
+              <span id="zip-rest" class="hint">{{
+                store.national()
+                  ? "Rates that depend on location show the national amount."
+                  : "Where the service was given."
+              }}</span>
+            }
+            <button
+              type="button"
+              class="link hint"
+              [attr.aria-disabled]="locked()"
+              (click)="useNational(!store.national())"
             >
+              {{ store.national() ? "Use a ZIP code instead" : "No ZIP code? Use national rates" }}
+            </button>
           }
-          @case ("done") {
-            @if (located(); as l) {
-              @if (l.kind === "done") {
-                @if (l.location.status === "found") {
-                  <span class="hint">
-                    State {{ l.location.state }}
-                    @if (l.location.locality) {
-                      · locality {{ l.location.locality }}
+          <div id="zip-where" aria-live="polite">
+            @switch (located().kind) {
+              @case ("checking") {
+                <span class="hint">Looking up this ZIP code…</span>
+              }
+              @case ("failed") {
+                <span class="hint">The ZIP code lookup failed. It will be tried again.</span>
+              }
+              @case ("done") {
+                @if (located(); as l) {
+                  @if (l.kind === "done") {
+                    @if (l.location.status === "found") {
+                      <span class="hint">
+                        State {{ l.location.state }}
+                        @if (l.location.locality) {
+                          · locality {{ l.location.locality }}
+                        }
+                        @if (l.location.contractor) {
+                          · contractor {{ l.location.contractor }}
+                        }
+                      </span>
+                    } @else {
+                      <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
                     }
-                    @if (l.location.contractor) {
-                      · contractor {{ l.location.contractor }}
-                    }
-                  </span>
-                } @else {
-                  <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
+                  }
                 }
               }
             }
-          }
-        }
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
 
-  @if (located(); as l) {
-    @if ((l.kind === "done" && l.location.status === "notFound") || worksheet().state) {
-      <div class="field">
-        <label [for]="id('state', null)">
-          Price by state instead
-          <span class="need">two-letter postal abbreviation</span>
-          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('state')"
-            >Changed</app-status
-          >
-        </label>
-        <input
-          [id]="id('state', null)"
-          type="text"
-          autocomplete="address-level1"
-          [maxLength]="shapes.state.maxLength"
-          [value]="worksheet().state"
-          [readOnly]="locked()"
-          [attr.aria-invalid]="problem('state', null) ? true : null"
-          [attr.aria-describedby]="describedBy('state', null, 'state-hint')"
-          (input)="setWorksheet('state', $any($event.target).value)"
-          (blur)="leave('state', null)"
-        />
-        <p id="state-hint" class="hint">
-          Breaking B never replaces a ZIP code with another one. With a state, amounts that depend
-          on where in the state are not calculated.
-        </p>
-        @if (problem("state", null); as message) {
-          <p class="error" [id]="id('state', null) + '-error'">{{ message }}</p>
-        }
-      </div>
-    }
-  }
-  @if (asksSetting()) {
-    <div class="field">
-      <label for="setting">
-        Setting and place of service
-        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
-          >Changed</app-status
-        >
-      </label>
-      <select
-        id="setting"
-        [disabled]="locked()"
-        [value]="worksheet().setting"
-        aria-describedby="setting-hint"
-        (change)="setWorksheet('setting', $any($event.target).value)"
-      >
-        <option value="">Not known: show both rates</option>
-        <option value="nonFacility">Office (11)</option>
-        <option value="facility">Facility, such as a hospital</option>
-        @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
-          <option value="asc">Ambulatory surgical center (24)</option>
-        }
-        @if (
-          settingChoices().includes("outpatientHospital") ||
-          worksheet().setting === "outpatientHospital"
-        ) {
-          <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
-        }
-      </select>
-      <p id="setting-hint" class="hint">
-        The physician fee schedule has a facility rate and a non-facility rate. An ambulatory
-        surgical center or a hospital outpatient department takes the facility rate, and the
-        facility is paid an amount of its own, shown apart.
-      </p>
-    </div>
-  }
-  @if (asksCcn()) {
-    <div class="field">
-      <label for="hospital-search">Find the hospital</label>
-      <app-hospital-search
-        [date]="store.searchDate()"
-        [disabled]="locked()"
-        (chosen)="chooseHospital($event)"
-      />
-      <p id="hospital-search-hint" class="hint">
-        By name, CCN or NPI, from CMS's OPPS impact file for the year of service.
-      </p>
-    </div>
-    <div class="field">
-      <label [for]="id('ccn', null)">
-        Hospital's CMS Certification Number (CCN)
-        @if (needsCcn()) {
-          <span class="need">needed for the hospital's amount</span>
-        } @else {
-          <span class="need">optional</span>
-        }
-        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('ccn')"
-          >Changed</app-status
-        >
-      </label>
-      <input
-        [id]="id('ccn', null)"
-        type="text"
-        autocapitalize="characters"
-        spellcheck="false"
-        [maxLength]="shapes.ccn.maxLength"
-        [value]="worksheet().ccn"
-        [readOnly]="locked()"
-        [attr.aria-invalid]="problem('ccn', null) ? true : null"
-        [attr.aria-describedby]="describedBy('ccn', null, 'ccn-hint')"
-        (input)="setWorksheet('ccn', $any($event.target).value)"
-        (blur)="leave('ccn', null)"
-      />
-      <p id="ccn-hint" class="hint">
-        @if (hospital(); as chosen) {
-          @if (chosen.ccn === worksheet().ccn) {
-            {{ chosen.name }}.
-          }
-        }
-        The CCN sets the wage index, with the hospital's reclassifications.
-      </p>
-      @if (problem("ccn", null); as message) {
-        <p class="error" [id]="id('ccn', null) + '-error'">{{ message }}</p>
-      }
-    </div>
-  }
-  @if (asksCbsa()) {
-    <div class="field">
-      <label for="county-search">Find the CBSA by county</label>
-      <app-county-search
-        [date]="store.searchDate()"
-        [disabled]="locked()"
-        (chosen)="chooseCounty($event)"
-      />
-      <p id="county-search-hint" class="hint">
-        By county and state, or FIPS code, from CMS's county to CBSA crosswalk for the year of
-        service. In Connecticut, choose the planning region.
-      </p>
-    </div>
-    <div class="field">
-      <label [for]="id('cbsa', null)">
-        @if (asksCcn()) {
-          Area's core-based statistical area (CBSA), when the CCN is not known
-        } @else {
-          Ambulatory surgical center's core-based statistical area (CBSA)
-        }
-        @if (needsCbsa()) {
-          <span class="need">needed for the center's amount</span>
-        } @else {
-          <span class="need">optional</span>
-        }
-        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('cbsa')"
-          >Changed</app-status
-        >
-      </label>
-      <input
-        [id]="id('cbsa', null)"
-        type="text"
-        inputmode="numeric"
-        [maxLength]="shapes.cbsa.maxLength"
-        [value]="worksheet().cbsa"
-        [readOnly]="locked()"
-        [attr.aria-invalid]="problem('cbsa', null) ? true : null"
-        [attr.aria-describedby]="describedBy('cbsa', null, 'cbsa-hint')"
-        (input)="setWorksheet('cbsa', $any($event.target).value)"
-        (blur)="leave('cbsa', null)"
-      />
-      <p id="cbsa-hint" class="hint">
-        @if (county(); as chosen) {
-          @if (chosen.cbsa === worksheet().cbsa) {
-            {{ chosen.name }}, {{ chosen.state }}.
-          }
-        }
-        Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
-        them.
-        @if (asksCcn()) {
-          Without a CCN, the hospital's amount is a labeled estimate from the area's wage index.
-        } @else {
-          Half of the center's rate is adjusted by the area's wage index.
-        }
-        Left blank, the CBSA the ZIP code lies in is used where it lies in only one, labeled as
-        approximate.
-      </p>
-      @if (problem("cbsa", null); as message) {
-        <p class="error" [id]="id('cbsa', null) + '-error'">{{ message }}</p>
-      }
-    </div>
-  }
-  @if (asksDeductible()) {
-    <fieldset class="deductible">
-      <!-- The legend's marker shows only once changed: it widens the short legend, which has room for it (DSN-09). -->
-      <legend>
-        Part B deductible
-        @if (changedWorksheet("deductible")) {
-          <app-status kind="info" class="marker">Changed</app-status>
-        }
-      </legend>
-      @for (year of years(); track year) {
-        <div class="year">
-          <label [for]="'deductible-' + year">{{ year }}</label>
-          <select
-            [id]="'deductible-' + year"
-            [disabled]="locked()"
-            [value]="deductible(year).status"
-            (change)="setDeductible(year, { status: deductibleStatus($any($event.target).value) })"
-          >
-            <option value="unknown">Not known</option>
-            <option value="met">Met</option>
-            <option value="notMet">Not met</option>
-            <option value="partlyMet">Partly met</option>
-          </select>
-          @if (deductible(year).status === "partlyMet") {
-            <label [for]="'remaining-' + year" class="visually-hidden"
-              >Remaining in {{ year }}</label
-            >
-            <span class="currency" aria-hidden="true">$</span>
+      @if (located(); as l) {
+        @if ((l.kind === "done" && l.location.status === "notFound") || worksheet().state) {
+          <div class="field">
+            <label [for]="id('state', null)">
+              Price by state instead
+              <span class="need">two-letter postal abbreviation</span>
+              <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('state')"
+                >Changed</app-status
+              >
+            </label>
             <input
-              [id]="'remaining-' + year"
-              class="remaining"
+              [id]="id('state', null)"
               type="text"
-              inputmode="decimal"
-              placeholder="Remaining"
-              [value]="deductible(year).remaining"
+              autocomplete="address-level1"
+              [maxLength]="shapes.state.maxLength"
+              [value]="worksheet().state"
               [readOnly]="locked()"
-              [attr.aria-invalid]="problem('remaining', null) ? true : null"
-              (input)="setDeductible(year, { remaining: $any($event.target).value })"
-              (blur)="leave('remaining', null)"
+              [attr.aria-invalid]="problem('state', null) ? true : null"
+              [attr.aria-describedby]="describedBy('state', null, 'state-hint')"
+              (input)="setWorksheet('state', $any($event.target).value)"
+              (blur)="leave('state', null)"
             />
-          }
-        </div>
+            <p id="state-hint" class="hint">
+              Breaking B never replaces a ZIP code with another one. With a state, amounts that
+              depend on where in the state are not calculated.
+            </p>
+            @if (problem("state", null); as message) {
+              <p class="error" [id]="id('state', null) + '-error'">{{ message }}</p>
+            }
+          </div>
+        }
       }
-      @if (problem("remaining", null); as message) {
-        <p class="error">{{ message }}</p>
-      }
-    </fieldset>
-  }
-
-  @if (asksClinician()) {
-    <fieldset class="clinician">
-      <legend>Who provided the services</legend>
-      @if (asks("providerType")) {
+      @if (asksSetting()) {
         <div class="field">
-          <label for="provider-type">
-            Practitioner
-            <app-status
-              kind="info"
-              class="marker"
-              [class.unshown]="!changedWorksheet('providerType')"
+          <label for="setting">
+            Setting and place of service
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('setting')"
               >Changed</app-status
             >
           </label>
           <select
-            id="provider-type"
+            id="setting"
             [disabled]="locked()"
-            [value]="worksheet().providerType"
-            (change)="setClinician('providerType', $any($event.target).value)"
+            [value]="worksheet().setting"
+            aria-describedby="setting-hint"
+            (change)="setWorksheet('setting', $any($event.target).value)"
           >
-            <option value="">Physician (assumed)</option>
-            <option value="physician">Physician</option>
-            <option value="physicianAssistant">Physician assistant</option>
-            <option value="nursePractitioner">Nurse practitioner</option>
-            <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
-            <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
-            <option value="clinicalSocialWorker">Clinical social worker</option>
-            <option value="clinicalPsychologist">Clinical psychologist</option>
-            <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
-            <option value="mentalHealthCounselor">Mental health counselor</option>
+            <option value="">Not known: show both rates</option>
+            <option value="nonFacility">Office (11)</option>
+            <option value="facility">Facility, such as a hospital</option>
+            @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
+              <option value="asc">Ambulatory surgical center (24)</option>
+            }
+            @if (
+              settingChoices().includes("outpatientHospital") ||
+              worksheet().setting === "outpatientHospital"
+            ) {
+              <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
+            }
           </select>
-        </div>
-      }
-      @if (asks("participation")) {
-        <div class="field">
-          <label for="participation">
-            Medicare participation
-            <app-status
-              kind="info"
-              class="marker"
-              [class.unshown]="!changedWorksheet('participation')"
-              >Changed</app-status
-            >
-          </label>
-          <select
-            id="participation"
-            [disabled]="locked()"
-            [value]="worksheet().participation"
-            (change)="setClinician('participation', $any($event.target).value)"
-          >
-            <option value="">Participating (assumed)</option>
-            <option value="participating">Participating</option>
-            <option value="nonParticipating">Not participating, claim assigned</option>
-            <option value="nonAssigned">Not participating, claim not assigned</option>
-          </select>
-        </div>
-      }
-      @if (asksQualifying()) {
-        <div class="field">
-          <label for="qp-status">
-            Qualifying Alternative Payment Model participant
-            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('qpStatus')"
-              >Changed</app-status
-            >
-          </label>
-          <select
-            id="qp-status"
-            [disabled]="locked()"
-            [value]="worksheet().qpStatus"
-            aria-describedby="qp-hint"
-            (change)="setClinician('qpStatus', $any($event.target).value)"
-          >
-            <option value="">Not known: show both</option>
-            <option value="qp">Yes</option>
-            <option value="notQp">No</option>
-          </select>
-          <p id="qp-hint" class="hint">
-            From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who qualify
-            for the year with a different conversion factor.
+          <p id="setting-hint" class="hint">
+            The physician fee schedule has a facility rate and a non-facility rate. An ambulatory
+            surgical center or a hospital outpatient department takes the facility rate, and the
+            facility is paid an amount of its own, shown apart.
           </p>
         </div>
       }
-      <div class="field">
-        <label [for]="id('mipsPercent', null)">
-          Merit-based Incentive Payment System (MIPS) adjustment, percent
-          <span class="need">optional, not verified</span>
-          <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('mipsPercent')"
-            >Changed</app-status
-          >
-        </label>
-        <input
-          [id]="id('mipsPercent', null)"
-          type="text"
-          inputmode="decimal"
-          [value]="worksheet().mipsPercent"
-          [readOnly]="locked()"
-          [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
-          [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
-          (input)="setClinician('mipsPercent', $any($event.target).value)"
-          (blur)="leave('mipsPercent', null)"
-        />
-        <p id="mips-hint" class="hint">
-          The percent on the clinician's payments this year, such as -2.25.
-        </p>
-        @if (problem("mipsPercent", null); as message) {
-          <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
-        }
-      </div>
-    </fieldset>
-  }
-
-  <details class="advanced">
-    <summary>Advanced pricing</summary>
-    <div class="field">
-      <label [for]="id('publishedAsOf', null)">
-        Price as published on a date
-        <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('publishedAsOf')"
-          >Changed</app-status
-        >
-      </label>
-      <input
-        [id]="id('publishedAsOf', null)"
-        type="date"
-        [value]="worksheet().publishedAsOf"
-        [readOnly]="locked()"
-        aria-describedby="published-hint"
-        (input)="setWorksheet('publishedAsOf', $any($event.target).value)"
-        (blur)="leave('publishedAsOf', null)"
-      />
-      <p id="published-hint" class="hint">
-        Leaves out releases and corrections CMS published after that day. Empty prices with
-        everything loaded.
-      </p>
-    </div>
-    <div class="field">
-      <label for="description-type">Show descriptions</label>
-      <select
-        id="description-type"
-        [value]="preference.type()"
-        (change)="choose($any($event.target).value)"
-      >
-        <option value="long">Long first</option>
-        <option value="short">Short first</option>
-      </select>
-    </div>
-  </details>
-</section>
-
-<section class="lines" aria-labelledby="lines-heading">
-  <h2 id="lines-heading">Lines</h2>
-  <!-- Search adds a line, so it sits above the lines (SRCH-01). -->
-  <app-code-search
-    class="add-search"
-    [date]="store.searchDate()"
-    [webLookup]="account.webLookupOn()"
-    [added]="searchAdded()"
-    (chosen)="addFound($event)"
-    (lookupRequested)="lookUp($event.phrase, $event.items)"
-    (loadRequested)="store.loadData($event)"
-  />
-  <p class="visually-hidden" role="status" aria-atomic="false">
-    <span>{{ appeared() }}</span>
-    <span>{{ appendix() ? " " + appendix() : "" }}</span>
-  </p>
-  @if (worksheet().lines.length === 0) {
-    <p class="empty">
-      Search above by code or by words such as "wheelchair", or choose
-      <strong>Add a line</strong> and type its code.
-    </p>
-  } @else {
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">Line</th>
-          <th scope="col">Code</th>
-          <th scope="col">Modifiers</th>
-          <th scope="col">Date of service</th>
-          <th scope="col">Units</th>
-          <th scope="col"><span class="visually-hidden">Actions</span></th>
-        </tr>
-      </thead>
-      @for (line of worksheet().lines; track line.key) {
-        @let n = position(line.key);
-        <tbody class="line" [class.added]="added(line.key)">
-          <tr>
-            <th scope="row" class="number">
-              Line {{ n }}
-              @if (added(line.key)) {
-                <app-status kind="info" class="marker">Added</app-status>
+      @if (asksCcn()) {
+        <div class="field">
+          <label for="hospital-search">Find the hospital</label>
+          <app-hospital-search
+            [date]="store.searchDate()"
+            [disabled]="locked()"
+            (chosen)="chooseHospital($event)"
+          />
+          <p id="hospital-search-hint" class="hint">
+            By name, CCN or NPI, from CMS's OPPS impact file for the year of service.
+          </p>
+        </div>
+        <div class="field">
+          <label [for]="id('ccn', null)">
+            Hospital's CMS Certification Number (CCN)
+            @if (needsCcn()) {
+              <span class="need">needed for the hospital's amount</span>
+            } @else {
+              <span class="need">optional</span>
+            }
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('ccn')"
+              >Changed</app-status
+            >
+          </label>
+          <input
+            [id]="id('ccn', null)"
+            type="text"
+            autocapitalize="characters"
+            spellcheck="false"
+            [maxLength]="shapes.ccn.maxLength"
+            [value]="worksheet().ccn"
+            [readOnly]="locked()"
+            [attr.aria-invalid]="problem('ccn', null) ? true : null"
+            [attr.aria-describedby]="describedBy('ccn', null, 'ccn-hint')"
+            (input)="setWorksheet('ccn', $any($event.target).value)"
+            (blur)="leave('ccn', null)"
+          />
+          <p id="ccn-hint" class="hint">
+            @if (hospital(); as chosen) {
+              @if (chosen.ccn === worksheet().ccn) {
+                {{ chosen.name }}.
               }
-              @if (line.uploadMarked.length > 0) {
-                <app-status kind="info" class="marker">Imported</app-status>
+            }
+            The CCN sets the wage index, with the hospital's reclassifications.
+          </p>
+          @if (problem("ccn", null); as message) {
+            <p class="error" [id]="id('ccn', null) + '-error'">{{ message }}</p>
+          }
+        </div>
+      }
+      @if (asksCbsa()) {
+        <div class="field">
+          <label for="county-search">Find the CBSA by county</label>
+          <app-county-search
+            [date]="store.searchDate()"
+            [disabled]="locked()"
+            (chosen)="chooseCounty($event)"
+          />
+          <p id="county-search-hint" class="hint">
+            By county and state, or FIPS code, from CMS's county to CBSA crosswalk for the year of
+            service. In Connecticut, choose the planning region.
+          </p>
+        </div>
+        <div class="field">
+          <label [for]="id('cbsa', null)">
+            @if (asksCcn()) {
+              Area's core-based statistical area (CBSA), when the CCN is not known
+            } @else {
+              Ambulatory surgical center's core-based statistical area (CBSA)
+            }
+            @if (needsCbsa()) {
+              <span class="need">needed for the center's amount</span>
+            } @else {
+              <span class="need">optional</span>
+            }
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('cbsa')"
+              >Changed</app-status
+            >
+          </label>
+          <input
+            [id]="id('cbsa', null)"
+            type="text"
+            inputmode="numeric"
+            [maxLength]="shapes.cbsa.maxLength"
+            [value]="worksheet().cbsa"
+            [readOnly]="locked()"
+            [attr.aria-invalid]="problem('cbsa', null) ? true : null"
+            [attr.aria-describedby]="describedBy('cbsa', null, 'cbsa-hint')"
+            (input)="setWorksheet('cbsa', $any($event.target).value)"
+            (blur)="leave('cbsa', null)"
+          />
+          <p id="cbsa-hint" class="hint">
+            @if (county(); as chosen) {
+              @if (chosen.cbsa === worksheet().cbsa) {
+                {{ chosen.name }}, {{ chosen.state }}.
               }
-            </th>
-            <td>
-              <label [for]="id('code', line.key)" class="cell-label">
-                Code
-                @if (changed(line.key, "code")) {
-                  <app-status kind="info" class="marker">Changed</app-status>
-                }
-              </label>
+            }
+            Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
+            them.
+            @if (asksCcn()) {
+              Without a CCN, the hospital's amount is a labeled estimate from the area's wage index.
+            } @else {
+              Half of the center's rate is adjusted by the area's wage index.
+            }
+            Left blank, the CBSA the ZIP code lies in is used where it lies in only one, labeled as
+            approximate.
+          </p>
+          @if (problem("cbsa", null); as message) {
+            <p class="error" [id]="id('cbsa', null) + '-error'">{{ message }}</p>
+          }
+        </div>
+      }
+      <fieldset class="deductible">
+        <!-- The legend's marker shows only once changed: it widens the short legend, which has room for it (DSN-09). -->
+        <legend>
+          Part B deductible
+          @if (changedWorksheet("deductible")) {
+            <app-status kind="info" class="marker">Changed</app-status>
+          }
+        </legend>
+        @for (year of years(); track year) {
+          <div class="year">
+            <label [for]="'deductible-' + year">{{ year }}</label>
+            <select
+              [id]="'deductible-' + year"
+              [disabled]="locked()"
+              [value]="deductible(year).status"
+              (change)="
+                setDeductible(year, { status: deductibleStatus($any($event.target).value) })
+              "
+            >
+              <option value="unknown">Not known</option>
+              <option value="met">Met</option>
+              <option value="notMet">Not met</option>
+              <option value="partlyMet">Partly met</option>
+            </select>
+            @if (deductible(year).status === "partlyMet") {
+              <label [for]="'remaining-' + year" class="visually-hidden"
+                >Remaining in {{ year }}</label
+              >
+              <span class="currency" aria-hidden="true">$</span>
               <input
-                [id]="id('code', line.key)"
-                class="code"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                autocapitalize="characters"
-                [maxLength]="shapes.code.maxLength"
-                [value]="line.code"
-                [readOnly]="locked()"
-                [attr.aria-label]="'Line ' + n + ' code'"
-                [attr.aria-invalid]="problem('code', line.key) ? true : null"
-                [attr.aria-describedby]="describedBy('code', line.key)"
-                (input)="setCode(line.key, $any($event.target).value)"
-                (paste)="insert($event, line.key)"
-                (drop)="insert($event, line.key)"
-                (blur)="leave('code', line.key)"
-              />
-              @if (problem("code", line.key); as message) {
-                <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
-              }
-            </td>
-            <td>
-              <label [for]="id('modifiers', line.key)" class="cell-label">
-                Modifiers
-                @if (changed(line.key, "modifiers")) {
-                  <app-status kind="info" class="marker">Changed</app-status>
-                }
-              </label>
-              <app-modifier-picker
-                class="modifiers"
-                [fieldId]="id('modifiers', line.key)"
-                [line]="n"
-                [date]="line.dateOfService || today"
-                [value]="line.modifiers"
-                [recommended]="need(line.key, 'modifiers')?.choices ?? []"
-                [readOnly]="locked()"
-                [invalid]="problem('modifiers', line.key) !== null"
-                [describedBy]="describedBy('modifiers', line.key)"
-                (changed)="set(line.key, 'modifiers', $event)"
-                (left)="leave('modifiers', line.key)"
-              />
-              @if (problem("modifiers", line.key); as message) {
-                <p class="error" [id]="id('modifiers', line.key) + '-error'">{{ message }}</p>
-              }
-            </td>
-            <td>
-              <label [for]="id('dateOfService', line.key)" class="cell-label">
-                Date of service
-                @if (changed(line.key, "dateOfService")) {
-                  <app-status kind="info" class="marker">Changed</app-status>
-                }
-              </label>
-              <input
-                [id]="id('dateOfService', line.key)"
-                type="date"
-                [value]="line.dateOfService"
-                [readOnly]="locked()"
-                [attr.aria-label]="'Line ' + n + ' date of service'"
-                [attr.aria-invalid]="problem('dateOfService', line.key) ? true : null"
-                [attr.aria-describedby]="describedBy('dateOfService', line.key)"
-                (input)="set(line.key, 'dateOfService', $any($event.target).value)"
-                (blur)="leave('dateOfService', line.key)"
-              />
-              @if (problem("dateOfService", line.key); as message) {
-                <p class="error" [id]="id('dateOfService', line.key) + '-error'">{{ message }}</p>
-              }
-            </td>
-            <td>
-              <label [for]="id('units', line.key)" class="cell-label">
-                Units
-                @if (changed(line.key, "units")) {
-                  <app-status kind="info" class="marker">Changed</app-status>
-                }
-              </label>
-              <input
-                [id]="id('units', line.key)"
-                class="units"
+                [id]="'remaining-' + year"
+                class="remaining"
                 type="text"
                 inputmode="decimal"
-                [placeholder]="unitsDefault(line.key)"
-                [value]="line.units"
+                placeholder="Remaining"
+                [value]="deductible(year).remaining"
                 [readOnly]="locked()"
-                [attr.aria-label]="'Line ' + n + ' units'"
-                [attr.aria-invalid]="problem('units', line.key) ? true : null"
-                [attr.aria-describedby]="describedBy('units', line.key)"
-                (input)="set(line.key, 'units', $any($event.target).value)"
-                (blur)="leave('units', line.key)"
+                [attr.aria-invalid]="problem('remaining', null) ? true : null"
+                (input)="setDeductible(year, { remaining: $any($event.target).value })"
+                (blur)="leave('remaining', null)"
               />
-              @if (problem("units", line.key); as message) {
-                <p class="error" [id]="id('units', line.key) + '-error'">{{ message }}</p>
-              }
-            </td>
-            <td class="actions">
-              <!-- Over the button for a moment, moving nothing; the status region says it to screen readers. -->
-              @if (copyOf(line.key); as copy) {
-                <span class="copy-note" aria-hidden="true">Copied to line {{ copy }}, below</span>
-              }
-              <button
-                type="button"
-                [attr.aria-disabled]="locked()"
-                [attr.aria-label]="'Duplicate line ' + n"
-                (click)="duplicate(line.key, $event)"
+            }
+          </div>
+        }
+        @if (problem("remaining", null); as message) {
+          <p class="error">{{ message }}</p>
+        }
+      </fieldset>
+
+      @if (asksClinician()) {
+        <fieldset class="clinician">
+          <legend>Who provided the services</legend>
+          @if (asks("providerType")) {
+            <div class="field">
+              <label for="provider-type">
+                Practitioner
+                <app-status
+                  kind="info"
+                  class="marker"
+                  [class.unshown]="!changedWorksheet('providerType')"
+                  >Changed</app-status
+                >
+              </label>
+              <select
+                id="provider-type"
+                [disabled]="locked()"
+                [value]="worksheet().providerType"
+                (change)="setClinician('providerType', $any($event.target).value)"
               >
-                Duplicate
-              </button>
-              <button
-                type="button"
-                [attr.aria-disabled]="locked()"
-                [id]="'remove-' + line.key"
-                [attr.aria-label]="'Remove line ' + n"
-                (click)="remove(line.key, $event)"
+                <option value="">Physician (assumed)</option>
+                <option value="physician">Physician</option>
+                <option value="physicianAssistant">Physician assistant</option>
+                <option value="nursePractitioner">Nurse practitioner</option>
+                <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
+                <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
+                <option value="clinicalSocialWorker">Clinical social worker</option>
+                <option value="clinicalPsychologist">Clinical psychologist</option>
+                <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
+                <option value="mentalHealthCounselor">Mental health counselor</option>
+              </select>
+            </div>
+          }
+          @if (asks("participation")) {
+            <div class="field">
+              <label for="participation">
+                Medicare participation
+                <app-status
+                  kind="info"
+                  class="marker"
+                  [class.unshown]="!changedWorksheet('participation')"
+                  >Changed</app-status
+                >
+              </label>
+              <select
+                id="participation"
+                [disabled]="locked()"
+                [value]="worksheet().participation"
+                (change)="setClinician('participation', $any($event.target).value)"
               >
-                Remove
-              </button>
-            </td>
-          </tr>
-          <tr class="details">
-            <td colspan="6">
-              @if (item(line.code); as item) {
-                <p class="description">{{ preference.primary(item) }}</p>
-                @if (account.aiOn()) {
-                  <app-explain [code]="item.code" [date]="line.dateOfService || null" />
-                }
-                @if (preference.others(item); as others) {
-                  @if (others.length > 0) {
-                    <button
-                      type="button"
-                      class="link"
-                      [attr.aria-expanded]="isOpen('others-' + line.key)"
-                      [attr.aria-controls]="'others-' + line.key"
-                      (click)="toggle('others-' + line.key)"
-                    >
-                      Other descriptions ({{ others.length }})
-                    </button>
-                    <ul
-                      class="others"
-                      [id]="'others-' + line.key"
-                      [hidden]="!isOpen('others-' + line.key)"
-                    >
-                      @for (d of others; track d.text) {
-                        <li>
-                          <span class="source">{{ d.source }} {{ d.type }}</span>
-                          <app-clamped-text [text]="d.text" />
-                        </li>
-                      }
-                    </ul>
-                  }
-                }
-              }
-              <!-- What the line needs and what needs attention stay in view; coverage and coding edits fold away. -->
-              @if (inputs(line.key); as inputs) {
-                @if (inputs.availablePricingDates.length > 0) {
-                  <p class="hint">
-                    Available pricing dates: {{ ranges(inputs.availablePricingDates) }}
-                  </p>
-                }
-                @for (
-                  input of [need(line.key, "modifiers"), need(line.key, "units")];
-                  track $index
-                ) {
-                  <!-- Units are explained only where a payment rule says what one is; the default is the placeholder. -->
-                  @if (input && (input.input === "modifiers" || input.rule)) {
-                    <p class="hint">
-                      {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
-                      {{ input.reason }}
-                      @if (input.choices.length > 0) {
-                        Choices: {{ input.choices.join(", ") }}.
-                      }
-                    </p>
-                  }
-                }
-              }
-              @if (inputs(line.key)?.coverage?.notCovered) {
-                <p class="hint">
-                  <app-status kind="critical">Not covered</app-status>
-                  See Coverage and coding edits.
-                </p>
-              }
-              @if (inputs(line.key)?.unavailable; as reason) {
-                <app-status kind="muted">{{ reason.text }}</app-status>
-              }
-              @if (inputs(line.key)?.coverage || inputs(line.key)?.edits?.length) {
-                <details class="line-details">
-                  <summary>Coverage and coding edits</summary>
-                  <!-- Coverage and coding edits follow the description they are about. -->
-                  @if (inputs(line.key)?.coverage; as coverage) {
-                    <p class="hint coverage">
-                      @if (coverage.notCovered) {
-                        <app-status kind="critical">Not covered</app-status>
-                      }
-                      {{ coverage.text }}
-                      @if (coverage.source) {
-                        <span class="source">{{ sourceText(coverage.source) }}</span>
-                      }
-                    </p>
-                  }
-                  @if (inputs(line.key)?.edits?.length) {
-                    <div class="hint coding-edits">
-                      <p class="edits-label">
-                        CMS coding edits, for reference; they change no amount:
-                      </p>
-                      <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
-                        @for (edit of inputs(line.key)!.edits; track $index) {
-                          <li>
-                            <!-- The source line names the edit table; without one, the text does. -->
-                            @if (!edit.source) {
-                              {{ edit.table }}:
-                            }
-                            {{ edit.text.text }}
-                            @for (note of edit.notes; track note.reason) {
-                              {{ note.text }}
-                            }
-                            @if (edit.source) {
-                              <span class="source">{{ sourceText(edit.source) }}</span>
-                            }
-                            @if (edit.primaries.length) {
-                              <details class="primaries">
-                                <summary>Primary codes ({{ edit.primaries.length }})</summary>
-                                <p>{{ edit.primaries.join(", ") }}</p>
-                              </details>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    </div>
-                  }
-                </details>
-              }
-              @if (line.zip) {
-                <p class="hint">ZIP code for this line: {{ line.zip }}</p>
-              }
-              @let shownFields = fields(line);
-              @if (shownFields.length > 0) {
-                <div class="conditional">
-                  @for (field of shownFields; track field) {
-                    @let why = need(line.key, field);
-                    <div class="field">
-                      <label [for]="id(field, line.key)">
-                        {{ labels[field] }}
-                        @if (changed(line.key, field)) {
-                          <app-status kind="info" class="marker">Changed</app-status>
-                        }
-                      </label>
-                      <input
-                        [id]="id(field, line.key)"
-                        [attr.aria-label]="'Line ' + n + ' ' + labels[field].toLowerCase()"
-                        type="text"
-                        [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
-                        [value]="line[field]"
-                        [readOnly]="locked()"
-                        [attr.aria-invalid]="problem(field, line.key) ? true : null"
-                        [attr.aria-describedby]="describedBy(field, line.key)"
-                        (input)="set(line.key, field, $any($event.target).value)"
-                        (blur)="leave(field, line.key)"
-                      />
-                      @if (why) {
-                        <button
-                          type="button"
-                          class="link why"
-                          [attr.aria-expanded]="isOpen('why-' + field + '-' + line.key)"
-                          [attr.aria-controls]="'why-' + field + '-' + line.key"
-                          (click)="toggle('why-' + field + '-' + line.key)"
-                        >
-                          Why am I being asked this?
-                        </button>
-                        <div
-                          class="hint why-text"
-                          [id]="'why-' + field + '-' + line.key"
-                          [hidden]="!isOpen('why-' + field + '-' + line.key)"
-                        >
-                          <p>{{ why.reason }}</p>
-                          @if (why.indicator; as indicator) {
-                            <p>
-                              {{ indicator.name }}: {{ indicator.value }}
-                              <span class="source">({{ sourceText(indicator.source) }})</span>
-                            </p>
-                          }
-                          @if (rules.find(why.rule); as rule) {
-                            <p>
-                              <!-- The rule is named unless the reason above already says it. -->
-                              @if (!why.reason.toLowerCase().includes(rule.name.toLowerCase())) {
-                                Rule: {{ rule.name }}.
-                              }
-                              Source:
-                              @for (c of rule.sources; track c.url; let last = $last) {
-                                <a [href]="c.url" rel="noopener noreferrer" target="_blank"
-                                  >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a
-                                >{{ last ? "" : "; " }}
-                              }
-                            </p>
-                          }
-                        </div>
-                      }
-                      @if (problem(field, line.key); as message) {
-                        <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
-                      }
-                    </div>
-                  }
-                </div>
-              }
-              @if (need(line.key, "qpStatus") || line.qpStatus !== "") {
-                <div class="field">
-                  <label [for]="id('qpStatus', line.key)">
-                    Qualifying Alternative Payment Model participant for this line
-                    @if (changed(line.key, "qpStatus")) {
-                      <app-status kind="info" class="marker">Changed</app-status>
+                <option value="">Participating (assumed)</option>
+                <option value="participating">Participating</option>
+                <option value="nonParticipating">Not participating, claim assigned</option>
+                <option value="nonAssigned">Not participating, claim not assigned</option>
+              </select>
+            </div>
+          }
+          @if (asksQualifying()) {
+            <div class="field">
+              <label for="qp-status">
+                Qualifying Alternative Payment Model participant
+                <app-status
+                  kind="info"
+                  class="marker"
+                  [class.unshown]="!changedWorksheet('qpStatus')"
+                  >Changed</app-status
+                >
+              </label>
+              <select
+                id="qp-status"
+                [disabled]="locked()"
+                [value]="worksheet().qpStatus"
+                aria-describedby="qp-hint"
+                (change)="setClinician('qpStatus', $any($event.target).value)"
+              >
+                <option value="">Not known: show both</option>
+                <option value="qp">Yes</option>
+                <option value="notQp">No</option>
+              </select>
+              <p id="qp-hint" class="hint">
+                From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who
+                qualify for the year with a different conversion factor.
+              </p>
+            </div>
+          }
+          <div class="field">
+            <label [for]="id('mipsPercent', null)">
+              Merit-based Incentive Payment System (MIPS) adjustment, percent
+              <span class="need">optional, not verified</span>
+              <app-status
+                kind="info"
+                class="marker"
+                [class.unshown]="!changedWorksheet('mipsPercent')"
+                >Changed</app-status
+              >
+            </label>
+            <input
+              [id]="id('mipsPercent', null)"
+              type="text"
+              inputmode="decimal"
+              [value]="worksheet().mipsPercent"
+              [readOnly]="locked()"
+              [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
+              [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
+              (input)="setClinician('mipsPercent', $any($event.target).value)"
+              (blur)="leave('mipsPercent', null)"
+            />
+            <p id="mips-hint" class="hint">
+              The percent on the clinician's payments this year, such as -2.25.
+            </p>
+            @if (problem("mipsPercent", null); as message) {
+              <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+            }
+          </div>
+        </fieldset>
+      }
+
+      <details class="advanced">
+        <summary>Advanced pricing</summary>
+        <div class="field">
+          <label [for]="id('publishedAsOf', null)">
+            Price as published on a date
+            <app-status
+              kind="info"
+              class="marker"
+              [class.unshown]="!changedWorksheet('publishedAsOf')"
+              >Changed</app-status
+            >
+          </label>
+          <input
+            [id]="id('publishedAsOf', null)"
+            type="date"
+            [value]="worksheet().publishedAsOf"
+            [readOnly]="locked()"
+            aria-describedby="published-hint"
+            (input)="setWorksheet('publishedAsOf', $any($event.target).value)"
+            (blur)="leave('publishedAsOf', null)"
+          />
+          <p id="published-hint" class="hint">
+            Leaves out releases and corrections CMS published after that day. Empty prices with
+            everything loaded.
+          </p>
+        </div>
+        <div class="field">
+          <label for="description-type">Show descriptions</label>
+          <select
+            id="description-type"
+            [value]="preference.type()"
+            (change)="choose($any($event.target).value)"
+          >
+            <option value="long">Long first</option>
+            <option value="short">Short first</option>
+          </select>
+        </div>
+      </details>
+    </section>
+
+    <section class="lines" aria-labelledby="lines-heading">
+      <h2 id="lines-heading" class="visually-hidden">Lines</h2>
+      <!-- Search adds a line, so it sits above the lines (SRCH-01). -->
+      <app-code-search
+        class="add-search"
+        [date]="store.searchDate()"
+        [webLookup]="account.webLookupOn()"
+        [added]="searchAdded()"
+        (chosen)="addFound($event)"
+        (lookupRequested)="lookUp($event.phrase, $event.items)"
+        (loadRequested)="store.loadData($event)"
+      />
+      <p class="visually-hidden" role="status" aria-atomic="false">
+        <span>{{ appeared() }}</span>
+        <span>{{ appendix() ? " " + appendix() : "" }}</span>
+      </p>
+      @if (worksheet().lines.length === 0) {
+        <div class="empty fade">
+          <svg viewBox="0 0 120 92" aria-hidden="true">
+            <path class="page" d="M24 14h58l14 14v56H24z" />
+            <path class="writing" d="M36 38h34M36 50h46M36 62h28" />
+            <circle cx="92" cy="70" r="17" />
+            <path class="plus" d="M92 62v16M84 70h16" />
+          </svg>
+          <h3>What did you bill?</h3>
+          <p>
+            Type a code such as E0100, or a word such as wheelchair, in the box above. With a ZIP
+            code, Medicare's rate shows as soon as you add it.
+          </p>
+          <p>Several lines? Use Import CSV or Paste rows.</p>
+        </div>
+      } @else {
+        <ol class="claim-lines">
+          @for (line of worksheet().lines; track line.key) {
+            @let n = position(line.key);
+            <li class="line enter" [class.added]="added(line.key)">
+              <div class="line-head">
+                <div class="what">
+                  <h3>
+                    Line {{ n }}
+                    @if (added(line.key)) {
+                      <app-status kind="info" class="marker">Added</app-status>
                     }
-                  </label>
-                  <select
-                    [id]="id('qpStatus', line.key)"
-                    [disabled]="locked()"
-                    [value]="line.qpStatus"
-                    [attr.aria-describedby]="describedBy('qpStatus', line.key)"
-                    (change)="set(line.key, 'qpStatus', $any($event.target).value)"
-                  >
-                    <option value="">As for the worksheet</option>
-                    <option value="qp">Yes</option>
-                    <option value="notQp">No</option>
-                  </select>
-                  @if (problem("qpStatus", line.key); as message) {
-                    <p class="error" [id]="id('qpStatus', line.key) + '-error'">{{ message }}</p>
+                    @if (line.uploadMarked.length > 0) {
+                      <app-status kind="info" class="marker">Imported</app-status>
+                    }
+                  </h3>
+                  @if (item(line.code); as item) {
+                    <p class="description">{{ preference.primary(item) }}</p>
                   }
                 </div>
-              }
-              @if (line.rateFinding) {
-                <p class="hint">
-                  <app-status kind="info">Rate from web lookup</app-status>
-                  Prices a separate estimate labeled as using it; the default estimate does not
-                  change.
+                <!-- Medicare's rate as the person types, or what it still needs (WS-08). -->
+                <div class="rate" role="group" [attr.aria-label]="'Line ' + n + ' Medicare rate'">
+                  @let rate = rates.rates().get(line.key);
+                  @let wanting = wants(line);
+                  @if (wanting) {
+                    <p class="wants">{{ wanting }}</p>
+                  } @else if (rate?.kind === "loading") {
+                    <p class="hint">Finding the rate…</p>
+                  } @else if (rate?.kind === "rates") {
+                    <p class="caption">
+                      {{ rate.national ? "National Medicare rate" : "Medicare rate"
+                      }}{{ forUnits(line) }}
+                    </p>
+                    @for (r of rate.rates; track r.label + r.value) {
+                      <p class="fade" [class.several]="rate.rates.length > 1">
+                        @if (r.label) {
+                          <span class="hint">{{ r.label }}</span>
+                        }
+                        <span class="value">{{ dollars(r.value) }}</span>
+                      </p>
+                    }
+                  } @else if (rate?.kind === "failed") {
+                    <p class="hint">
+                      The rate could not be read just now. Price claim tries again.
+                    </p>
+                  } @else if (rate?.kind === "none") {
+                    <p class="hint">No Medicare rate</p>
+                  }
+                </div>
+                <div class="actions">
+                  <!-- Over the button for a moment, moving nothing; the status region says it to screen readers. -->
+                  @if (copyOf(line.key); as copy) {
+                    <span class="copy-note" aria-hidden="true"
+                      >Copied to line {{ copy }}, below</span
+                    >
+                  }
                   <button
                     type="button"
-                    class="link"
+                    class="icon"
                     [attr.aria-disabled]="locked()"
-                    [attr.aria-label]="'Stop using the web rate on line ' + n"
-                    (click)="!locked() && store.useFinding(line.key, '')"
+                    [attr.aria-label]="'Duplicate line ' + n"
+                    title="Duplicate"
+                    (click)="duplicate(line.key, $event)"
                   >
-                    Stop using it
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" />
+                      <path d="M5 15H4V6a2 2 0 0 1 2-2h9v1" />
+                    </svg>
                   </button>
-                </p>
-                @if (store.refusedRates().get(line.key); as why) {
-                  <p>
-                    <app-status kind="caution">Web rate not used</app-status>
-                    @if (why.reason === "rate_rules_missing") {
-                      Payment rules for this date aren't loaded. The web rate stays a reference, and
-                      the default estimate does not change.
-                    } @else {
-                      {{ why.text }}
-                    }
-                  </p>
-                }
-              }
-              @if (showsRate(line)) {
-                <div class="field rate">
-                  <label [for]="id('suppliedRate', line.key)">
-                    Your rate for one unit
-                    @if (changed(line.key, "suppliedRate")) {
+                  <button
+                    type="button"
+                    class="icon"
+                    [attr.aria-disabled]="locked()"
+                    [id]="'remove-' + line.key"
+                    [attr.aria-label]="'Remove line ' + n"
+                    title="Remove"
+                    (click)="remove(line.key, $event)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="fields">
+                <div class="cell">
+                  <label [for]="id('code', line.key)" class="cell-label">
+                    Code
+                    @if (changed(line.key, "code")) {
                       <app-status kind="info" class="marker">Changed</app-status>
                     }
                   </label>
                   <input
-                    [id]="id('suppliedRate', line.key)"
-                    [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
+                    [id]="id('code', line.key)"
+                    class="code"
                     type="text"
-                    inputmode="decimal"
-                    [value]="line.suppliedRate"
+                    autocomplete="off"
+                    spellcheck="false"
+                    autocapitalize="characters"
+                    [maxLength]="shapes.code.maxLength"
+                    [value]="line.code"
                     [readOnly]="locked()"
-                    [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
-                    [attr.aria-describedby]="
-                      describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
-                    "
-                    (input)="setRate(line.key, $any($event.target).value)"
-                    (blur)="leave('suppliedRate', line.key)"
+                    [attr.aria-label]="'Line ' + n + ' code'"
+                    [attr.aria-invalid]="problem('code', line.key) ? true : null"
+                    [attr.aria-describedby]="describedBy('code', line.key)"
+                    (input)="setCode(line.key, $any($event.target).value)"
+                    (paste)="insert($event, line.key)"
+                    (drop)="insert($event, line.key)"
+                    (blur)="leave('code', line.key)"
                   />
-                  <p class="hint" [id]="'rate-hint-' + line.key">
-                    The fee schedule amount for one unit, such as your Medicare contractor's
-                    published rate. It prices a separate estimate labeled as yours; the default
-                    estimate does not change.
-                  </p>
-                  @if (store.rateOffers().get(line.key); as system) {
-                    <p class="hint">Payment system: {{ systemName(system) }}</p>
-                  } @else {
-                    <label [for]="id('rateSystem', line.key)">Payment system for your rate</label>
-                    <select
-                      [id]="id('rateSystem', line.key)"
-                      [attr.aria-label]="'Line ' + n + ' payment system for your rate'"
-                      [disabled]="locked()"
-                      (change)="store.setRateSystem(line.key, $any($event.target).value)"
-                    >
-                      <option value="" [selected]="line.rateSystem === ''">Choose one</option>
-                      @for (s of systems; track s) {
-                        <option [value]="s" [selected]="line.rateSystem === s">
-                          {{ systemName(s) }}
-                        </option>
-                      }
-                    </select>
+                  @if (problem("code", line.key); as message) {
+                    <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
                   }
-                  @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
-                    <p>
-                      <app-status kind="caution">Your rate</app-status>
-                      {{ why.text }}
-                    </p>
+                </div>
+                <div class="cell">
+                  <label [for]="id('modifiers', line.key)" class="cell-label">
+                    Modifiers
+                    @if (changed(line.key, "modifiers")) {
+                      <app-status kind="info" class="marker">Changed</app-status>
+                    }
+                  </label>
+                  <app-modifier-picker
+                    class="modifiers"
+                    [fieldId]="id('modifiers', line.key)"
+                    [line]="n"
+                    [date]="line.dateOfService || today"
+                    [value]="line.modifiers"
+                    [recommended]="need(line.key, 'modifiers')?.choices ?? []"
+                    [readOnly]="locked()"
+                    [invalid]="problem('modifiers', line.key) !== null"
+                    [describedBy]="describedBy('modifiers', line.key)"
+                    (changed)="set(line.key, 'modifiers', $event)"
+                    (left)="leave('modifiers', line.key)"
+                  />
+                  @if (problem("modifiers", line.key); as message) {
+                    <p class="error" [id]="id('modifiers', line.key) + '-error'">{{ message }}</p>
                   }
-                  @if (problem("suppliedRate", line.key); as message) {
-                    <p class="error" [id]="id('suppliedRate', line.key) + '-error'">
+                </div>
+                <div class="cell">
+                  <label [for]="id('dateOfService', line.key)" class="cell-label">
+                    Date of service
+                    @if (changed(line.key, "dateOfService")) {
+                      <app-status kind="info" class="marker">Changed</app-status>
+                    }
+                  </label>
+                  <input
+                    [id]="id('dateOfService', line.key)"
+                    type="date"
+                    [value]="line.dateOfService"
+                    [readOnly]="locked()"
+                    [attr.aria-label]="'Line ' + n + ' date of service'"
+                    [attr.aria-invalid]="problem('dateOfService', line.key) ? true : null"
+                    [attr.aria-describedby]="describedBy('dateOfService', line.key)"
+                    (input)="set(line.key, 'dateOfService', $any($event.target).value)"
+                    (blur)="leave('dateOfService', line.key)"
+                  />
+                  @if (problem("dateOfService", line.key); as message) {
+                    <p class="error" [id]="id('dateOfService', line.key) + '-error'">
                       {{ message }}
                     </p>
                   }
-                  <button
-                    type="button"
-                    class="link"
-                    [attr.aria-disabled]="locked()"
-                    [attr.aria-label]="'Remove your rate from line ' + n"
-                    (click)="!locked() && store.removeRate(line.key)"
-                  >
-                    Remove your rate
-                  </button>
                 </div>
-              }
-            </td>
-          </tr>
-        </tbody>
+                <div class="cell">
+                  <label [for]="id('units', line.key)" class="cell-label">
+                    Units
+                    @if (changed(line.key, "units")) {
+                      <app-status kind="info" class="marker">Changed</app-status>
+                    }
+                  </label>
+                  <input
+                    [id]="id('units', line.key)"
+                    class="units"
+                    type="text"
+                    inputmode="decimal"
+                    [placeholder]="unitsDefault(line.key)"
+                    [value]="line.units"
+                    [readOnly]="locked()"
+                    [attr.aria-label]="'Line ' + n + ' units'"
+                    [attr.aria-invalid]="problem('units', line.key) ? true : null"
+                    [attr.aria-describedby]="describedBy('units', line.key)"
+                    (input)="set(line.key, 'units', $any($event.target).value)"
+                    (blur)="leave('units', line.key)"
+                  />
+                  @if (problem("units", line.key); as message) {
+                    <p class="error" [id]="id('units', line.key) + '-error'">{{ message }}</p>
+                  }
+                </div>
+                @if (fields(line).includes("charge")) {
+                  <ng-container
+                    [ngTemplateOutlet]="extra"
+                    [ngTemplateOutletContext]="{ $implicit: line, field: 'charge', n }"
+                  />
+                }
+              </div>
+              <div class="details">
+                <div>
+                  @if (item(line.code); as item) {
+                    @if (account.aiOn()) {
+                      <app-explain [code]="item.code" [date]="line.dateOfService || null" />
+                    }
+                  }
+                  <!-- What the line needs and what needs attention stay in view; coverage and coding edits fold away. -->
+                  @if (inputs(line.key); as inputs) {
+                    @if (outsideDates(line)) {
+                      <p class="hint">
+                        Medicare has no rate loaded for this date. Available pricing dates:
+                        {{ ranges(inputs.availablePricingDates) }}
+                      </p>
+                    }
+                    @for (
+                      input of [need(line.key, "modifiers"), need(line.key, "units")];
+                      track $index
+                    ) {
+                      <!-- Units are explained only where a payment rule says what one is; the default is the placeholder. -->
+                      @if (
+                        input &&
+                        (input.input === "modifiers"
+                          ? line.modifiers.length === 0 && !wanting
+                          : input.rule)
+                      ) {
+                        <p class="hint">
+                          {{ input.input === "modifiers" ? "Modifiers" : "Units" }}:
+                          {{ input.reason }}
+                          @if (input.choices.length > 0) {
+                            Choices: {{ input.choices.join(", ") }}.
+                          }
+                        </p>
+                      }
+                    }
+                  }
+                  @if (inputs(line.key)?.coverage?.notCovered) {
+                    <p class="hint">
+                      <app-status kind="critical">Not covered</app-status>
+                      See About this code.
+                    </p>
+                  }
+                  @if (inputs(line.key)?.unavailable; as reason) {
+                    <app-status kind="muted">{{ reason.text }}</app-status>
+                  } @else if (rate?.kind === "none" && !wanting && rate.text) {
+                    <app-status kind="muted">{{ rate.text }}</app-status>
+                  }
+                  @if (inputs(line.key) || item(line.code)) {
+                    <details class="line-details">
+                      <summary>About this code</summary>
+                      @if (inputs(line.key)?.availablePricingDates; as dates) {
+                        @if (dates.length > 0) {
+                          <p class="hint">Available pricing dates: {{ ranges(dates) }}</p>
+                        }
+                      }
+                      @if (item(line.code); as item) {
+                        @if (preference.others(item); as others) {
+                          @if (others.length > 0) {
+                            <button
+                              type="button"
+                              class="link"
+                              [attr.aria-expanded]="isOpen('others-' + line.key)"
+                              [attr.aria-controls]="'others-' + line.key"
+                              (click)="toggle('others-' + line.key)"
+                            >
+                              Other descriptions ({{ others.length }})
+                            </button>
+                            <ul
+                              class="others"
+                              [id]="'others-' + line.key"
+                              [hidden]="!isOpen('others-' + line.key)"
+                            >
+                              @for (d of others; track d.text) {
+                                <li>
+                                  <span class="source">{{ d.source }} {{ d.type }}</span>
+                                  <app-clamped-text [text]="d.text" />
+                                </li>
+                              }
+                            </ul>
+                          }
+                        }
+                      }
+                      <!-- Coverage and coding edits follow the description they are about. -->
+                      @if (inputs(line.key)?.coverage; as coverage) {
+                        <p class="hint coverage">
+                          @if (coverage.notCovered) {
+                            <app-status kind="critical">Not covered</app-status>
+                          }
+                          {{ coverage.text }}
+                          @if (coverage.source) {
+                            <span class="source">{{ sourceText(coverage.source) }}</span>
+                          }
+                        </p>
+                      }
+                      @if (inputs(line.key)?.edits?.length) {
+                        <div class="hint coding-edits">
+                          <p class="edits-label">
+                            CMS coding edits, for reference; they change no amount:
+                          </p>
+                          <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
+                            @for (edit of inputs(line.key)!.edits; track $index) {
+                              <li>
+                                <!-- The source line names the edit table; without one, the text does. -->
+                                @if (!edit.source) {
+                                  {{ edit.table }}:
+                                }
+                                {{ edit.text.text }}
+                                @for (note of edit.notes; track note.reason) {
+                                  {{ note.text }}
+                                }
+                                @if (edit.source) {
+                                  <span class="source">{{ sourceText(edit.source) }}</span>
+                                }
+                                @if (edit.primaries.length) {
+                                  <details class="primaries">
+                                    <summary>Primary codes ({{ edit.primaries.length }})</summary>
+                                    <p>{{ edit.primaries.join(", ") }}</p>
+                                  </details>
+                                }
+                              </li>
+                            }
+                          </ul>
+                        </div>
+                      }
+                    </details>
+                  }
+                  @if (line.zip) {
+                    <p class="hint">ZIP code for this line: {{ line.zip }}</p>
+                  }
+                  @let shownFields = below(line);
+                  @if (shownFields.length > 0) {
+                    <div class="conditional">
+                      @for (field of shownFields; track field) {
+                        <ng-container
+                          [ngTemplateOutlet]="extra"
+                          [ngTemplateOutletContext]="{ $implicit: line, field, n }"
+                        />
+                      }
+                    </div>
+                  }
+                  @if (need(line.key, "qpStatus") || line.qpStatus !== "") {
+                    <div class="field">
+                      <label [for]="id('qpStatus', line.key)">
+                        Qualifying Alternative Payment Model participant for this line
+                        @if (changed(line.key, "qpStatus")) {
+                          <app-status kind="info" class="marker">Changed</app-status>
+                        }
+                      </label>
+                      <select
+                        [id]="id('qpStatus', line.key)"
+                        [disabled]="locked()"
+                        [value]="line.qpStatus"
+                        [attr.aria-describedby]="describedBy('qpStatus', line.key)"
+                        (change)="set(line.key, 'qpStatus', $any($event.target).value)"
+                      >
+                        <option value="">As for the worksheet</option>
+                        <option value="qp">Yes</option>
+                        <option value="notQp">No</option>
+                      </select>
+                      @if (problem("qpStatus", line.key); as message) {
+                        <p class="error" [id]="id('qpStatus', line.key) + '-error'">
+                          {{ message }}
+                        </p>
+                      }
+                    </div>
+                  }
+                  @if (line.rateFinding) {
+                    <p class="hint">
+                      <app-status kind="info">Rate from web lookup</app-status>
+                      Prices a separate estimate labeled as using it; the default estimate does not
+                      change.
+                      <button
+                        type="button"
+                        class="link"
+                        [attr.aria-disabled]="locked()"
+                        [attr.aria-label]="'Stop using the web rate on line ' + n"
+                        (click)="!locked() && store.useFinding(line.key, '')"
+                      >
+                        Stop using it
+                      </button>
+                    </p>
+                    @if (store.refusedRates().get(line.key); as why) {
+                      <p>
+                        <app-status kind="caution">Web rate not used</app-status>
+                        @if (why.reason === "rate_rules_missing") {
+                          Payment rules for this date aren't loaded. The web rate stays a reference,
+                          and the default estimate does not change.
+                        } @else {
+                          {{ why.text }}
+                        }
+                      </p>
+                    }
+                  }
+                  @if (showsRate(line)) {
+                    <div class="field rate">
+                      <label [for]="id('suppliedRate', line.key)">
+                        Your rate for one unit
+                        @if (changed(line.key, "suppliedRate")) {
+                          <app-status kind="info" class="marker">Changed</app-status>
+                        }
+                      </label>
+                      <input
+                        [id]="id('suppliedRate', line.key)"
+                        [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
+                        type="text"
+                        inputmode="decimal"
+                        [value]="line.suppliedRate"
+                        [readOnly]="locked()"
+                        [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
+                        [attr.aria-describedby]="
+                          describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
+                        "
+                        (input)="setRate(line.key, $any($event.target).value)"
+                        (blur)="leave('suppliedRate', line.key)"
+                      />
+                      <p class="hint" [id]="'rate-hint-' + line.key">
+                        The fee schedule amount for one unit, such as your Medicare contractor's
+                        published rate. It prices a separate estimate labeled as yours; the default
+                        estimate does not change.
+                      </p>
+                      @if (store.rateOffers().get(line.key); as system) {
+                        <p class="hint">Payment system: {{ systemName(system) }}</p>
+                      } @else {
+                        <label [for]="id('rateSystem', line.key)"
+                          >Payment system for your rate</label
+                        >
+                        <select
+                          [id]="id('rateSystem', line.key)"
+                          [attr.aria-label]="'Line ' + n + ' payment system for your rate'"
+                          [disabled]="locked()"
+                          (change)="store.setRateSystem(line.key, $any($event.target).value)"
+                        >
+                          <option value="" [selected]="line.rateSystem === ''">Choose one</option>
+                          @for (s of systems; track s) {
+                            <option [value]="s" [selected]="line.rateSystem === s">
+                              {{ systemName(s) }}
+                            </option>
+                          }
+                        </select>
+                      }
+                      @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
+                        <p>
+                          <app-status kind="caution">Your rate</app-status>
+                          {{ why.text }}
+                        </p>
+                      }
+                      @if (problem("suppliedRate", line.key); as message) {
+                        <p class="error" [id]="id('suppliedRate', line.key) + '-error'">
+                          {{ message }}
+                        </p>
+                      }
+                      <button
+                        type="button"
+                        class="link"
+                        [attr.aria-disabled]="locked()"
+                        [attr.aria-label]="'Remove your rate from line ' + n"
+                        (click)="!locked() && store.removeRate(line.key)"
+                      >
+                        Remove your rate
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+            </li>
+          }
+        </ol>
       }
-    </table>
-  }
-  <!-- A removed line leaves the table at once; until the next price, the note offers it back (WS-07). -->
-  @if (store.removed().length > 0) {
-    <ul class="removed-notes note" aria-label="Removed lines">
-      @for (r of store.removed(); track r.line.key) {
-        <!-- Undo comes first, so each note's Undo is in the same place whatever the note says. -->
-        <li>
+      <!-- A removed line leaves the table at once; until the next price, the note offers it back (WS-07). -->
+      @if (store.removed().length > 0) {
+        <ul class="removed-notes note" aria-label="Removed lines">
+          @for (r of store.removed(); track r.line.key) {
+            <!-- Undo comes first, so each note's Undo is in the same place whatever the note says. -->
+            <li>
+              <button
+                type="button"
+                class="link"
+                [attr.aria-disabled]="locked()"
+                [id]="'undo-remove-' + r.line.key"
+                [attr.aria-label]="'Undo removing line ' + (r.index + 1) + ', ' + summary(r.line)"
+                (click)="bringBack(r.line.key, $event)"
+              >
+                Undo
+              </button>
+              Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <!-- Every button keeps its place, dimmed while it has nothing to do, so steady presses stay on one button and typing moves
+     nothing (WS-07). Restore joins them with the first estimate. -->
+    <div class="bar">
+      <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
+        Add a line
+      </button>
+      <div class="edits" role="group" aria-label="Edits">
+        <button
+          id="edits-undo"
+          type="button"
+          [attr.aria-disabled]="!store.canUndo() || locked()"
+          (click)="undoEdit($event)"
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          [attr.aria-disabled]="!store.canRedo() || locked()"
+          (click)="redoEdit($event)"
+        >
+          Redo
+        </button>
+        @if (store.priced()) {
           <button
             type="button"
-            class="link"
-            [attr.aria-disabled]="locked()"
-            [id]="'undo-remove-' + r.line.key"
-            [attr.aria-label]="'Undo removing line ' + (r.index + 1) + ', ' + summary(r.line)"
-            (click)="bringBack(r.line.key, $event)"
+            [attr.aria-disabled]="!store.markers().pending || locked()"
+            (click)="restoreInputs($event)"
           >
-            Undo
+            Restore last priced inputs
           </button>
-          Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
-        </li>
-      }
-    </ul>
-  }
-</section>
-
-<!-- Every button keeps its place, dimmed while it has nothing to do, so steady presses stay on one button and typing moves
-     nothing (WS-07). Restore joins them with the first estimate. -->
-<div class="bar">
-  <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
-    Add a line
-  </button>
-  <div class="edits" role="group" aria-label="Edits">
-    <button
-      id="edits-undo"
-      type="button"
-      [attr.aria-disabled]="!store.canUndo() || locked()"
-      (click)="undoEdit($event)"
-    >
-      Undo
-    </button>
-    <button
-      type="button"
-      [attr.aria-disabled]="!store.canRedo() || locked()"
-      (click)="redoEdit($event)"
-    >
-      Redo
-    </button>
-    @if (store.priced()) {
-      <button
-        type="button"
-        [attr.aria-disabled]="!store.markers().pending || locked()"
-        (click)="restoreInputs($event)"
-      >
-        Restore last priced inputs
-      </button>
-    }
-  </div>
-  <!-- Price stays at the end of the row. Before it, one cell holds Changes pending, or the progress and Cancel while
-       pricing, sized for the wider: nothing beside Price appears or goes, so a second press never lands on Cancel. -->
-  <div class="price">
-    <div class="state">
-      <p role="status">
-        @if (store.markers().pending && !locked()) {
-          Changes pending
         }
-      </p>
-      <span class="busy" [class.idle]="!locked()">
-        <span class="progress" role="status">
-          @if (locked()) {
-            <span class="delayed">Pricing…</span>
-          }
-        </span>
-        <button type="button" (click)="cancel()">Cancel</button>
-      </span>
+      </div>
     </div>
-    <button
-      id="price"
-      type="button"
-      class="primary"
-      aria-keyshortcuts="Control+Enter Meta+Enter"
-      [attr.aria-disabled]="locked()"
-      (click)="price()"
-    >
-      {{ store.action() }}
-    </button>
   </div>
+  <app-price-panel [notice]="notice()" (price)="price()" (canceled)="cancel()" />
 </div>
-@if (store.failure(); as failure) {
-  <p class="error" role="alert">{{ failure }}</p>
-}
 
 <!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
 @defer (on idle) {
@@ -1082,7 +1080,7 @@
 } @placeholder {
   <section class="estimate" aria-labelledby="estimate-heading">
     <h2 id="estimate-heading">Estimate</h2>
-    <p class="empty">Add a line and choose Price to see the estimate.</p>
+    <p class="empty-note">What Medicare pays, what the patient pays and the math show here.</p>
   </section>
 }
 @if (lookupStart(); as start) {
@@ -1090,3 +1088,70 @@
     <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
   }
 }
+
+<!-- A field a line shows only when its code needs it (WS-02), with why it is asked. -->
+<ng-template #extra let-line let-field="field" let-n="n">
+  @let why = need(line.key, field);
+  <div class="field">
+    <label [for]="id(field, line.key)">
+      {{ nameOf(field) }}
+      @if (changed(line.key, field)) {
+        <app-status kind="info" class="marker">Changed</app-status>
+      }
+    </label>
+    <input
+      [id]="id(field, line.key)"
+      [attr.aria-label]="'Line ' + n + ' ' + nameOf(field).toLowerCase()"
+      type="text"
+      [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
+      [value]="line[field]"
+      [readOnly]="locked()"
+      [attr.aria-invalid]="problem(field, line.key) ? true : null"
+      [attr.aria-describedby]="describedBy(field, line.key)"
+      (input)="set(line.key, field, $any($event.target).value)"
+      (blur)="leave(field, line.key)"
+    />
+    @if (why) {
+      <button
+        type="button"
+        class="link why"
+        aria-label="Why am I being asked this?"
+        [attr.aria-expanded]="isOpen('why-' + field + '-' + line.key)"
+        [attr.aria-controls]="'why-' + field + '-' + line.key"
+        (click)="toggle('why-' + field + '-' + line.key)"
+      >
+        Why?
+      </button>
+      <div
+        class="hint why-text"
+        [id]="'why-' + field + '-' + line.key"
+        [hidden]="!isOpen('why-' + field + '-' + line.key)"
+      >
+        <p>{{ why.reason }}</p>
+        @if (why.indicator; as indicator) {
+          <p>
+            {{ indicator.name }}: {{ indicator.value }}
+            <span class="source">({{ sourceText(indicator.source) }})</span>
+          </p>
+        }
+        @if (rules.find(why.rule); as rule) {
+          <p>
+            <!-- The rule is named unless the reason above already says it. -->
+            @if (!why.reason.toLowerCase().includes(rule.name.toLowerCase())) {
+              Rule: {{ rule.name }}.
+            }
+            Source:
+            @for (c of rule.sources; track c.url; let last = $last) {
+              <a [href]="c.url" rel="noopener noreferrer" target="_blank"
+                >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a
+              >{{ last ? "" : "; " }}
+            }
+          </p>
+        }
+      </div>
+    }
+    @if (problem(field, line.key); as message) {
+      <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
+    }
+  </div>
+</ng-template>

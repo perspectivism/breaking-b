@@ -134,6 +134,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         var page = await ReadyAsync(1280);
         await page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First.ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
         return await page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).ScreenshotAsync(Shot());
     }
 
@@ -358,7 +359,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             await page.GetByLabel("Line 1 code").FillAsync(Cane);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
             await page.GetByLabel("Line 1 date of service").FillAsync("2027-02-01");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Look up the rate on the web · Paid lookup" }).ClickAsync();
             var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
             web.Foundry.Searched([LookupPage]).Answer(new
@@ -400,15 +401,15 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return id;
     }
 
-    /// <summary>First-run setup's Licenses step with the CPT license's synthetic text open (ADM-10, CPT-04).</summary>
+    /// <summary>First-run setup's first page with the CPT license's synthetic text open (ADM-10, CPT-04).</summary>
     private async Task<byte[]> SetupLicensesAsync()
     {
         await SetUpAsync(false);
         try
         {
-            var page = await OpenAsync(1280, "/", "Set up Breaking B", "Admin");
+            var page = await OpenAsync(1280, "/", "Start pricing in one click", "Admin");
             var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
-            await cpt.GetByText("Read the license").ClickAsync();
+            await cpt.GetByText("Read the license and what you confirm").ClickAsync();
             await Expect(cpt.Locator("pre")).ToBeVisibleAsync();
             return await page.Locator("main").ScreenshotAsync(Shot());
         }
@@ -427,9 +428,10 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         await web.Services.GetRequiredService<InstanceGates>().RefreshAsync(TestContext.Current.CancellationToken);
     }
 
-    private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled };
+    // What floats over the page as it scrolls is left out: it belongs to no part shown.
+    private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled, Style = "app-to-top { display: none }" };
 
-    private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Worksheet", string? roles = null, string? identity = null)
+    private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Price a claim", string? roles = null, string? identity = null)
     {
         var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: identity ?? $"screenshots-{Guid.NewGuid():N}", roles: roles);
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
@@ -470,7 +472,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     private async Task<IPage> PricedAsync(int width, string? charge = null)
     {
         var page = await ReadyAsync(width, charge);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         return page;
     }

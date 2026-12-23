@@ -45,6 +45,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 .claim h4 {
@@ -94,13 +95,10 @@ button.bar[aria-pressed="true"] {
 }
 
 .fill {
+  // Neutral is the text color, which it inherits.
   display: block;
   height: 100%;
   background: currentcolor;
-}
-
-.fill.neutral {
-  color: var(--color-neutral);
 }
 
 .fill.info {
@@ -113,12 +111,6 @@ button.bar[aria-pressed="true"] {
 
 .fill.critical {
   color: var(--color-critical);
-}
-
-.split {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
 }
 
 .filters {
@@ -158,24 +150,6 @@ button.bar[aria-pressed="true"] {
 }
 
 // The results table scrolls inside its region, its header in view.
-// On a phone its rows are cards in the page instead. A code, its modifiers, a date and an amount never break inside;
-// a reason wraps in a column wide enough to read.
-@media (width > 40rem) {
-  .results {
-    max-height: 70vh;
-    overflow: auto;
-  }
-
-  .results :is(.code, .date, td.amount, button) {
-    white-space: nowrap;
-    overflow-wrap: normal;
-  }
-
-  .results .reason {
-    min-width: 12rem;
-  }
-}
-
 .results thead th {
   position: sticky;
   top: 0;

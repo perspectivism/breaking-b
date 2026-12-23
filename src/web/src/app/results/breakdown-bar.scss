@@ -13,10 +13,18 @@ figcaption {
 // Segments differ by fill pattern as well as color (DSN-06): solid, hatched and outlined.
 .bar {
   display: flex;
-  height: var(--space-4);
+  height: var(--space-5);
   overflow: hidden;
   border: 1px solid var(--color-control);
   border-radius: var(--radius-control);
+  transform-origin: left;
+  animation: draw var(--motion-bar) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 .medicare {

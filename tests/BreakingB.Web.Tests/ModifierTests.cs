@@ -25,7 +25,7 @@ public sealed class ModifierTests(ModifierTests.App web) : IClassFixture<Modifie
         await page.GotoAsync("/");
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
-        await Expect(page.GetByText("Choices: NU.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Add modifier NU to see the rate")).ToBeVisibleAsync();
 
         // On focus: the recommended modifier, with its description.
         var field = page.GetByRole(AriaRole.Combobox, new() { Name = "Line 1 modifiers, separated by spaces" });

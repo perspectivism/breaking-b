@@ -106,15 +106,15 @@ screenshots:
     state: '"synthetic" typed in the search box, with its ranked codes open.'
     viewport: 1280
     theme: light
-    alt: The search box with "synthetic" typed and three ranked codes below it, each with its description.
+    alt: The Price a claim screen with "synthetic" typed in the search box and three ranked codes below it, each with its description, and the panel with the Price claim button beside them.
     usedIn:
       - docs/search.md
   - file: setup-licenses.png
     page: First-run setup
-    state: An Admin on an instance not yet set up, at the Licenses step, with the CPT license's synthetic text open.
+    state: An Admin on an instance not yet set up, on its first page, with the CPT license's synthetic text open.
     viewport: 1280
     theme: light
-    alt: "First-run setup at the Licenses step: Accept all unticked, and the CPT license with what it covers, its synthetic text open under Read the license, its I accept box unticked and the statements accepting it confirms."
+    alt: "First-run setup's first page: each license with what it covers, the CPT license's statements and synthetic text open under Read the license and what you confirm, and the Accept all and start pricing button."
     usedIn:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png
@@ -130,7 +130,7 @@ screenshots:
     state: A line for the cane with NU on 2026-05-01, with the charge field the code needs and the reason for it open.
     viewport: 1280
     theme: light
-    alt: A worksheet line for a synthetic cane with its description, available pricing dates and modifier choices, and the charge field the code needs, with the reason for asking shown below it.
+    alt: The search box above a line for a synthetic cane with its description, its Medicare rate of $100.00, its code, modifier, date and units, and the charge field the code needs, with the reason for asking open below it.
     usedIn:
       - docs/pricing-explanations.md
   - file: worksheet-hospital.png

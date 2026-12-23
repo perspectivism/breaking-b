@@ -10,8 +10,9 @@ import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
+import { ToTop } from './shell/to-top';
 
-/** Every screen's header (name, the screens, help) and footer (About, glossary, theme, version). */
+/** Every screen's header (name, the screens, theme, help) and footer (About, glossary, version). */
 @Component({
   imports: [
     HelpPanel,
@@ -21,6 +22,7 @@ import { ThemeSwitch } from './shell/theme-switch';
     SetupWizard,
     Status,
     ThemeSwitch,
+    ToTop,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',
@@ -52,11 +54,11 @@ export class App {
   );
   /**
    * What an Admin should look at, as one sentence, or null when nothing waits (ING-07, ING-14). The Status page lists
-   * the same under Needs attention, so the banner is left off there.
+   * the same under Needs attention, so the banner is left off Administration, whose menu then never moves.
    */
   protected readonly attention = computed(() => {
     const state = this.account.state();
-    if (state.kind !== 'signedIn' || this.url().startsWith('/admin/status')) return null;
+    if (state.kind !== 'signedIn' || this.url().startsWith('/admin')) return null;
     const parts = [
       state.heldReleases === 1
         ? '1 release is held'

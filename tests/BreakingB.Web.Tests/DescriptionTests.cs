@@ -27,7 +27,8 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await page.GetByLabel("Line 1 code").FillAsync(App.Walker);
 
         // The long description first; the short one behind a collapsed control, with its source.
-        await Expect(page.Locator(".details .description")).ToHaveTextAsync(App.LongText);
+        await Expect(page.Locator(".line .description")).ToHaveTextAsync(App.LongText);
+        await page.GetByText("About this code").ClickAsync();
         var others = page.GetByRole(AriaRole.Button, new() { Name = "Other descriptions (1)" });
         await Expect(others).ToHaveAttributeAsync("aria-expanded", "false");
         await others.ClickAsync();
@@ -41,7 +42,8 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await page.GotoAsync("/");
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line", Exact = true }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(App.Walker);
-        await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic folding walker");
+        await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic folding walker");
+        await page.GetByText("About this code").ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Other descriptions (1)" }).ClickAsync();
         var more = page.Locator(".others").GetByRole(AriaRole.Button, new() { Name = "Show more" });
         await Expect(more).ToBeVisibleAsync();

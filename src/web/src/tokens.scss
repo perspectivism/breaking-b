@@ -6,21 +6,29 @@
   color-scheme: light dark;
 
   // Surfaces and text.
-  --color-background: light-dark(#f7f8fa, #12161c);
-  --color-surface: light-dark(#ffffff, #1b212a);
-  --color-text: light-dark(#1a2230, #e8ecf2);
-  --color-text-secondary: light-dark(#4e5a6b, #a9b4c3);
-  --color-line: light-dark(#d5dbe3, #364150);
-  --color-control: light-dark(#7b8594, #7d8899);
+  --color-background: light-dark(#eef2f4, #0d1418);
+  --color-surface: light-dark(#ffffff, #162026);
+  --color-text: light-dark(#10212a, #eaf1f4);
+  --color-text-secondary: light-dark(#4c5e68, #a3b4bd);
+  --color-line: light-dark(#d9e2e6, #2a3840);
+  --color-control: light-dark(#74848d, #7b8d97);
   --color-accent: light-dark(#0b5c7a, #6cc5e6);
   --color-on-accent: light-dark(#ffffff, #12161c);
-  --color-highlight: light-dark(#e3f0f6, #20394a);
+  --color-highlight: light-dark(#e2f1f6, #173340);
 
   // Buttons under the pointer: a button turns --color-highlight on hover and --color-pressed while pressed;
   // a primary button deepens its accent.
   --color-pressed: light-dark(#c9e2ec, #2c5068);
   --color-accent-hover: light-dark(#084a63, #8fd4ed);
   --color-accent-pressed: light-dark(#05384c, #b0e2f4);
+
+  // The panel that holds the claim's main button: the same deep ground in both themes, so the button always stands out.
+  --color-panel: light-dark(#0e5b79, #0e5b79);
+  --color-panel-deep: light-dark(#0a3a4e, #0a3a4e);
+  --color-on-panel: light-dark(#ffffff, #ffffff);
+  --color-on-panel-secondary: light-dark(#d3e8f0, #d3e8f0);
+  --color-panel-notice: light-dark(#ffd27a, #ffd27a);
+  --color-on-panel-notice: light-dark(#3a2600, #3a2600);
 
   // Status (DSN-06): each means one thing everywhere, always with an icon and a word.
   --color-neutral: var(--color-text);
@@ -35,10 +43,10 @@
   --font-size-small: 0.875rem;
   --font-size-body: 1rem;
   --font-size-large: 1.25rem;
-  --font-size-heading: 1.5rem;
-  --font-size-amount: 2rem;
+  --font-size-heading: 1.875rem;
+  --font-size-amount: 2.5rem;
 
-  // Space, corners and elevation (popovers and dialogs only).
+  // Space, corners and elevation: cards lie just above the page; popovers and dialogs float over it.
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -46,15 +54,21 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --radius-control: 0.25rem;
-  --radius-card: 0.5rem;
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+  --radius-panel: 1.25rem;
   --shadow-raised: 0 0.25rem 1rem light-dark(#1a223033, #00000080);
+  --shadow-card:
+    0 0.0625rem 0.125rem light-dark(#10212a14, #00000066),
+    0 0.5rem 1.5rem light-dark(#10212a12, #00000055);
   --width-text: 75rem;
   --target-size: 1.5rem;
+  --control-size: 2.75rem;
 
   // Motion (DSN-07) and the progress delay (WS-07).
-  --motion-small: 120ms;
-  --motion-large: 200ms;
+  --motion-small: 150ms;
+  --motion-large: 280ms;
+  --motion-bar: 700ms;
   --motion-easing: ease-out;
   --progress-delay: 300ms;
 }
@@ -71,5 +85,6 @@
   :root {
     --motion-small: 0s;
     --motion-large: 0s;
+    --motion-bar: 0s;
   }
 }

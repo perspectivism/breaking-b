@@ -4,7 +4,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 
 ## Searching
 
-![The search box with "synthetic" typed and three ranked codes below it, each with its description.](screenshots/search.png)
+![The Price a claim screen with "synthetic" typed in the search box and three ranked codes below it, each with its description, and the panel with the Price claim button beside them.](screenshots/search.png)
 
 - Results update as you type, ranked: the exact code first, then codes that start with what you typed, then descriptions with your words or near spellings.
 - When an Admin has turned AI on and the descriptions are indexed, a search with a word of three or more letters also finds descriptions close in meaning, such as _stick_ for a cane. Results found both ways rank higher. A code or part of one is searched as text only, and so is any search when AI is unavailable.

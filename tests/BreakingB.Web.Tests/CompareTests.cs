@@ -103,7 +103,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
         await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
         await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
         return page;

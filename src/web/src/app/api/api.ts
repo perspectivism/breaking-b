@@ -108,6 +108,11 @@ export class Api {
     return this.http.post<Schemas['PriceResponse']>('/api/v1/price', body);
   }
 
+  /** The same prices for rates shown while a person types (WS-08). */
+  previewPrice(body: Schemas['PriceRequestBody']): Observable<Schemas['PriceResponse']> {
+    return this.http.post<Schemas['PriceResponse']>('/api/v1/price?preview=true', body);
+  }
+
   requiredInputs(body: Schemas['PriceRequestBody']): Observable<Schemas['RequiredInputsResponse']> {
     return this.http.post<Schemas['RequiredInputsResponse']>('/api/v1/required-inputs', body);
   }

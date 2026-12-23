@@ -35,7 +35,7 @@ public sealed class InjectionTests(InjectionTests.App web) : IClassFixture<Injec
         };
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
 
         // A code description from CMS's file, in search and on the line it adds.
         var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });

@@ -246,16 +246,19 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             </section>
           }
-          <ul class="facts" aria-label="Facts">
-            <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
-            <li>{{ f.geography.join(', ') }}</li>
-            @for (d of f.defaults; track d.reason) {
-              <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
-              @if (!pricedOnlySaid() || d.reason !== 'priced_lines_only') {
-                <li>{{ d.text }}</li>
+          <details class="assumed">
+            <summary>What this estimate assumes</summary>
+            <ul class="facts" aria-label="Facts">
+              <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
+              <li>{{ f.geography.join(', ') }}</li>
+              @for (d of f.defaults; track d.reason) {
+                <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
+                @if (!pricedOnlySaid() || d.reason !== 'priced_lines_only') {
+                  <li>{{ d.text }}</li>
+                }
               }
-            }
-          </ul>
+            </ul>
+          </details>
         </div>
         @if (items.length > 0) {
           <aside class="attention" [attr.aria-labelledby]="prefix() + group.key + '-attention'">

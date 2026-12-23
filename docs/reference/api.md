@@ -177,6 +177,10 @@ Response `200`:
 
 Price one line or an encounter. Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.
 
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `preview` | query | no | boolean | True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. |
+
 **Body:** [PriceRequestBody](#pricerequestbody)
 
 **Responses:** 200 [PriceResponse](#priceresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 422 [UnpricedBody](#unpricedbody) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)

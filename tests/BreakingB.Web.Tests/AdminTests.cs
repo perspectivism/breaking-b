@@ -368,7 +368,16 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         var admin = await web.OpenAsync(identity: "setup-admin", roles: "Admin");
         await admin.GotoAsync("/");
         // The wizard is loaded on demand, which can take longer than the default wait while the whole suite runs.
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Start pricing in one click" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+        // It opens on one page with one main button, every license with what accepting it confirms; nothing is accepted
+        // until it is chosen (CPT-04). Choosing instead takes the two steps.
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Accept all and start pricing" })).ToBeVisibleAsync();
+        await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
+        await Expect(admin.GetByLabel("CPT codes and descriptions: license text")).ToContainTextAsync("Synthetic license text");
+        await FitsEveryWidthAsync(admin, "Start pricing in one click");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Choose licenses and settings" }).ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeVisibleAsync();
         // Step 1 lists every license with its text folded, none ticked: Breaking B never accepts for anyone (CPT-04).
         var accept = admin.GetByLabel("Accept all", new() { Exact = false });
         await Expect(accept).Not.ToBeCheckedAsync();
@@ -438,7 +447,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(admin.GetByLabel("Programs that may run paid web lookups", new() { Exact = false })).ToHaveCountAsync(0);
 
         // Buttons answer the pointer (DSN-01): plain and primary alike.
-        await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Back" }));
+        await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }));
         await AnswersThePointerAsync(admin, admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }));
 
         // Finish checks the folded fields too: with them folded, it opens them and focuses the first error (DSN-09).
@@ -453,7 +462,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
 
         // Finish opens the worksheet, with the load of this year above it until it ends (ADM-10).
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Worksheet", Level = 1 })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
         await Expect(admin.GetByRole(AriaRole.Status).Filter(new() { HasText = $"{DateTime.Now.Year}" }).First).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
@@ -512,5 +521,29 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(button).ToHaveCSSAsync("transform", "matrix(1, 0, 0, 1, 0, 1)");
         await page.Mouse.MoveAsync(0, 0);
         await page.Mouse.UpAsync();
+    }
+}
+
+/// <summary>First-run setup with its one main button (ADM-10), on an instance of its own.</summary>
+public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixture<SetupScreenTests.App>
+{
+    // Accept all and start pricing accepts every license offered, keeps the defaults and opens the claim, with the load
+    // of the current year above it (ADM-10, CPT-04).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-04")]
+    public async Task One_button_accepts_the_licenses_and_opens_the_first_claim()
+    {
+        var admin = await web.OpenAsync(identity: "one-button-admin", roles: "Admin");
+        await admin.GotoAsync("/");
+        var start = admin.GetByRole(AriaRole.Button, new() { Name = "Accept all and start pricing" });
+        await Expect(start).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByText("Choosing this accepts every license above and confirms its statements.")).ToBeVisibleAsync();
+        await start.ClickAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+        await admin.GotoAsync("/admin/licenses");
+        await Expect(admin.GetByText("Accepted by", new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept the ") })).ToHaveCountAsync(0);
     }
 }

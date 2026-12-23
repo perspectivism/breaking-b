@@ -129,7 +129,8 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 
 | Web app | REST | MCP |
 | --- | --- | --- |
-| **Price**, **Reprice** | `POST /api/v1/price` | `price` |
+| A line's Medicare rate, before pricing | `POST /api/v1/price?preview=true`, `amounts.feeSchedule` | `price` |
+| **Price claim**, **Reprice claim** | `POST /api/v1/price` | `price` |
 | Search for a code or a service | `POST /api/v1/codes/search`, `byCode`, `load` | `search_codes`, `byCode`, `load` |
 | Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |
 | Why am I being asked this? | `POST /api/v1/required-inputs`, `reason`, `rule`, `indicator` | `get_required_inputs`, `reason`, `rule`, `indicator` |
@@ -171,7 +172,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, Licenses, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/licenses`, `GET /api/v1/admin/cpt` | none |
-| Setup: **I accept**, **Accept all**, **Finish setup** | `GET /api/v1/admin/setup`, `GET /api/v1/admin/licenses`, `POST /api/v1/admin/setup` with the CPT license, `POST /api/v1/admin/licenses/acceptances` for the others, `POST /api/v1/catalog/loads` with `year` | none |
+| Setup: **I accept**, **Accept all and start pricing**, **Accept all**, **Finish setup** | `GET /api/v1/admin/setup`, `GET /api/v1/admin/licenses`, `POST /api/v1/admin/setup` with the CPT license, `POST /api/v1/admin/licenses/acceptances` for the others, `POST /api/v1/catalog/loads` with `year` | none |
 | Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
 | Releases: **Approve**, **Reject**, **Retry**, **Keep**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `keep`, `roll_back` | none |

@@ -206,6 +206,8 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md`, `docs/pricing-explanations.md` |
 | WS-06 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
 | WS-07 | B7, B10 | Web | browser | `docs/pricing-explanations.md` |
+| WS-08 | B7 | Web, API | unit, browser | `docs/pricing-explanations.md` |
+| WS-09 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
 | RES-01 | B7, C1, E2 | Web | browser | `docs/pricing-explanations.md` |
 | RES-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-03 | B10 | Web, Ai | browser, AI (fakes) | `docs/ai-features.md` |

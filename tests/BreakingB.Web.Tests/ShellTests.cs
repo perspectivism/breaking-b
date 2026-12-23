@@ -48,28 +48,103 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // The theme switch is in the header on every screen, with the tools (DSN-01).
     [Fact]
     [Trait("Req", "A11Y-01")]
-    public async Task The_theme_list_shows_its_focus_ring_for_the_keyboard_and_not_after_a_click()
+    [Trait("Req", "DSN-01")]
+    public async Task The_theme_switch_is_in_the_header_and_works_by_keyboard()
     {
         var page = await web.OpenAsync(scheme: ColorScheme.Light);
         await page.GotoAsync("/");
-        var theme = page.GetByLabel("Theme");
-        const string outline = "e => getComputedStyle(e).outlineStyle";
+        var theme = page.GetByRole(AriaRole.Banner).GetByRole(AriaRole.Button, new() { Name = "Use the dark theme" });
+        await theme.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Banner).GetByRole(AriaRole.Button, new() { Name = "Use the light theme" })).ToBeFocusedAsync();
+        Assert.Equal("dark", await page.EvaluateAsync<string>("document.documentElement.dataset.theme"));
+        await Expect(page.GetByRole(AriaRole.Contentinfo).GetByText("Theme")).ToHaveCountAsync(0);
+    }
 
-        await theme.ClickAsync();
-        Assert.Equal("none", await theme.EvaluateAsync<string>(outline));
+    // Going between screens moves nothing in the header or the Administration menu, whatever each screen's height; the
+    // chosen link is marked by a tint alone, and no link is underlined on hover (DSN-03, DSN-04).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "DSN-03")]
+    [Trait("Req", "DSN-04")]
+    public async Task Choosing_a_screen_moves_no_link(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"admin-{Guid.NewGuid():N}", roles: "Admin");
+        const string places = """
+            selector => [...document.querySelectorAll(selector)].map(a => {
+              const r = a.getBoundingClientRect();
+              return `${a.textContent.trim()} ${Math.round(r.left * 10)} ${Math.round(r.width * 10)} ${Math.round(r.top + window.scrollY)}`;
+            }).join('; ')
+            """;
+        await page.GotoAsync("/admin/status");
+        var menu = page.GetByRole(AriaRole.Navigation, new() { Name = "Administration" });
+        await Expect(menu.GetByRole(AriaRole.Link)).Not.ToHaveCountAsync(0);
+        Assert.Equal("stable", await page.EvaluateAsync<string>("() => getComputedStyle(document.documentElement).scrollbarGutter"));
+        var before = await page.EvaluateAsync<string>(places, "nav a");
+        foreach (var name in await menu.GetByRole(AriaRole.Link).AllInnerTextsAsync())
+        {
+            var link = menu.GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+            await link.HoverAsync();
+            Assert.Equal("none", await link.EvaluateAsync<string>("a => getComputedStyle(a).textDecorationLine"));
+            await link.ClickAsync();
+            await Expect(link).ToHaveAttributeAsync("aria-current", "page");
+            Assert.Equal(before, await page.EvaluateAsync<string>(places, "nav a"));
+        }
 
-        // The list is open after the click; its first key closes it, the next reaches the closed list.
-        await page.Keyboard.PressAsync("Escape");
-        await page.Keyboard.PressAsync("Shift");
-        Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
+        var main = page.GetByRole(AriaRole.Navigation, new() { Name = "Main" });
+        before = await page.EvaluateAsync<string>(places, "header nav a");
+        foreach (var name in await main.GetByRole(AriaRole.Link).AllInnerTextsAsync())
+        {
+            var link = main.GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+            await link.HoverAsync();
+            Assert.Equal("none", await link.EvaluateAsync<string>("a => getComputedStyle(a).textDecorationLine"));
+            await link.ClickAsync();
+            await Expect(link).ToHaveAttributeAsync("aria-current", "page");
+            Assert.Equal(before, await page.EvaluateAsync<string>(places, "header nav a"));
+        }
+    }
 
-        // The theme is in the footer, after the Glossary link.
-        await page.GetByRole(AriaRole.Contentinfo).GetByRole(AriaRole.Link, new() { Name = "Glossary" }).FocusAsync();
-        await page.Keyboard.PressAsync("Tab");
-        await Expect(theme).ToBeFocusedAsync();
-        Assert.Equal("solid", await theme.EvaluateAsync<string>(outline));
+    // Back to top never covers the claim's main button on a phone (WS-09).
+    [Fact]
+    [Trait("Req", "DSN-03")]
+    [Trait("Req", "WS-09")]
+    public async Task Back_to_top_stays_clear_of_Price_claim()
+    {
+        var page = await web.OpenAsync(375);
+        await page.GotoAsync("/");
+        for (var n = 1; n <= 4; n++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        }
+
+        await page.EvaluateAsync("() => window.scrollTo(0, 1000)");
+        var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
+        await Expect(top).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(400);
+        var button = (await top.BoundingBoxAsync())!;
+        var panel = (await page.Locator("app-price-panel").BoundingBoxAsync())!;
+        Assert.True(button.Y + button.Height <= panel.Y, $"Back to top ends at {button.Y + button.Height}, over the panel at {panel.Y}.");
+    }
+
+    // Back to top shows past the first screen, and takes the page and the focus to the start (DSN-03).
+    [Fact]
+    [Trait("Req", "DSN-03")]
+    public async Task Back_to_top_shows_once_scrolled_and_returns_to_the_start()
+    {
+        var page = await web.OpenAsync(375);
+        await page.GotoAsync("/glossary");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Glossary", Level = 1 })).ToBeVisibleAsync();
+        var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
+        await Expect(top).ToHaveCountAsync(0);
+        await page.EvaluateAsync("() => window.scrollTo(0, document.documentElement.scrollHeight)");
+        await top.ClickAsync();
+        await Expect(top).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("() => window.scrollY === 0");
+        await Expect(page.Locator("#main")).ToBeFocusedAsync();
     }
 
     [Fact]
@@ -80,7 +155,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         await page.GotoAsync("/");
         var light = await BackgroundAsync(page);
 
-        await page.GetByLabel("Theme").SelectOptionAsync("dark");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Use the dark theme" }).ClickAsync();
         Assert.NotEqual(light, await BackgroundAsync(page));
         Assert.Equal("dark", await page.EvaluateAsync<string>("document.documentElement.dataset.theme"));
 
@@ -92,7 +167,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
             """);
         await page.ReloadAsync();
         Assert.Equal("dark", await page.EvaluateAsync<string>("window.__themeBeforeApp"));
-        await Expect(page.GetByLabel("Theme")).ToHaveValueAsync("dark");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use the light theme" })).ToBeVisibleAsync();
         Assert.Empty(await page.ViolationsAsync());
     }
 
@@ -105,7 +180,10 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         var light = await web.OpenAsync(scheme: ColorScheme.Light);
         await light.GotoAsync("/");
 
-        await Expect(dark.GetByLabel("Theme")).ToHaveValueAsync("system");
+        // Used and used again, the switch goes back to following the system: nothing stays saved.
+        await dark.GetByRole(AriaRole.Button, new() { Name = "Use the light theme" }).ClickAsync();
+        await dark.GetByRole(AriaRole.Button, new() { Name = "Use the dark theme" }).ClickAsync();
+        Assert.Null(await dark.EvaluateAsync<string?>("() => localStorage.getItem('breakingb.theme')"));
         Assert.NotEqual(await BackgroundAsync(light), await BackgroundAsync(dark));
     }
 
