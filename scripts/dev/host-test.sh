@@ -48,7 +48,9 @@
 # Kubernetes configuration are never touched.
 #
 # Writes .tmp/host-test-result.json: candidate commit, tool versions,
-# timings and pass or fail per step; no credentials.
+# timings and pass or fail per step; no credentials. What the steps print,
+# a failed step's diagnosis included, is also in .tmp/host-test.log until
+# the next run.
 # Needs docker (with Compose 2.24 or later), kind, kubectl, helm, jq,
 # yq and git (scripts/dev/install-host-tools.sh pins kind, kubectl, helm
 # and yq). Exit 0 when every step passed, 1 otherwise, 2 on usage.
@@ -121,6 +123,9 @@ export KUBECONFIG="$kubeconfig"
 export HOST_TEST_TAG="$tag"
 compose_files=(-f "$tree/compose.yaml" -f "$tree/scripts/dev/host-test/compose.host-test.yaml")
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+mkdir -p "$repo/.tmp"
+log="$repo/.tmp/host-test.log"
+printf 'host-test of %s, started %s\n' "$commit" "$started_at" >"$log"
 steps_file="$work/steps.jsonl"
 : >"$steps_file"
 failed=0
@@ -145,21 +150,21 @@ dc() { env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME docker co
 step() {
   local name="$1" start rc
   shift
-  say "$name"
+  say "$name" | tee -a "$log"
   start="$(date +%s)"
   set +e
   (
     set -e
     "$@"
-  )
-  rc=$?
+  ) 2>&1 | tee -a "$log"
+  rc="${PIPESTATUS[0]}"
   set -e
   jq -cn --arg name "$name" --arg result "$([ "$rc" -eq 0 ] && echo pass || echo fail)" \
     --argjson seconds $(($(date +%s) - start)) '{name: $name, result: $result, seconds: $seconds}' >>"$steps_file"
   if [ "$rc" -ne 0 ]; then
     failed=1
-    ( set +e; diagnose "$1" ) >&2 2>&1 || true
-    echo "host-test: step failed: $name" >&2
+    ( set +e; diagnose "$1" ) 2>&1 | tee -a "$log" >&2 || true
+    echo "host-test: step failed: $name" | tee -a "$log" >&2
     exit 1
   fi
 }
@@ -241,7 +246,7 @@ cleanup() {
   if [ "$failed" -eq 0 ]; then
     echo "host-test: passed $commit"
   else
-    echo "host-test: FAILED $commit (.tmp/host-test-result.json)" >&2
+    echo "host-test: FAILED $commit (.tmp/host-test-result.json, .tmp/host-test.log)" >&2
   fi
   exit "$([ "$failed" -eq 0 ] && echo 0 || echo 1)"
 }

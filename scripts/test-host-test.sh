@@ -82,9 +82,11 @@ touch "$FAKE/up-fails" "$FAKE/down-fails"
 t2() {
   ! run && grep -q "could not remove Compose project breaking-b-host-test-" "$FAKE/out" &&
     grep -q " down --volumes " "$FAKE/docker.log" && ! grep -qs "^delete cluster" "$FAKE/kind.log" &&
-    [[ $(jq -r .result "$WORK/repo/.tmp/host-test-result.json") == fail ]]
+    [[ $(jq -r .result "$WORK/repo/.tmp/host-test-result.json") == fail ]] &&
+    grep -q "^== Compose containers" "$WORK/repo/.tmp/host-test.log" &&
+    grep -q "^host-test: step failed: Compose: build, start and smoke test" "$WORK/repo/.tmp/host-test.log"
 }
-check "a run removes the Compose project it started, reports a removal that fails, and never deletes a cluster it did not create" t2
+check "a run removes the Compose project it started, reports a removal that fails, and never deletes a cluster it did not create; its log keeps the diagnosis" t2
 
 world
 run || true
