@@ -352,18 +352,18 @@
           @if (s.totals.length === 0) {
             <p class="hint">No line has an allowed amount.</p>
           } @else {
-            <div class="scroll" tabindex="0" role="region" aria-label="Allowed totals">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Payment system</th>
-                    <th scope="col">Priced</th>
-                    <th scope="col" class="amount">Allowed</th>
-                    <th scope="col">Lines included</th>
-                    <th scope="col">Complete</th>
+            <div class="scroll cards" tabindex="0" role="region" aria-label="Allowed totals">
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Payment system</th>
+                    <th role="columnheader" scope="col">Priced</th>
+                    <th role="columnheader" scope="col" class="amount">Allowed</th>
+                    <th role="columnheader" scope="col">Lines included</th>
+                    <th role="columnheader" scope="col">Complete</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   @for (
                     t of s.totals;
                     track t.paymentSystem +
@@ -371,32 +371,34 @@
                       (t.referenceDate ?? "") +
                       (t.geography ?? "")
                   ) {
-                    <tr>
-                      <th scope="row">
+                    <tr role="row">
+                      <th role="rowheader" scope="row" data-label="Payment system">
                         {{ systemName(t.paymentSystem) }}
                         @if (t.geography) {
                           <span class="hint">{{ t.geography }} amounts</span>
                         }
                       </th>
-                      <td>{{ dateBasis(t.dateBasis, t.referenceDate) }}</td>
-                      <td class="amount">
+                      <td role="cell" data-label="Priced">
+                        {{ dateBasis(t.dateBasis, t.referenceDate) }}
+                      </td>
+                      <td role="cell" class="amount" data-label="Allowed">
                         @if (t.allowed === null) {
                           <span class="hint">No amount</span>
                         } @else {
                           {{ "$" + t.allowed }}
                         }
                       </td>
-                      <td>
+                      <td role="cell" data-label="Lines included">
                         {{ Number(t.included) }} of
                         {{ countOf(Number(t.included) + Number(t.excluded), "lines") }}
                       </td>
-                      <td>
+                      <td role="cell" data-label="Complete">
                         @if (t.complete) {
                           Yes
                         } @else {
                           <app-status kind="caution"
-                            >No, a subtotal: {{ countOf(Number(t.excluded), "lines") }} without an
-                            allowed amount</app-status
+                            >Partial: {{ countOf(Number(t.excluded), "lines") }}
+                            {{ Number(t.excluded) === 1 ? "has" : "have" }} no amount</app-status
                           >
                         }
                       </td>
@@ -510,71 +512,210 @@
             </select>
           </label>
         </div>
+        <label class="check">
+          <input type="checkbox" [checked]="allColumns()" (change)="showAllColumns($event)" />
+          Show every column
+        </label>
+        <!-- Explicit roles keep the table a table to screen readers when a phone shows its rows as cards. -->
         <div
-          class="scroll results"
+          class="scroll results cards"
           tabindex="0"
           role="region"
           aria-label="Lines, flagged claims first"
         >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Claim</th>
-                <th scope="col">Line</th>
-                <th scope="col">Claim control number</th>
-                <th scope="col">Code</th>
-                <th scope="col">Modifiers</th>
-                <th scope="col" class="amount">Units</th>
-                <th scope="col">Date of service</th>
-                <th scope="col">ZIP code</th>
-                <th scope="col">State</th>
-                <th scope="col" class="amount">Charge</th>
-                <th scope="col">Status</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Edited before pricing</th>
-                <th scope="col">Payment system</th>
-                <th scope="col">Priced as of</th>
-                <th scope="col" class="amount">Allowed</th>
-                <th scope="col">Charge review</th>
-                <th scope="col"><span class="visually-hidden">Worksheet</span></th>
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Claim</th>
+                <th role="columnheader" scope="col">Line</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col">Claim control number</th>
+                }
+                <th role="columnheader" scope="col">Code</th>
+                <th role="columnheader" scope="col">Modifiers</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col" class="amount">Units</th>
+                }
+                <th role="columnheader" scope="col">Date of service</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col">ZIP code</th>
+                  <th role="columnheader" scope="col">State</th>
+                  <th role="columnheader" scope="col" class="amount">Charge</th>
+                }
+                <th role="columnheader" scope="col">Status</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col">Payment system</th>
+                }
+                <th role="columnheader" scope="col" class="amount">Allowed</th>
+                <th role="columnheader" scope="col" class="amount">
+                  Medicare payment, deductible met
+                </th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col" class="amount">
+                    Medicare payment, deductible not met
+                  </th>
+                }
+                <th role="columnheader" scope="col" class="amount">
+                  Patient responsibility, deductible met
+                </th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col" class="amount">
+                    Patient responsibility, deductible not met
+                  </th>
+                }
+                <th role="columnheader" scope="col">Reason</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col">Charge review</th>
+                }
+                <th role="columnheader" scope="col">Worksheet</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               @for (r of rows(); track r.key; let i = $index) {
-                <tr>
-                  <th scope="row" class="amount">{{ r.claim }}</th>
-                  <td class="amount">{{ r.line }}</td>
-                  <td class="mono">{{ r.controlNumber }}</td>
-                  <td class="mono">{{ r.code }}</td>
-                  <td class="mono">{{ r.modifiers }}</td>
-                  <td class="amount">{{ r.units }}</td>
-                  <td>{{ r.dateOfService }}</td>
-                  <td class="mono">{{ r.zip }}</td>
-                  <td class="mono">{{ r.state }}</td>
-                  <td class="amount">{{ r.charge }}</td>
-                  <td>
-                    <app-status [kind]="r.flagged ? 'caution' : statusKind(r.status)"
-                      >{{ statusName(r.status) }}{{ r.flagged ? ", flagged" : "" }}</app-status
-                    >
+                <tr role="row">
+                  <th
+                    role="rowheader"
+                    scope="row"
+                    class="amount"
+                    data-label="Claim"
+                    [class.empty]="!r.claim"
+                  >
+                    {{ r.claim }}
+                  </th>
+                  <td role="cell" class="amount" data-label="Line" [class.empty]="!r.line">
+                    {{ r.line }}
                   </td>
-                  <td>{{ r.reason }}</td>
-                  <td>{{ r.edited ? "Yes" : "" }}</td>
-                  <td>{{ r.paymentSystem }}</td>
-                  <td>{{ r.pricedAsOf }}</td>
-                  <td class="amount">{{ r.allowed }}</td>
-                  <td>{{ r.chargeReview }}</td>
-                  <td>
-                    <!-- On the first row of each claim the page shows. -->
+                  @if (allColumns()) {
+                    <td
+                      role="cell"
+                      class="mono"
+                      data-label="Claim control number"
+                      [class.empty]="!r.controlNumber"
+                    >
+                      {{ r.controlNumber }}
+                    </td>
+                  }
+                  <td role="cell" class="mono code" data-label="Code" [class.empty]="!r.code">
+                    {{ r.code }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="mono code"
+                    data-label="Modifiers"
+                    [class.empty]="!r.modifiers"
+                  >
+                    {{ r.modifiers }}
+                  </td>
+                  @if (allColumns()) {
+                    <td role="cell" class="amount" data-label="Units" [class.empty]="!r.units">
+                      {{ r.units }}
+                    </td>
+                  }
+                  <td
+                    role="cell"
+                    class="date"
+                    data-label="Date of service"
+                    [class.empty]="!r.dateOfService"
+                  >
+                    {{ r.dateOfService }}
+                  </td>
+                  @if (allColumns()) {
+                    <td role="cell" class="mono" data-label="ZIP code" [class.empty]="!r.zip">
+                      {{ r.zip }}
+                    </td>
+                    <td role="cell" class="mono" data-label="State" [class.empty]="!r.state">
+                      {{ r.state }}
+                    </td>
+                    <td role="cell" class="amount" data-label="Charge" [class.empty]="!r.charge">
+                      {{ dollars(r.charge) }}
+                    </td>
+                  }
+                  <td role="cell" data-label="Status">
+                    <app-status [kind]="r.flagged ? 'caution' : statusKind(r.status)">{{
+                      rowStatus(r)
+                    }}</app-status>
+                  </td>
+                  @if (allColumns()) {
+                    <td role="cell" data-label="Payment system" [class.empty]="!r.paymentSystem">
+                      {{ r.paymentSystem }}
+                    </td>
+                  }
+                  <td
+                    role="cell"
+                    class="amount"
+                    data-label="Allowed"
+                    [class.empty]="!r.allowed && r.status !== 'priced'"
+                  >
+                    @if (r.allowed) {
+                      {{ dollars(r.allowed) }}
+                    } @else if (r.status === "priced") {
+                      <span class="hint">No amount</span>
+                    }
+                  </td>
+                  <td
+                    role="cell"
+                    class="amount"
+                    data-label="Medicare payment, deductible met"
+                    [class.empty]="!r.medicareMet"
+                  >
+                    {{ dollars(r.medicareMet) }}
+                  </td>
+                  @if (allColumns()) {
+                    <td
+                      role="cell"
+                      class="amount"
+                      data-label="Medicare payment, deductible not met"
+                      [class.empty]="!r.medicareNotMet"
+                    >
+                      {{ dollars(r.medicareNotMet) }}
+                    </td>
+                  }
+                  <td
+                    role="cell"
+                    class="amount"
+                    data-label="Patient responsibility, deductible met"
+                    [class.empty]="!r.patientMet"
+                  >
+                    {{ dollars(r.patientMet) }}
+                  </td>
+                  @if (allColumns()) {
+                    <td
+                      role="cell"
+                      class="amount"
+                      data-label="Patient responsibility, deductible not met"
+                      [class.empty]="!r.patientNotMet"
+                    >
+                      {{ dollars(r.patientNotMet) }}
+                    </td>
+                  }
+                  <td role="cell" class="reason" data-label="Reason" [class.empty]="!r.reason">
+                    {{ r.reason }}
+                  </td>
+                  @if (allColumns()) {
+                    <td role="cell" data-label="Charge review" [class.empty]="!r.chargeReview">
+                      {{ r.chargeReview }}
+                    </td>
+                  }
+                  <!-- On the first row of each claim the page shows. -->
+                  <td
+                    role="cell"
+                    data-label="Worksheet"
+                    [class.empty]="i !== 0 && rows()[i - 1].claim === r.claim"
+                  >
                     @if (i === 0 || rows()[i - 1].claim !== r.claim) {
                       <button type="button" (click)="open(r.claim)">
-                        Open claim {{ r.claim }} in the worksheet
+                        Open<span class="visually-hidden">
+                          claim {{ r.claim }} in the worksheet</span
+                        >
                       </button>
                     }
                   </td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="18" class="hint">No line matches.</td>
+                <tr role="row">
+                  <td role="cell" [attr.colspan]="allColumns() ? 20 : 11" class="hint">
+                    No line matches.
+                  </td>
                 </tr>
               }
             </tbody>

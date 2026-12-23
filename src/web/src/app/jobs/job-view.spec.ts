@@ -7,6 +7,8 @@ import {
   mixedProviderTypes,
   restrictedLines,
   resultRow,
+  rowStatus,
+  dollars,
   shownEstimate,
   stateKind,
   stateName,
@@ -28,7 +30,7 @@ describe('job view', () => {
   it('names job states and result statuses in plain words [BULK-01]', () => {
     expect(stateName('review')).toBe('Ready for review');
     expect(stateKind('rejected')).toBe('critical');
-    expect(statusName('provisional')).toBe('Priced as of a reference date');
+    expect(statusName('provisional')).toBe('Priced with earlier rates');
     expect(chargeReviewName('')).toBe('Not compared: estimate unavailable');
     expect(countOf(1, 'lines')).toBe('1 line');
     expect(countOf(3, 'claims')).toBe('3 claims');
@@ -63,8 +65,57 @@ describe('job view', () => {
       paymentSystem: '',
       pricedAsOf: '',
       allowed: '',
+      medicareMet: '',
+      medicareNotMet: '',
+      patientMet: '',
+      patientNotMet: '',
       chargeReview: '',
     });
+  });
+
+  it('takes each deductible case of the payments as the CSV does [BULK-11]', () => {
+    // A synthetic estimate: only its amounts matter here. Medicare's payment depends on the deductible; the patient's
+    // amount here does not, so both cases take its single value.
+    const estimate = {
+      setting: null,
+      qpStatus: null,
+      paymentSystem: 'dmepos',
+      facts: { chargeReview: { status: 'chargeBelowFeeSchedule', reason: { text: '' } } },
+      amounts: {
+        allowed: { status: 'available', value: '10.00', beforeEdits: [] },
+        medicarePayment: {
+          status: 'scenarios',
+          beforeEdits: [],
+          scenarios: [
+            { deductible: 'met', value: '8.00' },
+            { deductible: 'notMet', value: '0.00' },
+          ],
+        },
+        patientResponsibility: { status: 'available', value: '2.00', beforeEdits: [] },
+      },
+    } as unknown as Schemas['EstimateBody'];
+    const line = {
+      claim: 1,
+      line: 1,
+      input: { code: 'E0100', modifiers: ['NU'] },
+      status: 'priced',
+      requested: { estimates: [estimate], dateBasis: { date: '2026-05-01' } },
+    } as unknown as Schemas['JobLineResult'];
+    const row = resultRow(line);
+    expect([
+      row.allowed,
+      row.medicareMet,
+      row.medicareNotMet,
+      row.patientMet,
+      row.patientNotMet,
+    ]).toEqual(['10.00', '8.00', '0.00', '2.00', '2.00']);
+    expect(rowStatus(row)).toBe('Priced');
+    expect(
+      rowStatus({ ...row, status: 'provisional', pricedAsOf: '2026-12-31', flagged: true }),
+    ).toBe('Priced with earlier rates, as of 2026-12-31, flagged');
+    expect(rowStatus({ ...row, edited: true })).toBe('Priced, edited before pricing');
+    expect(dollars('8.00')).toBe('$8.00');
+    expect(dollars('')).toBe('');
   });
 
   it('shows the non-facility, not-qualifying estimate of a line that has several [BULK-11]', () => {

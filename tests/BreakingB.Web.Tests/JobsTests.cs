@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
 using BreakingB.Bulk.Jobs;
 using BreakingB.Pricing;
@@ -63,7 +64,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
         var row = lines.GetByRole(AriaRole.Row).Filter(new() { HasText = TestWorld.Cane });
         await Expect(row).ToContainTextAsync("Priced");
-        await Expect(row).ToContainTextAsync("Yes");
+        await Expect(row).ToContainTextAsync("Priced, edited before pricing");
 
         // A status bar filters the table; selecting it again shows every line (DSN-08). The filters narrow it too.
         var priced = page.GetByRole(AriaRole.Button, new() { Name = "Priced", Exact = false });
@@ -185,6 +186,77 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // BULK-11, RESP-01: the lines table leads with each line's code, status and amounts, the same values and column names
+    // as the CSV download, in view at 1280 px without scrolling sideways; codes never break; Show every column adds the
+    // rest; on a phone each line is a card with every value under its column name. A line priced without an allowed
+    // amount (the cane rented, which this world publishes no amount for) says No amount there, as the totals do.
+    [Fact]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "RESP-01")]
+    public async Task The_lines_table_leads_with_the_amounts_and_shows_cards_on_a_phone()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await AddAsync(page, $"claim,code,modifier,units,date,charge,zip\n1,{TestWorld.Cane},NU,1,2026-05-01,45,{TestWorld.Zip}\n1,{TestWorld.Cane},RR,1,2026-05-01,45,{TestWorld.Zip}\n");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Price all" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Summary" })).ToBeVisibleAsync();
+
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Lines (CSV)" }).ClickAsync());
+        var csv = (await File.ReadAllLinesAsync((await download.PathAsync())!, TestContext.Current.CancellationToken)).Select(CsvCells).ToArray();
+        string[] CsvRow(string modifier) => csv.Single(r => r[Array.IndexOf(csv[0], "Modifiers")] == modifier);
+        string Csv(string column) => CsvRow("NU")[Array.IndexOf(csv[0], column)];
+
+        var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
+        AriaRole row = AriaRole.Row;
+        ILocator Line(string modifier) => lines.GetByRole(row).Filter(new() { Has = page.Locator("td[data-label='Modifiers']", new() { HasTextRegex = new Regex($"^\\s*{modifier}\\s*$") }) });
+        var sold = Line("NU");
+        var rented = Line("RR");
+        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Priced");
+        await Expect(rented.Locator("td[data-label='Allowed']")).ToHaveTextAsync("No amount");
+        Assert.Equal(string.Empty, CsvRow("RR")[Array.IndexOf(csv[0], "Allowed")]);
+        var headers = await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync();
+        string[] shown = ["Claim", "Line", "Code", "Modifiers", "Date of service", "Status", "Allowed", "Medicare payment, deductible met", "Patient responsibility, deductible met", "Reason", "Worksheet"];
+        Assert.Equal(shown, headers.Select(h => h.Trim()));
+        foreach (var column in new[] { "Allowed", "Medicare payment, deductible met", "Patient responsibility, deductible met" })
+        {
+            Assert.NotEqual(string.Empty, Csv(column));
+            await Expect(sold.Locator($"td[data-label='{column}']")).ToHaveTextAsync("$" + Csv(column));
+        }
+
+        // At 1280 px the amounts are in view without scrolling sideways, and a code stays on one line.
+        var region = await lines.BoundingBoxAsync();
+        var patient = await lines.GetByRole(AriaRole.Columnheader, new() { Name = "Patient responsibility, deductible met" }).BoundingBoxAsync();
+        Assert.True(patient!.X + patient.Width <= region!.X + region.Width, $"The patient column ends at {patient.X + patient.Width}, past the table's edge at {region.X + region.Width}.");
+        Assert.Equal(1, await sold.Locator("td[data-label='Code']").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"));
+
+        // Show every column adds the rest, each named as in the CSV download.
+        await page.GetByLabel("Show every column").CheckAsync();
+        await Expect(lines.GetByRole(AriaRole.Columnheader, new() { Name = "Claim control number" })).ToBeVisibleAsync();
+        await Expect(sold.Locator("td[data-label='Medicare payment, deductible not met']")).ToHaveTextAsync("$" + Csv("Medicare payment, deductible not met"));
+        foreach (var header in await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync())
+        {
+            Assert.True(header.Trim() == "Worksheet" || csv[0].Contains(header.Trim()), $"{header} is not a column of the CSV download.");
+        }
+
+        await page.GetByLabel("Show every column").UncheckAsync();
+        foreach (var width in new[] { 320, 375 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            Assert.False(await page.OverflowsAsync(), $"The job page scrolls sideways at {width} px.");
+            Assert.True(await lines.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth"), $"The lines table scrolls sideways at {width} px.");
+            var allowed = sold.Locator("td[data-label='Allowed']");
+            Assert.Equal("block", await allowed.EvaluateAsync<string>("e => getComputedStyle(e).display"));
+            Assert.Contains("Allowed", await allowed.EvaluateAsync<string>("e => getComputedStyle(e, '::before').content"), StringComparison.Ordinal);
+            await Expect(lines.GetByRole(AriaRole.Cell, new() { Name = "$" + Csv("Allowed") })).ToHaveCountAsync(1);
+        }
+
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
     // EDI-02: an 837I claim whose CCN was found from the billing provider's NPI is listed in review with it, though no line
     // is flagged, so the reviewer can confirm it.
     [Fact]
@@ -252,6 +324,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await page.ReloadAsync();
             var total = page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "0 of 1 line" });
             await Expect(total.GetByRole(AriaRole.Cell).Nth(1)).ToHaveTextAsync("No amount");
+            await Expect(total.GetByRole(AriaRole.Cell).Last).ToHaveTextAsync("Partial: 1 line has no amount");
             await Expect(total).Not.ToContainTextAsync("$");
         }
         finally
@@ -327,6 +400,39 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.ReloadAsync();
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
         await Expect(files).ToContainTextAsync("$43.12");
+    }
+
+    /// <summary>The cells of a CSV row the download wrote: a quoted cell may hold commas and doubled quotes.</summary>
+    private static string[] CsvCells(string row)
+    {
+        var cells = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < row.Length; i++)
+        {
+            var c = row[i];
+            if (quoted && c == '"' && i + 1 < row.Length && row[i + 1] == '"')
+            {
+                cell.Append(c);
+                i++;
+            }
+            else if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (c == ',' && !quoted)
+            {
+                cells.Add(cell.ToString());
+                cell.Clear();
+            }
+            else
+            {
+                cell.Append(c);
+            }
+        }
+
+        cells.Add(cell.ToString());
+        return [.. cells];
     }
 
     private async Task<IPage> OpenAsync(string identity) => await web.OpenAsync(identity: identity, roles: "User");

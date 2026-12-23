@@ -234,7 +234,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Bulk job: **Edit claim**, Rental month, Patients on the trip, Hospital CCN, **Save edits**, **Price all** | `GET /api/v1/jobs/{id}/claims`, `flag.input`, `PATCH /api/v1/jobs/{id}`, `claims`, `rentalMonth`, `patients`, `claims[].lines[].fields.ccn`, `priceAll` | none |
 | Bulk job: Claims skipped, **More skipped claims**, **Skipped claims (CSV)** | `GET /api/v1/jobs/{id}/skipped`, `after`, `GET /api/v1/jobs/{id}/skipped.csv` | none |
 | Bulk job: Summary, Lines, **Delete job** | `GET /api/v1/jobs/{id}/summary`, `GET /api/v1/jobs/{id}/results`, `DELETE /api/v1/jobs/{id}` | none |
-| Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate`, `geography` | none |
+| Bulk job: Estimate unavailable, Priced with earlier rates, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate`, `geography` | none |
 | Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |

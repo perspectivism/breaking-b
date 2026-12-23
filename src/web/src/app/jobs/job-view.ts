@@ -57,7 +57,7 @@ export function stateKind(state: string): StatusKind {
 const statusNames: Readonly<Record<string, string>> = {
   flagged: 'Flagged',
   priced: 'Priced',
-  provisional: 'Priced as of a reference date',
+  provisional: 'Priced with earlier rates',
   skipped: 'Skipped',
   unavailable: 'Estimate unavailable',
 };
@@ -65,6 +65,20 @@ const statusNames: Readonly<Record<string, string>> = {
 /** A result status, as the summary and table name it. */
 export function statusName(status: string): string {
   return statusNames[status] ?? status;
+}
+
+/**
+ * A results row's status in plain words: its date basis when priced as of a reference date (ENG-12), and an input
+ * edited in review (EXP-09).
+ */
+export function rowStatus(row: ResultRow): string {
+  const said = statusName(row.status) + (row.pricedAsOf ? `, as of ${row.pricedAsOf}` : '');
+  return said + (row.flagged ? ', flagged' : '') + (row.edited ? ', edited before pricing' : '');
+}
+
+/** A decimal string as dollars, or nothing when there is no amount. */
+export function dollars(value: string): string {
+  return value === '' ? '' : `$${value}`;
 }
 
 export function statusKind(status: string): StatusKind {
@@ -115,6 +129,11 @@ export interface ResultRow {
   /** The reference date of a provisional estimate (ENG-12); empty on the requested date. */
   readonly pricedAsOf: string;
   readonly allowed: string;
+  /** Medicare payment and patient responsibility if the deductible is met and if not, as the CSV has them. */
+  readonly medicareMet: string;
+  readonly medicareNotMet: string;
+  readonly patientMet: string;
+  readonly patientNotMet: string;
   readonly chargeReview: string;
 }
 
@@ -138,6 +157,15 @@ export function shownEstimate(
 export function resultRow(line: Schemas['JobLineResult']): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
   const estimate = shownEstimate(used?.estimates);
+  // An amount for one deductible case, or the amount itself when it does not depend on the deductible, as the CSV.
+  const amount = (kind: string, deductible?: 'met' | 'notMet'): string => {
+    const found = estimate?.amounts[kind];
+    if (!found) return '';
+    const scenario = deductible
+      ? found.scenarios?.find((s) => s.deductible === deductible)?.value
+      : undefined;
+    return scenario ?? found.value ?? '';
+  };
   return {
     key: `${String(line.claim)}.${String(line.line)}`,
     claim: Number(line.claim),
@@ -160,7 +188,11 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
         (estimate.qpStatus ? `, ${qpStatusName(estimate.qpStatus)}` : '')
       : '',
     pricedAsOf: line.status === 'provisional' ? (used?.dateBasis.date ?? '') : '',
-    allowed: estimate?.amounts['allowed']?.value ?? '',
+    allowed: amount('allowed'),
+    medicareMet: amount('medicarePayment', 'met'),
+    medicareNotMet: amount('medicarePayment', 'notMet'),
+    patientMet: amount('patientResponsibility', 'met'),
+    patientNotMet: amount('patientResponsibility', 'notMet'),
     // Not compared says why, as the worksheet does: no charge, or a zero charge (CHG-02).
     chargeReview: estimate
       ? estimate.facts.chargeReview.status === 'notCompared'

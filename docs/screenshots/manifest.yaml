@@ -73,7 +73,7 @@ screenshots:
     state: "A complete CSV job, priced at once: a drug and a cane with NU, a code with no payment amount, and a cane with NU without its ZIP code."
     viewport: 1280
     theme: light
-    alt: "A complete bulk job's summary: status bars for priced lines, lines with no estimate, and flagged and skipped claims, allowed totals per payment system with the lines each includes, marked as subtotals because two lines have no allowed amount, and counts by reason code with its text and by charge review."
+    alt: "A complete bulk job's summary: status bars for priced lines, lines with no estimate, and flagged and skipped claims, allowed totals per payment system with the lines each includes, marked partial because two lines have no allowed amount, and counts by reason code with its text and by charge review."
     usedIn:
       - docs/bulk-and-edi.md
   - file: results-phone-top.png
