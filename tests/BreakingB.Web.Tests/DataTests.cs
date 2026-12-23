@@ -355,3 +355,42 @@ public sealed class LoadAfterClickingThePageTests(DataTests.App web) : IClassFix
         Assert.True(await page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "Focus moved off the page.");
     }
 }
+
+public sealed class LoadAfterLeavingTheDataPageTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    // A load started on the Medicare data page and left running is still followed: when it ends, the worksheet's lines
+    // ask again what they need (ING-23, WS-02).
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "WS-02")]
+    public async Task A_load_left_running_still_refreshes_the_worksheet()
+    {
+        var page = await web.OpenAsync(1280, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = $"Load {DataTests.App.AmbulanceWide}", Exact = true }).ClickAsync();
+        await Expect(page.GetByText($"{DataTests.App.AmbulanceWide}: Loading Medicare data.")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Drug);
+
+        var asked = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/api/v1/required-inputs", StringComparison.Ordinal))
+            {
+                asked++;
+            }
+        };
+        await web.FinishLoadsAsync(DataTests.App.AmbulanceWide);
+        for (var waited = 0; asked == 0 && waited < 15_000; waited += 250)
+        {
+            await page.WaitForTimeoutAsync(250);
+        }
+
+        Assert.True(asked > 0, "The worksheet line was not asked about again after the load ended.");
+    }
+}

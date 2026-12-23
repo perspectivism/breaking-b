@@ -87,7 +87,7 @@
       [value]="worksheet().zip"
       [readOnly]="locked()"
       [attr.aria-invalid]="problem('zip', null) ? true : null"
-      [attr.aria-describedby]="describedBy('zip', null, 'zip-where')"
+      [attr.aria-describedby]="describedBy('zip', null, 'zip-rest', 'zip-where')"
       (input)="setWorksheet('zip', $any($event.target).value)"
       (blur)="leave('zip', null)"
     />
@@ -97,9 +97,9 @@
     <!-- Room for the lookup's longest text, kept whatever it says; the resting hint stays out of the live region. -->
     <div class="zip-where">
       @if (located().kind === "none") {
-        <span class="hint">Its state and locality show here.</span>
+        <span id="zip-rest" class="hint">Its state and locality show here.</span>
       }
-      <div id="zip-where" class="where" aria-live="polite">
+      <div id="zip-where" aria-live="polite">
         @switch (located().kind) {
           @case ("checking") {
             <span class="hint">Looking up this ZIP code…</span>
@@ -521,7 +521,10 @@
     (lookupRequested)="lookUp($event.phrase, $event.items)"
     (loadRequested)="store.loadData($event)"
   />
-  <p class="visually-hidden" role="status">{{ appeared() }}</p>
+  <p class="visually-hidden" role="status">
+    <span>{{ appeared() }}</span>
+    <span>{{ appendix() ? " " + appendix() : "" }}</span>
+  </p>
   @if (worksheet().lines.length === 0) {
     <p class="empty">
       Search above by code or by words such as "wheelchair", or
@@ -1037,8 +1040,14 @@
         Redo
       </button>
     }
-    @if (store.priced() && store.markers().pending) {
-      <button type="button" [attr.aria-disabled]="locked()" (click)="restoreInputs($event)">
+    <!-- Kept in its place once priced, hidden while nothing is pending, so Undo and Redo never move as it comes and goes. -->
+    @if (store.priced()) {
+      <button
+        type="button"
+        [class.unshown]="!store.markers().pending"
+        [attr.aria-disabled]="locked()"
+        (click)="restoreInputs($event)"
+      >
         Restore last priced inputs
       </button>
     }

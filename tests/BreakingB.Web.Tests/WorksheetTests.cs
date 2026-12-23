@@ -448,6 +448,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" })).ToBeVisibleAsync();
         Assert.Equal(at, await page.EvaluateAsync<double>(Top));
+        // A code, so its removal is offered back: a blank line is not.
+        await Code(page, 1).FillAsync(Cane);
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" }).ClickAsync();
         await page.WaitForTimeoutAsync(600);
@@ -1524,10 +1526,22 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var page = await ReadyAsync(lines: 2);
         var duplicate = page.GetByRole(AriaRole.Button, new() { Name = "Duplicate" }).Last;
         await duplicate.EvaluateAsync("b => window.scrollBy(0, b.getBoundingClientRect().bottom - window.innerHeight + 4)");
+
+        // A pointer press moves nothing under the pointer; the copy is said.
+        var at = await ScrollAsync(page);
         await ClickCenterAsync(page, duplicate);
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
         await page.WaitForTimeoutAsync(300);
-        var shown = await page.EvaluateAsync<bool>("() => document.querySelectorAll('tbody.line')[2].getBoundingClientRect().top < window.innerHeight - 40");
+        Assert.Equal(at, await ScrollAsync(page));
+
+        // From a key, the copy's start comes into view.
+        await duplicate.EvaluateAsync("b => window.scrollBy(0, b.getBoundingClientRect().bottom - window.innerHeight + 4)");
+        await duplicate.FocusAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(4);
+        await page.WaitForTimeoutAsync(300);
+        var shown = await page.EvaluateAsync<bool>("() => document.querySelectorAll('tbody.line')[3].getBoundingClientRect().top < window.innerHeight - 40");
         Assert.True(shown, "The copy is out of view.");
         await Expect(duplicate).ToBeInViewportAsync();
     }
@@ -1602,8 +1616,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     // On touch, the click comes in a task after the finger lifts: after a note's Undo, the first tap below the notes acts
     // on what was under it, and the notes shrink back only then (WS-07, DSN-09).
     [Theory]
+    [InlineData(320)]
     [InlineData(375)]
     [InlineData(768)]
+    [InlineData(1280)]
     [Trait("Req", "WS-07")]
     [Trait("Req", "DSN-09")]
     public async Task A_tap_below_the_notes_after_their_Undo_acts_first_time(int width)
@@ -1671,7 +1687,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByLabel("Line 2 charge")).ToBeHiddenAsync();
         await page.WaitForTimeoutAsync(600);
         await page.Locator("#edits-undo").ClickAsync();
-        await Expect(status).ToHaveTextAsync(new Regex("^Undone: line 2 code[^.]*\\. Line 2 now has a Charge field\\.$"));
+        await Expect(status).ToHaveTextAsync("Undone: line 2 code and modifiers. Line 2 now has a Charge field.");
+        // The field is added as a node of its own, so only it is read.
+        await Expect(status.Locator("span").Last).ToHaveTextAsync("Line 2 now has a Charge field.");
     }
 
     // Enter twice on Restore last priced inputs restores once: focus moved to the Edits Undo, which takes no second
@@ -1725,6 +1743,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.Locator("#edits-undo").ClickAsync();
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
         await Expect(page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing line 2") })).ToBeVisibleAsync();
+        await Expect(page.Locator("section.lines > p.visually-hidden[role=status]")).ToHaveTextAsync(new Regex("^Line 2 removed: .*\\. Undo is in the note under the lines\\.$"));
     }
 
     // Duplicate with some of the copy on screen moves nothing; the ZIP code's resting hint is outside its live region
@@ -1746,6 +1765,81 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
         await page.WaitForTimeoutAsync(300);
         Assert.Equal(before, await ScrollAsync(page));
+    }
+
+    // On a phone, steady presses on the Edits Undo stay on it: Restore keeps its place while hidden, so the bar never
+    // re-wraps (WS-07, DSN-09).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task Steady_Edits_Undo_presses_on_a_phone_stay_on_Undo(int width)
+    {
+        var page = await PricedAsync(lines: 1, width: width);
+        foreach (var value in new[] { "2", "3", "4" })
+        {
+            await page.GetByLabel("Line 1 units").FillAsync(value);
+            await page.GetByLabel("Line 1 units").BlurAsync();
+        }
+
+        var undo = page.Locator("#edits-undo");
+        await undo.ScrollIntoViewIfNeededAsync();
+        var box = (await undo.BoundingBoxAsync())!;
+        for (var n = 0; n < 3; n++)
+        {
+            await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+            await page.WaitForTimeoutAsync(800);
+        }
+
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
+        await Expect(page.GetByLabel("Line 1 units")).ToHaveValueAsync(string.Empty);
+        Assert.True(Math.Abs(box.X - (await undo.BoundingBoxAsync())!.X) < 1, $"Undo moved sideways at {width} px.");
+    }
+
+    // A priced line an Undo walks back past adding is offered back as it was priced, never blank (WS-07).
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Walking_back_past_a_priced_lines_adding_offers_it_as_priced()
+    {
+        var page = await PricedAsync(lines: 1);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 2, Cane, "NU");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
+        var undo = page.Locator("#edits-undo");
+        for (var n = 0; n < 8 && await page.Locator("tbody.line").CountAsync() > 1; n++)
+        {
+            await page.WaitForTimeoutAsync(600);
+            await undo.ClickAsync();
+        }
+
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" })).ToContainTextAsync($"Line 2 removed: {Cane} NU, 2026-05-01");
+    }
+
+    // Typing that ends where it began leaves no undo step, nor does a date filled with the value it had, so Undo undoes
+    // the modifiers typed before them (WS-07).
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Typing_undone_by_hand_leaves_no_undo_step()
+    {
+        var page = await ReadyAsync(lines: 1);
+        var units = page.GetByLabel("Line 1 units");
+        await units.PressSequentiallyAsync("5");
+        await units.PressAsync("Backspace");
+        await units.BlurAsync();
+        await page.Locator("#edits-undo").ClickAsync();
+        await Expect(page.Locator("section.lines > p.visually-hidden[role=status]")).ToHaveTextAsync("Undone: line 1 modifiers.");
+    }
+
+    // The ZIP code field is described by its resting hint, outside the live region (WS-06).
+    [Fact]
+    [Trait("Req", "WS-06")]
+    public async Task The_ZIP_code_field_is_described_by_its_resting_hint()
+    {
+        var page = await OpenAsync();
+        await Expect(page.GetByLabel("ZIP code")).ToHaveAccessibleDescriptionAsync("Its state and locality show here.");
     }
 
     /// <summary>Clicks the middle of what is on screen now, with no scrolling, as a person would.</summary>

@@ -49,10 +49,10 @@ import {
   setLine,
   setPlace,
   today,
-  type Worksheet,
   type WorksheetField,
   years,
 } from './model';
+import { andList, fieldChanges, fieldNames, sameLines } from './edit-words';
 import { WorksheetStore } from './worksheet-store';
 
 /** Fields a line shows only when its code needs them (WS-02). */
@@ -72,84 +72,10 @@ const copyShown = 80;
 /** How much of a copy showing already counts as a sign of it, in pixels. */
 const copyHint = 24;
 
-const lineFields: Partial<Record<keyof LineDraft, string>> = {
-  charge: 'charge',
-  code: 'code',
-  dateOfService: 'date of service',
-  modifiers: 'modifiers',
-  patients: 'patients on the trip',
-  qpStatus: 'qualifying participant status',
-  rateFinding: 'chosen web rate',
-  rentalMonth: 'rental month',
-  session: 'same session',
-  suppliedRate: 'your rate',
-  units: 'units',
-  zip: 'ZIP code',
-};
-
-const worksheetFields: Partial<Record<keyof Worksheet, string>> = {
-  cbsa: 'CBSA',
-  ccn: 'CCN',
-  deductible: 'Part B deductible',
-  mipsPercent: 'MIPS percent',
-  participation: 'Medicare participation',
-  providerType: 'practitioner',
-  publishedAsOf: 'published as of',
-  qpStatus: 'qualifying participant status',
-  setting: 'setting',
-  state: 'state',
-  zip: 'ZIP code',
-};
-
-/** The fields an Undo or Redo changed, as said: "line 2 units", "ZIP code". */
-function fieldChanges(before: Worksheet, after: Worksheet): string[] {
-  const said: string[] = [];
-  for (const [field, name] of Object.entries(worksheetFields)) {
-    const f = field as keyof Worksheet;
-    if (JSON.stringify(before[f]) !== JSON.stringify(after[f])) {
-      said.push(name);
-    }
-  }
-  after.lines.forEach((line, i) => {
-    const was = before.lines.find((l) => l.key === line.key);
-    if (was) {
-      const names = Object.entries(lineFields)
-        .filter(([field]) => {
-          const f = field as keyof LineDraft;
-          return JSON.stringify(was[f]) !== JSON.stringify(line[f]);
-        })
-        .map(([, name]) => name);
-      if (names.length > 0) {
-        said.push(`line ${String(i + 1)} ${andList(names)}`);
-      }
-    }
-  });
-  return said;
-}
-
-/** Whether two worksheets hold the same lines, in the same order. */
-function sameLines(a: readonly LineDraft[], b: readonly LineDraft[]): boolean {
-  return a.length === b.length && a.every((line, i) => line.key === b[i]?.key);
-}
-
-/** "a", "a and b", "a, b and c". */
-function andList(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
-}
-
 /** What to say for a line that came, given its number, and when it was asked for. */
 interface News {
   readonly text: (n: string) => string;
   readonly at: number;
-}
-
-/** Field names as said: "a Charge field", "Charge and Rental month fields". */
-function fieldNames(names: readonly string[]): string {
-  return names.length === 1
-    ? `a ${names[0] ?? ''} field`
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''} fields`;
 }
 
 /** Where a pointer pressed, or null for a key: a click from a key has no detail. */
@@ -395,11 +321,25 @@ export class WorksheetPage {
             others.set(f.key, [...(others.get(f.key) ?? []), f.name]);
           }
         }
+        // Lines that gained the same fields are named together.
+        const alike = new Map<string, { names: string[]; lines: string[] }>();
         for (const [key, names] of others) {
-          said.push(`Line ${number(key)} now has ${fieldNames(names)}.`);
+          const group = alike.get(names.join('|')) ?? { names, lines: [] };
+          group.lines.push(number(key));
+          alike.set(names.join('|'), group);
+        }
+        for (const { names, lines: numbers } of alike.values()) {
+          said.push(
+            numbers.length === 1
+              ? `Line ${numbers[0] ?? ''} now has ${fieldNames(names)}.`
+              : `Lines ${andList(numbers)} now each have ${fieldNames(names)}.`,
+          );
         }
         if (said.length > 0) {
           this.say(said.join(' '), news.size === 0 && !leading);
+          if (leading) {
+            this.joinable = true;
+          }
         }
       });
     });
@@ -767,19 +707,28 @@ export class WorksheetPage {
 
   /** Says something for screen readers, heard again even when it repeats (WS-06). */
   private say(text: string, after = false): void {
-    // Fields that appear just after something was said are said with it, not in its place.
+    // Fields that appear just after an Undo, Redo or Restore was said are added to it, once, so neither replaces the
+    // other and the first is not said again.
     const now = Date.now();
-    const full =
-      after && this.said.text && now - this.said.at < 1000 ? `${this.said.text} ${text}` : text;
-    this.said = { text: full, at: now };
+    if (after && this.joinable && now - this.saidAt < 1000) {
+      this.joinable = false;
+      this.appendix.set(text);
+      return;
+    }
+    this.joinable = false;
+    this.saidAt = now;
+    this.appendix.set('');
     this.appeared.set('');
     setTimeout(() => {
-      this.appeared.set(full);
+      this.appeared.set(text);
     });
   }
 
-  /** What was said last, and when. */
-  private said = { text: '', at: 0 };
+  /** When something was last said, and whether fields that appear next are added to it. */
+  private saidAt = 0;
+  private joinable = false;
+  /** Added to what was said, as a node of its own, so only it is read. */
+  protected readonly appendix = signal('');
 
   /**
    * Says what an edit that is not typing did: the lines it took away at once, then a line it brought back with its
@@ -800,11 +749,19 @@ export class WorksheetPage {
       const how = typeof came === 'string' ? came : came(line.key);
       this.addNews(line.key, (n) => `Line ${n} ${how}: ${this.summary(line)}`);
     }
-    const now = [first, ...gone].filter((s) => s !== '').join(' ');
+    // A priced line taken away is offered back in a note, as after Remove.
+    const offered = new Set(this.store.removed().map((r) => r.line.key));
+    const noted = before.some(
+      (line) => offered.has(line.key) && !after.some((l) => l.key === line.key),
+    );
+    const now = [first, ...gone, noted ? 'Undo is in the note under the lines.' : '']
+      .filter((s) => s !== '')
+      .join(' ');
     if (coming.length > 0) {
       this.leading = now;
     } else if (now) {
       this.say(now);
+      this.joinable = true;
     }
   }
 
@@ -921,10 +878,17 @@ export class WorksheetPage {
     if (copy) {
       this.addNews(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
       const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-      // When none of the copy shows, its start comes into view below the button, which stays in view.
+      // From a key, when none of the copy shows, its start comes into view below the button, which stays in view. A
+      // pointer press moves nothing under the pointer: the copy is said.
+      const key = !(event instanceof MouseEvent) || event.detail === 0;
       this.afterRender(() => {
         const start = document.getElementById(this.id('code', copy.key))?.closest('tbody');
-        if (button && start && start.getBoundingClientRect().top > window.innerHeight - copyHint) {
+        if (
+          key &&
+          button &&
+          start &&
+          start.getBoundingClientRect().top > window.innerHeight - copyHint
+        ) {
           const by = Math.min(
             start.getBoundingClientRect().top + copyShown - window.innerHeight,
             button.getBoundingClientRect().top - 8,

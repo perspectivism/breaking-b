@@ -166,6 +166,21 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         Assert.Null(await Draft(page));
     }
 
+    // Rows pasted in place of a blank line leave no note for it, and lines that gain the same fields are said together
+    // (WS-05, WS-06).
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "WS-06")]
+    public async Task Rows_pasted_over_a_blank_line_leave_no_note_and_are_said_together()
+    {
+        var page = await OpenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await PasteAsync(page, $"HCPCS\tMod\tDOS\n{Cane}\tNU\t{Day}\n{Cane}\tNU\t{Day}\n", "Add 2 of 2 lines");
+        await Expect(page.GetByLabel("Line 2 charge")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).Locator(":scope > [role=status]")).ToHaveTextAsync("Lines 1 and 2 now each have a Charge field.");
+    }
+
     private static async Task PasteAsync(IPage page, string rows, string add)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();

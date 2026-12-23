@@ -198,8 +198,9 @@ export class WorksheetStore {
     });
     // What each line needs may differ with data loaded on any page: every line asks again, keeping the fields shown
     // until the answers come.
+    const loadedBefore = untracked(() => this.loads.loaded());
     effect(() => {
-      if (this.loads.loaded() > 0) {
+      if (this.loads.loaded() > loadedBefore) {
         untracked(() => {
           this.answered.clear();
           this.stale = true;
@@ -226,8 +227,13 @@ export class WorksheetStore {
     this.typing = typing;
     const before = this.worksheet();
     const after = change(before);
+    // An edit that changes nothing, such as a date filled again with the same value, makes no undo step.
+    if (!merge && same(after, before)) {
+      return;
+    }
     for (const line of before.lines) {
-      if (!after.lines.some((l) => l.key === line.key)) {
+      // A blank line, such as one a paste fills in place of, is not offered back.
+      if (!blankLine(line) && !after.lines.some((l) => l.key === line.key)) {
         const index = before.lines.indexOf(line);
         this.removedLines.update((r) => [
           ...r.filter((x) => x.line.key !== line.key),
@@ -235,9 +241,17 @@ export class WorksheetStore {
         ]);
       }
     }
-    this.history.update((h) =>
-      merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
-    );
+    // Typing that ends where its step began, such as text typed then deleted, leaves no step; the next key starts one.
+    const h = this.history();
+    const back = h.past.at(-1);
+    if (merge && after !== h.present && back !== undefined && same(after, back)) {
+      this.history.set({ past: h.past.slice(0, -1), present: back, future: [] });
+      this.typing = null;
+    } else {
+      this.history.set(
+        merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
+      );
+    }
     this.follow();
     this.restored.set(false);
     this.serverProblems.set([]);
@@ -265,20 +279,22 @@ export class WorksheetStore {
     }
   }
 
-  /** Moves through history; a priced line it takes away is offered back in a note, as a removal is. */
+  /**
+   * Moves through history. A priced line it takes away is offered back in a note, as a removal is, as it was priced:
+   * walking back past its adding leaves no blank line to offer, and an older note for it is replaced.
+   */
   private step(move: (h: History<Worksheet>) => History<Worksheet>): void {
     const before = this.worksheet();
     this.history.update(move);
     const after = this.worksheet();
-    const priced = new Set(this.priced()?.worksheet.lines.map((l) => l.key));
-    const offered = new Set(this.removedLines().map((r) => r.line.key));
+    const priced = this.priced()?.worksheet.lines ?? [];
     before.lines.forEach((line, index) => {
-      if (
-        priced.has(line.key) &&
-        !offered.has(line.key) &&
-        !after.lines.some((l) => l.key === line.key)
-      ) {
-        this.removedLines.update((r) => [...r, { line, index }]);
+      const was = priced.find((l) => l.key === line.key);
+      if (was && !after.lines.some((l) => l.key === line.key)) {
+        this.removedLines.update((r) => [
+          ...r.filter((x) => x.line.key !== line.key),
+          { line: was, index },
+        ]);
       }
     });
     this.follow();
@@ -693,6 +709,7 @@ export class WorksheetStore {
     const next = new Map<string, LineNeeds>();
     const stale = this.stale;
     this.stale = false;
+    const sharing = new Set<string>();
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
@@ -715,6 +732,11 @@ export class WorksheetStore {
         asked,
         inputs: typeof had?.inputs === 'object' ? had.inputs : 'loading',
       });
+      // Lines asking the same thing at once, such as pasted rows, share one request, so their answers come together.
+      if (sharing.has(asked)) {
+        continue;
+      }
+      sharing.add(asked);
       const free = {
         id: '1',
         code: normalize(inputShapes.code, line.code),
@@ -726,10 +748,10 @@ export class WorksheetStore {
         .subscribe({
           next: (response) => {
             const [any, chosen] = [response.lines.at(0), response.lines.at(1)];
-            this.answer(line.key, asked, any === undefined ? 'failed' : inSetting(any, chosen));
+            this.answer(asked, any === undefined ? 'failed' : inSetting(any, chosen));
           },
           error: () => {
-            this.answer(line.key, asked, 'failed');
+            this.answer(asked, 'failed');
           },
         });
     }
@@ -760,7 +782,8 @@ export class WorksheetStore {
     }
   }
 
-  private answer(key: string, asked: string, inputs: LineNeeds['inputs']): void {
+  /** Gives an answer to every line still asking it; a line edited since asks something else and keeps its own. */
+  private answer(asked: string, inputs: LineNeeds['inputs']): void {
     if (typeof inputs === 'object') {
       this.answered.delete(asked);
       this.answered.set(asked, { asked, inputs });
@@ -769,12 +792,22 @@ export class WorksheetStore {
       }
     }
     this.needs.update((needs) => {
-      if (needs.get(key)?.asked !== asked) {
-        return needs; // Superseded by a later edit.
+      const asking = [...needs].filter(([, n]) => n.asked === asked).map(([key]) => key);
+      if (asking.length === 0) {
+        return needs; // Superseded by later edits.
       }
-      return new Map(needs).set(key, { asked, inputs });
+      const next = new Map(needs);
+      for (const key of asking) {
+        next.set(key, { asked, inputs });
+      }
+      return next;
     });
   }
+}
+
+/** Whether two worksheets hold the same values. */
+function same(a: Worksheet, b: Worksheet): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Server field errors, mapped from request line IDs back to line keys. */

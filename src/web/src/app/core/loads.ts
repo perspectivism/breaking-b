@@ -37,7 +37,10 @@ export function loadOutcome(status: LoadStatus): string {
   }
 }
 
-/** Starts loads and follows them until they end (ING-23). The job runs on the server; leaving the page stops only the checks. */
+/**
+ * Starts loads and follows them until they end (ING-23). The job runs on the server; a page left before the end gets no
+ * more updates, while the checks go on, so other pages learn when the data changed.
+ */
 @Injectable({ providedIn: 'root' })
 export class Loads {
   private readonly api = inject(Api);
@@ -46,7 +49,7 @@ export class Loads {
 
   /**
    * Asks for the releases, or all of a year, joining any load already running, then checks as often as the server
-   * asks until the load ends or `stopped` says to stop. Each status goes to `update`; the last is returned.
+   * asks until the load ends. Each status goes to `update` until `stopped` says the page is gone; the last is returned.
    */
   async follow(
     what: LoadWhat,
@@ -54,16 +57,18 @@ export class Loads {
     stopped: () => boolean = () => false,
   ): Promise<LoadStatus> {
     const first = await firstValueFrom(this.api.load(what));
-    let status = first.body as LoadStatus;
-    update(status);
-    const wait = Math.min(60, Math.max(1, Number(first.headers.get('Retry-After')) || defaultWait));
-    while (status.status === 'loading' && !stopped()) {
-      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-      if (stopped()) {
-        break;
+    const tell = (next: LoadStatus): void => {
+      if (!stopped()) {
+        update(next);
       }
+    };
+    let status = first.body as LoadStatus;
+    tell(status);
+    const wait = Math.min(60, Math.max(1, Number(first.headers.get('Retry-After')) || defaultWait));
+    while (status.status === 'loading') {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
       status = await firstValueFrom(this.api.loadStatus(status.id));
-      update(status);
+      tell(status);
     }
     if (status.status === 'complete' || status.status === 'partial') {
       this.loaded.update((n) => n + 1);
