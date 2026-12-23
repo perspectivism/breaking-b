@@ -40,7 +40,12 @@ const removalWords = 'remove all CPT content';
   styleUrl: './admin.scss',
   template: `
     <h1>CPT content</h1>
-    <p>
+    <p class="intro">
+      Whether Breaking B uses CPT codes, where it may show them, and the lists of codes and
+      modifiers that change what Medicare pays. Come here when Medicare changes one of those lists,
+      or to change where CPT codes appear.
+    </p>
+    <p class="hint">
       Current Procedural Terminology (CPT) codes and descriptions belong to the American Medical
       Association. Breaking B uses them only under a license you accept here, and only where you
       allow.

@@ -7,6 +7,7 @@ import { Api } from './api/api';
 import { AccountService } from './core/account';
 import { SetupLoad } from './core/setup-load';
 import { Status } from './shared/status';
+import { drawWhole } from './shell/draw';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
@@ -30,6 +31,7 @@ import { ToTop } from './shell/to-top';
   host: { '(document:keydown)': 'key($event)' },
 })
 export class App {
+  protected readonly draw = drawWhole();
   protected readonly account = inject(AccountService);
   protected readonly setupLoad = inject(SetupLoad);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');

@@ -286,6 +286,19 @@ export function settingName(setting: string): string {
       : setting;
 }
 
+/** Which of a line's rates one is, in a few words: "Office rate, other clinician"; empty where there is only one. */
+export function rateName(
+  setting: string | null | undefined,
+  qpStatus: string | null | undefined,
+): string {
+  return [
+    setting ? (setting === 'nonFacility' ? 'Office rate' : settingName(setting)) : '',
+    qpStatus ? (qpStatus === 'qp' ? 'qualifying APM participant' : 'other clinician') : '',
+  ]
+    .filter((t) => t !== '')
+    .join(', ');
+}
+
 /** The plain name of a qualifying Alternative Payment Model (APM) participant status (ADJ-10). */
 export function qpStatusName(status: string): string {
   return status === 'qp'

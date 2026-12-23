@@ -185,12 +185,12 @@ public static partial class PaymentModifiers
     /// saved when there is a problem. A role left blank whose document is not read yet, or does not name it, stays
     /// unconfirmed, so its list is still offered once it is read.
     /// </summary>
-    /// <param name="seen">What the Admin saw as CMS's lists, by role; a list read since is not confirmed unseen.</param>
+    /// <param name="seen">What the Admin saw as CMS's lists, by role; a list read since is not confirmed unseen. Null from a caller of the first API version, which may then leave no list blank that CMS names.</param>
     /// <exception cref="AdminException">
     /// CPT content is not enabled, the confirmation has a problem, or CMS's lists are not those the Admin saw.
     /// </exception>
     public static async Task ConfirmAsync(
-        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>> seen)
+        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>>? seen)
     {
         if (!await EnabledAsync(connection))
         {
@@ -203,7 +203,13 @@ public static partial class PaymentModifiers
         }
 
         var before = await ReadAsync(connection);
-        if (before.Where(s => !(seen.GetValueOrDefault(s.Role) ?? []).SequenceEqual(s.Found)).Select(s => s.Name).ToList() is { Count: > 0 } stale)
+        if (seen is null && before.Where(s => s.Found.Count > 0 && modifiers[s.Role].Count == 0).Select(s => s.Name).ToList() is { Count: > 0 } blank)
+        {
+            throw new AdminException(
+                $"Nothing was saved. CMS's documents name codes or modifiers for {string.Join(", ", blank)}, which this leaves blank. Read the lists again; to leave one blank on purpose, send the lists you saw as seen.");
+        }
+
+        if (seen is not null && before.Where(s => !(seen.GetValueOrDefault(s.Role) ?? []).SequenceEqual(s.Found)).Select(s => s.Name).ToList() is { Count: > 0 } stale)
         {
             throw new AdminException(
                 $"Nothing was saved. Medicare's documents were read after this page was opened, and it did not show {(stale.Count == 1 ? $"the list for {stale[0]}" : $"{stale.Count} of the lists")}. The page now shows every list: check them, then confirm again.");

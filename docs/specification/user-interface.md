@@ -100,15 +100,15 @@ Desktop:
 +------------------------------------------------------------------------------+
 | Breaking B  Worksheet  Bulk jobs  Medicare data  Administration Help Sign out|
 +------------------------------------------------------------------------------+
-| Price a claim                 [Import CSV] [Paste rows] [New claim]          |
+| Price a claim                              [Import CSV] [Paste rows]         |
 | +--------------------------------------------------+ +---------------------+ |
 | | ZIP [   ] Deductible, 2026 [v] Place of service [v]| Medicare allows     | |
 | | <state, locality>     > Advanced pricing         | | $<amount>           | |
 | +--------------------------------------------------+ |                     | |
 | [ Search for a code or a service                   ] | [   Price claim   ] | |
 | +--------------------------------------------------+ | Changes pending     | |
-| | Line 1                    Medicare rate  [copy]  | | <what to do, when   | |
-| | <description>             $<amount>      [bin]   | |  it cannot price>   | |
+| | Line 1                    Medicare rate  [copy]  | | [  + New claim    ] | |
+| | <description>             $<amount>      [bin]   | | <what to do ...>    | |
 | | Code   Modifiers  Date         Units  Charge     | +---------------------+ |
 | | E0143  [NU x] +   2026-11-03   1      [      ]   |   stays in view        |
 | | > About this code                                |                        |
@@ -142,6 +142,10 @@ Phone:
 |+--------------------------+|
 +----------------------------+
 ```
+
+**New claim** is under **Price claim** in the panel, or on a phone in the top row. After pricing the page rests at the estimate, so **Start a new claim** stands beside its heading, too. A press leaves **Undo** beside it. The empty claim's text links to what it names: the search box, **Import CSV** and **Paste rows**.
+
+Every screen says under its title what it is for and when to come to it; Administration says so once above its tabs, too.
 
 Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with a note (**Undo** Line 3 removed: E0100 NU, 2026-05-01, 1 unit) under the lines until the next price. **Add a line**, **Undo** and **Redo** are always under the lines, and **Restore last priced inputs** once there is an estimate, each dimmed while it has nothing to do, so none moves. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
@@ -224,6 +228,19 @@ The math, opened, with the source of one number shown:
 ```
 
 A number with a source is underlined with dots; pressing it opens the source, and again closes it. An open calculation takes the width of the page, also where payment systems sit side by side.
+
+A physician's service with no place of service and no clinician status entered:
+
+```text
++-- Which one applies? --------------------------------------------------------+
+| Medicare pays 4 different amounts here. Answer below ...                     |
+| Where was the service given?  [Office (11)] [Facility, such as a hospital]   |
+| Is the clinician a qualifying participant (QP) ...?  [No] [Yes]              |
++------------------------------------------------------------------------------+
+v Physician fee schedule  Office rate, other clinician              <amt>
+> Physician fee schedule  Office rate, qualifying APM participant   <amt>
+> Physician fee schedule  Facility rate, other clinician            <amt>
+```
 
 Phone:
 

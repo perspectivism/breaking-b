@@ -202,7 +202,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | ZIP code | `location.zip` | `location.zip` |
 | Hospital, searched by name, CCN or NPI | `POST /api/v1/hospitals/search` | none: the CCN is passed directly ([open item 76](open-items.md)) |
 | Hospital: the CCN of the one chosen | `location.ccn` | `location.ccn` |
-| County, searched by name or FIPS code | `POST /api/v1/counties/search` | none: the CBSA is passed directly |
+| County, searched by name, FIPS code or CBSA | `POST /api/v1/counties/search` | none: the CBSA is passed directly |
 | County: the core-based statistical area (CBSA) it lies in | `location.cbsa` | `location.cbsa` |
 | Price by state instead | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |

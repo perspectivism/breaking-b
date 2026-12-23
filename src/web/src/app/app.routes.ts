@@ -1,12 +1,14 @@
 import { inject, isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { AccountService } from './core/account';
+import { rest } from './core/rest';
 
 export const routes: Routes = [
   {
     path: '',
     title: 'Breaking B',
-    loadComponent: () => import('./worksheet/worksheet-page').then((m) => m.WorksheetPage),
+    loadComponent: () =>
+      import('./worksheet/worksheet-page').then((m) => rest().then(() => m.WorksheetPage)),
   },
   {
     path: 'about',

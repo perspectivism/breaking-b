@@ -185,7 +185,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             var page = await web.OpenAsync(1280, identity: $"user-{Guid.NewGuid():N}");
             await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
             await page.GotoAsync("/");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
             await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row")
                 .FillAsync($"code\tmodifiers\tdate of service\tZIP\n{TestWorld.Cane}\tNU\t2026-05-01\t{TestWorld.Zip}\n");
@@ -501,7 +501,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
                 }
             };
             await page.GotoAsync("/");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
             var paste = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
             await paste.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync($"HCPCS\tDOS\n{TestWorld.Cane}\t{Pasted}\n");
             await paste.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();

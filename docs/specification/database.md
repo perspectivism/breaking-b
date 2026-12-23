@@ -265,7 +265,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | --- | --- |
 | `app_reader` | Read `release` and `ref` |
 | `ops_reader` | Read `ops` (settings, attestations, mappings) |
-| `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings); add mapping packs to `ops`; read and delete the files Admins supply |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings); add mapping packs, audit entries and first confirmations of payment lists to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
 | `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
 | `ledger_writer` | Add to the AI usage ledger and evaluation scores, and take web lookup slots in `ops` |

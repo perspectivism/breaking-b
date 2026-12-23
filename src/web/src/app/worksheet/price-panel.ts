@@ -1,13 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import {
-  amountText,
-  groups,
-  settingName,
-  shownValue,
-  partial,
-  qpStatusName,
-  systemName,
-} from '../results/view';
+import { amountText, groups, shownValue, partial, rateName, systemName } from '../results/view';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
 
@@ -22,7 +14,15 @@ import { WorksheetStore } from './worksheet-store';
   template: `
     <aside class="panel" aria-label="Claim summary">
       <div class="figures" [class.dim]="store.markers().pending">
-        @for (total of totals(); track total.key) {
+        <!-- Two amounts at most, so the panel never covers the claim; more are counted, never added up (ENG-09). -->
+        @if (totals().length > 2) {
+          <p class="fade">
+            <span class="caption">Medicare allows</span>
+            <span class="total small">{{ range() }}</span>
+            <span class="caption more">Which one applies? See below.</span>
+          </p>
+        }
+        @for (total of totals().length > 2 ? [] : totals(); track total.key) {
           <p class="fade">
             <span class="caption">Medicare allows{{ total.name ? ', ' + total.name : '' }}</span>
             <span class="total" [class.small]="totals().length > 1">{{ total.amount }}</span>
@@ -30,7 +30,8 @@ import { WorksheetStore } from './worksheet-store';
               <span class="caption">for the lines with a price</span>
             }
           </p>
-        } @empty {
+        }
+        @if (totals().length === 0) {
           <p class="heading">{{ heading() }}</p>
           <p class="caption progress">{{ progress() }}</p>
         }
@@ -63,6 +64,7 @@ import { WorksheetStore } from './worksheet-store';
           </span>
         </div>
       </div>
+      <ng-content />
       <div role="alert">
         @if (notice() || store.failure()) {
           <p class="notice enter">{{ notice() || store.failure() }}</p>
@@ -85,33 +87,39 @@ export class PricePanel {
     if (outcome?.kind !== 'priced') {
       return [];
     }
-    const all = groups(outcome.result.lines, outcome.result.totals).flatMap((g) => {
+    const parts = groups(outcome.result.lines, outcome.result.totals);
+    const all = parts.flatMap((g) => {
       const total = g.totals.get('allowed');
       const shown = total && shownValue(total);
       return total && shown?.status === 'available'
         ? [
             {
               key: g.key,
-              name: [
-                systemName(g.system),
-                g.setting ? settingName(g.setting) : '',
-                g.qpStatus ? qpStatusName(g.qpStatus) : '',
-              ]
+              name: [systemName(g.system), rateName(g.setting, g.qpStatus)]
                 .filter((t) => t !== '')
                 .join(', '),
               amount: amountText(shown),
+              value: shown.value ?? '0',
               partial: partial(total),
             },
           ]
         : [];
     });
-    return all.length === 1 ? [{ ...all[0], name: '' }] : all;
+    // The one amount of an estimate with several parts is named: the others could not be priced.
+    return parts.length === 1 ? all.map((t) => ({ ...t, name: '' })) : all;
+  });
+
+  /** The lowest and the highest amount: the setting, the clinician or the system decides which applies. */
+  protected readonly range = computed(() => {
+    const sorted = [...this.totals()].sort((a, b) => Number(a.value) - Number(b.value));
+    const [low, high] = [sorted[0]?.amount, sorted.at(-1)?.amount];
+    return low === high ? low : `${low} to ${high ?? ''}`;
   });
 
   protected readonly heading = computed(() => {
     const lines = this.store.worksheet().lines.length;
     if (this.store.priced() && lines > 0) {
-      return 'No estimate yet';
+      return this.store.provisional() ? 'Provisional estimate' : 'No estimate yet';
     }
     return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
   });
@@ -122,7 +130,9 @@ export class PricePanel {
       return 'Add a code to see its Medicare rate.';
     }
     if (this.store.priced()) {
-      return 'See below for why, and what to do.';
+      return this.store.provisional()
+        ? 'As of another date. See below.'
+        : 'See below for why, and what to do.';
     }
     const rated = [...this.rates.rates().values()].filter((r) => r.kind === 'rates').length;
     return rated === lines

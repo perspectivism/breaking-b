@@ -21,6 +21,10 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
   styleUrl: './jobs.scss',
   template: `
     <h1>Bulk jobs</h1>
+    <p class="intro">
+      Price many claims at once from a file, and compare what Medicare paid with what it should have
+      allowed.
+    </p>
     <p class="hint">
       Price a CSV batch, an 837P professional claim file or an 837I outpatient claim file. Drop an
       837 file with its 835 remittance file to compare payments too. Files are read once and not

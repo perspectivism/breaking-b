@@ -145,6 +145,15 @@ export function heldWhy(release: Held): string {
     : (reasons[reason] ?? reason);
 }
 
+/** Whether a held file kept nothing for want of the CPT license. */
+export function unlicensed(release: Held): boolean {
+  return (
+    release.status === 'held' &&
+    release.heldReason === 'file' &&
+    release.heldDetail?.includes('no rows that are kept without a license') === true
+  );
+}
+
 /** What went wrong with a held file, in plain words where ingestion's own are technical. */
 export function heldDetail(detail: string): string {
   if (detail.includes('no rows that are kept without a license')) {
@@ -165,7 +174,7 @@ export function heldNext(release: Held): string {
     case 'validation':
       return 'If the change below is what Medicare published, approve it. Until then, prices keep using the release before it.';
     case 'file':
-      if (release.heldDetail?.includes('no rows that are kept without a license')) {
+      if (unlicensed(release)) {
         return 'Accept the CPT license on the Licenses page. If you have, choose Retry: Breaking B downloads the file again and keeps its rows.';
       }
       return release.sha256 === null
@@ -190,7 +199,12 @@ export function heldNext(release: Held): string {
   styleUrl: './admin.scss',
   template: `
     <h1>Releases</h1>
-    <p>
+    <p class="intro">
+      A release is one file of rates or rules as Medicare published it, such as the hospital rates
+      for October 2026. Most load by themselves. Come here when one is held: each says why it is not
+      used yet and what to do about it.
+    </p>
+    <p class="hint">
       A decision takes effect at the next data check. If a release changes after you review it, your
       approval does not apply to the changed one.
     </p>
@@ -241,7 +255,12 @@ export function heldNext(release: Held): string {
             }
           }
           @if (nextFor(r); as next) {
-            <p class="hint">{{ next }}</p>
+            <p class="hint">
+              {{ next }}
+              @if (unlicensed(r)) {
+                <a routerLink="/admin/licenses">Open Licenses</a>
+              }
+            </p>
           }
           @if (r.checks.length > 0) {
             <h3>Checks</h3>
@@ -482,6 +501,7 @@ export class ReleasesPage {
   protected readonly why = heldWhy;
   protected readonly nextFor = heldNext;
   protected readonly heldDetail = heldDetail;
+  protected readonly unlicensed = unlicensed;
   protected readonly approvable = approvable;
   /** Per release, what its last action is doing, shown in its card. */
   protected readonly sent = signal<ReadonlyMap<string, string>>(new Map());

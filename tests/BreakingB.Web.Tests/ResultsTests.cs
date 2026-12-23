@@ -70,7 +70,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByText("What this estimate assumes").First.ClickAsync();
         var facts = page.GetByRole(AriaRole.List, new() { Name = "Facts" });
         await Expect(facts).ToContainTextAsync("Date of service 2026-05-01. Calculated for the requested date.");
-        await Expect(facts).ToContainTextAsync("Priced for the location entered");
+        // The place the amounts are for stays in view, outside the folded facts (WS-01).
+        await Expect(page.GetByText("Priced for the location entered.")).ToBeVisibleAsync();
         await Expect(facts).ToContainTextAsync("Assumes 1 unit.");
 
         // Only rent already paid for the cane could change its amounts (chapter 20, 30.1.1): one attention note says so.

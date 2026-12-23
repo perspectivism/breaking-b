@@ -95,7 +95,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task Clear_worksheet_says_so_beside_it_and_can_be_undone_until_a_line_is_added()
     {
         var page = await PricedAsync(lines: 2);
-        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim" });
+        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true });
         await clear.ClickAsync();
 
         var said = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Ready for a new claim." });
@@ -132,7 +132,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await zip.PressAsync("Control+z");
         await Expect(said).ToBeVisibleAsync();
         await Expect(Code(page, 1)).ToBeHiddenAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).FocusAsync();
         await page.Keyboard.PressAsync("Control+z");
@@ -221,7 +221,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var page = await PricedAsync();
         var units = page.GetByLabel("Line 1 units");
         await units.FillAsync("2");
-        var changed = page.Locator(".line").First.GetByText("Changed");
+        var changed = page.Locator(".line").First.Locator("app-status.marker:not(.unshown)").Filter(new() { HasText = "Changed" });
         await Expect(changed).ToBeVisibleAsync();
         await units.FillAsync(string.Empty);
         await Expect(changed).ToBeHiddenAsync();
@@ -264,7 +264,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var page = await PricedAsync(lines: 2, width: width);
         var chose = false;
         page.FileChooser += (_, _) => chose = true;
-        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim" });
+        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true });
         await clear.ScrollIntoViewIfNeededAsync();
         var before = await ButtonsAsync(page, ".head .buttons button");
         var box = (await clear.BoundingBoxAsync())!;
@@ -280,7 +280,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.Equal(before, await ButtonsAsync(page, ".head .buttons button"));
 
         await page.WaitForTimeoutAsync(600);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Undo" }).First.ClickAsync();
+        await page.Locator("#undo-clear").ClickAsync();
         await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
         var release = new TaskCompletionSource();
         var requests = 0;
@@ -323,10 +323,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task Undo_pressed_twice_restores_once_and_a_held_key_repeats_nothing(int width)
     {
         var page = await PricedAsync(lines: 2, width: width);
-        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim" });
+        var clear = page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true });
         await clear.ClickAsync();
         await page.WaitForTimeoutAsync(600);
-        var undo = page.GetByRole(AriaRole.Button, new() { Name = "Undo" }).First;
+        var undo = page.Locator("#undo-clear");
         var box = (await undo.BoundingBoxAsync())!;
         await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
         await page.WaitForTimeoutAsync(200);
@@ -437,18 +437,18 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await OpenAsync(width);
         // Clear worksheet is there from the start, unavailable with nothing to clear.
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "New claim" })).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true })).ToHaveAttributeAsync("aria-disabled", "true");
         const string Top = "() => document.getElementById('settings-heading').getBoundingClientRect().top + scrollY";
         var at = await page.EvaluateAsync<double>(Top);
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "New claim" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true })).ToBeVisibleAsync();
         Assert.Equal(at, await page.EvaluateAsync<double>(Top));
         // A code, so its removal is offered back: a blank line is not.
         await Code(page, 1).FillAsync(Cane);
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "New claim" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
         await page.WaitForTimeoutAsync(600);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).First.ClickAsync();
+        await page.Locator("#undo-clear").ClickAsync();
         await Expect(page.GetByText("Claim restored.")).ToBeVisibleAsync();
         await page.GetByLabel("ZIP code").FillAsync("1");
         await Expect(page.GetByText("Claim restored.")).ToBeHiddenAsync();
@@ -744,7 +744,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await ReadyAsync();
         var requests = Count(page, "/api/v1/price");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
         await dialog.GetByRole(AriaRole.Textbox).First.PressAsync("Control+Enter");
         await page.WaitForTimeoutAsync(300);
@@ -1341,7 +1341,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator(".line")).ToHaveCountAsync(1);
 
         await page.WaitForTimeoutAsync(600);
-        await page.GetByRole(AriaRole.Button, new() { Name = "New claim" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
         await Expect(page.Locator("#undo-clear")).ToBeFocusedAsync();
         await page.WaitForTimeoutAsync(150);
         await ClickCenterAsync(page, page.Locator("#undo-clear"));
@@ -1941,7 +1941,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Task.Delay(2000);
             await route.ContinueAsync();
         });
-        await page.GetByRole(AriaRole.Button, new() { Name = "New claim" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
         await page.WaitForTimeoutAsync(600);
         await page.Locator("#undo-clear").ClickAsync();
         await Expect(page.GetByLabel("Line 2 charge")).ToBeVisibleAsync(new() { Timeout = 500 });
@@ -2142,7 +2142,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var zip = page.GetByLabel("ZIP code");
         await Expect(zip).Not.ToHaveAttributeAsync("aria-invalid", "true");
         await page.Locator("#price").ClickAsync();
-        await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).ToHaveTextAsync("Enter the ZIP code where the service was given.");
+        await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).ToHaveTextAsync("Enter the ZIP code where the service was given or, for equipment, where the patient lives.");
         await Expect(zip).ToBeFocusedAsync();
         await Expect(zip).ToHaveAttributeAsync("aria-invalid", "true");
 
@@ -2152,7 +2152,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("#price")).ToHaveTextAsync("Reprice claim");
 
         // The next claim asks for its ZIP code again.
-        await page.GetByRole(AriaRole.Button, new() { Name = "New claim" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "No ZIP code? Use national rates" })).ToBeVisibleAsync();
     }
 
@@ -2163,6 +2163,214 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await OpenAsync();
         await Expect(page.GetByLabel("ZIP code")).ToHaveAccessibleDescriptionAsync("Where the service was given.");
+    }
+
+    // A physician's service has the most rates and totals: the setting and the clinician's status each split them.
+    [Theory]
+    [InlineData(320, 640)]
+    [InlineData(375, 800)]
+    [InlineData(1280, 800)]
+    [Trait("Req", "WS-08")]
+    [Trait("Req", "WS-09")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_physicians_service_keeps_the_claim_in_view_and_its_fields_still(int width, int height)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.SetViewportSizeAsync(width, height);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            var code = Code(page, 1);
+            await code.FillAsync("G01");
+            await page.WaitForTimeoutAsync(400);
+            var before = await code.EvaluateAsync<double>("e => e.getBoundingClientRect().top");
+            await code.FillAsync(PhysicianService);
+
+            // What the code asks about the clinician comes under the line: the box being typed in does not move.
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Who provided the services" })).ToBeVisibleAsync();
+            Assert.Equal(before, await code.EvaluateAsync<double>("e => e.getBoundingClientRect().top"), 1.0);
+
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+            await Expect(rate).ToContainTextAsync("$");
+            var units = page.GetByLabel("Line 1 units");
+            var place = await units.EvaluateAsync<double>("e => e.getBoundingClientRect().top + scrollY");
+            await units.FillAsync("2");
+
+            // The rates before the change stand dimmed while the new ones are found, so nothing moves.
+            await Expect(rate).ToContainTextAsync("Finding the rate…");
+            Assert.Equal(place, await units.EvaluateAsync<double>("e => e.getBoundingClientRect().top + scrollY"), 1.0);
+            await Expect(rate).ToContainTextAsync("for 2 units");
+            Assert.Equal(place, await units.EvaluateAsync<double>("e => e.getBoundingClientRect().top + scrollY"), 1.0);
+
+            await page.Locator("#price").ClickAsync();
+            var panel = page.Locator("app-price-panel .panel");
+            await Expect(panel).ToContainTextAsync("Medicare allows");
+            await units.ScrollIntoViewIfNeededAsync();
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = System.IO.Path.Combine(folder, $"physician-{width}.png") });
+                await page.ScreenshotAsync(new() { Path = System.IO.Path.Combine(folder, $"physician-full-{width}.png"), FullPage = true });
+            }
+
+            var share = await panel.EvaluateAsync<double>("e => e.getBoundingClientRect().height / innerHeight");
+            Assert.True(share < (width < 960 ? 0.3 : 0.5), $"The panel takes {share:P0} of a window of {width} by {height} px.");
+            await Expect(page.Locator("#price")).ToBeInViewportAsync(new() { Ratio = 1 });
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "WS-03")]
+    public async Task Only_a_hospital_or_an_area_CMS_lists_is_priced_with_and_the_choice_survives_a_reload()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForZipAreas);
+        try
+        {
+            var page = await OpenAsync();
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, Visit);
+            var setting = page.Locator("#setting");
+            await setting.SelectOptionAsync("outpatientHospital");
+
+            // Six letters have a CCN's shape, but CMS lists no such hospital.
+            var hospital = page.Locator("#worksheet-ccn");
+            await hospital.FillAsync("valley");
+            await hospital.BlurAsync();
+            await Expect(page.Locator("#worksheet-ccn-error")).ToBeVisibleAsync();
+            await Expect(page.Locator("#worksheet-cbsa")).ToBeVisibleAsync();
+            var prices = Count(page, "/api/v1/price");
+            await page.Locator("#price").ClickAsync();
+            await Expect(hospital).ToBeFocusedAsync();
+            Assert.Equal(0, prices());
+            await hospital.FillAsync("");
+
+            // An area typed whole is found and named; with it the rate shows, though no hospital is chosen.
+            var county = page.Locator("#worksheet-cbsa");
+            await county.FillAsync(new string('7', 5));
+            await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("Synthetic Urban");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$106.00");
+            await county.FillAsync("99998");
+            await county.BlurAsync();
+            await Expect(page.Locator("#worksheet-cbsa-error")).ToBeVisibleAsync();
+            await county.FillAsync(new string('7', 5));
+
+            await page.ReloadAsync();
+            await Expect(setting).ToHaveValueAsync("outpatientHospital");
+            await Expect(page.Locator("app-place-search .named")).ToContainTextAsync("Synthetic Urban");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ING-19")]
+    [Trait("Req", "WS-08")]
+    public async Task A_refused_publication_date_says_why_on_its_field_and_on_the_line()
+    {
+        var page = await ReadyAsync();
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("$100.00");
+        await page.GetByText("Advanced pricing", new() { Exact = true }).ClickAsync();
+        var published = page.GetByLabel("Price as published on a date");
+        await published.FillAsync("2099-01-01");
+
+        // The rate shown is no longer that of the claim as it stands.
+        await Expect(rate).Not.ToContainTextAsync("$100.00");
+        await page.Locator("#price").ClickAsync();
+        await Expect(page.Locator("#worksheet-publishedAsOf-error")).ToBeVisibleAsync();
+        await Expect(published).ToHaveAttributeAsync("aria-invalid", "true");
+    }
+
+    // What the empty claim's text names, it does: each is a link to it, not only words about a button elsewhere.
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "WS-05")]
+    public async Task The_empty_claims_text_leads_to_what_it_names()
+    {
+        var page = await OpenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Search for a code", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeFocusedAsync();
+        await page.RunAndWaitForFileChooserAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Import a CSV file" }).ClickAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "paste rows from a spreadsheet" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" })).ToBeVisibleAsync();
+    }
+
+    // After pricing the page rests at the estimate, past the claim's panel: the way to the next claim is beside its heading.
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "WS-09")]
+    public async Task A_new_claim_is_one_press_from_a_priced_one(int width)
+    {
+        var page = await PricedAsync(2, width);
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true })).ToHaveCountAsync(1);
+        var next = page.GetByRole(AriaRole.Button, new() { Name = "Start a new claim" });
+        await Expect(next).ToBeInViewportAsync(new() { Ratio = 1 });
+
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = System.IO.Path.Combine(folder, $"next-{width}.png") });
+        }
+
+        await next.ClickAsync();
+        await Expect(page.Locator(".line")).ToHaveCountAsync(0);
+        await Expect(page.Locator("#undo-clear")).ToBeInViewportAsync();
+        await page.Locator("#undo-clear").ClickAsync();
+        await Expect(page.Locator(".line")).ToHaveCountAsync(2);
+    }
+
+    // Past the claim, its panel has left the window: Back to top stands at the bottom, clear of other controls.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [Trait("Req", "DSN-03")]
+    public async Task Back_to_top_stays_in_the_window_and_clear_of_controls(int width)
+    {
+        var page = await PricedAsync(4, width);
+        await page.SetViewportSizeAsync(width, 640);
+        var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
+        var (places, over) = (0, new List<string>());
+        for (var y = 700; y < await page.EvaluateAsync<int>("document.documentElement.scrollHeight - innerHeight"); y += 180)
+        {
+            await page.EvaluateAsync("y => window.scrollTo({ top: y, behavior: 'instant' })", y);
+
+            // Past the moment in which it slides in.
+            await page.WaitForTimeoutAsync(350);
+            places++;
+            await Expect(top).ToBeInViewportAsync(new() { Ratio = 1 });
+            var covered = await top.EvaluateAsync<string>(
+                """
+                e => {
+                  const b = e.getBoundingClientRect();
+                  return [...document.querySelectorAll('button, a, input, select, summary')].filter(o => o !== e && o.checkVisibility({ visibilityProperty: true })).filter(o => {
+                    const c = o.getBoundingClientRect();
+                    return c.left < b.right - 2 && c.right > b.left + 2 && c.top < b.bottom - 2 && c.bottom > b.top + 2;
+                  }).map(o => (o.textContent.trim().slice(0, 40) || o.id) + ' ' + ['left', 'top', 'right', 'bottom'].map(k => Math.round(o.getBoundingClientRect()[k]) + '/' + Math.round(b[k])).join(' ')).join('; ');
+                }
+                """);
+            if (covered != "")
+            {
+                over.Add($"at {y} px: {covered}");
+            }
+        }
+
+        // Where fields fill the screen there may be no free place; elsewhere it takes one.
+        Assert.True(over.Count * 10 <= places, $"It covers a control at {over.Count} of {places} places: {string.Join(", ", over)}");
     }
 
     /// <summary>Clicks the middle of what is on screen now, with no scrolling, as a person would.</summary>

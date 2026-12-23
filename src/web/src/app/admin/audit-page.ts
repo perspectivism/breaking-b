@@ -23,6 +23,10 @@ import { changesOf, named, subjectOf } from './audit-words';
   `,
   template: `
     <h1>Audit log</h1>
+    <p class="intro">
+      Who changed what, and when: settings, licenses, payment lists and decisions about releases.
+      Come here to trace a change or to answer an auditor.
+    </p>
     <div class="field">
       <label for="audit-action">Action</label>
       <select id="audit-action" (change)="filter($any($event.target).value)">

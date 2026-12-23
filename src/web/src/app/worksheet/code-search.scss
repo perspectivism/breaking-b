@@ -18,12 +18,12 @@ svg + input {
   border: 2px solid var(--color-accent);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  font-size: 1.0625rem;
+  font-size: var(--font-size-lead);
 }
 
 svg {
   position: absolute;
-  inset-block-start: 1rem;
+  inset-block-start: var(--space-4);
   inset-inline-start: var(--space-4);
   width: 1.5rem;
   fill: none;

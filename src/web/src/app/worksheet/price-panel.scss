@@ -7,16 +7,18 @@
   gap: var(--space-4);
   padding: var(--space-5);
   border-radius: var(--radius-panel);
-  background: linear-gradient(160deg, var(--color-panel), var(--color-panel-deep));
+  background: var(--panel-ground);
   box-shadow: var(--shadow-card);
   color: var(--color-on-panel);
 }
 
 p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .figures {
+  min-width: 0;
   display: grid;
   gap: var(--space-3);
   transition: opacity var(--motion-small) var(--motion-easing);
@@ -49,6 +51,7 @@ p {
 
 .total.small {
   font-size: var(--font-size-heading);
+  overflow-wrap: normal;
 }
 
 #price {
@@ -59,7 +62,7 @@ p {
   background: var(--color-on-panel);
   box-shadow: var(--shadow-card);
   color: var(--color-panel-deep);
-  font-size: 1.125rem;
+  font-size: var(--font-size-lead);
   font-weight: 700;
 
   &:not([aria-disabled="true"]):hover {
@@ -116,12 +119,15 @@ p {
     gap: var(--space-1);
   }
 
-  .progress {
+  .progress,
+  .more {
     display: none;
   }
 
   #price {
     min-height: 3rem;
+    padding-inline: var(--space-3);
+    font-size: var(--font-size-body);
   }
 
   .caption {
@@ -143,5 +149,18 @@ p {
 
   [role="alert"] {
     grid-column: 1 / -1;
+  }
+}
+
+// On the smallest phones the amount has a row of its own, so it never breaks in two.
+@media (width < 24rem) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .total,
+  .total.small {
+    font-size: var(--font-size-large);
   }
 }

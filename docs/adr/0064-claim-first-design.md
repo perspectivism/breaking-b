@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
-- **Affected scope:** ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, EXP-01, EXP-03, EXP-10, WS-01, WS-07, WS-08, WS-09
+- **Affected scope:** ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, EXP-01, EXP-03, EXP-10, PS-06, RES-06, WS-01, WS-07, WS-08, WS-09
 
 ## Context and problem statement
 
@@ -36,6 +36,9 @@ Option 2 of each.
 - **Setup opens with one button**, **Accept all and start pricing**. ADR 0063 rejected an action that also approves held releases, and that still holds: this one accepts licenses only. Each license's text and statements are folded above it, and nothing is accepted until it is pressed.
 - **The system's own font**, so no font files are shipped.
 - **The math is what a biller checks** (EXP-01): one equation for each change to the amount, and who pays. The engine's own steps, 22 for a hospital line, are one click further, and what the API, MCP and copies carry stays complete.
+- **One question instead of several look-alike estimates.** Where the claim does not say the place of service or the clinician's status, the estimate asks once and each answer prices again (RES-06). The amounts for every answer stay, folded, so nothing is assumed.
+- **What a code asks about the clinician comes under the lines**, so typing a code moves nothing above it (DSN-09).
+- **Only a hospital or area CMS lists is priced with** (PS-06): text of the right shape that CMS's list does not have is refused where that list is loaded.
 - **Reference facts fold away** under **About this code** and **What this estimate assumes**. What a line needs, or cannot do, stays in view.
 
 ### Consequences

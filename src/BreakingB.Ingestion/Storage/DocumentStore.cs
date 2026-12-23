@@ -107,7 +107,8 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             new { document });
 
     /// <summary>
-    /// How many roles the version in use names otherwise than an Admin confirmed, or names before any confirmation. One
+    /// How many roles the version in use names otherwise than an Admin confirmed, or names before any confirmation; one it
+    /// does not name asks nothing of an Admin. One
     /// confirmed before the document was read, just as it says, needs no second look.
     /// </summary>
     public Task<int> UnconfirmedModifiersAsync(string document) =>
@@ -116,7 +117,7 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             SELECT count(*)::int FROM release.payment_modifier_reading r
               JOIN release.document_version v ON v.id = r.version_id
               LEFT JOIN ops.payment_modifier m ON m.role = r.role
-            WHERE v.document_id = @document AND v.replaced_at IS NULL AND (m.role IS NULL
+            WHERE v.document_id = @document AND v.replaced_at IS NULL AND ((m.role IS NULL AND cardinality(r.modifiers) > 0)
               OR (m.cms_modifiers <> r.modifiers AND NOT (cardinality(m.cms_modifiers) = 0 AND m.modifiers = r.modifiers)))
             """,
             new { document });
@@ -128,6 +129,7 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
         var version = await connection.QuerySingleAsync<Guid>(
             "SELECT id FROM release.document_version WHERE document_id = @document AND replaced_at IS NULL", new { document }, transaction);
         await InsertReadingsAsync(version, readings, transaction);
+        await AdoptReadingsAsync(version, transaction);
         await transaction.CommitAsync();
     }
 
@@ -200,6 +202,7 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             }),
             transaction);
         await InsertReadingsAsync(version, readings, transaction);
+        await AdoptReadingsAsync(version, transaction);
         await transaction.CommitAsync();
     }
 
@@ -211,6 +214,26 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             VALUES (@version, @Role, @modifiers, @Words, @Section, @Page) ON CONFLICT DO NOTHING
             """,
             readings.Select(r => new { version, r.Role, modifiers = r.Modifiers.ToArray(), r.Words, r.Section, r.Page }),
+            transaction);
+
+    // The Admin who set Breaking B up chose to use CMS's lists: each is confirmed in that name when first read, and only
+    // then. A list confirmed before, or changed by CMS since, is never touched (ADR 0021). The audit log names no code.
+    private Task<int> AdoptReadingsAsync(Guid version, NpgsqlTransaction transaction) =>
+        connection.ExecuteAsync(
+            """
+            WITH chosen AS (
+              SELECT value ->> 'completedBy' AS actor FROM ops.setting
+              WHERE key = 'setup' AND (value ->> 'useMedicareLists')::boolean AND value ->> 'completedBy' IS NOT NULL),
+            added AS (
+              INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, version_id, confirmed_by)
+              SELECT r.role, r.modifiers, r.modifiers, r.version_id, chosen.actor FROM release.payment_modifier_reading r, chosen
+              WHERE r.version_id = @version AND cardinality(r.modifiers) > 0
+              ON CONFLICT (role) DO NOTHING RETURNING role)
+            INSERT INTO ops.audit_entry (actor, action, subject, new_value)
+              SELECT chosen.actor, 'use the lists chosen at setup', 'cpt', jsonb_build_object('changed', (SELECT jsonb_agg(role ORDER BY role) FROM added))
+              FROM chosen WHERE EXISTS (SELECT FROM added)
+            """,
+            new { version },
             transaction);
 
     /// <summary>Tells the Admins about a problem with a document, or that there is none any more.</summary>

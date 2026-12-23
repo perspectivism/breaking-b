@@ -78,9 +78,16 @@ export function pageMoved(hold = moment): void {
 /** Where the part of the window a person can see ends: above the claim's panel where it lies along the bottom (WS-09). */
 export function visibleBottom(): number {
   const panel = document.querySelector('app-price-panel');
-  return panel && getComputedStyle(panel).top === 'auto'
-    ? Math.min(window.innerHeight, panel.getBoundingClientRect().top)
-    : window.innerHeight;
+  const box = panel?.getBoundingClientRect();
+  // Once the claim is scrolled past, the panel has left with it and covers nothing.
+  const along =
+    panel &&
+    box &&
+    getComputedStyle(panel).top === 'auto' &&
+    box.top > 0 &&
+    box.top < window.innerHeight &&
+    box.bottom > window.innerHeight - 24;
+  return along ? box.top : window.innerHeight;
 }
 
 /** Moves focus to an element and brings it into view, as a step or a result asks. */

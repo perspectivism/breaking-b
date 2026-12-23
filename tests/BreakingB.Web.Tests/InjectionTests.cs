@@ -46,7 +46,7 @@ public sealed class InjectionTests(InjectionTests.App web) : IClassFixture<Injec
         await Expect(page.GetByText(Hostile, new() { Exact = true }).First).ToBeVisibleAsync();
 
         // A pasted cell, in the preview.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
         await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync($"code\tmodifiers\n{Cane}\t{Hostile}\n");
         await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Preview" })).ToContainTextAsync(Hostile);

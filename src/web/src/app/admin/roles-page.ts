@@ -14,7 +14,10 @@ import { when } from '../shared/when';
   styleUrl: './admin.scss',
   template: `
     <h1>Roles</h1>
-    <p>
+    <p class="intro">
+      Who can price claims and who can administer Breaking B. Come here to check someone’s access.
+    </p>
+    <p class="hint">
       Who holds which role, as Microsoft Entra ID lists it. Breaking B never changes them: assign or
       remove roles in the
       <a href="https://entra.microsoft.com" rel="noopener noreferrer" target="_blank"

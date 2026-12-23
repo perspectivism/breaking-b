@@ -230,7 +230,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | Role | May |
 | --- | --- |
 | `app_reader` | Read `release`, `ref` and `search`; of the `ops` settings, only whether Current Procedural Terminology (CPT) content is enabled, through the view `release.cpt_content`, and the confirmed payment modifiers while it is, through the view `release.payment_modifier`; never the modifiers read from CMS's manuals |
-| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded CPT descriptions; add source definitions to `ops`; read and delete the files Admins supply |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded CPT descriptions; add source definitions, audit entries and first confirmations of payment lists to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
 | `ledger_writer` | Record artificial intelligence (AI) usage and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |

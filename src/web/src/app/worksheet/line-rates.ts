@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Api } from '../api/api';
 import { Loads } from '../core/loads';
-import { type Line, qpStatusName, settingName, systemName } from '../results/view';
+import { type Line, rateName, systemName } from '../results/view';
 import { type LineDraft, type Worksheet, matches, problems, request } from './model';
 import { inputShapes } from '../core/input-shapes';
 import { WorksheetStore } from './worksheet-store';
@@ -14,10 +14,24 @@ export interface Rate {
   readonly value: string;
 }
 
+/** A line's rates, as far as it shows them. */
+export interface Rates {
+  readonly kind: 'rates';
+  readonly rates: readonly Rate[];
+  /** Every rate is the national one; where only some are, each of those says so. */
+  readonly national: boolean;
+  /** How many more the estimate has. */
+  readonly more: number;
+}
+
 /** What a line shows of Medicare's rate before the claim is priced (WS-08). */
 export type LineRate =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'rates'; readonly rates: readonly Rate[]; readonly national: boolean }
+  | {
+      readonly kind: 'loading';
+      /** The rates of the same code before the last change, shown dimmed so that nothing moves meanwhile. */
+      readonly before: Rates | null;
+    }
+  | Rates
   | { readonly kind: 'none'; readonly text: string }
   | { readonly kind: 'failed' };
 
@@ -39,14 +53,15 @@ export function ratesOf(line: Line): LineRate {
     const why = amounts.map((a) => a.amount?.reason?.text).find((t) => t);
     return { kind: 'none', text: line.unavailable?.text ?? why ?? '' };
   }
-  const national = found.some((o) => o.estimate.facts.geographicBasis === 'national');
+  const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
+  const national = found.every((o) => isNational(o.estimate));
   const systems = new Set(found.map((o) => o.estimate.paymentSystem)).size > 1;
   const rates = new Map<string, Rate>();
   for (const { estimate: e, value } of found) {
     const label = [
       systems ? systemName(e.paymentSystem) : '',
-      e.setting ? settingName(e.setting) : '',
-      e.qpStatus ? qpStatusName(e.qpStatus) : '',
+      rateName(e.setting, e.qpStatus),
+      !national && isNational(e) ? 'national rate' : '',
     ]
       .filter((t) => t !== '')
       .join(', ');
@@ -59,6 +74,7 @@ export function ratesOf(line: Line): LineRate {
     kind: 'rates',
     national,
     rates: all.length === 1 ? [{ label: '', value: all[0].value }] : all.slice(0, most),
+    more: Math.max(0, all.length - most),
   };
 }
 
@@ -73,9 +89,9 @@ export class LineRates {
   private readonly store = inject(WorksheetStore);
   private readonly loads = inject(Loads);
   /** By line key, with what it was asked for: a line changed since shows none until its answer comes. */
-  private readonly answers = signal<ReadonlyMap<string, { asked: string; rate: LineRate }>>(
-    new Map(),
-  );
+  private readonly answers = signal<
+    ReadonlyMap<string, { asked: string; code: string; rate: LineRate }>
+  >(new Map());
   private readonly asked = computed(() => {
     const ws = this.store.worksheet();
     // The charge changes what Medicare pays, never its rate, so typing it asks nothing.
@@ -87,13 +103,15 @@ export class LineRates {
         rateSystem: '',
         rateFinding: '',
       }))
-      .filter((l) => ready(ws, l));
+      // Price claim asks for a ZIP code first; until then a line without one has no rate of its own to show.
+      .filter((l) => ready(ws, l) && !(this.store.wantsZip() && l.zip.trim() === ''))
+      .filter(() => this.store.unknownPlace() === null);
     const body = request({ ...ws, lines, deductible: {} });
     const asks = { ...body.body, include: [] };
     return {
       ids: body.ids,
       body: asks,
-      settings: JSON.stringify(asks.settings),
+      settings: JSON.stringify([asks.settings, asks.publishedAsOf]),
       loaded: this.loads.loaded(),
     };
   });
@@ -117,26 +135,30 @@ export class LineRates {
                 [...ids].flatMap(([key, id]) => {
                   const line = byId.get(id);
                   return line
-                    ? [[key, { asked: wants.get(key) ?? '', rate: ratesOf(line) }] as const]
+                    ? [
+                        [
+                          key,
+                          { asked: wants.get(key) ?? '', code: codeOf(line), rate: ratesOf(line) },
+                        ] as const,
+                      ]
                     : [];
                 }),
               ),
             );
           },
           error: (error: unknown) => {
-            // A single line with no price says why (RES-04). Any other failure says the rate
-            // could not be read, never that there is none; the next change asks again.
-            const body =
-              error instanceof HttpErrorResponse && error.status === 422
-                ? (error.error as { detail?: unknown } | null)
-                : null;
-            const rate: LineRate =
-              typeof body?.detail === 'string'
-                ? { kind: 'none', text: body.detail }
-                : { kind: 'failed' };
+            // A single line with no price says why (RES-04), and so does an input the server refuses. Any other
+            // failure says the rate could not be read, never that there is none; the next change asks again.
+            const why = refusal(error);
+            const rate: LineRate = why === null ? { kind: 'failed' } : { kind: 'none', text: why };
             last = rate.kind === 'none' ? text : '';
             this.answers.set(
-              new Map([...ids.keys()].map((key) => [key, { asked: wants.get(key) ?? '', rate }])),
+              new Map(
+                [...ids.keys()].map((key) => [
+                  key,
+                  { asked: wants.get(key) ?? '', code: '', rate },
+                ]),
+              ),
             );
           },
         });
@@ -153,6 +175,21 @@ export class LineRates {
     });
   }
 
+  /** The rates of the estimate just priced, for lines whose own request failed: Price claim tried again, as it said. */
+  private readonly pricedRates = computed(() => {
+    const priced = this.store.current() ? this.store.priced() : null;
+    if (priced?.outcome.kind !== 'priced') {
+      return new Map<string, LineRate>();
+    }
+    const lines = new Map(priced.outcome.result.lines.map((l) => [l.id, l]));
+    return new Map(
+      [...priced.ids].flatMap(([key, id]) => {
+        const line = lines.get(id);
+        return line ? [[key, ratesOf(line)] as const] : [];
+      }),
+    );
+  });
+
   /** What each line is asked for, to tell an answer for the line as it was from one for the line as it is. */
   private readonly signatures = computed(() => {
     const { ids, body, settings, loaded } = this.asked();
@@ -168,13 +205,42 @@ export class LineRates {
   /** Each line's rate by key; a line that cannot be asked about yet has none. */
   readonly rates = computed((): ReadonlyMap<string, LineRate> => {
     const answers = this.answers();
+    const codes = new Map(
+      this.store.worksheet().lines.map((l) => [l.key, l.code.trim().toUpperCase()]),
+    );
     return new Map(
       [...this.signatures()].map(([key, asked]) => {
         const answer = answers.get(key);
-        return [key, answer?.asked === asked ? answer.rate : { kind: 'loading' }];
+        if (answer?.asked === asked) {
+          return [
+            key,
+            answer.rate.kind === 'failed'
+              ? (this.pricedRates().get(key) ?? answer.rate)
+              : answer.rate,
+          ];
+        }
+        const same = answer?.rate.kind === 'rates' && answer.code === codes.get(key);
+        return [key, { kind: 'loading', before: same ? (answer.rate as Rates) : null }];
       }),
     );
   });
+}
+
+function codeOf(line: Line): string {
+  return line.input.code?.toUpperCase() ?? '';
+}
+
+/** Why the server gives no rate: the line has none (422), or an input is refused (400) with its first reason. */
+export function refusal(error: unknown): string | null {
+  if (!(error instanceof HttpErrorResponse)) {
+    return null;
+  }
+  const body = error.error as { detail?: unknown; errors?: Record<string, unknown> } | null;
+  if (error.status === 422 && typeof body?.detail === 'string') {
+    return body.detail;
+  }
+  const first = error.status === 400 ? Object.values(body?.errors ?? {}).flat()[0] : null;
+  return typeof first === 'string' ? first : null;
 }
 
 /** Whether a line can be priced as it stands: its code and date are whole, and nothing on it is wrong. */

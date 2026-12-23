@@ -64,6 +64,11 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             }
 
             Volatile.Write(ref _state, state);
+            if (newest is not null)
+            {
+                await RefreshListsAsync(connection);
+            }
+
             return false;
         }
 
@@ -72,6 +77,23 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         Volatile.Write(ref _state, new State(snapshot, catalog) { Releases = releases.Key });
         return true;
     }
+
+    /// <summary>
+    /// Prices with the payment modifiers and code lists as an Admin confirmed them last, without waiting for the next bundle:
+    /// they are no part of one (ADR 0021).
+    /// </summary>
+    public async Task RefreshListsAsync(NpgsqlConnection connection)
+    {
+        var (lists, changed) = await PricingData.ReadPaymentModifiersAsync(connection);
+        if (Volatile.Read(ref _state) is { Snapshot: { } current } state && !Same(current, lists, changed))
+        {
+            Volatile.Write(ref _state, state with { Snapshot = current with { PaymentModifiers = lists, PaymentModifiersChanged = changed } });
+        }
+    }
+
+    private static bool Same(Snapshot data, IReadOnlyDictionary<string, IReadOnlyList<string>> lists, IReadOnlySet<string> changed) =>
+        data.PaymentModifiers.Count == lists.Count && data.PaymentModifiersChanged.SetEquals(changed)
+        && lists.All(l => data.PaymentModifiers.TryGetValue(l.Key, out var held) && held.SequenceEqual(l.Value));
 
     /// <summary>Prices with this snapshot from now on, as a refresh would.</summary>
     public void Use(Snapshot snapshot, DataCatalog? catalog = null) => Volatile.Write(ref _state, new State(snapshot, catalog));
@@ -139,9 +161,17 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     // Licenses and a contractor's terms apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11, CPT-12).
     private static Snapshot LicensedAsNow(Snapshot data, Snapshot current) =>
         (data.CptContent, data.DentalContent, data.TaxonomyContent) == (current.CptContent, current.DentalContent, current.TaxonomyContent)
-        && data.AcceptedTerms.SetEquals(current.AcceptedTerms)
+        && data.AcceptedTerms.SetEquals(current.AcceptedTerms) && Same(data, current.PaymentModifiers, current.PaymentModifiersChanged)
             ? data
-            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent, TaxonomyContent = current.TaxonomyContent, AcceptedTerms = current.AcceptedTerms };
+            : data with
+            {
+                CptContent = current.CptContent,
+                DentalContent = current.DentalContent,
+                TaxonomyContent = current.TaxonomyContent,
+                AcceptedTerms = current.AcceptedTerms,
+                PaymentModifiers = current.PaymentModifiers,
+                PaymentModifiersChanged = current.PaymentModifiersChanged,
+            };
 
     private Task<Snapshot>? Cached(string key)
     {

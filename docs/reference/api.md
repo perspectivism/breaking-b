@@ -2839,7 +2839,8 @@ Response `200`:
       "cbsaName": "Synthetic Urban"
     }
   ],
-  "next": null
+  "next": null,
+  "listed": true
 }
 ```
 
@@ -2873,7 +2874,8 @@ Response `200`:
       "matched": "name"
     }
   ],
-  "next": null
+  "next": null,
+  "listed": true
 }
 ```
 
@@ -6741,7 +6743,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `q` | string |  | Words from the county's name and its state's two-letter abbreviation, or its five-digit FIPS code; at most 100 characters. |
+| `q` | string |  | Words from the county's name and its state's two-letter abbreviation, its five-digit FIPS code, or the CBSA it lies in; at most 100 characters. |
 | `date` | string (date) |  | The date of service; today when omitted. The county is placed by the crosswalk for that year. |
 
 ### CountySearchResponse
@@ -6750,6 +6752,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `items` | [CountyItem](#countyitem)[] | yes |  |
 | `next` | string | yes | Always null in this version: the first 20 are all there is. |
+| `listed` | boolean | yes | Whether CMS's list for the date is loaded: with it, an identifier not found is not one CMS lists. |
 
 ### CoverageBody
 
@@ -7095,6 +7098,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `items` | [HospitalItem](#hospitalitem)[] | yes |  |
 | `next` | string | yes | Always null in this version: the first 20 are all there is. |
+| `listed` | boolean | yes | Whether CMS's list for the date is loaded: with it, an identifier not found is not one CMS lists. |
 
 ### IFormFile
 
@@ -7678,7 +7682,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `modifiers` | map of string[] | yes | The modifiers by role key. An empty list says the role has no modifier. |
-| `seen` | map of string[] | yes | CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. |
+| `seen` | map of string[] |  | CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something. |
 
 ### PaymentModifiersBody
 
@@ -8188,6 +8192,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `ingestion` | [IngestionSettings](#ingestionsettings) | yes |  |
 | `ai` | [AiSettings](#aisettings) | yes |  |
 | `webhook` | string |  | An optional webhook for notices (ADR 0017): a public https:// address. |
+| `useMedicareLists` | boolean |  | Use the payment modifiers and code lists CMS's documents name as soon as each is first read (ADR 0021), confirmed in the caller's name. One CMS changes later still waits for an Admin. |
 
 ### SetupResponse
 

@@ -4612,7 +4612,8 @@
             "cbsaName": "Synthetic Urban"
           }
         ],
-        "next": null
+        "next": null,
+        "listed": true
       }
     }
   },
@@ -4640,7 +4641,8 @@
             "matched": "name"
           }
         ],
-        "next": null
+        "next": null,
+        "listed": true
       }
     }
   },

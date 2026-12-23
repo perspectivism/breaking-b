@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
@@ -40,7 +41,19 @@ import { bringIntoView } from '../shared/bring-into-view';
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
-      <h2 id="estimate-heading" tabindex="-1">Estimate</h2>
+      <!-- Where the page comes to rest after pricing, so the next claim is one press away (WS-07). -->
+      <div class="top">
+        <h2 id="estimate-heading" tabindex="-1">Estimate</h2>
+        @if (priced()) {
+          <button
+            type="button"
+            [attr.aria-disabled]="store.inFlight() || !store.clearable()"
+            (click)="next.emit($event)"
+          >
+            <span aria-hidden="true">+</span> Start a new claim
+          </button>
+        }
+      </div>
       <div class="loading" role="status">
         @if (store.dataLoad(); as d) {
           <p>{{ d.text }}</p>
@@ -348,6 +361,8 @@ import { bringIntoView } from '../shared/bring-into-view';
   `,
 })
 export class Results {
+  /** The next claim was asked for, with the press that did. */
+  readonly next = output<Event>();
   readonly priced = input.required<Priced | null>();
   readonly current = input.required<boolean>();
 

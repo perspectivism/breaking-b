@@ -179,5 +179,11 @@ public sealed record SetupState
 
     public string? CompletedBy { get; init; }
 
+    /// <summary>
+    /// The Admin chose at setup to use the payment modifiers and code lists CMS's documents name as soon as each is first
+    /// read (ADR 0021). One CMS changes later still waits for an Admin.
+    /// </summary>
+    public bool UseMedicareLists { get; init; }
+
     public bool Complete => CompletedAt is not null;
 }

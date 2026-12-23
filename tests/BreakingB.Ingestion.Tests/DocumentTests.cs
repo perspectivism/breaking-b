@@ -371,7 +371,7 @@ public sealed class DocumentTests : IAsyncLifetime
         Assert.Contains("CPT modifiers -QA", await _bench.QueryAsync<string>("SELECT words FROM release.payment_modifier_reading WHERE role = 'no-adjustment'"), StringComparison.Ordinal);
 
         Assert.Equal(
-            ["Chapter 12 names the payment modifiers of 6 rules otherwise than an Admin confirmed: check them on the CPT content page."],
+            ["Chapter 12: 4 payment lists wait for an Admin, new or changed by Medicare. On the CPT content page, see what each says and choose Use Medicare's lists and save."],
             await _bench.ListAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL AND document_id = 'claims-manual-12'"));
 
         // Read once: the next check asks only whether the file changed. Once confirmed as read, the notice is resolved.
@@ -383,6 +383,41 @@ public sealed class DocumentTests : IAsyncLifetime
         await CheckAsync(list);
         Assert.Equal(2, Cms.FilesSent);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL"));
+    }
+
+    // Chosen at setup: CMS's lists are used as soon as they are read, in that Admin's name, with nothing left to press. What
+    // CMS changes later waits for an Admin, and a list already confirmed is never touched.
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "CPT-07")]
+    [Trait("Req", "DOC-01")]
+    public async Task Lists_chosen_at_setup_are_confirmed_when_first_read_and_a_later_change_waits()
+    {
+        Cms.Pdf(Manual, Pdf(ModifierPage));
+        var list = $"#1\n  - id: claims-manual-12\n    title: Chapter 12\n    url: https://www.cms.gov{Manual}\n    sections: true\n";
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.setting (key, value, updated_by) VALUES
+              ('cpt', jsonb_build_object('mode', 'download'), 'admin'),
+              ('setup', jsonb_build_object('completedAt', now(), 'completedBy', 'jane', 'useMedicareLists', true), 'jane');
+            INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by) VALUES ('reduced-services', '{QZ}', '{QE}', 'someone');
+            """);
+        await CheckAsync(list);
+        const string Lists = "SELECT concat_ws('|', role, array_to_string(modifiers, ','), confirmed_by) FROM ops.payment_modifier ORDER BY role";
+        string[] expected = ["no-adjustment|QA,QB,QC|jane", "reduced-services|QZ|someone", "return-to-operating-room|QF|jane", "separate-payment|QF,QG|jane"];
+        Assert.Equal(expected, await _bench.ListAsync<string>(Lists));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL"));
+
+        // The audit log names the roles, never a code or modifier: they are CPT content.
+        var audit = await _bench.QueryAsync<string>("SELECT actor || ' ' || new_value::text FROM ops.audit_entry WHERE action = 'use the lists chosen at setup'");
+        Assert.StartsWith("jane", audit, StringComparison.Ordinal);
+        Assert.Contains("no-adjustment", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain("QA", audit, StringComparison.Ordinal);
+
+        Cms.Pdf(Manual, Pdf([.. ModifierPage.Select(l => l.Replace("-QE", "-QH", StringComparison.Ordinal))]));
+        await CheckAsync(list);
+        Assert.Equal(expected, await _bench.ListAsync<string>(Lists));
+        Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL AND message LIKE 'Chapter 12: 1 payment list waits%'"));
     }
 
     // Synthetic: a web page in the form of CMS's preventive services pages, with a made-up code shape (ADR 0052).

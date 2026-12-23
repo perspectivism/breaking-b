@@ -1,4 +1,13 @@
-import { Component, ElementRef, input, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Status } from '../shared/status';
 import { PriceSteps } from './price-steps';
 
@@ -9,62 +18,65 @@ import { PriceSteps } from './price-steps';
   imports: [PriceSteps, Status],
   styleUrl: './help-panel.scss',
   template: `
-    <dialog #dialog aria-labelledby="help-title" closedby="any">
-      <header>
-        <h2 id="help-title">Help</h2>
-        <button type="button" (click)="close()">Close</button>
-      </header>
-      @if (setup()) {
-        <p>
-          Nothing is saved until you choose Finish setup. You can change each choice later in
-          Administration.
-        </p>
-      }
-      @if (worksheet()) {
-        <h3>How to price</h3>
-        <app-price-steps />
-      }
-      <h3>Keyboard shortcuts</h3>
-      <table>
-        <caption class="visually-hidden">
-          Keyboard shortcuts
-        </caption>
-        <tbody>
-          @if (search()) {
+    <dialog #dialog aria-labelledby="help-title" closedby="any" (close)="opened.set(false)">
+      <!-- Built when it is opened, not with every page (DSN-04). -->
+      @if (opened()) {
+        <header>
+          <h2 id="help-title">Help</h2>
+          <button type="button" (click)="close()">Close</button>
+        </header>
+        @if (setup()) {
+          <p>
+            Nothing is saved until you choose Finish setup. You can change each choice later in
+            Administration.
+          </p>
+        }
+        @if (worksheet()) {
+          <h3>How to price</h3>
+          <app-price-steps />
+        }
+        <h3>Keyboard shortcuts</h3>
+        <table>
+          <caption class="visually-hidden">
+            Keyboard shortcuts
+          </caption>
+          <tbody>
+            @if (search()) {
+              <tr>
+                <th scope="row"><kbd>/</kbd></th>
+                <td>Search</td>
+              </tr>
+            }
+            @if (worksheet()) {
+              <tr>
+                <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></th>
+                <td>Price or Reprice</td>
+              </tr>
+              <tr>
+                <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Z</kbd></th>
+                <td>Undo New claim, while its Undo shows, outside a text field</td>
+              </tr>
+            }
             <tr>
-              <th scope="row"><kbd>/</kbd></th>
-              <td>Search</td>
+              <th scope="row"><kbd>?</kbd></th>
+              <td>This help</td>
             </tr>
-          }
-          @if (worksheet()) {
-            <tr>
-              <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></th>
-              <td>Price or Reprice</td>
-            </tr>
-            <tr>
-              <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Z</kbd></th>
-              <td>Undo Clear worksheet, while its Undo shows, outside a text field</td>
-            </tr>
-          }
-          <tr>
-            <th scope="row"><kbd>?</kbd></th>
-            <td>This help</td>
-          </tr>
-        </tbody>
-      </table>
-      @if (search()) {
-        <h3>Statuses</h3>
-        <ul class="legend">
-          <li><app-status kind="neutral">Priced, Checked</app-status></li>
-          <li><app-status kind="info">Provisional estimate, Default used</app-status></li>
-          <li>
-            <app-status kind="caution">Before edits, Needs review, Partially checked</app-status>
-          </li>
-          <li>
-            <app-status kind="critical">Not covered, Invalid, Above limiting charge</app-status>
-          </li>
-          <li><app-status kind="muted">Unavailable, Skipped, Not compared</app-status></li>
-        </ul>
+          </tbody>
+        </table>
+        @if (search()) {
+          <h3>Statuses</h3>
+          <ul class="legend">
+            <li><app-status kind="neutral">Priced, Checked</app-status></li>
+            <li><app-status kind="info">Provisional estimate, Default used</app-status></li>
+            <li>
+              <app-status kind="caution">Before edits, Needs review, Partially checked</app-status>
+            </li>
+            <li>
+              <app-status kind="critical">Not covered, Invalid, Above limiting charge</app-status>
+            </li>
+            <li><app-status kind="muted">Unavailable, Skipped, Not compared</app-status></li>
+          </ul>
+        }
       }
     </dialog>
   `,
@@ -79,8 +91,20 @@ export class HelpPanel {
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
+  protected readonly opened = signal(false);
+  private readonly injector = inject(Injector);
+
   open(): void {
-    this.dialog().nativeElement.showModal();
+    this.opened.set(true);
+    // Once its content is there, so focus lands on Close.
+    afterNextRender(
+      () => {
+        if (!this.dialog().nativeElement.open) {
+          this.dialog().nativeElement.showModal();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   close(): void {

@@ -31,7 +31,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await page.GetByLabel("Line 1 code").FillAsync(Cane);
         await page.WaitForFunctionAsync("sessionStorage.getItem('breakingb.draft') !== null");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
         await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync(
             $"Patient\tHCPCS\tMod\tDOS\tZIP\n{Patient}\t{Cane}\tNU\t{Day}\t{Zip}\n{Patient}\tE01\tNU\t{Day}\t{Zip}\n");
@@ -183,7 +183,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
 
     private static async Task PasteAsync(IPage page, string rows, string add)
     {
-        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
         await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync(rows);
         await dialog.GetByRole(AriaRole.Button, new() { Name = add }).ClickAsync();

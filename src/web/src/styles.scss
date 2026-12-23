@@ -119,7 +119,7 @@ button.primary {
   background: var(--color-accent);
   box-shadow: var(--shadow-card);
   color: var(--color-on-accent);
-  font-size: 1.0625rem;
+  font-size: var(--font-size-lead);
   font-weight: 700;
 }
 
@@ -263,7 +263,7 @@ dialog[open] {
 
   &::backdrop {
     animation: fade var(--motion-large) var(--motion-easing);
-    background: light-dark(#10212a80, #000000b3);
+    background: var(--color-backdrop);
   }
 }
 
@@ -321,7 +321,7 @@ dialog[open] {
 .copy-note {
   position: absolute;
   z-index: 1;
-  inset-block-end: 100%;
+  bottom: 100%;
   inset-inline-end: 0;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-accent);
@@ -462,4 +462,32 @@ ul.tabs {
   dd {
     margin: 0;
   }
+}
+
+// Medicare's own words, told apart from Breaking B's by a bar as well as by color.
+.their-words {
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-3);
+  border-inline-start: 3px solid var(--color-accent);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+// What a page is for and when to come to it, under its title on every screen (DSN-05).
+.intro {
+  max-width: 75ch;
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-large);
+}
+
+@media (width < 48rem) {
+  .intro {
+    font-size: var(--font-size-body);
+  }
+}
+
+.section-intro {
+  max-width: 90ch;
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
 }

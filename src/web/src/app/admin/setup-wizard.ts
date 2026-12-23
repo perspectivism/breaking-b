@@ -197,6 +197,18 @@ export interface SetupDone {
                   license can be accepted right now; the Licenses page has them later.
                 </p>
               }
+              @if (waiting(); as names) {
+                <p>
+                  <app-status kind="info">Not ready yet</app-status> {{ names }}: Medicare's license
+                  text has not been read. You can accept it later on the Licenses page; codes under
+                  it are priced from then on.
+                </p>
+              }
+              @if (failure()) {
+                <p role="alert">
+                  <app-status kind="critical">Not started</app-status> {{ failure() }}
+                </p>
+              }
               <button
                 type="button"
                 class="primary"
@@ -208,6 +220,11 @@ export interface SetupDone {
               <p class="hint">
                 @if (offered().length > 0) {
                   Choosing this accepts every license above and confirms its statements.
+                }
+                @if (offersCpt()) {
+                  It also uses the lists of codes and modifiers that change what Medicare pays, as
+                  Medicare's manuals publish them. If Medicare changes one later, you are shown what
+                  changed before it is used.
                 }
                 Prefer to choose?
                 <button type="button" class="link" [attr.aria-disabled]="busy()" (click)="choose()">
@@ -259,6 +276,18 @@ export interface SetupDone {
             </li>
             @if (cpt()) {
               <li>CPT codes shown in: {{ channelList() }}</li>
+              <li>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="useLists()"
+                    (change)="useLists.set($any($event.target).checked)"
+                  />
+                  Use the lists of codes and modifiers that change what Medicare pays, as Medicare's
+                  manuals publish them. Without this, claims that need them are not priced until you
+                  save them on the CPT content page.
+                </label>
+              </li>
             }
             <li>
               Medicare data: checked for new files every
@@ -498,6 +527,18 @@ export class SetupWizard {
   protected readonly cpt = computed(() => this.chosen().includes('ama'));
   /** The licenses the one button accepts: those with their text read. */
   protected readonly offered = computed(() => acceptable(this.licenses() ?? []));
+  /** Medicare's published lists are used as soon as they are read (ADR 0021): on unless the Admin says otherwise. */
+  protected readonly useLists = signal(true);
+  protected readonly offersCpt = computed(() => this.offered().some((l) => l.id === 'ama'));
+  /** Licenses not held whose text is not here to accept yet, by name. */
+  protected readonly waiting = computed(() =>
+    (this.licenses() ?? [])
+      .filter((l) => !l.holds && !this.offered().some((o) => o.id === l.id))
+      .map((l) => l.name)
+      .join(', '),
+  );
+  /** Why the last try did not start, said above the button that was pressed. */
+  protected readonly failure = signal('');
   protected readonly missing = computed(() => missingLicense(this.licenses() ?? [], this.chosen()));
   protected readonly chosenNames = computed(() =>
     (this.licenses() ?? [])
@@ -593,6 +634,24 @@ export class SetupWizard {
     }
     this.notice.set('');
     this.step.set(steps[this.index() + by]?.id ?? 'start');
+    // The first page keeps the defaults, as it says: nothing changed on the other pages goes with its button.
+    if (this.step() === 'start') {
+      this.reset();
+    }
+  }
+
+  private reset(): void {
+    const setup = this.setup();
+    if (setup) {
+      this.ingestion.set(setup.ingestion);
+      this.ai.set(setup.ai);
+    }
+    this.channels.set({ web: true });
+    this.webhook.set('');
+    this.useLists.set(true);
+    this.aiCpt.set(false);
+    this.aiUse.set([]);
+    this.failure.set('');
   }
 
   /** Accepts every license offered and keeps the defaults: the person's one deliberate choice (CPT-04). */
@@ -642,6 +701,7 @@ export class SetupWizard {
     const ama = chosen.find((l) => l.id === 'ama');
     const others = chosen.filter((l) => l.id !== 'ama');
     this.failedToFinish = false;
+    this.failure.set('');
     this.busy.set(true);
     this.notice.set('Saving setup…');
     try {
@@ -667,12 +727,14 @@ export class SetupWizard {
           ingestion: this.ingestion(),
           ai: this.ai(),
           webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),
+          useMedicareLists: ama !== undefined && this.useLists(),
         }),
       );
     } catch (error) {
       this.failedToFinish = true;
       this.busy.set(false);
-      this.notice.set(refusal(error));
+      this.notice.set(this.step() === 'start' ? '' : refusal(error));
+      this.failure.set(this.step() === 'start' ? refusal(error) : '');
       return;
     }
 

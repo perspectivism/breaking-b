@@ -23,6 +23,10 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
   styleUrl: './admin.scss',
   template: `
     <h1>Documents</h1>
+    <p class="intro">
+      Medicare’s manuals and notices, which Breaking B reads for payment rules and quotes when it
+      explains a price. Come here to see which ones it has, and what a changed one may affect.
+    </p>
     <p class="hint">
       When a CMS document changes, Foundry can say which rules the changed passages may affect. Its
       analysis is for review: nothing changes until a rule and its tests are changed by hand.

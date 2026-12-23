@@ -66,12 +66,23 @@ h2 {
 }
 
 @media (width < 60rem) {
+  // New claim first, then the ways to start one; what New claim says has a row of its own, so nothing beside it moves.
   .tools {
-    flex-flow: column;
-    align-items: flex-end;
+    flex: 1 0 100%;
+    flex-flow: row wrap;
+    gap: var(--space-2);
   }
 
-  .cleared {
+  .tools .next {
+    display: contents;
+  }
+
+  #clear-worksheet {
+    order: -1;
+  }
+
+  .tools .cleared {
+    flex-basis: 100%;
     min-height: var(--target-size);
   }
 }
@@ -139,7 +150,6 @@ h2 {
   box-shadow: var(--shadow-card);
 }
 
-.clinician,
 .advanced {
   grid-column: 1 / -1;
 }
@@ -155,7 +165,8 @@ h2 {
 .field label .marker {
   position: absolute;
   z-index: 1;
-  inset: auto var(--space-2) -0.95rem auto;
+  right: var(--space-2);
+  top: calc(100% + 0.125rem);
   margin: 0;
   padding: 0 var(--space-1);
   border-radius: var(--space-1);
@@ -169,13 +180,25 @@ h2 {
 
 .clinician {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3) var(--space-5);
   margin: 0;
-  padding: 0;
   border: 0;
   align-content: start;
 
+  // A fieldset is otherwise as wide as its widest field, past the edge of a phone (RESP-01).
+  min-inline-size: 0;
+  margin-top: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+
   legend {
+    // Inside the card, as the other cards' headings are.
+    float: inline-start;
+    grid-column: 1 / -1;
     margin-bottom: var(--space-1);
     padding: 0;
     font-weight: 600;
@@ -191,6 +214,12 @@ h2 {
 }
 
 // Until the results code loads: the same heading (h2, above) and text as app-results shows empty, so nothing moves.
+.estimate h2 {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-size);
+}
+
 .estimate p {
   margin: 0 0 var(--space-2);
 }
@@ -226,4 +255,34 @@ app-paste-rows {
 
 .amount-left {
   margin-top: var(--space-2);
+}
+
+// New claim: outlined under the panel's main button on a wide screen, first in the top row on a narrow one.
+.next {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.next .cleared {
+  min-height: var(--target-size);
+}
+
+.next.on-panel {
+  color: var(--color-on-panel);
+
+  #clear-worksheet {
+    width: 100%;
+    border-color: var(--color-on-panel-secondary);
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-on-panel);
+  }
+
+  .link {
+    color: var(--color-on-panel);
+  }
+
+  :focus-visible {
+    outline-color: var(--color-panel-notice);
+  }
 }

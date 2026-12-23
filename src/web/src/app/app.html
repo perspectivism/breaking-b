@@ -75,7 +75,7 @@
             }
           </div>
         }
-        <router-outlet />
+        <router-outlet (activate)="draw()" />
       } @else {
         <!-- Until setup is finished only the wizard shows (ADM-10), and About, whose legal notices every screen links
              (LIC-07). The wizard stays while About is open, so no choice is lost. -->
@@ -83,7 +83,7 @@
           <p>
             <a routerLink="/">{{ account.isAdmin() ? "Back to setup" : "Back" }}</a>
           </p>
-          <router-outlet />
+          <router-outlet (activate)="draw()" />
         }
         <div [hidden]="onAbout()">
           @if (account.isAdmin()) {

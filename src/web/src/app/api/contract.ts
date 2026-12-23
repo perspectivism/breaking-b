@@ -7965,11 +7965,13 @@ export interface components {
        * @description The date of service; today when omitted. The county is placed by the crosswalk for that year.
        */
       date?: null | string;
-      /** @description Words from the county's name and its state's two-letter abbreviation, or its five-digit FIPS code; at most 100 characters. */
+      /** @description Words from the county's name and its state's two-letter abbreviation, its five-digit FIPS code, or the CBSA it lies in; at most 100 characters. */
       q?: string;
     };
     CountySearchResponse: {
       items: components['schemas']['CountyItem'][];
+      /** @description Whether CMS's list for the date is loaded: with it, an identifier not found is not one CMS lists. */
+      listed: boolean;
       /** @description Always null in this version: the first 20 are all there is. */
       next: null | string;
     };
@@ -8338,6 +8340,8 @@ export interface components {
     };
     HospitalSearchResponse: {
       items: components['schemas']['HospitalItem'][];
+      /** @description Whether CMS's list for the date is loaded: with it, an identifier not found is not one CMS lists. */
+      listed: boolean;
       /** @description Always null in this version: the first 20 are all there is. */
       next: null | string;
     };
@@ -8952,8 +8956,8 @@ export interface components {
       modifiers: {
         [key: string]: string[];
       };
-      /** @description CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. */
-      seen: {
+      /** @description CMS's lists as the Admin saw them: each role's found list from the GET. Refused when one was read since, so none is confirmed unseen; a role left out counts as an empty list. Without it, a list may not be blank where CMS names something. */
+      seen?: null | {
         [key: string]: string[];
       };
     };
@@ -9479,6 +9483,11 @@ export interface components {
       /** @description none, download or upload. */
       cptMode: string;
       ingestion: null | components['schemas']['IngestionSettings'];
+      /**
+       * @description Use the payment modifiers and code lists CMS's documents name as soon as each is first read (ADR 0021), confirmed in the caller's name. One CMS changes later still waits for an Admin.
+       * @default false
+       */
+      useMedicareLists: boolean;
       /** @description An optional webhook for notices (ADR 0017): a public https:// address. */
       webhook?: null | string;
     };

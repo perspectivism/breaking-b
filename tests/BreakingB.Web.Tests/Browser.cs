@@ -131,8 +131,9 @@ public static class Pages
     /// </summary>
     public static async Task<AxeResultItem[]> AccessibilityAsync(this IPage page)
     {
-        // Contrast is checked on the screen at rest: what an action adds fades in for a moment (DSN-07).
-        await page.EvaluateAsync("() => Promise.allSettled(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished))");
+        // Contrast is checked on the screen at rest: what an action adds fades in for a moment (DSN-07). The end of an
+        // animation whose element has left meanwhile never comes, so the wait has a limit.
+        await page.EvaluateAsync("() => Promise.race([Promise.allSettled(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished)).then(() => null), new Promise(done => setTimeout(() => done(null), 2000))])");
         var cursors = await page.WrongCursorsAsync();
         Assert.True(cursors.Length == 0, "Wrong cursor: " + string.Join("; ", cursors));
         return (await page.RunAxe(new AxeRunOptions { RunOnly = new RunOnlyOptions { Type = "tag", Values = [.. Standards] } })).Violations;

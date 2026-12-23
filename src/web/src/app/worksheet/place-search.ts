@@ -19,12 +19,14 @@ export interface Place {
   readonly name: string;
   /** More that tells two places apart, such as the name of a county's area. */
   readonly more: string;
+  /** Another identifier it was found by: a hospital's NPI, or a county's FIPS code. */
+  readonly by: string | null;
 }
 
 type Found =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'done'; readonly places: readonly Place[] }
+  | { readonly kind: 'done'; readonly places: readonly Place[]; readonly listed: boolean }
   | { readonly kind: 'failed' };
 
 /** What each kind of search calls the places it finds, one and several. */
@@ -117,6 +119,8 @@ export class PlaceSearch {
   /** Every change, typed or chosen, as the worksheet's new value. */
   readonly changed = output<string>();
   readonly left = output();
+  /** What was typed whole although CMS lists no such place, or null: it is never priced with (PS-06). */
+  readonly unknown = output<string | null>();
 
   protected readonly found = signal<Found>({ kind: 'idle' });
   protected readonly open = signal(false);
@@ -181,7 +185,7 @@ export class PlaceSearch {
           text.trim() === ''
             ? of<Found>({ kind: 'idle' })
             : this.search(text.trim()).pipe(
-                map((places): Found => ({ kind: 'done', places })),
+                map((found): Found => ({ kind: 'done', ...found })),
                 catchError(() => of<Found>({ kind: 'failed' })),
               ),
         ),
@@ -194,25 +198,50 @@ export class PlaceSearch {
         const typed = this.value().trim().toUpperCase();
         const exact = found.kind === 'done' ? found.places.find((p) => p.id === typed) : undefined;
         if (exact) {
-          this.place.set(exact);
+          // A CBSA typed or restored is the area, not the first of its counties.
+          this.place.set(
+            this.kind() === 'county'
+              ? { ...exact, name: exact.more || `Area ${exact.id}`, more: '' }
+              : exact,
+          );
         }
+        this.unknown.emit(
+          found.kind === 'done' && found.listed && typed !== '' && !exact ? typed : null,
+        );
         this.open.set(this.focused() && !exact && this.places().length > 0);
+        // An NPI or a county's FIPS code typed whole names one place: it is chosen.
+        const other = found.kind === 'done' && !exact ? found.places[0] : undefined;
+        if (other?.by === typed) {
+          this.choose(other);
+        }
       });
   }
 
-  private search(text: string): Observable<readonly Place[]> {
+  private search(
+    text: string,
+  ): Observable<{ readonly places: readonly Place[]; readonly listed: boolean }> {
     return this.kind() === 'hospital'
-      ? this.api
-          .searchHospitals(text, this.date())
-          .pipe(map((r) => r.items.map((h) => ({ id: h.ccn, name: h.name, more: '' }))))
+      ? this.api.searchHospitals(text, this.date()).pipe(
+          map((r) => ({
+            listed: r.listed,
+            places: r.items.map((h) => ({
+              id: h.ccn,
+              name: h.name,
+              more: '',
+              by: h.matched === 'npi' ? text : null,
+            })),
+          })),
+        )
       : this.api.searchCounties(text, this.date()).pipe(
-          map((r) =>
-            r.items.map((c) => ({
+          map((r) => ({
+            listed: r.listed,
+            places: r.items.map((c) => ({
               id: c.cbsa,
               name: `${c.name}, ${c.state}`,
               more: c.cbsaName ?? '',
+              by: c.fips,
             })),
-          ),
+          })),
         );
   }
 
@@ -266,7 +295,8 @@ export class PlaceSearch {
     }
     this.place.set(place);
     this.changed.emit(place.id);
-    this.found.set({ kind: 'done', places: [place] });
+    this.unknown.emit(null);
+    this.found.set({ kind: 'done', places: [place], listed: true });
     this.open.set(false);
     this.active.set(-1);
   }

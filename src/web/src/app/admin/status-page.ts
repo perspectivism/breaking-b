@@ -17,6 +17,10 @@ import { gaps, spansText } from './spans';
   styleUrl: './admin.scss',
   template: `
     <h1>Status</h1>
+    <p class="intro">
+      Is Breaking B ready to price claims? First comes anything that needs you, then the dates of
+      service it can price and when it last checked Medicare for new files.
+    </p>
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The status could not be read.</app-status>

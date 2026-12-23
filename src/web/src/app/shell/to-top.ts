@@ -3,6 +3,9 @@ import { visibleBottom } from '../shared/bring-into-view';
 
 /** The room under the button, in pixels. */
 const gap = 16;
+/** Its width and height, and its distance from the edge, in pixels (--control-size, --space-5). */
+const size = 44;
+const inset = 24;
 
 /**
  * Back to top (DSN-03): shown once the page is scrolled past its first screen. It stands above the claim's panel where
@@ -10,7 +13,11 @@ const gap = 16;
  */
 @Component({
   selector: 'app-to-top',
-  host: { '(window:scroll)': 'scrolled()' },
+  host: {
+    '(window:scroll)': 'scrolled()',
+    '(window:scrollend)': 'scrolled()',
+    '(document:focusin)': 'scrolled()',
+  },
   styles: `
     button {
       position: fixed;
@@ -46,8 +53,34 @@ export class ToTop {
   protected readonly bottom = signal(gap);
 
   protected scrolled(): void {
-    this.bottom.set((this.window?.innerHeight ?? 0) - visibleBottom() + gap);
     this.shown.set((this.window?.scrollY ?? 0) > (this.window?.innerHeight ?? 0));
+    if (this.shown()) {
+      this.bottom.set(this.clear((this.window?.innerHeight ?? 0) - visibleBottom() + gap));
+    }
+  }
+
+  /** The lowest place for the button, from this one up, where it lies on no other control; its own place where there is none. */
+  private clear(from: number): number {
+    const { innerHeight = 0 } = this.window ?? {};
+    // Without the scroll bar, whose room the button keeps clear of.
+    const width = this.document.documentElement.clientWidth;
+    const taken = (bottom: number) =>
+      [0, 0.5, 1].some((x) =>
+        [0, 0.25, 0.5, 0.75, 1].some((y) =>
+          this.document
+            .elementsFromPoint(width - inset - x * size, innerHeight - bottom - y * size)
+            .some((e) => {
+              const control = e.closest('button, input, select, summary, textarea');
+              return control !== null && control.closest('app-to-top') === null;
+            }),
+        ),
+      );
+    for (let bottom = from; bottom < innerHeight * 0.75; bottom += 8) {
+      if (!taken(bottom)) {
+        return bottom;
+      }
+    }
+    return from;
   }
 
   /** Focus goes to the start of the page too, so the keyboard continues from there. */

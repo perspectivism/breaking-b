@@ -23,7 +23,9 @@ Until setup is finished, the application programming interface (API) and Model C
 
 ## Steps
 
-Sign in to the web app as an Admin; setup opens by itself and shows which of its two steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
+Sign in to the web app as an Admin; setup opens by itself on one page. **Accept all and start pricing** accepts the licenses listed there, keeps the defaults, uses the lists of payment modifiers and codes Medicare's manuals publish as soon as Breaking B has read them ([decision 0021](../adr/0021-payment-modifiers.md)), loads the current year and opens the worksheet. Nothing else is needed.
+
+To decide each yourself, choose **Choose licenses and settings**, which shows which of its two steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
 
 1. **Licenses.** Healthcare Common Procedure Coding System (HCPCS) Level II codes, such as drugs, supplies, equipment and ambulance services, need no license. The step lists every license that lets in more ([Licenses](#licenses)), each with what it covers, its text folded under **Read the license**, and one **I accept** box, with the statements that box confirms listed beside it. **Accept all** ticks every box. None is ticked to begin with.
 
@@ -31,6 +33,7 @@ Sign in to the web app as an Admin; setup opens by itself and shows which of its
 
 2. **Options.** The defaults, in a short list, with **Change defaults** folded below them:
    - **CPT codes**, once the CPT license is ticked: where CPT content is shown, the web app only by default, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). [Data licensing](../data-licensing.md#cpt-content) explains each.
+   - **Medicare's payment lists**, once the CPT license is ticked: whether to use the modifiers and codes Medicare's manuals name as soon as each is read, on by default. Without it, claims that need them are not priced until an Admin saves the lists on the CPT content page. A list Medicare changes later always waits for an Admin.
    - **Medicare data**: how often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
    - **Notifications**: optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
    - **AI features**: optional. Without a Foundry resource, the section opens with a box that says AI stays off and how to connect one: `scripts/ai-setup.sh` on a local instance, `deploy.sh --ai on` on Azure ([AI features](../ai-features.md#local-setup)). Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and, with Entra sign-in and Foundry connected, the programs that may run paid lookups, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center, not the Application (client) ID.

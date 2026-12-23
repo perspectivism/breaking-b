@@ -69,6 +69,10 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
   `,
   template: `
     <h1>Settings</h1>
+    <p class="intro">
+      How often Breaking B checks Medicare for new files, how many years it loads, how long it keeps
+      bulk jobs, and whether AI features are on. The defaults work without any change.
+    </p>
     @if (ingestion(); as i) {
       <section class="card" aria-labelledby="settings-ingestion">
         <h2 id="settings-ingestion">Data updates</h2>

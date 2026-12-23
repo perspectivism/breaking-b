@@ -154,6 +154,19 @@ export class WorksheetStore {
   readonly markers = computed(() => markers(this.worksheet(), this.priced()?.worksheet ?? null));
   /** The person chose national rates for want of a ZIP code (WS-01). Page memory only, until the next claim. */
   readonly national = signal(false);
+  /** Typed identifiers CMS's list does not have, as the search boxes report them (PS-06, WS-01). */
+  readonly unknownPlaces = signal<Readonly<Partial<Record<'cbsa' | 'ccn', string>>>>({});
+  /** The place box, in use, that holds one. */
+  readonly unknownPlace = computed(() => {
+    const ws = this.worksheet();
+    const unknown = this.unknownPlaces();
+    const holds = (field: 'cbsa' | 'ccn') =>
+      unknown[field] !== undefined && ws[field].trim().toUpperCase() === unknown[field];
+    if (ws.setting === 'outpatientHospital' && holds('ccn')) {
+      return 'ccn' as const;
+    }
+    return hasArea(ws.setting) && holds('cbsa') ? ('cbsa' as const) : null;
+  });
   /** Whether a line has nowhere to be priced for: where a service was given changes most rates (WS-01). */
   readonly wantsZip = computed(() => {
     const ws = this.worksheet();
@@ -176,12 +189,29 @@ export class WorksheetStore {
           {
             field: 'zip' as const,
             line: null,
-            message: 'Enter the ZIP code where the service was given.',
+            message:
+              'Enter the ZIP code where the service was given or, for equipment, where the patient lives.',
           },
         ]
       : []),
     ...problems(this.worksheet()),
+    ...this.unknownProblem(),
   ]);
+  private readonly unknownProblem = computed((): readonly FieldProblem[] => {
+    const field = this.unknownPlace();
+    return field === null || problems(this.worksheet()).some((p) => p.field === field)
+      ? []
+      : [
+          {
+            field,
+            line: null,
+            message:
+              field === 'ccn'
+                ? 'CMS lists no hospital with this number. Choose one from the list.'
+                : 'CMS lists no area with this number. Choose a county from the list.',
+          },
+        ];
+  });
   readonly canUndo = computed(() => this.history().past.length > 0);
   readonly canRedo = computed(() => this.history().future.length > 0);
   /** Price claim before the first result, Reprice claim after (WS-07). */
@@ -680,6 +710,14 @@ export class WorksheetStore {
     });
     this.request = { id, subscription };
     return true;
+  }
+
+  /** Answers what the estimate could not know, so only the amount that applies stays, and prices again (RES-06). */
+  decide(field: 'setting' | 'qpStatus', value: string): void {
+    if (!this.inFlight()) {
+      this.edit((ws) => ({ ...ws, [field]: value }));
+      this.price(true);
+    }
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */

@@ -31,6 +31,9 @@ export type WorksheetField =
   | 'mipsPercent';
 
 /** The worksheet's settings about who provided the services, sent as typed; empty when not set (WS-03). */
+/** The most lines one worksheet prices at once, as the REST API allows; more are a bulk job. */
+export const mostLines = 50;
+
 export const clinicianFields = [
   'providerType',
   'participation',

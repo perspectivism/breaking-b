@@ -92,7 +92,7 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
     // confirmed ones keep pricing meanwhile. The notice names no modifier: they are CPT content.
     private static async Task<string?> ModifierNoticeAsync(DocumentStore store, DocumentDefinition document) =>
         PaymentModifierReader.Reads(document.Id) && await store.KeepsCptAsync() && await store.UnconfirmedModifiersAsync(document.Id) is > 0 and var count
-            ? $"{document.Title} names the payment modifiers of {count} {(count == 1 ? "rule" : "rules")} otherwise than an Admin confirmed: check them on the CPT content page."
+            ? $"{document.Title}: {count} payment {(count == 1 ? "list waits" : "lists wait")} for an Admin, new or changed by Medicare. On the CPT content page, see what each says and choose Use Medicare's lists and save."
             : null;
 
     private async Task<(DocumentFile?, byte[]?)> DownloadAsync(DocumentList list, Uri address, ExpectedFile expected, DocumentVersion? known, CancellationToken cancellationToken)

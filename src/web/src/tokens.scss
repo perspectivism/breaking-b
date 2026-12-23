@@ -25,10 +25,14 @@
   // The panel that holds the claim's main button: the same deep ground in both themes, so the button always stands out.
   --color-panel: light-dark(#0e5b79, #0e5b79);
   --color-panel-deep: light-dark(#0a3a4e, #0a3a4e);
+  --panel-ground: linear-gradient(160deg, var(--color-panel), var(--color-panel-deep));
   --color-on-panel: light-dark(#ffffff, #ffffff);
   --color-on-panel-secondary: light-dark(#d3e8f0, #d3e8f0);
   --color-panel-notice: light-dark(#ffd27a, #ffd27a);
   --color-on-panel-notice: light-dark(#3a2600, #3a2600);
+
+  // What a question lies over.
+  --color-backdrop: light-dark(#10212a80, #000000b3);
 
   // Status (DSN-06): each means one thing everywhere, always with an icon and a word.
   --color-neutral: var(--color-text);
@@ -42,6 +46,7 @@
   --font-mono: ui-monospace, monospace;
   --font-size-small: 0.875rem;
   --font-size-body: 1rem;
+  --font-size-lead: 1.125rem;
   --font-size-large: 1.25rem;
   --font-size-heading: 1.875rem;
   --font-size-amount: 2.5rem;

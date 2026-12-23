@@ -44,6 +44,15 @@ public static class PricingData
             [.. leftOut.Select(l => new LeftOutRelease($"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))]);
     }
 
+    /// <summary>The payment modifiers and code lists an Admin confirmed, by role, and the roles where they differ from CMS's (ADR 0021).</summary>
+    public static async Task<(IReadOnlyDictionary<string, IReadOnlyList<string>> Lists, FrozenSet<string> Changed)> ReadPaymentModifiersAsync(NpgsqlConnection connection)
+    {
+        var rows = (await connection.QueryAsync<(string Role, string[] Modifiers, bool Changed)>("SELECT role, modifiers, changed FROM release.payment_modifier")).ToList();
+        return (
+            rows.ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
+            rows.Where(m => m.Changed).Select(m => m.Role).ToFrozenSet(StringComparer.Ordinal));
+    }
+
     /// <summary>The data of a set of releases.</summary>
     public static async Task<Snapshot> ReadAsync(NpgsqlConnection connection, BundledReleases releases)
     {
@@ -54,7 +63,7 @@ public static class PricingData
         var (finalRule, finalRuleApc) = await ReadFinalRuleRatesAsync(releases, opps);
         var asc = await releases.EachAsync("asc", ReadAscAsync);
         var ascRule = await releases.EachAsync("asc-rule", ReadAscAsync);
-        var modifiers = (await connection.QueryAsync<(string Role, string[] Modifiers, bool Changed)>("SELECT role, modifiers, changed FROM release.payment_modifier")).ToList();
+        var modifiers = await ReadPaymentModifiersAsync(connection);
         return new Snapshot
         {
             AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
@@ -86,8 +95,8 @@ public static class PricingData
             OppsHospitals = await releases.EachAsync("opps-hospitals", ReadOppsHospitalsAsync),
             OppsProviders = await releases.EachAsync("opsf", ReadOppsProvidersAsync),
             OppsRule = await releases.EachAsync("opps-rule", ReadOppsRuleAsync),
-            PaymentModifiers = modifiers.ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
-            PaymentModifiersChanged = modifiers.Where(m => m.Changed).Select(m => m.Role).ToFrozenSet(StringComparer.Ordinal),
+            PaymentModifiers = modifiers.Lists,
+            PaymentModifiersChanged = modifiers.Changed,
             WithoutLevelOne = (await connection.QueryAsync<Guid>($"SELECT DISTINCT release_id FROM release.artifact WHERE {LevelOneLeftOut}")).ToFrozenSet(),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),

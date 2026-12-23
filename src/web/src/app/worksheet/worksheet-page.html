@@ -18,26 +18,10 @@
       <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
         Paste rows
       </button>
-      <!-- Always shown, unavailable while there is nothing to clear, so nothing moves when the first line comes (DSN-09). -->
-      <button
-        id="clear-worksheet"
-        type="button"
-        [attr.aria-disabled]="locked() || !store.clearable()"
-        (click)="clear($event)"
-      >
-        New claim
-      </button>
     </div>
-    <!-- Under the buttons, at their end. Its row is always held, so nothing moves when it says something or stops,
-         and a second press lands on the same button (DSN-09). -->
-    <p class="cleared" role="status">
-      @if (store.cleared()) {
-        Ready for a new claim.
-        <button id="undo-clear" type="button" class="link" (click)="undoClear($event)">Undo</button>
-      } @else if (store.undone() && worksheet().lines.length > 0) {
-        Claim restored.
-      }
-    </p>
+    @if (narrow()) {
+      <div class="next"><ng-container [ngTemplateOutlet]="newClaim" /></div>
+    }
   </div>
 </div>
 <app-paste-rows
@@ -259,6 +243,7 @@
             [describedBy]="describedBy('ccn', null, 'ccn-hint')"
             (changed)="setWorksheet('ccn', $event)"
             (left)="leave('ccn', null)"
+            (unknown)="unknownPlace('ccn', $event)"
           />
           @if (problem("ccn", null)) {
             <p class="error" [id]="id('ccn', null) + '-error'">
@@ -289,6 +274,7 @@
             [describedBy]="describedBy('cbsa', null, 'cbsa-hint')"
             (changed)="setWorksheet('cbsa', $event)"
             (left)="leave('cbsa', null)"
+            (unknown)="unknownPlace('cbsa', $event)"
           />
           @if (problem("cbsa", null)) {
             <p class="error" [id]="id('cbsa', null) + '-error'">
@@ -306,160 +292,54 @@
           </p>
         </div>
       }
-      @if (asksClinician()) {
-        <fieldset class="clinician">
-          <legend>Who provided the services</legend>
-          @if (asks("providerType")) {
-            <div class="field">
-              <label for="provider-type">
-                Practitioner
-                <app-status
-                  kind="info"
-                  class="marker"
-                  [class.unshown]="!changedWorksheet('providerType')"
-                  >Changed</app-status
-                >
-              </label>
-              <select
-                id="provider-type"
-                [disabled]="locked()"
-                [value]="worksheet().providerType"
-                (change)="setClinician('providerType', $any($event.target).value)"
-              >
-                <option value="">Physician (assumed)</option>
-                <option value="physician">Physician</option>
-                <option value="physicianAssistant">Physician assistant</option>
-                <option value="nursePractitioner">Nurse practitioner</option>
-                <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
-                <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
-                <option value="clinicalSocialWorker">Clinical social worker</option>
-                <option value="clinicalPsychologist">Clinical psychologist</option>
-                <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
-                <option value="mentalHealthCounselor">Mental health counselor</option>
-              </select>
-            </div>
-          }
-          @if (asks("participation")) {
-            <div class="field">
-              <label for="participation">
-                Medicare participation
-                <app-status
-                  kind="info"
-                  class="marker"
-                  [class.unshown]="!changedWorksheet('participation')"
-                  >Changed</app-status
-                >
-              </label>
-              <select
-                id="participation"
-                [disabled]="locked()"
-                [value]="worksheet().participation"
-                (change)="setClinician('participation', $any($event.target).value)"
-              >
-                <option value="">Participating (assumed)</option>
-                <option value="participating">Participating</option>
-                <option value="nonParticipating">Not participating, claim assigned</option>
-                <option value="nonAssigned">Not participating, claim not assigned</option>
-              </select>
-            </div>
-          }
-          @if (asksQualifying()) {
-            <div class="field">
-              <label for="qp-status">
-                Qualifying Alternative Payment Model participant
-                <app-status
-                  kind="info"
-                  class="marker"
-                  [class.unshown]="!changedWorksheet('qpStatus')"
-                  >Changed</app-status
-                >
-              </label>
-              <select
-                id="qp-status"
-                [disabled]="locked()"
-                [value]="worksheet().qpStatus"
-                aria-describedby="qp-hint"
-                (change)="setClinician('qpStatus', $any($event.target).value)"
-              >
-                <option value="">Not known: show both</option>
-                <option value="qp">Yes</option>
-                <option value="notQp">No</option>
-              </select>
-              <p id="qp-hint" class="hint">
-                From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who
-                qualify for the year with a different conversion factor.
-              </p>
-            </div>
-          }
+      <details
+        class="advanced"
+        [open]="advanced()"
+        (toggle)="advanced.set($any($event.target).open)"
+      >
+        <summary>Advanced pricing</summary>
+        <!-- Built when it is opened, not with the page (DSN-04). -->
+        @if (advanced()) {
           <div class="field">
-            <label [for]="id('mipsPercent', null)">
-              Merit-based Incentive Payment System (MIPS) adjustment, percent
-              <span class="need">optional, not verified</span>
+            <label [for]="id('publishedAsOf', null)">
+              Price as published on a date
               <app-status
                 kind="info"
                 class="marker"
-                [class.unshown]="!changedWorksheet('mipsPercent')"
+                [class.unshown]="!changedWorksheet('publishedAsOf')"
                 >Changed</app-status
               >
             </label>
             <input
-              [id]="id('mipsPercent', null)"
-              type="text"
-              inputmode="decimal"
-              [value]="worksheet().mipsPercent"
+              [id]="id('publishedAsOf', null)"
+              type="date"
+              [value]="worksheet().publishedAsOf"
               [readOnly]="locked()"
-              [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
-              [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
-              (input)="setClinician('mipsPercent', $any($event.target).value)"
-              (blur)="leave('mipsPercent', null)"
+              [attr.aria-invalid]="problem('publishedAsOf', null) ? true : null"
+              [attr.aria-describedby]="describedBy('publishedAsOf', null, 'published-hint')"
+              (input)="setWorksheet('publishedAsOf', $any($event.target).value)"
+              (blur)="leave('publishedAsOf', null)"
             />
-            <p id="mips-hint" class="hint">
-              The percent on the clinician's payments this year, such as -2.25.
-            </p>
-            @if (problem("mipsPercent", null); as message) {
-              <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+            @if (problem("publishedAsOf", null); as message) {
+              <p class="error" [id]="id('publishedAsOf', null) + '-error'">{{ message }}</p>
             }
+            <p id="published-hint" class="hint">
+              Leaves out releases and corrections CMS published after that day. Empty prices with
+              everything loaded.
+            </p>
           </div>
-        </fieldset>
-      }
-
-      <details class="advanced">
-        <summary>Advanced pricing</summary>
-        <div class="field">
-          <label [for]="id('publishedAsOf', null)">
-            Price as published on a date
-            <app-status
-              kind="info"
-              class="marker"
-              [class.unshown]="!changedWorksheet('publishedAsOf')"
-              >Changed</app-status
+          <div class="field">
+            <label for="description-type">Show descriptions</label>
+            <select
+              id="description-type"
+              [value]="preference.type()"
+              (change)="choose($any($event.target).value)"
             >
-          </label>
-          <input
-            [id]="id('publishedAsOf', null)"
-            type="date"
-            [value]="worksheet().publishedAsOf"
-            [readOnly]="locked()"
-            aria-describedby="published-hint"
-            (input)="setWorksheet('publishedAsOf', $any($event.target).value)"
-            (blur)="leave('publishedAsOf', null)"
-          />
-          <p id="published-hint" class="hint">
-            Leaves out releases and corrections CMS published after that day. Empty prices with
-            everything loaded.
-          </p>
-        </div>
-        <div class="field">
-          <label for="description-type">Show descriptions</label>
-          <select
-            id="description-type"
-            [value]="preference.type()"
-            (change)="choose($any($event.target).value)"
-          >
-            <option value="long">Long first</option>
-            <option value="short">Short first</option>
-          </select>
-        </div>
+              <option value="long">Long first</option>
+              <option value="short">Short first</option>
+            </select>
+          </div>
+        }
       </details>
     </section>
 
@@ -489,10 +369,30 @@
           </svg>
           <h3>What did you bill?</h3>
           <p>
-            Type a code such as E0100, or a word such as wheelchair, in the box above. With a ZIP
-            code, Medicare's rate shows as soon as you add it.
+            <button type="button" class="link" (click)="toSearch()">Search for a code</button>
+            such as E0100, or a word such as wheelchair. With a ZIP code, Medicare's rate shows as
+            soon as you add it.
           </p>
-          <p>Several lines? Use Import CSV or Paste rows.</p>
+          <p>
+            Several lines?
+            <button
+              type="button"
+              class="link"
+              [attr.aria-disabled]="locked()"
+              (click)="!locked() && file.click()"
+            >
+              Import a CSV file
+            </button>
+            or
+            <button
+              type="button"
+              class="link"
+              [attr.aria-disabled]="locked()"
+              (click)="!locked() && paste.paste()"
+            >
+              paste rows from a spreadsheet</button
+            >.
+          </p>
         </div>
       } @else {
         <ol class="claim-lines">
@@ -520,21 +420,31 @@
                   @let wanting = wants(line);
                   @if (wanting) {
                     <p class="wants">{{ wanting }}</p>
+                  } @else if (shownRates(rate); as shown) {
+                    <!-- While a change is being priced, the rates before it stand dimmed, so nothing moves. -->
+                    <p class="caption">
+                      @if (rate?.kind === "loading") {
+                        Finding the rate…
+                      } @else {
+                        {{ shown.national ? "National Medicare rate" : "Medicare rate"
+                        }}{{ forUnits(line) }}
+                      }
+                    </p>
+                    <div [class.before]="rate?.kind === 'loading'">
+                      @for (r of shown.rates; track r.label + r.value) {
+                        <p class="fade" [class.several]="shown.rates.length > 1">
+                          @if (r.label) {
+                            <span class="hint">{{ r.label }}</span>
+                          }
+                          <span class="value">{{ dollars(r.value) }}</span>
+                        </p>
+                      }
+                      @if (shown.more > 0) {
+                        <p class="hint">and {{ shown.more }} more in the estimate</p>
+                      }
+                    </div>
                   } @else if (rate?.kind === "loading") {
                     <p class="hint">Finding the rate…</p>
-                  } @else if (rate?.kind === "rates") {
-                    <p class="caption">
-                      {{ rate.national ? "National Medicare rate" : "Medicare rate"
-                      }}{{ forUnits(line) }}
-                    </p>
-                    @for (r of rate.rates; track r.label + r.value) {
-                      <p class="fade" [class.several]="rate.rates.length > 1">
-                        @if (r.label) {
-                          <span class="hint">{{ r.label }}</span>
-                        }
-                        <span class="value">{{ dollars(r.value) }}</span>
-                      </p>
-                    }
                   } @else if (rate?.kind === "failed") {
                     <p class="hint">
                       The rate could not be read just now. Price claim tries again.
@@ -582,9 +492,12 @@
                 <div class="cell">
                   <label [for]="id('code', line.key)" class="cell-label">
                     Code
-                    @if (changed(line.key, "code")) {
-                      <app-status kind="info" class="marker">Changed</app-status>
-                    }
+                    <app-status
+                      kind="info"
+                      class="marker"
+                      [class.unshown]="!changed(line.key, 'code')"
+                      >Changed</app-status
+                    >
                   </label>
                   <input
                     [id]="id('code', line.key)"
@@ -611,9 +524,12 @@
                 <div class="cell">
                   <label [for]="id('modifiers', line.key)" class="cell-label">
                     Modifiers
-                    @if (changed(line.key, "modifiers")) {
-                      <app-status kind="info" class="marker">Changed</app-status>
-                    }
+                    <app-status
+                      kind="info"
+                      class="marker"
+                      [class.unshown]="!changed(line.key, 'modifiers')"
+                      >Changed</app-status
+                    >
                   </label>
                   <app-modifier-picker
                     class="modifiers"
@@ -635,9 +551,12 @@
                 <div class="cell">
                   <label [for]="id('dateOfService', line.key)" class="cell-label">
                     Date of service
-                    @if (changed(line.key, "dateOfService")) {
-                      <app-status kind="info" class="marker">Changed</app-status>
-                    }
+                    <app-status
+                      kind="info"
+                      class="marker"
+                      [class.unshown]="!changed(line.key, 'dateOfService')"
+                      >Changed</app-status
+                    >
                   </label>
                   <input
                     [id]="id('dateOfService', line.key)"
@@ -659,9 +578,12 @@
                 <div class="cell">
                   <label [for]="id('units', line.key)" class="cell-label">
                     Units
-                    @if (changed(line.key, "units")) {
-                      <app-status kind="info" class="marker">Changed</app-status>
-                    }
+                    <app-status
+                      kind="info"
+                      class="marker"
+                      [class.unshown]="!changed(line.key, 'units')"
+                      >Changed</app-status
+                    >
                   </label>
                   <input
                     [id]="id('units', line.key)"
@@ -955,6 +877,123 @@
             </li>
           }
         </ol>
+        <!-- Asked for by a code, so under the lines: nothing above the field being typed in ever moves (DSN-09). -->
+        @if (asksClinician()) {
+          <fieldset class="clinician">
+            <legend>Who provided the services</legend>
+            @if (asks("providerType")) {
+              <div class="field">
+                <label for="provider-type">
+                  Practitioner
+                  <app-status
+                    kind="info"
+                    class="marker"
+                    [class.unshown]="!changedWorksheet('providerType')"
+                    >Changed</app-status
+                  >
+                </label>
+                <select
+                  id="provider-type"
+                  [disabled]="locked()"
+                  [value]="worksheet().providerType"
+                  (change)="setClinician('providerType', $any($event.target).value)"
+                >
+                  <option value="">Physician (assumed)</option>
+                  <option value="physician">Physician</option>
+                  <option value="physicianAssistant">Physician assistant</option>
+                  <option value="nursePractitioner">Nurse practitioner</option>
+                  <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
+                  <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
+                  <option value="clinicalSocialWorker">Clinical social worker</option>
+                  <option value="clinicalPsychologist">Clinical psychologist</option>
+                  <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
+                  <option value="mentalHealthCounselor">Mental health counselor</option>
+                </select>
+              </div>
+            }
+            @if (asks("participation")) {
+              <div class="field">
+                <label for="participation">
+                  Medicare participation
+                  <app-status
+                    kind="info"
+                    class="marker"
+                    [class.unshown]="!changedWorksheet('participation')"
+                    >Changed</app-status
+                  >
+                </label>
+                <select
+                  id="participation"
+                  [disabled]="locked()"
+                  [value]="worksheet().participation"
+                  (change)="setClinician('participation', $any($event.target).value)"
+                >
+                  <option value="">Participating (assumed)</option>
+                  <option value="participating">Participating</option>
+                  <option value="nonParticipating">Not participating, claim assigned</option>
+                  <option value="nonAssigned">Not participating, claim not assigned</option>
+                </select>
+              </div>
+            }
+            @if (asksQualifying()) {
+              <div class="field">
+                <label for="qp-status">
+                  Qualifying Alternative Payment Model participant
+                  <app-status
+                    kind="info"
+                    class="marker"
+                    [class.unshown]="!changedWorksheet('qpStatus')"
+                    >Changed</app-status
+                  >
+                </label>
+                <select
+                  id="qp-status"
+                  [disabled]="locked()"
+                  [value]="worksheet().qpStatus"
+                  aria-describedby="qp-hint"
+                  (change)="setClinician('qpStatus', $any($event.target).value)"
+                >
+                  <option value="">Not known: show both</option>
+                  <option value="qp">Yes</option>
+                  <option value="notQp">No</option>
+                </select>
+                <p id="qp-hint" class="hint">
+                  From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who
+                  qualify for the year with a different conversion factor.
+                </p>
+              </div>
+            }
+            <div class="field">
+              <label [for]="id('mipsPercent', null)">
+                Merit-based Incentive Payment System (MIPS) adjustment, percent
+                <span class="need">optional, not verified</span>
+                <app-status
+                  kind="info"
+                  class="marker"
+                  [class.unshown]="!changedWorksheet('mipsPercent')"
+                  >Changed</app-status
+                >
+              </label>
+              <input
+                [id]="id('mipsPercent', null)"
+                type="text"
+                inputmode="decimal"
+                [value]="worksheet().mipsPercent"
+                [readOnly]="locked()"
+                [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
+                [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
+                (input)="setClinician('mipsPercent', $any($event.target).value)"
+                (blur)="leave('mipsPercent', null)"
+              />
+              <p id="mips-hint" class="hint">
+                The percent on the clinician's payments this year, such as -2.25.
+              </p>
+              @if (problem("mipsPercent", null); as message) {
+                <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+              }
+            </div>
+          </fieldset>
+        }
       }
       <!-- A removed line leaves the table at once; until the next price, the note offers it back (WS-07). -->
       @if (store.removed().length > 0) {
@@ -1013,12 +1052,17 @@
       </div>
     </div>
   </div>
-  <app-price-panel [notice]="notice()" (price)="price()" (canceled)="cancel()" />
+  <!-- The panel stays in view, so the way to the next claim does too (WS-07, WS-09). -->
+  <app-price-panel [notice]="notice()" (price)="price()" (canceled)="cancel()">
+    @if (!narrow()) {
+      <div class="next on-panel"><ng-container [ngTemplateOutlet]="newClaim" /></div>
+    }
+  </app-price-panel>
 </div>
 
 <!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
 @defer (on idle) {
-  <app-results [priced]="store.priced()" [current]="store.current()" />
+  <app-results [priced]="store.priced()" [current]="store.current()" (next)="clear($event)" />
 } @placeholder {
   <section class="estimate" aria-labelledby="estimate-heading">
     <h2 id="estimate-heading">Estimate</h2>
@@ -1096,4 +1140,25 @@
       <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
     }
   </div>
+</ng-template>
+
+<!-- New claim, once on the screen: in the panel, or on a narrow window in the top row. Always shown, dimmed while there is
+     nothing to clear, with a row held for what it says, so nothing moves (DSN-09). -->
+<ng-template #newClaim>
+  <button
+    id="clear-worksheet"
+    type="button"
+    [attr.aria-disabled]="locked() || !store.clearable()"
+    (click)="clear($event)"
+  >
+    <span aria-hidden="true">+</span> New claim
+  </button>
+  <p class="cleared" role="status">
+    @if (store.cleared()) {
+      Ready for a new claim.
+      <button id="undo-clear" type="button" class="link" (click)="undoClear($event)">Undo</button>
+    } @else if (store.undone() && worksheet().lines.length > 0) {
+      Claim restored.
+    }
+  </p>
 </ng-template>

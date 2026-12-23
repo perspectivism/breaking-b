@@ -190,7 +190,7 @@ public static class AdminEndpoints
             await Webhooks.AddAsync(connection, actor, webhook, transaction);
         }
 
-        await Settings.SaveAsync(connection, SetupState.Key, new SetupState { CompletedAt = clock.GetUtcNow(), CompletedBy = actor }, actor, transaction);
+        await Settings.SaveAsync(connection, SetupState.Key, new SetupState { CompletedAt = clock.GetUtcNow(), CompletedBy = actor, UseMedicareLists = body.UseMedicareLists }, actor, transaction);
         await transaction.CommitAsync();
         await Refresh(context);
         return TypedResults.Ok(await SetupBodyAsync(connection, configuration, clock));
@@ -721,6 +721,7 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen);
+        await context.RequestServices.GetRequiredService<Snapshots>().RefreshListsAsync(connection);
         await Refresh(context);
         return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
     }
@@ -911,7 +912,8 @@ public sealed record SetupBody(
     IReadOnlyList<AiUseBody>? AiUse,
     IngestionSettings? Ingestion,
     AiSettings? Ai,
-    [property: Description("An optional webhook for notices (ADR 0017): a public https:// address.")] string? Webhook = null);
+    [property: Description("An optional webhook for notices (ADR 0017): a public https:// address.")] string? Webhook = null,
+    [property: Description("Use the payment modifiers and code lists CMS's documents name as soon as each is first read (ADR 0021), confirmed in the caller's name. One CMS changes later still waits for an Admin.")] bool UseMedicareLists = false);
 
 public sealed record SetupResponse(
     bool Complete,

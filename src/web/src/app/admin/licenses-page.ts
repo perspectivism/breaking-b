@@ -21,7 +21,11 @@ type Channels = Schemas['CptChannels'];
   styleUrl: './admin.scss',
   template: `
     <h1>Licenses</h1>
-    <p>
+    <p class="intro">
+      Which licensed codes Breaking B may use. Come here to accept a license, so claims with those
+      codes can be priced, or to withdraw one.
+    </p>
+    <p class="hint">
       Some codes in Medicare's files belong to others: CPT codes to the American Medical
       Association, dental codes to the American Dental Association, provider taxonomy codes to the
       National Uniform Claim Committee. Breaking B loads and uses them only under a license you

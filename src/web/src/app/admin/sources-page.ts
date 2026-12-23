@@ -26,6 +26,11 @@ const origins: Readonly<Partial<Record<string, string>>> = {
   styleUrl: './admin.scss',
   template: `
     <h1>Sources</h1>
+    <p class="intro">
+      Where Breaking B looks for each Medicare file, and how it reads the file’s columns. You rarely
+      need this page: come here when Medicare moves a page or changes a file’s layout, and a release
+      is held because of it.
+    </p>
 
     <h2>Waiting for a decision</h2>
     <p role="status" class="hint">{{ said.at('waiting') }}</p>

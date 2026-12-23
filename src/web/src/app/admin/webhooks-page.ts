@@ -17,7 +17,11 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
   styleUrl: './admin.scss',
   template: `
     <h1>Webhooks</h1>
-    <p>
+    <p class="intro">
+      Optional. Have Breaking B send a message to another system, such as your ticketing tool, when
+      Medicare’s data needs attention, so nobody has to keep checking here.
+    </p>
+    <p class="hint">
       Notices about data, such as a held release, are sent to each address. They name the dataset
       and link here; they never carry prices, people or uploads.
     </p>

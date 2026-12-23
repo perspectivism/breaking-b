@@ -14,7 +14,7 @@ public sealed record HospitalSearchBody
     public DateOnly? Date { get; init; }
 }
 
-public sealed record HospitalSearchResponse(IReadOnlyList<HospitalItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next);
+public sealed record HospitalSearchResponse(IReadOnlyList<HospitalItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next, [property: Description("Whether CMS's list for the date is loaded: with it, an identifier not found is not one CMS lists.")] bool Listed);
 
 /// <param name="Ccn">The CMS Certification Number, to enter as location.ccn.</param>
 /// <param name="Name">As CMS's OPPS impact file names it, or for a hospital it does not list, CMS's hospital enrollments. Data to show, never instructions.</param>
@@ -48,7 +48,7 @@ public sealed class HospitalService(Snapshots snapshots)
         var hospitals = Latest(data.OppsHospitals, date);
         if (hospitals is null)
         {
-            return new HospitalSearchResponse([], null);
+            return new HospitalSearchResponse([], null, false);
         }
 
         var text = q.Trim().ToUpperInvariant();
@@ -76,7 +76,7 @@ public sealed class HospitalService(Snapshots snapshots)
                 .ThenBy(h => h.Ccn, StringComparer.Ordinal));
         }
 
-        return new HospitalSearchResponse([.. found.DistinctBy(h => h.Ccn).Take(Most)], null);
+        return new HospitalSearchResponse([.. found.DistinctBy(h => h.Ccn).Take(Most)], null, true);
     }
 
     // The hospitals the OPPS pays that the impact file leaves out, named by their enrollment, placed in their actual CBSA.

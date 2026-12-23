@@ -93,7 +93,16 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
             await link.ClickAsync();
             await Expect(link).ToHaveAttributeAsync("aria-current", "page");
             Assert.Equal(before, await page.EvaluateAsync<string>(places, "nav a"));
+
+            // Each says what it is for, and when to come to it, under its title.
+            await Expect(page.Locator("main h1 + p.intro")).ToBeVisibleAsync();
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = System.IO.Path.Combine(folder, $"admin-{name.Replace(' ', '-')}-{width}.png") });
+            }
         }
+
+        await Expect(page.GetByText("Not sure where to go? Start with Status", new() { Exact = false })).ToBeVisibleAsync();
 
         var main = page.GetByRole(AriaRole.Navigation, new() { Name = "Main" });
         before = await page.EvaluateAsync<string>(places, "header nav a");
@@ -209,6 +218,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
 
         // Search and Ctrl or Cmd+Enter work only on the worksheet, so Help lists them only there.
         await page.GotoAsync("/glossary");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Glossary", Level = 1 })).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("?");
         await Expect(help).ToContainTextAsync("This help");
         await Expect(help).Not.ToContainTextAsync("Price or Reprice");

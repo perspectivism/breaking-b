@@ -60,11 +60,16 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         await page.Context.AddInitScriptAsync("""
             window.__slowest = 0;
             window.__shift = 0;
+            window.__moved = [];
             new PerformanceObserver(list => {
               for (const e of list.getEntries()) if (e.interactionId) window.__slowest = Math.max(window.__slowest, e.duration);
             }).observe({ type: 'event', durationThreshold: 16, buffered: true });
             new PerformanceObserver(list => {
-              for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift += e.value;
+              for (const e of list.getEntries()) if (!e.hadRecentInput) {
+                window.__shift += e.value;
+                const at = r => `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+                window.__moved.push(`${e.value.toFixed(3)}: ` + e.sources.map(s => `${s.node?.localName ?? s.node?.parentElement?.localName ?? 'gone'}.${s.node?.className ?? ''} ${at(s.previousRect)} to ${at(s.currentRect)}`).join('; '));
+              }
             }).observe({ type: 'layout-shift', buffered: true });
             """);
         var devtools = await page.Context.NewCDPSessionAsync(page);
@@ -87,7 +92,7 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
         var slowest = await page.EvaluateAsync<double>("window.__slowest");
         var shift = await page.EvaluateAsync<double>("window.__shift");
         Timed(slowest <= InteractionToNextPaint, $"Interaction to Next Paint {slowest} ms, over {InteractionToNextPaint}");
-        Assert.True(shift <= CumulativeLayoutShift, $"Cumulative Layout Shift {shift}");
+        Assert.True(shift <= CumulativeLayoutShift, $"Cumulative Layout Shift {shift}; moved: {await page.EvaluateAsync<string>("window.__moved.join('\\n')")}");
     }
 
     /// <summary>Scripts and styles travel compressed; the page, with its nonce, and API answers never are.</summary>

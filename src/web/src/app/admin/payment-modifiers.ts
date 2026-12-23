@@ -32,6 +32,12 @@ const manualNames: Readonly<Record<string, string>> = {
   'transmittal-14517': 'Transmittal R14071OTN',
 };
 
+/** What a list leaves out because Breaking B knows it already, so a short list is not taken for the whole rule. */
+const notes: Readonly<Partial<Record<string, string>>> = {
+  'screening-support':
+    'Only the codes the document names one by one. Breaking B already includes every CPT surgery code and G0500.',
+};
+
 /** Rules in the order a person needs them: those that ask for something first. */
 const order: Readonly<Record<string, number>> = {
   changedByCms: 0,
@@ -148,10 +154,13 @@ export function stateOf(role: Role): string {
                         }}{{ r.page ? ', page ' + r.page : '' }}</a
                       >
                     }
+                    @if (notes[r.role]; as note) {
+                      <p class="hint">{{ note }}</p>
+                    }
                     @if (r.words) {
                       <details>
                         <summary>Medicare’s words</summary>
-                        <q>{{ r.words }}</q>
+                        <blockquote class="their-words">“{{ r.words }}”</blockquote>
                       </details>
                     }
                   </td>
@@ -267,6 +276,7 @@ export class PaymentModifiers {
     toConfirm: 'info',
   };
   protected readonly stateOf = stateOf;
+  protected readonly notes = notes;
   /** Lists about to be saved blank although Medicare names something: asked about before anything is saved. */
   protected readonly blank = signal<readonly string[]>([]);
 

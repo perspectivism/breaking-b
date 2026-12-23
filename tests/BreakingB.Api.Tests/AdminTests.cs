@@ -370,6 +370,10 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         // A page opened before the documents were read has blank boxes: confirming them saves nothing.
         await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All() }), "did not show 2 of the lists");
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.payment_modifier"));
+
+        // A caller of the first API version says nothing of what it saw: it may confirm, but leave no list blank that CMS names.
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("no-adjustment", ["QA", "QB"])) }), "which this leaves blank");
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.payment_modifier"));
         seen = new() { ["no-adjustment"] = ["QA", "QB"], ["unusual-services"] = ["QC"] };
 
         // Every role at once, each modifier two letters or digits, one where the role takes one.
@@ -380,6 +384,11 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
         var confirmed = await Ok(await Put("/cpt/payment-modifiers", new { seen, modifiers = All(("no-adjustment", ["QA", "QB"]), ("unusual-services", ["QA"])) }));
         Assert.Equal("confirmed", Role(confirmed, "no-adjustment").GetProperty("status").GetString());
+
+        // Pricing has them at once, not when the next data loads, and so does a request that names an older bundle.
+        var priced = api.Services.GetRequiredService<Snapshots>().Current!;
+        Assert.Equal(["QA", "QB"], priced.PaymentModifiers["no-adjustment"]);
+        Assert.Contains("unusual-services", priced.PaymentModifiersChanged);
         Assert.True(Role(confirmed, "unusual-services").GetProperty("changedByAdmin").GetBoolean());
         Assert.Equal(["No change to the fee schedule amount and Unusual services share a modifier."], confirmed.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
         var audit = await connection.QuerySingleAsync<string>("SELECT new_value::text FROM ops.audit_entry WHERE action = 'confirm payment modifiers' ORDER BY id DESC LIMIT 1");

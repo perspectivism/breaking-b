@@ -53,8 +53,10 @@ interface Dataset {
   styleUrl: './medicare-data.scss',
   template: `
     <h1>Medicare data</h1>
-    <p class="lead">
-      The dates of service Breaking B can price now, and Medicare's rates you can load.
+    <p class="intro">
+      Breaking B prices claims from the rate files Medicare publishes. This page shows which dates
+      of service it can price now, and loads the rates for another year. Come here when a claim’s
+      date has no rate yet.
     </p>
     @if (years().length > 0) {
       <section class="panel" aria-labelledby="load-heading">

@@ -3,17 +3,16 @@ import { bringIntoView } from '../shared/bring-into-view';
 import {
   Component,
   DOCUMENT,
-  DestroyRef,
   Injector,
   afterNextRender,
   computed,
   inject,
   input,
-  signal,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { DescriptionPreference } from '../core/descriptions';
+import { narrowWindow } from '../shared/narrow-window';
 import { Status } from '../shared/status';
 import { Term } from '../shared/term';
 import { GlossaryService } from '../core/glossary';
@@ -40,11 +39,10 @@ import {
   listing,
   ownLabels,
   partial,
-  qpStatusName,
+  rateName,
   reduces,
   sharedLabels,
   scenarioName,
-  settingName,
   shownValue,
   systemName,
   totalKinds,
@@ -94,8 +92,60 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         }
       </p>
     }
+    <!-- Several amounts for want of a fact the claim does not say: asked once, above them, rather than left to the
+      reader to compare (RES-06). -->
+    @if (open().place || open().status) {
+      <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
+        <h3 [id]="prefix() + 'which'">Which one applies?</h3>
+        <p>
+          Medicare pays {{ groups().length }} different amounts here. Answer below and only the one
+          that applies stays.
+        </p>
+        @if (open().place) {
+          <div role="group" [attr.aria-labelledby]="prefix() + 'which-place'">
+            <p [id]="prefix() + 'which-place'">Where was the service given?</p>
+            <button
+              type="button"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('setting', 'nonFacility')"
+            >
+              Office (11)
+            </button>
+            <button
+              type="button"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('setting', 'facility')"
+            >
+              Facility, such as a hospital
+            </button>
+          </div>
+        }
+        @if (open().status) {
+          <div role="group" [attr.aria-labelledby]="prefix() + 'which-status'">
+            <p [id]="prefix() + 'which-status'">
+              Is the clinician a qualifying participant (QP) in an Advanced Alternative Payment
+              Model (APM) this year?
+            </p>
+            <button
+              type="button"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('qpStatus', 'notQp')"
+            >
+              No
+            </button>
+            <button
+              type="button"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('qpStatus', 'qp')"
+            >
+              Yes
+            </button>
+          </div>
+        }
+      </section>
+    }
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
-    <div class="systems" [class.several]="groups().length > 1">
+    <div class="systems" [class.several]="groups().length > 1 && !accordion()">
       @for (group of groups(); track group.key) {
         @if (accordion()) {
           <details class="group" [open]="$first">
@@ -104,6 +154,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                 [ngTemplateOutlet]="heading"
                 [ngTemplateOutletContext]="{ $implicit: group }"
               />
+              @if (allowed(group); as amount) {
+                <span class="amount">{{ amount }}</span>
+              }
             </summary>
             <ng-container
               [ngTemplateOutlet]="body"
@@ -146,11 +199,8 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     <ng-template #heading let-group>
       <h3 [id]="prefix() + group.key + '-heading'">
         {{ systemName(group.system) }}
-        @if (group.setting) {
-          <span class="setting">{{ settingName(group.setting) }}</span>
-        }
-        @if (group.qpStatus) {
-          <span class="setting">{{ qpStatusName(group.qpStatus) }}</span>
+        @if (rateName(group.setting, group.qpStatus); as rate) {
+          <span class="setting">{{ rate }}</span>
         }
       </h3>
     </ng-template>
@@ -264,11 +314,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             </section>
           }
+          <!-- What place the amounts are for stays in view: a national amount is not the local one (WS-01). -->
+          <p class="hint">{{ f.geography.join('. ') }}.</p>
           <details class="assumed">
             <summary>What this estimate assumes</summary>
             <ul class="facts" aria-label="Facts">
               <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
-              <li>{{ f.geography.join(', ') }}</li>
               @for (d of f.defaults; track d.reason) {
                 <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
                 @if (!pricedOnlySaid() || d.reason !== 'priced_lines_only') {
@@ -401,8 +452,7 @@ export class EstimateSet {
   protected readonly dollars = dollars;
   protected readonly scenarioName = scenarioName;
   protected readonly systemName = systemName;
-  protected readonly settingName = settingName;
-  protected readonly qpStatusName = qpStatusName;
+  protected readonly rateName = rateName;
   protected readonly reduces = reduces;
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
@@ -421,23 +471,32 @@ export class EstimateSet {
   private readonly preference = inject(DescriptionPreference);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
-  private readonly narrow = signal(false);
+  private readonly narrow = narrowWindow();
 
-  /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02). */
-  protected readonly accordion = computed(() => this.narrow() && this.groups().length > 1);
+  /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02); so do more than two anywhere. */
+  protected readonly accordion = computed(
+    () => (this.narrow() && this.groups().length > 1) || this.groups().length > 2,
+  );
 
-  constructor() {
-    const query = this.document.defaultView?.matchMedia('(width < 60rem)');
-    if (query) {
-      this.narrow.set(query.matches);
-      const changed = (e: MediaQueryListEvent): void => {
-        this.narrow.set(e.matches);
-      };
-      query.addEventListener('change', changed);
-      inject(DestroyRef).onDestroy(() => {
-        query.removeEventListener('change', changed);
-      });
-    }
+  /** What the claim leaves open, so that the estimate has an amount for each answer. */
+  protected readonly open = computed(() => {
+    const ws = this.store.worksheet();
+    const has = (find: (g: Group) => boolean) => this.groups().some(find);
+    return {
+      place:
+        ws.setting === '' &&
+        has((g) => g.setting === 'facility') &&
+        has((g) => g.setting === 'nonFacility'),
+      status:
+        ws.qpStatus === '' && has((g) => g.qpStatus === 'qp') && has((g) => g.qpStatus === 'notQp'),
+    };
+  });
+
+  /** A folded group's allowed amount, beside its name. */
+  protected allowed(group: Group): string | null {
+    const total = group.totals.get('allowed');
+    const shown = total && shownValue(total);
+    return shown?.status === 'available' ? amountText(shown) : null;
   }
 
   protected changed(id: string): boolean {

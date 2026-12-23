@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
   viewChild,
+  linkedSignal,
 } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
@@ -25,9 +26,10 @@ import { Status } from '../shared/status';
 import { PhraseLookup } from '../lookup/phrase-lookup';
 import { typing } from '../shell/shortcuts';
 import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
+import { narrowWindow } from '../shared/narrow-window';
 import { CodeSearch } from './code-search';
 import { ModifierPicker } from './modifier-picker';
-import { LineRates } from './line-rates';
+import { type LineRate, LineRates, type Rates } from './line-rates';
 import { PasteRows } from './paste-rows';
 import { PlaceSearch } from './place-search';
 import { PricePanel } from './price-panel';
@@ -141,6 +143,13 @@ export class WorksheetPage {
   protected readonly shapes = inputShapes;
   /** Today, for a line whose date of service is empty. */
   protected readonly today = today();
+  /** Advanced pricing is open: by the person, or because its date is wrong and says why. */
+  protected readonly advanced = linkedSignal<boolean, boolean>({
+    source: () => this.problem('publishedAsOf', null) !== null,
+    computation: (wrong, before) => wrong || before?.value === true,
+  });
+  /** The panel lies along the bottom, where only the price and its button fit (WS-09). */
+  protected readonly narrow = narrowWindow();
   protected readonly conditional = conditional;
   protected readonly systemName = systemName;
   protected readonly systems = paymentSystems;
@@ -236,7 +245,9 @@ export class WorksheetPage {
   /** A hospital's CCN is entered whole, so the area that stands in for it is not asked. */
   protected readonly hospitalKnown = computed(
     () =>
-      this.asksCcn() && matches(inputShapes.ccn, normalize(inputShapes.ccn, this.worksheet().ccn)),
+      this.asksCcn() &&
+      this.store.unknownPlace() !== 'ccn' &&
+      matches(inputShapes.ccn, normalize(inputShapes.ccn, this.worksheet().ccn)),
   );
   protected readonly needsCbsa = computed(() =>
     [...this.store.needs().values()].some(
@@ -1063,6 +1074,10 @@ export class WorksheetPage {
       : null;
   }
 
+  protected unknownPlace(field: 'cbsa' | 'ccn', value: string | null): void {
+    this.store.unknownPlaces.update((u) => ({ ...u, [field]: value ?? undefined }));
+  }
+
   /** Prices without a ZIP code, on purpose: national rates, labeled so (WS-01). */
   protected useNational(on: boolean): void {
     if (this.locked()) {
@@ -1077,6 +1092,11 @@ export class WorksheetPage {
 
   /** What a line still needs before Medicare's rate can show, as what to do; empty when nothing is missing. */
   protected wants(line: LineDraft): string {
+    if (this.store.unknownPlace() !== null) {
+      return this.store.unknownPlace() === 'ccn'
+        ? 'Choose the hospital to see the rate'
+        : 'Choose the county to see the rate';
+    }
     const required = this.inputs(line.key)?.required ?? [];
     const input = required.find((i) => {
       switch (i.input) {
@@ -1085,8 +1105,10 @@ export class WorksheetPage {
         case 'zip':
           return !line.zip && !this.worksheet().zip.trim() && !this.worksheet().state;
         case 'ccn':
+          // Its county stands in for a hospital that is not listed.
+          return this.worksheet().ccn.trim() === '' && this.worksheet().cbsa.trim() === '';
         case 'cbsa':
-          return this.worksheet()[i.input].trim() === '';
+          return this.worksheet().cbsa.trim() === '';
         case 'rentalMonth':
         case 'patients':
           return line[i.input].trim() === '';
@@ -1110,8 +1132,22 @@ export class WorksheetPage {
       case 'patients':
         return 'Enter the number of patients to see the rate';
       default:
-        return '';
+        return this.store.wantsZip() && line.code.trim() !== '' && line.zip.trim() === ''
+          ? 'Add a ZIP code to see the rate'
+          : '';
     }
+  }
+
+  /** Moves to the search box, as the text under it says. */
+  protected toSearch(): void {
+    const box = document.querySelector<HTMLInputElement>('app-code-search input');
+    box?.focus();
+    box?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The rates a line shows: its own, or while a change is being priced, those before it. */
+  protected shownRates(rate: LineRate | undefined): Rates | null {
+    return rate?.kind === 'rates' ? rate : rate?.kind === 'loading' ? rate.before : null;
   }
 
   /** " for 3 units", after the rate's name, when the line has more than one. */

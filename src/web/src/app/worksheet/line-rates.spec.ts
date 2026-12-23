@@ -33,7 +33,7 @@ describe('ratesOf [WS-08]', () => {
           { value: '10.00', setting: 'nonFacility' },
         ]),
       ),
-    ).toEqual({ kind: 'rates', national: false, rates: [{ label: '', value: '10.00' }] });
+    ).toEqual({ kind: 'rates', more: 0, national: false, rates: [{ label: '', value: '10.00' }] });
   });
 
   it('names what each rate applies to when they differ', () => {
