@@ -46,11 +46,11 @@ trap 'rm -rf -- "$work"' EXIT
 # status METHOD URL [BODY] [HEADER]: prints the HTTP status; the body is in $work/body.
 status() {
   if [ "$#" -ge 4 ]; then
-    curl -sS -o "$work/body" -w '%{http_code}' -X "$1" -H 'Content-Type: application/json' -H "$4" --data "$3" "$2"
+    curl -sS --connect-timeout 10 -o "$work/body" -w '%{http_code}' -X "$1" -H 'Content-Type: application/json' -H "$4" --data "$3" "$2"
   elif [ "$#" -eq 3 ]; then
-    curl -sS -o "$work/body" -w '%{http_code}' -X "$1" -H 'Content-Type: application/json' --data "$3" "$2"
+    curl -sS --connect-timeout 10 -o "$work/body" -w '%{http_code}' -X "$1" -H 'Content-Type: application/json' --data "$3" "$2"
   else
-    curl -sS -o "$work/body" -w '%{http_code}' -X "$1" "$2"
+    curl -sS --connect-timeout 10 -o "$work/body" -w '%{http_code}' -X "$1" "$2"
   fi
 }
 has() { grep -q -- "$1" "$work/body"; }
@@ -58,7 +58,7 @@ has() { grep -q -- "$1" "$work/body"; }
 check() {
   base="${1%/}"
   i=0
-  until curl -fsS -o /dev/null "$base/health/ready" 2>/dev/null; do
+  until curl -fsS --connect-timeout 10 -o /dev/null "$base/health/ready" 2>/dev/null; do
     i=$((i + 1))
     [ "$i" -lt 150 ] || fail "$base did not answer ready within 300 seconds"
     sleep 2
@@ -69,7 +69,7 @@ check() {
   ok "OpenAPI document"
 
   admin='X-Development-Roles: Admin,User'
-  [ "$(curl -sS -o "$work/body" -w '%{http_code}' -H "$admin" "$base/api/v1/admin/setup")" = 200 ] || fail "setup state"
+  [ "$(curl -sS --connect-timeout 10 -o "$work/body" -w '%{http_code}' -H "$admin" "$base/api/v1/admin/setup")" = 200 ] || fail "setup state"
   if has '"complete":false'; then
     [ "$(status POST "$base/api/v1/admin/setup" '{"cptMode":"none"}' "$admin")" = 200 ] && has '"complete":true' || fail "first-run setup"
     ok "first-run setup finished"
@@ -97,7 +97,7 @@ check() {
 
 build() {
   base="${1%/}" expected="$2"
-  [ "$(curl -sS -o "$work/body" -w '%{http_code}' -H 'X-Development-Identity: smoke' "$base/api/about")" = 200 ] \
+  [ "$(curl -sS --connect-timeout 10 -o "$work/body" -w '%{http_code}' -H 'X-Development-Identity: smoke' "$base/api/about")" = 200 ] \
     || fail "GET /api/about"
   if [ "$expected" = local ]; then
     has '"commit":null' && has '"localBuild":true' || fail "a local build must not name a commit"
@@ -133,7 +133,7 @@ rate_limit() {
   case "$wait" in
     *:*) [ "$before" = "$wait" ] || { echo "smoke: OPEN: the window of $wait has passed" >&2; exit 3; } ;;
   esac
-  curl -sS --parallel --parallel-max 8 -H "X-Development-Identity: $identity" -H 'Connection: close' \
+  curl -sS --connect-timeout 10 --parallel --parallel-max 8 -H "X-Development-Identity: $identity" -H 'Connection: close' \
     -w '%{http_code} %{url}\n' -K "$work/config" >"$work/codes" || true
   after="$(date -u +%H:%M)"
   echo "minute $after"

@@ -16,6 +16,8 @@ Moving a deployment to a new Breaking B release, and back if the new one misbeha
 
 The `migrate` Job runs before every install and upgrade and applies the new release's database scripts. Scripts only add (expand, then contract), so the previous release keeps working on the newer schema while pods roll over, and after a rollback ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). The host test proves this for every release after the first: in CI it installs the newest release in the commit's history, upgrades, rolls back and checks each step, and a release is published only if that path passed ([Helm](helm.md#host-test)).
 
+The API keeps answering while pods are replaced: a new pod takes traffic once it is ready, and an old one goes on answering for 10 seconds after it is told to stop, while the cluster stops sending it new requests, then finishes those it has.
+
 Read the release notes first. A release that needs more than a rerun says so there.
 
 ## Azure

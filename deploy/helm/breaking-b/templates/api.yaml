@@ -28,7 +28,8 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "bb.appPodSecurity" . | nindent 8 }}
-      terminationGracePeriodSeconds: 30
+      # The pause below, then the application's own 30 seconds to finish what it is answering.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: api
           image: {{ include "bb.image" . | quote }}
@@ -78,6 +79,11 @@ spec:
             {{- toYaml .Values.api.resources | nindent 12 }}
           securityContext:
             {{- include "bb.containerSecurity" . | nindent 12 }}
+          # A pod told to stop is taken out of the Service at the same time, not before: it goes on answering until every
+          # node and the gateway have stopped sending it new requests, which would otherwise hang.
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }
           # Startup waits for the first snapshot or an empty database; readiness needs
           # a snapshot once one exists; liveness is the process alone.
           startupProbe:

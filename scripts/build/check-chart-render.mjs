@@ -65,6 +65,14 @@ export function findings() {
     if (refuses(sets) !== refused)
       out.push(`replicas: ${sets.join(", ")} is ${refused ? "accepted" : "refused"}`);
 
+  // K8S-01: a pod that is replaced goes on answering while new requests can still be sent to it, then has time to finish.
+  const pod = find(closed, "Deployment", "breaking-b-api")?.spec?.template?.spec;
+  const pause = pod?.containers?.[0]?.lifecycle?.preStop?.sleep?.seconds ?? 0;
+  if (pause < 5 || (pod?.terminationGracePeriodSeconds ?? 0) < pause + 30)
+    out.push(
+      "api: a stopping pod does not wait for traffic to move away, then finish its requests",
+    );
+
   // K8S-02: the archive claim's access mode.
   const many = render([...portable, "archive.accessMode=ReadWriteMany"]);
   if (
