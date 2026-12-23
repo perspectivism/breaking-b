@@ -196,10 +196,26 @@ kbd {
   visibility: hidden;
 }
 
-// On a narrow screen what a worksheet setting needs takes a line of its own, so its label wraps the same whatever it
-// says.
+// On a narrow screen what a worksheet setting needs takes a line of its own, and its Changed marker the label's top
+// corner, kept clear, so the label wraps the same whatever it says and whether it has changed.
 @media (width < 40rem) {
   .need {
     display: block;
+  }
+
+  .settings :is(label, legend):has(> .marker) {
+    position: relative;
+    padding-inline-end: 6.5rem;
+  }
+
+  // Only the first line holds the marker: what the setting needs, under it, takes the full width.
+  .settings :is(label, legend):has(> .marker) > .need {
+    margin-inline-end: -6.5rem;
+  }
+
+  .settings :is(label, legend) > .marker {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
   }
 }

@@ -59,6 +59,8 @@ export interface LineNeeds {
 export interface Removed {
   readonly line: LineDraft;
   readonly index: number;
+  /** The worksheet's line keys when it was removed, so it comes back between the same lines. */
+  readonly order: readonly string[];
 }
 
 interface FieldError {
@@ -217,9 +219,10 @@ export class WorksheetStore {
     for (const line of before.lines) {
       if (!after.lines.some((l) => l.key === line.key)) {
         const index = before.lines.indexOf(line);
+        const order = before.lines.map((l) => l.key);
         this.removedLines.update((r) => [
           ...r.filter((x) => x.line.key !== line.key),
-          { line, index },
+          { line, index, order },
         ]);
       }
     }
@@ -228,6 +231,7 @@ export class WorksheetStore {
     );
     this.restored.set(false);
     this.serverProblems.set([]);
+    this.undone.set(false);
     // A ZIP code or setting typed after Clear worksheet keeps its Undo; a line added ends it.
     if (after.lines.length > 0) {
       this.clearedFrom = null;
@@ -238,6 +242,7 @@ export class WorksheetStore {
   undo(): void {
     if (!this.inFlight()) {
       this.typing = null;
+      this.undone.set(false);
       this.history.update(undo);
     }
   }
@@ -245,6 +250,7 @@ export class WorksheetStore {
   redo(): void {
     if (!this.inFlight()) {
       this.typing = null;
+      this.undone.set(false);
       this.history.update(redo);
     }
   }
@@ -398,13 +404,29 @@ export class WorksheetStore {
     }));
   }
 
-  /** Puts a removed line back where it was. */
+  /**
+   * Puts a removed line back where it was: before the first line that followed it and is still there, else after the
+   * last that preceded it, so lines brought back in any order keep theirs.
+   */
   bringBack(key: string): void {
     const removed = this.removedLines().find((r) => r.line.key === key);
     if (removed) {
       this.edit((ws) => {
         const lines = [...ws.lines];
-        lines.splice(Math.min(removed.index, lines.length), 0, removed.line);
+        const at = removed.order.indexOf(key);
+        const keys = lines.map((l) => l.key);
+        const next = removed.order.slice(at + 1).find((k) => keys.includes(k));
+        const previous = removed.order
+          .slice(0, Math.max(at, 0))
+          .reverse()
+          .find((k) => keys.includes(k));
+        const index =
+          next !== undefined
+            ? keys.indexOf(next)
+            : previous !== undefined
+              ? keys.indexOf(previous) + 1
+              : Math.min(removed.index, lines.length);
+        lines.splice(index, 0, removed.line);
         return { ...ws, lines };
       });
     }
@@ -608,13 +630,34 @@ export class WorksheetStore {
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
   // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
   // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
+  private readonly kept = new Map<string, LineNeeds>();
+
   private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
+    // What a removed line needed is kept apart while its note offers it back.
+    const offered = new Set(untracked(() => this.removedLines()).map((r) => r.line.key));
+    for (const [key, had] of known) {
+      if (offered.has(key) && !lines.some((l) => l.key === key)) {
+        this.kept.set(key, had);
+      }
+    }
+    for (const key of this.kept.keys()) {
+      if (!offered.has(key)) {
+        this.kept.delete(key);
+      }
+    }
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
-      const had = known.get(line.key);
+      // A copy, or a line brought back, takes what is known for the same code, modifiers, date and setting, so it shows
+      // whole at once rather than growing when the answer comes.
+      const own = known.get(line.key) ?? this.kept.get(line.key);
+      const had =
+        own?.asked === asked
+          ? own
+          : ([...known.values()].find((k) => k.asked === asked && typeof k.inputs === 'object') ??
+            own);
       if (had?.asked === asked) {
         next.set(line.key, had);
         continue;

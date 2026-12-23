@@ -160,6 +160,7 @@ import { bringIntoView } from '../shared/bring-into-view';
             [totals]="r.totals"
             [note]="r.note"
             [leftOut]="pricedOnly(r)"
+            [pricedOnlySaid]="saysPricedOnly(r)"
             [refused]="r.refusedRates"
             prefix=""
           />
@@ -180,6 +181,7 @@ import { bringIntoView } from '../shared/bring-into-view';
                 [totals]="prov.totals"
                 [note]="r.note"
                 [leftOut]="pricedOnly(prov)"
+                [pricedOnlySaid]="saysPricedOnly(prov)"
                 prefix="provisional-"
               />
               <button
@@ -204,6 +206,7 @@ import { bringIntoView } from '../shared/bring-into-view';
                 [totals]="sup.totals"
                 [note]="r.note"
                 [leftOut]="pricedOnly(sup)"
+                [pricedOnlySaid]="saysPricedOnly(sup)"
                 prefix="supplied-"
               />
             </section>
@@ -370,7 +373,8 @@ export class Results {
       const from = event.target;
       if (event.relatedTarget === null && from instanceof Element) {
         setTimeout(() => {
-          if (from.isConnected && focused === from) {
+          // A window or tab switch keeps the element focused: only focus the person moved counts.
+          if (from.isConnected && focused === from && this.document.activeElement !== from) {
             focused = null;
           }
         });
@@ -569,6 +573,11 @@ export class Results {
   }): Schemas['ReasonBody'][] {
     const said = pricedOnly(set).length > 0;
     return set.labels.filter((l) => !said || l.reason !== 'priced_lines_only');
+  }
+
+  /** Whether the set says "For priced lines only" once, above its estimate or in its note on lines left out. */
+  protected saysPricedOnly(set: { labels: readonly Schemas['ReasonBody'][] }): boolean {
+    return set.labels.some((l) => l.reason === 'priced_lines_only');
   }
 
   /** Whether the code is listed only for a facility setting, which the worksheet asks for (PS-04). */

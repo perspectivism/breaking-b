@@ -151,6 +151,8 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
         await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+        // A switch to another window and back leaves the button focused: it is not taken for focus the person moved.
+        await page.EvaluateAsync("() => document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))");
 
         // The worker publishes the release: the data now covers the date.
         web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);

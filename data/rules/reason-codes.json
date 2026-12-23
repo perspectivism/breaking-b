@@ -1172,7 +1172,7 @@
       "text": "The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the setting to {choice} to see how it is paid.",
       "summary": "The code is listed only for another setting; change the setting.",
       "appliesTo": ["result"],
-      "nextSteps": ["enterInput", "suppliedRate", "lookUp"]
+      "nextSteps": ["enterInput", "lookUp"]
     },
     {
       "code": "setting_rarely_performed",

@@ -1,9 +1,11 @@
 import {
   Component,
   computed,
+  afterNextRender,
   DestroyRef,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -238,10 +240,15 @@ export class WorksheetPage {
     });
     // Announce conditional fields as they appear, not those already there when the page opens (WS-06).
     effect(() => {
-      const shown = new Map<string, string>();
-      this.worksheet().lines.forEach((line, i) => {
+      const lines = this.worksheet().lines;
+      const needs = this.store.needs();
+      const shown = new Map<string, { key: string; name: string }>();
+      lines.forEach((line, i) => {
         for (const field of this.fields(line)) {
-          shown.set(`${line.key}|${field}`, `line ${String(i + 1)} ${labels[field].toLowerCase()}`);
+          shown.set(`${line.key}|${field}`, {
+            key: line.key,
+            name: `line ${String(i + 1)} ${labels[field].toLowerCase()}`,
+          });
         }
       });
       untracked(() => {
@@ -249,19 +256,64 @@ export class WorksheetPage {
         this.shownFields = new Set(shown.keys());
         const added = [...shown]
           .filter(([key]) => before && !before.has(key))
-          .map(([, name]) => name);
-        if (added.length > 0) {
-          this.appeared.set(`Added ${added.join(', ')}.`);
+          .map(([, field]) => field);
+        // A line restored, copied or added says so, with its fields, once its inputs are known; other fields that appeared
+        // are named together.
+        const waiting = new Map<string, (n: string) => string>();
+        const news = new Map<string, (n: string) => string>();
+        for (const [key, text] of this.news) {
+          const line = lines.find((l) => l.key === key);
+          const known = needs.get(key)?.inputs;
+          if (
+            line &&
+            (known === 'loading' ||
+              (known === undefined &&
+                matches(inputShapes.code, line.code) &&
+                /^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService)))
+          ) {
+            waiting.set(key, text);
+          } else if (line) {
+            news.set(key, text);
+          }
+        }
+        this.news = waiting;
+        const said = [...news].map(([key, text]) => {
+          const n = String(lines.findIndex((l) => l.key === key) + 1);
+          const names = added
+            .filter((f) => f.key === key)
+            .map((f) => f.name.replace(/^line \d+ /, ''));
+          return `${text(n)}${names.length > 0 ? `, with its ${names.join(' and ')}` : ''}.`;
+        });
+        const others = added
+          .filter((f) => !news.has(f.key) && !waiting.has(f.key))
+          .map((f) => f.name);
+        if (others.length > 0) {
+          said.push(`Added ${others.join(', ')}.`);
+        }
+        if (said.length > 0) {
+          this.say(said.join(' '));
         }
       });
     });
     // Where the worksheet's ZIP code is, as pricing reads it (GEO-04). Looked up again only when the ZIP code or the date
     // changes, so other edits leave its live region quiet (WS-06).
+    // A lookup that failed is tried again on the next edit and when an estimate arrives.
+    effect(() => {
+      this.worksheet();
+      this.store.priced();
+      untracked(() => {
+        if (this.located().kind === 'failed') {
+          this.lookAgain.update((n) => n + 1);
+        }
+      });
+    });
     const where = computed(
-      () => ({ zip: this.worksheet().zip.trim(), date: this.store.searchDate() }),
-      {
-        equal: (a, b) => a.zip === b.zip && a.date === b.date,
-      },
+      () => ({
+        zip: this.worksheet().zip.trim(),
+        date: this.store.searchDate(),
+        again: this.lookAgain(),
+      }),
+      { equal: (a, b) => a.zip === b.zip && a.date === b.date && a.again === b.again },
     );
     effect((cleanup) => {
       const { zip, date } = where();
@@ -293,7 +345,7 @@ export class WorksheetPage {
     }
     this.store.clear();
     this.pressed(event);
-    setTimeout(() => {
+    this.afterRender(() => {
       this.moveTo(document.getElementById('undo-clear'));
     });
   }
@@ -305,7 +357,7 @@ export class WorksheetPage {
     }
     this.store.undoClear();
     this.pressed(event);
-    setTimeout(() => {
+    this.afterRender(() => {
       this.moveTo(document.getElementById('clear-worksheet'));
     });
   }
@@ -447,16 +499,16 @@ export class WorksheetPage {
     }
     const lines = this.worksheet().lines;
     const at = lines.findIndex((l) => l.key === key);
-    const code = lines[at]?.code ?? '';
+    const line = at < 0 ? undefined : lines[at];
     this.store.edit((ws) => removeLine(ws, key));
     this.pressed(event);
     const left = lines.length - 1;
-    this.appeared.set(
-      `Line ${String(at + 1)}${code ? ` (${code})` : ''} removed. ` +
+    this.say(
+      `Line ${String(at + 1)} removed${line ? `: ${this.summary(line)}` : ''}. ` +
         `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left. ` +
         'Undo is in the note under the lines.',
     );
-    setTimeout(() => {
+    this.afterRender(() => {
       const now = this.worksheet().lines;
       const next = now.at(Math.min(at, now.length - 1));
       this.moveTo(
@@ -467,27 +519,114 @@ export class WorksheetPage {
   }
 
   /**
-   * Brings a removed line back, said for screen readers. Focus stays with the notes while others remain, on the Undo
-   * that takes this one's place, so several lines come back without scrolling; after the last, it goes to the line's code.
+   * Brings a removed line back, said for screen readers. While other notes remain, focus goes to the Undo that takes this
+   * one's place, put where the pressed one was, so several lines come back without moving the finger or the eye; after the
+   * last, focus goes to the line's code.
    */
   protected bringBack(key: string, event: Event): void {
-    if (this.justPressed(event)) {
+    if (this.locked() || this.justPressed(event)) {
       return;
     }
     const notes = this.store.removed();
     const at = notes.findIndex((r) => r.line.key === key);
     const note = at < 0 ? undefined : notes[at];
+    const pressedAt =
+      event.currentTarget instanceof Element
+        ? event.currentTarget.getBoundingClientRect().top
+        : null;
+    if (note) {
+      this.news.set(key, (n) => `Line ${n} restored: ${this.summary(note.line)}`);
+    }
     this.store.bringBack(key);
     this.pressed(event);
-    if (note) {
-      this.appeared.set(
-        `Line ${String(note.index + 1)}${note.line.code ? ` (${note.line.code})` : ''} restored.`,
-      );
-    }
-    setTimeout(() => {
+    this.afterRender(() => {
       const rest = this.store.removed();
       const next = rest.at(Math.min(at, rest.length - 1));
-      this.moveTo(document.getElementById(next ? 'undo-remove-' + next.line.key : 'code-' + key));
+      const undo = next && document.getElementById('undo-remove-' + next.line.key);
+      if (undo && pressedAt !== null) {
+        this.last.to = undo;
+        undo.focus({ preventScroll: true });
+        window.scrollBy(0, undo.getBoundingClientRect().top - pressedAt);
+        pageMoved();
+      } else {
+        this.moveTo(undo ?? document.getElementById('code-' + key));
+      }
+    });
+  }
+
+  /** A line as the notes and announcements name it: its code, modifiers, date of service and units. */
+  protected summary(line: LineDraft): string {
+    const units = line.units.trim();
+    return [
+      [line.code.trim() || 'no code', ...line.modifiers].join(' '),
+      line.dateOfService,
+      units ? `${units} ${units === '1' ? 'unit' : 'units'}` : '',
+    ]
+      .filter((part) => part !== '')
+      .join(', ');
+  }
+
+  private readonly injector = inject(Injector);
+
+  /** Runs once the page shows the change just made, so positions and elements are current. */
+  private afterRender(run: () => void): void {
+    afterNextRender(run, { injector: this.injector });
+  }
+
+  /** Says something for screen readers, heard again even when it repeats (WS-06). */
+  private say(text: string): void {
+    this.appeared.set('');
+    setTimeout(() => {
+      this.appeared.set(text);
+    });
+  }
+
+  /** What to say for a line restored, copied or added, by key, once its fields are known; given its number. */
+  private news = new Map<string, (n: string) => string>();
+
+  /** Raised to look the ZIP code up again after a failed lookup. */
+  private readonly lookAgain = signal(0);
+
+  /** Adds a code chosen in search, said with its line; the search field stays in view to add another (SRCH-01). */
+  protected addFound(item: Schemas['SearchItem']): void {
+    const before = new Map(this.worksheet().lines.map((l) => [l.key, l.code.trim()]));
+    this.store.addFromSearch(item);
+    const line = this.worksheet().lines.find(
+      (l) => l.code === item.code && (before.get(l.key) ?? '') === '',
+    );
+    if (line) {
+      this.news.set(line.key, (n) => `Line ${n} added: ${this.summary(line)}`);
+    }
+    this.afterRender(() => {
+      const search = document.getElementById('code-search');
+      const box = search?.getBoundingClientRect();
+      if (box && (box.top < 0 || box.bottom > window.innerHeight)) {
+        search?.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  /** Undoes or redoes an edit; the button stays in view when lines above it come or go. */
+  protected undoEdit(event: Event): void {
+    this.store.undo();
+    this.keepInView(event);
+  }
+
+  protected redoEdit(event: Event): void {
+    this.store.redo();
+    this.keepInView(event);
+  }
+
+  private keepInView(event: Event): void {
+    const button = event.currentTarget;
+    this.afterRender(() => {
+      if (button instanceof HTMLElement) {
+        const box = button.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > window.innerHeight) {
+          button.scrollIntoView({ block: 'nearest' });
+          pageMoved();
+        }
+      }
     });
   }
 
@@ -495,8 +634,15 @@ export class WorksheetPage {
     if (this.locked() || this.justPressed(event)) {
       return;
     }
+    const lines = this.worksheet().lines;
+    const before = new Set(lines.map((l) => l.key));
+    const from = lines.findIndex((l) => l.key === key) + 1;
     this.store.edit((ws) => duplicateLine(ws, key));
     this.pressed(event);
+    const copy = this.worksheet().lines.find((l) => !before.has(l.key));
+    if (copy) {
+      this.news.set(copy.key, (n) => `Line ${n} added, a copy of line ${String(from)}`);
+    }
   }
 
   /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */

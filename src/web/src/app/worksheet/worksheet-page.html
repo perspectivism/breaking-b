@@ -1,4 +1,3 @@
-@let showsClear = worksheet().lines.length > 0 || store.priced() || store.cleared();
 <div class="head">
   <h1>Worksheet</h1>
   <div class="tools">
@@ -19,11 +18,10 @@
       <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
         Paste rows
       </button>
-      <!-- Its place is kept while it is hidden, so nothing moves when the first line comes (DSN-09). -->
+      <!-- Always shown, unavailable while there is nothing to clear, so nothing moves when the first line comes (DSN-09). -->
       <button
         id="clear-worksheet"
         type="button"
-        [class.unshown]="!showsClear"
         [attr.aria-disabled]="locked() || !store.clearable()"
         (click)="clear($event)"
       >
@@ -511,7 +509,7 @@
     class="add-search"
     [date]="store.searchDate()"
     [webLookup]="account.webLookupOn()"
-    (chosen)="store.addFromSearch($event)"
+    (chosen)="addFound($event)"
     (lookupRequested)="lookUp($event.phrase, $event.items)"
     (loadRequested)="store.loadData($event)"
   />
@@ -988,13 +986,13 @@
     <ul class="removed-notes note" aria-label="Removed lines">
       @for (r of store.removed(); track r.line.key) {
         <li>
-          Line {{ r.index + 1 }} ({{ r.line.code || "no code" }}) removed.
+          Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
           <button
             type="button"
             class="link"
             [attr.aria-disabled]="locked()"
             [id]="'undo-remove-' + r.line.key"
-            [attr.aria-label]="'Undo removing ' + (r.line.code || 'the line')"
+            [attr.aria-label]="'Undo removing line ' + (r.index + 1) + ', ' + summary(r.line)"
             (click)="bringBack(r.line.key, $event)"
           >
             Undo
@@ -1017,14 +1015,14 @@
       <button
         type="button"
         [attr.aria-disabled]="!store.canUndo() || locked()"
-        (click)="store.undo()"
+        (click)="undoEdit($event)"
       >
         Undo
       </button>
       <button
         type="button"
         [attr.aria-disabled]="!store.canRedo() || locked()"
-        (click)="store.redo()"
+        (click)="redoEdit($event)"
       >
         Redo
       </button>

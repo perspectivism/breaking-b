@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
 using BreakingB.Pricing;
@@ -189,6 +190,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         // The shortcut prices as the button does: the estimate comes into view with focus on its heading.
         await setting.PressAsync("Control+Enter");
         await Expect(page.Locator("#estimate-heading")).ToBeFocusedAsync();
+        // A rate for the setting entered would be refused too, so none is offered.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" })).ToHaveCountAsync(0);
         await page.GetByRole(AriaRole.Button, new() { Name = "Change the setting" }).ClickAsync();
         await Expect(setting).ToBeFocusedAsync();
         await setting.SelectOptionAsync(new SelectOptionValue { Label = "Hospital outpatient (19, 22)" });
@@ -438,6 +441,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task The_first_line_moves_nothing_above_the_settings(int width)
     {
         var page = await OpenAsync(width);
+        // Clear worksheet is there from the start, unavailable with nothing to clear.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Clear worksheet" })).ToHaveAttributeAsync("aria-disabled", "true");
         const string Top = "() => document.getElementById('settings-heading').getBoundingClientRect().top + scrollY";
         var at = await page.EvaluateAsync<double>(Top);
         await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
@@ -448,9 +453,162 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(600);
         await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).First.ClickAsync();
         await Expect(page.GetByText("Worksheet restored.")).ToBeVisibleAsync();
+        await page.GetByLabel("ZIP code").FillAsync("1");
+        await Expect(page.GetByText("Worksheet restored.")).ToBeHiddenAsync();
         await page.WaitForTimeoutAsync(600);
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).ClickAsync();
+        await Expect(Code(page, 1)).ToBeVisibleAsync();
         await Expect(page.GetByText("Worksheet restored.")).ToBeHiddenAsync();
+    }
+
+    // Lines brought back from the notes, in the order focus leads, keep their order; on a phone the next note's Undo
+    // takes the pressed one's place on screen, and each restore is said with its fields (WS-07, WS-06).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "WS-06")]
+    public async Task Lines_undone_from_the_notes_in_order_keep_their_order(int width)
+    {
+        var page = await ReadyAsync(lines: 3, width: width);
+        for (var n = 1; n <= 3; n++)
+        {
+            await page.GetByLabel($"Line {n} units").FillAsync(n.ToString(CultureInfo.InvariantCulture));
+        }
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(1);
+
+        await page.WaitForTimeoutAsync(600);
+        var first = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).First;
+        await first.ScrollIntoViewIfNeededAsync();
+        var top = (await first.BoundingBoxAsync())!.Y;
+        await ClickCenterAsync(page, first);
+        var next = page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") });
+        await Expect(next).ToHaveCountAsync(1);
+        await Expect(next).ToBeFocusedAsync();
+        // Where the page can scroll that far: at its end, the next Undo stays below.
+        var atEnd = await page.EvaluateAsync<bool>("() => scrollY >= document.documentElement.scrollHeight - innerHeight - 1");
+        Assert.True(Math.Abs(top - (await next.BoundingBoxAsync())!.Y) < 2 || atEnd, $"The next Undo moved from under the finger at {width} px.");
+        await Expect(page.Locator("section.lines > p.visually-hidden[role=status]")).ToHaveTextAsync(new Regex($"^Line 1 restored: {Cane} NU, 2026-05-01, 1 unit, with its charge\\.$"));
+
+        await page.WaitForTimeoutAsync(600);
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        for (var n = 1; n <= 3; n++)
+        {
+            await Expect(page.GetByLabel($"Line {n} units")).ToHaveValueAsync(n.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    // A copy and a line added from search are said; a removal said again after the Edits Undo is heard again (WS-06).
+    [Fact]
+    [Trait("Req", "WS-06")]
+    [Trait("Req", "WS-04")]
+    public async Task Copies_additions_and_repeated_removals_are_said()
+    {
+        var page = await ReadyAsync(lines: 1);
+        var status = page.Locator("section.lines > p.visually-hidden[role=status]");
+        await page.EvaluateAsync("() => { window.said = []; new MutationObserver(() => window.said.push(document.querySelector('section.lines > p.visually-hidden[role=status]').textContent.trim())).observe(document.querySelector('section.lines > p.visually-hidden[role=status]'), { subtree: true, childList: true, characterData: true }); }");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Duplicate" }).ClickAsync();
+        await Expect(status).ToHaveTextAsync(new Regex("^Line 2 added, a copy of line 1, with its charge"));
+
+        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        await search.FillAsync("cane");
+        await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "Synthetic cane, any material" })).ToBeVisibleAsync();
+        await search.PressAsync("ArrowDown");
+        await search.PressAsync("Enter");
+        await Expect(status).ToHaveTextAsync(new Regex($"^Line 3 added: {Cane}"));
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 3" }).ClickAsync();
+        await Expect(status).ToHaveTextAsync(new Regex("^Line 3 removed"));
+        await page.GetByRole(AriaRole.Group, new() { Name = "Edits" }).GetByRole(AriaRole.Button, new() { Name = "Undo" }).ClickAsync();
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 3" }).ClickAsync();
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
+        await page.WaitForTimeoutAsync(300);
+        var said = await page.EvaluateAsync<string[]>("() => window.said");
+        Assert.True(said.Count(s => s.StartsWith("Line 3 removed", StringComparison.Ordinal)) >= 2, "The second removal was not said: " + string.Join(" | ", said));
+    }
+
+    // A note's Undo while pricing does nothing and says nothing; the Edits Undo stays in view when a line comes back
+    // above it (WS-07).
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Undo_from_a_note_waits_for_pricing_and_the_Edits_Undo_stays_in_view()
+    {
+        var page = await PricedAsync(lines: 4);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        var release = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/price", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        // Unavailable while pricing; pressed anyway, as a click on it is.
+        await page.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Undo removing ") }).ClickAsync(new() { Force = true });
+        await page.WaitForTimeoutAsync(300);
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        await Expect(page.Locator("section.lines > p.visually-hidden[role=status]")).Not.ToContainTextAsync("restored");
+        release.SetResult();
+        await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
+        await page.UnrouteAsync("**/api/v1/price");
+
+        await page.WaitForTimeoutAsync(600);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.WaitForTimeoutAsync(600);
+        var undo = page.GetByRole(AriaRole.Group, new() { Name = "Edits" }).GetByRole(AriaRole.Button, new() { Name = "Undo" });
+        await undo.ClickAsync();
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(3);
+        await page.WaitForTimeoutAsync(300);
+        await Expect(undo).ToBeInViewportAsync();
+    }
+
+    // A failed ZIP code lookup is tried again on the next edit, so its hint does not stay wrong (GEO-04).
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    public async Task A_failed_ZIP_lookup_is_tried_again_on_the_next_edit()
+    {
+        var page = await OpenAsync();
+        var failed = false;
+        await page.RouteAsync("**/api/v1/locations/resolve", async route =>
+        {
+            if (!failed)
+            {
+                failed = true;
+                await route.AbortAsync();
+            }
+            else
+            {
+                await route.ContinueAsync();
+            }
+        });
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await Expect(page.GetByText("This ZIP code could not be looked up now.")).ToBeVisibleAsync();
+        await AddLineAsync(page);
+        await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
+    }
+
+    // A press on a neighbouring button, a short way from the first, acts (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    public async Task A_press_on_a_neighbouring_button_acts()
+    {
+        var page = await ReadyAsync(lines: 2);
+        var duplicate = (await page.GetByRole(AriaRole.Button, new() { Name = "Duplicate" }).First.BoundingBoxAsync())!;
+        var remove = (await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).BoundingBoxAsync())!;
+        await page.Mouse.ClickAsync(duplicate.X + duplicate.Width - 2, duplicate.Y + (duplicate.Height / 2));
+        await page.WaitForTimeoutAsync(150);
+        await page.Mouse.ClickAsync(remove.X + 2, remove.Y + (remove.Height / 2));
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "Removed lines" }).GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(2);
     }
 
     // A press on another line's Remove, however soon, acts: only a second press on the same spot or the button focus
@@ -483,10 +641,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         // The ZIP code's live region stays quiet: removing a line does not look the ZIP code up again.
         await page.EvaluateAsync("() => { window.zipChanges = 0; new MutationObserver(() => window.zipChanges++).observe(document.getElementById('zip-where'), { subtree: true, childList: true, characterData: true }); }");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
-        await Expect(status).ToHaveTextAsync($"Line 1 ({Cane}) removed. 1 line left. Undo is in the note under the lines.");
+        await Expect(status).ToHaveTextAsync(new Regex($"^Line 1 removed: {Cane} NU, 2026-05-01(, 1 unit)?\\. 1 line left\\. Undo is in the note under the lines\\.$"));
         await page.WaitForTimeoutAsync(600);
         await page.Keyboard.PressAsync("Enter");
-        await Expect(status).ToHaveTextAsync($"Line 1 ({Cane}) removed. No lines left. Undo is in the note under the lines.");
+        await Expect(status).ToHaveTextAsync(new Regex($"^Line 1 removed: {Cane} NU, 2026-05-01(, 1 unit)?\\. No lines left\\."));
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).ToBeFocusedAsync();
         Assert.Equal(0, await page.EvaluateAsync<int>("() => window.zipChanges"));
     }

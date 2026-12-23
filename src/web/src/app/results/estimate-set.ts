@@ -251,7 +251,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <li>{{ f.geography.join(', ') }}</li>
             @for (d of f.defaults; track d.reason) {
               <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
-              @if (leftOut().length === 0 || d.reason !== 'priced_lines_only') {
+              @if (!pricedOnlySaid() || d.reason !== 'priced_lines_only') {
                 <li>{{ d.text }}</li>
               }
             }
@@ -351,6 +351,8 @@ export class EstimateSet {
   readonly prefix = input.required<string>();
   /** The set's "For priced lines only" labels, one a year, said here instead of above when a line has no estimate. */
   readonly leftOut = input<readonly string[]>([]);
+  /** Whether "For priced lines only" is said once for the set, so its totals and lines do not repeat it (ENG-09). */
+  readonly pricedOnlySaid = input(false);
   /** Typed rates the reply refused, said under each unavailable line they were for (ENG-13). */
   readonly refused = input<readonly Schemas['LineReason'][]>([]);
 
@@ -492,7 +494,7 @@ export class EstimateSet {
 
   /** Labels, but "For priced lines only" where it is said once above. */
   protected unsaid(labels: readonly Schemas['ReasonBody'][]): Schemas['ReasonBody'][] {
-    return labels.filter((l) => this.leftOut().length === 0 || l.reason !== 'priced_lines_only');
+    return labels.filter((l) => !this.pricedOnlySaid() || l.reason !== 'priced_lines_only');
   }
 
   /** "Line 2 has no estimate, so the totals leave it out." */

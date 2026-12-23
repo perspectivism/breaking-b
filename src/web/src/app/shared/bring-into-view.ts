@@ -1,13 +1,21 @@
 /**
  * When the page moves by itself, a second press of the pointer at the same spot, such as the second click of a double
- * click or a quick second tap, would land on whatever moved under it. Such a press, within a moment and close to the
- * press that moved the page, does nothing (DSN-09). Held keys repeat no button.
+ * click or a quick second tap, would land on whatever moved under it. Such a press, within a moment, close to the press
+ * that moved the page and on something other than what that press was on, does nothing (DSN-09). A press on a
+ * neighbouring control, a hand's breadth away, acts. Held keys repeat no button.
  */
 const moment = 500;
-const near = 24;
+const near = 10;
 
-let lastPress: { x: number; y: number; at: number } | null = null;
-let moved: { x: number; y: number; at: number } | null = null;
+let lastPress: { x: number; y: number; at: number; on: EventTarget | null } | null = null;
+let moved: { x: number; y: number; at: number; on: EventTarget | null } | null = null;
+
+/** The control a press is on, so a press anywhere on the same button counts as the same. */
+function control(target: EventTarget | null): EventTarget | null {
+  return target instanceof Element
+    ? (target.closest('button, a, summary, input, select, label') ?? target)
+    : target;
+}
 
 function stale(event: MouseEvent): boolean {
   // A click from a key or a script has no pointer behind it (detail 0) and is never stale.
@@ -16,7 +24,8 @@ function stale(event: MouseEvent): boolean {
     !!moved &&
     performance.now() - moved.at < moment &&
     Math.abs(event.clientX - moved.x) < near &&
-    Math.abs(event.clientY - moved.y) < near
+    Math.abs(event.clientY - moved.y) < near &&
+    control(event.target) !== moved.on
   );
 }
 
@@ -32,7 +41,12 @@ if (typeof document !== 'undefined') {
     'pointerdown',
     (event) => {
       if (!stale(event)) {
-        lastPress = { x: event.clientX, y: event.clientY, at: performance.now() };
+        lastPress = {
+          x: event.clientX,
+          y: event.clientY,
+          at: performance.now(),
+          on: control(event.target),
+        };
       }
     },
     true,
@@ -55,7 +69,7 @@ if (typeof document !== 'undefined') {
 /** Says the page just moved by itself: a press at the spot of the last one, in the next moment, does nothing. */
 export function pageMoved(): void {
   const at = performance.now();
-  moved = lastPress && at - lastPress.at < 5000 ? { x: lastPress.x, y: lastPress.y, at } : null;
+  moved = lastPress && at - lastPress.at < 5000 ? { ...lastPress, at } : null;
 }
 
 /** Moves focus to an element and brings it into view, as a step or a result asks. */
