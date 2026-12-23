@@ -10,6 +10,7 @@ import { SetupLoad } from './core/setup-load';
 import { LoadBar } from './shared/load-bar';
 import { Status } from './shared/status';
 import { drawWhole } from './shell/draw';
+import { focusLater } from './shared/focus-later';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
@@ -171,6 +172,11 @@ export class App {
     });
   }
 
+  /** After a button that goes away with what it closed: a keyboard goes on from the page, not from the top of the window. */
+  protected focusMain(): void {
+    focusLater('main');
+  }
+
   protected openHelp(): void {
     this.help().open();
   }
@@ -178,7 +184,9 @@ export class App {
   /** Setup done: the worksheet opens, with the load of Medicare's files above it (ADM-10, ADR 0063). */
   protected setupFinished(done: SetupDone): void {
     this.account.check();
-    void this.router.navigateByUrl('/');
+    void this.router.navigateByUrl('/').then(() => {
+      this.focusMain();
+    });
     if (done.load) {
       this.setupLoad.start(done.before);
     }

@@ -516,22 +516,31 @@ It opens on one page with one main button (ADM-10):
 | +--------------------------------------------------------------------------+ |
 | [                     Accept all and start pricing                         ] |
 | Choosing this accepts every license above and confirms its statements.       |
+| Prefer to choose? Choose licenses and settings                               |
 | Getting Medicare's prices ready                      About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
-| <what can be priced now, and what is available soon>                         |
-| Prefer to choose? Choose licenses and settings                               |
+| <that you can start right away>                                              |
 +------------------------------------------------------------------------------+
 ```
 
-The button waits until every license's text has been read, which comes before any file. After setup the same bar stands above every screen until the load ends, with the payment systems that can be priced now and those available soon (ENG-14).
+The button waits until every license's text has been read, which comes before any file. In the browser that finished setup, the same bar then stands above every screen until the load ends, with one line more, which opens to what can be priced now and what is available soon, the soonest first (ENG-14):
+
+```text
+| Getting Medicare's prices ready                      About <n> minutes left  |
+| [=========>                    ]                                             |
+| Downloading or Saving to the database: <set of files>                   <n>% |
+| > You can price <n> of <n> kinds of service now.                             |
+```
+
+If a service cannot be priced once the load has ended, the heading says so instead of "ready", with a link to Releases.
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
 ```text
 | (1) Licenses - (2) Options                                                   |
 | 1 Licenses  [ ] Accept all <n> licenses                                      |
-|             <license>  > Read the license   [ ] I accept the <license>       |
+|             <license>  > Read the license   [ ] I accept: <license>          |
 |             Accepting it confirms: <statements>                              |
 | 2 Options   <the defaults, in a list>                                        |
 |             > Change defaults   (CPT codes, Medicare data, notifications, AI)|

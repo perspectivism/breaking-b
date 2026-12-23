@@ -21,7 +21,10 @@ DevelopmentSignIn.Guard(builder.Environment, signIn);
 McpHosting.RequireResource(builder.Environment, builder.Configuration);
 
 builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = UnreadableBody.Describe);
+
+// In every environment, so that the answer can name the field that does not fit the contract.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 
 // The web app's scripts and styles only (DSN-04): built files with no secret and nothing from the request, so the
 // compression attacks that make HTTPS compression risky (CRIME, BREACH) have nothing to learn. Pages and API
@@ -173,9 +176,12 @@ app.Lifetime.ApplicationStarted.Register(() =>
     BreakingB.Ai.AiTelemetry.StartAtZero();
     app.Services.GetService<OpenTelemetry.Metrics.MeterProvider>()?.ForceFlush(5000);
 });
-// A body that does not fit the contract is the caller's error (400), not the server's (API-03). Development
-// throws it to the handler; Production answers it in place.
-app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError });
+// A body that does not fit the contract is the caller's error (400), not the server's (API-03), so no error is logged for it.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
+    SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException,
+});
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
 {

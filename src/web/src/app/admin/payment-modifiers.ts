@@ -45,14 +45,17 @@ const order: Readonly<Record<string, number>> = {
   toConfirm: 1,
   blank: 2,
   confirmed: 3,
-  notRead: 4,
+  notNamed: 4,
+  notRead: 5,
 };
 
 /** A rule's state for the person: one saved blank although Medicare names something for it needs a look too. */
 export function stateOf(role: Role): string {
-  return role.status === 'confirmed' && role.found.length > 0 && role.confirmed?.length === 0
-    ? 'blank'
-    : role.status;
+  if (role.status === 'confirmed' && role.found.length > 0 && role.confirmed?.length === 0) {
+    return 'blank';
+  }
+  // Its document was read and names nothing for it: not the same as one still to be read.
+  return role.status === 'notRead' && role.readOn ? 'notNamed' : role.status;
 }
 
 /**
@@ -104,7 +107,9 @@ export function stateOf(role: Role): string {
             }
           </div>
         }
-        <p role="status" class="hint" id="lists-notice" tabindex="-1">{{ notice() }}</p>
+        <p role="status" class="hint" id="lists-notice" tabindex="-1">
+          {{ atSave() ? '' : notice() }}
+        </p>
         <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
           <table>
             <thead>
@@ -126,9 +131,11 @@ export function stateOf(role: Role): string {
                     } @else {
                       <p>
                         {{
-                          r.status === 'notRead'
-                            ? 'Not read yet, or not found, in '
-                            : 'No longer named in '
+                          state === 'notRead'
+                            ? 'Not read yet: '
+                            : state === 'notNamed'
+                              ? 'Medicare names none in '
+                              : 'No longer named in '
                         }}{{ nameOf(r) }}
                       </p>
                     }
@@ -184,6 +191,15 @@ export function stateOf(role: Role): string {
                       <button type="button" (click)="edit(r.role, r.found.join(', '))">
                         Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
                       </button>
+                    } @else if (r.status === 'changedByCms' && r.found.length === 0) {
+                      @if (draft()[r.role]) {
+                        <p class="hint">Medicare names nothing here any more.</p>
+                        <button type="button" (click)="edit(r.role, '')">
+                          Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
+                        </button>
+                      } @else {
+                        <p class="hint">Cleared. Choose Save the lists to finish.</p>
+                      }
                     }
                   </td>
                   <td>
@@ -239,6 +255,12 @@ export function stateOf(role: Role): string {
             Save the lists
           </button>
         </div>
+        <!-- What saving came to, where the button is: the table between here and the top is several screens long. -->
+        <p role="status" id="lists-saved" tabindex="-1">
+          @if (atSave() && notice()) {
+            <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
+          }
+        </p>
         <p id="save-lists-hint" class="hint">
           Saves every list as its box shows it now, with your own changes. Separate entries with
           commas.
@@ -262,10 +284,14 @@ export class PaymentModifiers {
   protected readonly draft = signal<Record<string, string>>({});
   protected readonly failed = signal(false);
   protected readonly notice = signal('');
+  /** Whether the notice answers the button under the table rather than the one above it, and whether it is a refusal. */
+  protected readonly atSave = signal(false);
+  protected readonly refused = signal(false);
   protected readonly statuses: Readonly<Record<string, string>> = {
     blank: 'Saved blank',
     changedByCms: 'Medicare changed its list',
     confirmed: 'In use',
+    notNamed: 'Not named by Medicare',
     notRead: 'Not read yet',
     toConfirm: 'Waits for you to save it',
   };
@@ -273,6 +299,7 @@ export class PaymentModifiers {
     blank: 'caution',
     changedByCms: 'caution',
     confirmed: 'neutral',
+    notNamed: 'muted',
     notRead: 'muted',
     toConfirm: 'info',
   };
@@ -357,7 +384,7 @@ export class PaymentModifiers {
   /** Takes Medicare's list for every rule that waits, and saves. */
   protected useAll(): void {
     this.fill(this.takes());
-    this.save();
+    this.save(false);
   }
 
   /** Puts Medicare's list in the boxes of these rules, or of every blank one. */
@@ -386,11 +413,13 @@ export class PaymentModifiers {
     this.save();
   }
 
-  protected save(): void {
+  protected save(below = true): void {
     if (this.saving) {
       return;
     }
     this.saving = true;
+    this.atSave.set(below);
+    this.refused.set(false);
     this.blank.set([]);
     this.notice.set('Saving…');
     const modifiers = Object.fromEntries(
@@ -402,13 +431,14 @@ export class PaymentModifiers {
         this.saving = false;
         this.show(body);
         this.notice.set('Saved. Pricing uses these lists within a minute.');
-        focusLater('lists-notice');
+        focusLater(below ? 'lists-saved' : 'lists-notice');
       },
       error: (error: unknown) => {
         this.saving = false;
         const text = refusal(error);
         this.notice.set(text);
-        focusLater('lists-notice');
+        this.refused.set(true);
+        focusLater(below ? 'lists-saved' : 'lists-notice');
         // Read since the page was opened: the boxes are filled again from what Medicare says now.
         if (text.startsWith('Nothing was saved.')) {
           this.read();

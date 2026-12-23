@@ -138,6 +138,22 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
 type Held = Pick<Release, 'heldReason' | 'sha256' | 'status'> &
   Partial<Pick<Release, 'heldDetail'>>;
 
+/** What an action came to, for the card it was asked in. */
+const outcomes: Readonly<Partial<Record<string, string>>> = {
+  approve: 'Approved: prices use it now.',
+  keep: 'Kept: the warning is closed. You can still roll it back.',
+  reject: 'Rejected: prices never use it.',
+  roll_back: 'Rolled back: prices no longer use it.',
+};
+/** The same in a word, for a release that left the list. */
+const doneWords: Readonly<Partial<Record<string, string>>> = {
+  approve: 'approved',
+  keep: 'kept',
+  reject: 'rejected',
+  retry: 'loaded',
+  roll_back: 'rolled back',
+};
+
 /** The kind of problem: a file never retrieved is a download that failed, not a file that cannot be used. */
 export function heldWhy(release: Held): string {
   const reason = release.heldReason ?? '';
@@ -262,7 +278,7 @@ export function heldNext(release: Held): string {
       }
       @for (r of listed(); track r.id) {
         <section class="card" [attr.aria-labelledby]="'release-' + r.id">
-          <h2 [id]="'release-' + r.id">{{ r.datasetTitle }}: {{ r.name }}</h2>
+          <h2 [id]="'release-' + r.id" tabindex="-1">{{ r.datasetTitle }}: {{ r.name }}</h2>
           <p>
             <app-status [kind]="statusKinds[r.status] ?? 'info'">{{
               (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
@@ -560,6 +576,8 @@ export class ReleasesPage {
   protected readonly sent = signal<ReadonlyMap<string, string>>(new Map());
   /** The releases an action was just sent for, until the list shows it waiting. */
   private readonly sending = signal<ReadonlySet<string>>(new Set());
+  /** What was last asked for each release, to say it once it is done. */
+  private readonly actions = new Map<string, Action>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private recheckUntil = Date.now() + recheckFor;
   /** Holds that come before the file is retrieved: an Admin may supply it (ING-21). */
@@ -600,6 +618,9 @@ export class ReleasesPage {
     const previous = this.releases() ?? [];
     const messages = new Map(this.sent());
     const gone: string[] = [];
+    // Its button goes when the action is done, and focus with it, if it was there.
+    const focused = (id: string) =>
+      document.getElementById(`release-${id}`)?.parentElement?.contains(document.activeElement);
     for (const [id] of this.sent()) {
       const now = next.find((r) => r.id === id);
       const before = previous.find((r) => r.id === id);
@@ -609,20 +630,29 @@ export class ReleasesPage {
       if (now === undefined) {
         messages.delete(id);
         if (before) {
-          gone.push(before.name);
+          gone.push(`${before.name}: ${doneWords[this.actions.get(id) ?? ''] ?? 'done'}`);
+          if (focused(id)) {
+            focusLater('releases-notice');
+          }
         }
       } else if (now.pending === null && before?.pending) {
         messages.set(
           id,
           now.status === 'held'
             ? 'Done, but the release is still held for the reason above.'
-            : `Done: ${(statusNames[now.status] ?? now.status).toLowerCase()}.`,
+            : (outcomes[this.actions.get(id) ?? ''] ??
+                `Done: ${(statusNames[now.status] ?? now.status).toLowerCase()}.`),
         );
+        if (focused(id)) {
+          focusLater(`release-${id}`);
+        }
       }
     }
     this.sent.set(messages);
     if (gone.length > 0) {
-      this.notice.set(`${gone.join(', ')}: done, so no longer shown here. Choose All to see it.`);
+      this.notice.set(
+        `${gone.join('; ')}. No longer shown here: choose All to see ${gone.length === 1 ? 'it' : 'them'}.`,
+      );
     }
   }
 
@@ -742,6 +772,7 @@ export class ReleasesPage {
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }
         : { action, sha256: null, reviewedEvent: null };
     this.recheckUntil = Date.now() + recheckFor;
+    this.actions.set(release.id, action);
     this.sending.update((s) => new Set(s).add(release.id));
     this.sent.update((m) => new Map(m).set(release.id, 'Sending…'));
     const sent = (message: string) => {

@@ -283,6 +283,16 @@ export class WorksheetPage {
         this.notice.set('');
       });
     });
+    // Files a press waited for are in: the button works again, so what it could not do is no longer so.
+    effect(() => {
+      const waits = this.rates.waitsFor();
+      untracked(() => {
+        if (this.waited && waits === '') {
+          this.waited = false;
+          this.notice.set('');
+        }
+      });
+    });
     // An estimate that arrives after the person left the worksheet is not brought into view when they come back.
     inject(DestroyRef).onDestroy(() => {
       this.store.dropReveal();
@@ -1267,6 +1277,9 @@ export class WorksheetPage {
 
   // Pricing.
 
+  /** Whether the notice shown says which files Price waits for. */
+  private waited = false;
+
   protected price(): void {
     if (this.locked()) {
       return;
@@ -1280,6 +1293,7 @@ export class WorksheetPage {
     }
     if (this.rates.waitsFor() !== '') {
       this.notice.set(this.rates.waitsFor());
+      this.waited = true;
       return;
     }
     this.attempted.set(true);

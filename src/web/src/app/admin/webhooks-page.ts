@@ -39,6 +39,7 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
         [attr.aria-describedby]="checks.describedBy('webhook-address')"
         (input)="address.set($any($event.target).value); checks.typed('webhook-address')"
         (blur)="checks.leave('webhook-address')"
+        (keydown.enter)="add()"
       />
       @if (checks.error('webhook-address'); as message) {
         <p class="error" id="webhook-address-error">{{ message }}</p>

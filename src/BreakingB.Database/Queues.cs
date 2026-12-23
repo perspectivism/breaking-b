@@ -20,6 +20,9 @@ public static class Queues
         "SELECT concat((SELECT max(accepted_at) FROM ops.license_acceptance), '|', (SELECT max(withdrawn_at) FROM ops.license_acceptance), '|',"
         + " (SELECT updated_at FROM ops.setting WHERE key = 'cpt'))";
 
+    /// <summary>The part of <see cref="LicenseState"/> that can let more of a file in: the newest acceptance.</summary>
+    public const string AcceptanceState = "SELECT concat((SELECT max(accepted_at) FROM ops.license_acceptance))";
+
     /// <summary>Requests about data that an ingest run carries out: commands and CPT removals not done yet.</summary>
     public const string WaitingRequests =
         "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id))"

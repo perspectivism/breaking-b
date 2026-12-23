@@ -427,6 +427,26 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         }
     }
 
+    // An agent can mend a call only when the answer says what was wrong with it: the field, never its value.
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    public async Task A_value_of_the_wrong_type_or_a_missing_argument_is_named()
+    {
+        await using var client = await ConnectAsync("mcp-types");
+        foreach (var (arguments, expected) in new (object, string)[]
+        {
+            (new { lines = new[] { new { id = "1", code = Cane, dateOfService = "2026-05-01", charge = 400 } } }, "lines[0].charge: Its value has the wrong type"),
+            (new { lines = new[] { new { id = "1", code = Cane, dateOfService = "next week" } } }, "lines[0].dateOfService: Its value has the wrong type"),
+            (new { }, "lines: Required."),
+        })
+        {
+            var result = await client.CallToolAsync("price", Arguments(arguments), cancellationToken: Http.Cancel);
+            Assert.True(result.IsError);
+            Assert.Contains($"Invalid request. {expected}", Text(result), StringComparison.Ordinal);
+            Assert.DoesNotContain("next week", Text(result), StringComparison.Ordinal);
+        }
+    }
+
     private async Task<McpClient> ConnectAsync(string identity, params string[] roles)
     {
         var http = api.As(identity, roles.Length == 0 ? [Roles.User] : roles);

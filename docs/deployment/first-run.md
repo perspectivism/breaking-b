@@ -25,7 +25,7 @@ Until setup is finished, the application programming interface (API) and Model C
 
 Sign in to the web app as an Admin; setup opens by itself on one page. **Accept all and start pricing** accepts the licenses listed there, keeps the defaults, uses the lists of payment modifiers and codes Medicare's manuals publish as soon as Breaking B has read them ([decision 0021](../adr/0021-payment-modifiers.md)), and opens the worksheet. Nothing else is needed.
 
-Breaking B starts downloading Medicare's files when it first starts, the license texts before anything else, so the button waits only until those are read. What loads before you accept needs no license. A progress bar on the page, and then above every screen, shows the part done, about how many minutes are left, and which services can be priced already. You can enter a claim meanwhile: each line's rate appears as soon as its files are in, and **Price claim** opens once nothing the claim needs is missing ([decision 0065](../adr/0065-first-load.md)). Nothing needs a reload, then or later: a page left open notices newer data within about a minute.
+Breaking B starts downloading Medicare's files when it first starts, the license texts before anything else, so the button waits only until those are read. What loads before you accept needs no license. A progress bar on the page shows the part done and about how many minutes are left. In the browser that finished setup it then stands above every screen until the load ends, and opens to which services can be priced already. You can enter a claim meanwhile: each line's rate appears as soon as its files are in, and **Price claim** opens once nothing the claim needs is missing ([decision 0065](../adr/0065-first-load.md)). Nothing needs a reload, then or later: a page left open notices newer data within about a minute.
 
 To decide each yourself, choose **Choose licenses and settings**, which shows which of its two steps you are on. Nothing is saved until **Finish setup**, and the server checks every choice again then. Until then the footer links only **About**, which opens over setup and keeps your choices.
 
@@ -64,8 +64,8 @@ Each choice has its own page under **Administration**: Licenses, CPT content, Se
 | --- | --- |
 | No setup page, only **Breaking B is being set up** | The account lacks the Admin role. Assign it in Entra, then sign in again |
 | A license could not be read | The website that has it did not answer. Finish without it: everything it does not cover can be priced. Breaking B tries again every hour, and a banner says when it is ready to accept. To try at once, choose **Check for new files now** on the Status page |
-| A code or a line says **still loading** | Its files have not arrived yet. The rate appears by itself; the bar above every screen shows how far the load is |
-| A bulk file is refused because files are still loading | Upload it once the bar says Medicare's prices are ready |
+| A code or a line says **still loading** | Its files have not arrived yet. The rate appears by itself; the bar above every screen, in the browser that finished setup, shows how far the load is |
+| A bulk file is refused because files are still loading | Upload it once the load has ended; the job page takes it then |
 | **AI features** cannot be turned on | No Foundry resource is connected to this instance |
 | **Setup is already finished** | Another Admin finished it. Change each choice on its own page |
 | Setup finished, but a license was not accepted | The bar above the worksheet says why. Accept it on the Licenses page |

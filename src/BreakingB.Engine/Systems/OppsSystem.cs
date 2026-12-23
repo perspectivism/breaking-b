@@ -1439,7 +1439,10 @@ internal sealed class OppsClaim
 
         if (comprehensive.Count > 1 && comprehensive.Any(l => !rule.Data.Ranks.ContainsKey(l.Code)))
         {
-            Withhold(priced, rows, apcs, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "choosing the primary comprehensive service when addendum J does not rank every one on the claim")));
+            // From 2027 CMS has the ranks in a workbook that is read only under the CPT license (CPT-09).
+            Withhold(priced, rows, apcs, rule.Data.Ranks.Count == 0 && line.Data.WithoutLevelOne.Contains(rule.Release)
+                ? new Reason(ReasonCodes.SourceAuthorizationMissing)
+                : new Reason(ReasonCodes.NotImplementedInRelease, ("what", "choosing the primary comprehensive service when addendum J does not rank every one on the claim")));
             return;
         }
 

@@ -146,7 +146,7 @@ public sealed record LoadProgress(
         return [.. (await connection.QueryAsync<(string Id, string Title, bool Checked, bool Done, DateTime? Listed)>(
             $"""
             SELECT d.id, d.title, d.checked_at IS NOT NULL OR d.failed_runs > 0,
-              d.failed_runs > 0 OR (d.checked_at IS NOT NULL AND d.checked_under IS NOT DISTINCT FROM ({BreakingB.Database.Queues.LicenseState})),
+              d.failed_runs > 0 OR (d.checked_at IS NOT NULL AND split_part(coalesce(d.checked_under, ''), '|', 1) = ({BreakingB.Database.Queues.AcceptanceState})),
               (SELECT min(r.created_at) FROM release.release r WHERE r.dataset_id = d.id)
             FROM release.dataset d ORDER BY d.title
             """)).Where(d => !settings.For(d.Id).Paused)

@@ -87,10 +87,20 @@ export function ratesOf(line: Line): LineRate {
         .join(', ');
     // Both rates of the only payment system, each with what it applies to; else each system's rate, or its lowest and highest.
     if (systems.length === 1 && values.length === most) {
-      return values.map((value) => {
-        const estimate = own.find((o) => o.value === value)?.estimate;
-        return { label: name(rateName(estimate?.setting, estimate?.qpStatus)), value };
-      });
+      const each = values.map((value) => own.find((o) => o.value === value)?.estimate);
+      // What both share says nothing about which is which, and a phone has no room for it.
+      const same = (part: (e: (typeof each)[number]) => unknown) => part(each[0]) === part(each[1]);
+      const byStatus = same((e) => e?.setting) && !same((e) => e?.qpStatus);
+      return values.map((value, i) => ({
+        label: name(
+          byStatus
+            ? each[i]?.qpStatus === 'qp'
+              ? 'APM participant'
+              : 'Other clinician'
+            : rateName(each[i]?.setting, same((e) => e?.qpStatus) ? null : each[i]?.qpStatus),
+        ),
+        value,
+      }));
     }
     const [low, ...higher] = [...values].sort((x, y) => Number(x) - Number(y));
     return [

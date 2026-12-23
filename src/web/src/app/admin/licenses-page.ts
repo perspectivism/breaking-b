@@ -254,7 +254,8 @@ export class LicensesPage {
   }
 
   private show(body: Schemas['LicensesBody']): void {
-    this.licenses.set(body.licenses);
+    // Those still to be accepted come first: they are what a person comes here for.
+    this.licenses.set([...body.licenses].sort((a, b) => Number(a.holds) - Number(b.holds)));
     this.chosenIds.set([]);
   }
 }

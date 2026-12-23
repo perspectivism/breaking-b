@@ -141,6 +141,15 @@ public static class McpHosting
 
                 return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }
+            catch (JsonException e)
+            {
+                var error = UnreadableBody.Explain(e, context.Params?.Arguments ?? Enumerable.Empty<KeyValuePair<string, JsonElement>>());
+                return Invalid($"{error.Field}: {error.Message}");
+            }
+            catch (ArgumentException) when (Missing(context) is { Count: > 0 } missing)
+            {
+                return Invalid(string.Join(" ", missing.Select(m => $"{m}: Required.")));
+            }
             catch (SnapshotUnavailableException e)
             {
                 return Error("unavailable", e.Message, Problems.RetryUnavailable);
@@ -150,6 +159,15 @@ public static class McpHosting
                 return Error("unavailable", "The database is unavailable.", Problems.RetryUnavailable);
             }
         };
+
+    /// <summary>The arguments the tool's schema requires that the call does not have.</summary>
+    private static List<string> Missing(RequestContext<CallToolRequestParams> context) =>
+        context.MatchedPrimitive is McpServerTool { ProtocolTool.InputSchema: var schema } && schema.TryGetProperty("required", out var required)
+            ? [.. required.EnumerateArray().Select(r => r.GetString()!).Where(r => context.Params?.Arguments?.ContainsKey(r) != true)]
+            : [];
+
+    private static CallToolResult Invalid(string message) =>
+        new() { IsError = true, Content = [new TextContentBlock { Text = $"Invalid request. {message}" }] };
 
     private static CallToolResult Error(string error, string message, TimeSpan retryAfter)
     {

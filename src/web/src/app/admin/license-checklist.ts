@@ -125,7 +125,7 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
               [attr.aria-describedby]="'confirms-' + l.id"
               (change)="choose(l.id, $any($event.target).checked)"
             />
-            <label [for]="'accept-' + l.id">I accept the {{ l.name }} license</label>
+            <label [for]="'accept-' + l.id">I accept: {{ l.name }}</label>
           </div>
           <div class="hint confirms" [id]="'confirms-' + l.id">
             Accepting it confirms:

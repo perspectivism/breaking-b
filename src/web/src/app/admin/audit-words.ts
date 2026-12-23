@@ -73,11 +73,13 @@ function flat(value: unknown, path: string, into: Map<string, unknown>): Map<str
 /** What an action changed, each value as it was and as it is now; values it left alone are not listed. */
 export function changesOf(oldValue: unknown, newValue: unknown): Change[] {
   const [before, after] = [flat(oldValue, '', new Map()), flat(newValue, '', new Map())];
+  // An action that records only what it was asked about, such as keeping a release, set nothing to nothing.
+  const partial = typeof newValue === 'object' && newValue !== null;
   return (
     [...new Set([...before.keys(), ...after.keys()])]
       .map((name) => ({ name, was: said(before.get(name)), now: said(after.get(name)) }))
       // A value only one side records, such as the state a retry was asked in, was not changed to nothing.
-      .filter((c) => c.was !== c.now && !(after.size > 0 && !after.has(c.name)))
+      .filter((c) => c.was !== c.now && !(partial && !after.has(c.name)))
   );
 }
 

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { LoadBar, timeLeft } from './load-bar';
 
 const progress = (change: object = {}) => ({
@@ -16,6 +17,7 @@ const progress = (change: object = {}) => ({
 
 describe('the load bar', () => {
   async function shown(change: object): Promise<HTMLElement> {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(LoadBar);
     fixture.componentRef.setInput('progress', progress(change));
     await fixture.whenStable();
@@ -40,6 +42,11 @@ describe('the load bar', () => {
     expect(page.textContent).toContain('Saving to the database: Ambulance fee schedule');
     expect(page.textContent).toContain('38%');
     expect(page.querySelector('progress')?.value).toBe(38);
+    // One line says how much can be priced; the services are under it, folded.
+    expect(page.querySelector('summary')?.textContent.trim()).toBe(
+      'You can price 1 of 2 kinds of service now.',
+    );
+    expect(page.querySelector('details')?.open).toBe(false);
     // What can be priced and what cannot yet are told apart by their headings.
     expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'You can price these now',
@@ -63,6 +70,40 @@ describe('the load bar', () => {
     });
     expect(page.textContent).toContain('Nothing can be priced yet');
     expect(page.textContent).toContain('The first prices are ready in about 3 minutes.');
+  });
+
+  it('lists the soonest first, whatever loads now [ADM-10]', async () => {
+    const page = await shown({
+      total: 35,
+      checking: true,
+      systems: [
+        { system: 'asc', state: 'loading', minutesLeft: 6 },
+        { system: 'anesthesia', state: 'waiting', minutesLeft: 2 },
+      ],
+    });
+    expect([...page.querySelectorAll('li')].map((l) => l.textContent.trim())).toEqual([
+      expect.stringMatching(/^Anesthesia/),
+      expect.stringMatching(/^Ambulatory surgical center/),
+    ]);
+  });
+
+  it('never says ready when a service cannot be priced [ADM-10] [ENG-14]', async () => {
+    const page = await shown({
+      done: 35,
+      total: 35,
+      percent: 100,
+      checking: true,
+      systems: [
+        { system: 'asc', state: 'missing', minutesLeft: null },
+        { system: 'anesthesia', state: 'missing', minutesLeft: null },
+      ],
+    });
+    expect(page.querySelector('h2')?.textContent).toBe(
+      'Some of Medicare’s prices are not in use yet',
+    );
+    expect(page.textContent).toContain('files they need are not in use');
+    expect(page.textContent).not.toContain('prices are ready');
+    expect(page.querySelector('a')?.getAttribute('href')).toBe('/admin/releases');
   });
 
   it('says it is starting, then that it is done [ADM-10]', async () => {

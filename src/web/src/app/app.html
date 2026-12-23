@@ -75,11 +75,11 @@
             @defer {
               <app-load-bar [progress]="load.progress" />
             }
-            <div class="foot">
-              <button type="button" (click)="setupLoad.dismiss()">
-                {{ load.running ? "Hide" : "Dismiss" }}
-              </button>
-            </div>
+            @if (!load.running) {
+              <div class="foot">
+                <button type="button" (click)="setupLoad.dismiss(); focusMain()">Dismiss</button>
+              </div>
+            }
           </div>
         }
         <router-outlet (activate)="draw()" />

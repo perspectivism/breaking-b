@@ -60,7 +60,7 @@ const followEvery = 5000;
       <h2>New files from Medicare</h2>
       <div class="card check-now">
         <div>
-          <p>{{ checkText(s) }}</p>
+          <p class="check-text">{{ checkText(s) }}</p>
           <p class="hint">
             Breaking B looks for new files by itself. Check now when Medicare has just published
             one, or when its website was down.
@@ -321,7 +321,7 @@ export class StatusPage {
   protected checkText(status: Schemas['AdminStatus']): string {
     const last = status.fileCheck;
     if (this.checking(status)) {
-      return 'Checking Medicare’s websites for new files. This can take a few minutes; new files load by themselves, and this page says when it is done.';
+      return 'Checking Medicare’s websites for new files. This page says when it is done.';
     }
     const latest = status.datasets.items
       .map((d) => d.checkedAt)

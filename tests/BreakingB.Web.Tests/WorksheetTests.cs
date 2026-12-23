@@ -1370,6 +1370,38 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
+    // As after New claim, which keeps the place: the clinician alone decides, and both rates are named (WS-08).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-08")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_code_with_two_rates_shows_both_and_moves_nothing(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.Locator("#setting").SelectOptionAsync("nonFacility");
+            await AddLineAsync(page);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            var code = Code(page, 1);
+            const string At = "e => e.getBoundingClientRect().top + scrollY";
+            // The new line has finished sliding in.
+            await page.WaitForTimeoutAsync(500);
+            var before = await code.EvaluateAsync<double>(At);
+            await code.FillAsync(PhysicianService);
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("APM participant");
+            Assert.Equal(before, await code.EvaluateAsync<double>(At), 1.0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
     // A claim under two fee schedules: each has its own amount, and only the physician's is a choice; its range is never
     // taken for the claim's (ENG-09, RES-06). With a field that is wrong, the answer waits and the field takes focus.
     [Fact]

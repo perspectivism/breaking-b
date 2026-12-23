@@ -184,6 +184,8 @@ const followEvery = 3000;
                     toAccept().length === 1
                       ? 'this license'
                       : 'these ' + toAccept().length + ' licenses'
+                  }}{{
+                    !reading() && unread().length > 0 ? ', or those that can be read,' : ''
                   }}
                   and Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
                   first claim.
@@ -207,14 +209,22 @@ const followEvery = 3000;
                           }}</pre>
                         </details>
                       } @else if (reading()) {
-                        <p><app-status kind="info">Getting the license text…</app-status></p>
-                      } @else {
-                        <p>
-                          <app-status kind="caution">Could not be read</app-status> The website that
-                          has this license did not answer. Breaking B keeps trying; this page shows
-                          it as soon as it can be read. You can also start without it: Breaking B
-                          tries again every hour and tells you when it is ready to accept.
+                        <p class="one-line">
+                          <app-status kind="info">Getting the license text…</app-status>
                         </p>
+                      } @else {
+                        <!-- As tall as a license that can be read, so the button stays put when its text comes. -->
+                        <details>
+                          <summary>
+                            <app-status kind="caution">Not available yet. Why?</app-status>
+                          </summary>
+                          <p>
+                            The website that has this license did not answer. Breaking B keeps
+                            trying; this page shows it as soon as it can be read. You can also start
+                            without it: Breaking B tries again every hour and tells you when it is
+                            ready to accept.
+                          </p>
+                        </details>
                       }
                     </section>
                   }
@@ -239,7 +249,7 @@ const followEvery = 3000;
                   reading()
                     ? 'Getting the licenses ready…'
                     : unread().length > 0 && offered().length > 0
-                      ? 'Accept the ' + offered().length + ' above that can be read, and start'
+                      ? 'Accept ' + offered().length + ' and start pricing'
                       : offered().length > 0
                         ? 'Accept all and start pricing'
                         : 'Start pricing'
@@ -247,7 +257,13 @@ const followEvery = 3000;
               </button>
               <p class="hint">
                 @if (offered().length > 0) {
-                  Choosing this accepts every license above and confirms its statements.
+                  Choosing this accepts
+                  {{
+                    unread().length > 0
+                      ? 'the ' + offered().length + ' licenses above that can be read'
+                      : 'every license above'
+                  }}
+                  and confirms {{ unread().length > 0 ? 'their' : 'its' }} statements.
                 }
                 @if (offersCpt()) {
                   It also uses the lists of codes and modifiers that change what Medicare pays, as
@@ -262,7 +278,16 @@ const followEvery = 3000;
               <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
               <div class="loading-files">
                 <app-load-bar [compact]="true" [progress]="progress()" />
-                @if (!loaded()) {
+                @if (reading()) {
+                  <p>
+                    <strong>{{ slow() ? 'This takes longer than usual.' : 'One moment.' }}</strong>
+                    {{
+                      slow()
+                        ? 'Breaking B keeps trying to reach the websites that have the licenses. If it stays like this, check that this computer or server can reach the internet and that data loading is running.'
+                        : 'The licenses are read first; then you can start.'
+                    }}
+                  </p>
+                } @else if (!loaded()) {
                   <p>
                     <strong>You can start right away.</strong> Accept the licenses and enter your
                     first claim. Each price becomes available as soon as it is ready.
@@ -584,6 +609,12 @@ export class SetupWizard {
   protected readonly reading = computed(
     () => this.unread().length > 0 && this.progress()?.checking !== true,
   );
+  /** The licenses take seconds; after a minute something is in the way, and the page says so. */
+  protected readonly slow = signal(false);
+  private readonly patience = setTimeout(() => {
+    this.slow.set(true);
+  }, 60_000);
+
   protected readable(license: Schemas['LicenseItem']): boolean {
     return license.text !== null && license.waiting === null;
   }
@@ -616,6 +647,7 @@ export class SetupWizard {
     }, followEvery);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      clearTimeout(this.patience);
     });
     this.read();
   }

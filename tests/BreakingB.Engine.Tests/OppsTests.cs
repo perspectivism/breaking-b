@@ -956,6 +956,20 @@ public sealed class OppsTests
         Assert.Equal("8960.00", Encounter(Done(Ranked) with { Units = 2 }).Estimate().Show()[1]);
     }
 
+    // From 2027 the ranks are in a workbook read only under the CPT license (CPT-09): without it, that is what is missing.
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Rule", "opps.packaging")]
+    public void Without_the_license_the_ranks_need_two_comprehensive_services_say_so()
+    {
+        var rule = Release(World.OppsRule.Releases[0].Data with { Ranks = FrozenDictionary<string, OppsRank>.Empty });
+        var world = World with { OppsRule = Dataset("opps-rule", rule) };
+        var lines = Request(Done(Primary), Done(Ranked, "2"));
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Price(lines, world, new OppsSystem()).Requested!.Estimate("1").Show()[1]);
+        var unlicensed = world with { WithoutLevelOne = new HashSet<Guid> { world.OppsRule.Releases[0].Release } };
+        Assert.Equal(ReasonCodes.SourceAuthorizationMissing, Price(lines, unlicensed, new OppsSystem()).Requested!.Estimate("1").Show()[1]);
+    }
+
     // A complexity adjustment: the primary service with an add-on code addendum J pairs it with is paid at the next APC,
     // 12000 x 0.6 x 1.2 + 4800; a service without a copayment, which may be preventive, is withheld.
     [Fact]

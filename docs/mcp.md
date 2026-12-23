@@ -113,7 +113,7 @@ Every message counts toward the REST limit per identity, 120 requests a minute f
 { "error": "rateLimited", "retryAfterSeconds": 12 }
 ```
 
-`error` is `rateLimited` or `unavailable`. Invalid arguments are a tool error naming each field; messages repeat no free text from the request.
+`error` is `rateLimited` or `unavailable`. Invalid arguments, one of the wrong JSON type included, are a tool error naming each field; messages repeat no free text from the request.
 
 Other answers are HTTP: `429` with `Retry-After` for any other message over the limit, `503` with `Retry-After` while the database is unavailable, `413` for a body over 1 mebibyte (MiB), `401` without sign-in and `403` without the role.
 

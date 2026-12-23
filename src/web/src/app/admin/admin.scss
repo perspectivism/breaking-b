@@ -159,6 +159,17 @@ pre {
   p {
     margin: 0 0 var(--space-1);
   }
+
+  // Two lines on a phone whatever it says, so nothing below moves as a check begins and ends.
+  .check-text {
+    min-height: 1lh;
+  }
+}
+
+@media (width < 48rem) {
+  .check-now .check-text {
+    min-height: 2lh;
+  }
 }
 
 // A long file name or address breaks rather than widening the page (RESP-01).

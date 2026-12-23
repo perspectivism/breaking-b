@@ -73,7 +73,9 @@ import { changesOf, named, subjectOf } from './audit-words';
                       <li>
                         {{ c.name }}:
                         @if (c.was !== 'nothing') {
-                          <s>{{ c.was }}</s> <span class="visually-hidden">changed to</span>
+                          <s>{{ c.was }}</s>
+                          <span aria-hidden="true"> → </span>
+                          <span class="visually-hidden">changed to</span>
                         }
                         <strong>{{ c.now }}</strong>
                       </li>

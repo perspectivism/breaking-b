@@ -176,7 +176,11 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var response = await _client.PostAsync(new Uri("/api/v1/price", UriKind.Relative), content, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(400, (await response.JsonAsync()).GetProperty("status").GetInt32());
+        var problem = await response.JsonAsync();
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+        // The field, so that the caller can mend it, and never its value.
+        Assert.Equal("lines[0].id", problem.GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.StartsWith("lines[0].id: Its value has the wrong type", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

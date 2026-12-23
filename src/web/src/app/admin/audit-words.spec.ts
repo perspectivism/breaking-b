@@ -36,5 +36,10 @@ describe('what changed', () => {
     expect(changesOf({ status: 'held' }, { action: 'retry' })).toEqual([
       { name: 'Action', was: 'nothing', now: 'retry' },
     ]);
+    // As the server records a kept release: the new value holds only identifiers.
+    expect(changesOf({ status: 'published' }, { command: 'x', sha256: null })).toEqual([]);
+    expect(changesOf({ mode: 'download' }, null)).toEqual([
+      { name: 'Mode', was: 'download', now: 'nothing' },
+    ]);
   });
 });

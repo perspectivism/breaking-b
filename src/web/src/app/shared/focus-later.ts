@@ -3,12 +3,15 @@
  * screen reader otherwise starts again from the top of the page. The first of the elements that is there takes it.
  */
 export function focusLater(...ids: readonly string[]): void {
+  // Two turns: the change may be made, and so its drawing asked for, only after this call.
   setTimeout(() => {
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) {
-      return;
-    }
-    const target = ids.map((id) => document.getElementById(id)).find((e) => e !== null);
-    target?.focus();
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) {
+        return;
+      }
+      const target = ids.map((id) => document.getElementById(id)).find((e) => e !== null);
+      target?.focus();
+    });
   });
 }

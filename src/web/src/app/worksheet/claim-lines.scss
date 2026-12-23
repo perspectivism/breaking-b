@@ -74,9 +74,12 @@
   }
 }
 
-// A range is one line on a phone too.
+// A range is one line on a phone too, unless its amounts are very large.
 .range .value {
   font-size: var(--font-size-large);
+}
+
+.value {
   white-space: nowrap;
 }
 

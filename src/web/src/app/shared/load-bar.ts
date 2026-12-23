@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { type LoadProgress, loadEnded } from '../core/setup-load';
 import { systemName } from '../results/view';
 import { Status, type StatusKind } from './status';
@@ -10,6 +11,8 @@ const states: Readonly<Record<string, { readonly kind: StatusKind; readonly text
   missing: { kind: 'caution', text: 'Not loaded' },
 };
 const order = ['ready', 'loading', 'waiting', 'missing'];
+/** Ready first and those not coming last; between them the soonest first. */
+const late = (state: string): number => (state === 'ready' ? 0 : state === 'missing' ? 2 : 1);
 
 /** The time left in whole minutes: seconds would jump as files of very different sizes come in. */
 export function timeLeft(minutes: number | null): string {
@@ -25,11 +28,11 @@ export function timeLeft(minutes: number | null): string {
  */
 @Component({
   selector: 'app-load-bar',
-  imports: [Status],
+  imports: [RouterLink, Status],
   styleUrl: './load-bar.scss',
   template: `
     <div class="top">
-      <h2>{{ ended() ? 'Medicare’s prices are ready' : 'Getting Medicare’s prices ready' }}</h2>
+      <h2>{{ heading() }}</h2>
       @if (!ended()) {
         <span class="left">{{ left() }}</span>
       }
@@ -40,9 +43,14 @@ export function timeLeft(minutes: number | null): string {
           missing().length > 0
             ? 'The load has ended. ' +
               missing().join(', ') +
-              ' cannot be priced for today yet: a file it needs is not in use.'
+              ' cannot be priced for today yet: ' +
+              (missing().length === 1 ? 'a file it needs is' : 'files they need are') +
+              ' not in use.'
             : 'You can price claims now. New files from Medicare come in by themselves.'
         }}
+        @if (missing().length > 0 && !compact()) {
+          <a routerLink="/admin/releases">See why, and what to do</a>
+        }
       </p>
     } @else {
       <div class="track">
@@ -62,41 +70,47 @@ export function timeLeft(minutes: number | null): string {
         <span>{{ step() }}</span>
         <span class="count">{{ percent() }}%</span>
       </p>
-      <p class="why">
-        Breaking B is bringing in Medicare’s official prices, checking each file and saving it for
-        you. This happens once; later updates come in by themselves.
-      </p>
+      @if (compact()) {
+        <p class="why">{{ why }}</p>
+      }
     }
+    <!-- Folded, on one line of its own: above every screen, so it neither pushes the work down nor moves it as more is ready. -->
     @if (!compact() && systems().length > 0 && !ended()) {
-      @if (ready().length > 0) {
-        <h3>You can price these now</h3>
-        <ul>
-          @for (s of ready(); track s.system) {
-            <li class="ready">
-              <span>{{ s.name }}</span>
-              <app-status [kind]="s.kind">{{ s.when }}</app-status>
-            </li>
+      <details>
+        <summary>{{ sum() }}</summary>
+        <div class="services">
+          <p class="why">{{ why }}</p>
+          @if (ready().length > 0) {
+            <h3>You can price these now</h3>
+            <ul>
+              @for (s of ready(); track s.system) {
+                <li class="ready">
+                  <span>{{ s.name }}</span>
+                  <app-status [kind]="s.kind">{{ s.when }}</app-status>
+                </li>
+              }
+            </ul>
+          } @else {
+            <h3>Nothing can be priced yet</h3>
+            <p>{{ first() }}</p>
           }
-        </ul>
-      } @else {
-        <h3>Nothing can be priced yet</h3>
-        <p>{{ first() }}</p>
-      }
-      @if (later().length > 0) {
-        <h3>Available soon: still downloading or being saved</h3>
-        <ul>
-          @for (s of later(); track s.system) {
-            <li>
-              <span>{{ s.name }}</span>
-              <app-status [kind]="s.kind">{{ s.when }}</app-status>
-            </li>
+          @if (later().length > 0) {
+            <h3>Available soon: still downloading or being saved</h3>
+            <ul>
+              @for (s of later(); track s.system) {
+                <li>
+                  <span>{{ s.name }}</span>
+                  <app-status [kind]="s.kind">{{ s.when }}</app-status>
+                </li>
+              }
+            </ul>
+            <p class="why">
+              Each one becomes available by itself. You can enter your whole claim now: every line
+              shows its rate as soon as it is ready.
+            </p>
           }
-        </ul>
-        <p class="why">
-          Each one becomes available by itself. You can enter your whole claim now: every line shows
-          its rate as soon as it is ready.
-        </p>
-      }
+        </div>
+      </details>
     }
     <!-- Said once per step for screen readers, not at every percent. -->
     <p class="visually-hidden" role="status">{{ said() }}</p>
@@ -104,12 +118,30 @@ export function timeLeft(minutes: number | null): string {
 })
 export class LoadBar {
   readonly progress = input<LoadProgress | null>(null);
+  protected readonly why =
+    'Breaking B is bringing in Medicare’s official prices, checking each file and saving it for you. This happens once; later updates come in by themselves.';
   /** Without the list of services, where the page has other things to do first, as setup has. */
   readonly compact = input(false);
   protected readonly percent = computed(() => Number(this.progress()?.percent ?? 0));
   protected readonly ended = computed(() => {
     const progress = this.progress();
     return progress !== null && loadEnded(progress);
+  });
+  protected readonly heading = computed(() =>
+    !this.ended()
+      ? 'Getting Medicare’s prices ready'
+      : this.missing().length > 0
+        ? 'Some of Medicare’s prices are not in use yet'
+        : 'Medicare’s prices are ready',
+  );
+  /** What can be priced, in the one line that is always seen. */
+  protected readonly sum = computed(() => {
+    const [ready, all] = [this.ready().length, this.systems().length];
+    return ready === 0
+      ? `Nothing can be priced yet. ${this.first(true)}`
+      : ready === all
+        ? 'You can price every kind of service now.'
+        : `You can price ${String(ready)} of ${String(all)} kinds of service now.`;
   });
   protected readonly left = computed(() => {
     const minutes = this.progress()?.minutesLeft ?? null;
@@ -141,8 +173,9 @@ export class LoadBar {
       })
       .sort(
         (a, b) =>
-          order.indexOf(a.state) - order.indexOf(b.state) ||
+          late(a.state) - late(b.state) ||
           a.minutes - b.minutes ||
+          order.indexOf(a.state) - order.indexOf(b.state) ||
           a.name.localeCompare(b.name),
       ),
   );
@@ -155,15 +188,19 @@ export class LoadBar {
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));
   /** When the first of them opens. */
-  protected readonly first = computed(() => {
+  protected first(short = false): string {
     const soonest = Math.min(...this.later().map((s) => s.minutes || Infinity));
-    return Number.isFinite(soonest)
-      ? `The first prices are ready in about ${soonest === 1 ? 'a minute' : `${String(soonest)} minutes`}.`
-      : 'The first prices are on their way.';
-  });
+    if (!Number.isFinite(soonest)) {
+      return 'The first prices are on their way.';
+    }
+    const time = soonest === 1 ? 'a minute' : `${String(soonest)} minutes`;
+    return short
+      ? `First prices in about ${time}.`
+      : `The first prices are ready in about ${time}.`;
+  }
   protected readonly said = computed(() => {
     if (this.ended()) {
-      return 'Medicare’s prices are ready.';
+      return `${this.heading()}.`;
     }
     const ready = this.ready();
     return ready.length > 0 ? `Ready to price: ${ready.map((s) => s.name).join(', ')}.` : '';

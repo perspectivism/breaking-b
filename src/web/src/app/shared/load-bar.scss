@@ -27,6 +27,33 @@ h3 {
   font-weight: 600;
 }
 
+summary {
+  min-height: var(--target-size);
+  font-weight: 600;
+}
+
+// Above every screen, so on a phone it takes little of the first one.
+@media (width < 40rem) {
+  h2 {
+    font-size: var(--font-size-body);
+  }
+
+  .step,
+  summary {
+    font-size: var(--font-size-small);
+  }
+
+  // Two lines, whether it says what is ready or when the first is, so nothing below moves.
+  summary {
+    min-height: 2lh;
+  }
+}
+
+.services {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .why {
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);

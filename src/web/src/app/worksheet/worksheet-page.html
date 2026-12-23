@@ -114,8 +114,7 @@
                         </span>
                       } @else if (l.location.reason?.reason === "still_loading") {
                         <app-status kind="info"
-                          >Medicare's ZIP codes are still loading. Your local rates apply as soon as
-                          they are in.</app-status
+                          >ZIP codes are still loading. Your local rates follow.</app-status
                         >
                       } @else {
                         <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
@@ -471,9 +470,10 @@
                           @if (r.label) {
                             <span class="hint">{{ r.label }}</span>
                           }
-                          <span class="value"
-                            >{{ dollars(r.value) }}{{ r.to ? " to " + dollars(r.to) : "" }}</span
-                          >
+                          <span class="value">{{ dollars(r.value) }}</span>
+                          @if (r.to) {
+                            <span class="value">to {{ dollars(r.to) }}</span>
+                          }
                         </p>
                       }
                       @if (ranged(shown)) {

@@ -250,6 +250,21 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await release.GetByRole(AriaRole.Button, new() { Name = "Keep" }).ClickAsync();
         await Expect(release).ToContainTextAsync("Keep waits for the next data check");
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
+
+        // Carried out: the card says what it came to, and focus is on it, since Keep is gone. The audit log says who, not
+        // that the status became nothing.
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            UPDATE release.notice SET resolved_at = now() WHERE kind = 'findings' AND release_id IN (SELECT release_id FROM ops.release_command WHERE action = 'keep');
+            INSERT INTO release.command_outcome (command_id, succeeded, detail) SELECT id, true, 'Kept.' FROM ops.release_command WHERE action = 'keep';
+            """);
+        await Expect(release).ToContainTextAsync("Kept: the warning is closed. You can still roll it back.", new() { Timeout = 20_000 });
+        await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 })).ToBeFocusedAsync();
+        await page.GotoAsync("/admin/audit");
+        var kept = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Keep" }).Filter(new() { HasText = "2028 Synthetic" }).First;
+        await Expect(kept).ToBeVisibleAsync();
+        await Expect(kept).Not.ToContainTextAsync("nothing");
     }
 
     [Fact]
@@ -290,14 +305,16 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
         await Expect(unusual).ToContainTextAsync("QC");
         await Expect(unusual).ToContainTextAsync("Waits for you to save it");
-        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not read yet, or not found, in Claims Processing Manual, chapter 23");
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not read yet: Claims Processing Manual, chapter 23");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
         await Expect(unusual.GetByRole(AriaRole.Link, new() { Name = "Read it in Medicare’s document" })).ToHaveAttributeAsync("href", "https://www.cms.gov/synthetic-chapter-12.pdf#page=7");
         var saves = page.GetByRole(AriaRole.Button, new() { Name = "Save the lists" });
         await page.GetByLabel("Use for Unusual services").FillAsync("QC, QD");
         await saves.ClickAsync();
-        await Expect(page.GetByText("Unusual services takes one modifier", new() { Exact = false })).ToBeVisibleAsync();
+        // Said beside the button that was pressed, not above the long table.
+        await Expect(page.Locator("#lists-saved")).ToContainTextAsync("Unusual services takes one modifier");
+        await Expect(page.Locator("#lists-saved")).ToBeInViewportAsync();
 
         // A list Medicare names something for is never saved blank unasked: its claims would not be priced.
         await page.GetByLabel("Use for Unusual services").FillAsync("");
@@ -347,6 +364,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(changed).ToContainTextAsync("In use");
         await Expect(changed.Locator("dl.changed-list")).ToHaveCountAsync(0);
 
+        // A list Medicare no longer names: the way out is in its row, and what it leaves is not called unread.
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync("UPDATE release.payment_modifier_reading SET modifiers = '{}', words = NULL, section = NULL, page = NULL WHERE role = 'no-adjustment'");
+        }
+
+        await page.ReloadAsync();
+        await Expect(changed).ToContainTextAsync("No longer named in");
+        await changed.GetByRole(AriaRole.Button, new() { Name = "Clear this list for No change to the fee schedule amount" }).ClickAsync();
+        await Expect(changed).ToContainTextAsync("Cleared. Choose Save the lists to finish.");
+        await saves.ClickAsync();
+        await Expect(page.Locator("#lists-saved")).ToContainTextAsync("Saved.");
+        await Expect(changed).ToContainTextAsync("Not named by Medicare");
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
         await Expect(page.GetByText("Serving now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
@@ -370,7 +401,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(accept).ToBeDisabledAsync();
 
         // One box accepts a license and confirms the statements listed beside it (CPT-04, ADR 0063).
-        var dentalBox = dental.GetByLabel("I accept the Dental codes and descriptions license");
+        var dentalBox = dental.GetByLabel("I accept: Dental codes and descriptions");
         await Expect(dentalBox).Not.ToBeCheckedAsync();
         await Expect(dental.Locator(".confirms li")).ToHaveCountAsync(2);
         await dentalBox.CheckAsync();
@@ -379,7 +410,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // Where CPT content shows is asked once its license is ticked, which shows it in the web app (CPT-10).
         var web = page.GetByLabel("Web app", new() { Exact = true });
         await Expect(web).ToHaveCountAsync(0);
-        await cpt.GetByLabel("I accept the CPT codes and descriptions license").CheckAsync();
+        await cpt.GetByLabel("I accept: CPT codes and descriptions").CheckAsync();
         await Expect(web).ToBeCheckedAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
@@ -389,7 +420,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
 
         await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
-        await Expect(dental.GetByLabel("I accept the Dental codes and descriptions license")).Not.ToBeCheckedAsync();
+        await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).Not.ToBeCheckedAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
     }
@@ -533,7 +564,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         var accept = admin.GetByLabel("Accept all", new() { Exact = false });
         await Expect(accept).Not.ToBeCheckedAsync();
         var cpt = admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
-        await Expect(cpt.GetByLabel("I accept the CPT codes and descriptions license")).Not.ToBeCheckedAsync();
+        await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).Not.ToBeCheckedAsync();
         await Expect(cpt.Locator("pre")).ToBeHiddenAsync();
         await cpt.GetByText("Read the license").ClickAsync();
         await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text");
@@ -556,7 +587,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
 
         // Accept all ticks each license; About opens over the wizard, which keeps the choice made.
         await accept.CheckAsync();
-        await Expect(cpt.GetByLabel("I accept the CPT codes and descriptions license")).ToBeCheckedAsync();
+        await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).ToBeCheckedAsync();
         await footer.GetByRole(AriaRole.Link, new() { Name = "About" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "About Breaking B" })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Set up Breaking B" })).ToBeHiddenAsync();
@@ -615,7 +646,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready)$") })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready|Some of Medicare’s prices are not in use yet)$") })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
 
         // Every license ticked was accepted.
@@ -695,7 +726,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
 
         await admin.GotoAsync("/admin/licenses");
         await Expect(admin.GetByText("Accepted by", new() { Exact = false }).First).ToBeVisibleAsync();
-        await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept the ") })).ToHaveCountAsync(0);
+        await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept: ") })).ToHaveCountAsync(0);
     }
 }
 
@@ -734,6 +765,26 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
         await start.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.Locator("#main")).ToBeFocusedAsync();
+        // One line says what can be priced, and the services are folded under it, so the bar leaves the first screen to the claim.
+        var services = admin.Locator("app-load-bar summary");
+        await Expect(services).ToContainTextAsync("Nothing can be priced yet.");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await admin.ScreenshotAsync(new() { Path = Path.Combine(folder, "bar-1280.png") });
+            await admin.SetViewportSizeAsync(375, 800);
+            await admin.ScreenshotAsync(new() { Path = Path.Combine(folder, "bar-375.png") });
+            await admin.SetViewportSizeAsync(1280, 800);
+        }
+
+        foreach (var width in new[] { 320, 1280 })
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            var height = await admin.EvaluateAsync<double>("() => document.querySelector('.banner.load').getBoundingClientRect().height");
+            Assert.True(height < (width == 320 ? 280 : 180), $"The bar is {height} px tall at {width} px.");
+        }
+
+        await services.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Nothing can be priced yet" })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Available soon: still downloading or being saved" })).ToBeVisibleAsync();
 
@@ -747,7 +798,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await Expect(admin.GetByText("Still loading; it appears here by itself")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…");
         await Expect(admin.GetByText("No Medicare rate")).ToHaveCountAsync(0);
-        await Expect(admin.GetByText("Medicare's ZIP codes are still loading.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("ZIP codes are still loading.", new() { Exact = false })).ToBeVisibleAsync();
 
         // A line's fields stand beside each other on a wide window, and the settings' boxes at one height.
         var tops = await admin.EvaluateAsync<double[]>("() => [...document.querySelectorAll('.fields input')].slice(0, 4).map(e => e.getBoundingClientRect().top)");
@@ -764,8 +815,19 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         // The bar follows the load after a reload too, until it ends.
         await admin.ReloadAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…", new() { Timeout = 15_000 });
+        await admin.Locator("#price").ClickAsync(new() { Force = true });
+        var waits = admin.Locator("app-price-panel").GetByRole(AriaRole.Alert);
+        await Expect(waits).ToContainTextAsync("still loading");
+
+        // The load ends without the files: never called ready, with the way to the reason. What Price claim waited for is over.
         await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Medicare’s prices are ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Some of Medicare’s prices are not in use yet" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByRole(AriaRole.Link, new() { Name = "See why, and what to do" }).First).ToHaveAttributeAsync("href", "/admin/releases");
+        await Expect(waits).ToBeEmptyAsync(new() { Timeout = 15_000 });
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" }).ClickAsync();
+        await Expect(admin.Locator("#main")).ToBeFocusedAsync();
     }
 
     public sealed class App : WebApp

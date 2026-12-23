@@ -191,7 +191,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | amount, check, fact | Supply a rate |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `state_amount` | Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed. | Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed. | label |  |
-| `still_loading` | Medicare's files are still loading: {source}. Its price is known once they are in. | Medicare's files this needs are still loading. | amount, check, result |  |
+| `still_loading` | Medicare's files are still loading: {source}. Ask again once they are in. | Medicare's files this needs are still loading. | amount, check, result |  |
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |

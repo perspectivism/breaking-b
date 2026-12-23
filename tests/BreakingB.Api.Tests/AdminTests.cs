@@ -544,6 +544,41 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?dataset=synthetic-queued"))).GetProperty("releases").EnumerateArray()).GetProperty("queued").GetBoolean();
     }
 
+    // Only an accepted license lets more of a file in: withdrawing one, or showing CPT content elsewhere, makes nothing wait (ENG-14).
+    [Fact]
+    [Trait("Req", "ENG-14")]
+    [Trait("Req", "CPT-10")]
+    public async Task Prices_wait_for_files_after_a_license_is_accepted_and_never_after_channels_change_or_one_is_withdrawn()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await AcceptDownloadAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve, checked_at, checked_under) VALUES ('synthetic-waits', 'Synthetic waits', true, true, now(), 'before');
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            VALUES ('synthetic-waits', 'Synthetic waits', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/w.zip', 'held', 'discovered', 'license', 'An Admin has not accepted its license.');
+            """);
+        try
+        {
+            Assert.True(await WaitsAsync());
+            await connection.ExecuteAsync($"UPDATE release.dataset SET checked_under = ({BreakingB.Database.Queues.LicenseState}) WHERE id = 'synthetic-waits'");
+            Assert.False(await WaitsAsync());
+
+            await Ok(await Put("/cpt/channels", new { web = true, rest = true }));
+            Assert.False(await WaitsAsync());
+            await Ok(await _admin.DeleteAsync(new Uri(Admin + "/cpt/acceptance", UriKind.Relative), Http.Cancel));
+            Assert.False(await WaitsAsync());
+            await AcceptDownloadAsync();
+            Assert.True(await WaitsAsync());
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM release.release WHERE dataset_id = 'synthetic-waits'; DELETE FROM release.dataset WHERE id = 'synthetic-waits'");
+        }
+
+        Task<bool> WaitsAsync() => connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.still_loading WHERE dataset_id = 'synthetic-waits')");
+    }
+
     // Check for new files now: asked twice while one waits, it is one request; its outcome shows on the Status page (ADM-06).
     [Fact]
     [Trait("Req", "ADM-06")]
