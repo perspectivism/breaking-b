@@ -140,7 +140,8 @@ public sealed class LicensedSourceTests
         Assert.True(keys == licensed, $"{licensed - keys} rows repeat a key");
     }
 
-    // Whether the mapping is for the quarter a relative value release names, as rvu27a; any other release has one mapping.
+    // Whether the mapping is for the quarter a relative value release names, as rvu27a; any other release has one mapping,
+    // once a workbook that repeats a plain file is left alone.
     private static bool Holds(FileMapping mapping, string file)
     {
         if (!file.StartsWith("rvu", StringComparison.Ordinal))
@@ -157,7 +158,8 @@ public sealed class LicensedSourceTests
     {
         using var stream = File.OpenRead(path);
         using var archive = new SourceArchive(stream);
-        var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member) && Holds(m, Path.GetFileName(path)));
+        var mapping = definition.Files.Where(m => m.Table == table && archive.Has(m.Member) && Holds(m, Path.GetFileName(path)))
+            .OrderBy(m => m.LicensedOnly).ToList() is [var plain, .. var others] && others.TrueForAll(m => m.LicensedOnly) ? plain : throw new InvalidOperationException($"{table} has not one file.");
         // Dental rows kept: what is counted here is the Level I rows a license lets in (CPT-11 is tested apart).
         var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent, keepDental: true);
         var key = LoadTarget.Find(table).Keys.ToList();

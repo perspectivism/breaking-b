@@ -389,9 +389,9 @@ public sealed class OppsSourceTests
     ];
 
     /// <summary>A final rule's addenda, with one code and its APC at the rate given; enough to load.</summary>
-    internal static byte[] RuleAddenda(string year, string rate) => Files.Zip(
+    internal static byte[] RuleAddenda(string year, string rate, bool ranksAsCsv = false) => Files.Zip(
         // Before 2027 CMS had the ranks as a CSV too, beside the workbook, and only the CSV is read.
-        string.CompareOrdinal(year, "2027") < 0
+        ranksAsCsv || string.CompareOrdinal(year, "2027") < 0
             ? ($"{year} FR Addendum J - Rank for Primary Assignment.11.10.26.csv", Csv(string.Join(",", RankColumns), "C9600,Synthetic,J1,5193,1.00,1,1,1.00,1,"))
             : ("synthetic.txt", Csv("Synthetic")),
         ($"{year} FR Addendum J.xlsx", Files.NamedWorkbook(["Rank for Primary Assignment", "Add-On Codes List"], RankColumns, ["C9600", "Synthetic", "J1", "5193", "1.00", "1", "1", "1.00", "1", ""])),

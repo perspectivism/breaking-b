@@ -30,10 +30,14 @@ public sealed class OppsLoadTests : IAsyncDisposable
 
     // ADR 0053: CMS posts January's addenda around the turn of the year; until then the final rule's own price January to
     // March, and no later.
-    [Fact]
+    // The 2027 download has the ranks in a workbook only, or, as CMS first posted it, as a CSV beside it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Req", "ENG-08")]
     [Trait("Req", "ENG-11")]
-    public async Task The_final_rules_rates_price_january_to_march_until_that_quarters_are_posted()
+    [Trait("Req", "ING-05")]
+    public async Task The_final_rules_rates_price_january_to_march_until_that_quarters_are_posted(bool ranksAsCsv)
     {
         _bench = await Bench.CreateAsync("opps", "opps-apc", "opps-rule");
         await _bench.SetAsync(new() { Bounds = new() { ExtremeShare = 100, LargeChangeShare = 100, RowChangePercent = 1000 } });
@@ -43,7 +47,7 @@ public sealed class OppsLoadTests : IAsyncDisposable
             var addenda = $"/files/zip/{year}-fr-opps-addenda.zip";
             _bench.Cms.Page($"https://www.cms.gov/license/ama?file={addenda}", $"<h1>{Terms}</h1>");
             _bench.Cms.Links($"{Rules}/{rule}", ($"{year} FR OPPS Addenda", $"/license/ama?file={addenda}"));
-            _bench.Cms.File(addenda, OppsSourceTests.RuleAddenda(year, rate));
+            _bench.Cms.File(addenda, OppsSourceTests.RuleAddenda(year, rate, ranksAsCsv));
         }
 
         await _bench.CheckAsync();
