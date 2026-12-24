@@ -443,7 +443,7 @@
                       <app-status kind="info" class="marker">Imported</app-status>
                     }
                   </h3>
-                  @if (item(line.code); as item) {
+                  @if (item(line); as item) {
                     <p class="description">
                       <app-clamped-text [text]="preference.primary(item)" />
                     </p>
@@ -660,7 +660,7 @@
               </div>
               <div class="details">
                 <div>
-                  @if (item(line.code); as item) {
+                  @if (item(line); as item) {
                     @if (account.aiOn()) {
                       <app-explain [code]="item.code" [date]="line.dateOfService || null" />
                     }
@@ -705,7 +705,7 @@
                   } @else if (rate?.kind === "none" && !wanting && rate.text) {
                     <app-status kind="muted">{{ rate.text }}</app-status>
                   }
-                  @if (inputs(line.key) || item(line.code)) {
+                  @if (inputs(line.key) || item(line)) {
                     <details class="line-details">
                       <summary>About this code</summary>
                       @if (inputs(line.key)?.availablePricingDates; as dates) {
@@ -713,7 +713,7 @@
                           <p class="hint">Available pricing dates: {{ ranges(dates) }}</p>
                         }
                       }
-                      @if (item(line.code); as item) {
+                      @if (item(line); as item) {
                         @if (preference.shown(item); as shown) {
                           <p class="hint">
                             Description from

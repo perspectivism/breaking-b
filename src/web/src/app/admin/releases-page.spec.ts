@@ -1,3 +1,4 @@
+import type { Schemas } from '../api/api';
 import {
   checkName,
   columnsText,
@@ -6,12 +7,27 @@ import {
   heldNext,
   heldWhy,
   waitingText,
+  withKept,
 } from './releases-page';
 
 describe('layout change', () => {
   it('names each column with its type when known [ING-14]', () => {
     expect(columnsText(['GPCI', 'Extra'], { GPCI: 'number' })).toBe('GPCI (number), Extra');
     expect(columnsText([], {})).toBe('none');
+  });
+});
+
+describe('a release acted on', () => {
+  const rows = (...ids: string[]) => ids.map((id) => ({ id })) as Schemas['AdminRelease'][];
+  const kept = (id: string, after: string | null) => ({ release: rows(id)[0], after });
+  const order = (list: readonly { id: string }[]) => list.map((r) => r.id).join('');
+
+  it('stays after the row it stood after, once the list no longer holds it [ADM-04]', () => {
+    expect(order(withKept(rows('a', 'c'), [kept('b', 'a')]))).toBe('abc');
+    expect(order(withKept(rows('b', 'c'), [kept('a', null)]))).toBe('abc');
+    // Two in a row, and one the list holds again.
+    expect(order(withKept(rows('a', 'd'), [kept('b', 'a'), kept('c', 'b')]))).toBe('abcd');
+    expect(order(withKept(rows('a', 'b'), [kept('b', 'a')]))).toBe('ab');
   });
 });
 

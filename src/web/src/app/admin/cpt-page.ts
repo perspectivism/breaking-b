@@ -63,27 +63,20 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
       allow.
     </p>
     @if (cpt(); as c) {
-      @if (c.withdrawn) {
-        <p>
-          <app-status kind="caution">{{ c.withdrawn }}</app-status>
-        </p>
-      }
       <app-fold name="cpt-license" heading="License" [(open)]="open.license">
         <ng-container answer>
           <app-status [kind]="c.mode === 'none' ? 'muted' : 'neutral'">{{
             modeNames[c.mode]
           }}</app-status>
-          @if (c.chosen !== c.mode) {
+          @if (c.withdrawn; as why) {
+            <span class="line">
+              <app-status kind="caution">{{ notInForce(why) }}</app-status>
+            </span>
+          } @else if (c.chosen !== c.mode) {
             (chosen: {{ modeNames[c.chosen] }})
           }
-          @if (c.accepted; as a) {
-            <span class="line">
-              Accepted by {{ account.who(a.acceptedBy) }} on {{ when(a.acceptedAt) }}
-              @if (a.purpose !== c.mode) {
-                for {{ modeNames[a.purpose] ?? a.purpose }}
-              }
-              {{ a.endsOn ? '; ends ' + a.endsOn : '' }}
-            </span>
+          @if (acceptedText(c); as text) {
+            <span class="line">{{ text }}</span>
           }
         </ng-container>
         @if (c.accepted) {
@@ -447,6 +440,22 @@ export class CptPage {
       },
       'channels',
     );
+  }
+
+  /** Why the license accepted does not hold, with what to do: the server's words for an ended one only say when. */
+  protected notInForce(why: string): string {
+    return why.includes('accept') ? why : `${why} Accept it again to use CPT codes.`;
+  }
+
+  /** Who accepted the license, when, for what if that is not what is in force, and until when while it holds. */
+  protected acceptedText(cpt: Schemas['CptBody']): string {
+    const a = cpt.accepted;
+    if (!a) {
+      return '';
+    }
+    const use = a.purpose === cpt.mode ? '' : ` for ${modeNames[a.purpose] ?? a.purpose}`;
+    const ends = a.endsOn && !cpt.withdrawn ? `; ends ${a.endsOn}` : '';
+    return `Accepted by ${this.account.who(a.acceptedBy)} on ${when(a.acceptedAt)}${use}${ends}`;
   }
 
   private nowhere(cpt: Schemas['CptBody']): boolean {

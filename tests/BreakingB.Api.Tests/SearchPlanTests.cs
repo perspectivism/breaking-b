@@ -131,6 +131,30 @@ public sealed class SearchPlanTests : IAsyncLifetime
         Assert.True(found.Intersect(closest).Count() >= closest.Count * 0.9, $"Found {found.Intersect(closest).Count()} of the {closest.Count} closest.");
     }
 
+    // A year of claims has a date a day: every code on every date is one lookup in an index, in one statement.
+    [Fact]
+    [Trait("Req", "DESC-05")]
+    public async Task Descriptions_for_a_file_with_a_year_of_dates_read_indexes()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+        var keys = Enumerable.Range(0, 365).Select(i => (Code: i.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "Z", Date: new DateOnly(2026, 1, 1).AddDays(i))).ToList();
+        var parameters = new { codes = keys.Select(k => k.Code).ToArray(), dates = keys.Select(k => k.Date).ToArray(), levelOne = SearchService.LevelOneDatasets };
+        foreach (var (sql, tables) in new[]
+        {
+            (SearchService.ListedSql, new[] { "hcpcs_code" }),
+            (SearchService.ListedDentalSql, ["dental_description"]),
+            (SearchService.ListedLevelOneSql, ["cpt_description", "level_one_description"]),
+        })
+        {
+            var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + sql, parameters));
+            foreach (var table in tables)
+            {
+                Assert.Contains(table, plan, StringComparison.Ordinal);
+                Assert.False(plan.Contains($"Seq Scan on {table}", StringComparison.Ordinal), plan);
+            }
+        }
+    }
+
     [Theory]
     [Trait("Req", "CPT-02")]
     [Trait("Req", "CPT-03")]

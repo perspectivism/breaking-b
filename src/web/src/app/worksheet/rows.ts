@@ -269,7 +269,7 @@ export function columnSummary(columns: readonly Column[]): { kept: string[]; dro
 export function exportCsv(
   result: Pick<Schemas['PriceResponse'], 'lines' | 'note'> &
     Partial<Pick<Schemas['PriceResponse'], 'provisional' | 'supplied'>>,
-  describe: (code: string) => string,
+  describe: (code: string, date: string | null | undefined) => string,
   label: string,
 ): string {
   const note = result.note;
@@ -336,7 +336,7 @@ export function exportCsv(
       line.id,
       estimate,
       input.code ?? '',
-      describe(input.code ?? ''),
+      describe(input.code ?? '', input.dateOfService),
       (input.modifiers ?? []).join(' '),
       input.dateOfService ?? '',
       input.units === null || input.units === undefined ? '' : String(input.units),
@@ -353,9 +353,9 @@ export function exportCsv(
         line.unavailable?.text ?? '',
         // With no estimate to carry the not-covered item, the status comes from the coverage (CODE-06, DSN-06).
         [
-          ...(line.coverage?.notCovered ? ['Not covered'] : []),
-          ...line.attention.map((a) => a.text),
-        ].join('; '),
+          ...(line.coverage?.notCovered ? ['Not covered.'] : []),
+          ...line.attention.map((a) => a.text).filter((t) => t !== line.unavailable?.text),
+        ].join(' '),
         label,
         note,
       ]);
@@ -377,7 +377,7 @@ export function exportCsv(
         ...scenarios.map((s) => value(e.amounts['patientResponsibility'], s)),
         e.facts.dateBasis.text,
         unavailable.join('; '),
-        [...line.attention, ...e.attention].map((a) => a.text).join('; '),
+        [...line.attention, ...e.attention].map((a) => a.text).join(' '),
         label,
         note,
       ]);

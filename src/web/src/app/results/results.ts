@@ -561,8 +561,8 @@ export class Results {
 
   /** Downloads the estimate on screen; while edits are pending each row says Last priced estimate (WS-07). */
   protected exportLines(result: Schemas['PriceResponse']): void {
-    const describe = (code: string): string => {
-      const item = this.store.found().get(code);
+    const describe = (code: string, date: string | null | undefined): string => {
+      const item = this.store.item(code, date);
       return item ? this.preference.primary(item) : '';
     };
     const label = this.current() ? '' : 'Last priced estimate';

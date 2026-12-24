@@ -1255,8 +1255,8 @@ export class WorksheetPage {
     return this.fields(line).filter((f) => f !== 'charge');
   }
 
-  protected item(code: string): Schemas['SearchItem'] | null {
-    const item = this.store.found().get(code.trim().toUpperCase());
+  protected item(line: LineDraft): Schemas['SearchItem'] | null {
+    const item = this.store.item(line.code, line.dateOfService);
     return item && (item.descriptions?.length || item.description) ? item : null;
   }
 

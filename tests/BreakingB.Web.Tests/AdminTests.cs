@@ -502,7 +502,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
         await Expect(unusual).ToContainTextAsync("QC");
         await Expect(unusual).ToContainTextAsync("Waits for you to save it");
-        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not read yet: Claims Processing Manual, chapter 23");
+        // The many rules nothing is known for yet ask for nothing, so they are folded under those with a list.
+        var bilateral = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" });
+        await Expect(bilateral).ToHaveCountAsync(0);
+        await page.GetByText("rules without a list: not read yet", new() { Exact = false }).ClickAsync();
+        await Expect(bilateral).ToContainTextAsync("Not read yet: Claims Processing Manual, chapter 23");
+        await page.GetByText("rules without a list: not read yet", new() { Exact = false }).ClickAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
         await Expect(unusual.GetByRole(AriaRole.Link, new() { Name = "Read it in Medicare’s document" })).ToHaveAttributeAsync("href", "https://www.cms.gov/synthetic-chapter-12.pdf#page=7");
@@ -577,6 +582,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(changed.GetByText("Cleared. Choose Save the lists to finish.")).ToBeFocusedAsync();
         await saves.ClickAsync();
         await Expect(page.Locator("#lists-saved")).ToContainTextAsync("Saved.");
+        await page.GetByText("rules without a list", new() { Exact = false }).ClickAsync();
         await Expect(changed).ToContainTextAsync("Not named by Medicare");
 
         // The license needs nothing, so its row is closed and says who accepted it.
@@ -684,11 +690,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             }
 
             // A text that changed meanwhile: the new one shows, only its own tick goes, and the places ticked stay.
+            // Its row was closed since, ticked, which it says; the new text opens it.
             await page.GetByLabel("Web app", new() { Exact = true }).UncheckAsync();
             await foundry.UncheckAsync();
+            await cpt.Locator("summary").First.ClickAsync();
+            await Expect(cpt.Locator("summary").First).ToContainTextAsync("Ticked, not accepted yet");
             await connection.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license, first_read_at, last_read_at) SELECT repeat('8', 64), source_url, 'Synthetic license text, changed', license, at, at FROM (SELECT source_url, license, greatest(now(), last_read_at) + interval '1 minute' AS at FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC LIMIT 1) newest");
             await accept.PressAsync("Enter");
             await Expect(page.GetByText("the text has changed since you opened it. Read the new text.", new() { Exact = false })).ToBeVisibleAsync();
+            await Expect(cpt.Locator("summary").First).ToContainTextAsync("New text: read it, then tick it again");
             await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text, changed");
             await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).Not.ToBeCheckedAsync();
             await Expect(dentalBox).ToBeCheckedAsync();
@@ -802,7 +812,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var datasets = page.GetByLabel("Settings of single datasets, as JSON", new() { Exact = false });
         await datasets.FillAsync("""{"no-such-dataset": {"paused": true}}""");
         await save.ClickAsync();
-        await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: Data updates: ");
+        await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: More data settings: ");
         await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
         await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
         await page.OpenRowAsync("Data updates");
@@ -820,6 +830,247 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await row.GetByText("Full record").ClickAsync();
         await Expect(row).ToContainTextAsync("\"bulkJobHours\": 48");
         await Expect(row).ToContainTextAsync("Account ID");
+    }
+
+    // A save refused for a field in a closed row opens the row and shows the field, however far down it is (DSN-09).
+    [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(375, 700)]
+    [Trait("Req", "ADM-03")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_field_to_fix_in_a_closed_row_is_brought_into_view(int width, int height)
+    {
+        var page = await OpenAsync("/admin/settings");
+        await page.SetViewportSizeAsync(width, height);
+        await page.OpenRowAsync("AI features");
+        var field = page.GetByLabel("Most output tokens", new() { Exact = false }).First;
+        await field.FillAsync("0");
+        var row = page.Locator("summary").Filter(new() { HasText = "AI features" });
+        await row.PressAsync("Enter");
+        await Expect(field).ToBeHiddenAsync();
+        await page.EvaluateAsync("() => window.scrollTo(0, 0)");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).PressAsync("Enter");
+        await Expect(field).ToBeFocusedAsync();
+        await Expect(field).ToBeInViewportAsync(new() { Ratio = 1 });
+        await Expect(page.Locator(".save-bar [role=status]")).ToHaveTextAsync("Not saved: fix the field marked under AI features.");
+    }
+
+    // A closed row says what is saved, and that it holds a change that is not (ADM-03).
+    [Fact]
+    [Trait("Req", "ADM-03")]
+    public async Task A_closed_settings_row_says_what_is_saved_and_an_import_keeps_what_is_typed_elsewhere()
+    {
+        var page = await OpenAsync("/admin/settings");
+        ILocator Row(string name) => page.Locator("summary").Filter(new() { HasText = name });
+        var updates = Row("Data updates");
+        var saved = await updates.InnerTextAsync();
+        await page.OpenRowAsync("Data updates");
+        var every = page.GetByLabel("Check each dataset every, in hours (1 to 744)");
+        await every.FillAsync("7");
+        await Expect(updates).Not.ToContainTextAsync("not saved yet");
+        await updates.ClickAsync();
+        await Expect(updates).ToContainTextAsync("Changed, not saved yet");
+        Assert.Contains("Checks Medicare every 24 hours.", saved, StringComparison.Ordinal);
+        await Expect(updates).ToContainTextAsync("Checks Medicare every 24 hours.");
+        await page.OpenRowAsync("Bulk jobs");
+        await page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)").FillAsync("9999");
+        await Row("Bulk jobs").ClickAsync();
+        await Expect(Row("Bulk jobs")).ToContainTextAsync("Not saved: a field needs fixing");
+        await Expect(Row("Bulk jobs")).Not.ToContainTextAsync("9999");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        // What an import came to shows above the bar with Save, also when it is refused, at every width.
+        await page.OpenRowAsync("Export and import");
+        var said = page.Locator("#settings-file-said");
+        foreach (var width in new[] { 320, 1280 })
+        {
+            await page.SetViewportSizeAsync(width, 640);
+            await ImportAsync("not JSON", "The file is not a settings export.");
+            await ImportAsync("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 0}}}""", "Keep bulk jobs from 1 to 720 hours.");
+            await ImportAsync("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 36}}}""", "Imported: Bulk jobs.");
+        }
+
+        // Only what the file held is shown anew: the change typed in the other row is still there to save.
+        await Expect(Row("Bulk jobs")).ToContainTextAsync("Kept for 36 hours");
+        await Expect(Row("Bulk jobs")).Not.ToContainTextAsync("ot saved");
+        await Expect(updates).ToContainTextAsync("Changed, not saved yet");
+        await Expect(every).ToHaveValueAsync("7");
+
+        // Other tests start from the defaults.
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'retention'");
+
+        async Task ImportAsync(string text, string answer)
+        {
+            await page.GetByLabel("Import a settings file").SetInputFilesAsync(
+                new FilePayload { Name = "settings.json", MimeType = "application/json", Buffer = System.Text.Encoding.UTF8.GetBytes(text) });
+            await Expect(said).ToContainTextAsync(answer);
+            await page.WaitForFunctionAsync("() => document.getElementById('settings-file-said').getBoundingClientRect().bottom <= document.querySelector('.save-bar').getBoundingClientRect().top");
+        }
+    }
+
+    // Each button in a source's row goes as it is pressed, so the keyboard goes on from what it did (A11Y-01); a change
+    // typed in one row stays while another is started.
+    [Fact]
+    [Trait("Req", "ADM-05")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Changing_a_source_keeps_the_keyboard_and_every_draft()
+    {
+        var page = await OpenAsync("/admin/sources");
+        var one = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule" });
+        await page.OpenRowAsync("Ambulance fee schedule");
+        var move = one.GetByRole(AriaRole.Button, new() { Name = "Move landing pages" });
+        var pages = one.GetByLabel("New landing pages, one per line");
+        await move.PressAsync("Enter");
+        await Expect(pages).ToBeFocusedAsync();
+        await one.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).PressAsync("Enter");
+        await Expect(move).ToBeFocusedAsync();
+        await move.PressAsync("Enter");
+        await pages.FillAsync("https://www.cms.gov/synthetic-typed");
+
+        // Another row's change, saved for approval: titles are in order, and what waits is headed by one.
+        var titles = await page.Locator("app-fold .heading").AllInnerTextsAsync();
+        Assert.Equal(titles.Order(StringComparer.OrdinalIgnoreCase), titles, StringComparer.OrdinalIgnoreCase);
+        await page.OpenRowAsync("Clinical laboratory fee schedule");
+        var other = page.GetByRole(AriaRole.Region, new() { Name = "Clinical laboratory fee schedule" });
+        await other.GetByRole(AriaRole.Button, new() { Name = "Edit definition" }).PressAsync("Enter");
+        var yaml = other.GetByLabel("Definition, with a higher version");
+        await Expect(yaml).ToBeFocusedAsync();
+        await Expect(pages).ToHaveValueAsync("https://www.cms.gov/synthetic-typed");
+        var text = await yaml.InputValueAsync();
+        await yaml.FillAsync(new Regex(@"(?m)^version: \d+").Replace(text, "version: 9999"));
+        await other.GetByRole(AriaRole.Button, new() { Name = "Save for approval" }).PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Clinical laboratory fee schedule", Exact = true })).ToBeFocusedAsync();
+        var waiting = page.GetByRole(AriaRole.Region, new() { Name = "Clinical laboratory fee schedule, version 9999" });
+        await waiting.GetByRole(AriaRole.Button, new() { Name = "Reject" }).PressAsync("Enter");
+        await Expect(waiting).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Waiting for a decision" })).ToBeFocusedAsync();
+        await Expect(pages).ToHaveValueAsync("https://www.cms.gov/synthetic-typed");
+
+        // Closed, the row says that a change waits in it.
+        await page.Locator("summary").Filter(new() { HasText = "Ambulance fee schedule" }).First.ClickAsync();
+        await Expect(one.Locator("summary").First).ToContainTextAsync("A change not saved yet");
+    }
+
+    // A release acted on stays where it was, with what became of it, though the filter no longer finds it (ADM-04).
+    [Fact]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "A11Y-01")]
+    public async Task A_rejected_release_stays_in_its_place_and_changing_the_filter_opens_no_row()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            SELECT 'ambulance', 'Synthetic place ' || n, 2025, 'https://www.cms.gov/a', 'https://www.cms.gov/place-' || n || '.zip', 'held', 'parsed', 'validation', 'A check failed.' FROM generate_series(1, 12) n
+            """);
+        try
+        {
+            var page = await OpenAsync("/admin/releases");
+            await page.OpenRowAsync("Ambulance fee schedule: Synthetic place 6");
+            var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: Synthetic place 6", Exact = true });
+            await release.GetByRole(AriaRole.Button, new() { Name = "Reject" }).PressAsync("Enter");
+            await page.WaitForTimeoutAsync(600);
+            await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Reject release" }).PressAsync("Enter");
+            await Expect(release).ToContainTextAsync("Rejection waits for the next data check");
+            var before = await page.Locator("app-fold .heading").AllInnerTextsAsync();
+            await connection.ExecuteAsync(
+                """
+                UPDATE release.release SET status = 'rejected', held_stage = NULL, held_reason = NULL, held_detail = NULL WHERE name = 'Synthetic place 6';
+                INSERT INTO release.command_outcome (command_id, succeeded, detail)
+                  SELECT c.id, true, 'Rejected.' FROM ops.release_command c JOIN release.release r ON r.id = c.release_id WHERE r.name = 'Synthetic place 6';
+                """);
+            await Expect(release).ToContainTextAsync("Rejected: prices never use it.", new() { Timeout = 20_000 });
+            await Expect(release).ToBeInViewportAsync();
+            await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 })).ToBeFocusedAsync();
+            Assert.Equal(before, await page.Locator("app-fold .heading").AllInnerTextsAsync());
+
+            // Only the first list opens a row; what the Admin closes stays closed as the filter changes, and the row goes.
+            foreach (var open in await page.Locator("app-fold > details[open] > summary").AllAsync())
+            {
+                await page.Locator("app-fold > details[open] > summary").First.ClickAsync();
+            }
+
+            foreach (var filter in new[] { "", "held" })
+            {
+                await page.GetByLabel("Show").SelectOptionAsync(filter);
+                await Expect(page.Locator("app-fold").First).ToBeVisibleAsync();
+                await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(0);
+            }
+
+            await Expect(release).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            await connection.ExecuteAsync(
+                """
+                DELETE FROM release.command_outcome WHERE command_id IN (SELECT c.id FROM ops.release_command c JOIN release.release r ON r.id = c.release_id WHERE r.name LIKE 'Synthetic place %');
+                DELETE FROM ops.release_command WHERE release_id IN (SELECT id FROM release.release WHERE name LIKE 'Synthetic place %');
+                DELETE FROM release.release WHERE name LIKE 'Synthetic place %';
+                """);
+        }
+    }
+
+    // One reading of the status that fails takes nothing away: it says so, and is tried again (ADM-06).
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task A_status_that_cannot_be_read_again_keeps_the_page()
+    {
+        var page = await OpenAsync("/admin/status");
+        await page.OpenRowAsync("What you can price");
+        var row = page.Locator("app-fold > details").Filter(new() { HasText = "What you can price" });
+        await page.RouteAsync("**/api/v1/admin/status", route => route.AbortAsync());
+        await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{}" }));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).PressAsync("Enter");
+        var late = page.GetByText("This page could not be refreshed just now", new() { Exact = false });
+        await Expect(late).ToBeVisibleAsync();
+        await Expect(row).ToHaveAttributeAsync("open", "");
+        await page.UnrouteAsync("**/api/v1/admin/status");
+        await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+        await Expect(row).ToHaveAttributeAsync("open", "");
+    }
+
+    // A license that has ended says so in its row, and its payment lists, CPT content, neither show nor wait (CPT-04,
+    // CPT-10); what is typed in them stays while something else on the page is saved.
+    [Fact]
+    [Trait("Req", "ADM-02")]
+    [Trait("Req", "CPT-10")]
+    public async Task Lists_keep_what_is_typed_and_go_when_the_license_ends()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin' WHERE withdrawn_at IS NULL;
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by)
+              SELECT 'ama', 'download', sha256, source_url, 'admin' FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC, first_read_at DESC LIMIT 1;
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', '{"mode": "download"}', 'admin') ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            """);
+        try
+        {
+            var page = await OpenAsync("/admin/cpt");
+            var lists = page.Locator("summary").Filter(new() { HasText = "Payment modifiers and code lists" });
+            // The row opens by itself while a list waits, so a click here could close it.
+            await Expect(page.Locator("app-fold > details").Filter(new() { Has = lists })).ToHaveAttributeAsync("open", "");
+            var typed = page.GetByLabel("Use for Unusual services");
+            await typed.FillAsync("QX");
+            await page.OpenRowAsync("Where CPT codes show");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+            await Expect(page.GetByText("Places saved.", new() { Exact = false })).ToBeVisibleAsync();
+            await Expect(typed).ToHaveValueAsync("QX");
+
+            await connection.ExecuteAsync("UPDATE ops.license_acceptance SET ends_on = DATE '2000-01-01' WHERE withdrawn_at IS NULL AND license = 'ama'");
+            await page.ReloadAsync();
+            var license = page.Locator("summary").Filter(new() { HasText = "License" }).First;
+            await Expect(license).ToContainTextAsync("The license ended on 2000-01-01. Accept it again to use CPT codes.");
+            await Expect(license).Not.ToContainTextAsync("; ends");
+            await Expect(lists).ToContainTextAsync("Shown once you accept the license.");
+            await Expect(typed).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            await connection.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin' WHERE withdrawn_at IS NULL; DELETE FROM ops.setting WHERE key = 'cpt'");
+        }
     }
 
     // Sources lists many datasets, so a search finds one, and each keeps its pages and definition folded (ADM-05).

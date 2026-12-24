@@ -196,10 +196,14 @@ public sealed class AiSearchTests : IAsyncLifetime
         // A file that lists codes describes each from the same edition (DESC-05), and none to a caller not served them (CPT-10).
         await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         string[] codes = [Code(1), Code(2), Code(3)];
-        var listed = await SearchService.PrimaryAsync(connection, codes, new DateOnly(2025, 5, 1), levelOne: true);
-        Assert.Equal(("Synthetic fitting for an old cane", "AMA", "synthetic-2025.csv", 2025), (listed[Code(1)].Text, listed[Code(1)].Source, listed[Code(1)].File, listed[Code(1)].Edition));
-        Assert.Equal([Code(1), Code(2)], listed.Keys.Order(StringComparer.Ordinal));
-        Assert.Empty(await SearchService.PrimaryAsync(connection, codes, new DateOnly(2025, 5, 1), levelOne: false));
+        var (before, after) = (new DateOnly(2025, 5, 1), new DateOnly(2026, 5, 1));
+        (string, DateOnly)[] keys = [.. codes.SelectMany(c => new[] { (c, before), (c, after) })];
+        var listed = await SearchService.PrimaryAsync(connection, keys, levelOne: true);
+        var worded = listed[(Code(1), before)];
+        Assert.Equal(("Synthetic fitting for an old cane", "AMA", "synthetic-2025.csv", 2025), (worded.Text, worded.Source, worded.File, worded.Edition));
+        Assert.Equal("Synthetic fitting for a new cane", listed[(Code(1), after)].Text);
+        Assert.Equal([(Code(1), before), (Code(1), after), (Code(2), before), (Code(3), after)], listed.Keys.Order());
+        Assert.Empty(await SearchService.PrimaryAsync(connection, keys, levelOne: false));
     }
 
     [Fact]
@@ -222,12 +226,12 @@ public sealed class AiSearchTests : IAsyncLifetime
 
         await Index().RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(0, await ScalarAsync<int>(LicensedVectors));
-        Assert.Empty(await SearchService.PrimaryAsync(connection, [dental], Date, levelOne: true));
+        Assert.Empty(await SearchService.PrimaryAsync(connection, [(dental, Date)], levelOne: true));
 
         await connection.ExecuteAsync(
             "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
             new { BreakingB.Admin.DentalNotice.Sha256 });
-        Assert.Equal("ADA", (await SearchService.PrimaryAsync(connection, [dental], Date, levelOne: false))[dental].Source);
+        Assert.Equal("ADA", (await SearchService.PrimaryAsync(connection, [(dental, Date)], levelOne: false))[(dental, Date)].Source);
         await Index().RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, await ScalarAsync<int>(LicensedVectors));
         Assert.True(await FoundAsync());

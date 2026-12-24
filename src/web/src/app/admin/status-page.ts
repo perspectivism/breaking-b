@@ -28,13 +28,7 @@ const followEvery = 5000;
       Is Breaking B ready to price claims? Anything that needs you comes first. Below it, open a row
       for its details.
     </p>
-    @if (failed()) {
-      <app-read-failed
-        text="The status could not be read."
-        heading="status-title"
-        (again)="read()"
-      />
-    } @else if (status(); as s) {
+    @if (status(); as s) {
       <h2>Needs attention</h2>
       @if (s.warnings.length === 0) {
         <p><app-status kind="neutral">Nothing needs an Admin now.</app-status></p>
@@ -81,6 +75,15 @@ const followEvery = 5000;
         </button>
       </div>
       <p role="alert" class="error">{{ checkFailed() }}</p>
+      <!-- What was read stays, with its open rows: one failed reading says so and is tried again. -->
+      <p role="status">
+        @if (failed()) {
+          <app-status kind="caution"
+            >This page could not be refreshed just now, so it may be out of date. It tries again
+            every few seconds.</app-status
+          >
+        }
+      </p>
 
       <app-fold name="status-pricing" heading="What you can price">
         <ng-container answer>
@@ -293,6 +296,12 @@ const followEvery = 5000;
           </li>
         </ul>
       </app-fold>
+    } @else if (failed()) {
+      <app-read-failed
+        text="The status could not be read."
+        heading="status-title"
+        (again)="read()"
+      />
     } @else {
       <p class="hint" role="status">Reading the status…</p>
     }
@@ -376,21 +385,29 @@ export class StatusPage {
   }
 
   read(): void {
-    this.failed.set(false);
+    if (this.status() === null) {
+      this.failed.set(false);
+    }
     this.api.status().subscribe({
       next: (status) => {
+        this.failed.set(false);
         this.status.set(status);
-        clearTimeout(this.timer);
-        if (this.checking(status)) {
-          this.timer = setTimeout(() => {
-            this.read();
-          }, followEvery);
-        }
+        this.follow(this.checking(status));
       },
       error: () => {
         this.failed.set(true);
+        this.follow(this.status() !== null);
       },
     });
+  }
+
+  private follow(on: boolean): void {
+    clearTimeout(this.timer);
+    if (on) {
+      this.timer = setTimeout(() => {
+        this.read();
+      }, followEvery);
+    }
   }
 
   protected readonly problemsFirst = problemsFirst;

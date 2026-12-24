@@ -172,9 +172,12 @@ public static partial class PaymentModifiers
         return problems;
     }
 
-    /// <summary>Whether CPT content is enabled, as pricing sees it: the modifiers are shown and used only then (CPT-10).</summary>
-    public static Task<bool> EnabledAsync(NpgsqlConnection connection) =>
-        connection.QuerySingleAsync<bool>("SELECT coalesce((SELECT value ->> 'mode' FROM ops.setting WHERE key = 'cpt'), 'none') <> 'none'");
+    /// <summary>
+    /// Whether the CPT license is in force: the lists are CPT content, so they are shown and saved only then, not once it
+    /// has ended or CMS shows a new text (CPT-10).
+    /// </summary>
+    public static async Task<bool> EnabledAsync(NpgsqlConnection connection, DateOnly today) =>
+        (await CptState.ReadAsync(connection, today)).Licensed;
 
     /// <summary>The modifiers each role prices with: the confirmed ones, or the manual's before a confirmation.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> InUse(IReadOnlyList<PaymentModifierState> states) =>
@@ -197,11 +200,11 @@ public static partial class PaymentModifiers
     /// CPT content is not enabled, the confirmation has a problem, another Admin saved since, or CMS's lists are not those the Admin saw.
     /// </exception>
     public static async Task ConfirmAsync(
-        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>>? seen, string? shown = null)
+        NpgsqlConnection connection, string actor, IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers, IReadOnlyDictionary<string, IReadOnlyList<string>>? seen, DateOnly today, string? shown = null)
     {
-        if (!await EnabledAsync(connection))
+        if (!await EnabledAsync(connection, today))
         {
-            throw new AdminException("Enable CPT content first: the payment modifiers are CPT content.");
+            throw new AdminException("Accept the CPT license first: the payment modifiers are CPT content.");
         }
 
         if (Problems(modifiers) is { Count: > 0 } problems)

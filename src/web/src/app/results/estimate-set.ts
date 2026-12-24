@@ -376,7 +376,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             [estimate]="entry.estimate"
             [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
             [note]="note()"
-            [description]="description(entry.line.input.code)"
+            [description]="description(entry.line.input)"
             [summarized]="group.entries.length === 1"
           />
         }
@@ -518,8 +518,8 @@ export class EstimateSet {
     return !!key && this.store.changedAmounts().has(key);
   }
 
-  protected description(code: string | undefined): string | null {
-    const item = code ? this.store.found().get(code) : undefined;
+  protected description(line: Schemas['LineBody']): string | null {
+    const item = line.code ? this.store.item(line.code, line.dateOfService) : undefined;
     return item ? this.preference.primary(item) : null;
   }
 

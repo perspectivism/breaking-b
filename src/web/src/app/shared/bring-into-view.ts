@@ -93,6 +93,36 @@ export function visibleBottom(): number {
   return along ? box.top : saves ? save.top : window.innerHeight;
 }
 
+/**
+ * Runs once what changed is drawn and any row that opened for it has grown to its height: until then the page is too
+ * short to scroll to a field in it. Only transitions are waited for, which end; an animation may run on and on.
+ */
+export function afterLayout(act: () => void): void {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const growing =
+        typeof document.getAnimations === 'function'
+          ? document.getAnimations().filter((a) => a instanceof CSSTransition)
+          : [];
+      if (growing.length === 0) {
+        act();
+      } else {
+        void Promise.allSettled(growing.map((a) => a.finished)).then(act);
+      }
+    });
+  });
+}
+
+/** Scrolls just enough to show a message that lies below the window or under a bar along its bottom. */
+export function uncover(target: HTMLElement | null | undefined): void {
+  const gap = 8;
+  const hidden = target ? target.getBoundingClientRect().bottom + gap - visibleBottom() : 0;
+  if (hidden > 0) {
+    window.scrollBy({ top: hidden, behavior: 'instant' });
+    pageMoved();
+  }
+}
+
 /** Moves focus to an element and brings it into view, as a step or a result asks. */
 export function bringIntoView(
   target: HTMLElement | null | undefined,

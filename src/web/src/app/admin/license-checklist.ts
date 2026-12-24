@@ -39,6 +39,12 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
   };
 }
 
+/** Whether a license still to be accepted shows another text than it did in the list before. */
+function newText(license: License, before: readonly License[] | undefined): boolean {
+  const shown = before?.find((b) => b.id === license.id)?.textSha256;
+  return !license.holds && !!shown && shown !== license.textSha256;
+}
+
 /**
  * Every license this instance can accept (CPT-04, CPT-11, CPT-12, ADR 0047, ADR 0063): each with what it covers, its
  * text folded until asked for, and one box that accepts it and confirms its statements, which are listed beside the
@@ -93,12 +99,18 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
             (openChange)="fold(l.id, $event)"
           >
             <ng-container answer>
-              <ng-container
-                [ngTemplateOutlet]="state"
-                [ngTemplateOutletContext]="{ $implicit: l }"
-              />
-              @if (!l.holds && !l.withdrawn && !l.waiting) {
-                Not accepted
+              @if (!l.holds && chosen().includes(l.id)) {
+                Ticked, not accepted yet
+              } @else if (renewed().has(l.id)) {
+                <app-status kind="caution">New text: read it, then tick it again</app-status>
+              } @else {
+                <ng-container
+                  [ngTemplateOutlet]="state"
+                  [ngTemplateOutletContext]="{ $implicit: l }"
+                />
+                @if (!l.holds && !l.withdrawn && !l.waiting) {
+                  Not accepted
+                }
               }
             </ng-container>
             <!-- What withdrawing it came to, in its own row: the page is several screens long. -->
@@ -209,11 +221,29 @@ export class LicenseChecklist {
     () => this.offered().length > 0 && this.offered().every((l) => this.chosen().includes(l.id)),
   );
 
-  /** Whether each row is open: as first read, those not accepted; from then on, as the Admin leaves them. */
+  /**
+   * Whether each row is open: as first read, those not accepted; from then on, as the Admin leaves them, and one whose
+   * text has changed since, to read it.
+   */
   private readonly folded = linkedSignal<readonly License[], ReadonlyMap<string, boolean>>({
     source: this.licenses,
     computation: (list, before) =>
-      new Map(list.map((l) => [l.id, before?.value.get(l.id) ?? !l.holds])),
+      new Map(
+        list.map((l) => [
+          l.id,
+          newText(l, before?.source) || (before?.value.get(l.id) ?? !l.holds),
+        ]),
+      ),
+  });
+  /** The licenses whose text changed while the page was open, until each is accepted. */
+  protected readonly renewed = linkedSignal<readonly License[], ReadonlySet<string>>({
+    source: this.licenses,
+    computation: (list, before) =>
+      new Set(
+        list
+          .filter((l) => !l.holds && (before?.value.has(l.id) || newText(l, before?.source)))
+          .map((l) => l.id),
+      ),
   });
 
   protected opened(license: License): boolean {

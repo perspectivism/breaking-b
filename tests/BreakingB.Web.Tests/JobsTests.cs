@@ -239,7 +239,13 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var region = await lines.BoundingBoxAsync();
         var patient = await lines.GetByRole(AriaRole.Columnheader, new() { Name = "Patient responsibility, deductible met" }).BoundingBoxAsync();
         Assert.True(patient!.X + patient.Width <= region!.X + region.Width, $"The patient column ends at {patient.X + patient.Width}, past the table's edge at {region.X + region.Width}.");
-        Assert.Equal(1, await sold.Locator("td[data-label='Code']").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"));
+        Assert.Equal(1, await sold.Locator("td[data-label='Code'] .mono").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"));
+
+        // Under it, what the code is; the reason a line has no estimate is not said again as what needs attention.
+        await Expect(sold.Locator("td[data-label='Code'] .what")).ToHaveTextAsync(Csv("Description"));
+        var unpriced = csv.Single(r => r[Array.IndexOf(csv[0], "Code")] == "E9999");
+        Assert.NotEqual(string.Empty, unpriced[Array.IndexOf(csv[0], "Reason")]);
+        Assert.DoesNotContain(unpriced[Array.IndexOf(csv[0], "Reason")], unpriced[Array.IndexOf(csv[0], "Attention")], StringComparison.Ordinal);
 
         // Show every column adds the rest, each named as in the CSV download.
         await page.GetByLabel("Show every column").CheckAsync();

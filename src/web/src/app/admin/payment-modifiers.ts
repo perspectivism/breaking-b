@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
@@ -60,6 +61,16 @@ export function stateOf(role: Role): string {
   return role.status === 'notRead' && role.readOn ? 'notNamed' : role.status;
 }
 
+/** Whether a rule has a list to look at: not one whose document names nothing for it, or is not read yet. */
+export function hasList(role: Role): boolean {
+  return !['notNamed', 'notRead'].includes(stateOf(role));
+}
+
+/** What a rule's box starts with: the list saved, or Medicare's before the first. */
+export function given(role: Role): string {
+  return (role.status === 'toConfirm' ? role.found : (role.confirmed ?? role.found)).join(', ');
+}
+
 /**
  * The modifiers and codes that trigger a payment rule (ADR 0021): what Medicare's documents say, what changed since an
  * Admin confirmed them, and the list pricing uses. They are CPT content, so they show only while it is enabled. Every
@@ -67,7 +78,7 @@ export function stateOf(role: Role): string {
  */
 @Component({
   selector: 'app-payment-modifiers',
-  imports: [Fold, ReadFailed, Status],
+  imports: [Fold, NgTemplateOutlet, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <app-fold name="modifiers-title" heading="Payment modifiers and code lists" [(open)]="open">
@@ -124,127 +135,22 @@ export function stateOf(role: Role): string {
           <p role="status" class="hint" id="lists-notice" tabindex="-1">
             {{ atSave() ? '' : notice() }}
           </p>
-          <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Rule</th>
-                  <th scope="col">Medicare’s list</th>
-                  <th scope="col">List pricing uses</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of roles(); track r.role) {
-                  @let state = stateOf(r);
-                  <tr>
-                    <th scope="row">{{ r.name }}</th>
-                    <td>
-                      @if (r.found.length > 0) {
-                        <p class="mono">{{ r.found.join(', ') }}</p>
-                      } @else {
-                        <p>
-                          {{
-                            state === 'notRead'
-                              ? 'Not read yet: '
-                              : state === 'notNamed'
-                                ? 'Medicare names none in '
-                                : 'No longer named in '
-                          }}{{ nameOf(r) }}
-                        </p>
-                      }
-                      @if (r.status === 'changedByCms') {
-                        <!-- What changed, in full, never only that something did (ADR 0021). -->
-                        <dl class="changed-list">
-                          <dt>Added</dt>
-                          <dd class="mono">{{ (r.added ?? []).join(', ') || 'nothing' }}</dd>
-                          <dt>Removed</dt>
-                          <dd class="mono">{{ (r.removed ?? []).join(', ') || 'nothing' }}</dd>
-                          <dt>You confirmed</dt>
-                          <dd>{{ version(r.confirmedRevision, r.confirmedReadOn) }}</dd>
-                          <dt>Medicare’s now</dt>
-                          <dd>{{ version(r.revision, r.readOn) }}</dd>
-                        </dl>
-                      }
-                      @if (r.url) {
-                        <a
-                          [href]="r.url + (r.page ? '#page=' + r.page : '')"
-                          rel="noopener noreferrer"
-                          target="_blank"
-                          >Read it in Medicare’s document: {{ nameOf(r)
-                          }}{{ r.section ? ', section ' + r.section : ''
-                          }}{{ r.page ? ', page ' + r.page : '' }}</a
-                        >
-                      }
-                      @if (notes[r.role]; as note) {
-                        <p class="hint">{{ note }}</p>
-                      }
-                      @if (r.words) {
-                        <details>
-                          <summary>Medicare’s words</summary>
-                          <blockquote class="their-words">“{{ r.words }}”</blockquote>
-                        </details>
-                      }
-                    </td>
-                    <td>
-                      <label class="visually-hidden" [for]="'modifiers-' + r.role"
-                        >Use for {{ r.name }}</label
-                      >
-                      <input
-                        type="text"
-                        class="mono"
-                        autocomplete="off"
-                        [id]="'modifiers-' + r.role"
-                        [value]="draft()[r.role] ?? ''"
-                        (input)="edit(r.role, $any($event.target).value)"
-                      />
-                      @if (r.found.length > 0 && differs(r)) {
-                        @if (!draft()[r.role]) {
-                          <p class="hint">Blank: a claim that needs this list is not priced.</p>
-                        }
-                        <button type="button" (click)="put(r.role, r.found.join(', '))">
-                          Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
-                        </button>
-                      } @else if (r.status === 'changedByCms' && r.found.length === 0) {
-                        @if (draft()[r.role]) {
-                          <p class="hint">Medicare names nothing here any more.</p>
-                          <button type="button" (click)="put(r.role, '')">
-                            Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
-                          </button>
-                        } @else {
-                          <p class="hint" [id]="'put-' + r.role" tabindex="-1">
-                            Cleared. Choose Save the lists to finish.
-                          </p>
-                        }
-                      } @else if (filled().has(r.role)) {
-                        <p class="hint" [id]="'put-' + r.role" tabindex="-1">
-                          Medicare’s list is filled in. Choose Save the lists to finish.
-                        </p>
-                      }
-                    </td>
-                    <td>
-                      <app-status [kind]="kinds[state] ?? 'muted'">{{
-                        statuses[state]
-                      }}</app-status>
-                      @if (r.confirmedBy && r.confirmedAt) {
-                        <p class="hint">
-                          @if (r.status === 'changedByCms') {
-                            Pricing still uses the list saved
-                          } @else {
-                            Saved
-                          }
-                          by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
-                        </p>
-                      }
-                      @if (r.changedByAdmin && state !== 'blank') {
-                        <p class="hint">Differs from Medicare’s list</p>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+          @if (named().length > 0) {
+            <ng-container
+              [ngTemplateOutlet]="table"
+              [ngTemplateOutletContext]="{ $implicit: named(), label: 'Payment modifiers' }"
+            />
+          }
+          @if (others().length > 0) {
+            <!-- Most rules at first, and none asks for anything: folded, so what waits is not lost among them. -->
+            <details [open]="showOthers()" (toggle)="showOthers.set($any($event.target).open)">
+              <summary>{{ othersText() }}</summary>
+              <ng-container
+                [ngTemplateOutlet]="table"
+                [ngTemplateOutletContext]="{ $implicit: others(), label: 'Rules without a list' }"
+              />
+            </details>
+          }
           @for (w of b.warnings; track w) {
             <p>
               <app-status kind="caution">{{ w }}</app-status>
@@ -300,6 +206,128 @@ export function stateOf(role: Role): string {
         />
       }
     </app-fold>
+
+    <ng-template #table let-list let-label="label">
+      <div class="scroll" tabindex="0" role="region" [attr.aria-label]="label">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Rule</th>
+              <th scope="col">Medicare’s list</th>
+              <th scope="col">List pricing uses</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rules(list); track r.role) {
+              @let state = stateOf(r);
+              <tr>
+                <th scope="row">{{ r.name }}</th>
+                <td>
+                  @if (r.found.length > 0) {
+                    <p class="mono">{{ r.found.join(', ') }}</p>
+                  } @else {
+                    <p>
+                      {{
+                        state === 'notRead'
+                          ? 'Not read yet: '
+                          : state === 'notNamed'
+                            ? 'Medicare names none in '
+                            : 'No longer named in '
+                      }}{{ nameOf(r) }}
+                    </p>
+                  }
+                  @if (r.status === 'changedByCms') {
+                    <!-- What changed, in full, never only that something did (ADR 0021). -->
+                    <dl class="changed-list">
+                      <dt>Added</dt>
+                      <dd class="mono">{{ (r.added ?? []).join(', ') || 'nothing' }}</dd>
+                      <dt>Removed</dt>
+                      <dd class="mono">{{ (r.removed ?? []).join(', ') || 'nothing' }}</dd>
+                      <dt>You confirmed</dt>
+                      <dd>{{ version(r.confirmedRevision, r.confirmedReadOn) }}</dd>
+                      <dt>Medicare’s now</dt>
+                      <dd>{{ version(r.revision, r.readOn) }}</dd>
+                    </dl>
+                  }
+                  @if (r.url) {
+                    <a
+                      [href]="r.url + (r.page ? '#page=' + r.page : '')"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                      >Read it in Medicare’s document: {{ nameOf(r)
+                      }}{{ r.section ? ', section ' + r.section : ''
+                      }}{{ r.page ? ', page ' + r.page : '' }}</a
+                    >
+                  }
+                  @if (notes[r.role]; as note) {
+                    <p class="hint">{{ note }}</p>
+                  }
+                  @if (r.words) {
+                    <details>
+                      <summary>Medicare’s words</summary>
+                      <blockquote class="their-words">“{{ r.words }}”</blockquote>
+                    </details>
+                  }
+                </td>
+                <td>
+                  <label class="visually-hidden" [for]="'modifiers-' + r.role"
+                    >Use for {{ r.name }}</label
+                  >
+                  <input
+                    type="text"
+                    class="mono"
+                    autocomplete="off"
+                    [id]="'modifiers-' + r.role"
+                    [value]="draft()[r.role] ?? ''"
+                    (input)="edit(r.role, $any($event.target).value)"
+                  />
+                  @if (r.found.length > 0 && differs(r)) {
+                    @if (!draft()[r.role]) {
+                      <p class="hint">Blank: a claim that needs this list is not priced.</p>
+                    }
+                    <button type="button" (click)="put(r.role, r.found.join(', '))">
+                      Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
+                    </button>
+                  } @else if (r.status === 'changedByCms' && r.found.length === 0) {
+                    @if (draft()[r.role]) {
+                      <p class="hint">Medicare names nothing here any more.</p>
+                      <button type="button" (click)="put(r.role, '')">
+                        Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
+                      </button>
+                    } @else {
+                      <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                        Cleared. Choose Save the lists to finish.
+                      </p>
+                    }
+                  } @else if (filled().has(r.role)) {
+                    <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                      Medicare’s list is filled in. Choose Save the lists to finish.
+                    </p>
+                  }
+                </td>
+                <td>
+                  <app-status [kind]="kinds[state] ?? 'muted'">{{ statuses[state] }}</app-status>
+                  @if (r.confirmedBy && r.confirmedAt) {
+                    <p class="hint">
+                      @if (r.status === 'changedByCms') {
+                        Pricing still uses the list saved
+                      } @else {
+                        Saved
+                      }
+                      by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
+                    </p>
+                  }
+                  @if (r.changedByAdmin && state !== 'blank') {
+                    <p class="hint">Differs from Medicare’s list</p>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </ng-template>
   `,
 })
 export class PaymentModifiers {
@@ -342,6 +370,20 @@ export class PaymentModifiers {
     ),
   );
 
+  /** Those with a list, Medicare's or one saved here; and the rest, which no document read so far names anything for. */
+  protected readonly named = computed(() => this.roles().filter(hasList));
+  protected readonly others = computed(() => this.roles().filter((r) => !hasList(r)));
+  protected readonly showOthers = signal(false);
+  protected readonly othersText = computed(() => {
+    const [all, unread] = [this.others(), this.others().filter((r) => stateOf(r) === 'notRead')];
+    const rules = `${String(all.length)} ${all.length === 1 ? 'rule' : 'rules'} without a list`;
+    return unread.length === 0
+      ? `${rules}: Medicare’s documents name none`
+      : `${rules}: ${unread.length === all.length ? '' : `${String(unread.length)} `}not read yet from Medicare’s documents`;
+  });
+  /** What a template's rows are, which it cannot say itself. */
+  protected readonly rules = (list: unknown): readonly Role[] => list as readonly Role[];
+
   /** The rules for which Medicare's list is not in use, though nobody chose that. */
   protected readonly waiting = computed(() =>
     this.roles().filter(
@@ -377,12 +419,15 @@ export class PaymentModifiers {
     this.read();
   }
 
-  /** Reads again, after a change to CPT content on the page. */
-  read(): void {
+  /**
+   * Reads again, after a change to CPT content on the page: what is typed here and not saved stays, unless `fresh` asks
+   * for the boxes as they are now.
+   */
+  read(fresh = false): void {
     this.failed.set(false);
     this.api.paymentModifiers().subscribe({
       next: (body) => {
-        this.show(body);
+        this.show(body, !fresh);
       },
       error: () => {
         this.failed.set(true);
@@ -491,27 +536,33 @@ export class PaymentModifiers {
         focusLater(below ? 'lists-saved' : 'lists-notice');
         // Read since the page was opened: the boxes are filled again from what Medicare says now.
         if (text.startsWith('Nothing was saved.')) {
-          this.read();
+          this.read(true);
         }
       },
     });
   }
 
-  private show(body: Schemas['PaymentModifiersBody']): void {
+  private show(body: Schemas['PaymentModifiersBody'], keep = false): void {
+    // They are CPT content, so nothing typed stays once the license does not hold.
+    const [boxes, before] = [
+      this.draft(),
+      this.body()?.enabled && body.enabled ? this.roles() : [],
+    ];
+    const typed = keep
+      ? before
+          .map((r) => [r.role, boxes[r.role] ?? ''] as const)
+          .filter(([role, text]) => before.some((r) => r.role === role && given(r) !== text))
+      : [];
     const waited = this.waiting().length > 0;
     this.failed.set(false);
-    this.filled.set(new Set());
+    this.filled.update((f) => new Set([...f].filter((role) => typed.some(([r]) => r === role))));
     this.body.set(body);
     if (!waited && this.waiting().length > 0) {
       this.open.set(true);
     }
-    this.draft.set(
-      Object.fromEntries(
-        body.roles.map((r: Role) => [
-          r.role,
-          (r.status === 'toConfirm' ? r.found : (r.confirmed ?? r.found)).join(', '),
-        ]),
-      ),
-    );
+    this.draft.set({
+      ...Object.fromEntries(body.roles.map((r: Role) => [r.role, given(r)])),
+      ...Object.fromEntries(typed),
+    });
   }
 }

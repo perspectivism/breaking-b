@@ -225,9 +225,38 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal("none", page.GetProperty("mode").GetString());
         Assert.Equal("download", page.GetProperty("chosen").GetString());
         Assert.False(string.IsNullOrEmpty(page.GetProperty("withdrawn").GetString()));
+        // The payment lists are CPT content: not shown, nor saved, under a license no longer in force.
+        Assert.False((await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers"))).GetProperty("enabled").GetBoolean());
         Assert.Contains(
             (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray(),
             w => w.GetProperty("kind").GetString() == "cpt_withdrawn");
+    }
+
+    // Files on hold for different reasons are counted in one sentence, not one for each reason.
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task Files_on_hold_are_counted_once()
+    {
+        await CountAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve, failed_runs) VALUES ('on-hold', 'Synthetic on hold', true, true, 1) RETURNING 1::bigint");
+        try
+        {
+            async Task<IReadOnlyList<string>> OnHoldAsync() =>
+                [.. (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray()
+                    .Where(w => w.GetProperty("kind").GetString() == "held").Select(w => w.GetProperty("text").GetString()!)];
+            await CountAsync(
+                """
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+                SELECT 'on-hold', 'Synthetic hold ' || r, 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/hold-' || r || '.zip', 'held', 'parsed', r, 'Synthetic.'
+                FROM unnest(ARRAY['approval', 'layout', 'validation']) r RETURNING 1::bigint
+                """);
+            var said = Assert.Single(await OnHoldAsync());
+            Assert.Matches("^[0-9]+ of Medicare's files are on hold and may need you\\.$", said);
+        }
+        finally
+        {
+            await CountAsync("WITH gone AS (DELETE FROM release.release WHERE dataset_id = 'on-hold') SELECT 1::bigint");
+            await CountAsync("DELETE FROM release.dataset WHERE id = 'on-hold' RETURNING 1::bigint");
+        }
     }
 
     // The load's message sends people to Status for a failed check, so Status says which, whatever made it fail.
@@ -448,7 +477,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.DoesNotContain("QA", hidden.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(PaymentModifiers.Roles.Count, hidden.GetProperty("roles").GetArrayLength());
         var seen = new Dictionary<string, string[]>();
-        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All() }), "Enable CPT content first");
+        await Refused(await Put("/cpt/payment-modifiers", new { seen, modifiers = All() }), "Accept the CPT license first");
 
         await AcceptDownloadAsync();
         var read = await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers"));

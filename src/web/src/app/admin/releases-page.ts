@@ -147,14 +147,23 @@ const outcomes: Readonly<Partial<Record<string, string>>> = {
   reject: 'Rejected: prices never use it.',
   roll_back: 'Rolled back: prices no longer use it.',
 };
-/** The same in a word, for a release that left the list. */
-const doneWords: Readonly<Partial<Record<string, string>>> = {
-  approve: 'approved',
-  keep: 'kept',
-  reject: 'rejected',
-  retry: 'loaded',
-  roll_back: 'rolled back',
-};
+
+/** A release that left the list once ingestion did what was asked of it here, and the row it stood after. */
+export interface Kept {
+  readonly release: Release;
+  readonly after: string | null;
+}
+
+/** The list with the rows kept in it, each where it stood, so nothing moves or goes under a person's hands. */
+export function withKept(list: readonly Release[], kept: readonly Kept[]): readonly Release[] {
+  const rows = [...list];
+  for (const { release, after } of kept) {
+    if (!rows.some((r) => r.id === release.id)) {
+      rows.splice(rows.findIndex((r) => r.id === after) + 1, 0, release);
+    }
+  }
+  return rows;
+}
 
 /** The kind of problem: a file never retrieved is a download that failed, not a file that cannot be used. */
 export function heldWhy(release: Held): string {
@@ -530,7 +539,14 @@ export class ReleasesPage {
     new Map(),
   );
   protected readonly queued = computed(() => (this.releases() ?? []).filter((r) => r.queued));
-  protected readonly listed = computed(() => (this.releases() ?? []).filter((r) => !r.queued));
+  /** Releases acted on here that the filter no longer finds: shown with their new state until it is changed. */
+  private readonly kept = signal<readonly Kept[]>([]);
+  protected readonly listed = computed(() =>
+    withKept(
+      (this.releases() ?? []).filter((r) => !r.queued),
+      this.kept(),
+    ),
+  );
   /** Held releases that trying again can help: their file could not be downloaded or read, or something else failed. */
   protected readonly retryable = computed(() =>
     this.listed().filter(
@@ -610,12 +626,25 @@ export class ReleasesPage {
       .releases(filter === 'findings' ? undefined : filter || undefined, filter === 'findings')
       .subscribe({
         next: (response) => {
-          this.update(response.releases);
-          if (this.releases() === null) {
-            this.openFirst(response.releases);
+          const gone = this.leaving(response.releases);
+          if (gone.length === 0) {
+            this.kept.set([]);
+            this.take(response.releases);
+            return;
           }
-          this.releases.set(response.releases);
-          this.recheck(response.releases);
+          // What became of them is asked for before the list changes, so their rows never go.
+          this.api.releases().subscribe({
+            next: (all) => {
+              if (filter === this.filter()) {
+                this.keep(gone, all.releases);
+                this.take(response.releases);
+              }
+            },
+            error: () => {
+              // The rows stay as they are until the next reading, which asks again.
+              this.recheck(this.releases() ?? []);
+            },
+          });
         },
         error: () => {
           this.failed.set(true);
@@ -623,7 +652,37 @@ export class ReleasesPage {
       });
   }
 
-  /** The rows that are open: as a list is first shown, the first that needs an Admin; from then on, as the Admin leaves them. */
+  private take(list: readonly Release[]): void {
+    const rows = withKept(list, this.kept());
+    this.update(rows);
+    if (!this.looked) {
+      this.looked = true;
+      this.openFirst(list);
+    }
+    this.releases.set(list);
+    this.recheck(rows);
+  }
+
+  /** The rows shown here that an action was asked for, and that this list no longer holds. */
+  private leaving(next: readonly Release[]): string[] {
+    return this.listed()
+      .map((r) => r.id)
+      .filter((id) => this.sent().has(id) && !next.some((r) => r.id === id));
+  }
+
+  private keep(ids: readonly string[], all: readonly Release[]): void {
+    const rows = this.listed();
+    this.kept.set(
+      rows.flatMap((row, i) => {
+        const now = ids.includes(row.id) ? all.find((r) => r.id === row.id) : undefined;
+        return now ? [{ release: now, after: rows[i - 1]?.id ?? null }] : [];
+      }),
+    );
+  }
+
+  /** Whether the page has shown a list: only its first opens a row, so none opens as the filter changes. */
+  private looked = false;
+  /** The rows that are open: as the page is first read, the first that needs an Admin; from then on, as the Admin leaves them. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
 
   protected fold(id: string, open: boolean): void {
@@ -652,11 +711,10 @@ export class ReleasesPage {
     return release.pending !== null || this.sending().has(release.id);
   }
 
-  /** Says, in each card, when ingestion has done what was asked; a release no longer listed is said above. */
+  /** Says, in each card, when ingestion has done what was asked. */
   private update(next: readonly Release[]): void {
-    const previous = this.releases() ?? [];
+    const previous = [...this.queued(), ...this.listed()];
     const messages = new Map(this.sent());
-    const gone: string[] = [];
     // Its button goes when the action is done, and focus with it, if it was there.
     const focused = (id: string) =>
       document
@@ -671,13 +729,16 @@ export class ReleasesPage {
       }
       if (now === undefined) {
         messages.delete(id);
-        if (before) {
-          gone.push(`${before.name}: ${doneWords[this.actions.get(id) ?? ''] ?? 'done'}`);
-          if (focused(id)) {
-            focusLater('releases-notice');
-          }
+        if (before && focused(id)) {
+          focusLater('releases-notice');
         }
-      } else if (now.pending === null && before?.pending) {
+      } else if (
+        now.pending === null &&
+        // It may be done before the page ever saw it waiting.
+        (before?.pending ||
+          before?.status !== now.status ||
+          before.findingsOpen !== now.findingsOpen)
+      ) {
         messages.set(
           id,
           now.status === 'held'
@@ -691,11 +752,6 @@ export class ReleasesPage {
       }
     }
     this.sent.set(messages);
-    if (gone.length > 0) {
-      this.notice.set(
-        `${gone.join('; ')}. No longer shown here: choose All to see ${gone.length === 1 ? 'it' : 'them'}.`,
-      );
-    }
   }
 
   /**
@@ -715,6 +771,7 @@ export class ReleasesPage {
 
   protected show(status: string): void {
     this.filter.set(status);
+    this.kept.set([]);
     this.releases.set(null);
     this.read();
   }

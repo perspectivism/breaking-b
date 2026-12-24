@@ -146,8 +146,13 @@ export class WorksheetStore {
   /** Whether provisional estimates as of reference dates are requested (ENG-12). */
   readonly provisional = computed(() => this.accepted().length > 0);
   readonly needs = signal<ReadonlyMap<string, LineNeeds>>(new Map());
-  /** Each code's descriptions, from search, while the page is open (DESC-01). */
-  readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
+  /** Each code's descriptions on a date of service, from search, while the page is open (DESC-01). */
+  private readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
+
+  /** A code's descriptions on a line's date of service, whose edition words it (CPT-03); today's without a whole date. */
+  item(code: string, date: string | null | undefined): Schemas['SearchItem'] | undefined {
+    return this.found().get(described(normalize(inputShapes.code, code), date));
+  }
   /** The date search looks codes up for: the first line's date of service, or today. */
   readonly searchDate = computed(() => {
     const date = this.worksheet().lines[0]?.dateOfService ?? '';
@@ -380,7 +385,7 @@ export class WorksheetStore {
 
   /** Adds a code chosen in search: into an empty line if there is one, else as a new line. */
   addFromSearch(item: Schemas['SearchItem']): void {
-    this.found.update((f) => new Map(f).set(item.code, item));
+    this.found.update((f) => new Map(f).set(described(item.code, this.searchDate()), item));
     this.addCode(item.code);
   }
 
@@ -866,20 +871,26 @@ export class WorksheetStore {
     const known = untracked(() => this.found());
     for (const line of lines) {
       const code = normalize(inputShapes.code, line.code);
-      if (!matches(inputShapes.code, code) || known.has(code)) {
+      const key = described(code, line.dateOfService);
+      if (!matches(inputShapes.code, code) || known.has(key)) {
         continue;
       }
-      const pending = { code, description: null, shortDescription: null, matched: '' };
-      untracked(() => {
-        this.found.update((f) => new Map(f).set(code, pending));
-      });
+      const none = { code, description: null, shortDescription: null, matched: '' };
+      // Until the answer for this date comes, another date's stands, so the line does not lose its words for a moment.
+      const before = [...known.values()].reverse().find((i) => i.code === code);
+      const keep = (item: Schemas['SearchItem']): void => {
+        untracked(() => {
+          this.found.update((f) => new Map(f).set(key, item));
+        });
+      };
+      keep(before ?? none);
       // As a code only: a line's code may come from a file, so it is never sent to an AI model (WS-05).
-      this.api.searchCodes(code, line.dateOfService || today(), true).subscribe({
+      this.api.searchCodes(code, dateFor(line.dateOfService), true).subscribe({
         next: (r) => {
-          const item = r.items.find((i) => i.code === code);
-          if (item) {
-            this.found.update((f) => new Map(f).set(code, item));
-          }
+          keep(r.items.find((i) => i.code === code) ?? none);
+        },
+        error: () => {
+          keep(none);
         },
       });
     }
@@ -909,6 +920,16 @@ export class WorksheetStore {
 }
 
 /** Whether two worksheets hold the same values. */
+/** The date a code is looked up on: the one given, or today while none is typed in full. */
+function dateFor(date: string | null | undefined): string {
+  return date && wholeDate(date) ? date : today();
+}
+
+/** The key of a code's descriptions on a date. */
+function described(code: string, date: string | null | undefined): string {
+  return `${code} ${dateFor(date)}`;
+}
+
 function same(a: Worksheet, b: Worksheet): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

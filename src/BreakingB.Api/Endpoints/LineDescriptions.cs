@@ -14,7 +14,7 @@ internal sealed class LineDescriptions(NpgsqlConnection connection, bool levelOn
     // Enough for any ordinary job; a longer one starts over, so memory stays bounded.
     private const int MostHeld = 20_000;
 
-    private readonly Dictionary<(DateOnly Date, string Code), DescriptionItem?> held = [];
+    private readonly Dictionary<(string Code, DateOnly Date), DescriptionItem?> held = [];
 
     public async Task<IReadOnlyList<JobLineResult>> AddAsync(IReadOnlyList<JobLineResult> lines)
     {
@@ -23,13 +23,13 @@ internal sealed class LineDescriptions(NpgsqlConnection connection, bool levelOn
             held.Clear();
         }
 
-        var missing = lines.Select(Key).OfType<(DateOnly Date, string Code)>().Where(k => !held.ContainsKey(k)).Distinct();
-        foreach (var day in missing.GroupBy(k => k.Date).ToList())
+        var missing = lines.Select(Key).OfType<(string Code, DateOnly Date)>().Where(k => !held.ContainsKey(k)).Distinct().ToList();
+        if (missing.Count > 0)
         {
-            var found = await SearchService.PrimaryAsync(connection, [.. day.Select(k => k.Code)], day.Key, levelOne);
-            foreach (var key in day)
+            var found = await SearchService.PrimaryAsync(connection, missing, levelOne);
+            foreach (var key in missing)
             {
-                held[key] = found.GetValueOrDefault(key.Code);
+                held[key] = found.GetValueOrDefault(key);
             }
         }
 
@@ -41,6 +41,6 @@ internal sealed class LineDescriptions(NpgsqlConnection connection, bool levelOn
         ];
     }
 
-    private static (DateOnly Date, string Code)? Key(JobLineResult line) =>
-        line.Input is { Code: { Length: > 0 } code, DateOfService: { } date } ? (date, code) : null;
+    private static (string Code, DateOnly Date)? Key(JobLineResult line) =>
+        line.Input is { Code: { Length: > 0 } code, DateOfService: { } date } ? (code, date) : null;
 }

@@ -574,12 +574,12 @@ Desktop, with the mapping screen open:
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
-| Settings | A row each for data updates, **More data settings** (what few people change), bulk jobs, AI features, and export and import, showing what is set | One **Save changes** for every section, export, import |
+| Settings | A row each for data updates, **More data settings** (what few people change), bulk jobs, AI features, and export and import, showing what is saved and whether a change is not | One **Save changes** for every section, export, import |
 | Roles | Who has which role, read-only | Open in Entra |
 | Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
-| Sources | Changes that wait for a decision, then a row for each dataset, those whose pages cannot be read first and open | Search, move pages, edit the definition |
+| Sources | Changes that wait for a decision, then a row for each dataset, by title, those whose pages cannot be read first and open | Search, move pages, edit the definition |
 
-The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other.
+The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other. A release acted on stays in its place, with what became of it, until the filter changes. Rules without a list, most of the payment modifiers at first, are folded under those with one.
 
 Each opens in the same frame as Mappings, beside the menu:
 

@@ -15,10 +15,10 @@ public sealed record PaymentModifiersBody(
     [Description("Which confirmation the lists show, to send back when saving; empty before the first.")]
     public string Version { get; init; } = "";
 
-    public static async Task<PaymentModifiersBody> ReadAsync(NpgsqlConnection connection)
+    public static async Task<PaymentModifiersBody> ReadAsync(NpgsqlConnection connection, DateOnly today)
     {
         var states = await PaymentModifiers.ReadAsync(connection);
-        return await PaymentModifiers.EnabledAsync(connection)
+        return await PaymentModifiers.EnabledAsync(connection, today)
             ? new(true, states, PaymentModifiers.Warnings(PaymentModifiers.InUse(states))) { Version = PaymentModifiers.VersionOf(states) }
             : new(false, [.. states.Select(s => s with { Found = [], Words = null, Confirmed = null, ConfirmedFromCms = null })], []);
     }
@@ -159,12 +159,15 @@ public sealed record AdminStatus(
             warnings.Add(new("no_admin", "No one holds the Admin role. Assign one in Entra to keep this instance managed.", "roles"));
         }
 
-        // Each held release's own notice below says which and why, so only those waiting for a license are counted here.
-        foreach (var (reason, count) in held.Where(h => h.Reason == "license" || notices.All(n => n.Kind != "held")))
+        if (held.Where(h => h.Reason == "license").Sum(h => h.Count) is > 0 and var unlicensed)
         {
-            warnings.Add(reason == "license"
-                ? new("license", $"{Files(count, "waits", "wait")} for a license nobody has accepted.", "licenses")
-                : new("held", $"{Files(count, "is", "are")} on hold and may need you.", "releases"));
+            warnings.Add(new("license", $"{Files(unlicensed, "waits", "wait")} for a license nobody has accepted.", "licenses"));
+        }
+
+        // Each other held release's own notice below says which and why; without one, they are counted here, once.
+        if (notices.All(n => n.Kind != "held") && held.Where(h => h.Reason != "license").Sum(h => h.Count) is > 0 and var onHold)
+        {
+            warnings.Add(new("held", $"{Files(onHold, "is", "are")} on hold and may need you.", "releases"));
         }
 
         if (cpt.Withdrawn is { } withdrawn)

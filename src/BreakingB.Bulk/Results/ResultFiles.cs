@@ -86,17 +86,18 @@ public static class ResultFiles
             estimate?.Facts.ChargeReview.Status,
             estimate?.Facts.ChargeReview.Reason.Text,
             used?.Coverage?.Text,
-            Attention(used, estimate),
+            Attention(used, estimate, line.Reason?.Text),
             line.BundleId,
         ]);
     }
 
     // What could change the line's amounts or leave them incomplete, such as a coding edit not checked (RES-04), and that
-    // Medicare does not cover the code (CODE-06), as the worksheet's own CSV says it.
-    private static string Attention(LineBodyResult? line, EstimateBody? estimate)
+    // Medicare does not cover the code (CODE-06), as the worksheet's own CSV says it. Each is a whole sentence; the one the
+    // Reason column says already is left out.
+    private static string Attention(LineBodyResult? line, EstimateBody? estimate, string? reason)
     {
-        var items = (line?.Attention ?? []).Concat(estimate?.Attention ?? []).Select(a => a.Text);
-        return string.Join("; ", line?.Coverage is { NotCovered: true } && estimate is null ? items.Prepend("Not covered") : items);
+        var items = (line?.Attention ?? []).Concat(estimate?.Attention ?? []).Select(a => a.Text).Where(t => t != reason);
+        return string.Join(' ', line?.Coverage is { NotCovered: true } && estimate is null ? items.Prepend("Not covered.") : items);
     }
 
     /// <summary>The line items, streamed.</summary>

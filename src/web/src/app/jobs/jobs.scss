@@ -168,6 +168,14 @@ button.bar[aria-pressed="true"] {
   }
 }
 
+// What the code is, under it.
+.what {
+  display: block;
+  max-width: 18rem;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
 .reason-text {
   display: block;
   font-weight: normal;

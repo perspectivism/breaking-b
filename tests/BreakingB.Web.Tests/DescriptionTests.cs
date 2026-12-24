@@ -80,6 +80,41 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = App.Rollator }).Locator(".matched")).ToHaveCountAsync(0);
     }
 
+    // The date of service chooses the edition whose words a line shows (CPT-03); a code that edition lacks has none.
+    [Fact]
+    [Trait("Req", "CPT-03")]
+    [Trait("Req", "DESC-01")]
+    public async Task A_line_is_described_as_of_its_own_date()
+    {
+        var page = await web.OpenAsync(1280, identity: $"dated-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        // A code in the Level I shape with a letter no AMA format uses, and synthetic words, by the date asked for.
+        var code = "0001" + "Z";
+        await page.RouteAsync("**/api/v1/codes/search", async route =>
+        {
+            var year = System.Text.RegularExpressions.Regex.Match(route.Request.PostData ?? "", "\"date\":\"([0-9]{4})").Groups[1].Value;
+            await route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = year == "2024" ? """{"items":[],"next":null,"load":null}""" : $$"""
+                    {"items":[{"code":"{{code}}","description":"Synthetic words of {{year}}","shortDescription":null,"matched":"exact",
+                      "descriptions":[{"text":"Synthetic words of {{year}}","type":"long","source":"AMA","file":"synthetic.csv","edition":{{year}}}],"matchedDescription":null}],"next":null,"load":null}
+                    """,
+            });
+        });
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line", Exact = true }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(code);
+        var words = page.Locator(".line .description");
+        await Expect(words).ToHaveTextAsync("Synthetic words of 2026");
+        await page.GetByLabel("Line 1 date of service").FillAsync("2025-08-01");
+        await Expect(words).ToHaveTextAsync("Synthetic words of 2025");
+        await page.GetByLabel("Line 1 date of service").FillAsync("2024-08-01");
+        await Expect(words).ToHaveCountAsync(0);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
+        await Expect(words).ToHaveTextAsync("Synthetic words of 2026");
+    }
+
     [Theory]
     [InlineData(1280)]
     [InlineData(320)]

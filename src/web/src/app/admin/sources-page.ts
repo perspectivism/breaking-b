@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { focusLater } from '../shared/focus-later';
 import { Said } from '../shared/said';
 import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
@@ -9,6 +10,12 @@ import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
 
 type Source = Schemas['SourceItem'];
+
+/** A change being typed: new landing pages, or a whole definition. */
+interface Draft {
+  readonly mode: 'move' | 'edit';
+  readonly text: string;
+}
 
 const origins: Readonly<Partial<Record<string, string>>> = {
   built_in: 'Built in',
@@ -34,12 +41,12 @@ const origins: Readonly<Partial<Record<string, string>>> = {
       is held because of it.
     </p>
 
-    <h2>Waiting for a decision</h2>
+    <h2 id="waiting-title" tabindex="-1">Waiting for a decision</h2>
     <p role="status" class="hint">{{ said.at('waiting') }}</p>
     @if (waiting(); as list) {
       @for (w of list; track w.id) {
         <section class="card" [attr.aria-labelledby]="'waiting-' + w.id">
-          <h3 [id]="'waiting-' + w.id">{{ w.dataset }}, version {{ w.version }}</h3>
+          <h3 [id]="'waiting-' + w.id">{{ titleOf(w.dataset) }}, version {{ w.version }}</h3>
           <p>
             {{ origins[w.origin] ?? w.origin }}: {{ w.detail }}, by {{ who(w.createdBy) }},
             {{ when(w.createdAt) }}
@@ -119,6 +126,9 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             } @else {
               {{ origins[s.origin] ?? s.origin }}, version {{ s.version }}
             }
+            @if (drafts().has(s.dataset) && !opened().has(s.dataset)) {
+              <span class="line"><app-status kind="info">A change not saved yet</app-status></span>
+            }
           </ng-container>
           @if (s.pageProblem; as problem) {
             <p>{{ problem }}</p>
@@ -127,6 +137,8 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                 <div
                   class="locate"
                   role="region"
+                  tabindex="-1"
+                  [id]="'locate-' + s.dataset"
                   [attr.aria-label]="
                     (found.approved ? 'Pages checked for ' : 'Will be sent to Foundry for ') +
                     s.title
@@ -174,7 +186,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                 </div>
               } @else {
                 <div class="actions">
-                  <button type="button" (click)="locate(s, false)">
+                  <button type="button" [id]="'search-' + s.dataset" (click)="locate(s, false)">
                     Search the web for the new page · Paid lookup
                   </button>
                 </div>
@@ -195,20 +207,20 @@ const origins: Readonly<Partial<Record<string, string>>> = {
           <p class="hint">
             Terms checked at <span class="mono">{{ s.termsSource }}</span>
           </p>
-          @if (editing() === s.dataset) {
-            @if (mode() === 'move') {
+          @if (drafts().get(s.dataset); as draft) {
+            @if (draft.mode === 'move') {
               <div class="field">
                 <label [for]="'pages-' + s.dataset">New landing pages, one per line</label>
                 <textarea
                   [id]="'pages-' + s.dataset"
                   rows="3"
-                  [value]="draft()"
-                  (input)="draft.set($any($event.target).value)"
+                  [value]="draft.text"
+                  (input)="type(s, draft.mode, $any($event.target).value)"
                 ></textarea>
               </div>
               <div class="actions">
-                <button type="button" class="primary" (click)="move(s)">Move</button>
-                <button type="button" (click)="editing.set(null)">Cancel</button>
+                <button type="button" class="primary" (click)="move(s, draft.text)">Move</button>
+                <button type="button" (click)="cancel(s, 'move')">Cancel</button>
               </div>
             } @else {
               <div class="field">
@@ -216,19 +228,25 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                 <textarea
                   [id]="'yaml-' + s.dataset"
                   rows="16"
-                  [value]="draft()"
-                  (input)="draft.set($any($event.target).value)"
+                  [value]="draft.text"
+                  (input)="type(s, draft.mode, $any($event.target).value)"
                 ></textarea>
               </div>
               <div class="actions">
-                <button type="button" class="primary" (click)="save()">Save for approval</button>
-                <button type="button" (click)="editing.set(null)">Cancel</button>
+                <button type="button" class="primary" (click)="save(s, draft.text)">
+                  Save for approval
+                </button>
+                <button type="button" (click)="cancel(s, 'edit')">Cancel</button>
               </div>
             }
           } @else {
             <div class="actions">
-              <button type="button" (click)="startMove(s)">Move landing pages</button>
-              <button type="button" (click)="startEdit(s)">Edit definition</button>
+              <button type="button" [id]="'move-' + s.dataset" (click)="startMove(s)">
+                Move landing pages
+              </button>
+              <button type="button" [id]="'edit-' + s.dataset" (click)="startEdit(s)">
+                Edit definition
+              </button>
             </div>
           }
           <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
@@ -258,25 +276,27 @@ export class SourcesPage {
   /** Each action's message, beside its button. */
   protected readonly said = new Said();
   protected readonly who = (id: string): string => this.account.who(id);
-  protected readonly editing = signal<string | null>(null);
-  protected readonly mode = signal<'move' | 'edit'>('move');
-  protected readonly draft = signal('');
+  /** What is being typed, by dataset, until it is saved or canceled: starting one change never drops another. */
+  protected readonly drafts = signal<ReadonlyMap<string, Draft>>(new Map());
   protected readonly origins = origins;
   protected readonly filter = signal('');
   /** The rows that are open: as first read, those whose pages cannot be read; from then on, as the Admin leaves them. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
-  /** Those the search finds, any whose pages cannot be read first. */
+  /** Those the search finds, by title, any whose pages cannot be read first. */
   protected readonly shown = computed(() => {
     const words = this.filter().trim().toLowerCase();
     return this.sources()
       .filter((s) =>
         [s.title, s.dataset, ...s.landingPages].some((t) => t.toLowerCase().includes(words)),
       )
-      .sort((a, b) => Number(!!b.pageProblem) - Number(!!a.pageProblem));
+      .sort(
+        (a, b) =>
+          Number(!!b.pageProblem) - Number(!!a.pageProblem) || a.title.localeCompare(b.title),
+      );
   });
   protected readonly count = computed(() => {
     const [found, all] = [this.shown().length, this.sources().length];
-    const wrong = this.sources().filter((s) => s.pageProblem).length;
+    const wrong = this.shown().filter((s) => s.pageProblem).length;
     const said =
       found === all ? `${String(all)} datasets.` : `${String(found)} of ${String(all)} datasets.`;
     return wrong === 0 ? said : `${said} ${String(wrong)} cannot be read, listed first.`;
@@ -331,6 +351,11 @@ export class SourcesPage {
     });
   }
 
+  /** A dataset by the name its row shows, or by its ID when no row does. */
+  protected titleOf(dataset: string): string {
+    return this.sources().find((s) => s.dataset === dataset)?.title ?? dataset;
+  }
+
   protected heldFor(dataset: string): readonly Schemas['AdminRelease'][] {
     return this.held().filter((r) => r.dataset === dataset);
   }
@@ -364,18 +389,29 @@ export class SourcesPage {
     });
   }
 
+  protected type(source: Source, mode: Draft['mode'], text: string): void {
+    this.drafts.update((d) => new Map(d).set(source.dataset, { mode, text }));
+  }
+
+  private drop(source: Source): void {
+    this.drafts.update((d) => new Map([...d].filter(([dataset]) => dataset !== source.dataset)));
+  }
+
+  protected cancel(source: Source, mode: Draft['mode']): void {
+    this.drop(source);
+    focusLater(`${mode}-${source.dataset}`);
+  }
+
   protected startMove(source: Source): void {
-    this.mode.set('move');
-    this.draft.set(source.landingPages.join('\n'));
-    this.editing.set(source.dataset);
+    this.type(source, 'move', source.landingPages.join('\n'));
+    focusLater(`pages-${source.dataset}`);
   }
 
   protected startEdit(source: Source): void {
-    this.mode.set('edit');
     this.api.definition(source.dataset).subscribe({
       next: (yaml) => {
-        this.draft.set(yaml);
-        this.editing.set(source.dataset);
+        this.type(source, 'edit', yaml);
+        focusLater(`yaml-${source.dataset}`);
       },
       error: (error: unknown) => {
         this.said.set(source.dataset, refusal(error));
@@ -383,16 +419,17 @@ export class SourcesPage {
     });
   }
 
-  protected move(source: Source): void {
-    const pages = this.draft()
+  protected move(source: Source, text: string): void {
+    const pages = text
       .split('\n')
       .map((p) => p.trim())
       .filter((p) => p.length > 0);
     this.api.moveLandingPages(source.dataset, pages).subscribe({
       next: (response) => {
         this.sources.set(response.sources);
-        this.editing.set(null);
+        this.drop(source);
         this.said.set(source.dataset, `Moved. The next check reads the new pages.`);
+        focusLater(`source-${source.dataset}`);
       },
       error: (error: unknown) => {
         this.said.set(source.dataset, refusal(error));
@@ -400,19 +437,19 @@ export class SourcesPage {
     });
   }
 
-  protected save(): void {
-    const dataset = this.editing() ?? '';
-    this.api.editMapping(this.draft()).subscribe({
+  protected save(source: Source, yaml: string): void {
+    this.api.editMapping(yaml).subscribe({
       next: (response) => {
         this.waiting.set(response.waiting);
-        this.editing.set(null);
+        this.drop(source);
         this.said.set(
-          dataset,
+          source.dataset,
           'Saved. It waits above, under Waiting for a decision, for an Admin to approve it.',
         );
+        focusLater(`source-${source.dataset}`);
       },
       error: (error: unknown) => {
-        this.said.set(dataset, refusal(error));
+        this.said.set(source.dataset, refusal(error));
       },
     });
   }
@@ -427,6 +464,7 @@ export class SourcesPage {
             ? 'Approved. The next check uses it, and reads any held release with it.'
             : 'Rejected. It stays on record and is never used.',
         );
+        focusLater('waiting-title');
         this.api.sources().subscribe((s) => {
           this.sources.set(s.sources);
         });
@@ -450,6 +488,7 @@ export class SourcesPage {
     this.api.locateSource(source.dataset, approved).subscribe({
       next: (found) => {
         this.located.update((all) => new Map(all).set(source.dataset, found));
+        focusLater(`locate-${source.dataset}`);
         if (approved) {
           this.read();
         }
@@ -466,5 +505,6 @@ export class SourcesPage {
       next.delete(source.dataset);
       return next;
     });
+    focusLater(`search-${source.dataset}`);
   }
 }

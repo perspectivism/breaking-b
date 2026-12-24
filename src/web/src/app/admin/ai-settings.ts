@@ -334,6 +334,11 @@ export class AiSettingsForm {
     return this.ids().some((id) => this.problem(id) !== null);
   }
 
+  /** Whether a field shows an error now. */
+  wrong(): boolean {
+    return this.checks.any(this.ids());
+  }
+
   /** Shows the errors of saved values a limit refuses, without changing them. */
   reveal(): void {
     this.checks.reveal(this.ids());

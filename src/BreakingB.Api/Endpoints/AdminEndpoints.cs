@@ -735,19 +735,19 @@ public static class AdminEndpoints
         return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));
     }
 
-    private static async Task<Ok<PaymentModifiersBody>> PaymentModifiersAsync(NpgsqlDataSource database)
+    private static async Task<Ok<PaymentModifiersBody>> PaymentModifiersAsync(NpgsqlDataSource database, TimeProvider clock)
     {
         await using var connection = await database.OpenConnectionAsync();
-        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
+        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection, Today(clock)));
     }
 
-    private static async Task<Ok<PaymentModifiersBody>> ConfirmModifiersAsync(PaymentModifierConfirmation body, NpgsqlDataSource database, HttpContext context)
+    private static async Task<Ok<PaymentModifiersBody>> ConfirmModifiersAsync(PaymentModifierConfirmation body, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
     {
         await using var connection = await database.OpenConnectionAsync();
-        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen, body.Version);
+        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers, body.Seen, Today(clock), body.Version);
         await context.RequestServices.GetRequiredService<Snapshots>().RefreshListsAsync(connection);
         await Refresh(context);
-        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
+        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection, Today(clock)));
     }
 
     private static async Task<Ok<CptBody>> CptChangeAsync(NpgsqlDataSource database, TimeProvider clock, HttpContext context, Func<NpgsqlConnection, DateOnly, Task> change)

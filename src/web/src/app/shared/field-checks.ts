@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { afterPress } from './after-press';
-import { bringIntoView } from './bring-into-view';
+import { afterLayout, bringIntoView } from './bring-into-view';
 import type { Limit } from '../admin/settings-limits';
 import { latestToday, utcToday } from './when';
 
@@ -125,25 +125,30 @@ export class FieldChecks {
       this.show(id, wrong.find(([w]) => w === id)?.[1] ?? null);
     }
     if (wrong.length > 0) {
-      // After the errors render, so a screen reader reads the field with its error.
+      // After the errors render, so a screen reader reads the field with its error, and after a row that opened for it.
       const first = wrong[0][0];
-      setTimeout(() => {
+      afterLayout(() => {
         bringIntoView(document.getElementById(first));
       });
     }
     return wrong.length === 0;
   }
 
-  /** Shows the errors of saved values a limit now refuses, once the fields are drawn; the values are never changed. */
+  /**
+   * Shows the errors of saved values a limit now refuses, once the fields are drawn, and forgets those of values that
+   * were replaced; the values are never changed.
+   */
   reveal(ids: readonly string[]): void {
     setTimeout(() => {
       for (const id of ids) {
-        const problem = this.check(id);
-        if (problem !== null) {
-          this.show(id, problem);
-        }
+        this.show(id, this.check(id));
       }
     });
+  }
+
+  /** Whether any of these fields shows an error. */
+  any(ids: readonly string[]): boolean {
+    return ids.some((id) => this.error(id) !== null);
   }
 
   /** Forgets shown errors, as when the form is read again. */

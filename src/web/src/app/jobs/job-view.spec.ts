@@ -139,14 +139,21 @@ describe('job view', () => {
         estimates: [],
         dateBasis: { date: '2026-05-01' },
         coverage: { text: 'Synthetic coverage text', notCovered: true },
-        attention: [{ text: 'Synthetic step' }],
+        unavailable: { text: 'No rate for this date.' },
+        attention: [
+          { text: 'No rate for this date.' },
+          { text: 'Not checked: units.' },
+          { text: 'Load 2026.' },
+        ],
       },
     } as unknown as Schemas['JobLineResult'];
     const row = resultRow(line);
-    expect([row.description, row.coverage, row.attention]).toEqual([
+    // The reason is not said twice, and whole sentences stand after each other.
+    expect([row.description, row.coverage, row.reason, row.attention]).toEqual([
       'Synthetic cane',
       'Synthetic coverage text',
-      'Not covered; Synthetic step',
+      'No rate for this date.',
+      'Not covered. Not checked: units. Load 2026.',
     ]);
   });
 

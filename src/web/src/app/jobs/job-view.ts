@@ -171,6 +171,7 @@ export function shownEstimate(
 
 export function resultRow(line: Schemas['JobLineResult']): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
+  const reason = line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '';
   const estimate = shownEstimate(used?.estimates);
   // An amount for one deductible case, or the amount itself when it does not depend on the deductible, as the CSV.
   const amount = (kind: string, deductible?: 'met' | 'notMet'): string => {
@@ -195,7 +196,7 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
     state: line.input.state ?? '',
     charge: line.input.charge ?? '',
     status: line.status,
-    reason: line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '',
+    reason,
     flagged: !!line.flag,
     edited: line.editedBeforePricing ?? false,
     paymentSystem: estimate
@@ -216,10 +217,13 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
         : chargeReviewName(estimate.facts.chargeReview.status)
       : '',
     coverage: used?.coverage?.text ?? '',
+    // Whole sentences, without the one the reason beside it says already.
     attention: [
-      ...(used?.coverage?.notCovered && !estimate ? ['Not covered'] : []),
-      ...[...(used?.attention ?? []), ...(estimate?.attention ?? [])].map((a) => a.text),
-    ].join('; '),
+      ...(used?.coverage?.notCovered && !estimate ? ['Not covered.'] : []),
+      ...[...(used?.attention ?? []), ...(estimate?.attention ?? [])]
+        .map((a) => a.text)
+        .filter((text) => text !== reason),
+    ].join(' '),
   };
 }
 

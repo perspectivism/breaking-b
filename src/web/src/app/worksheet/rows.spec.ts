@@ -167,7 +167,7 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
         skipEmptyLines: true,
       },
     ).data;
-    expect(row[header.indexOf('attention')]).toBe('Not covered; Synthetic attention item');
+    expect(row[header.indexOf('attention')]).toBe('Not covered. Synthetic attention item');
     expect(row[header.indexOf('unavailable')]).toBe('No fee schedule lists the code.');
   });
 

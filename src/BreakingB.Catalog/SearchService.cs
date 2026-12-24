@@ -125,47 +125,58 @@ public sealed class SearchService(NpgsqlDataSource database)
     }
 
     /// <summary>
-    /// The primary description (DESC-01) of each of these codes on the date, for a file that lists codes (DESC-05). A code
-    /// without one is left out; Level I codes are too, unless the caller is served them (CPT-10).
+    /// The primary description (DESC-01) of each of these codes on its date, for a file that lists codes (DESC-05). A code
+    /// without one is left out; Level I codes are too, unless the caller is served them (CPT-10). All dates are asked for at
+    /// once: a file with a year of claims has hundreds.
     /// </summary>
-    public static async Task<IReadOnlyDictionary<string, DescriptionItem>> PrimaryAsync(NpgsqlConnection connection, IReadOnlyCollection<string> codes, DateOnly date, bool levelOne)
+    public static async Task<IReadOnlyDictionary<(string Code, DateOnly Date), DescriptionItem>> PrimaryAsync(
+        NpgsqlConnection connection, IReadOnlyCollection<(string Code, DateOnly Date)> keys, bool levelOne)
     {
-        var parameters = new { codes = codes.ToArray(), date, levelOne = LevelOneDatasets };
-        var found = (await connection.QueryAsync<Found>(ListedSql, parameters)).Select(Item)
-            .Concat((await connection.QueryAsync<Found>(ListedDentalSql, parameters)).Select(DentalItem))
-            .Concat(levelOne ? (await connection.QueryAsync<LevelOne>(ListedLevelOneSql, parameters)).Select(Item) : []);
-        var primary = new Dictionary<string, DescriptionItem>(StringComparer.Ordinal);
-        foreach (var item in found.Where(i => i.Descriptions.Count > 0))
+        var parameters = new { codes = keys.Select(k => k.Code).ToArray(), dates = keys.Select(k => k.Date).ToArray(), levelOne = LevelOneDatasets };
+        var found = (await connection.QueryAsync(ListedSql, (DateOnly date, Found row) => (Item: Item(row), date), parameters, splitOn: "Code"))
+            .Concat(await connection.QueryAsync(ListedDentalSql, (DateOnly date, Found row) => (Item: DentalItem(row), date), parameters, splitOn: "Code"))
+            .Concat(levelOne ? await connection.QueryAsync(ListedLevelOneSql, (DateOnly date, LevelOne row) => (Item: Item(row), date), parameters, splitOn: "Code") : []);
+        var primary = new Dictionary<(string, DateOnly), DescriptionItem>();
+        foreach (var (item, date) in found.Where(f => f.Item.Descriptions.Count > 0))
         {
-            primary.TryAdd(item.Code, item.Descriptions[0]);
+            primary.TryAdd((item.Code, date), item.Descriptions[0]);
         }
 
         return primary;
     }
 
-    private const string ListedSql =
+    // The releases in use are worked out once, then each code is one index lookup in the release serving its date: a join
+    // the planner may turn into a read of the whole table is kept out by OFFSET 0.
+    internal const string ListedSql =
         """
-        SELECT c.code AS Code, c.long_description AS Long, c.short_description AS Short, 'exact' AS Matched, 1::float8 AS Score, true AS LongMatched
-        FROM ref.hcpcs_code c
-        WHERE c.release_id = ANY (ARRAY(SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date))
-          AND c.service_dates @> @date::date AND c.code = ANY (@codes)
+        WITH active AS MATERIALIZED (SELECT id, serves FROM release.active_releases() WHERE dataset_id = 'hcpcs')
+        SELECT k.date, c.*
+        FROM unnest(@codes, @dates) k(code, date) JOIN active r ON r.serves @> k.date
+          CROSS JOIN LATERAL (
+            SELECT code AS Code, long_description AS Long, short_description AS Short, 'exact' AS Matched, 1::float8 AS Score, true AS LongMatched
+            FROM ref.hcpcs_code WHERE release_id = r.id AND service_dates @> k.date AND code = k.code OFFSET 0) c
         """;
 
-    private const string ListedDentalSql =
+    internal const string ListedDentalSql =
         $"""
-        SELECT DISTINCT ON (code) code AS Code, NULL AS Long, description AS Short, 'exact' AS Matched, 1::float8 AS Score, false AS LongMatched
-        FROM ref.dental_description
-        WHERE release_id = ANY (ARRAY(SELECT id FROM release.active_releases() WHERE dataset_id = '{DentalDataset}' AND serves @> @date::date))
-          AND service_dates @> @date::date AND code = ANY (@codes) AND description IS NOT NULL AND (SELECT enabled FROM release.dental_content)
-        ORDER BY code, modifier = '' DESC, modifier
+        WITH active AS MATERIALIZED (
+          SELECT id, serves FROM release.active_releases() WHERE dataset_id = '{DentalDataset}' AND (SELECT enabled FROM release.dental_content))
+        SELECT k.date, c.*
+        FROM unnest(@codes, @dates) k(code, date) JOIN active r ON r.serves @> k.date
+          CROSS JOIN LATERAL (
+            SELECT code AS Code, NULL AS Long, description AS Short, 'exact' AS Matched, 1::float8 AS Score, false AS LongMatched
+            FROM ref.dental_description WHERE release_id = r.id AND service_dates @> k.date AND code = k.code AND description IS NOT NULL
+            ORDER BY modifier = '' DESC, modifier LIMIT 1) c
         """;
 
-    private const string ListedLevelOneSql =
+    internal static readonly string ListedLevelOneSql =
         $"""
-        WITH {LevelOneOnDate}
-        SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
+        WITH active AS MATERIALIZED (SELECT id, dataset_id, serves FROM release.active_releases() WHERE dataset_id = ANY (@levelOne)),
+        day AS MATERIALIZED (SELECT d.date, ARRAY({EditionOn("d.date")}) AS edition FROM (SELECT DISTINCT unnest(@dates) AS date) d)
+        SELECT b.date, b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
           'exact' AS Matched, 1::float8 AS Score, NULL::text AS Best, {Files}
-        FROM unnest(@codes) b(code) {LevelOneDescriptions}
+        FROM unnest(@codes, @dates) b(code, date) JOIN day ON day.date = b.date
+          {DescriptionsOf("day.edition", "(SELECT id, dataset_id FROM active WHERE serves @> b.date)", "b.date")}
         """;
 
     public Task<SearchResponse> ModifiersAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
@@ -260,11 +271,13 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// The uploaded files that describe codes on <c>@date</c>: those of its year's edition, else of the newest edition before
     /// it, else of the oldest. A code of another year's edition takes no place, so none shows a wording it did not have (CPT-03).
     /// </summary>
-    public const string EditionSql =
-        "SELECT id FROM ops.cpt_upload WHERE edition_year = (SELECT coalesce("
-        + "max(edition_year) FILTER (WHERE edition_year <= extract(year FROM @date::date)), min(edition_year)) FROM ops.cpt_upload)";
+    public static string EditionSql => EditionOn("@date::date");
 
-    private const string LevelOneOnDate =
+    private static string EditionOn(string date) =>
+        "SELECT id FROM ops.cpt_upload WHERE edition_year = (SELECT coalesce("
+        + $"max(edition_year) FILTER (WHERE edition_year <= extract(year FROM {date})), min(edition_year)) FROM ops.cpt_upload)";
+
+    private static string LevelOneOnDate =>
         "release AS (SELECT id, dataset_id FROM release.active_releases() WHERE dataset_id = ANY (@levelOne) AND serves @> @date::date), "
         + "edition AS (" + EditionSql + ")";
 
@@ -275,8 +288,10 @@ public sealed class SearchService(NpgsqlDataSource database)
 
     // Every description of code b: the edition's newest upload with each type (upload IDs are UUIDv7, so they sort by time),
     // and CMS's. The same code's rows for its modifiers read the same; the physician file's come first where both have it.
-    private const string LevelOneDescriptions =
-        """
+    private static string LevelOneDescriptions => DescriptionsOf("ARRAY(SELECT id FROM edition)", "release", "@date::date");
+
+    private static string DescriptionsOf(string edition, string release, string date) =>
+        $"""
         CROSS JOIN LATERAL (
             SELECT max(body) FILTER (WHERE type = 'long') AS long, max(body) FILTER (WHERE type = 'medium') AS medium, max(body) FILTER (WHERE type = 'short') AS short,
               max(file_name) FILTER (WHERE type = 'long') AS long_file, max(file_name) FILTER (WHERE type = 'medium') AS medium_file,
@@ -284,16 +299,16 @@ public sealed class SearchService(NpgsqlDataSource database)
             FROM (
               SELECT DISTINCT ON (d.type) d.type, d.body, u.file_name, u.edition_year
               FROM search.cpt_description d JOIN ops.cpt_upload u ON u.id = d.upload_id
-              WHERE d.code = b.code AND d.upload_id = ANY (ARRAY(SELECT id FROM edition)) ORDER BY d.type, d.upload_id DESC) newest) a
+              WHERE d.code = b.code AND d.upload_id = ANY ({edition}) ORDER BY d.type, d.upload_id DESC) newest) a
           CROSS JOIN LATERAL (
             SELECT (array_agg(c.long_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.long_description IS NOT NULL))[1] AS long,
               (array_agg(c.short_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.short_description IS NOT NULL))[1] AS short
-            FROM ref.level_one_description c JOIN release r ON r.id = c.release_id WHERE c.code = b.code AND c.service_dates @> @date::date) c
+            FROM ref.level_one_description c JOIN {release} r ON r.id = c.release_id WHERE c.code = b.code AND c.service_dates @> {date}) c
         """;
 
     // Texts found by meaning, as codes and text hashes: only those that describe the code on the date count, so a vector of
     // another year's text, or of a deleted file's, finds nothing.
-    private const string LevelOneNearSql =
+    private static readonly string LevelOneNearSql =
         $"""
         WITH {LevelOneOnDate},
         near AS (SELECT * FROM unnest(@codes, @hashes, @distances) n(code, hash, distance)),

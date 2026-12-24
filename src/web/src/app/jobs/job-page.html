@@ -602,8 +602,11 @@
                       {{ r.controlNumber }}
                     </td>
                   }
-                  <td role="cell" class="mono code" data-label="Code" [class.empty]="!r.code">
-                    {{ r.code }}
+                  <td role="cell" class="code" data-label="Code" [class.empty]="!r.code">
+                    <span class="mono">{{ r.code }}</span>
+                    @if (!allColumns() && r.description) {
+                      <span class="what">{{ r.description }}</span>
+                    }
                   </td>
                   @if (allColumns()) {
                     <td
