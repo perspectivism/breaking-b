@@ -11361,7 +11361,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LicenseChoiceBody"
-            }
+            },
+            "description": "The licenses to accept; empty to save only the rest, under the CPT license in force."
+          },
+          "channels": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Where CPT content is served from now on; without it, nothing changes.",
+                "$ref": "#/components/schemas/CptChannels"
+              }
+            ]
+          },
+          "aiUse": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AiUseBody"
+            },
+            "description": "Each AI use of CPT content confirmed. All is saved, or nothing is."
           }
         }
       },

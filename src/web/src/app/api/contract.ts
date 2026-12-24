@@ -8799,6 +8799,10 @@ export interface components {
       textSha256: string;
     };
     LicenseChoicesBody: {
+      /** @description Each AI use of CPT content confirmed. All is saved, or nothing is. */
+      aiUse?: null | components['schemas']['AiUseBody'][];
+      channels?: null | components['schemas']['CptChannels'];
+      /** @description The licenses to accept; empty to save only the rest, under the CPT license in force. */
       choices: components['schemas']['LicenseChoiceBody'][];
     };
     LicenseHeld: {

@@ -16,3 +16,13 @@ export function focusLater(...ids: readonly string[]): void {
     });
   });
 }
+
+/** Goes to the top of the page and to its heading, once the next page of steps is drawn: it reads from its start. */
+export function startAt(heading: string): void {
+  setTimeout(() => {
+    setTimeout(() => {
+      window.scrollTo(0, 0);
+      document.getElementById(heading)?.focus({ preventScroll: true });
+    });
+  });
+}

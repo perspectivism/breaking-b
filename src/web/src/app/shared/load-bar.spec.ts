@@ -105,44 +105,59 @@ describe('the load bar', () => {
     ],
   });
   const line = (page: HTMLElement) =>
-    page.querySelector('p')?.textContent.replaceAll(/\s+/g, ' ').trim();
+    [...page.querySelectorAll('.outcome p')]
+      .map((p) => p.textContent.replaceAll(/\s+/g, ' ').trim())
+      .join(' | ');
 
-  it('says in one line what to do about services without prices, and folds the rest [ADM-10] [ENG-14]', async () => {
+  it('says what happens to the services without prices, for each reason, and folds which [ADM-10] [ENG-14]', async () => {
     const page = await shown(over({ asc: 'retrying', opps: 'license', anesthesia: 'review' }));
     expect(page.querySelector('h2')?.textContent).toBe(
       '1 of 4 Medicare price lists is ready to use',
     );
-    // What waits for an Admin first, with the way there.
+    // What waits for an Admin first, each with the way there, and together all three.
     expect(line(page)).toMatch(
-      /^Hospital outpatient.* needs a license first\. Read and accept it$/,
+      /^Hospital outpatient.* needs a license first\. Read and accept it \| Anesthesia waits until you check a file\. Check it now \| Ambulatory surgical center could not be loaded yet\. Breaking B tries again every hour\. See why$/,
     );
-    expect(page.querySelector('p a')?.getAttribute('href')).toBe('/admin/licenses');
+    expect([...page.querySelectorAll('p a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/admin/licenses',
+      '/admin/releases',
+      '/admin/releases',
+    ]);
+    // Nothing is on its way, so no bar moves.
+    expect(page.querySelector('progress')).toBeNull();
     expect(page.querySelector('details')?.open).toBe(false);
     expect(page.querySelector('summary')?.textContent).toBe('Which ones, and why');
     expect([...page.querySelectorAll('li app-status')].map((l) => l.textContent.trim())).toEqual([
       'Needs a license',
       'A file is on hold',
-      'Could not be loaded; trying again',
+      'Could not be loaded yet; trying again',
     ]);
   });
 
-  it('says that nothing needs doing when the files download in the background [ADM-10]', async () => {
-    const page = await shown(over({ asc: 'retrying', anesthesia: 'unpublished' }));
+  it('says that nothing needs doing when no price list waits for an Admin [ADM-10]', async () => {
+    const page = await shown(over({ asc: 'saving', anesthesia: 'unpublished' }));
     expect(line(page)).toBe(
-      'The other 2 price lists are still downloading in the background or not published by Medicare yet. You do not need to do anything: this page tells you when they are ready to use.',
-    );
-    TestBed.resetTestingModule();
-    expect(line(await shown(over({ asc: 'unpublished' })))).toMatch(
-      /^Medicare has not published prices for Ambulatory surgical center yet\. /,
+      'Ambulatory surgical center is being saved now. | Medicare has not published prices for Anesthesia yet. | You do not need to do anything: this page tells you when they are ready to use.',
     );
     expect(page.querySelector('a')).toBeNull();
     // One of three can be priced.
     expect(page.querySelector('progress')?.value).toBe(33);
+    TestBed.resetTestingModule();
+    expect(line(await shown(over({ asc: 'retrying', opps: 'retrying' })))).toMatch(
+      /^The other 2 price lists could not be loaded yet\. /,
+    );
   });
 
-  it('puts the next step first during setup, and says who tells when the rest is ready [ADM-10]', async () => {
+  it('says why its bar moves while only an earlier year loads [ADM-10] [ING-22]', async () => {
+    const earlier = { earlierYears: [2025], earlierPercent: 40 };
+    const page = await shown({ ...over({ opps: 'license' }), ...earlier });
+    expect(page.querySelector('progress')).not.toBeNull();
+    expect(line(page)).toContain('Medicare’s files for 2025 are still loading in the background.');
+  });
+
+  it('puts the next step first during setup, and says what happens to the rest [ADM-10]', async () => {
     const next = 'Accept the licenses above to start pricing.';
-    const during = async (reasons: Record<string, string>, some = true) => {
+    const during = async (reasons: Record<string, string>, some = true, change: object = {}) => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideRouter([])] });
       const fixture = TestBed.createComponent(LoadBar);
@@ -150,7 +165,7 @@ describe('the load bar', () => {
       fixture.componentRef.setInput('next', next);
       fixture.componentRef.setInput(
         'progress',
-        progress({ ...left, systems: left.systems.slice(some ? 0 : 1) }),
+        progress({ ...left, systems: left.systems.slice(some ? 0 : 1), ...change }),
       );
       await fixture.whenStable();
       const page = fixture.nativeElement as HTMLElement;
@@ -158,21 +173,25 @@ describe('the load bar', () => {
       expect(page.querySelector('a')).toBeNull();
       return { heading: page.querySelector('h2')?.textContent, line: line(page) };
     };
-    expect((await during({ asc: 'retrying', opps: 'saving' })).line).toBe(
-      `${next} The other 2 price lists are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
+    const tells = 'A message at the top of the page tells you when they are ready to use.';
+    expect((await during({ asc: 'saving', opps: 'saving' })).line).toBe(
+      `${next} | The other 2 price lists are being saved now. ${tells}`,
     );
     expect(await during({ asc: 'retrying' }, false)).toEqual({
       heading: 'No prices are ready to use yet',
-      line: `${next} Prices for Ambulatory surgical center are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
+      line: `${next} | Ambulatory surgical center could not be loaded yet. Breaking B tries again every hour. ${tells}`,
     });
-    expect((await during({ asc: 'license', opps: 'license', pfs: 'retrying' })).line).toBe(
-      `${next} 2 price lists load once their licenses are accepted.`,
-    );
-    expect((await during({ asc: 'saving' })).line).toContain(
-      'are being processed in the background',
+    expect(
+      (await during({ asc: 'license', opps: 'license', 'physician-fee-schedule': 'retrying' }))
+        .line,
+    ).toBe(
+      `${next} | 2 price lists load once their licenses are accepted. Physician fee schedule could not be loaded yet. Breaking B tries again every hour.`,
     );
     expect((await during({ asc: 'review' })).line).toBe(
-      `${next} Breaking B then shows what Ambulatory surgical center still needs.`,
+      `${next} | Ambulatory surgical center waits until you check a file. After setup, Breaking B shows you where.`,
+    );
+    expect((await during({}, true, { earlierYears: [2025], earlierPercent: 40 })).line).toBe(
+      `${next} | Medicare’s files for 2025 are still loading in the background.`,
     );
     // Nothing can be priced before setup is finished, so it does not say so.
     expect((await during({})).line).toBe(next);

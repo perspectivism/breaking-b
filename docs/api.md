@@ -215,7 +215,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Show the math, **Copy calculation** | `trace`; `POST /api/v1/explanations` | `trace`; `explain_price` |
 | Where a number came from, file rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
 | Supplied by an Admin | `GET /api/v1/sources/{id}`, `suppliedBy`: `import` (otherwise `download`) | none: results give `sourceId`; its provenance is read through REST |
-| CPT content, Serving now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
+| CPT content, Showing now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
 | **Estimate with the latest rates loaded** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
@@ -248,7 +248,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |
 | Sources: **Try on** a release, **Approve**, **Reject** | `POST /api/v1/admin/mappings/{id}/trial`, `POST /api/v1/admin/mappings/{id}/decision` | none |
 | CPT content: **Accept the license** | `POST /api/v1/admin/cpt/acceptance`, `mode`: `download`, `upload` | none |
-| CPT content: Where CPT content is served, **Save channels** | `PUT /api/v1/admin/cpt/channels` | none |
+| CPT content: Where CPT codes show, **Save places** | `PUT /api/v1/admin/cpt/channels` | none |
 | CPT content: AI use of CPT content, **Allow**, **Withdraw** | `POST /api/v1/admin/cpt/ai`, `DELETE /api/v1/admin/cpt/ai/{destination}` | none |
 | CPT content: Uploaded descriptions, **Upload** | `POST /api/v1/admin/cpt/uploads` | none |
 | CPT content: **Withdraw the license**, Remove all CPT content | `DELETE /api/v1/admin/cpt/acceptance`, `POST /api/v1/admin/cpt/removal` | none |

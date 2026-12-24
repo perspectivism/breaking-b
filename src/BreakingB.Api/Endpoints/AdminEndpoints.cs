@@ -667,7 +667,8 @@ public static class AdminEndpoints
         await using var connection = await database.OpenConnectionAsync();
         var contractors = await LicensesBody.ContractorsAsync(connection);
         await Licenses.AcceptAsync(
-            connection, Caller.From(context.User).Id, [.. (body.Choices ?? []).Select(c => new LicenseChoice(c?.License ?? "", c?.TextSha256 ?? "", c?.Confirmed ?? []))], contractors, Today(clock));
+            connection, Caller.From(context.User).Id, [.. (body.Choices ?? []).Select(c => new LicenseChoice(c?.License ?? "", c?.TextSha256 ?? "", c?.Confirmed ?? []))], contractors, Today(clock),
+            body.Channels, [.. (body.AiUse ?? []).Select(u => new AiUse(u?.Destination ?? "", u?.Confirmed ?? ""))]);
         await Refresh(context);
         return TypedResults.Ok(await LicensesBody.ReadAsync(connection, Today(clock)));
     }
@@ -855,8 +856,11 @@ public sealed record AcceptanceBody(
     [property: Description("Each statement confirmed, exactly as shown, in order.")] IReadOnlyList<string> Confirmed,
     [property: Description("Only when the license states an end date.")] DateOnly? EndsOn);
 
-/// <summary>The licenses an Admin accepts at once on the checklist (ADR 0047).</summary>
-public sealed record LicenseChoicesBody(IReadOnlyList<LicenseChoiceBody> Choices);
+/// <summary>The licenses an Admin accepts at once on the checklist (ADR 0047), with where CPT content shows and the AI use confirmed with them.</summary>
+public sealed record LicenseChoicesBody(
+    [property: Description("The licenses to accept; empty to save only the rest, under the CPT license in force.")] IReadOnlyList<LicenseChoiceBody> Choices,
+    [property: Description("Where CPT content is served from now on; without it, nothing changes.")] CptChannels? Channels = null,
+    [property: Description("Each AI use of CPT content confirmed. All is saved, or nothing is.")] IReadOnlyList<AiUseBody>? AiUse = null);
 
 public sealed record LicenseChoiceBody(
     [property: Description("The license's id, as listed: ama, ada or a contractor dataset.")] string License,

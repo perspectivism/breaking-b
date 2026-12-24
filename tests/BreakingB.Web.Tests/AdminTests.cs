@@ -314,6 +314,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [Trait("Req", "DSN-09")]
     public async Task An_admin_accepts_the_license_only_with_every_statement_and_then_chooses_channels_and_payment_modifiers()
     {
+        // No place chosen yet: the page keeps one that is, such as another test's.
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'");
+        }
+
         var page = await OpenAsync("/admin/cpt");
         var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" });
         await Expect(page.Locator("pre").First).ToContainTextAsync("Synthetic license text");
@@ -337,9 +343,21 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         await accept.ClickAsync();
         await Expect(page.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
-        await page.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save channels" }).ClickAsync();
-        await Expect(page.GetByText("Serving now: Web app", new() { Exact = false })).ToBeVisibleAsync();
+        // Nothing shows yet, so it says what to do next, with every place ticked (CPT-10, ADR 0067).
+        await Expect(page.GetByText("License accepted. Now choose where CPT codes show, below, then save.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
+        foreach (var place in Cpt.Places)
+        {
+            await Expect(page.GetByLabel(place, new() { Exact = true })).ToBeCheckedAsync();
+            if (place != "Web app")
+            {
+                await page.GetByLabel(place, new() { Exact = true }).UncheckAsync();
+            }
+        }
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+        await Expect(page.GetByText("Places saved.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Showing now: Web app.", new() { Exact = false })).ToBeVisibleAsync();
 
         // The payment modifiers, CPT content, show once it is in force: what the manual says, to confirm all at once.
         var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
@@ -422,12 +440,14 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(changed).ToContainTextAsync("Not named by Medicare");
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
-        await Expect(page.GetByText("Serving now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     [Fact]
     [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-05")]
+    [Trait("Req", "CPT-10")]
     [Trait("Req", "CPT-11")]
     [Trait("Req", "ADM-10")]
     public async Task An_admin_accepts_every_ticked_license_at_once_and_can_withdraw_each()
@@ -438,15 +458,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'");
         }
 
-        // The channels are slow to come, so the license is ticked before they do.
+        // The saved places are slow to come: nothing can be ticked before they do, so they never undo a tick. A Foundry
+        // resource is connected.
         var page = await web.OpenAsync(identity: $"admin-{Guid.NewGuid():N}", roles: "Admin");
-        var ticked = new TaskCompletionSource();
+        var arrives = new TaskCompletionSource();
         await page.RouteAsync("**/api/v1/admin/cpt", async route =>
         {
-            await ticked.Task;
-            await route.ContinueAsync();
+            await arrives.Task;
+            var response = await route.FetchAsync();
+            await route.FulfillAsync(new() { Response = response, Body = (await response.TextAsync()).Replace("\"foundryConnected\":false", "\"foundryConnected\":true", StringComparison.Ordinal) });
         });
         await page.GotoAsync("/admin/licenses");
+        await Expect(page.GetByText("Reading…")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Checkbox)).ToHaveCountAsync(0);
+        arrives.SetResult();
         var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept selected and load data" });
         var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
         var dental = page.GetByRole(AriaRole.Region, new() { Name = "Dental codes and descriptions" });
@@ -469,23 +494,50 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var places = page.GetByLabel("Web app", new() { Exact = true });
         await Expect(places).ToHaveCountAsync(0);
         await cpt.GetByLabel("I accept: CPT codes and descriptions").CheckAsync();
-        await Expect(places).ToBeCheckedAsync();
-        ticked.SetResult();
         foreach (var place in Cpt.Places)
         {
             await Expect(page.GetByLabel(place, new() { Exact = true })).ToBeCheckedAsync();
         }
 
-        var statement = page.GetByText("The button below also confirms: I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false });
+        await Expect(page.GetByText("The button below also confirms:")).ToBeVisibleAsync();
+        var statement = page.GetByText("I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false });
         await Expect(statement).ToBeVisibleAsync();
+        // Foundry's too, under a new license: the one before took its permission with it.
+        var foundry = page.GetByLabel("Let your Microsoft Foundry models use CPT content");
+        var models = page.GetByText("I confirm that sending CPT content to the Foundry models", new() { Exact = false });
+        await Expect(models).ToBeVisibleAsync();
+        await foundry.UncheckAsync();
+        await Expect(models).ToHaveCountAsync(0);
+        await foundry.CheckAsync();
+        await Expect(models).ToBeVisibleAsync();
         await page.GetByLabel("MCP server", new() { Exact = false }).UncheckAsync();
         await Expect(statement).ToHaveCountAsync(0);
         await page.GetByLabel("MCP server", new() { Exact = false }).CheckAsync();
         await Expect(statement).ToBeVisibleAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
-        await accept.ClickAsync();
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(look, "licenses.png"), FullPage = true });
+        }
+
+        // The whole of it is saved, or nothing: refused, every tick is there to try again.
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation ADD CONSTRAINT refused_for_a_test CHECK (destination <> 'mcp') NOT VALID");
+            await accept.PressAsync("Enter");
+            await Expect(accept).ToBeEnabledAsync();
+            await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).ToBeCheckedAsync();
+            await Expect(statement).ToBeVisibleAsync();
+            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL"));
+            await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation DROP CONSTRAINT refused_for_a_test");
+        }
+
+        // The button keeps the keyboard while it works and after.
+        await accept.PressAsync("Enter");
         await Expect(cpt.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(accept).ToBeFocusedAsync();
+        Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
         await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
         await Cpt.ServesEverywhereAsync(page);
@@ -698,8 +750,16 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await FitsEveryWidthAsync(admin, "Set up Breaking B");
 
         // Step 2 shows the defaults, the web app showing CPT codes once its license is ticked (CPT-10); the fields
-        // are folded under Change defaults.
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+        // are folded under Change defaults. Each step opens at its top, with the keyboard on its heading.
+        await admin.SetViewportSizeAsync(320, 568);
+        foreach (var (button, heading) in new[] { ("Next", "Options"), ("Back", "Licenses"), ("Next", "Options") })
+        {
+            await admin.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).PressAsync("Enter");
+            await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 2 })).ToBeFocusedAsync();
+            Assert.Equal(0, await admin.EvaluateAsync<double>("scrollY"));
+        }
+
+        await admin.SetViewportSizeAsync(1280, 800);
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Options", Level = 2 })).ToBeVisibleAsync();
         // Every place, with what MCP needs confirmed in view before the fold is opened (CPT-05, ADR 0067).
         await Expect(admin.GetByText("CPT codes shown in: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server", new() { Exact = true })).ToBeVisibleAsync();
@@ -903,7 +963,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         // With the load ended, the bar puts the next step first: nobody needs to wait for the rest.
         await Expect(admin.GetByText("Accept the licenses above to start pricing.", new() { Exact = false })).ToBeVisibleAsync();
         // It says where CPT codes will show, AI programs included, and lists what that confirms with the license (CPT-05).
-        await Expect(admin.GetByText("which passes them to the AI programs you connect", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("AI programs you connect through MCP can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
         await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
         if (Environment.GetEnvironmentVariable("LOOK") is { } look)
@@ -1056,11 +1116,14 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
 
         await Expect(waits).ToBeEmptyAsync(new() { Timeout = 15_000 });
         await admin.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
-        // While anything is on its way the bar stays, and nothing hides it; then Dismiss stands in the corner, on the heading's line.
+        // Files that could not be loaded are tried again hourly: said as it is, with where to see why, and it can be put away.
+        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("could not be loaded yet. Breaking B tries again every hour.");
+        await Expect(admin.Locator("app-load-bar").GetByRole(AriaRole.Link, new() { Name = "See why" })).ToHaveAttributeAsync("href", "/admin/releases");
         var dismiss = admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" });
         var bar = admin.Locator("app-load-bar .track");
-        await Expect(bar).ToBeVisibleAsync();
-        await Expect(dismiss).ToHaveCountAsync(0);
+        await Expect(bar).ToHaveCountAsync(0);
+        await Expect(dismiss).ToBeVisibleAsync();
+        // While anything is on its way the bar stays, and nothing hides it; then Dismiss stands in the corner, on the heading's line.
         var earlier = "[2025]";
         await admin.RouteAsync("**/api/v1/admin/setup/progress", route => route.FulfillAsync(new()
         {

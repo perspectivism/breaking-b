@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
-import { focusLater } from '../shared/focus-later';
+import { focusLater, startAt } from '../shared/focus-later';
 import { LoadBar } from '../shared/load-bar';
 import { Status } from '../shared/status';
 import { loadEnded } from '../core/setup-load';
@@ -168,7 +168,9 @@ const followEvery = 3000;
     }
   `,
   template: `
-    <h1>{{ step() === 'start' ? 'Start pricing in one click' : 'Set up Breaking B' }}</h1>
+    <h1 id="setup-start" tabindex="-1">
+      {{ step() === 'start' ? 'Start pricing in one click' : 'Set up Breaking B' }}
+    </h1>
     @if (step() !== 'start') {
       <ol class="steps" aria-label="Setup steps">
         @for (s of steps; track s.id; let n = $index) {
@@ -189,13 +191,8 @@ const followEvery = 3000;
             @if (licenses(); as list) {
               @if (toAccept().length > 0) {
                 <p class="lead">
-                  Accept
-                  {{
-                    toAccept().length === 1
-                      ? 'this license'
-                      : 'these ' + toAccept().length + ' licenses'
-                  }}
-                  and Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
+                  Accept the {{ toAccept().length === 1 ? 'license' : 'licenses' }} below and
+                  Breaking B does the rest: it loads Medicare's {{ year }} prices and opens your
                   first claim.
                 </p>
                 <div class="card">
@@ -206,6 +203,9 @@ const followEvery = 3000;
                         <details>
                           <summary>Read the license and what you confirm</summary>
                           <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
+                          <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
+                            l.text
+                          }}</pre>
                           <p>Accepting it confirms:</p>
                           <ul>
                             @for (statement of l.statements; track $index) {
@@ -217,9 +217,6 @@ const followEvery = 3000;
                               }
                             }
                           </ul>
-                          <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
-                            l.text
-                          }}</pre>
                         </details>
                       } @else if (reading()) {
                         <p class="one-line">
@@ -268,20 +265,32 @@ const followEvery = 3000;
                         : 'Start pricing'
                 }}
               </button>
+              @if (accepts()) {
+                <p class="hint">{{ accepts() }}</p>
+              }
+              @if (offersCpt()) {
+                <ul class="hint">
+                  <li>
+                    CPT codes then show everywhere: in the web app, REST API, exports, archived
+                    files and MCP server.
+                  </li>
+                  <li>
+                    AI programs you connect through MCP
+                    {{ s.foundryConnected ? 'and your Microsoft Foundry models' : '' }} can receive
+                    CPT codes.
+                  </li>
+                  <li>
+                    Breaking B uses Medicare's own lists of the codes and modifiers that change what
+                    it pays. If Medicare changes a list later, you see what changed before it is
+                    used.
+                  </li>
+                </ul>
+              }
               <p class="hint">
-                {{ accepts() }}
-                @if (offersCpt()) {
-                  CPT codes then show in the web app, REST API, exports, archived files and MCP
-                  server, which passes them to the AI programs you connect. It also uses the lists
-                  of codes and modifiers that change what Medicare pays, as Medicare's manuals
-                  publish them. If Medicare changes one later, you are shown what changed before it
-                  is used.
-                }
-                Prefer to choose?
+                To decide each of these yourself,
                 <button type="button" class="link" [attr.aria-disabled]="busy()" (click)="choose()">
-                  Choose licenses and settings
-                </button>
-                You can change them later under Administration.
+                  choose licenses and settings</button
+                >. You can also change them later under Administration.
               </p>
               <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
               <div class="loading-files">
@@ -338,16 +347,13 @@ const followEvery = 3000;
           }
         }
         @case ('options') {
-          <h2>Options</h2>
+          <h2 id="setup-options" tabindex="-1">Options</h2>
           <p>
             These suit most people. To change any of them later, choose Administration at the top of
             the page, then Settings or Licenses.
           </p>
           <ul>
-            <li>
-              Licenses:
-              {{ chosenNames() || 'none; you can accept them later on the Licenses page' }}
-            </li>
+            <li>Licenses: {{ licenseSummary() }}</li>
             @if (cpt()) {
               <li>CPT codes shown in: {{ channelList() }}</li>
               @if (aiStatements().length > 0) {
@@ -448,8 +454,8 @@ const followEvery = 3000;
                     </fieldset>
                   } @else {
                     <p class="hint">
-                      Nothing here uses AI yet: no Foundry resource is connected and the MCP channel
-                      is off.
+                      Nothing here uses AI yet: Microsoft Foundry is not connected, and MCP server
+                      is not ticked above.
                     </p>
                   }
                 }
@@ -640,7 +646,10 @@ export class SetupWizard {
   protected readonly offered = computed(() => acceptable(this.licenses() ?? []));
   /** Medicare's published lists are used as soon as they are read (ADR 0021): on unless the Admin says otherwise. */
   protected readonly useLists = signal(true);
-  protected readonly offersCpt = computed(() => this.offered().some((l) => l.id === 'ama'));
+  /** The button accepts the CPT license; said while its text still comes too, so the page does not grow under a reader. */
+  protected readonly offersCpt = computed(() =>
+    (this.reading() ? this.toAccept() : this.offered()).some((l) => l.id === 'ama'),
+  );
   /** Every license not held yet: those that can be accepted, and those whose text is still to come. */
   protected readonly toAccept = computed(() => (this.licenses() ?? []).filter((l) => !l.holds));
   /** Those whose text is not here, so nobody can accept them yet. */
@@ -688,12 +697,20 @@ export class SetupWizard {
   /** Why the last try did not start, said above the button that was pressed. */
   protected readonly failure = signal('');
   protected readonly missing = computed(() => missingLicense(this.licenses() ?? [], this.chosen()));
-  protected readonly chosenNames = computed(() =>
-    (this.licenses() ?? [])
-      .filter((l) => this.chosen().includes(l.id))
-      .map((l) => l.name)
-      .join(', '),
-  );
+  /** What Finish accepts, and what is accepted already. */
+  protected readonly licenseSummary = computed(() => {
+    const names = (those: (l: Schemas['LicenseItem']) => boolean) =>
+      (this.licenses() ?? [])
+        .filter(those)
+        .map((l) => l.name)
+        .join(', ');
+    const chosen = names((l) => this.chosen().includes(l.id));
+    const held = names((l) => l.holds === true);
+    return (
+      [chosen, held && `already accepted: ${held}`].filter(Boolean).join('; ') ||
+      'none; you can accept them later on the Licenses page'
+    );
+  });
   protected readonly channelList = computed(
     () =>
       channelNames
@@ -841,6 +858,7 @@ export class SetupWizard {
     if (this.step() === 'start') {
       this.reset();
     }
+    startAt(`setup-${this.step()}`);
   }
 
   private reset(): void {
@@ -874,7 +892,7 @@ export class SetupWizard {
     if (!this.busy()) {
       this.notice.set('');
       this.step.set('licenses');
-      focusLater('setup-licenses');
+      startAt('setup-licenses');
     }
   }
 

@@ -7341,7 +7341,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `choices` | [LicenseChoiceBody](#licensechoicebody)[] | yes |  |
+| `choices` | [LicenseChoiceBody](#licensechoicebody)[] | yes | The licenses to accept; empty to save only the rest, under the CPT license in force. |
+| `channels` | [CptChannels](#cptchannels) |  |  |
+| `aiUse` | [AiUseBody](#aiusebody)[] |  | Each AI use of CPT content confirmed. All is saved, or nothing is. |
 
 ### LicenseHeld
 

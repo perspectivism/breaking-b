@@ -14,22 +14,21 @@ const order = ['ready', 'loading', 'waiting', 'missing'];
 /** Ready first and those not coming last; between them the soonest first. */
 const late = (state: string): number => (state === 'ready' ? 0 : state === 'missing' ? 2 : 1);
 
+interface Reason {
+  /** Beside the price list, in the folded list. */
+  readonly why: string;
+  /** After "<name>" or "<n> price lists": what happens to those left for this reason. */
+  readonly one?: string;
+  readonly many?: string;
+  readonly link?: string;
+  readonly path?: string;
+}
+
 /**
  * Why a service has no prices once the load has ended. The first three wait for an Admin, so each says what to do and
- * where; the others come by themselves.
+ * where; nobody has to do anything for the others.
  */
-const reasons: Readonly<
-  Record<
-    string,
-    {
-      readonly why: string;
-      readonly one?: string;
-      readonly many?: string;
-      readonly link?: string;
-      readonly path?: string;
-    }
-  >
-> = {
+const reasons: Readonly<Record<string, Reason>> = {
   license: {
     why: 'Needs a license',
     one: 'needs a license first.',
@@ -51,10 +50,22 @@ const reasons: Readonly<
     link: 'Open Settings',
     path: '/admin/settings',
   },
-  retrying: { why: 'Could not be loaded; trying again' },
-  saving: { why: 'Being saved now' },
+  retrying: {
+    why: 'Could not be loaded yet; trying again',
+    one: 'could not be loaded yet. Breaking B tries again every hour.',
+    many: 'could not be loaded yet. Breaking B tries again every hour.',
+    link: 'See why',
+    path: '/admin/releases',
+  },
+  saving: {
+    why: 'Being saved now',
+    one: 'is being saved now.',
+    many: 'are being saved now.',
+  },
   unpublished: { why: 'Not published by Medicare yet' },
 };
+/** Those only an Admin can end. */
+const waits = ['license', 'review', 'paused'];
 
 /** The time left in whole minutes: seconds would jump as files of very different sizes come in. */
 export function timeLeft(minutes: number | null): string {
@@ -88,12 +99,16 @@ export function timeLeft(minutes: number | null): string {
       </div>
     }
     @if (ended()) {
-      <p>
-        {{ outcome().text }}
-        @if (outcome().path) {
-          <a class="follow" [routerLink]="outcome().path">{{ outcome().link }}</a>
+      <div class="outcome">
+        @for (line of outcome(); track $index) {
+          <p>
+            {{ line.text }}
+            @if (line.path) {
+              <a [routerLink]="line.path">{{ line.link }}</a>
+            }
+          </p>
         }
-      </p>
+      </div>
       @if (missing().length > 0) {
         <details>
           <summary>Which ones, and why</summary>
@@ -266,68 +281,72 @@ export class LoadBar {
       })
       .sort((a, b) => known.indexOf(a.reason) - known.indexOf(b.reason));
   });
-  /** What to do once the load has ended, in one line: the first thing that waits for an Admin, or that nothing does. */
-  protected readonly outcome = computed((): { text: string; link?: string; path?: string } => {
+  /**
+   * What happens now that the load has ended, a sentence for each reason, so they add up to the price lists that are not
+   * ready: what waits for an Admin first. During setup the next step comes before them, and nothing links away.
+   */
+  protected readonly outcome = computed((): { text: string; link?: string; path?: string }[] => {
     const missing = this.missing();
+    const groups = Object.keys(reasons)
+      .map((reason) => ({ reason, names: missing.filter((s) => s.reason === reason) }))
+      .filter((g) => g.names.length > 0);
+    const lines = groups.map(({ reason, names }) => {
+      const one = names.length === 1;
+      const others = groups.length === 1 && this.ready().length > 0 ? 'the other ' : '';
+      const who = one ? names[0].name : `${others}${String(names.length)} price lists`;
+      if (reason === 'unpublished') {
+        return { text: `Medicare has not published ${one ? `prices for ${who}` : who} yet.` };
+      }
+      const Who = who[0].toUpperCase() + who.slice(1);
+      if (reason === 'license' && this.compact()) {
+        return {
+          text: `${Who} ${one ? 'loads once its license is' : 'load once their licenses are'} accepted.`,
+        };
+      }
+      const { one: single, many, link, path } = reasons[reason];
+      const text = `${Who} ${(one ? single : many) ?? ''}`;
+      return this.compact() ? { text } : { text, link, path };
+    });
+    const alone = missing.every((s) => !waits.includes(s.reason));
+    const checks = missing.some((s) => s.reason === 'review' || s.reason === 'paused');
+    const years = new Intl.ListFormat('en-US').format(
+      (this.progress()?.earlierYears ?? []).map(String).sort(),
+    );
+    const earlier = years
+      ? `Medicare’s files for ${years} are still loading in the background.`
+      : '';
     if (this.compact()) {
-      return { text: [this.next(), this.rest()].join(' ').trim() };
+      const tells = checks
+        ? 'After setup, Breaking B shows you where.'
+        : alone && missing.length > 0
+          ? 'A message at the top of the page tells you when they are ready to use.'
+          : '';
+      return [
+        { text: this.next() },
+        ...[[...lines.map((l) => l.text), tells].filter(Boolean).join(' '), earlier]
+          .filter(Boolean)
+          .map((text) => ({ text })),
+      ];
     }
     if (missing.length === 0) {
-      const years = new Intl.ListFormat('en-US').format(
-        (this.progress()?.earlierYears ?? []).map(String).sort(),
-      );
-      return {
-        text: years
-          ? `You can price claims now. Medicare’s files for ${years} are still loading in the background.`
-          : 'You can price claims now. New files from Medicare download automatically.',
-      };
+      return [
+        {
+          text: `You can price claims now. ${earlier || 'New files from Medicare download automatically.'}`,
+        },
+      ];
     }
-    const says = reasons[missing[0].reason];
-    const names = missing.filter((s) => says.path === undefined || s.reason === missing[0].reason);
-    const one = names.length === 1;
-    const who = one ? names[0].name : `${String(names.length)} price lists`;
-    return says.path === undefined
-      ? {
-          text: `${this.background()}. You do not need to do anything: this page tells you when they are ready to use.`,
-        }
-      : { text: `${who} ${(one ? says.one : says.many) ?? ''}`, link: says.link, path: says.path };
+    return [
+      ...lines,
+      ...(alone
+        ? [
+            {
+              text: 'You do not need to do anything: this page tells you when they are ready to use.',
+            },
+          ]
+        : []),
+      ...(earlier ? [{ text: earlier }] : []),
+    ];
   });
-  /** After the next step of setup: what happens to the services without prices, and who says when they have them. */
-  private rest(): string {
-    const missing = this.missing();
-    if (missing.length === 0) {
-      return '';
-    }
-    const reason = missing[0].reason;
-    const waits = reasons[reason].path !== undefined;
-    const names = missing.filter((s) => !waits || s.reason === reason);
-    const one = names.length === 1;
-    const who = one ? names[0].name : `${String(names.length)} price lists`;
-    if (reason === 'license') {
-      return `${who} ${one ? 'loads once its license is' : 'load once their licenses are'} accepted.`;
-    }
-    return waits
-      ? `Breaking B then shows what ${who} still ${one ? 'needs' : 'need'}.`
-      : `${this.background()}, and a message at the top of the page tells you when they are ready to use.`;
-  }
-  /** What happens to the prices nobody has to do anything for: downloading, being processed or not published yet. */
-  private background(): string {
-    const missing = this.missing();
-    const count = (reason: string) => missing.filter((s) => s.reason === reason).length;
-    const who =
-      missing.length === 1
-        ? `prices for ${missing[0].name}`
-        : `${this.ready().length > 0 ? 'the other ' : ''}${String(missing.length)} price lists`;
-    const later = count('unpublished');
-    if (later === missing.length) {
-      return `Medicare has not published ${who} yet`;
-    }
-    const doing =
-      count('saving') === missing.length
-        ? 'being processed in the background'
-        : 'still downloading in the background';
-    return `${who[0].toUpperCase()}${who.slice(1)} are ${doing}${later > 0 ? ' or not published by Medicare yet' : ''}`;
-  }
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));
   /** When the first of them opens. */

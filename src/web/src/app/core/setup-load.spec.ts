@@ -10,7 +10,7 @@ describe('what is still on its way', () => {
   it.each([
     [{ done: 1 }, true],
     [{ earlierYears: [2025] }, true],
-    [{ systems: [{ system: 'asc', state: 'missing', reason: 'retrying' }] }, true],
+    [{ systems: [{ system: 'asc', state: 'missing', reason: 'retrying' }] }, false],
     // An Admin or Medicare must act first: the message can be put away.
     [{ systems: [{ system: 'asc', state: 'missing', reason: 'review' }] }, false],
     [{ systems: [{ system: 'asc', state: 'missing', reason: 'unpublished' }] }, false],

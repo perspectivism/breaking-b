@@ -148,6 +148,9 @@ public sealed record LicenseItem(
 /// <summary>An Admin's choice on the checklist: a license, the text shown, and the confirmations ticked.</summary>
 public sealed record LicenseChoice(string License, string TextSha256, IReadOnlyList<string> Confirmed);
 
+/// <summary>A use of CPT content with AI, confirmed with its statement (CPT-05).</summary>
+public sealed record AiUse(string Destination, string Confirmed);
+
 /// <summary>Reads and changes the licenses on the checklist (ADR 0047).</summary>
 public static class Licenses
 {
@@ -259,12 +262,15 @@ public static class Licenses
     /// <summary>
     /// Accepts the licenses chosen, at once, each with exactly the confirmations it needs (CPT-04, CPT-11, CPT-12). A
     /// license that needs another needs it held or chosen with it. Accepting the AMA license keeps CPT codes from CMS files and
-    /// your own AMA file when that is the mode, and otherwise sets CPT codes from CMS files.
+    /// your own AMA file when that is the mode, and otherwise sets CPT codes from CMS files. Where CPT content shows and the
+    /// AI statements confirmed with it (CPT-05, CPT-10) are saved in the same transaction, so one refused leaves everything
+    /// as it was; they may also be saved without a license, under the one in force.
     /// </summary>
     public static async Task AcceptAsync(
-        NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<DatasetLicense> contractors, DateOnly today)
+        NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<DatasetLicense> contractors, DateOnly today,
+        CptChannels? channels = null, IReadOnlyList<AiUse>? aiUse = null)
     {
-        if (choices.Count == 0)
+        if (choices.Count == 0 && channels is null && aiUse is not { Count: > 0 })
         {
             throw new AdminException("Choose at least one license.");
         }
@@ -337,8 +343,18 @@ public static class Licenses
             await Audit.AddAsync(connection, actor, "accept license", choice.License, null, new { license = choice.TextSha256, statements = item.Statements, acceptance = id }, transaction);
         }
 
+        foreach (var use in aiUse ?? [])
+        {
+            await CptActions.AttestAiAsync(connection, actor, use.Destination, use.Confirmed, today, transaction);
+        }
+
+        if (channels is not null)
+        {
+            await CptActions.SetChannelsAsync(connection, actor, channels, today, transaction);
+        }
+
         // Accepting the AMA license already asked for one.
-        if (choices.All(c => c.License != LicenseIds.Ama))
+        if (choices.Count > 0 && choices.All(c => c.License != LicenseIds.Ama))
         {
             await RequestCheckAsync(connection, actor, transaction);
         }

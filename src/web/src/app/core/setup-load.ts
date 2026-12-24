@@ -25,14 +25,14 @@ export function loadEnded(progress: LoadProgress): boolean {
 }
 
 /**
- * Whether anything is still on its way: this year's files, one that is tried again or being saved, or an earlier year's.
- * What waits for an Admin or for Medicare does not count, so its message can be put away.
+ * Whether anything is still on its way: this year's files, one being saved, or an earlier year's. What waits for an
+ * Admin, for Medicare or for its website to answer again does not count, so its message can be put away.
  */
 export function stillLoading(progress: LoadProgress): boolean {
   return (
     !loadEnded(progress) ||
     progress.earlierYears.length > 0 ||
-    progress.systems.some((s) => s.reason === 'retrying' || s.reason === 'saving')
+    progress.systems.some((s) => s.reason === 'saving')
   );
 }
 

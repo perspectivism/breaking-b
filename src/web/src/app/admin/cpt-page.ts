@@ -10,6 +10,7 @@ import {
   channelNames,
   headerProblem,
   destinationNames,
+  everyChannel,
   modeHints,
   modeNames,
   uploadGuide,
@@ -100,12 +101,12 @@ const removalWords = 'remove all CPT content';
       <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
       <p role="status" class="hint">{{ said.at('accept') }}</p>
 
-      <h2>Where CPT content is served</h2>
+      <h2>Where CPT codes show</h2>
       <p class="hint">
-        Serving now: {{ serving() || 'nowhere' }}. A channel serves only while the license holds.
+        Showing now: {{ serving() || 'nowhere' }}. CPT codes show only while the license holds.
       </p>
-      <app-channels-form [channels]="c.channels" (changed)="channels.set($event)" />
-      <button type="button" (click)="saveChannels()">Save channels</button>
+      <app-channels-form [channels]="channels() ?? c.channels" (changed)="channels.set($event)" />
+      <button type="button" (click)="saveChannels()">Save places</button>
       <p role="status" class="hint">{{ said.at('channels') }}</p>
 
       <h2>AI use of CPT content</h2>
@@ -127,7 +128,8 @@ const removalWords = 'remove all CPT content';
         </section>
       } @empty {
         <p class="hint">
-          Nothing here uses AI yet: no Foundry resource is connected and the MCP channel is off.
+          Nothing here uses AI yet: Microsoft Foundry is not connected, and CPT codes do not show in
+          the MCP server.
         </p>
       }
 
@@ -314,7 +316,16 @@ export class CptPage {
   protected accept(body: Schemas['AcceptanceBody']): void {
     this.change(
       this.api.accept(body),
-      'License accepted. It shows under Current status, above.',
+      (cpt) => {
+        // As everywhere a license is accepted: every place, unless one is chosen already (CPT-10, ADR 0067).
+        if (!channelNames.some((c) => cpt.channels[c.key] === true)) {
+          this.channels.set(everyChannel);
+          return 'License accepted. Now choose where CPT codes show, below, then save.';
+        }
+        return this.destinationsFor(cpt).some((d) => this.attested(cpt, d) === undefined)
+          ? 'License accepted. CPT codes show in the places ticked below. To let AI use them, confirm it under AI use of CPT content, below.'
+          : 'License accepted. CPT codes show in the places ticked below.';
+      },
       'accept',
     );
   }
@@ -329,7 +340,7 @@ export class CptPage {
 
   protected saveChannels(): void {
     const channels = this.channels() ?? this.cpt()?.channels ?? {};
-    this.change(this.api.channels(channels), 'Channels saved.', 'channels');
+    this.change(this.api.channels(channels), 'Places saved.', 'channels');
   }
 
   protected attest(cpt: Schemas['CptBody'], destination: string): void {
@@ -380,13 +391,17 @@ export class CptPage {
   }
 
   /** Runs a change, saying what it did beside the button at `place`. */
-  private change(call: ReturnType<AdminApi['cpt']>, done: string, place: string): void {
+  private change(
+    call: ReturnType<AdminApi['cpt']>,
+    done: string | ((cpt: Schemas['CptBody']) => string),
+    place: string,
+  ): void {
     this.said.set(place, 'Saving…');
     call.subscribe({
       next: (cpt) => {
         this.show(cpt);
         this.modifiers()?.read();
-        this.said.set(place, done);
+        this.said.set(place, typeof done === 'string' ? done : done(cpt));
       },
       error: (error: unknown) => {
         this.said.set(place, refusal(error));

@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, forkJoin } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
 import { focusLater } from '../shared/focus-later';
@@ -13,8 +13,8 @@ type Channels = Schemas['CptChannels'];
 
 /**
  * The Licenses page (CPT-04, CPT-11, CPT-12, ADR 0047, ADR 0063): the license checklist, none ticked; where CPT
- * content is shown; and one button that accepts every ticked license, saves the channels and loads the year.
- * Breaking B never accepts on anyone's behalf.
+ * content is shown; and one button that accepts every ticked license with those places and the AI use confirmed, all or
+ * nothing, then loads the year. Breaking B never accepts on anyone's behalf.
  */
 @Component({
   selector: 'app-licenses-page',
@@ -65,10 +65,27 @@ type Channels = Schemas['CptChannels'];
             </div>
           }
         </fieldset>
-        @if (mcpStatement(); as statement) {
-          <p>The button below also confirms: {{ statement }}</p>
+        @if (offersFoundry()) {
+          <div class="check">
+            <input
+              id="serve-foundry"
+              type="checkbox"
+              [disabled]="busy()"
+              [checked]="foundry()"
+              (change)="foundry.set($any($event.target).checked)"
+            />
+            <label for="serve-foundry">Let your Microsoft Foundry models use CPT content</label>
+          </div>
         }
         <p class="hint">Untick any place where your license does not allow CPT codes.</p>
+        @if (aiUse().length > 0) {
+          <p>The button below also confirms:</p>
+          <ul>
+            @for (use of aiUse(); track use.destination) {
+              <li>{{ use.confirmed }}</li>
+            }
+          </ul>
+        }
         <p class="hint">
           Other AI use of CPT content, uploads and removal are on the CPT content page.
         </p>
@@ -80,6 +97,8 @@ type Channels = Schemas['CptChannels'];
           Accepts {{ chosenNames() }}, saves where CPT content is shown, then loads all of
           {{ year }}. Files already loaded are loaded again with what the licenses add, within about
           a minute.
+        } @else if (changed()) {
+          Saves where CPT content is shown, then loads all of {{ year }}.
         } @else {
           Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
         }
@@ -92,7 +111,7 @@ type Channels = Schemas['CptChannels'];
       <button
         type="button"
         class="primary"
-        [disabled]="busy() || (chosen().length === 0 && !channelsChanged()) || missing() !== null"
+        [attr.aria-disabled]="!ready()"
         (click)="acceptAndLoad()"
       >
         Accept selected and load data
@@ -121,12 +140,25 @@ export class LicensesPage {
   protected readonly chosenIds = signal<readonly string[]>([]);
   private readonly channels = signal<Channels>({});
   protected readonly serve = signal<Channels>({});
-  private readonly mcpLine = signal('');
-  /** MCP needs its statement (CPT-05): shown, and confirmed by the button, when MCP is turned on or the license is new. */
-  protected readonly mcpStatement = computed(() =>
-    this.serve().mcp === true && (this.channels().mcp !== true || this.chosenIds().includes('ama'))
-      ? this.mcpLine()
-      : '',
+  /** Each AI destination's statement, those confirmed under the license in force, and whether Foundry is connected. */
+  private readonly aiStatements = signal<Schemas['CptBody']['aiStatements']>({});
+  private readonly allowed = signal<readonly string[]>([]);
+  private readonly foundryConnected = signal(false);
+  /** Let the Foundry models use CPT content: on unless unticked, as in setup (CPT-05, ADR 0067). */
+  protected readonly foundry = signal(true);
+  /** A new CPT license ends every AI use confirmed under the one before, so it is asked for again. */
+  private readonly newLicense = computed(() => this.chosenIds().includes('ama'));
+  protected readonly offersFoundry = computed(() => this.newLicense() && this.foundryConnected());
+  /** What the button confirms for AI (CPT-05): each use on, and not confirmed under the license in force. */
+  protected readonly aiUse = computed((): Schemas['AiUseBody'][] =>
+    this.cptOn()
+      ? [
+          ...(this.offersFoundry() && this.foundry() ? ['foundry'] : []),
+          ...(this.serve().mcp === true ? ['mcp'] : []),
+        ]
+          .filter((d) => this.newLicense() || !this.allowed().includes(d))
+          .map((d) => ({ destination: d, confirmed: this.aiStatements()[d] ?? '' }))
+      : [],
   );
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
@@ -163,44 +195,51 @@ export class LicensesPage {
     channelNames.some((c) => (this.serve()[c.key] ?? false) !== (this.channels()[c.key] ?? false)),
   );
 
+  /** Where CPT content shows, or its use with AI, has something to save. */
+  protected readonly changed = computed(
+    () => this.cptOn() && (this.channelsChanged() || this.aiUse().length > 0),
+  );
+
+  protected readonly ready = computed(
+    () => !this.busy() && (this.chosen().length > 0 || this.changed()) && this.missing() === null,
+  );
+
   constructor() {
     this.read();
   }
 
   read(): void {
     this.failed.set(false);
-    this.api.licenses().subscribe({
-      next: (body) => {
+    // Shown once both are here, so no answer that comes late changes what was ticked meanwhile.
+    forkJoin([this.api.licenses(), this.api.cpt()]).subscribe({
+      next: ([body, cpt]) => {
+        this.aiStatements.set(cpt.aiStatements);
+        this.allowed.set(cpt.ai.map((a) => a.destination));
+        this.foundryConnected.set(cpt.foundryConnected);
+        this.channels.set(cpt.channels);
+        this.serve.set({ ...cpt.channels });
         this.show(body);
       },
       error: () => {
         this.failed.set(true);
       },
     });
-    this.api.cpt().subscribe({
-      next: (cpt) => {
-        this.mcpLine.set(cpt.aiStatements['mcp'] ?? '');
-        this.channels.set(cpt.channels);
-        this.serve.set({ ...cpt.channels });
-        // The license may have been ticked before this answer came.
-        if (this.chosenIds().includes('ama')) {
-          this.suggestChannels();
-        }
-      },
-    });
   }
 
-  /** Ticking the CPT license ticks every channel, unless one is already chosen (CPT-10, ADR 0067). */
+  /**
+   * Ticking the CPT license ticks every channel, unless one is already chosen (CPT-10, ADR 0067); unticking it puts back
+   * the saved ones.
+   */
   protected pick(ids: readonly string[]): void {
-    const amaNew = ids.includes('ama') && !this.chosenIds().includes('ama');
+    const before = this.newLicense();
     this.chosenIds.set(ids);
-    if (amaNew) {
-      this.suggestChannels();
+    if (before === this.newLicense()) {
+      return;
     }
-  }
-
-  private suggestChannels(): void {
-    if (!channelNames.some((c) => this.serve()[c.key] === true)) {
+    if (before) {
+      this.serve.set({ ...this.channels() });
+      this.foundry.set(true);
+    } else if (!channelNames.some((c) => this.serve()[c.key] === true)) {
       this.serve.set({ ...everyChannel });
     }
   }
@@ -219,6 +258,9 @@ export class LicensesPage {
       next: (body) => {
         this.busy.set(false);
         this.show(body);
+        if (license.id === 'ama') {
+          this.allowed.set([]);
+        }
         this.withdrawal.set({
           id: license.id,
           text: 'Withdrawn. Its content stops being used within a minute.',
@@ -233,32 +275,32 @@ export class LicensesPage {
   }
 
   protected async acceptAndLoad(): Promise<void> {
-    if (this.busy()) {
+    if (!this.ready()) {
       return;
     }
     this.busy.set(true);
     this.withdrawal.set(null);
     this.progress.set(null);
     const choices = this.chosen().map(choiceOf);
-    const mcp = this.mcpStatement();
+    const aiUse = this.aiUse();
+    const channels = this.cptOn() ? this.serve() : null;
+    const allowed = [
+      ...(this.newLicense() ? [] : this.allowed()),
+      ...aiUse.map((u) => u.destination),
+    ];
     this.loadNotice.set(
       choices.length > 0
         ? `Accepting ${this.chosenNames()}…`
         : 'Saving where CPT content is shown…',
     );
     try {
-      if (choices.length > 0) {
-        this.show(await firstValueFrom(this.api.acceptLicenses({ choices })));
+      // All of it is saved, or none, so a refusal leaves every tick to try again.
+      const saved = await firstValueFrom(this.api.acceptLicenses({ choices, channels, aiUse }));
+      if (channels) {
+        this.channels.set(channels);
+        this.allowed.set(allowed);
       }
-      // Before the channel, so a refusal leaves MCP to be asked for again.
-      if (mcp) {
-        await firstValueFrom(this.api.attestAi('mcp', mcp));
-      }
-      if (this.channelsChanged()) {
-        const cpt = await firstValueFrom(this.api.channels(this.serve()));
-        this.channels.set(cpt.channels);
-        this.serve.set({ ...cpt.channels });
-      }
+      this.show(saved);
     } catch (error) {
       this.loadNotice.set(refusal(error));
       this.busy.set(false);

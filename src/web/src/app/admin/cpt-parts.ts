@@ -181,7 +181,7 @@ export class LicenseForm {
   styleUrl: './admin.scss',
   template: `
     <fieldset>
-      <legend>Serve CPT codes and descriptions in</legend>
+      <legend>Show CPT codes and descriptions in</legend>
       @for (c of channelNames; track c.key) {
         <div class="check">
           <input

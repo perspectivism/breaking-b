@@ -845,6 +845,10 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await Refused(await Choose(admin, Of("ada") with { TextSha256 = new string('4', 64) }), "the text has changed");
         await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>() }), "Choose at least one");
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post(Admin + "/licenses/acceptances", new { })).StatusCode);
+        // The places and AI use sent with it are saved with it or not at all (CPT-05, CPT-10).
+        await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = new[] { Of("ama") }, channels = new { web = true }, aiUse = new[] { new { destination = "mcp", confirmed = "Yes" } } }), "Confirm the statement");
+        await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>(), channels = new { web = true } }), "Accept the license first");
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.ai_attestation"));
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.license_acceptance"));
 
         var accepted = await Ok(await Choose(admin, Of("ama"), Of("ada"), Of("nucc"), Of(Contractor)));
@@ -857,6 +861,13 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         // One request to load what they let in, whichever licenses were chosen together.
         Assert.Equal(1, await CountAsync(
             "SELECT count(*) FROM ops.cpt_removal WHERE scope = 'licenses' AND requested_by = (SELECT accepted_by FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL)"));
+
+        // Under the license in force, places and AI use are saved alone, and nothing has to load again for them.
+        var lines = (await Ok(await admin.Get(Admin + "/cpt"))).GetProperty("aiStatements");
+        await Ok(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>(), channels = new { web = true, mcp = true }, aiUse = new[] { new { destination = "mcp", confirmed = lines.GetProperty("mcp").GetString() } } }));
+        var serving = (await Ok(await admin.Get(Admin + "/cpt"))).GetProperty("serving");
+        Assert.True(serving.GetProperty("web").GetBoolean() && serving.GetProperty("mcp").GetBoolean() && !serving.GetProperty("rest").GetBoolean());
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'licenses' AND requested_by = (SELECT accepted_by FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL)"));
 
         // Pricing takes the license as it stands at its next refresh, without waiting for a new bundle.
         var snapshots = api.Services.GetRequiredService<Snapshots>();

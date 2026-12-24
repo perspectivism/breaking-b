@@ -507,7 +507,7 @@ It opens on one page with one main button (ADM-10):
 ```text
 +------------------------------------------------------------------------------+
 | Start pricing in one click                                                   |
-| Accept these <n> licenses and Breaking B does the rest: it loads             |
+| Accept the licenses below and Breaking B does the rest: it loads             |
 | Medicare's <year> prices and opens your first claim.                         |
 | +--------------------------------------------------------------------------+ |
 | | <license>   Covers: <what>. Licensor: <who>.                             | |
@@ -516,8 +516,11 @@ It opens on one page with one main button (ADM-10):
 | +--------------------------------------------------------------------------+ |
 | [                     Accept all and start pricing                         ] |
 | Choosing this accepts every license above and confirms its statements.       |
-| Prefer to choose? Choose licenses and settings                               |
-| You can change them later under Administration.                             |
+| - <where CPT codes then show>                                                |
+| - <which AI can receive them>                                                |
+| - <that Medicare's own payment lists are used>                               |
+| To decide each of these yourself, choose licenses and settings. You can      |
+| also change them later under Administration.                                 |
 | Getting Medicare's prices ready                      About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
@@ -534,7 +537,7 @@ The button waits until every license's text has been read, which comes before an
 | > <n> of <n> Medicare price lists are ready to use.                          |
 ```
 
-The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading counts those that can, and one line says what to do: a link to the license, held file or setting that an Admin must see to, or that prices are downloading in the background, being processed or not published yet, and nothing needs doing. On the setup page the next step of setup comes first. **Which ones, and why** is folded under it. The message updates automatically. The bar stays while anything is still on its way, an earlier year's files included; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
+The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading counts those that can, and a line for each reason accounts for the others: those that need a license, wait on a held file or are paused, each with a link to what an Admin must do; those that could not be loaded, which are tried again every hour, with a link to why; and those being saved or not published yet, for which nothing needs doing. On the setup page the next step of setup comes first. **Which ones, and why** is folded under it. The message updates automatically. The bar stays while anything is still on its way, an earlier year's files included, which it names; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
