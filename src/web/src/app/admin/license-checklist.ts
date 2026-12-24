@@ -1,6 +1,8 @@
-import { Component, computed, inject, input, model, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, linkedSignal, model, output } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { Fold } from '../shared/fold';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 
@@ -40,11 +42,12 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
 /**
  * Every license this instance can accept (CPT-04, CPT-11, CPT-12, ADR 0047, ADR 0063): each with what it covers, its
  * text folded until asked for, and one box that accepts it and confirms its statements, which are listed beside the
- * box; Accept all ticks every box. No box is ticked for anyone: Breaking B never accepts on anyone's behalf.
+ * box; Accept all ticks every box. On the Licenses page each is a row: one accepted is closed, and says who accepted
+ * it. No box is ticked for anyone: Breaking B never accepts on anyone's behalf.
  */
 @Component({
   selector: 'app-license-checklist',
-  imports: [Status],
+  imports: [Fold, NgTemplateOutlet, Status],
   styleUrl: './admin.scss',
   styles: `
     .confirms ul {
@@ -80,78 +83,110 @@ export function choiceOf(license: License): Schemas['LicenseChoiceBody'] {
       </div>
     }
     @for (l of licenses(); track l.id) {
-      <section class="card" [attr.aria-labelledby]="'license-' + l.id">
-        <p
-          class="license-name"
-          role="heading"
-          tabindex="-1"
-          [attr.aria-level]="level()"
-          [id]="'license-' + l.id"
-        >
-          {{ l.name }}
-        </p>
-        <!-- An unticked box says Not accepted already, so only a state the box cannot show is said. -->
-        @if ((l.holds && l.held) || l.withdrawn || l.waiting) {
-          <p>
-            @if (l.holds && l.held; as h) {
-              <app-status kind="neutral"
-                >Accepted by {{ account.who(h.acceptedBy) }} on {{ when(h.acceptedAt) }}</app-status
-              >
-            } @else if (l.withdrawn) {
-              <app-status kind="caution">{{ l.withdrawn }}</app-status>
-            } @else if (l.waiting) {
-              <app-status kind="muted">{{ l.waiting }}</app-status>
-            }
-          </p>
-        }
-        @if (withdrawable()) {
-          <!-- What withdrawing it came to, in its own card: the page is several screens long. -->
-          <p role="status" class="said">{{ said()?.id === l.id ? said()?.text : '' }}</p>
-        }
-        <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
-        @if (l.requires; as needed) {
-          <p class="hint">Also needs the {{ nameOf(needed) }} license.</p>
-        }
-        @if (l.text) {
-          <details>
-            <summary>Read the license</summary>
-            @if (l.sourceUrl) {
-              <p class="hint">
-                From <span class="mono">{{ l.sourceUrl }}</span>.
-              </p>
-            }
-            <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{ l.text }}</pre>
-          </details>
-        }
-        @if (l.holds) {
-          @if (withdrawable()) {
-            <button type="button" [disabled]="busy()" (click)="withdraw.emit(l)">
-              Withdraw {{ l.name }}
-            </button>
-          }
-        } @else if (!l.waiting && l.text) {
-          <div class="check">
-            <input
-              type="checkbox"
-              [id]="'accept-' + l.id"
-              [disabled]="busy()"
-              [checked]="chosen().includes(l.id)"
-              [attr.aria-describedby]="'confirms-' + l.id"
-              (change)="choose(l.id, $any($event.target).checked)"
-            />
-            <label [for]="'accept-' + l.id">I accept: {{ l.name }}</label>
-          </div>
-          <div class="hint confirms" [id]="'confirms-' + l.id">
-            Accepting it confirms:
-            <ul>
-              @for (statement of l.statements; track $index) {
-                <li>{{ statement }}</li>
+      @if (withdrawable()) {
+        <section [attr.aria-labelledby]="'license-' + l.id">
+          <app-fold
+            [name]="'license-' + l.id"
+            [heading]="l.name"
+            [level]="level()"
+            [open]="opened(l)"
+            (openChange)="fold(l.id, $event)"
+          >
+            <ng-container answer>
+              <ng-container
+                [ngTemplateOutlet]="state"
+                [ngTemplateOutletContext]="{ $implicit: l }"
+              />
+              @if (!l.holds && !l.withdrawn && !l.waiting) {
+                Not accepted
               }
-            </ul>
-          </div>
-        }
-      </section>
+            </ng-container>
+            <!-- What withdrawing it came to, in its own row: the page is several screens long. -->
+            <p role="status" class="said">{{ said()?.id === l.id ? said()?.text : '' }}</p>
+            <ng-container [ngTemplateOutlet]="terms" [ngTemplateOutletContext]="{ $implicit: l }" />
+          </app-fold>
+        </section>
+      } @else {
+        <section class="card" [attr.aria-labelledby]="'license-' + l.id">
+          <p
+            class="license-name"
+            role="heading"
+            tabindex="-1"
+            [attr.aria-level]="level()"
+            [id]="'license-' + l.id"
+          >
+            {{ l.name }}
+          </p>
+          <!-- An unticked box says Not accepted already, so only a state the box cannot show is said. -->
+          @if ((l.holds && l.held) || l.withdrawn || l.waiting) {
+            <p>
+              <ng-container
+                [ngTemplateOutlet]="state"
+                [ngTemplateOutletContext]="{ $implicit: l }"
+              />
+            </p>
+          }
+          <ng-container [ngTemplateOutlet]="terms" [ngTemplateOutletContext]="{ $implicit: l }" />
+        </section>
+      }
     }
+
+    <ng-template #state let-l>
+      @if (l.holds && l.held; as h) {
+        <app-status kind="neutral"
+          >Accepted by {{ account.who(h.acceptedBy) }} on {{ when(h.acceptedAt) }}</app-status
+        >
+      } @else if (l.withdrawn) {
+        <app-status kind="caution">{{ l.withdrawn }}</app-status>
+      } @else if (l.waiting) {
+        <app-status kind="muted">{{ l.waiting }}</app-status>
+      }
+    </ng-template>
+
+    <ng-template #terms let-l>
+      <p>Covers: {{ l.covers }}. Licensor: {{ l.holder }}.</p>
+      @if (l.requires; as needed) {
+        <p class="hint">Also needs the {{ nameOf(needed) }} license.</p>
+      }
+      @if (l.text) {
+        <details>
+          <summary>Read the license</summary>
+          @if (l.sourceUrl) {
+            <p class="hint">
+              From <span class="mono">{{ l.sourceUrl }}</span>.
+            </p>
+          }
+          <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{ l.text }}</pre>
+        </details>
+      }
+      @if (l.holds) {
+        @if (withdrawable()) {
+          <button type="button" [disabled]="busy()" (click)="withdraw.emit(l)">
+            Withdraw {{ l.name }}
+          </button>
+        }
+      } @else if (!l.waiting && l.text) {
+        <div class="check">
+          <input
+            type="checkbox"
+            [id]="'accept-' + l.id"
+            [disabled]="busy()"
+            [checked]="chosen().includes(l.id)"
+            [attr.aria-describedby]="'confirms-' + l.id"
+            (change)="choose(l.id, $any($event.target).checked)"
+          />
+          <label [for]="'accept-' + l.id">I accept: {{ l.name }}</label>
+        </div>
+        <div class="hint confirms" [id]="'confirms-' + l.id">
+          Accepting it confirms:
+          <ul>
+            @for (statement of l.statements; track $index) {
+              <li>{{ statement }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </ng-template>
   `,
 })
 export class LicenseChecklist {
@@ -173,6 +208,21 @@ export class LicenseChecklist {
   protected readonly allChosen = computed(
     () => this.offered().length > 0 && this.offered().every((l) => this.chosen().includes(l.id)),
   );
+
+  /** Whether each row is open: as first read, those not accepted; from then on, as the Admin leaves them. */
+  private readonly folded = linkedSignal<readonly License[], ReadonlyMap<string, boolean>>({
+    source: this.licenses,
+    computation: (list, before) =>
+      new Map(list.map((l) => [l.id, before?.value.get(l.id) ?? !l.holds])),
+  });
+
+  protected opened(license: License): boolean {
+    return this.folded().get(license.id) === true;
+  }
+
+  protected fold(id: string, open: boolean): void {
+    this.folded.update((f) => new Map(f).set(id, open));
+  }
 
   protected nameOf(id: string): string {
     return this.licenses().find((l) => l.id === id)?.name ?? id;

@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
@@ -41,11 +42,11 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
 
 /**
  * The Settings screen (ADM-01, ADM-03, ADM-09): one button saves every section that changed, each whole and checked by
- * the server, which audits every change. What few people change is folded. Export downloads every section; import applies a file, never the CPT section.
+ * the server, which audits every change. Each part is a row that shows what is set now and opens to change it. Export downloads every section; import applies a file, never the CPT section.
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [AiSettingsForm, ReadFailed, RouterLink],
+  imports: [AiSettingsForm, Fold, ReadFailed, RouterLink],
   styleUrl: './admin.scss',
   styles: `
     // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
@@ -71,11 +72,19 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
     <h1 id="settings-title" tabindex="-1">Settings</h1>
     <p class="intro">
       How often Breaking B checks Medicare for new files, how many years it loads, how long it keeps
-      bulk jobs, and whether AI features are on. The defaults work without any change.
+      bulk jobs, and whether AI features are on. The defaults work without any change. Open a row to
+      change it, then choose Save changes.
+    </p>
+    <p class="hint">
+      Where CPT codes show is set on the <a routerLink="/admin/cpt">CPT content page</a>, under a
+      license.
     </p>
     @if (ingestion(); as i) {
-      <section class="card" aria-labelledby="settings-ingestion">
-        <h2 id="settings-ingestion">Data updates</h2>
+      <app-fold name="settings-ingestion" heading="Data updates" [(open)]="open.updates">
+        <ng-container answer>
+          Checks Medicare every {{ hours(i) }}. Earlier years:
+          {{ yearsText(+(i.yearsBack ?? 0)).toLowerCase() }}.
+        </ng-container>
         <div class="field">
           <label for="check-every">Check each dataset every, in hours (1 to 744)</label>
           <input
@@ -126,96 +135,100 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
             <p class="error" id="years-back-error">{{ message }}</p>
           }
         </div>
-        <details [open]="advanced()" (toggle)="advanced.set($any($event.target).open)">
-          <summary>More data settings</summary>
-          <div class="field">
-            <label for="user-years">How many years back users may load (empty: no limit)</label>
-            <input
-              id="user-years"
-              type="number"
-              [value]="i.userLoadYearsBack ?? ''"
-              [attr.aria-invalid]="checks.error('user-years') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('user-years')"
-              (input)="
-                setIngestion(
-                  'userLoadYearsBack',
-                  $any($event.target).value === '' ? null : +$any($event.target).value
-                );
-                checks.typed('user-years')
-              "
-              (blur)="checks.leave('user-years')"
-            />
-            @if (checks.error('user-years'); as message) {
-              <p class="error" id="user-years-error">{{ message }}</p>
-            }
-          </div>
-          <div class="field">
-            <label for="loading-apps"
-              >Applications that may load data, one object ID per line</label
-            >
-            <textarea
-              id="loading-apps"
-              rows="3"
-              [value]="(i.loadingApplications ?? []).join('\\n')"
-              [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('loading-apps')"
-              (input)="
-                setIngestion('loadingApplications', lines($any($event.target).value));
-                checks.typed('loading-apps')
-              "
-              (blur)="checks.leave('loading-apps')"
-            ></textarea>
-            @if (checks.error('loading-apps'); as message) {
-              <p class="error" id="loading-apps-error">{{ message }}</p>
-            }
-          </div>
-          <fieldset>
-            <legend>Report changes from the release before</legend>
-            <p class="hint">
-              A release is published either way. Removing more than half of a table's rows is always
-              critical.
-            </p>
-            @for (b of boundFields; track b.key) {
-              <div class="field">
-                <label [for]="'bound-' + b.key">{{ b.text }}</label>
-                <input
-                  type="number"
-                  step="any"
-                  [id]="'bound-' + b.key"
-                  [value]="i.bounds?.[b.key] ?? ''"
-                  [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
-                  [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
-                  (input)="
-                    setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
-                  "
-                  (blur)="checks.leave('bound-' + b.key)"
-                />
-                @if (checks.error('bound-' + b.key); as message) {
-                  <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
-                }
-              </div>
-            }
-          </fieldset>
-          <div class="field">
-            <label for="dataset-settings">Settings of single datasets, as JSON (for support)</label>
-            <textarea
-              id="dataset-settings"
-              rows="6"
-              [value]="datasets()"
-              [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
-              [attr.aria-describedby]="checks.describedBy('dataset-settings')"
-              (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
-              (blur)="checks.leave('dataset-settings')"
-            ></textarea>
-            @if (checks.error('dataset-settings'); as message) {
-              <p class="error" id="dataset-settings-error">{{ message }}</p>
-            }
-          </div>
-        </details>
-      </section>
+      </app-fold>
 
-      <section class="card" aria-labelledby="settings-retention">
-        <h2 id="settings-retention">Bulk jobs</h2>
+      <app-fold name="settings-more" heading="More data settings" [(open)]="open.more">
+        <ng-container answer
+          >How far back users may load, which changes are reported, and single datasets. Few people
+          need these.</ng-container
+        >
+        <div class="field">
+          <label for="user-years">How many years back users may load (empty: no limit)</label>
+          <input
+            id="user-years"
+            type="number"
+            [value]="i.userLoadYearsBack ?? ''"
+            [attr.aria-invalid]="checks.error('user-years') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('user-years')"
+            (input)="
+              setIngestion(
+                'userLoadYearsBack',
+                $any($event.target).value === '' ? null : +$any($event.target).value
+              );
+              checks.typed('user-years')
+            "
+            (blur)="checks.leave('user-years')"
+          />
+          @if (checks.error('user-years'); as message) {
+            <p class="error" id="user-years-error">{{ message }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="loading-apps">Applications that may load data, one object ID per line</label>
+          <textarea
+            id="loading-apps"
+            rows="3"
+            [value]="(i.loadingApplications ?? []).join('\\n')"
+            [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('loading-apps')"
+            (input)="
+              setIngestion('loadingApplications', lines($any($event.target).value));
+              checks.typed('loading-apps')
+            "
+            (blur)="checks.leave('loading-apps')"
+          ></textarea>
+          @if (checks.error('loading-apps'); as message) {
+            <p class="error" id="loading-apps-error">{{ message }}</p>
+          }
+        </div>
+        <fieldset>
+          <legend>Report changes from the release before</legend>
+          <p class="hint">
+            A release is published either way. Removing more than half of a table's rows is always
+            critical.
+          </p>
+          @for (b of boundFields; track b.key) {
+            <div class="field">
+              <label [for]="'bound-' + b.key">{{ b.text }}</label>
+              <input
+                type="number"
+                step="any"
+                [id]="'bound-' + b.key"
+                [value]="i.bounds?.[b.key] ?? ''"
+                [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
+                [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
+                (input)="
+                  setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
+                "
+                (blur)="checks.leave('bound-' + b.key)"
+              />
+              @if (checks.error('bound-' + b.key); as message) {
+                <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
+              }
+            </div>
+          }
+        </fieldset>
+        <div class="field">
+          <label for="dataset-settings">Settings of single datasets, as JSON (for support)</label>
+          <textarea
+            id="dataset-settings"
+            rows="6"
+            [value]="datasets()"
+            [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('dataset-settings')"
+            (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
+            (blur)="checks.leave('dataset-settings')"
+          ></textarea>
+          @if (checks.error('dataset-settings'); as message) {
+            <p class="error" id="dataset-settings-error">{{ message }}</p>
+          }
+        </div>
+      </app-fold>
+
+      <app-fold name="settings-retention" heading="Bulk jobs" [(open)]="open.jobs">
+        <ng-container answer>
+          Kept for {{ retention() }} {{ retention() === 1 ? 'hour' : 'hours' }}, with their results.
+        </ng-container>
         <div class="field">
           <label for="bulk-hours">Keep bulk jobs and their results, in hours (1 to 720)</label>
           <input
@@ -231,22 +244,19 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
             <p class="error" id="bulk-hours-error">{{ message }}</p>
           }
         </div>
-      </section>
+      </app-fold>
 
-      <section class="card" aria-labelledby="settings-ai">
-        <h2 id="settings-ai">AI features</h2>
+      <app-fold name="settings-ai" heading="AI features" [(open)]="open.ai">
+        <ng-container answer>
+          {{ aiText() }}
+        </ng-container>
         @if (terms(); as t) {
           <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
         }
-      </section>
+      </app-fold>
 
-      <section class="card" aria-labelledby="settings-cpt">
-        <h2 id="settings-cpt">CPT content</h2>
-        <p>Changed only on the <a routerLink="/admin/cpt">CPT content page</a>, under a license.</p>
-      </section>
-
-      <section class="card" aria-labelledby="settings-file">
-        <h2 id="settings-file">Export and import</h2>
+      <app-fold name="settings-file" heading="Export and import">
+        <ng-container answer>Copies the settings to a file, or takes them from one.</ng-container>
         <p class="hint">
           An import applies every section it holds but CPT content, and changes nothing if any is
           refused.
@@ -264,7 +274,7 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
           />
         </div>
         <p role="status" class="hint">{{ said.at('file') }}</p>
-      </section>
+      </app-fold>
       <!-- One button for the whole screen, in view wherever the change was made. -->
       <div class="save-bar">
         <button type="button" class="primary" [attr.aria-disabled]="saving()" (click)="saveAll()">
@@ -295,6 +305,13 @@ export class SettingsPage {
   /** Each section's message, beside its button. */
   protected readonly said = new Said();
   protected readonly hoursOf = hoursOf;
+  /** Which rows are open: as the Admin leaves them, and one that holds a field to fix. */
+  protected readonly open = {
+    updates: signal(false),
+    more: signal(false),
+    jobs: signal(false),
+    ai: signal(false),
+  };
   protected readonly durationOf = durationOf;
   protected readonly boundFields = boundFields;
   protected readonly yearChoices = yearChoices;
@@ -347,7 +364,6 @@ export class SettingsPage {
   /** Each section as the server last gave it, to tell what changed. */
   private readonly loaded = signal<Readonly<Record<string, string>>>({});
   protected readonly saving = signal(false);
-  protected readonly advanced = signal(false);
 
   private readonly current = computed((): Readonly<Record<string, string>> => ({
     ingestion: JSON.stringify([this.ingestion(), this.datasets()]),
@@ -361,6 +377,36 @@ export class SettingsPage {
       .map(([section]) => section),
   );
 
+  /** The time between checks, as a row says it. */
+  protected hours(ingestion: Ingestion): string {
+    const hours = hoursOf(ingestion.checkEvery);
+    return hours === 1 ? 'hour' : `${String(hours)} hours`;
+  }
+
+  /** Whether AI is on, as a row says it. */
+  protected readonly aiText = computed(() =>
+    this.ai().enabled !== true
+      ? 'Off. Pricing and search work without them.'
+      : `On; web lookup ${this.ai().webLookup === true ? 'on' : 'off'}.`,
+  );
+
+  /** Opens each row that holds a field to fix, before its error shows and takes focus. */
+  private openWrong(): void {
+    const wrong = (ids: readonly string[]) => ids.some((id) => this.problem(id) !== null);
+    if (wrong(['check-every', 'years-back'])) {
+      this.open.updates.set(true);
+    }
+    if (wrong(advancedIds)) {
+      this.open.more.set(true);
+    }
+    if (wrong(['bulk-hours'])) {
+      this.open.jobs.set(true);
+    }
+    if (this.aiForm()?.wouldRefuse() === true) {
+      this.open.ai.set(true);
+    }
+  }
+
   /**
    * Saves every section that changed, each whole and on its own, as the server checks and audits them. One that is
    * refused keeps what was typed and says why; the others are saved.
@@ -369,10 +415,7 @@ export class SettingsPage {
     if (this.saving()) {
       return;
     }
-    // A field in the fold is shown before its error takes focus.
-    if (advancedIds.some((id) => this.problem(id) !== null)) {
-      this.advanced.set(true);
-    }
+    this.openWrong();
     if (
       !this.checks.all([...this.ingestionIds, 'bulk-hours']) ||
       this.aiForm()?.check() === false
@@ -496,7 +539,10 @@ export class SettingsPage {
     this.loaded.set(this.current());
     this.checks.clear();
     this.checks.reveal([...this.ingestionIds, 'bulk-hours']);
-    setTimeout(() => this.aiForm()?.reveal());
+    setTimeout(() => {
+      this.openWrong();
+      this.aiForm()?.reveal();
+    });
   }
 }
 

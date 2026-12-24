@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
+import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -23,7 +24,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-sources-page',
-  imports: [ReadFailed, Status],
+  imports: [Fold, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="sources-title" tabindex="-1">Sources</h1>
@@ -103,73 +104,83 @@ const origins: Readonly<Partial<Record<string, string>>> = {
       />
     }
     @for (s of shown(); track s.dataset) {
-      <section class="card" [attr.aria-labelledby]="'source-' + s.dataset">
-        <h3 [id]="'source-' + s.dataset">{{ s.title }}</h3>
-        @if (s.pageProblem; as problem) {
-          <p><app-status kind="caution">Landing pages cannot be read</app-status> {{ problem }}</p>
-          @if (account.webLookupOn()) {
-            @if (located().get(s.dataset); as found) {
-              <div
-                class="locate"
-                role="region"
-                [attr.aria-label]="
-                  (found.approved ? 'Pages checked for ' : 'Will be sent to Foundry for ') + s.title
-                "
-              >
-                @if (found.approved) {
-                  <ul>
-                    @for (c of found.candidates; track $index) {
-                      <li>
-                        <app-status [kind]="c.status === 'proposed' ? 'info' : 'muted'">{{
-                          candidateNames[c.status] ?? c.status
-                        }}</app-status>
-                        @if (c.url) {
-                          <span class="mono">{{ c.url }}</span>
-                        }
-                        {{ c.reason }}
-                      </li>
-                    } @empty {
-                      <li>No page was found.</li>
-                    }
-                  </ul>
-                  @if (found.candidates.some(proposed)) {
-                    <p class="hint">The proposal waits above, under Waiting for a decision.</p>
-                  }
-                } @else {
-                  <p>Foundry may search the web using these details:</p>
-                  <ul>
-                    @for (item of sentItems(found); track item[0]) {
-                      <li>{{ item[0] }}: “{{ item[1] }}”</li>
-                    }
-                  </ul>
-                  <p class="hint">
-                    {{ found.backend.note }}
-                    <a [href]="found.backend.terms" target="_blank" rel="noopener noreferrer"
-                      >{{ found.backend.name }} terms</a
-                    >
-                  </p>
-                  <div class="actions">
-                    <button type="button" class="primary" (click)="locate(s, true)">
-                      Approve and search
-                    </button>
-                    <button type="button" (click)="forget(s)">Cancel</button>
-                  </div>
-                }
-              </div>
+      <section [attr.aria-labelledby]="'source-' + s.dataset">
+        <app-fold
+          [name]="'source-' + s.dataset"
+          [heading]="s.title"
+          [level]="3"
+          [compact]="true"
+          [open]="opened().has(s.dataset)"
+          (openChange)="fold(s.dataset, $event)"
+        >
+          <ng-container answer>
+            @if (s.pageProblem) {
+              <app-status kind="caution">Landing pages cannot be read</app-status>
             } @else {
-              <div class="actions">
-                <button type="button" (click)="locate(s, false)">
-                  Search the web for the new page · Paid lookup
-                </button>
-              </div>
+              {{ origins[s.origin] ?? s.origin }}, version {{ s.version }}
+            }
+          </ng-container>
+          @if (s.pageProblem; as problem) {
+            <p>{{ problem }}</p>
+            @if (account.webLookupOn()) {
+              @if (located().get(s.dataset); as found) {
+                <div
+                  class="locate"
+                  role="region"
+                  [attr.aria-label]="
+                    (found.approved ? 'Pages checked for ' : 'Will be sent to Foundry for ') +
+                    s.title
+                  "
+                >
+                  @if (found.approved) {
+                    <ul>
+                      @for (c of found.candidates; track $index) {
+                        <li>
+                          <app-status [kind]="c.status === 'proposed' ? 'info' : 'muted'">{{
+                            candidateNames[c.status] ?? c.status
+                          }}</app-status>
+                          @if (c.url) {
+                            <span class="mono">{{ c.url }}</span>
+                          }
+                          {{ c.reason }}
+                        </li>
+                      } @empty {
+                        <li>No page was found.</li>
+                      }
+                    </ul>
+                    @if (found.candidates.some(proposed)) {
+                      <p class="hint">The proposal waits above, under Waiting for a decision.</p>
+                    }
+                  } @else {
+                    <p>Foundry may search the web using these details:</p>
+                    <ul>
+                      @for (item of sentItems(found); track item[0]) {
+                        <li>{{ item[0] }}: “{{ item[1] }}”</li>
+                      }
+                    </ul>
+                    <p class="hint">
+                      {{ found.backend.note }}
+                      <a [href]="found.backend.terms" target="_blank" rel="noopener noreferrer"
+                        >{{ found.backend.name }} terms</a
+                      >
+                    </p>
+                    <div class="actions">
+                      <button type="button" class="primary" (click)="locate(s, true)">
+                        Approve and search
+                      </button>
+                      <button type="button" (click)="forget(s)">Cancel</button>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="actions">
+                  <button type="button" (click)="locate(s, false)">
+                    Search the web for the new page · Paid lookup
+                  </button>
+                </div>
+              }
             }
           }
-        }
-        <details
-          [open]="editing() === s.dataset || opened().has(s.dataset)"
-          (toggle)="fold(s.dataset, $any($event.target).open)"
-        >
-          <summary>Where it comes from, and changing it</summary>
           <p>
             ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
             {{ s.version }}, {{ origins[s.origin] ?? s.origin
@@ -220,8 +231,8 @@ const origins: Readonly<Partial<Record<string, string>>> = {
               <button type="button" (click)="startEdit(s)">Edit definition</button>
             </div>
           }
-        </details>
-        <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
+          <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
+        </app-fold>
       </section>
     }
   `,
@@ -252,7 +263,7 @@ export class SourcesPage {
   protected readonly draft = signal('');
   protected readonly origins = origins;
   protected readonly filter = signal('');
-  /** The datasets whose details are shown. */
+  /** The rows that are open: as first read, those whose pages cannot be read; from then on, as the Admin leaves them. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
   /** Those the search finds, any whose pages cannot be read first. */
   protected readonly shown = computed(() => {
@@ -291,6 +302,11 @@ export class SourcesPage {
     this.failed.set(false);
     this.api.sources().subscribe({
       next: (response) => {
+        if (this.sources().length === 0) {
+          this.opened.set(
+            new Set(response.sources.filter((s) => s.pageProblem).map((s) => s.dataset)),
+          );
+        }
         this.sources.set(response.sources);
       },
       error: () => {

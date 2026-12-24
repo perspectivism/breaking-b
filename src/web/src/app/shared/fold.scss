@@ -4,6 +4,13 @@
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+
+  // A long file name or address breaks rather than widening the page (RESP-01).
+  overflow-wrap: anywhere;
+}
+
+:host(.compact) {
+  margin-block: var(--space-1);
 }
 
 // The heading, then its answer beside it, or under it where there is no room.
@@ -13,13 +20,12 @@ summary {
   align-items: baseline;
   padding: var(--space-3) var(--space-5);
   color: var(--color-text);
-  overflow-wrap: anywhere;
 }
 
-h2 {
+.heading {
   flex: 0 0 22rem;
-  margin: 0;
   font-size: var(--font-size-large);
+  font-weight: 600;
 }
 
 .answer {
@@ -32,10 +38,19 @@ h2 {
   padding: 0 var(--space-5) var(--space-4);
 }
 
+:host(.compact) summary {
+  padding-block: var(--space-2);
+}
+
+:host(.compact) .heading {
+  flex-basis: 50%;
+  font-size: inherit;
+}
+
 @media (width < 48rem) {
   summary {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     padding-inline: var(--space-4);
   }
 

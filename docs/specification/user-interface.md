@@ -574,12 +574,12 @@ Desktop, with the mapping screen open:
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
-| Settings | Updates, bulk job retention and AI features; what few people change folded under **More data settings** | One **Save changes** for every section, export, import |
+| Settings | A row each for data updates, **More data settings** (what few people change), bulk jobs, AI features, and export and import, showing what is set | One **Save changes** for every section, export, import |
 | Roles | Who has which role, read-only | Open in Entra |
 | Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
-| Sources | Each dataset, those whose pages cannot be read first; where it comes from folded | Search, move pages, edit the definition |
+| Sources | Changes that wait for a decision, then a row for each dataset, those whose pages cannot be read first and open | Search, move pages, edit the definition |
 
-The menu groups the screens: Overview, Medicare data, Licenses and System. On Status and CPT content, what needs an Admin is in view or open, and every other part is a closed row (`>`) that shows its answer and any problem. Opening one closes no other.
+The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other.
 
 Each opens in the same frame as Mappings, beside the menu:
 
@@ -607,7 +607,7 @@ Releases
 CPT content
 | > License                <mode>. Accepted by <name> on <date>                |
 | > Where CPT codes show   Showing now: Web app, REST API.                     |
-| > AI use of CPT content  Allowed for: Microsoft Foundry models.              |
+| > AI use of CPT content  Allowed for 1 of 2 AI uses.                         |
 | v Payment modifiers and code lists   ! 2 lists wait for you                  |
 | Medicare changed 2 lists since you saved them ...                            |
 | [Use Medicare's 2 lists and save]                                            |
@@ -622,10 +622,13 @@ CPT content
 | > Remove all CPT content Deletes everything from CPT here ...                |
 
 Settings
-| Updates | Data loads | Notices | Retention | AI | Applications               |
-| Bulk job retention [24] hours          AI resets 00:00 UTC (<local time>)    |
-| Application <name>: [ ] load data  [ ] paid lookups                          |
-|                              [Export JSON] [Import JSON]          [Save]     |
+| > Data updates           Checks Medicare every 24 hours. Earlier years: ...  |
+| > More data settings     How far back users may load, ...                    |
+| v Bulk jobs              Kept for 24 hours, with their results.              |
+|   Keep bulk jobs and their results, in hours (1 to 720) [24]                 |
+| > AI features            Off. Pricing and search work without them.          |
+| > Export and import      Copies the settings to a file, or takes them ...    |
+| [Save changes]  Not saved yet                                                |
 
 Roles
 | Name       | Role  | Assigned as |                                           |

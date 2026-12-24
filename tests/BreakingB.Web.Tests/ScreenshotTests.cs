@@ -212,6 +212,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         var page = await OpenAsync(1280, "/admin/releases", "Releases", "Admin");
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2027 Synthetic" });
+        await page.OpenRowAsync("Ambulance fee schedule: 2027 Synthetic");
         await Expect(release).ToContainTextAsync("Columns gone");
         return await release.ScreenshotAsync(Shot());
     }

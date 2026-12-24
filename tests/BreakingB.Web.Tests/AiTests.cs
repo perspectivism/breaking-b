@@ -25,6 +25,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     public async Task Web_lookup_goes_on_only_with_its_terms_shown_and_the_limits_are_saved_with_it()
     {
         var page = await AdminAsync("/admin/settings");
+        await page.OpenRowAsync("AI features");
         var web = page.GetByLabel("Web lookup of missing codes", new() { Exact = false });
         await Expect(web).ToBeDisabledAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
@@ -36,6 +37,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
 
         await page.ReloadAsync();
+        await page.OpenRowAsync("AI features");
         await Expect(page.GetByLabel("Web lookup of missing codes", new() { Exact = false })).ToBeCheckedAsync();
         await Expect(page.GetByLabel("Web lookup requests a day", new() { Exact = false })).ToHaveValueAsync("40");
 

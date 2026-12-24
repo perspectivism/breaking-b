@@ -130,9 +130,11 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
 
       <app-fold name="cpt-ai" heading="AI use of CPT content" [(open)]="open.ai">
         <ng-container answer>
-          Allowed for: {{ allowed(c) || 'nothing' }}.
-          @if (unanswered(c); as off) {
-            Off for: {{ off }}.
+          <!-- A count, not names: it keeps its length as a use is allowed, so the buttons below stay put. -->
+          @if (destinationsFor(c).length > 0) {
+            Allowed for {{ allowed(c) }} of {{ destinationsFor(c).length }} AI uses.
+          } @else {
+            Nothing here uses AI yet.
           }
         </ng-container>
         <p class="hint">Off for each destination until you confirm its statement.</p>
@@ -364,20 +366,9 @@ export class CptPage {
     return cpt.ai.find((a) => a.destination === destination);
   }
 
-  /** The AI uses that apply and are not allowed, by name; none before the license is accepted. */
-  protected unanswered(cpt: Schemas['CptBody']): string {
-    return cpt.mode === 'none' ? '' : this.names(cpt, false);
-  }
-
-  protected allowed(cpt: Schemas['CptBody']): string {
-    return this.names(cpt, true);
-  }
-
-  private names(cpt: Schemas['CptBody'], attested: boolean): string {
-    return this.destinationsFor(cpt)
-      .filter((d) => (this.attested(cpt, d) !== undefined) === attested)
-      .map((d) => destinationNames[d])
-      .join(', ');
+  /** How many of the AI uses that apply are allowed. */
+  protected allowed(cpt: Schemas['CptBody']): number {
+    return this.destinationsFor(cpt).filter((d) => this.attested(cpt, d) !== undefined).length;
   }
 
   /** The editions uploaded, each year once, the newest first. */
@@ -398,7 +389,7 @@ export class CptPage {
         if (!any(cpt.serving)) {
           this.open.places.set(true);
         }
-        if (this.unanswered(cpt)) {
+        if (this.allowed(cpt) < this.destinationsFor(cpt).length) {
           this.open.ai.set(true);
         }
         // Preselected for the Admin to review, as in setup, unless some are saved or ticked already (CPT-10, ADR 0067).

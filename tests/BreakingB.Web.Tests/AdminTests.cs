@@ -119,6 +119,14 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [InlineData("/admin/status", 1280)]
     [InlineData("/admin/cpt", 320)]
     [InlineData("/admin/cpt", 1280)]
+    [InlineData("/admin/licenses", 320)]
+    [InlineData("/admin/licenses", 1280)]
+    [InlineData("/admin/releases", 320)]
+    [InlineData("/admin/releases", 1280)]
+    [InlineData("/admin/settings", 320)]
+    [InlineData("/admin/settings", 1280)]
+    [InlineData("/admin/sources", 320)]
+    [InlineData("/admin/sources", 1280)]
     [Trait("Req", "ADM-02")]
     [Trait("Req", "ADM-06")]
     [Trait("Req", "RESP-01")]
@@ -127,7 +135,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var page = await OpenAsync(path);
         await page.SetViewportSizeAsync(width, 800);
         var rows = page.Locator("app-fold > details");
-        await Expect(rows.Nth(3)).ToBeVisibleAsync();
+        if (path == "/admin/releases")
+        {
+            await page.GetByLabel("Show").SelectOptionAsync("");
+        }
+
+        await Expect(rows.First).ToBeVisibleAsync();
         await Expect(page.GetByText("Reading…")).ToHaveCountAsync(0);
         var count = await rows.CountAsync();
         for (var i = 0; i < count; i++)
@@ -189,6 +202,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             var page = await OpenAsync("/admin/releases");
             await page.SetViewportSizeAsync(width, 800);
             var card = page.GetByRole(AriaRole.Region, new() { Name = name, Exact = false });
+            await page.OpenRowAsync($"Ambulance fee schedule: {name}");
             await card.GetByRole(AriaRole.Button, new() { Name = "Supply the file" }).ClickAsync();
             await Expect(card.GetByText("Choose the file first, in the box above.")).ToBeInViewportAsync();
             await Expect(card.GetByLabel("CMS file (ZIP)")).ToBeFocusedAsync();
@@ -242,7 +256,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var page = await OpenAsync("/admin/settings");
         await page.SetViewportSizeAsync(width, 500);
         await Expect(page.Locator(".save-bar")).ToBeVisibleAsync();
-        await page.GetByText("More data settings").ClickAsync();
+        await page.OpenRowAsync("More data settings");
         await page.WaitForTimeoutAsync(400);
         await page.EvaluateAsync("() => window.scrollTo({ top: 620, behavior: 'instant' })");
         var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
@@ -259,6 +273,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         var page = await OpenAsync("/admin/releases");
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2027 Synthetic" });
+        await page.OpenRowAsync("Ambulance fee schedule: 2027 Synthetic");
         await Expect(release).ToContainTextAsync("The file’s layout changed");
         await Expect(release).ToContainTextAsync("Columns gone: RVU_GROUND (number). New columns: GROUND_RVU (number).");
         await Expect(release).ToContainTextAsync("GROUND_RVU: 1.00, 1.75, 2.25");
@@ -320,6 +335,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     public async Task A_setting_out_of_bounds_shows_its_error_on_leaving_the_field_and_is_not_saved()
     {
         var page = await OpenAsync("/admin/settings");
+        await page.OpenRowAsync("Bulk jobs");
         var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
         const string Message = "Keep bulk jobs from 1 to 720 hours.";
 
@@ -334,6 +350,9 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         // Saving out of bounds shows the error, focuses the field and sends nothing.
         await hours.FillAsync("721");
+        // In a row closed since, too: it opens for the field to be fixed.
+        await page.Locator("summary").Filter(new() { HasText = "Bulk jobs" }).ClickAsync();
+        await Expect(hours).ToBeHiddenAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(hours).ToBeFocusedAsync();
         await Expect(page.GetByText(Message)).ToBeVisibleAsync();
@@ -342,7 +361,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         Assert.True(violations.Length == 0, violations.Describe());
 
         // An object ID is checked the same way, in the fold that holds what few people change.
-        await page.GetByText("More data settings").ClickAsync();
+        await page.OpenRowAsync("More data settings");
         var apps = page.GetByLabel("Applications that may load data, one object ID per line");
         await apps.FillAsync("not-an-id");
         await apps.BlurAsync();
@@ -365,6 +384,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         await Expect(page.GetByLabel("Show")).ToHaveValueAsync("findings");
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
+        await page.OpenRowAsync("Ambulance fee schedule: 2028 Synthetic");
         await Expect(release).ToContainTextAsync("Rows added and removed, rate ambulance (critical): 0 rows added and 3 removed, of 5.");
         await Expect(release).ToContainTextAsync("Amounts changed, rate ambulance (warning):");
         await Expect(release).ToContainTextAsync("Critical findings wait for your decision.");
@@ -713,14 +733,14 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Cpt.ServesEverywhereAsync(page);
 
         // Withdrawing says so in the license's own card, which stays where it is and keeps the keyboard.
-        var order = await page.Locator(".license-name").AllInnerTextsAsync();
+        var order = await page.Locator("app-license-checklist app-fold .heading").AllInnerTextsAsync();
         // The load that accepting asked for is over: a key pressed on a disabled button does nothing.
         await Expect(dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" })).ToBeEnabledAsync(new() { Timeout = 15_000 });
         await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).PressAsync("Enter");
         await Expect(dental.GetByRole(AriaRole.Status)).ToHaveTextAsync("Withdrawn. Its content stops being used within a minute.");
         await Expect(dental.GetByRole(AriaRole.Status)).ToBeInViewportAsync();
         await Expect(dental.GetByRole(AriaRole.Heading)).ToBeFocusedAsync();
-        Assert.Equal(order, await page.Locator(".license-name").AllInnerTextsAsync());
+        Assert.Equal(order, await page.Locator("app-license-checklist app-fold .heading").AllInnerTextsAsync());
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).Not.ToBeCheckedAsync();
 
         // Only a place changed: it is saved, and no load is asked for, as that brings in nothing.
@@ -775,15 +795,17 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         // One button saves every section that changed. Only the server knows which datasets exist: its refusal is shown as
         // it gives it, that section keeps what was typed, and the other is saved.
+        await page.OpenRowAsync("Bulk jobs");
         var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
         await hours.FillAsync("48");
-        await page.GetByText("More data settings").ClickAsync();
+        await page.OpenRowAsync("More data settings");
         var datasets = page.GetByLabel("Settings of single datasets, as JSON", new() { Exact = false });
         await datasets.FillAsync("""{"no-such-dataset": {"paused": true}}""");
         await save.ClickAsync();
         await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: Data updates: ");
         await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
         await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
+        await page.OpenRowAsync("Data updates");
         await page.GetByLabel("Earlier years to load").SelectOptionAsync("0");
         await datasets.FillAsync("{}");
         await save.ClickAsync();
@@ -813,7 +835,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(one).ToBeVisibleAsync();
         await Expect(page.GetByText(new Regex(@"^\d+ of \d+ datasets\."))).ToBeVisibleAsync();
         await Expect(one.GetByRole(AriaRole.Button, new() { Name = "Move landing pages" })).ToBeHiddenAsync();
-        await one.GetByText("Where it comes from, and changing it").ClickAsync();
+        await page.OpenRowAsync("Ambulance fee schedule");
         await one.GetByRole(AriaRole.Button, new() { Name = "Move landing pages" }).ClickAsync();
         await Expect(one.GetByLabel("New landing pages, one per line")).ToBeVisibleAsync();
         await page.GetByLabel("Find a dataset").FillAsync("no such dataset");
@@ -840,7 +862,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         var admin = await OpenAsync("/admin/status");
-        const string Below = "() => [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'What you can price').getBoundingClientRect().top + scrollY";
+        const string Below = "() => document.getElementById('status-pricing').getBoundingClientRect().top + scrollY";
         const string Button = "() => { const b = document.querySelector('.check-now button').getBoundingClientRect(); return b.top + scrollY + b.width * 10000; }";
         var before = new Dictionary<int, (double Below, double Button)>();
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeVisibleAsync();
@@ -1050,6 +1072,9 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         {
             await Expect(admin.GetByRole(AriaRole.Region, new() { Name = name }).GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         }
+
+        // An accepted license needs nothing, so its row is closed.
+        await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" })).ToBeHiddenAsync();
 
         await Cpt.ServesEverywhereAsync(admin);
 

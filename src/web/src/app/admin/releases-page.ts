@@ -12,6 +12,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
+import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -214,21 +215,21 @@ export function heldNext(release: Held): string {
 }
 
 /**
- * The Releases screen (ADM-04, ADM-05): every release with its state; a held one with why, its checks and its
+ * The Releases screen (ADM-04, ADM-05): every release, a row each, with its state; a held one with why, its checks and its
  * layout change; each measurement of change with its severity (ING-13, ADR 0060). Approve, reject, retry, keep and
  * roll back are queued for ingestion, which checks each again, and so is a CMS file an Admin supplies for a held
  * release that has none (ING-21).
  */
 @Component({
   selector: 'app-releases-page',
-  imports: [ReadFailed, RouterLink, Status],
+  imports: [Fold, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="releases-title" tabindex="-1">Releases</h1>
     <p class="intro">
       A release is one file of rates or rules as Medicare published it, such as the hospital rates
       for October 2026. Most load automatically. Come here when one is held: each says why it is not
-      used yet and what to do about it.
+      used yet; open it for what to do about it.
     </p>
     <p class="hint">
       A decision takes effect at the next data check. If a release changes after you review it, your
@@ -254,198 +255,204 @@ export function heldNext(release: Held): string {
     @if (releases(); as list) {
       <!-- Those Breaking B checks again by itself, such as after a license was accepted: one card, nothing to do. -->
       @if (queued().length > 0) {
-        <section class="card" aria-labelledby="queued">
-          <h2 id="queued">
-            {{
-              queued().length === 1
-                ? '1 file is waiting its turn'
-                : queued().length + ' files are waiting their turn'
-            }}
-          </h2>
-          <p>
+        <app-fold
+          name="queued"
+          [heading]="
+            queued().length === 1
+              ? '1 file is waiting its turn'
+              : queued().length + ' files are waiting their turn'
+          "
+        >
+          <ng-container answer>
             <app-status kind="info">Nothing to do.</app-status>
             Breaking B is working through Medicare’s files and checks these again automatically,
             under the licenses you have accepted. This page updates as each is done.
-          </p>
-          <details>
-            <summary>Show the files</summary>
-            <ul>
-              @for (r of queued(); track r.id) {
-                <li>{{ r.datasetTitle }}: {{ r.name }}</li>
-              }
-            </ul>
-          </details>
-        </section>
+          </ng-container>
+          <ul>
+            @for (r of queued(); track r.id) {
+              <li>{{ r.datasetTitle }}: {{ r.name }}</li>
+            }
+          </ul>
+        </app-fold>
       }
       @for (r of listed(); track r.id) {
-        <section class="card" [attr.aria-labelledby]="'release-' + r.id">
-          <h2 [id]="'release-' + r.id" tabindex="-1">{{ r.datasetTitle }}: {{ r.name }}</h2>
-          <p>
-            <app-status [kind]="statusKinds[r.status] ?? 'info'">{{
-              (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
-            }}</app-status>
-            @if (r.heldReason) {
-              {{ why(r) }}
-            }
-            @if (r.from) {
-              · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
-            }
-            @if (r.pending) {
-              · {{ waitingText(r.pending) }}
-            }
-          </p>
-          <!-- What went wrong, in its own words, and what happens next: never only the kind of problem (ING-14). -->
-          @if (r.status === 'held' && r.heldDetail; as detail) {
-            @let told = heldDetail(detail);
-            <p>{{ told }}</p>
-            @if (told !== detail) {
-              <details>
-                <summary>Technical detail</summary>
-                <p class="hint">{{ detail }}</p>
-              </details>
-            }
-          }
-          @if (nextFor(r); as next) {
-            <p class="hint">
-              {{ next }}
-              @if (unlicensed(r)) {
-                <a routerLink="/admin/licenses">Open Licenses</a>
+        <section [attr.aria-labelledby]="'release-' + r.id">
+          <app-fold
+            [name]="'release-' + r.id"
+            [heading]="r.datasetTitle + ': ' + r.name"
+            [compact]="true"
+            [open]="opened().has(r.id)"
+            (openChange)="fold(r.id, $event)"
+          >
+            <ng-container answer>
+              <app-status [kind]="statusKinds[r.status] ?? 'info'">{{
+                (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
+              }}</app-status>
+              @if (r.heldReason) {
+                {{ why(r) }}
               }
-            </p>
-          }
-          @if (r.checks.length > 0) {
-            <h3>Checks</h3>
-            <ul>
-              @for (c of r.checks; track c.name) {
-                <li>
-                  <app-status [kind]="checkKind(c)">{{ checkLabel(c) }}:</app-status>
-                  {{ c.detail }}
-                </li>
+              @if (r.from) {
+                · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
               }
-            </ul>
-          }
-          @if (diff(r); as d) {
-            <h3>Layout change</h3>
-            <p>
-              Columns gone: {{ columnsText(d.missing, d.types) }}. New columns:
-              {{ columnsText(d.unexpected, d.types) }}.
-            </p>
-            @for (column of sampleColumns(d); track column) {
-              <p class="mono">{{ column }}: {{ d.samples[column]?.join(', ') }}</p>
+              @if (r.pending) {
+                · {{ waitingText(r.pending) }}
+              }
+              @if (r.findingsOpen && !r.pending) {
+                <app-status kind="caution">Large changes wait for your decision</app-status>
+              }
+            </ng-container>
+            <!-- What went wrong, in its own words, and what happens next: never only the kind of problem (ING-14). -->
+            @if (r.status === 'held' && r.heldDetail; as detail) {
+              @let told = heldDetail(detail);
+              <p>{{ told }}</p>
+              @if (told !== detail) {
+                <p class="hint">Technical detail: {{ detail }}</p>
+              }
             }
-            <p class="hint">
-              Fix the mapping on the Sources screen; the next check reads this release with it.
-            </p>
-          }
-          @if (r.sha256) {
-            <p class="hint mono">File SHA-256 {{ r.sha256 }}</p>
-          } @else if (r.status === 'held' && beforeFile.has(r.heldReason ?? '') && !r.pending) {
-            <h3>Supply the file</h3>
-            <p class="hint">
-              If Breaking B cannot download it, download it from CMS yourself and supply it here. It
-              gets the same checks as a download.
-            </p>
-            <div class="field">
-              <label [for]="'import-' + r.id">CMS file (ZIP)</label>
-              <input #file type="file" accept=".zip,application/zip" [id]="'import-' + r.id" />
-            </div>
-            <div class="actions">
-              <button
-                type="button"
-                [attr.aria-disabled]="supplying() === r.id"
-                (click)="supply(r, file.files?.item(0) ?? null)"
-              >
-                {{ supplying() === r.id ? 'Sending the file…' : 'Supply the file' }}
-              </button>
-            </div>
-            <p role="status" [class.error]="supplied().get(r.id)?.wrong">
-              {{ supplied().get(r.id)?.text }}
-            </p>
-          }
-          @if (r.status === 'held' && r.heldReason === 'layout' && account.aiOn()) {
-            <h3>Propose a mapping</h3>
-            <p class="hint">
-              Foundry reads the old and new layouts and proposes how to read the new one. The
-              proposal only changes how files are read; it waits under Sources for you to approve or
-              reject, after a trial on this release.
-            </p>
-            <div class="actions">
-              <button type="button" [disabled]="proposing() === r.id" (click)="propose(r)">
-                {{ proposing() === r.id ? 'Asking Foundry…' : 'Ask Foundry to propose a mapping' }}
-              </button>
-            </div>
-            @if (proposals().get(r.id); as p) {
-              <div
-                class="proposal"
-                role="region"
-                [attr.aria-label]="'Proposed mapping for ' + r.name"
-              >
-                <p>
-                  <app-status kind="info">AI proposal</app-status> Saved as a waiting source
-                  definition and being tried on this release.
-                  <a routerLink="/admin/sources">Review it under Sources</a>
-                </p>
-                @if (p.notes.length > 0) {
-                  <p>Foundry was unsure of:</p>
-                  <ul>
-                    @for (note of p.notes; track $index) {
-                      <li>{{ note }}</li>
-                    }
-                  </ul>
+            @if (nextFor(r); as next) {
+              <p class="hint">
+                {{ next }}
+                @if (unlicensed(r)) {
+                  <a routerLink="/admin/licenses">Open Licenses</a>
                 }
+              </p>
+            }
+            @if (r.checks.length > 0) {
+              <h3>Checks</h3>
+              <ul>
+                @for (c of r.checks; track c.name) {
+                  <li>
+                    <app-status [kind]="checkKind(c)">{{ checkLabel(c) }}:</app-status>
+                    {{ c.detail }}
+                  </li>
+                }
+              </ul>
+            }
+            @if (diff(r); as d) {
+              <h3>Layout change</h3>
+              <p>
+                Columns gone: {{ columnsText(d.missing, d.types) }}. New columns:
+                {{ columnsText(d.unexpected, d.types) }}.
+              </p>
+              @for (column of sampleColumns(d); track column) {
+                <p class="mono">{{ column }}: {{ d.samples[column]?.join(', ') }}</p>
+              }
+              <p class="hint">
+                Fix the mapping on the Sources screen; the next check reads this release with it.
+              </p>
+            }
+            @if (r.sha256) {
+              <p class="hint mono">File SHA-256 {{ r.sha256 }}</p>
+            } @else if (r.status === 'held' && beforeFile.has(r.heldReason ?? '') && !r.pending) {
+              <h3>Supply the file</h3>
+              <p class="hint">
+                If Breaking B cannot download it, download it from CMS yourself and supply it here.
+                It gets the same checks as a download.
+              </p>
+              <div class="field">
+                <label [for]="'import-' + r.id">CMS file (ZIP)</label>
+                <input #file type="file" accept=".zip,application/zip" [id]="'import-' + r.id" />
               </div>
-            }
-          }
-          @if (r.status === 'published' && r.findingsOpen) {
-            <p class="hint">
-              Critical findings wait for your decision. If the change is what CMS published, choose
-              Keep: it closes this warning, and you can still roll the release back later.
-            </p>
-          }
-          @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
-            <p class="hint">
-              It loads once its license is accepted: accept it on the
-              <a routerLink="/admin/licenses">Licenses page</a>. Breaking B then checks it again
-              within about a minute, and this page shows when it is no longer held.
-            </p>
-          }
-          <div class="actions">
-            @if (r.status === 'held') {
-              @if (approvable.has(r.heldReason ?? '')) {
+              <div class="actions">
                 <button
                   type="button"
-                  class="primary"
-                  [attr.aria-disabled]="busy(r)"
-                  (click)="act(r, 'approve')"
+                  [attr.aria-disabled]="supplying() === r.id"
+                  (click)="supply(r, file.files?.item(0) ?? null)"
                 >
-                  Approve
+                  {{ supplying() === r.id ? 'Sending the file…' : 'Supply the file' }}
+                </button>
+              </div>
+              <p role="status" [class.error]="supplied().get(r.id)?.wrong">
+                {{ supplied().get(r.id)?.text }}
+              </p>
+            }
+            @if (r.status === 'held' && r.heldReason === 'layout' && account.aiOn()) {
+              <h3>Propose a mapping</h3>
+              <p class="hint">
+                Foundry reads the old and new layouts and proposes how to read the new one. The
+                proposal only changes how files are read; it waits under Sources for you to approve
+                or reject, after a trial on this release.
+              </p>
+              <div class="actions">
+                <button type="button" [disabled]="proposing() === r.id" (click)="propose(r)">
+                  {{
+                    proposing() === r.id ? 'Asking Foundry…' : 'Ask Foundry to propose a mapping'
+                  }}
+                </button>
+              </div>
+              @if (proposals().get(r.id); as p) {
+                <div
+                  class="proposal"
+                  role="region"
+                  [attr.aria-label]="'Proposed mapping for ' + r.name"
+                >
+                  <p>
+                    <app-status kind="info">AI proposal</app-status> Saved as a waiting source
+                    definition and being tried on this release.
+                    <a routerLink="/admin/sources">Review it under Sources</a>
+                  </p>
+                  @if (p.notes.length > 0) {
+                    <p>Foundry was unsure of:</p>
+                    <ul>
+                      @for (note of p.notes; track $index) {
+                        <li>{{ note }}</li>
+                      }
+                    </ul>
+                  }
+                </div>
+              }
+            }
+            @if (r.status === 'published' && r.findingsOpen) {
+              <p class="hint">
+                Critical findings wait for your decision. If the change is what CMS published,
+                choose Keep: it closes this warning, and you can still roll the release back later.
+              </p>
+            }
+            @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
+              <p class="hint">
+                It loads once its license is accepted: accept it on the
+                <a routerLink="/admin/licenses">Licenses page</a>. Breaking B then checks it again
+                within about a minute, and this page shows when it is no longer held.
+              </p>
+            }
+            <div class="actions">
+              @if (r.status === 'held') {
+                @if (approvable.has(r.heldReason ?? '')) {
+                  <button
+                    type="button"
+                    class="primary"
+                    [attr.aria-disabled]="busy(r)"
+                    (click)="act(r, 'approve')"
+                  >
+                    Approve
+                  </button>
+                }
+                <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'reject')">
+                  Reject…
+                </button>
+                <button type="button" [attr.aria-disabled]="busy(r)" (click)="act(r, 'retry')">
+                  Retry
                 </button>
               }
-              <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'reject')">
-                Reject…
-              </button>
-              <button type="button" [attr.aria-disabled]="busy(r)" (click)="act(r, 'retry')">
-                Retry
-              </button>
-            }
-            @if (r.status === 'published') {
-              @if (r.findingsOpen) {
-                <button
-                  type="button"
-                  class="primary"
-                  [attr.aria-disabled]="busy(r)"
-                  (click)="act(r, 'keep')"
-                >
-                  Keep
+              @if (r.status === 'published') {
+                @if (r.findingsOpen) {
+                  <button
+                    type="button"
+                    class="primary"
+                    [attr.aria-disabled]="busy(r)"
+                    (click)="act(r, 'keep')"
+                  >
+                    Keep
+                  </button>
+                }
+                <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'roll_back')">
+                  Roll back…
                 </button>
               }
-              <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'roll_back')">
-                Roll back…
-              </button>
-            }
-          </div>
-          <!-- What happened to this release's last action, beside its buttons. -->
-          <p role="status" class="hint">{{ sent().get(r.id) ?? '' }}</p>
+            </div>
+            <!-- What happened to this release's last action, beside its buttons. -->
+            <p role="status" class="hint">{{ sent().get(r.id) ?? '' }}</p>
+          </app-fold>
         </section>
       } @empty {
         @if (queued().length === 0) {
@@ -604,6 +611,9 @@ export class ReleasesPage {
       .subscribe({
         next: (response) => {
           this.update(response.releases);
+          if (this.releases() === null) {
+            this.openFirst(response.releases);
+          }
           this.releases.set(response.releases);
           this.recheck(response.releases);
         },
@@ -611,6 +621,30 @@ export class ReleasesPage {
           this.failed.set(true);
         },
       });
+  }
+
+  /** The rows that are open: as a list is first shown, the first that needs an Admin; from then on, as the Admin leaves them. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
+
+  protected fold(id: string, open: boolean): void {
+    this.opened.update((o) => {
+      const next = new Set(o);
+      if (open) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  private openFirst(list: readonly Release[]): void {
+    const first = list.find(
+      (r) => !r.queued && r.pending === null && (r.status === 'held' || r.findingsOpen),
+    );
+    if (first) {
+      this.fold(first.id, true);
+    }
   }
 
   /** Whether a release's buttons wait: an action of it is being sent, or waits for ingestion. */
@@ -625,7 +659,10 @@ export class ReleasesPage {
     const gone: string[] = [];
     // Its button goes when the action is done, and focus with it, if it was there.
     const focused = (id: string) =>
-      document.getElementById(`release-${id}`)?.parentElement?.contains(document.activeElement);
+      document
+        .getElementById(`release-${id}`)
+        ?.closest('section')
+        ?.contains(document.activeElement);
     for (const [id] of this.sent()) {
       const now = next.find((r) => r.id === id);
       const before = previous.find((r) => r.id === id);
