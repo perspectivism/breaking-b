@@ -17,9 +17,8 @@ const late = (state: string): number => (state === 'ready' ? 0 : state === 'miss
 interface Reason {
   /** Beside the price list, in the folded list. */
   readonly why: string;
-  /** After "<name>" or "<n> price lists": what happens to those left for this reason. */
-  readonly one?: string;
-  readonly many?: string;
+  /** After "Prices for <name>" or "<n> price lists": what happens to those left for this reason. */
+  readonly then?: string;
   readonly link?: string;
   readonly path?: string;
 }
@@ -31,37 +30,35 @@ interface Reason {
 const reasons: Readonly<Record<string, Reason>> = {
   license: {
     why: 'Needs a license',
-    one: 'needs a license first.',
-    many: 'need a license first.',
+    then: 'need a license first.',
     link: 'Read and accept it',
     path: '/admin/licenses',
   },
   review: {
     why: 'A file is on hold',
-    one: 'waits until you check a file.',
-    many: 'wait until you check a file.',
+    then: 'wait until you check a file.',
     link: 'Check it now',
     path: '/admin/releases',
   },
   paused: {
     why: 'Loading is paused',
-    one: 'is paused in Settings.',
-    many: 'are paused in Settings.',
+    then: 'are paused in Settings.',
     link: 'Open Settings',
     path: '/admin/settings',
   },
   retrying: {
     why: 'Could not be loaded yet; trying again',
-    one: 'could not be loaded yet. Breaking B tries again every hour.',
-    many: 'could not be loaded yet. Breaking B tries again every hour.',
+    then: 'could not be loaded yet. Breaking B tries again every hour.',
     link: 'See why',
     path: '/admin/releases',
   },
-  saving: {
-    why: 'Being saved now',
-    one: 'is being saved now.',
-    many: 'are being saved now.',
+  unchecked: {
+    why: 'Could not be checked yet; trying again',
+    then: 'could not be checked yet. Breaking B tries again every hour.',
+    link: 'Open Status',
+    path: '/admin/status',
   },
+  saving: { why: 'Being saved now', then: 'are being saved now.' },
   unpublished: { why: 'Not published by Medicare yet' },
 };
 /** Those only an Admin can end. */
@@ -290,25 +287,31 @@ export class LoadBar {
     const groups = Object.keys(reasons)
       .map((reason) => ({ reason, names: missing.filter((s) => s.reason === reason) }))
       .filter((g) => g.names.length > 0);
+    const checks = groups.filter((g) => g.reason === 'review' || g.reason === 'paused').at(-1);
     const lines = groups.map(({ reason, names }) => {
       const one = names.length === 1;
       const others = groups.length === 1 && this.ready().length > 0 ? 'the other ' : '';
-      const who = one ? names[0].name : `${others}${String(names.length)} price lists`;
+      const who = one
+        ? `prices for ${names[0].name}`
+        : `${others}${String(names.length)} price lists`;
       if (reason === 'unpublished') {
-        return { text: `Medicare has not published ${one ? `prices for ${who}` : who} yet.` };
+        return { text: `Medicare has not published ${who} yet.` };
       }
-      const Who = who[0].toUpperCase() + who.slice(1);
-      if (reason === 'license' && this.compact()) {
-        return {
-          text: `${Who} ${one ? 'loads once its license is' : 'load once their licenses are'} accepted.`,
-        };
+      const { then, link, path } = reasons[reason];
+      const text = `${who[0].toUpperCase()}${who.slice(1)} `;
+      if (!this.compact()) {
+        return { text: text + (then ?? ''), link, path };
       }
-      const { one: single, many, link, path } = reasons[reason];
-      const text = `${Who} ${(one ? single : many) ?? ''}`;
-      return this.compact() ? { text } : { text, link, path };
+      // Nothing links away during setup, so it says when the way there opens.
+      const after = reason === checks?.reason ? ' After setup, Breaking B shows you where.' : '';
+      return {
+        text:
+          reason === 'license'
+            ? `${text}load once ${one ? 'their license is' : 'their licenses are'} accepted.`
+            : text + (then ?? '') + after,
+      };
     });
     const alone = missing.every((s) => !waits.includes(s.reason));
-    const checks = missing.some((s) => s.reason === 'review' || s.reason === 'paused');
     const years = new Intl.ListFormat('en-US').format(
       (this.progress()?.earlierYears ?? []).map(String).sort(),
     );
@@ -316,9 +319,8 @@ export class LoadBar {
       ? `Medicare’s files for ${years} are still loading in the background.`
       : '';
     if (this.compact()) {
-      const tells = checks
-        ? 'After setup, Breaking B shows you where.'
-        : alone && missing.length > 0
+      const tells =
+        alone && missing.length > 0
           ? 'A message at the top of the page tells you when they are ready to use.'
           : '';
       return [

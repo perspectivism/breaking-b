@@ -280,13 +280,19 @@ public static class Licenses
             throw new AdminException("Choose each license once.");
         }
 
-        await using var transaction = await connection.BeginTransactionAsync();
+        await using var work = await CptActions.TakeTurnAsync(connection, null);
+        var transaction = work.Transaction;
         var items = (await ReadAsync(connection, contractors, today, transaction)).ToDictionary(i => i.Id);
         foreach (var choice in choices)
         {
             if (!items.TryGetValue(choice.License, out var item))
             {
-                throw new AdminException($"There is no license {choice.License}.");
+                throw new AdminException(choice.License.Length == 0 ? "Name the license of each choice." : $"There is no license {choice.License}.");
+            }
+
+            if (item.Holds)
+            {
+                throw new AdminException($"{item.Name}: another Admin has accepted it since you opened this page. Nothing was saved from here.");
             }
 
             if (item.TextSha256 is null || item.Waiting is not null)
@@ -324,22 +330,13 @@ public static class Licenses
                 "UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE license = @License AND withdrawn_at IS NULL",
                 new { actor, choice.License },
                 transaction);
-            Guid id;
-            try
-            {
-                id = await connection.QuerySingleAsync<Guid>(
-                    """
-                    INSERT INTO ops.license_acceptance (license, text_sha256, source_url, accepted_by, purpose, statements)
-                    VALUES (@License, @TextSha256, @SourceUrl, @actor, 'use', @statements) RETURNING id
-                    """,
-                    new { choice.License, choice.TextSha256, item.SourceUrl, actor, statements = item.Statements.ToArray() },
-                    transaction);
-            }
-            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
-            {
-                // Another Admin accepted it at the same moment; nothing of this request is kept.
-                throw new AdminException($"{item.Name}: another Admin accepted it at the same time. Open the page again.");
-            }
+            var id = await connection.QuerySingleAsync<Guid>(
+                """
+                INSERT INTO ops.license_acceptance (license, text_sha256, source_url, accepted_by, purpose, statements)
+                VALUES (@License, @TextSha256, @SourceUrl, @actor, 'use', @statements) RETURNING id
+                """,
+                new { choice.License, choice.TextSha256, item.SourceUrl, actor, statements = item.Statements.ToArray() },
+                transaction);
             await Audit.AddAsync(connection, actor, "accept license", choice.License, null, new { license = choice.TextSha256, statements = item.Statements, acceptance = id }, transaction);
         }
 
@@ -359,7 +356,7 @@ public static class Licenses
             await RequestCheckAsync(connection, actor, transaction);
         }
 
-        await transaction.CommitAsync();
+        await work.CommitAsync();
     }
 
     /// <summary>When a removal of dental content was asked for, while ingestion has not finished it (CPT-11).</summary>
@@ -391,7 +388,8 @@ public static class Licenses
             return;
         }
 
-        await using var transaction = await connection.BeginTransactionAsync();
+        await using var work = await CptActions.TakeTurnAsync(connection, null);
+        var transaction = work.Transaction;
         var withdrawn = await connection.ExecuteAsync(
             "UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE license = @license AND withdrawn_at IS NULL",
             new { actor, license },
@@ -418,7 +416,7 @@ public static class Licenses
         }
 
         await Audit.AddAsync(connection, actor, "withdraw license", license, null, null, transaction);
-        await transaction.CommitAsync();
+        await work.CommitAsync();
     }
 
     private static string? Ended(HeldRow row, DateOnly today) => row.EndsOn is { } end && end < today ? $"The license ended on {end:yyyy-MM-dd}." : null;

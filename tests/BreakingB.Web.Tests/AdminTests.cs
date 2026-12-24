@@ -341,8 +341,9 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await ends.FillAsync("");
         await Expect(page.Locator("#ends-download-error")).ToHaveCountAsync(0);
 
-        await accept.ClickAsync();
+        await accept.PressAsync("Enter");
         await Expect(page.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(accept).ToBeFocusedAsync();
         // Nothing shows yet, so it says what to do next, with every place ticked (CPT-10, ADR 0067).
         await Expect(page.GetByText("License accepted. Now choose where CPT codes show, below, then save.")).ToBeVisibleAsync();
         await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
@@ -355,8 +356,19 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             }
         }
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
-        await Expect(page.GetByText("Places saved.")).ToBeVisibleAsync();
+        // MCP needs its own statement too, and saving says so. Allowing it keeps what is ticked and not saved yet.
+        var save = page.GetByRole(AriaRole.Button, new() { Name = "Save places" });
+        var mcp = page.GetByLabel(Cpt.Places[^1], new() { Exact = true });
+        await mcp.CheckAsync();
+        await save.ClickAsync();
+        await Expect(page.GetByText("Places saved. The MCP server shows CPT codes once you allow it under AI use of CPT content, below.")).ToBeVisibleAsync();
+        await mcp.UncheckAsync();
+        await page.Locator("#ai-check-mcp").CheckAsync();
+        await page.GetByRole(AriaRole.Region, new() { Name = "MCP clients" }).GetByRole(AriaRole.Button, new() { Name = "Allow" }).ClickAsync();
+        await Expect(page.GetByText("Showing now: Web app, MCP server.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(mcp).Not.ToBeCheckedAsync();
+        await save.ClickAsync();
+        await Expect(page.GetByText("Places saved.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByText("Showing now: Web app.", new() { Exact = false })).ToBeVisibleAsync();
 
         // The payment modifiers, CPT content, show once it is in force: what the manual says, to confirm all at once.
@@ -525,12 +537,35 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
         {
             await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation ADD CONSTRAINT refused_for_a_test CHECK (destination <> 'mcp') NOT VALID");
+            try
+            {
+                await accept.PressAsync("Enter");
+                await Expect(page.GetByText("The database is unavailable.", new() { Exact = false })).ToBeVisibleAsync();
+                await Expect(accept).ToBeEnabledAsync();
+                await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).ToBeCheckedAsync();
+                await Expect(statement).ToBeVisibleAsync();
+                Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL"));
+            }
+            finally
+            {
+                await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation DROP CONSTRAINT refused_for_a_test");
+            }
+
+            // A text that changed meanwhile: the new one shows, only its own tick goes, and the places ticked stay.
+            await page.GetByLabel("Web app", new() { Exact = true }).UncheckAsync();
+            await foundry.UncheckAsync();
+            await connection.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license, first_read_at, last_read_at) SELECT repeat('8', 64), source_url, 'Synthetic license text, changed', license, at, at FROM (SELECT source_url, license, greatest(now(), last_read_at) + interval '1 minute' AS at FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC LIMIT 1) newest");
             await accept.PressAsync("Enter");
-            await Expect(accept).ToBeEnabledAsync();
-            await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).ToBeCheckedAsync();
-            await Expect(statement).ToBeVisibleAsync();
-            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL"));
-            await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation DROP CONSTRAINT refused_for_a_test");
+            await Expect(page.GetByText("the text has changed since you opened it. Read the new text.", new() { Exact = false })).ToBeVisibleAsync();
+            await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text, changed");
+            await Expect(cpt.GetByLabel("I accept: CPT codes and descriptions")).Not.ToBeCheckedAsync();
+            await Expect(dentalBox).ToBeCheckedAsync();
+            await Expect(accept).ToBeFocusedAsync();
+            await cpt.GetByLabel("I accept: CPT codes and descriptions").CheckAsync();
+            await Expect(places).Not.ToBeCheckedAsync();
+            await Expect(foundry).Not.ToBeCheckedAsync();
+            await places.CheckAsync();
+            await foundry.CheckAsync();
         }
 
         // The button keeps the keyboard while it works and after.
@@ -978,6 +1013,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         await admin.GotoAsync("/admin/licenses");
         await Expect(admin.GetByText("Accepted by", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept: ") })).ToHaveCountAsync(0);
+        await Expect(admin.GetByText("Every license is accepted. You can still change where CPT content is shown.")).ToBeVisibleAsync();
         await Cpt.ServesEverywhereAsync(admin);
     }
 }
@@ -1116,9 +1152,9 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
 
         await Expect(waits).ToBeEmptyAsync(new() { Timeout = 15_000 });
         await admin.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
-        // Files that could not be loaded are tried again hourly: said as it is, with where to see why, and it can be put away.
-        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("could not be loaded yet. Breaking B tries again every hour.");
-        await Expect(admin.Locator("app-load-bar").GetByRole(AriaRole.Link, new() { Name = "See why" })).ToHaveAttributeAsync("href", "/admin/releases");
+        // Files whose check failed are tried again hourly: said as it is, with where to see why, and it can be put away.
+        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("could not be checked yet. Breaking B tries again every hour.");
+        await Expect(admin.Locator("app-load-bar").GetByRole(AriaRole.Link, new() { Name = "Open Status" })).ToHaveAttributeAsync("href", "/admin/status");
         var dismiss = admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" });
         var bar = admin.Locator("app-load-bar .track");
         await Expect(bar).ToHaveCountAsync(0);

@@ -180,7 +180,7 @@ public sealed record AdminStatus(
         }
 
         // A release with critical findings is published, so it is found under its findings, not among the held ones.
-        warnings.AddRange(notices.Select(n => new Warning("notice", n.Message, n.Kind == "findings" ? "findings" : "releases")));
+        warnings.AddRange(notices.Select(n => new Warning("notice", n.Message, n.Kind switch { "findings" => "findings", "landing_page" => "sources", _ => "releases" })));
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
@@ -245,7 +245,7 @@ public sealed record SystemLoad(
     string System,
     [property: Description("ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today.")] string State,
     [property: Description("About how many minutes until its files are in; null when they are, or while that is not known.")] int? MinutesLeft,
-    [property: Description("For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise.")] string? Reason);
+    [property: Description("For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise.")] string? Reason);
 
 public sealed record JobCounts(int Queued, int Running);
 

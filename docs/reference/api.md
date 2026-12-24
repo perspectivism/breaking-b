@@ -8432,7 +8432,7 @@ string (binary)
 | `system` | string | yes |  |
 | `state` | string | yes | ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. |
 | `minutesLeft` | integer | yes | About how many minutes until its files are in; null when they are, or while that is not known. |
-| `reason` | string | yes | For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. |
+| `reason` | string | yes | For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. |
 
 ### SystemPricingDates
 

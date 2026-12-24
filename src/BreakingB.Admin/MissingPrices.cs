@@ -9,12 +9,13 @@ public static class MissingPrices
     public const string License = "license";
     public const string Paused = "paused";
     public const string Retrying = "retrying";
+    public const string Unchecked = "unchecked";
     public const string Review = "review";
     public const string Saving = "saving";
     public const string Unpublished = "unpublished";
 
     // What waits for a person comes before what comes by itself: a service with both needs the person first.
-    private static readonly string[] Order = [License, Review, Paused, Retrying, Saving, Unpublished];
+    private static readonly string[] Order = [License, Review, Paused, Retrying, Unchecked, Saving, Unpublished];
 
     /// <summary>The reason to say for a service that misses several datasets; one that misses none only waits to be read.</summary>
     public static string Of(IEnumerable<string> reasons) => reasons.OrderBy(r => Array.IndexOf(Order, r)).FirstOrDefault() ?? Saving;
@@ -48,7 +49,7 @@ public static class MissingPrices
         // A file never retrieved, or one that failed unexpectedly, is tried again at each check.
         "held" when row.HeldReason == "error" || (row.HeldReason == "file" && !row.Downloaded) => Retrying,
         "held" or "rejected" or "rolled_back" => Review,
-        _ when row.Failed => Retrying,
+        _ when row.Failed => Unchecked,
         "downloaded" or "parsed" or "validated" or "staged" => Saving,
         "published" when row.Covers => Saving,
         "discovered" => Review,

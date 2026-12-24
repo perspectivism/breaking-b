@@ -243,6 +243,7 @@ export class CptPage {
   /** Each action's message, beside its button. */
   protected readonly said = new Said();
   protected readonly mode = signal<'download' | 'upload'>('download');
+  /** The places ticked and not saved yet; null while they are those saved. Another change on the page keeps them. */
   protected readonly channels = signal<Schemas['CptChannels'] | null>(null);
   protected readonly file = signal<File | null>(null);
   protected readonly year = signal(new Date().getFullYear());
@@ -276,7 +277,7 @@ export class CptPage {
     const serving = this.cpt()?.serving ?? {};
     return channelNames
       .filter((c) => serving[c.key] === true)
-      .map((c) => c.text)
+      .map((c) => c.text.split(',')[0])
       .join(', ');
   });
 
@@ -317,9 +318,11 @@ export class CptPage {
     this.change(
       this.api.accept(body),
       (cpt) => {
-        // As everywhere a license is accepted: every place, unless one is chosen already (CPT-10, ADR 0067).
-        if (!channelNames.some((c) => cpt.channels[c.key] === true)) {
+        // As everywhere a license is accepted: every place, unless some are saved or ticked already (CPT-10, ADR 0067).
+        if (this.channels() === null && !channelNames.some((c) => cpt.channels[c.key] === true)) {
           this.channels.set(everyChannel);
+        }
+        if (this.channels() !== null) {
           return 'License accepted. Now choose where CPT codes show, below, then save.';
         }
         return this.destinationsFor(cpt).some((d) => this.attested(cpt, d) === undefined)
@@ -340,7 +343,16 @@ export class CptPage {
 
   protected saveChannels(): void {
     const channels = this.channels() ?? this.cpt()?.channels ?? {};
-    this.change(this.api.channels(channels), 'Places saved.', 'channels');
+    this.change(
+      this.api.channels(channels),
+      (cpt) => {
+        this.channels.set(null);
+        return cpt.channels.mcp === true && cpt.serving.mcp !== true
+          ? 'Places saved. The MCP server shows CPT codes once you allow it under AI use of CPT content, below.'
+          : 'Places saved.';
+      },
+      'channels',
+    );
   }
 
   protected attest(cpt: Schemas['CptBody'], destination: string): void {
@@ -411,7 +423,6 @@ export class CptPage {
 
   private show(cpt: Schemas['CptBody']): void {
     this.cpt.set(cpt);
-    this.channels.set(null);
     if (cpt.chosen === 'download' || cpt.chosen === 'upload') {
       this.mode.set(cpt.chosen);
     }

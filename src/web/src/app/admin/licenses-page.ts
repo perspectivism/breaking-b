@@ -6,7 +6,7 @@ import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { channelNames, everyChannel } from './cpt-parts';
-import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
+import { LicenseChecklist, acceptable, choiceOf, missingLicense } from './license-checklist';
 
 type License = Schemas['LicenseItem'];
 type Channels = Schemas['CptChannels'];
@@ -20,6 +20,16 @@ type Channels = Schemas['CptChannels'];
   selector: 'app-licenses-page',
   imports: [LicenseChecklist, Status],
   styleUrl: './admin.scss',
+  styles: `
+    // Room for the bar and what it says, so the button above stays put as the load ends.
+    .ran {
+      min-height: 7rem;
+
+      @media (width < 40rem) {
+        min-height: 12rem;
+      }
+    }
+  `,
   template: `
     <h1>Licenses</h1>
     <p class="intro">
@@ -100,7 +110,14 @@ type Channels = Schemas['CptChannels'];
         } @else if (changed()) {
           Saves where CPT content is shown, then loads all of {{ year }}.
         } @else {
-          Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
+          @if (offered()) {
+            Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
+          } @else {
+            {{ allHeld() ? 'Every license is accepted.' : 'No other license can be accepted yet.' }}
+            @if (cptOn()) {
+              You can still change where CPT content is shown.
+            }
+          }
         }
       </p>
       @if (missing(); as m) {
@@ -116,7 +133,7 @@ type Channels = Schemas['CptChannels'];
       >
         Accept selected and load data
       </button>
-      <div class="loading" [attr.aria-busy]="busy()">
+      <div class="loading" [class.ran]="loadNotice() !== ''" [attr.aria-busy]="busy()">
         @if (busy()) {
           <!-- Without a value, the bar shows work under way whose length is not known yet. -->
           @if (progress(); as p) {
@@ -186,6 +203,9 @@ export class LicensesPage {
   /** A chosen license that needs another one neither held nor chosen. */
   protected readonly missing = computed(() => missingLicense(this.licenses(), this.chosenIds()));
 
+  protected readonly offered = computed(() => acceptable(this.licenses()).length > 0);
+  protected readonly allHeld = computed(() => this.licenses().every((l) => l.holds));
+
   /** The CPT license is held or ticked, so where CPT content shows can be chosen. */
   protected readonly cptOn = computed(() =>
     this.licenses().some((l) => l.id === 'ama' && (l.holds || this.chosenIds().includes(l.id))),
@@ -213,10 +233,7 @@ export class LicensesPage {
     // Shown once both are here, so no answer that comes late changes what was ticked meanwhile.
     forkJoin([this.api.licenses(), this.api.cpt()]).subscribe({
       next: ([body, cpt]) => {
-        this.aiStatements.set(cpt.aiStatements);
-        this.allowed.set(cpt.ai.map((a) => a.destination));
-        this.foundryConnected.set(cpt.foundryConnected);
-        this.channels.set(cpt.channels);
+        this.showCpt(cpt);
         this.serve.set({ ...cpt.channels });
         this.show(body);
       },
@@ -302,6 +319,7 @@ export class LicensesPage {
       }
       this.show(saved);
     } catch (error) {
+      await this.readAgain();
       this.loadNotice.set(refusal(error));
       this.busy.set(false);
       return;
@@ -329,6 +347,40 @@ export class LicensesPage {
     }
   }
 
+  /**
+   * After a refusal: a text may have changed, or another Admin may have accepted a license. The page shows what is so now,
+   * and every tick stays that was given to a license still to be accepted, with the text it was given to.
+   */
+  private async readAgain(): Promise<void> {
+    try {
+      const [body, cpt] = await firstValueFrom(forkJoin([this.api.licenses(), this.api.cpt()]));
+      const [before, foundry] = [this.chosen(), this.foundry()];
+      const held = this.licenses().some((l) => l.id === 'ama' && l.holds);
+      this.showCpt(cpt);
+      this.show(body);
+      this.chosenIds.set(
+        this.licenses()
+          .filter(
+            (l) => !l.holds && before.some((b) => b.id === l.id && b.textSha256 === l.textSha256),
+          )
+          .map((l) => l.id),
+      );
+      this.foundry.set(foundry);
+      if (!held && this.licenses().some((l) => l.id === 'ama' && l.holds)) {
+        this.serve.set({ ...cpt.channels });
+      }
+    } catch {
+      // What is shown stands; the refusal says what to do.
+    }
+  }
+
+  private showCpt(cpt: Schemas['CptBody']): void {
+    this.aiStatements.set(cpt.aiStatements);
+    this.allowed.set(cpt.ai.map((a) => a.destination));
+    this.foundryConnected.set(cpt.foundryConnected);
+    this.channels.set(cpt.channels);
+  }
+
   private order: readonly string[] = [];
 
   private show(body: Schemas['LicensesBody']): void {
@@ -341,5 +393,6 @@ export class LicensesPage {
     const at = (l: License) => (this.order.indexOf(l.id) + 1 || Infinity) - 1;
     this.licenses.set([...body.licenses].sort((a, b) => at(a) - at(b)));
     this.chosenIds.set([]);
+    this.foundry.set(true);
   }
 }

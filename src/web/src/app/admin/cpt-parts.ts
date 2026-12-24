@@ -125,7 +125,12 @@ export const destinationNames: Readonly<Record<string, string>> = {
           <p class="error" [id]="endsId() + '-error'">{{ message }}</p>
         }
       </div>
-      <button type="button" class="primary" [disabled]="!complete()" (click)="send(license)">
+      <button
+        type="button"
+        class="primary"
+        [attr.aria-disabled]="!complete()"
+        (click)="send(license)"
+      >
         {{ action() }}
       </button>
     } @else {
@@ -163,7 +168,7 @@ export class LicenseForm {
   }
 
   protected send(license: Schemas['LicenseText']): void {
-    if (!this.checks.all([this.endsId()])) {
+    if (!this.complete() || !this.checks.all([this.endsId()])) {
       return;
     }
     this.accepted.emit({

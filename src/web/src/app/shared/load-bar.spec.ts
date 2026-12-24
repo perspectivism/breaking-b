@@ -116,7 +116,7 @@ describe('the load bar', () => {
     );
     // What waits for an Admin first, each with the way there, and together all three.
     expect(line(page)).toMatch(
-      /^Hospital outpatient.* needs a license first\. Read and accept it \| Anesthesia waits until you check a file\. Check it now \| Ambulatory surgical center could not be loaded yet\. Breaking B tries again every hour\. See why$/,
+      /^Prices for Hospital outpatient.* need a license first\. Read and accept it \| Prices for Anesthesia wait until you check a file\. Check it now \| Prices for Ambulatory surgical center could not be loaded yet\. Breaking B tries again every hour\. See why$/,
     );
     expect([...page.querySelectorAll('p a')].map((a) => a.getAttribute('href'))).toEqual([
       '/admin/licenses',
@@ -137,7 +137,7 @@ describe('the load bar', () => {
   it('says that nothing needs doing when no price list waits for an Admin [ADM-10]', async () => {
     const page = await shown(over({ asc: 'saving', anesthesia: 'unpublished' }));
     expect(line(page)).toBe(
-      'Ambulatory surgical center is being saved now. | Medicare has not published prices for Anesthesia yet. | You do not need to do anything: this page tells you when they are ready to use.',
+      'Prices for Ambulatory surgical center are being saved now. | Medicare has not published prices for Anesthesia yet. | You do not need to do anything: this page tells you when they are ready to use.',
     );
     expect(page.querySelector('a')).toBeNull();
     // One of three can be priced.
@@ -146,6 +146,13 @@ describe('the load bar', () => {
     expect(line(await shown(over({ asc: 'retrying', opps: 'retrying' })))).toMatch(
       /^The other 2 price lists could not be loaded yet\. /,
     );
+    // A check that failed holds no file: what is known about it is on the Status page.
+    TestBed.resetTestingModule();
+    const failed = await shown(over({ asc: 'unchecked' }));
+    expect(line(failed)).toMatch(
+      /^Prices for Ambulatory surgical center could not be checked yet\. .* Open Status \| You do not need to do anything/,
+    );
+    expect(failed.querySelector('p a')?.getAttribute('href')).toBe('/admin/status');
   });
 
   it('says why its bar moves while only an earlier year loads [ADM-10] [ING-22]', async () => {
@@ -179,16 +186,20 @@ describe('the load bar', () => {
     );
     expect(await during({ asc: 'retrying' }, false)).toEqual({
       heading: 'No prices are ready to use yet',
-      line: `${next} | Ambulatory surgical center could not be loaded yet. Breaking B tries again every hour. ${tells}`,
+      line: `${next} | Prices for Ambulatory surgical center could not be loaded yet. Breaking B tries again every hour. ${tells}`,
     });
     expect(
       (await during({ asc: 'license', opps: 'license', 'physician-fee-schedule': 'retrying' }))
         .line,
     ).toBe(
-      `${next} | 2 price lists load once their licenses are accepted. Physician fee schedule could not be loaded yet. Breaking B tries again every hour.`,
+      `${next} | 2 price lists load once their licenses are accepted. Prices for Physician fee schedule could not be loaded yet. Breaking B tries again every hour.`,
     );
-    expect((await during({ asc: 'review' })).line).toBe(
-      `${next} | Ambulatory surgical center waits until you check a file. After setup, Breaking B shows you where.`,
+    // The way there is said with what it is for.
+    expect((await during({ asc: 'review', opps: 'saving', anesthesia: 'saving' })).line).toBe(
+      `${next} | Prices for Ambulatory surgical center wait until you check a file. After setup, Breaking B shows you where. 2 price lists are being saved now.`,
+    );
+    expect((await during({ asc: 'license' })).line).toBe(
+      `${next} | Prices for Ambulatory surgical center load once their license is accepted.`,
     );
     expect((await during({}, true, { earlierYears: [2025], earlierPercent: 40 })).line).toBe(
       `${next} | Medicare’s files for 2025 are still loading in the background.`,

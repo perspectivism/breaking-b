@@ -229,6 +229,18 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             w => w.GetProperty("kind").GetString() == "cpt_withdrawn");
     }
 
+    // A dataset whose pages cannot be read holds no file: its notice opens where the pages are, not the Releases page.
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task A_notice_about_a_source_page_opens_the_sources()
+    {
+        await CountAsync("INSERT INTO release.notice (kind, message) VALUES ('landing_page', 'Synthetic: the page did not answer.') RETURNING 1::bigint");
+        var notice = Assert.Single(
+            (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray(), w => w.GetProperty("text").GetString() == "Synthetic: the page did not answer.");
+        Assert.Equal("sources", notice.GetProperty("screen").GetString());
+        await CountAsync("UPDATE release.notice SET resolved_at = now() WHERE message = 'Synthetic: the page did not answer.' RETURNING 1::bigint");
+    }
+
     [Fact]
     [Trait("Req", "CPT-10")]
     public async Task Level_one_lines_are_priced_only_on_a_channel_that_serves_them()
@@ -554,7 +566,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         [
             ("approval", "held", "approval", "It waits for approval.", true, "review"),
             ("asked", "held", "validation", "A check failed.", true, "saving"),
-            ("failed", null, null, "", false, "retrying"),
+            ("failed", null, null, "", false, "unchecked"),
             ("kept", "held", "file", "It has no rows that are kept without a license.", true, "license"),
             ("license", "held", "license", "An Admin has not accepted its license.", false, "license"),
             ("none", null, null, "", false, "unpublished"),
@@ -1004,6 +1016,39 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             """,
             new { TaxonomyNotice.Sha256 });
         Assert.True(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"));
+    }
+
+    // Admins who accept at once take turns: the first one's choices are saved whole, and the other is told, with nothing
+    // of theirs saved. A use confirmed later is never blocked by one left from before (CPT-04, CPT-05).
+    [Fact]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-05")]
+    public async Task Two_admins_who_accept_the_license_at_once_take_turns()
+    {
+        using var one = api.As("admin-turn-one", Roles.Admin);
+        using var two = api.As("admin-turn-two", Roles.Admin);
+        var ama = (await Ok(await one.Get(Admin + "/licenses"))).GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == "ama");
+        var choice = new Choice("ama", ama.GetProperty("textSha256").GetString()!, [.. ama.GetProperty("statements").EnumerateArray().Select(s => s.GetString()!)]);
+        var lines = (await Ok(await one.Get(Admin + "/cpt"))).GetProperty("aiStatements");
+        Task<HttpResponseMessage> Send(HttpClient admin, string use) => admin.Post(
+            Admin + "/licenses/acceptances", new { choices = new[] { choice }, channels = new { web = true }, aiUse = new[] { new { destination = use, confirmed = lines.GetProperty(use).GetString() } } });
+        for (var i = 0; i < 6; i++)
+        {
+            await one.DeleteAsync(new Uri(Admin + "/licenses/ama/acceptance", UriKind.Relative), Http.Cancel);
+            var answers = await Task.WhenAll(Send(one, "mcp"), Send(two, "foundry"));
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], answers.Select(a => a.StatusCode).Order());
+            await Refused(answers.Single(a => a.StatusCode != HttpStatusCode.OK), "another Admin has accepted it since you opened this page");
+            Assert.Equal(1, await CountAsync("SELECT count(*) FROM ops.license_acceptance WHERE license = 'ama' AND withdrawn_at IS NULL"));
+            var use = answers[0].StatusCode == HttpStatusCode.OK ? "mcp" : "foundry";
+            Assert.Equal([use], await QueryAsync<string>("SELECT t.destination FROM ops.ai_attestation t JOIN ops.license_acceptance a ON a.id = t.acceptance_id WHERE t.withdrawn_at IS NULL AND a.withdrawn_at IS NULL"));
+        }
+
+        // One that a withdrawn acceptance left behind.
+        await CountAsync("UPDATE ops.ai_attestation SET withdrawn_at = now(), withdrawn_by = 'test' WHERE withdrawn_at IS NULL RETURNING 1::bigint");
+        await CountAsync("INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'mcp', 'x', 'test' FROM ops.license_acceptance WHERE license = 'ama' AND withdrawn_at IS NOT NULL ORDER BY withdrawn_at LIMIT 1 RETURNING 1::bigint");
+        await Ok(await one.Post(Admin + "/cpt/ai", new { destination = "mcp", confirmed = lines.GetProperty("mcp").GetString() }));
+        Assert.Equal(["mcp"], (await Ok(await one.Get(Admin + "/cpt"))).GetProperty("ai").EnumerateArray().Select(a => a.GetProperty("destination").GetString()));
+        await one.DeleteAsync(new Uri(Admin + "/licenses/ama/acceptance", UriKind.Relative), Http.Cancel);
     }
 
     private sealed record Choice(string License, string TextSha256, string[] Confirmed);

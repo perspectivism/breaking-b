@@ -308,6 +308,7 @@ export class StatusPage {
     licenses: 'Licenses',
     releases: 'Releases',
     roles: 'Roles',
+    sources: 'Sources',
   };
 
   constructor() {

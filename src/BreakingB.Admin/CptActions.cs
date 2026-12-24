@@ -31,7 +31,9 @@ public static class CptActions
             throw new AdminException("Choose CPT codes from CMS files, or CPT codes from CMS files and your own AMA file; No CPT codes needs no license.");
         }
 
-        var state = await CptState.ReadAsync(connection, today, outer);
+        await using var work = await TakeTurnAsync(connection, outer);
+        var transaction = work.Transaction;
+        var state = await CptState.ReadAsync(connection, today, transaction);
         if (state.Current is not { } current)
         {
             throw new AdminException("Breaking B has not read CMS's license text yet. It reads it when it next checks for CMS files.");
@@ -54,8 +56,6 @@ public static class CptActions
             throw new AdminException(FormattableString.Invariant($"The license end date has passed. Licenses count days in Coordinated Universal Time (UTC), where today is {today:yyyy-MM-dd}."));
         }
 
-        await using var work = await Work.BeginAsync(connection, outer);
-        var transaction = work.Transaction;
         await WithdrawAllAsync(connection, actor, transaction);
         var id = await connection.QuerySingleAsync<Guid>(
             """
@@ -74,24 +74,25 @@ public static class CptActions
     /// <summary>Withdraws the license and every AI line under it: CPT content stops being used at once (CPT-10).</summary>
     public static async Task WithdrawAsync(NpgsqlConnection connection, string actor, DateOnly today)
     {
-        var state = await CptState.ReadAsync(connection, today);
-        await using var transaction = await connection.BeginTransactionAsync();
+        await using var work = await TakeTurnAsync(connection, null);
+        var transaction = work.Transaction;
+        var state = await CptState.ReadAsync(connection, today, transaction);
         await WithdrawAllAsync(connection, actor, transaction);
         await SaveAsync(connection, actor, state.Settings, state.Settings with { Mode = CptSettings.None }, transaction);
         await Audit.AddAsync(connection, actor, "withdraw license", "cpt", new { state.Settings.Mode }, null, transaction);
-        await transaction.CommitAsync();
+        await work.CommitAsync();
     }
 
     /// <summary>Turns channels on or off. They serve Level I content only while the license holds (CPT-10).</summary>
     public static async Task SetChannelsAsync(NpgsqlConnection connection, string actor, CptChannels channels, DateOnly today, NpgsqlTransaction? outer = null)
     {
-        var state = await CptState.ReadAsync(connection, today);
+        await using var work = await TakeTurnAsync(connection, outer);
+        var state = await CptState.ReadAsync(connection, today, work.Transaction);
         if (!state.Licensed && channels != new CptChannels())
         {
             throw new AdminException("Accept the license first: channels serve CPT content only under it.");
         }
 
-        await using var work = await Work.BeginAsync(connection, outer);
         await SaveAsync(connection, actor, state.Settings, state.Settings with { Channels = channels }, work.Transaction);
         await work.CommitAsync();
     }
@@ -99,7 +100,8 @@ public static class CptActions
     /// <summary>Records one line of the AI use of CPT attestation, under the license in force (CPT-05).</summary>
     public static async Task AttestAiAsync(NpgsqlConnection connection, string actor, string destination, string confirmed, DateOnly today, NpgsqlTransaction? outer = null)
     {
-        var state = await CptState.ReadAsync(connection, today);
+        await using var work = await TakeTurnAsync(connection, outer);
+        var state = await CptState.ReadAsync(connection, today, work.Transaction);
         if (Statements.ForDestination(destination) is not { } statement)
         {
             throw new AdminException("Choose Foundry models, MCP clients or web search.");
@@ -120,9 +122,12 @@ public static class CptActions
             return;
         }
 
-        await using var work = await Work.BeginAsync(connection, outer);
+        // One left under another acceptance no longer counts, and would stand in the way of this one.
         await connection.ExecuteAsync(
-            "INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) VALUES (@Id, @destination, @statement, @actor)",
+            """
+            UPDATE ops.ai_attestation SET withdrawn_at = now(), withdrawn_by = @actor WHERE destination = @destination AND withdrawn_at IS NULL;
+            INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) VALUES (@Id, @destination, @statement, @actor);
+            """,
             new { accepted.Id, destination, statement, actor },
             work.Transaction);
         await Audit.AddAsync(connection, actor, "allow AI use of CPT", destination, null, new { statement, license = accepted.TextSha256 }, work.Transaction);
@@ -193,8 +198,9 @@ public static class CptActions
     /// </summary>
     public static async Task RemoveAllAsync(NpgsqlConnection connection, string actor, DateOnly today)
     {
-        var state = await CptState.ReadAsync(connection, today);
-        await using var transaction = await connection.BeginTransactionAsync();
+        await using var work = await TakeTurnAsync(connection, null);
+        var transaction = work.Transaction;
+        var state = await CptState.ReadAsync(connection, today, transaction);
         var uploads = await connection.ExecuteAsync("DELETE FROM ops.cpt_upload", transaction: transaction);
 
         // Web lookup findings that are or may quote Level I content, and the lookups agents asked for, which may name it.
@@ -213,7 +219,7 @@ public static class CptActions
         await SaveAsync(connection, actor, state.Settings, new CptSettings(), transaction);
         await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES (@actor)", new { actor }, transaction);
         await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads, findings, approvals, modifiers }, transaction);
-        await transaction.CommitAsync();
+        await work.CommitAsync();
     }
 
     /// <summary>When the last removal was asked for, while ingestion has not finished it; otherwise null.</summary>
@@ -223,6 +229,17 @@ public static class CptActions
             SELECT r.requested_at FROM ops.cpt_removal r
             WHERE r.scope = 'cpt' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY r.requested_at DESC LIMIT 1
             """) is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null;
+
+    /// <summary>
+    /// Begins a change of what licenses allow, in the outer transaction when there is one. Admins who change it at once take
+    /// turns, so each reads what the one before left; the turn ends with the transaction.
+    /// </summary>
+    internal static async Task<Work> TakeTurnAsync(NpgsqlConnection connection, NpgsqlTransaction? outer)
+    {
+        var work = await Work.BeginAsync(connection, outer);
+        await connection.ExecuteAsync("SELECT pg_advisory_xact_lock(hashtextextended('breakingb.licenses', 0))", transaction: work.Transaction);
+        return work;
+    }
 
     private static Task<int> WithdrawAllAsync(NpgsqlConnection connection, string actor, NpgsqlTransaction transaction) =>
         connection.ExecuteAsync(
