@@ -101,23 +101,34 @@ public sealed class SearchPlanTests : IAsyncLifetime
     {
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
 
-        // Synthetic vectors, 150 near each of 40 directions.
+        // Synthetic vectors: 2,000 codes, each anywhere in 16 directions, as descriptions vary smoothly, with three texts
+        // close together. In tight groups with nothing between them, the index could not get from one group to another.
         await connection.ExecuteAsync(
             """
             INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'foundry', 'Synthetic statement.', 'admin' FROM ops.license_acceptance;
             INSERT INTO search.embedding_index (id, deployment, model, model_version, dimensions, state, created_at) VALUES ('00000000-0000-7000-8000-000000000095', 'm', 'm', 'm', 1536, 'active', now());
             INSERT INTO search.licensed_code_embedding (index_id, code, text_sha256, embedding)
               SELECT '00000000-0000-7000-8000-000000000095', lpad(i::text, 4, '0') || 'Z', encode(sha256(i::text::bytea), 'hex'),
-                ('{' || i % 40 + 1 || ':1,' || i % 1400 + 100 || ':0.3}/1536')::sparsevec::halfvec
+                (SELECT '{' || string_agg(d || ':' || round((hashtext(i % 2000 || 'code' || d) / 2147483648.0 + hashtext(i || 'text' || d) / 21474836480.0)::numeric, 4), ',') || '}/1536'
+                 FROM generate_series(1, 16) d)::sparsevec::halfvec
               FROM generate_series(1, 6000) i;
             """);
         await connection.ExecuteAsync("ANALYZE search.licensed_code_embedding");
         var parameters = new { index = Guid.Parse("00000000-0000-7000-8000-000000000095"), vector = "[1" + string.Concat(Enumerable.Repeat(",0", 1535)) + "]", BreakingB.Ai.SemanticSearch.Farthest };
 
-        var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + BreakingB.Ai.SemanticSearch.ClosestSql, parameters));
+        await using var transaction = await connection.BeginTransactionAsync(Cancel);
+        // PostgreSQL may read and sort every one of this few rows instead, which misses none; the test is of the index, for more.
+        await connection.ExecuteAsync(BreakingB.Ai.SemanticSearch.ClosestSettings + "; SET LOCAL enable_sort = off", transaction: transaction);
+        var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + BreakingB.Ai.SemanticSearch.ClosestSql, parameters, transaction));
 
         Assert.True(plan.Contains("Index Scan using licensed_code_embedding_embedding_idx", StringComparison.Ordinal), plan);
-        Assert.NotEmpty(await connection.QueryAsync(BreakingB.Ai.SemanticSearch.ClosestSql, parameters));
+
+        // The index is built with some chance, so it may miss a few of the closest; reading every row misses none.
+        var found = (await connection.QueryAsync<string>(BreakingB.Ai.SemanticSearch.ClosestSql, parameters, transaction)).ToHashSet();
+        await connection.ExecuteAsync("SET LOCAL enable_sort = on; SET LOCAL enable_indexscan = off", transaction: transaction);
+        var closest = (await connection.QueryAsync<string>(BreakingB.Ai.SemanticSearch.ClosestSql, parameters, transaction)).ToHashSet();
+        Assert.True(closest.Count >= 100, $"Only {closest.Count} are close.");
+        Assert.True(found.Intersect(closest).Count() >= closest.Count * 0.9, $"Found {found.Intersect(closest).Count()} of the {closest.Count} closest.");
     }
 
     [Theory]

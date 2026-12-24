@@ -128,13 +128,16 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
         // The closest texts through the vector index: enough for 20 codes with several texts each, in several years. The
         // index covers every embedding index and dental text too, so it is read on until enough of this one's are found.
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await connection.ExecuteAsync("SET LOCAL hnsw.ef_search = 200; SET LOCAL hnsw.iterative_scan = strict_order", transaction: transaction);
+        await connection.ExecuteAsync(ClosestSettings, transaction: transaction);
         var closest = (await connection.QueryAsync<(string Code, string Hash, double Distance)>(ClosestSql, parameters, transaction)).ToList();
         await transaction.CommitAsync(cancellationToken);
         return closest.Count == 0
             ? near
             : [.. near, .. (await SearchService.LevelOneNearAsync(connection, date, closest)).Select(n => new Near(n.Item, n.Distance))];
     }
+
+    /// <summary>How far the vector index is read for <see cref="ClosestSql"/>, in its transaction.</summary>
+    internal const string ClosestSettings = "SET LOCAL hnsw.ef_search = 200; SET LOCAL hnsw.iterative_scan = strict_order";
 
     /// <summary>The Level I texts closest to a search, by the vector index (SearchPlanTests).</summary>
     internal const string ClosestSql =
