@@ -1498,8 +1498,8 @@ public sealed class ChangedLicenseSetupTests(SetupScreenTests.App web) : IClassF
         await admin.GetByLabel(Cpt.Places[3], new() { Exact = true }).UncheckAsync();
         var mcp = admin.GetByLabel("MCP clients: I confirm", new() { Exact = false });
         await mcp.UncheckAsync();
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
         await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
         await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Choose licenses and settings" }).ClickAsync();
@@ -1515,7 +1515,7 @@ public sealed class ChangedLicenseSetupTests(SetupScreenTests.App web) : IClassF
         await Expect(admin.GetByLabel("CPT codes and descriptions: license text")).ToContainTextAsync("Synthetic text 6");
 
         // With the one button: the refusal, the new text, and the next press goes through.
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
         await ChangeAsync('7');
         await start.ClickAsync();
         await Expect(admin.Locator("#setup-failure")).ToContainTextAsync("text has changed since you opened it");
