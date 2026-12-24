@@ -192,6 +192,7 @@ With `Authentication:Mode` set to `Entra`, the API checks Microsoft Entra ID tok
 | `Authentication:Entra:TenantId` | The tenant ID; required |
 | `Authentication:Entra:WebClientId` | The web app's client ID, the only client that may administer; the application's by default |
 | `Authentication:Entra:WebScope` | The scope the web app asks for, `api://<ClientId>/app.access` by default |
+| `Mcp:ClientId` | The client ID people's AI assistants sign in with, shown on the **AI assistants** page; without it the page says people cannot connect one |
 | `Mcp:Resource` | The public `https` address MCP sign-in metadata names; required in Production |
 | `Status:GrafanaUrl` | The Grafana `https` address the Admin status page links to; optional |
 

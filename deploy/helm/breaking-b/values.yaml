@@ -32,6 +32,9 @@ signIn:
   # The scope the web app asks for, when the application ID URI is not
   # api://<clientId> (ADR 0011: https://<host>/mcp).
   webScope: ""
+  # The client ID people's AI assistants sign in with (ADR 0011). Empty when
+  # people cannot sign in over MCP; the web app then says so.
+  mcpClientId: ""
 
 database:
   host: ""

@@ -57,6 +57,7 @@ spec:
       tenantId: "${tenant_id}"
       clientId: "${client_id}"
       webScope: "${web_scope}"
+      mcpClientId: "${mcp_client_id}"
     database:
       host: "${db_host}"
       name: "${db_name}"

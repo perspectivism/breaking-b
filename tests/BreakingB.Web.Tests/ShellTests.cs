@@ -190,6 +190,39 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         Assert.True(button.Y + button.Height <= panel.Y, $"Back to top ends at {button.Y + button.Height}, over the panel at {panel.Y}.");
     }
 
+    // Nor when the page grows after the scroll, which brings the panel back under the button without another one (WS-09).
+    [Fact]
+    [Trait("Req", "DSN-03")]
+    [Trait("Req", "WS-09")]
+    public async Task Back_to_top_moves_when_the_page_grows_under_it()
+    {
+        var page = await web.OpenAsync(375);
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await page.EvaluateAsync(
+            """
+            () => {
+              document.documentElement.style.overflowAnchor = 'none';
+              const room = document.createElement('div');
+              room.style.height = '3000px';
+              document.getElementById('main').append(room);
+              window.scrollTo({ top: Math.max(document.querySelector('app-price-panel').parentElement.getBoundingClientRect().bottom, innerHeight) + 100, behavior: 'instant' });
+            }
+            """);
+        var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
+        await Expect(top).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(400);
+        await page.EvaluateAsync("() => { document.querySelector('app-price-panel').parentElement.firstElementChild.style.minHeight = '3000px'; }");
+        await page.WaitForFunctionAsync(
+            """
+            () => {
+              const panel = document.querySelector('app-price-panel').getBoundingClientRect();
+              const button = document.querySelector('app-to-top button').getBoundingClientRect();
+              return panel.top > 0 && panel.top < innerHeight && button.bottom <= panel.top;
+            }
+            """, null, new() { Timeout = 5000 });
+    }
+
     // Back to top shows past the first screen, and takes the page and the focus to the start (DSN-03).
     [Fact]
     [Trait("Req", "DSN-03")]

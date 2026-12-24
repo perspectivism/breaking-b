@@ -4,13 +4,13 @@ using static Microsoft.Playwright.Assertions;
 
 namespace BreakingB.Web.Tests;
 
-/// <summary>The About page (LIC-07) and the glossary (GLOS-02).</summary>
+/// <summary>The About page (LIC-07), the glossary (GLOS-02) and connecting an AI assistant (MCP-06).</summary>
 public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
 {
     public static TheoryData<string, int, ColorScheme> Screens()
     {
         var data = new TheoryData<string, int, ColorScheme>();
-        foreach (var path in new[] { "/about", "/glossary" })
+        foreach (var path in new[] { "/about", "/connect-ai", "/glossary" })
         {
             foreach (var width in Pages.Widths)
             {
@@ -78,6 +78,56 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
         await Expect(count).ToHaveTextAsync($"1 of {all} terms");
     }
 
+    // Anyone who can price finds it in the menu: this instance's own address in each command, and Copy that says so.
+    [Fact]
+    [Trait("Req", "MCP-06")]
+    public async Task Connecting_an_AI_assistant_shows_the_commands_for_this_instance_and_copies_them()
+    {
+        var page = await web.OpenAsync(identity: $"user-{Guid.NewGuid():N}", roles: "User");
+        await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Navigation, new() { Name = "Main" }).GetByRole(AriaRole.Link, new() { Name = "AI assistants" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Connect an AI assistant", Level = 1 })).ToBeVisibleAsync();
+        var address = new Uri(new Uri(page.Url), "/mcp").ToString();
+        var claude = $"claude mcp add --scope user --transport http breaking-b {address}";
+        await Expect(page.GetByText(claude, new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByText($"codex mcp add breaking-b --url {address}", new() { Exact = true })).ToBeVisibleAsync();
+
+        var copy = page.GetByRole(AriaRole.Button, new() { Name = "Copy the Claude Code command" });
+        await copy.ClickAsync();
+        await Expect(copy.Locator("xpath=..").GetByRole(AriaRole.Status)).ToHaveTextAsync("Copied.");
+        Assert.Equal(claude, await page.EvaluateAsync<string>("() => navigator.clipboard.readText()"));
+
+        // Development sign-in asks for none, and only an Admin can turn CPT codes on.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "2. Try a question" })).ToBeVisibleAsync();
+        await Expect(page.GetByText("An Admin can turn them on.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Turn them on under CPT content" })).ToHaveCountAsync(0);
+    }
+
+    // On a deployment the commands carry the client ID and signing in is a step; without one, the page says who can help.
+    [Fact]
+    [Trait("Req", "MCP-06")]
+    public async Task With_Microsoft_sign_in_the_commands_carry_the_client_id_or_the_page_says_it_is_not_set_up()
+    {
+        var page = await web.OpenAsync(identity: $"pages-{Guid.NewGuid():N}");
+        var client = "\"00000000-0000-0000-0000-000000000000\"";
+        await page.RouteAsync("**/api/v1/mcp-connection", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = $$"""{"address": "https://breaking-b.example.com/mcp", "signIn": true, "clientId": {{client}}, "cptCodes": true}""",
+        }));
+        await page.GotoAsync("/connect-ai");
+        await Expect(page.GetByText("claude mcp add --scope user --transport http --client-id 00000000-0000-0000-0000-000000000000 breaking-b https://breaking-b.example.com/mcp", new() { Exact = false })).ToContainTextAsync("claude mcp login breaking-b");
+        await Expect(page.GetByText("codex mcp login breaking-b", new() { Exact = false })).ToContainTextAsync("--oauth-client-id 00000000-0000-0000-0000-000000000000");
+        await Expect(page.GetByText("The second line opens Microsoft’s sign-in page", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("included, under the license an Admin accepted.", new() { Exact = false })).ToBeVisibleAsync();
+
+        client = "null";
+        await page.ReloadAsync();
+        await Expect(page.GetByText("Microsoft sign-in for assistants is not set up", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("claude mcp add", new() { Exact = false })).ToHaveCountAsync(0);
+    }
+
     [Theory]
     [MemberData(nameof(Screens))]
     [Trait("Req", "A11Y-01")]
@@ -89,6 +139,10 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
         {
             await page.GetByRole(AriaRole.Button, new() { Name = "Show the license" }).ClickAsync();
             await Expect(page.GetByRole(AriaRole.Region, new() { Name = "License text" })).ToBeVisibleAsync();
+        }
+        else if (path == "/connect-ai")
+        {
+            await Expect(page.GetByText("claude mcp add", new() { Exact = false })).ToBeVisibleAsync();
         }
         else
         {

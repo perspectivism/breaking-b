@@ -84,13 +84,14 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Worksheet, with search and results | `/` | User |
 | Job list and job | `/jobs`, `/jobs/<id>` | User |
 | Medicare data | `/data` | User |
+| Connect an AI assistant | `/connect-ai` | User |
 | Glossary, About | `/glossary`, `/about` | User |
 | Lookup confirmation (from MCP) | `/approve/<id>` | User |
 | First-run setup | `/setup` | Admin |
 | Admin: status, releases, mappings, CPT content, settings, roles, audit | `/admin/...` | Admin |
 | Style guide | `/style-guide` | Development builds |
 
-Every screen has the same header (name; the screens the account can open, Worksheet, Bulk jobs, Medicare data and Administration, with the current one on a tint; the theme button; Help; Sign out) and footer (About, Glossary, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Code search is on the worksheet, above the lines it adds to. Empty, loading and error states are designed: an empty worksheet points to the search above it; loading shows placeholders of the final size; an error says what happened and what to do.
+Every screen has the same header (name; the screens the account can open, Worksheet, Bulk jobs, Medicare data, AI assistants and Administration, with the current one on a tint; the theme button; Help; Sign out) and footer (About, Glossary, version, and "Estimates only, not Medicare payments. Provided as is, without warranty; use at your own risk."). Code search is on the worksheet, above the lines it adds to. Empty, loading and error states are designed: an empty worksheet points to the search above it; loading shows placeholders of the final size; an error says what happened and what to do.
 
 ## Search and worksheet
 
@@ -574,7 +575,7 @@ Desktop, with the mapping screen open:
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
-| Settings | A row each for data updates, **More data settings** (what few people change), bulk jobs, AI features, and export and import, showing what is saved and whether a change is not | One **Save changes** for every section, export, import |
+| Settings | A row each for data updates, bulk jobs, AI features, and export and import, showing what is saved and whether a change is not | One **Save changes** for every section, export, import |
 | Roles | Who has which role, read-only | Open in Entra |
 | Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
 | Sources | Changes that wait for a decision, then a row for each dataset, by title, those whose pages cannot be read first and open | Search, move pages, edit the definition |
@@ -625,7 +626,6 @@ CPT content
 
 Settings
 | > Data updates           Checks Medicare every 24 hours. Earlier years: ...  |
-| > More data settings     How far back users may load, ...                    |
 | v Bulk jobs              Kept for 24 hours, with their results.              |
 |   Keep bulk jobs and their results, in hours (1 to 720) [24]                 |
 | > AI features            Off. Pricing and search work without them.          |

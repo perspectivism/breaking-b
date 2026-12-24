@@ -12,6 +12,8 @@ param tags array
 param hostname string
 @description('Whether the hostname is on a domain verified in the tenant, where Entra accepts an https identifier.')
 param hostnameVerified bool
+@description('Loopback addresses MCP clients sign in at besides the ones every deployment registers.')
+param mcpClientCallbacks array
 param oidcIssuer string
 param grafanaSubject string
 
@@ -119,7 +121,7 @@ resource mcpClient 'Microsoft.Graph/applications@v1.0' = {
   // Entra ignores a loopback address's port but matches its path, and clients such as Claude Code and Codex use /callback
   // (https://learn.microsoft.com/entra/identity-platform/reply-url#localhost-exceptions).
   publicClient: {
-    redirectUris: ['http://localhost', 'http://localhost/callback', 'http://127.0.0.1', 'http://127.0.0.1/callback']
+    redirectUris: union(['http://localhost', 'http://localhost/callback', 'http://127.0.0.1', 'http://127.0.0.1/callback'], mcpClientCallbacks)
   }
   requiredResourceAccess: [
     { resourceAppId: app.appId, resourceAccess: [{ id: mcpScopeId, type: 'Scope' }] }

@@ -28,7 +28,7 @@ function remember(sections: readonly string[]): void {
 
 function remembered(): readonly string[] {
   // Before the first sign-in here, those everyone has.
-  const most = ['Worksheet', 'Bulk jobs', 'Medicare data'];
+  const most = ['Worksheet', 'Bulk jobs', 'Medicare data', 'AI assistants'];
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(sectionsKey) ?? 'null');
     return Array.isArray(kept) ? kept.filter((s) => typeof s === 'string') : most;
@@ -67,6 +67,7 @@ export class App {
     { path: '/', text: 'Worksheet' },
     ...(this.account.canUseJobs() ? [{ path: '/jobs', text: 'Bulk jobs' }] : []),
     { path: '/data', text: 'Medicare data' },
+    { path: '/connect-ai', text: 'AI assistants' },
     ...(this.account.isAdmin() ? [{ path: '/admin', text: 'Administration' }] : []),
   ]);
   /** The screens' names as they were last time, or those everyone has: their row keeps its place until sign-in says which. */

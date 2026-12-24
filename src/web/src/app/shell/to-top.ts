@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, inject, signal } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, inject, signal } from '@angular/core';
 import { visibleBottom } from '../shared/bring-into-view';
 
 /** The room under the button, in pixels. */
@@ -51,6 +51,19 @@ export class ToTop {
   protected readonly shown = signal(false);
 
   protected readonly bottom = signal(gap);
+
+  constructor() {
+    // A page that grows or shrinks moves the claim's panel without a scroll, such as when a line is added.
+    if (typeof ResizeObserver === 'function') {
+      const size = new ResizeObserver(() => {
+        this.scrolled();
+      });
+      size.observe(this.document.body);
+      inject(DestroyRef).onDestroy(() => {
+        size.disconnect();
+      });
+    }
+  }
 
   protected scrolled(): void {
     this.shown.set((this.window?.scrollY ?? 0) > (this.window?.innerHeight ?? 0));

@@ -64,6 +64,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [InlineData("/admin/sources", "admin/sources", "Sources")]
     [InlineData("/admin/status", "admin/status", "Status")]
     [InlineData("/admin/webhooks", "admin/webhooks", "Webhooks")]
+    [InlineData("/connect-ai", "mcp-connection", "Connect an AI assistant")]
     [InlineData("/data", "catalog", "Medicare data")]
     [InlineData("/jobs", "jobs*", "Your jobs")]
     [InlineData("/jobs/00000000-0000-7000-8000-000000000099", "jobs/00000000-0000-7000-8000-000000000099", "Job not found")]
@@ -270,7 +271,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var page = await OpenAsync("/admin/settings");
         await page.SetViewportSizeAsync(width, 500);
         await Expect(page.Locator(".save-bar")).ToBeVisibleAsync();
-        await page.OpenRowAsync("More data settings");
+        await page.OpenRowAsync("Data updates");
+        await page.OpenRowAsync("AI features");
         await page.WaitForTimeoutAsync(400);
         await page.EvaluateAsync("() => window.scrollTo({ top: 620, behavior: 'instant' })");
         var top = page.GetByRole(AriaRole.Button, new() { Name = "Back to top" });
@@ -374,12 +376,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
 
-        // An object ID is checked the same way, in the fold that holds what few people change.
-        await page.OpenRowAsync("More data settings");
-        var apps = page.GetByLabel("Applications that may load data, one object ID per line");
-        await apps.FillAsync("not-an-id");
-        await apps.BlurAsync();
-        await Expect(page.GetByText("\"not-an-id\" is not an object ID", new() { Exact = false })).ToBeVisibleAsync();
+        // The limits under Data updates are checked the same way; how far back users may load can be left empty.
+        await page.OpenRowAsync("Data updates");
+        var back = page.GetByLabel("How many earlier years they may load (empty: no limit)");
+        await back.FillAsync("-1");
+        await back.BlurAsync();
+        await Expect(page.GetByText("Enter a whole number of years, or leave it empty for no limit.")).ToBeVisibleAsync();
+        await back.FillAsync(string.Empty);
+        await Expect(page.GetByText("Enter a whole number of years, or leave it empty for no limit.")).ToHaveCountAsync(0);
+        var drop = page.GetByLabel("Warn when a new file drops more than this percent of its rows");
+        await Expect(drop).ToHaveValueAsync("10");
+        await drop.FillAsync("101");
+        await drop.BlurAsync();
+        await Expect(page.GetByText("Enter a percent of rows above 0, up to 100.")).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Count a price as a big change when it moves more than this percent")).ToHaveValueAsync("25");
     }
 
     [Fact]
@@ -817,33 +827,34 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await save.ClickAsync();
         await Expect(said).ToHaveTextAsync("Nothing has changed.");
 
-        // One button saves every section that changed. Only the server knows which datasets exist: its refusal is shown as
-        // it gives it, that section keeps what was typed, and the other is saved.
+        // One button saves every section that changed. What the server refuses is shown as it says it, that section keeps
+        // what was typed, and the other is saved.
+        const string Refusal = "Synthetic refusal: this cannot be saved now.";
+        await page.RouteAsync("**/api/v1/admin/settings/ingestion", route => route.FulfillAsync(new() { Status = 422, ContentType = "application/problem+json", Body = $$"""{"detail": "{{Refusal}}"}""" }));
         await page.OpenRowAsync("Bulk jobs");
         var hours = page.GetByLabel("Keep bulk jobs and their results, in hours (1 to 720)");
         await hours.FillAsync("48");
-        await page.OpenRowAsync("More data settings");
-        var datasets = page.GetByLabel("Settings of single datasets, as JSON", new() { Exact = false });
-        await datasets.FillAsync("""{"no-such-dataset": {"paused": true}}""");
+        await page.OpenRowAsync("Data updates");
+        var back = page.GetByLabel("How many earlier years they may load (empty: no limit)");
+        await back.FillAsync("2");
         await save.ClickAsync();
-        await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: More data settings: ");
-        await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
+        await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: Data updates: " + Refusal);
         // On a phone, from the top with the row closed: the row comes into view, open, and what was refused with it.
-        var more = page.Locator("summary").Filter(new() { HasText = "More data settings" });
-        await more.ClickAsync();
+        var updates = page.Locator("summary").Filter(new() { HasText = "Data updates" });
+        await updates.ClickAsync();
         await page.SetViewportSizeAsync(320, 700);
         await page.EvaluateAsync("() => window.scrollTo(0, 0)");
         await save.PressAsync("Enter");
-        await Expect(more).ToBeFocusedAsync();
-        await Expect(more).ToBeInViewportAsync(new() { Ratio = 1 });
-        await Expect(datasets).ToBeVisibleAsync();
-        await Expect(said).ToContainTextAsync("Not saved: More data settings: ");
+        await Expect(updates).ToBeFocusedAsync();
+        await Expect(updates).ToBeInViewportAsync(new() { Ratio = 1 });
+        await Expect(back).ToBeVisibleAsync();
+        await Expect(said).ToContainTextAsync("Not saved: Data updates: ");
         await Expect(said).ToBeInViewportAsync(new() { Ratio = 1 });
         await page.SetViewportSizeAsync(1280, 800);
-        await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
-        await page.OpenRowAsync("Data updates");
+        await Expect(back).ToHaveValueAsync("2");
+        await page.UnrouteAsync("**/api/v1/admin/settings/ingestion");
         await page.GetByLabel("Earlier years to load").SelectOptionAsync("0");
-        await datasets.FillAsync("{}");
+        await back.FillAsync(string.Empty);
         await save.ClickAsync();
         await Expect(said).ToHaveTextAsync("Saved.");
         await Expect(hours).ToHaveValueAsync("48");

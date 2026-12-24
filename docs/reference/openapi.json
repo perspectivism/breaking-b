@@ -2181,6 +2181,66 @@
         }
       }
     },
+    "/api/v1/mcp-connection": {
+      "get": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Where an AI assistant connects to the MCP server, and how a person signs in to it (MCP-06)",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnectionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/setup": {
       "get": {
         "tags": [
@@ -12648,6 +12708,36 @@
             "items": {
               "$ref": "#/components/schemas/WaitingDefinition"
             }
+          }
+        }
+      },
+      "McpConnectionResponse": {
+        "required": [
+          "address",
+          "signIn",
+          "clientId",
+          "cptCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The MCP server\u0027s address."
+          },
+          "signIn": {
+            "type": "boolean",
+            "description": "Whether a person signs in with Microsoft Entra; false on an instance with development sign-in."
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client ID a person\u0027s assistant signs in with; null when none is needed, or when this instance has none, so that only programs can connect."
+          },
+          "cptCodes": {
+            "type": "boolean",
+            "description": "Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10)."
           }
         }
       },

@@ -396,7 +396,9 @@ check "--yes deploys with defaults: tags the new group, makes the deployer Admin
 
 world
 t1d() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] && grep -q "client ID for MCP clients: mcp-client-synthetic" "$FAKE/out" && ! grep -q "not on a domain verified" "$FAKE/out"; }
+t1g() { [[ $(param mcpClientCallbacks | jq -r '.[0]') == http://127.0.0.1/callback/$(printf %s https://bb.example.com/mcp | node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(0)).digest("base64url").slice(0, 12))') ]]; }
 check "a hostname under a domain verified in the tenant gets the https identifier MCP sign-in needs, and the summary the client ID (ADR 0011, MCP-05)" t1d
+check "the address Codex signs in at for this deployment is registered (ADR 0011, MCP-06)" t1g
 
 world
 echo '["contoso.onmicrosoft.com"]' >"$FAKE/domains.json"

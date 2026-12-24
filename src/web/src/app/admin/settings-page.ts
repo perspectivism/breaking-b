@@ -8,7 +8,7 @@ import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
 import { Leave } from './leave';
-import { FieldChecks, limitProblem, objectIdsProblem, typed } from '../shared/field-checks';
+import { FieldChecks, limitProblem, typed } from '../shared/field-checks';
 import { afterLayout, bringIntoView, uncover } from '../shared/bring-into-view';
 import { focusable } from '../shared/focus-later';
 import { Status } from '../shared/status';
@@ -19,53 +19,32 @@ import { yearChoices, yearsHint, yearsText } from './years';
 type Ingestion = Schemas['IngestionSettings'];
 type Bounds = Schemas['PublicationBounds'];
 
-const boundFields: readonly {
+/** When a new file is worth a warning, in the words of the screen. */
+const warningFields: readonly {
   readonly key: keyof Bounds & keyof typeof settingsLimits;
   readonly text: string;
 }[] = [
-  { key: 'rowChangePercent', text: 'Warning above this percent of rows removed' },
-  { key: 'extremeRatio', text: 'Extreme change: times larger or smaller' },
-  { key: 'extremeShare', text: 'Critical above this percent of amounts with an extreme change' },
-  { key: 'largeChangePercent', text: 'Large change: percent an amount moves' },
-  { key: 'largeChangeShare', text: 'Warning above this percent of amounts with a large change' },
+  {
+    key: 'rowChangePercent',
+    text: 'Warn when a new file drops more than this percent of its rows',
+  },
+  {
+    key: 'largeChangePercent',
+    text: 'Count a price as a big change when it moves more than this percent',
+  },
 ];
 
-/** The fields under More data settings. */
-const advancedIds = [
-  'user-years',
-  'loading-apps',
-  ...boundFields.map((b) => `bound-${b.key}`),
-  'dataset-settings',
-];
-
-type Row = 'updates' | 'more' | 'jobs' | 'ai';
-
-/** The rows by the heading they show. */
-const rowNames: Readonly<Record<Row, string>> = {
-  updates: 'Data updates',
-  more: 'More data settings',
-  jobs: 'Bulk jobs',
+/** The sections the server saves, by the heading of the row that shows each. */
+const rowNames = {
+  ingestion: 'Data updates',
+  retention: 'Bulk jobs',
   ai: 'AI features',
-};
+} as const;
 
-const headingIds: Readonly<Record<Row, string>> = {
-  updates: 'settings-ingestion',
-  more: 'settings-more',
-  jobs: 'settings-retention',
-  ai: 'settings-ai',
-};
+type Section = keyof typeof rowNames;
+const sections = Object.keys(rowNames) as Section[];
 
-/** The rows that show each section the server saves. */
-const sectionRows = {
-  ingestion: ['updates', 'more'],
-  retention: ['jobs'],
-  ai: ['ai'],
-} as const satisfies Readonly<Record<string, readonly Row[]>>;
-
-type Section = keyof typeof sectionRows;
-const sections = Object.keys(sectionRows) as Section[];
-
-const names = (rows: readonly Row[]): string =>
+const names = (rows: readonly Section[]): string =>
   new Intl.ListFormat('en-US').format(rows.map((r) => rowNames[r]));
 
 /** The settings as the server last gave them. */
@@ -116,10 +95,10 @@ interface Saved {
       license.
     </p>
     @if (ingestion(); as i) {
-      <app-fold name="settings-ingestion" heading="Data updates" [(open)]="open.updates">
+      <app-fold name="settings-ingestion" heading="Data updates" [(open)]="open.ingestion">
         <ng-container answer>
           {{ updatesText() }}
-          @if (unsaved('updates'); as note) {
+          @if (unsaved('ingestion'); as note) {
             <span class="line"
               ><app-status [kind]="note.kind">{{ note.text }}</app-status></span
             >
@@ -156,39 +135,7 @@ interface Saved {
           </div>
         }
         <div class="field">
-          <label for="years-back">Earlier years to load</label>
-          <select
-            id="years-back"
-            [attr.aria-invalid]="checks.error('years-back') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('years-back', 'years-back-hint')"
-            (change)="
-              setIngestion('yearsBack', +$any($event.target).value); checks.typed('years-back')
-            "
-            (blur)="checks.leave('years-back')"
-          >
-            @for (y of yearChoices(+(i.yearsBack ?? 0)); track y) {
-              <option [value]="y" [selected]="y === +(i.yearsBack ?? 0)">{{ yearsText(y) }}</option>
-            }
-          </select>
-          <p id="years-back-hint" class="hint">{{ yearsHint(+(i.yearsBack ?? 0)) }}</p>
-          @if (checks.error('years-back'); as message) {
-            <p class="error" id="years-back-error">{{ message }}</p>
-          }
-        </div>
-      </app-fold>
-
-      <app-fold name="settings-more" heading="More data settings" [(open)]="open.more">
-        <ng-container answer>
-          How far back users may load, which changes are reported, and single datasets. Few people
-          need these.
-          @if (unsaved('more'); as note) {
-            <span class="line"
-              ><app-status [kind]="note.kind">{{ note.text }}</app-status></span
-            >
-          }
-        </ng-container>
-        <div class="field">
-          <label for="user-years">How many years back users may load (empty: no limit)</label>
+          <label for="user-years">How many earlier years they may load (empty: no limit)</label>
           <input
             id="user-years"
             type="number"
@@ -209,71 +156,56 @@ interface Saved {
           }
         </div>
         <div class="field">
-          <label for="loading-apps">Applications that may load data, one object ID per line</label>
-          <textarea
-            id="loading-apps"
-            rows="3"
-            [value]="(i.loadingApplications ?? []).join('\\n')"
-            [attr.aria-invalid]="checks.error('loading-apps') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('loading-apps')"
-            (input)="
-              setIngestion('loadingApplications', lines($any($event.target).value));
-              checks.typed('loading-apps')
+          <label for="years-back">Earlier years to load</label>
+          <select
+            id="years-back"
+            [attr.aria-invalid]="checks.error('years-back') ? true : null"
+            [attr.aria-describedby]="checks.describedBy('years-back', 'years-back-hint')"
+            (change)="
+              setIngestion('yearsBack', +$any($event.target).value); checks.typed('years-back')
             "
-            (blur)="checks.leave('loading-apps')"
-          ></textarea>
-          @if (checks.error('loading-apps'); as message) {
-            <p class="error" id="loading-apps-error">{{ message }}</p>
+            (blur)="checks.leave('years-back')"
+          >
+            @for (y of yearChoices(+(i.yearsBack ?? 0)); track y) {
+              <option [value]="y" [selected]="y === +(i.yearsBack ?? 0)">{{ yearsText(y) }}</option>
+            }
+          </select>
+          <p id="years-back-hint" class="hint">{{ yearsHint(+(i.yearsBack ?? 0)) }}</p>
+          @if (checks.error('years-back'); as message) {
+            <p class="error" id="years-back-error">{{ message }}</p>
           }
         </div>
         <fieldset>
-          <legend>Report changes from the release before</legend>
+          <legend>Warnings about new files</legend>
           <p class="hint">
-            A release is published either way. Removing more than half of a table's rows is always
-            critical.
+            Each new file is compared with the one before it. A warning shows on the Releases page
+            and does not stop the file from being used.
           </p>
-          @for (b of boundFields; track b.key) {
+          @for (w of warningFields; track w.key) {
             <div class="field">
-              <label [for]="'bound-' + b.key">{{ b.text }}</label>
+              <label [for]="'warn-' + w.key">{{ w.text }}</label>
               <input
                 type="number"
                 step="any"
-                [id]="'bound-' + b.key"
-                [value]="i.bounds?.[b.key] ?? ''"
-                [attr.aria-invalid]="checks.error('bound-' + b.key) ? true : null"
-                [attr.aria-describedby]="checks.describedBy('bound-' + b.key)"
-                (input)="
-                  setBound(b.key, +$any($event.target).value); checks.typed('bound-' + b.key)
-                "
-                (blur)="checks.leave('bound-' + b.key)"
+                [id]="'warn-' + w.key"
+                [value]="i.bounds?.[w.key] ?? ''"
+                [attr.aria-invalid]="checks.error('warn-' + w.key) ? true : null"
+                [attr.aria-describedby]="checks.describedBy('warn-' + w.key)"
+                (input)="setBound(w.key, +$any($event.target).value); checks.typed('warn-' + w.key)"
+                (blur)="checks.leave('warn-' + w.key)"
               />
-              @if (checks.error('bound-' + b.key); as message) {
-                <p class="error" [id]="'bound-' + b.key + '-error'">{{ message }}</p>
+              @if (checks.error('warn-' + w.key); as message) {
+                <p class="error" [id]="'warn-' + w.key + '-error'">{{ message }}</p>
               }
             </div>
           }
         </fieldset>
-        <div class="field">
-          <label for="dataset-settings">Settings of single datasets, as JSON (for support)</label>
-          <textarea
-            id="dataset-settings"
-            rows="6"
-            [value]="datasets()"
-            [attr.aria-invalid]="checks.error('dataset-settings') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('dataset-settings')"
-            (input)="datasets.set($any($event.target).value); checks.typed('dataset-settings')"
-            (blur)="checks.leave('dataset-settings')"
-          ></textarea>
-          @if (checks.error('dataset-settings'); as message) {
-            <p class="error" id="dataset-settings-error">{{ message }}</p>
-          }
-        </div>
       </app-fold>
 
-      <app-fold name="settings-retention" heading="Bulk jobs" [(open)]="open.jobs">
+      <app-fold name="settings-retention" heading="Bulk jobs" [(open)]="open.retention">
         <ng-container answer>
           {{ jobsText() }}
-          @if (unsaved('jobs'); as note) {
+          @if (unsaved('retention'); as note) {
             <span class="line"
               ><app-status [kind]="note.kind">{{ note.text }}</app-status></span
             >
@@ -352,7 +284,6 @@ interface Saved {
 export class SettingsPage {
   private readonly api = inject(AdminApi);
   protected readonly ingestion = signal<Ingestion | null>(null);
-  protected readonly datasets = signal('{}');
   protected readonly retention = signal(24);
   protected readonly ai = signal<Schemas['AiSettings']>({});
   protected readonly terms = signal<Schemas['WebLookupTermsBody'] | null>(null);
@@ -363,13 +294,12 @@ export class SettingsPage {
   protected readonly hoursOf = hoursOf;
   /** Which rows are open: as the Admin leaves them, and one that holds a field to fix. */
   protected readonly open = {
-    updates: signal(false),
-    more: signal(false),
-    jobs: signal(false),
+    ingestion: signal(false),
+    retention: signal(false),
     ai: signal(false),
   };
   protected readonly durationOf = durationOf;
-  protected readonly boundFields = boundFields;
+  protected readonly warningFields = warningFields;
   protected readonly yearChoices = yearChoices;
   protected readonly yearsText = yearsText;
   protected readonly yearsHint = yearsHint;
@@ -378,10 +308,14 @@ export class SettingsPage {
   /** Field errors (DSN-09): the server's limits, checked on leaving a field and on save. */
   protected readonly checks = new FieldChecks((id) => this.problem(id));
   /** The fields of each row but the AI form's, which checks its own. */
-  private readonly rowIds: Readonly<Record<Row, readonly string[]>> = {
-    updates: ['check-every', 'years-back'],
-    more: advancedIds,
-    jobs: ['bulk-hours'],
+  private readonly rowIds: Readonly<Record<Section, readonly string[]>> = {
+    ingestion: [
+      'check-every',
+      'user-years',
+      'years-back',
+      ...warningFields.map((w) => `warn-${w.key}`),
+    ],
+    retention: ['bulk-hours'],
     ai: [],
   };
   protected readonly switches: readonly { readonly key: keyof Ingestion; readonly text: string }[] =
@@ -408,13 +342,6 @@ export class SettingsPage {
     });
   }
 
-  protected lines(text: string): string[] {
-    return text
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-  }
-
   protected setIngestion<K extends keyof Ingestion>(key: K, value: Ingestion[K]): void {
     this.ingestion.update((i) => (i ? { ...i, [key]: value } : i));
   }
@@ -426,36 +353,20 @@ export class SettingsPage {
   /** The settings as last read or saved: what a row says is set. */
   private readonly saved = signal<Saved | null>(null);
   /** Each row's fields as last read or saved, to tell what changed. */
-  private readonly loaded = signal<Readonly<Partial<Record<Row, string>>>>({});
+  private readonly loaded = signal<Readonly<Partial<Record<Section, string>>>>({});
   protected readonly saving = signal(false);
 
-  private readonly current = computed((): Readonly<Record<Row, string>> => {
-    const i = this.ingestion();
-    return {
-      updates: JSON.stringify([
-        i?.checkEvery,
-        i?.yearsBack,
-        ...this.switches.map((s) => i?.[s.key]),
-      ]),
-      more: JSON.stringify([
-        i?.userLoadYearsBack ?? null,
-        i?.loadingApplications ?? [],
-        i?.bounds,
-        this.datasets(),
-      ]),
-      jobs: JSON.stringify(this.retention()),
-      ai: JSON.stringify(this.ai()),
-    };
-  });
-  private readonly changedRows = computed(() =>
-    (Object.keys(rowNames) as Row[]).filter((r) => this.loaded()[r] !== this.current()[r]),
-  );
+  private readonly current = computed((): Readonly<Record<Section, string>> => ({
+    ingestion: JSON.stringify(this.ingestion()),
+    retention: JSON.stringify(this.retention()),
+    ai: JSON.stringify(this.ai()),
+  }));
   /** The sections changed since they were read or saved. */
   protected readonly changed = computed(() =>
-    sections.filter((s) => sectionRows[s].some((r) => this.changedRows().includes(r))),
+    sections.filter((s) => this.loaded()[s] !== this.current()[s]),
   );
 
-  protected readonly unsavedNames = computed(() => this.changedRows().map((r) => rowNames[r]));
+  protected readonly unsavedNames = computed(() => this.changed().map((s) => rowNames[s]));
   readonly leave = viewChild.required(Leave);
 
   /** What the last press of Save came to, and what the fields held then. */
@@ -475,8 +386,8 @@ export class SettingsPage {
   }
 
   /** What a closed row adds to its answer while it holds a change that is not saved. An open one shows its fields. */
-  protected unsaved(row: Row): { readonly kind: StatusKind; readonly text: string } | null {
-    if (this.open[row]() || !this.changedRows().includes(row)) {
+  protected unsaved(row: Section): { readonly kind: StatusKind; readonly text: string } | null {
+    if (this.open[row]() || !this.changed().includes(row)) {
       return null;
     }
     const wrong = row === 'ai' ? this.aiForm()?.wrong() : this.checks.any(this.rowIds[row]);
@@ -505,7 +416,7 @@ export class SettingsPage {
   });
 
   /** Opens each of these rows that holds a field to fix, before its error shows and takes focus; gives the rows. */
-  private openWrong(rows: readonly Row[]): Row[] {
+  private openWrong(rows: readonly Section[]): Section[] {
     const wrong = rows.filter((r) =>
       r === 'ai'
         ? this.aiForm()?.wouldRefuse() === true
@@ -525,7 +436,7 @@ export class SettingsPage {
     if (this.saving()) {
       return;
     }
-    const wrong = this.openWrong(Object.keys(rowNames) as Row[]);
+    const wrong = this.openWrong(sections);
     if (!this.checks.all(Object.values(this.rowIds).flat()) || this.aiForm()?.check() === false) {
       this.say(`Not saved: fix the field marked under ${names(wrong)}.`);
       return;
@@ -536,47 +447,38 @@ export class SettingsPage {
       return;
     }
     const values: Readonly<Record<Section, unknown>> = {
-      ingestion: { ...this.ingestion(), datasets: JSON.parse(this.datasets()) as unknown },
+      ingestion: this.ingestion(),
       retention: { bulkJobHours: this.retention() },
       ai: this.ai(),
     };
-    // A section with two rows is saved whole, but only the rows with a change can hold what the server refuses.
-    const touched = (section: Section): Row[] =>
-      sectionRows[section].filter((r) => this.changedRows().includes(r));
-    const rowsOf = new Map(changed.map((section) => [section, touched(section)]));
     this.saving.set(true);
     this.say('Saving…');
     const saved: Section[] = [];
     const refused: string[] = [];
     let last: Schemas['SettingsResponse'] | null = null;
     for (const section of changed) {
-      const rows = rowsOf.get(section) ?? [];
       try {
         last = await firstValueFrom(this.api.saveSettings(section, values[section]));
         saved.push(section);
       } catch (error) {
-        refused.push(`${names(rows)}: ${refusal(error)}`);
-        for (const row of rows) {
-          this.open[row].set(true);
-        }
+        refused.push(`${rowNames[section]}: ${refusal(error)}`);
+        this.open[section].set(true);
       }
     }
     this.saving.set(false);
     if (last) {
       this.show(last, saved);
     }
-    const done = names(saved.flatMap((s) => rowsOf.get(s) ?? []));
     this.say(
       refused.length === 0
         ? 'Saved.'
-        : `${saved.length > 0 ? `Saved: ${done}. ` : ''}Not saved: ${refused.join(' ')}`,
+        : `${saved.length > 0 ? `Saved: ${names(saved)}. ` : ''}Not saved: ${refused.join(' ')}`,
     );
     // The server names no field, so the first row it refused comes into view, and the reason with it.
     const first = changed.find((s) => !saved.includes(s));
-    const row = first && rowsOf.get(first)?.[0];
-    if (row) {
+    if (first) {
       afterLayout(() => {
-        const heading = document.getElementById(headingIds[row]);
+        const heading = document.getElementById(`settings-${first}`);
         bringIntoView(heading && focusable(heading));
       });
     }
@@ -584,9 +486,9 @@ export class SettingsPage {
 
   private problem(id: string): string | null {
     const text = typed(id);
-    const bound = boundFields.find((b) => id === `bound-${b.key}`);
-    if (bound !== undefined) {
-      return limitProblem(settingsLimits[bound.key], text);
+    const warning = warningFields.find((w) => id === `warn-${w.key}`);
+    if (warning !== undefined) {
+      return limitProblem(settingsLimits[warning.key], text);
     }
     switch (id) {
       case 'check-every':
@@ -595,12 +497,8 @@ export class SettingsPage {
         return limitProblem(settingsLimits.yearsBack, text);
       case 'user-years':
         return text.trim() === '' ? null : limitProblem(settingsLimits.userLoadYearsBack, text);
-      case 'loading-apps':
-        return objectIdsProblem(text);
       case 'bulk-hours':
         return limitProblem(settingsLimits.bulkJobHours, text);
-      case 'dataset-settings':
-        return datasetsProblem(text);
       default:
         return null;
     }
@@ -643,7 +541,7 @@ export class SettingsPage {
         next: (response) => {
           const applied = sections.filter((s) => response.applied.includes(s));
           const said = [
-            ...applied.flatMap((s) => sectionRows[s].map((r) => rowNames[r])),
+            ...applied.map((s) => rowNames[s]),
             ...(response.applied.includes('cpt') ? ['Where CPT codes show'] : []),
           ];
           this.sayFile([`Imported: ${said.join(', ') || 'nothing'}.`, ...response.notes].join(' '));
@@ -678,7 +576,6 @@ export class SettingsPage {
     this.saved.set(fresh);
     if (shown.includes('ingestion')) {
       this.ingestion.set(fresh.ingestion);
-      this.datasets.set(JSON.stringify(fresh.ingestion.datasets ?? {}, null, 2));
     }
     if (shown.includes('retention')) {
       this.retention.set(fresh.hours);
@@ -688,29 +585,16 @@ export class SettingsPage {
     }
     this.terms.set(response.webLookupTerms);
     this.connected.set(response.foundryConnected);
-    const rows = shown.flatMap((s): readonly Row[] => sectionRows[s]);
     this.loaded.update((l) => ({
       ...l,
-      ...Object.fromEntries(rows.map((r) => [r, this.current()[r]])),
+      ...Object.fromEntries(shown.map((s) => [s, this.current()[s]])),
     }));
-    this.checks.reveal(rows.flatMap((r) => this.rowIds[r]));
+    this.checks.reveal(shown.flatMap((s) => this.rowIds[s]));
     setTimeout(() => {
-      this.openWrong(rows);
-      if (rows.includes('ai')) {
+      this.openWrong(shown);
+      if (shown.includes('ai')) {
         this.aiForm()?.reveal();
       }
     });
-  }
-}
-
-/** Settings of single datasets must be a JSON object of dataset IDs; the server checks each ID and value. */
-function datasetsProblem(text: string): string | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? null
-      : 'Enter a JSON object of dataset IDs, such as {"part-b-drugs": {"paused": true}}.';
-  } catch {
-    return 'The settings of single datasets are not valid JSON.';
   }
 }

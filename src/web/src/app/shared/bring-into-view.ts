@@ -116,10 +116,13 @@ export function afterLayout(act: () => void): void {
 /** Scrolls just enough to show a message that lies below the window or under a bar along its bottom. */
 export function uncover(target: HTMLElement | null | undefined): void {
   const gap = 8;
-  const hidden = target ? target.getBoundingClientRect().bottom + gap - visibleBottom() : 0;
-  if (hidden > 0) {
-    window.scrollBy({ top: hidden, behavior: 'instant' });
-    pageMoved();
+  // Twice: a bar reaches the bottom of the window only once the page has scrolled to it, and then covers the message.
+  for (let look = 0; look < 2; look++) {
+    const hidden = target ? target.getBoundingClientRect().bottom + gap - visibleBottom() : 0;
+    if (hidden > 0) {
+      window.scrollBy({ top: hidden, behavior: 'instant' });
+      pageMoved();
+    }
   }
 }
 

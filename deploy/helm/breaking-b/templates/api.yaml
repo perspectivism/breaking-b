@@ -53,6 +53,10 @@ spec:
             - name: Authentication__Entra__WebScope
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.signIn.mcpClientId }}
+            - name: Mcp__ClientId
+              value: {{ . | quote }}
+            {{- end }}
             {{- else }}
             {{- /* Development sign-in answers only to the names listed here, besides localhost and addresses (IAM-07). */}}
             - name: Authentication__Development__Hosts__0

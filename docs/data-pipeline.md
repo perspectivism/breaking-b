@@ -345,6 +345,8 @@ Open notices are in `release.notice`, firing alerts in `ops.alert` ([alerts](spe
 
 An Admin changes these in administration; they are stored as `ingestion` in `ops.setting`, with these defaults. Every field: [Settings reference](reference/settings.md#ingestion).
 
+The Settings page shows what an Admin is likely to change. The applications that may load data, the settings of single datasets, and the limits other than rows removed and what counts as a large change are not on it: they keep their defaults, and change through the REST API or an import.
+
 | Setting                              | Default                 |
 | ------------------------------------ | ----------------------- |
 | Check every                          | 24 hours                |

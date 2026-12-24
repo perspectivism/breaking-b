@@ -50,6 +50,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 | `GET /sources/{id}`, `GET /sources/{id}/file` | Provenance; archived copy where permitted | User, API client |
 | `GET /rule-coverage` | What this release can evaluate | User, API client |
 | `GET /cpt-status` | Whether licensed content is enabled | User, API client |
+| `GET /mcp-connection` | Where an AI assistant connects, and how it signs in (MCP-06) | User, API client |
 | `GET /account` | Who is signed in, with their roles ([ADR 0023](../adr/0023-worksheet-state.md)) | User, API client |
 | `POST /jobs`, `GET`, `PATCH`, `DELETE /jobs/{id}` | Create, follow, review or delete a batch job | User, Batch client |
 | `POST /jobs/{id}/queue` | **Price all** | User, Batch client |
@@ -288,6 +289,7 @@ A supplied rate that was not used is listed in `refusedRates` with its reason, a
 | `GET /sources/{id}/file` | The archived copy, streamed; `403` or `404` problem details with `reason` when it is not served |
 | `GET /rule-coverage` | `{"rules":[{"id":"<rule>","system":"dmepos","name":"<name>","status":"implemented","evidence":"verified","limits":null,"sources":[]}]}` |
 | `GET /cpt-status` | `{"mode":"none","channels":[]}` |
+| `GET /mcp-connection` | `{"address":"https://<host>/mcp","signIn":true,"clientId":"<client-id>","cptCodes":false}` |
 | `GET /api/about` | `{"version":"<version>","commit":"<sha>","dirty":false,"localBuild":false,"source":"<link>","engineVersion":"<version>","license":"AGPL-3.0-only"}` |
 
 Admin endpoints follow the screens in [User interface](user-interface.md#administration) and are specified with their examples in B8.

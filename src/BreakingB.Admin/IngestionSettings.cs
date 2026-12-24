@@ -12,6 +12,7 @@ public sealed record IngestionSettings
     // them more than doubled or halved, mostly drugs and new services.
     // Drug prices move more than the rest. From April 2023 to October 2026, up to 2.8 percent of the
     // limits in a quarter more than doubled or halved, and up to 11 percent moved over 25 percent.
+    // Only the shares are measured; the limits an Admin sets on the Settings page apply to these datasets too.
     private static readonly Dictionary<string, PublicationBounds> MeasuredBounds = new()
     {
         ["asc"] = new PublicationBounds { ExtremeShare = 2 },
@@ -62,7 +63,9 @@ public sealed record IngestionSettings
         return own with
         {
             AutoPublish = own.AutoPublish ?? AutoPublish,
-            Bounds = own.Bounds ?? MeasuredBounds.GetValueOrDefault(dataset) ?? Bounds,
+            Bounds = own.Bounds ?? (MeasuredBounds.TryGetValue(dataset, out var measured)
+                ? measured with { RowChangePercent = Bounds.RowChangePercent, LargeChangePercent = Bounds.LargeChangePercent }
+                : Bounds),
             YearsBack = own.YearsBack ?? YearsBack,
         };
     }

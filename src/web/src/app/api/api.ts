@@ -32,6 +32,11 @@ export class Api {
     return this.http.get<Schemas['AboutResponse']>('/api/about');
   }
 
+  /** Where an AI assistant connects, and how it signs in (MCP-06). */
+  mcpConnection(): Observable<Schemas['McpConnectionResponse']> {
+    return this.http.get<Schemas['McpConnectionResponse']>('/api/v1/mcp-connection');
+  }
+
   /** The license text, AGPL-3.0-only (LIC-07). */
   aboutLicense(): Observable<string> {
     return this.http.get('/api/about/license', { responseType: 'text' });

@@ -216,6 +216,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Where a number came from, file rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
 | Supplied by an Admin | `GET /api/v1/sources/{id}`, `suppliedBy`: `import` (otherwise `download`) | none: results give `sourceId`; its provenance is read through REST |
 | CPT content, Showing now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
+| **AI assistants**: the commands, the address, CPT codes | `GET /api/v1/mcp-connection`, `address`, `signIn`, `clientId`, `cptCodes` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
 | **Estimate with the latest rates loaded** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |

@@ -1046,9 +1046,17 @@ while IFS= read -r zone; do
   PREVIOUS_ZONES=$(jq -c --arg z "$zone" '. + [$z]' <<<"$PREVIOUS_ZONES")
 done < <({ split "$(was previousDnsZones "")"; printf '%s\n' "$OLD_ZONE"; } | tr '[:upper:]' '[:lower:]' | sort -u)
 
+# Codex signs in at /callback/<ID>, where the ID is the start of the SHA-256 of the server's address in base64url (seen in
+# codex-cli 0.180.0). Entra accepts only a registered path, so this one is registered with the others (ADR 0011).
+CODEX_HASH=$(printf %s "https://$HOST/mcp" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-18)
+[[ $CODEX_HASH =~ ^[0-9a-f]{18}$ ]] || bb_die "Could not work out the address Codex signs in at: sha256sum and shasum gave nothing."
+# shellcheck disable=SC2059 # the escapes are the bytes
+CODEX_CALLBACK="http://127.0.0.1/callback/$(printf "$(sed 's/../\\x&/g' <<<"$CODEX_HASH")" | base64 | tr '+/' '-_')"
+
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
   --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --argjson verified "$HOSTNAME_VERIFIED" \
+  --arg codex "$CODEX_CALLBACK" \
   --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
@@ -1058,7 +1066,7 @@ jq -n \
   --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" \
   --argjson previousZones "$PREVIOUS_ZONES" --argjson nodes "$BUDGET_COVERS_NODES" --arg start "$BUDGET_START" '
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
-   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified,
+   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
      dnsZoneResourceId: $zone, previousDnsZones: $previousZones, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,

@@ -291,6 +291,7 @@ Full text: [Spec 2, section 13](../../specs/02-application/spec.md#13-api-and-mc
 | MCP-03 | Two sign-in modes, no secrets | Metadata and challenge tests pass; no admin tool exists |
 | MCP-04 | README section for MCP | Generated from the tool schemas |
 | MCP-05 | MCP document | Every tool has an executed example |
+| MCP-06 | AI assistants page | The commands hold this instance's address and client ID, and the real client lists the tools with them |
 
 ## AI
 

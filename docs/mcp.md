@@ -20,15 +20,18 @@ CMS is the Centers for Medicare & Medicaid Services.
 
 The server is at `/mcp` on the same address as the web app, over Streamable Hypertext Transfer Protocol (HTTP). It keeps no session between calls, so any instance answers any call. It is built with the MCP C# software development kit (SDK) 2.5.0. [Why stateless](adr/0022-stateless-mcp.md)
 
+In the web app, **AI assistants** in the menu shows these commands with this instance's address and client ID filled in, ready to copy, and whether CPT codes are included.
+
 `<client-id>` is the deployment's client ID for MCP clients, on the MCP endpoint line of the summary (`deploy.sh --show-endpoints` prints it again). A local instance needs none: leave the option out, and skip the sign-in step.
 
 **Claude Code** ([its MCP documentation](https://code.claude.com/docs/en/mcp), retrieved 2026-12-18):
 
 ```bash
-claude mcp add --transport http --client-id <client-id> breaking-b https://<your-host>/mcp
+claude mcp add --scope user --transport http --client-id <client-id> breaking-b https://<your-host>/mcp
+claude mcp login breaking-b
 ```
 
-Then run `/mcp` in Claude Code and sign in.
+`--scope user` makes it available in every folder; without it, Claude Code offers the server only in the folder where the command ran. The second command opens the sign-in page; `/mcp` inside Claude Code does the same.
 
 **Codex** ([its MCP documentation](https://learn.chatgpt.com/docs/extend/mcp), retrieved 2026-12-18):
 
@@ -37,14 +40,11 @@ codex mcp add breaking-b --url https://<your-host>/mcp --oauth-client-id <client
 codex mcp login breaking-b
 ```
 
-The first command prints the callback address Codex will use. The deployment registers `http://127.0.0.1/callback`. Codex adds a suffix, as in `/callback/<suffix>`, when the sign-in service doesn't advertise `authorization_response_iss_parameter_supported`, and Microsoft Entra's metadata doesn't (checked 2026-12-18). Entra accepts only a registered path, so if the address has one:
-
-1. Register a public client of your own in the same tenant, with the printed address in `publicClient.redirectUris` in its manifest, and the Breaking B application's `mcp.access` as a delegated permission. Don't add it to the client the deployment made: running `deploy.sh` again resets that one.
-2. Remove the server from Codex and add it again with your client's ID. If Codex prints a different address, register that one.
+Each time you sign in, Codex listens at `http://127.0.0.1/callback/<ID>`, where the ID comes from the server's address, and Entra accepts only a registered path. `deploy.sh` works the address out and registers it. The first command prints the address: if Entra refuses it, compare it with the redirect addresses of the application named _Breaking B (...) MCP clients_ in Entra, and run a current `deploy.sh` again.
 
 **Other clients** connect to the same Uniform Resource Locator (URL) as a Streamable HTTP server, with the same client ID. The deployment registers `http://localhost` and `http://127.0.0.1`, each alone and with `/callback`, on any port.
 
-No client has been tested against a deployment yet; tested clients and versions will be listed here.
+**Tested** on 2026-12-24, on Linux: Claude Code 2.1.337 and Codex 0.180.0 connect to a local instance with these commands, and Claude Code answered a question with its prices. Both completed sign-in with a client ID against a stand-in with the metadata Entra publishes. Neither has been tested against a deployment or Entra itself yet.
 
 ## Sign-in
 
@@ -149,6 +149,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Where a number came from, file rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
 | Supplied by an Admin | `GET /api/v1/sources/{id}`, `suppliedBy`: `import` (otherwise `download`) | none: results give `sourceId`; its provenance is read through REST |
 | CPT content, Showing now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
+| **AI assistants**: the commands, the address, CPT codes | `GET /api/v1/mcp-connection`, `address`, `signIn`, `clientId`, `cptCodes` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
 | **Estimate with the latest rates loaded** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |

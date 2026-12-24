@@ -22,6 +22,9 @@ param hostname string
 @description('Whether the hostname is on a domain verified in the Entra tenant: then the app\'s identifier is https://<hostname>/mcp, which interactive MCP sign-in needs (ADR 0011); otherwise api://<tenant ID>/<app name>.')
 param hostnameVerified bool = false
 
+@description('Loopback addresses MCP clients sign in at besides /callback, such as the one Codex makes from this deployment\'s address (ADR 0011).')
+param mcpClientCallbacks array = []
+
 @description('An Azure DNS zone\'s resource ID for the hostname\'s record; empty when the operator adds it elsewhere.')
 param dnsZoneResourceId string = ''
 @description('DNS zones the deployment used before, where the gateway may still hold its role: kept as a setting so that deploy.sh and teardown.sh find them after a run that failed (INF-02).')
@@ -247,6 +250,7 @@ module directory 'modules/directory.bicep' = {
     tags: ['breaking-b-deployment=${deploymentId}', 'breaking-b-scope=${toLower(resourceGroup().id)}']
     hostname: hostname
     hostnameVerified: hostnameVerified
+    mcpClientCallbacks: mcpClientCallbacks
     oidcIssuer: cluster.outputs.oidcIssuer
     grafanaSubject: 'system:serviceaccount:${namespace}:${release}-grafana'
     admins: admins
@@ -326,6 +330,8 @@ module gitops 'modules/gitops.bicep' = {
       ingest_client_id: ids.ingest.clientId
       ingest_name: ids.ingest.name
       ingest_object_id: ids.ingest.principalId
+      // People can sign in over MCP only on a domain verified in the tenant (ADR 0011).
+      mcp_client_id: hostnameVerified ? directory.outputs.mcpClientId : ''
       migrate_client_id: ids.migrate.clientId
       migrate_name: ids.migrate.name
       public_url: publicUrl

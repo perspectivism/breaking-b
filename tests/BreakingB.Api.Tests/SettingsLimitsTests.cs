@@ -35,6 +35,20 @@ public sealed class SettingsLimitsTests
     public void A_value_just_inside_its_bounds_is_kept(string section, string json) =>
         Assert.Null(SettingsSections.Parse(section, JsonDocument.Parse(json).RootElement).Problem);
 
+    // The Settings page shows two of the bounds and says they are for every new file. The datasets whose amounts are known
+    // to move more keep only their own shares of amounts.
+    [Theory]
+    [Trait("Req", "ADM-03")]
+    [InlineData("ambulance", 0, 5)]
+    [InlineData("opps", 2, 5)]
+    [InlineData("part-b-drugs", 4, 15)]
+    public void The_limits_on_the_Settings_page_apply_to_every_dataset(string dataset, int extremeShare, int largeChangeShare)
+    {
+        var settings = new IngestionSettings { Bounds = new() { RowChangePercent = 20, LargeChangePercent = 40 } };
+
+        Assert.Equal(new PublicationBounds { RowChangePercent = 20, LargeChangePercent = 40, ExtremeShare = extremeShare, LargeChangeShare = largeChangeShare }, settings.For(dataset).Bounds);
+    }
+
     [Theory]
     [InlineData("ingestion", """{"checkEvery": "00:59:00"}""", "checkEveryHours")]
     [InlineData("ingestion", """{"checkEvery": "31.01:00:00"}""", "checkEveryHours")]

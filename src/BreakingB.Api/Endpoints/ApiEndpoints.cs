@@ -103,6 +103,8 @@ public static class ApiEndpoints
             .WithSummary("Who is signed in, whether this instance still has an Admin, and whether setup is finished");
         v1.MapGet("/cpt-status", CptStatusAsync)
             .WithSummary("Whether licensed CPT content is enabled, and for which channels");
+        v1.MapGet("/mcp-connection", McpConnectionAsync)
+            .WithSummary("Where an AI assistant connects to the MCP server, and how a person signs in to it (MCP-06)");
 
         app.MapGet("/api/about", (BuildInfo build) => TypedResults.Ok(new AboutResponse(
                 build.Version, build.Commit, build.Dirty, build.LocalBuild, build.Source, PricingEngine.Version, "AGPL-3.0-only")))
@@ -159,6 +161,19 @@ public static class ApiEndpoints
         var state = await gates.CurrentAsync(context.RequestAborted);
         var serving = state?.CptServing ?? new BreakingB.Admin.CptChannels();
         return TypedResults.Ok(new CptStatusResponse(state?.CptMode ?? BreakingB.Admin.CptSettings.None, serving.Names()));
+    }
+
+    // The AI assistants page gives each person the command for this instance (MCP-06).
+    private static async Task<Ok<McpConnectionResponse>> McpConnectionAsync(HttpContext context, IConfiguration configuration, InstanceGates gates)
+    {
+        var signIn = configuration["Authentication:Mode"] == EntraSignIn.Name;
+        var clientId = configuration["Mcp:ClientId"];
+        var state = await gates.CurrentAsync(context.RequestAborted);
+        return TypedResults.Ok(new McpConnectionResponse(
+            McpHosting.Metadata(context, configuration).Resource,
+            signIn,
+            signIn && !string.IsNullOrWhiteSpace(clientId) ? clientId : null,
+            state?.CptServing.Mcp == true));
     }
 
     /// <summary>The caller's load rights, as the cached settings give them.</summary>
@@ -652,6 +667,12 @@ public sealed record AiOffer(
 public sealed record CptStatusResponse(
     [property: System.ComponentModel.Description("none, download or upload (CPT-01 to CPT-03): none unless an Admin accepted the license for the mode chosen, and it still holds.")] string Mode,
     [property: System.ComponentModel.Description("The channels serving Level I content: web, rest, exports, archivedFiles, mcp.")] IReadOnlyList<string> Channels);
+
+public sealed record McpConnectionResponse(
+    [property: System.ComponentModel.Description("The MCP server's address.")] string Address,
+    [property: System.ComponentModel.Description("Whether a person signs in with Microsoft Entra; false on an instance with development sign-in.")] bool SignIn,
+    [property: System.ComponentModel.Description("The client ID a person's assistant signs in with; null when none is needed, or when this instance has none, so that only programs can connect.")] string? ClientId,
+    [property: System.ComponentModel.Description("Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10).")] bool CptCodes);
 
 public sealed record AboutResponse(
     string Version,

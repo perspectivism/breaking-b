@@ -39,6 +39,17 @@ public sealed class EntraTests(EntraTests.Factory api) : IClassFixture<EntraTest
         Assert.Equal(Person, (await response.JsonAsync()).GetProperty("id").GetString());
     }
 
+    // The AI assistants page gives a person the address and client ID to sign in with, never the application's own.
+    [Fact]
+    [Trait("Req", "MCP-06")]
+    public async Task A_person_reads_where_an_assistant_connects_and_the_client_id_it_signs_in_with()
+    {
+        var connection = await (await Send(HttpMethod.Get, "/api/v1/mcp-connection", api.Person(EntraSignIn.AppScope, Application, Roles.User))).JsonAsync();
+        Assert.Equal((McpResource, true, McpClient, false), (
+            connection.GetProperty("address").GetString(), connection.GetProperty("signIn").GetBoolean(),
+            connection.GetProperty("clientId").GetString(), connection.GetProperty("cptCodes").GetBoolean()));
+    }
+
     [Theory]
     [Trait("Req", "IAM-01")]
     [InlineData("audience")]
@@ -208,6 +219,7 @@ public sealed class EntraTests(EntraTests.Factory api) : IClassFixture<EntraTest
             [$"{EntraSignIn.Section}:TenantId"] = Tenant,
             [$"{EntraSignIn.Section}:ClientId"] = Application,
             [$"{EntraSignIn.Section}:RestClientIds:0"] = RestProgram,
+            ["Mcp:ClientId"] = McpClient,
             ["Mcp:Resource"] = McpResource,
         };
 

@@ -191,15 +191,16 @@ AI agents get the same sourced estimates as the web app and REST API, through 11
 Add it to Claude Code or Codex, with your own address and the client ID from the deployment's summary:
 
 ```bash
-# Claude Code, then /mcp inside it to sign in
-claude mcp add --transport http --client-id <client-id> breaking-b https://<your-host>/mcp
+# Claude Code
+claude mcp add --scope user --transport http --client-id <client-id> breaking-b https://<your-host>/mcp
+claude mcp login breaking-b
 
 # Codex
 codex mcp add breaking-b --url https://<your-host>/mcp --oauth-client-id <client-id>
 codex mcp login breaking-b
 ```
 
-Codex may need its callback address registered first: see [Connecting](docs/mcp.md#connecting).
+The web app's **AI assistants** page has these commands filled in for your instance. More: [Connecting](docs/mcp.md#connecting).
 
 <!-- End of generated section. -->
 

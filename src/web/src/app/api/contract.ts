@@ -7047,6 +7047,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/mcp-connection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Where an AI assistant connects to the MCP server, and how a person signs in to it (MCP-06) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['McpConnectionResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/modifiers/search': {
     parameters: {
       query?: never;
@@ -9158,6 +9230,16 @@ export interface components {
        * @description A held release of the definition's dataset that has its file.
        */
       releaseId: string;
+    };
+    McpConnectionResponse: {
+      /** @description The MCP server's address. */
+      address: string;
+      /** @description The client ID a person's assistant signs in with; null when none is needed, or when this instance has none, so that only programs can connect. */
+      clientId: null | string;
+      /** @description Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10). */
+      cptCodes: boolean;
+      /** @description Whether a person signs in with Microsoft Entra; false on an instance with development sign-in. */
+      signIn: boolean;
     };
     ModelLine: {
       deployment: string;

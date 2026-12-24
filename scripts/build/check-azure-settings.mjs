@@ -186,9 +186,16 @@ export function problems(template) {
       if ("condition" in r) out.push(`PostgreSQL ${setting} is declared only conditionally`);
   }
   // MCP-03: Entra matches a loopback redirect's path, and MCP clients such as Claude Code and Codex use /callback.
-  const redirects = all.flatMap((r) => get(r, "properties.publicClient.redirectUris") ?? []);
+  // Codex's own address, which deploy.sh works out, joins them as a parameter, so the list compiles to an expression.
+  const redirects = JSON.stringify(
+    all.map(
+      (r) => get(r, "publicClient.redirectUris") ?? get(r, "properties.publicClient.redirectUris"),
+    ),
+  );
   for (const address of ["http://localhost/callback", "http://127.0.0.1/callback"])
-    if (!redirects.includes(address)) out.push(`MCP clients cannot sign in at ${address}`);
+    if (!redirects.includes(`'${address}'`)) out.push(`MCP clients cannot sign in at ${address}`);
+  if (!redirects.includes("parameters('mcpClientCallbacks')"))
+    out.push("Codex cannot sign in at the address deploy.sh works out");
   // The API server is never open to every address (SEC-12): an empty list falls back to AKS's placeholder.
   for (const r of all.filter((r) => r.type === "Microsoft.ContainerService/managedClusters")) {
     const ranges = get(r, "properties.apiServerAccessProfile.authorizedIPRanges");

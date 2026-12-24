@@ -197,8 +197,8 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             }
           }
           <p>
-            ID <span class="mono">{{ s.dataset }}</span>, for settings of single datasets. Version
-            {{ s.version }}, {{ origins[s.origin] ?? s.origin
+            ID <span class="mono">{{ s.dataset }}</span>. Version {{ s.version }},
+            {{ origins[s.origin] ?? s.origin
             }}{{ s.approvedBy ? ', approved by ' + who(s.approvedBy) : '' }}
           </p>
           <p>Landing pages:</p>

@@ -4906,6 +4906,25 @@
     }
   },
   {
+    "name": "Connecting an AI assistant",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/mcp-connection",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "address": "http://localhost/mcp",
+        "signIn": false,
+        "clientId": null,
+        "cptCodes": false
+      }
+    }
+  },
+  {
     "name": "The signed-in account",
     "channel": "rest",
     "request": {

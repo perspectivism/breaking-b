@@ -16,6 +16,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/about').then((m) => m.About),
   },
   {
+    path: 'connect-ai',
+    title: 'Connect an AI assistant · Breaking B',
+    loadComponent: () => import('./pages/connect-ai').then((m) => m.ConnectAi),
+  },
+  {
     path: 'data',
     title: 'Medicare data · Breaking B',
     loadComponent: () => import('./pages/medicare-data').then((m) => m.MedicareData),

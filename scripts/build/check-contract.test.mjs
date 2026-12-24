@@ -252,7 +252,10 @@ test("[API-01] types read as words, linking named schemas", () => {
 test("[MCP-04] the README section lists every tool and is replaced in place", () => {
   const section = readmeSection([{ name: "price", description: "Estimate amounts. More detail." }]);
   assert.match(section, /- `price`: Estimate amounts\./);
-  assert.match(section, /claude mcp add --transport http --client-id <client-id> breaking-b https/);
+  assert.match(
+    section,
+    /claude mcp add --scope user --transport http --client-id <client-id> breaking-b https/,
+  );
   assert.match(section, /codex mcp add breaking-b --url https:\S+ --oauth-client-id <client-id>/);
   const readme = `## Using the MCP server\n\n<!-- Filled in when the MCP server ships: available tools and a copy-paste client configuration. -->\n\nSee more.\n`;
   const once = replaceSection(readme, section);

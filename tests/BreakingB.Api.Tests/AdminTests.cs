@@ -188,6 +188,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await Ok(await _admin.Post(Admin + "/cpt/ai", new { destination = "mcp", confirmed = page.GetProperty("aiStatements").GetProperty("mcp").GetString() }));
         status = await Ok(await api.As("someone").Get("/api/v1/cpt-status"));
         Assert.Equal(["mcp", "rest", "web"], status.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
+        Assert.True((await Ok(await api.As("someone").Get("/api/v1/mcp-connection"))).GetProperty("cptCodes").GetBoolean());
 
         // Web lookup's line is recorded like the others (CPT-05).
         var attested = await Ok(await _admin.Post(Admin + "/cpt/ai", new { destination = "web_search", confirmed = page.GetProperty("aiStatements").GetProperty("web_search").GetString() }));

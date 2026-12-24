@@ -3136,6 +3136,25 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/mcp-connection`
+
+Where an AI assistant connects to the MCP server, and how a person signs in to it (MCP-06)
+
+**Responses:** 200 [McpConnectionResponse](#mcpconnectionresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Connecting an AI assistant.** `GET /api/v1/mcp-connection`
+
+Response `200`:
+
+```json
+{
+  "address": "http://localhost/mcp",
+  "signIn": false,
+  "clientId": null,
+  "cptCodes": false
+}
+```
+
 ### GET `/api/v1/admin/setup`
 
 First-run setup: whether it is done, and the choices it offers (ADM-10)
@@ -7692,6 +7711,15 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `releaseId` | string (uuid) | yes | A held release of the definition's dataset that has its file. |
+
+### McpConnectionResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `address` | string | yes | The MCP server's address. |
+| `signIn` | boolean | yes | Whether a person signs in with Microsoft Entra; false on an instance with development sign-in. |
+| `clientId` | string | yes | The client ID a person's assistant signs in with; null when none is needed, or when this instance has none, so that only programs can connect. |
+| `cptCodes` | boolean | yes | Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10). |
 
 ### ModelLine
 
