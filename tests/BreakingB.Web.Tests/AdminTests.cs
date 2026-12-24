@@ -424,7 +424,21 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [Trait("Req", "ADM-10")]
     public async Task An_admin_accepts_every_ticked_license_at_once_and_can_withdraw_each()
     {
-        var page = await OpenAsync("/admin/licenses");
+        // No place chosen yet: the page keeps one that is, such as another test's.
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'");
+        }
+
+        // The channels are slow to come, so the license is ticked before they do.
+        var page = await web.OpenAsync(identity: $"admin-{Guid.NewGuid():N}", roles: "Admin");
+        var ticked = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/admin/cpt", async route =>
+        {
+            await ticked.Task;
+            await route.ContinueAsync();
+        });
+        await page.GotoAsync("/admin/licenses");
         var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept selected and load data" });
         var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
         var dental = page.GetByRole(AriaRole.Region, new() { Name = "Dental codes and descriptions" });
@@ -444,9 +458,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         // Where CPT content shows is asked once its license is ticked, which ticks every place (CPT-10, ADR 0067). What
         // MCP needs confirmed stands beside the button while MCP is ticked, and only then (CPT-05).
-        var web = page.GetByLabel("Web app", new() { Exact = true });
-        await Expect(web).ToHaveCountAsync(0);
+        var places = page.GetByLabel("Web app", new() { Exact = true });
+        await Expect(places).ToHaveCountAsync(0);
         await cpt.GetByLabel("I accept: CPT codes and descriptions").CheckAsync();
+        await Expect(places).ToBeCheckedAsync();
+        ticked.SetResult();
         foreach (var place in Cpt.Places)
         {
             await Expect(page.GetByLabel(place, new() { Exact = true })).ToBeCheckedAsync();

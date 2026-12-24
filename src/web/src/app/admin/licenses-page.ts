@@ -182,6 +182,10 @@ export class LicensesPage {
         this.mcpLine.set(cpt.aiStatements['mcp'] ?? '');
         this.channels.set(cpt.channels);
         this.serve.set({ ...cpt.channels });
+        // The license may have been ticked before this answer came.
+        if (this.chosenIds().includes('ama')) {
+          this.suggestChannels();
+        }
       },
     });
   }
@@ -190,7 +194,13 @@ export class LicensesPage {
   protected pick(ids: readonly string[]): void {
     const amaNew = ids.includes('ama') && !this.chosenIds().includes('ama');
     this.chosenIds.set(ids);
-    if (amaNew && !channelNames.some((c) => this.serve()[c.key] === true)) {
+    if (amaNew) {
+      this.suggestChannels();
+    }
+  }
+
+  private suggestChannels(): void {
+    if (!channelNames.some((c) => this.serve()[c.key] === true)) {
       this.serve.set({ ...everyChannel });
     }
   }
