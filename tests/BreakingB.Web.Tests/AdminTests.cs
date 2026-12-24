@@ -184,12 +184,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var confirm = page.GetByRole(AriaRole.Dialog, new() { Name = "Reject Ambulance fee schedule: 2027 Synthetic?" });
         var commands = 0;
         page.Request += (_, request) => commands += request.Url.EndsWith("/commands", StringComparison.Ordinal) ? 1 : 0;
-        await reject.ClickAsync();
+        // Both presses in the page, so the second comes within the half second however busy the machine is.
+        await reject.EvaluateAsync(
+            """
+            async button => {
+              button.focus();
+              button.click();
+              const second = () => [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === 'Reject release');
+              while (!second()) await new Promise(done => setTimeout(done));
+              second().click();
+            }
+            """);
         await Expect(confirm).ToContainTextAsync("Breaking B will never price from this release.");
         await Expect(confirm).ToContainTextAsync("This cannot be undone.");
         await Expect(confirm.GetByRole(AriaRole.Button, new() { Name = "Cancel" })).ToBeFocusedAsync();
-        await confirm.GetByRole(AriaRole.Button, new() { Name = "Reject release" }).ClickAsync();
-        await Expect(confirm).ToBeVisibleAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
         await page.WaitForTimeoutAsync(600);
