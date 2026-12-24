@@ -371,6 +371,20 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByText("Places saved.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByText("Showing now: Web app.", new() { Exact = false })).ToBeVisibleAsync();
 
+        // Withdrawn, and accepted again with a place unticked and not saved: what shows is what was saved, and it says so.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Accept the license" })).ToBeFocusedAsync();
+        await page.GetByLabel("Bulk results and exports", new() { Exact = true }).CheckAsync();
+        for (var i = 0; i < count; i++)
+        {
+            await statements.Nth(i).CheckAsync();
+        }
+
+        await accept.ClickAsync();
+        await Expect(page.GetByText("License accepted. CPT codes show in the places saved before. Save places, below, to use the ones ticked now.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Showing now: Web app.", new() { Exact = false })).ToBeVisibleAsync();
+        await page.GetByLabel("Bulk results and exports", new() { Exact = true }).UncheckAsync();
+
         // The payment modifiers, CPT content, show once it is in force: what the manual says, to confirm all at once.
         var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
         await Expect(unusual).ToContainTextAsync("QC");
@@ -568,8 +582,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await foundry.CheckAsync();
         }
 
-        // The button keeps the keyboard while it works and after.
+        // The button keeps the keyboard while it works and after, and stays where it is.
+        await accept.ScrollIntoViewIfNeededAsync();
+        await accept.FocusAsync();
+        var above = await TopAsync(accept);
         await accept.PressAsync("Enter");
+        await Expect(page.Locator(".loading progress")).ToBeVisibleAsync();
+        Assert.Equal(above, await TopAsync(accept), 1.0);
         await Expect(cpt.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(accept).ToBeFocusedAsync();
         Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
@@ -587,8 +606,36 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(dental.GetByRole(AriaRole.Heading)).ToBeFocusedAsync();
         Assert.Equal(order, await page.Locator(".license-name").AllInnerTextsAsync());
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).Not.ToBeCheckedAsync();
+
+        // Only a place changed: it is saved, and no load is asked for, as that brings in nothing.
+        var loads = 0;
+        page.Request += (_, request) => loads += request.Url.EndsWith("/catalog/loads", StringComparison.Ordinal) ? 1 : 0;
+        await page.GetByLabel("Archived file downloads", new() { Exact = true }).UncheckAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+        await Expect(page.Locator(".loading [role=status]")).ToHaveTextAsync("Saved.");
+        Assert.Equal(0, loads);
+
+        // Over the hour's limit of loads: the licenses are saved all the same, and nothing is left to try again.
+        await page.RouteAsync("**/api/v1/catalog/loads", route => route.FulfillAsync(new() { Status = 429, Headers = new Dictionary<string, string> { ["Retry-After"] = "1500" } }));
+        await dental.GetByLabel("I accept: Dental codes and descriptions").CheckAsync();
+        await accept.ClickAsync();
+        await Expect(page.Locator(".loading [role=status]")).ToHaveTextAsync("Accepted. What the licenses add loads in the background within about a minute.");
+        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
+        await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).ToBeVisibleAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
+
+        // The licenses cannot be read: Try again keeps the keyboard on the page, at its heading.
+        await page.RouteAsync("**/api/v1/admin/licenses", route => route.AbortAsync());
+        await page.ReloadAsync();
+        var again = page.GetByRole(AriaRole.Button, new() { Name = "Try again" });
+        await Expect(again).ToBeVisibleAsync();
+        await page.UnrouteAsync("**/api/v1/admin/licenses");
+        await again.PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Licenses", Level = 1 })).ToBeFocusedAsync();
+        await Expect(cpt).ToBeVisibleAsync();
+
+        static Task<double> TopAsync(ILocator locator) => locator.EvaluateAsync<double>("e => e.getBoundingClientRect().top");
     }
 
     [Fact]
@@ -953,6 +1000,22 @@ public sealed class ChangedLicenseSetupTests(SetupScreenTests.App web) : IClassF
         var box = admin.GetByLabel("I accept: CPT codes and descriptions");
         await box.CheckAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+
+        // What an Admin unticked stays so on the way back to the first page and here again; that page's own button uses
+        // the defaults, and lists them.
+        await admin.GetByText("Change defaults").ClickAsync();
+        await admin.GetByLabel(Cpt.Places[3], new() { Exact = true }).UncheckAsync();
+        var mcp = admin.GetByLabel("MCP clients: I confirm", new() { Exact = false });
+        await mcp.UncheckAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Back" }).ClickAsync();
+        await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
+        await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Choose licenses and settings" }).ClickAsync();
+        await Expect(box).ToBeCheckedAsync();
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
+        await Expect(admin.GetByLabel(Cpt.Places[3], new() { Exact = true })).Not.ToBeCheckedAsync();
+        await Expect(mcp).Not.ToBeCheckedAsync();
         await ChangeAsync('6');
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.Locator("#setup-notice")).ToContainTextAsync("text has changed since you opened it");
@@ -969,6 +1032,7 @@ public sealed class ChangedLicenseSetupTests(SetupScreenTests.App web) : IClassF
         await Expect(admin.GetByLabel("CPT codes and descriptions: license text")).ToContainTextAsync("Synthetic text 7");
         await start.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Cpt.ServesEverywhereAsync(admin);
     }
 
     private async Task ChangeAsync(char mark)

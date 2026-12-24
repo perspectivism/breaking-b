@@ -25,7 +25,7 @@ Artificial intelligence (AI) integrations, including MCP and Foundry, require ad
 Option 3.
 
 - **Unified license acceptance.** First-run setup and the Licenses page preselect all supported CPT content channels when the license is newly accepted. AI use through MCP and, when connected, Foundry is also preselected, subject to the corresponding administrator attestations.
-- **Explicit administrator authorization.** Attestations are presented alongside the confirmation action and recorded with the administrator's identity and timestamp. Administrators may deselect any channel or AI use that is not permitted under their license. Attestations associated with deselected uses are not submitted.
+- **Explicit administrator authorization.** Attestations can be read in full on the page where they are confirmed, and are recorded with the administrator's identity and timestamp. Administrators may deselect any channel or AI use that is not permitted under their license. Attestations associated with deselected uses are not submitted.
 - **Transparent scope of acceptance.** First-run setup identifies the interfaces through which CPT content will be available and the AI integrations authorized to receive it.
 - **Atomic configuration changes.** In first-run setup and on the Licenses page, acceptance of the CPT license, channel permissions, and attestations are persisted together. Concurrent license changes are processed one at a time, and accepting a license that another administrator has just accepted there is rejected.
 - **Administrative control.** The CPT content page preselects supported channels following license acceptance when none are configured, subject to administrator review and confirmation.

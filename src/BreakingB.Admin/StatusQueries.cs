@@ -10,6 +10,18 @@ public static class StatusQueries
         [.. (await connection.QueryAsync<(string Id, DateTime? CheckedAt)>("SELECT id, checked_at FROM release.dataset ORDER BY id"))
             .Select(d => (d.Id, d.CheckedAt is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : (DateTimeOffset?)null))];
 
+    /// <summary>
+    /// Datasets whose last check failed with no notice of their own, such as one about a page that did not answer: the
+    /// Status page is where the load's message sends people for it (ING-14).
+    /// </summary>
+    public static async Task<IReadOnlyList<(string Id, string Title)>> UncheckedAsync(NpgsqlConnection connection) =>
+        [.. await connection.QueryAsync<(string, string)>(
+            """
+            SELECT id, title FROM release.dataset d WHERE loadable AND failed_runs > 0
+              AND NOT EXISTS (SELECT FROM release.notice n WHERE n.dataset_id = d.id AND n.kind = 'landing_page' AND n.resolved_at IS NULL)
+            ORDER BY title
+            """)];
+
     // Held releases that ask something of an Admin: not those that wait to be checked again by themselves.
     private const string Held = "status = 'held' AND (held_reason = 'approval' OR dataset_id <> ALL (@loading))";
 

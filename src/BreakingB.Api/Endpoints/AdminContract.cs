@@ -183,6 +183,12 @@ public sealed record AdminStatus(
 
         // A release with critical findings is published, so it is found under its findings, not among the held ones.
         warnings.AddRange(notices.Select(n => new Warning("notice", n.Message, n.Kind switch { "findings" => "findings", "landing_page" => "sources", _ => "releases" })));
+        var failed = (await StatusQueries.UncheckedAsync(connection)).Where(d => !settings.For(d.Id).Paused).Select(d => d.Title).ToList();
+        if (failed.Count > 0)
+        {
+            warnings.Add(new("notice", $"The last check for new files failed for: {string.Join(", ", failed)}. What is loaded stays in use, and Breaking B tries again every hour.", null));
+        }
+
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,

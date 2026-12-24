@@ -230,6 +230,31 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             w => w.GetProperty("kind").GetString() == "cpt_withdrawn");
     }
 
+    // The load's message sends people to Status for a failed check, so Status says which, whatever made it fail.
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    [Trait("Req", "ING-14")]
+    public async Task A_failed_check_is_on_the_status_page_unless_its_own_notice_says_why()
+    {
+        await CountAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve, failed_runs) VALUES ('failed-check', 'Synthetic failed check', true, true, 1) RETURNING 1::bigint");
+        try
+        {
+            Assert.Contains(await WarningsAsync(), w => w.Contains("The last check for new files failed for:", StringComparison.Ordinal) && w.Contains("Synthetic failed check", StringComparison.Ordinal));
+            await CountAsync("INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'failed-check', 'Synthetic: this page did not answer.') RETURNING 1::bigint");
+            var warnings = await WarningsAsync();
+            Assert.Contains("Synthetic: this page did not answer.", warnings);
+            Assert.DoesNotContain(warnings, w => w.Contains("Synthetic failed check", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await CountAsync("WITH gone AS (DELETE FROM release.notice WHERE dataset_id = 'failed-check') SELECT 1::bigint");
+            await CountAsync("DELETE FROM release.dataset WHERE id = 'failed-check' RETURNING 1::bigint");
+        }
+
+        async Task<IReadOnlyList<string>> WarningsAsync() =>
+            [.. (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("text").GetString()!)];
+    }
+
     // A dataset whose pages cannot be read holds no file: its notice opens where the pages are, not the Releases page.
     [Fact]
     [Trait("Req", "ADM-06")]

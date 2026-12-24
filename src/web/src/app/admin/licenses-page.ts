@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
@@ -22,7 +23,8 @@ type Channels = Schemas['CptChannels'];
   styleUrl: './admin.scss',
   styles: `
     // Room for the bar and what it says, so the button above stays put as the load ends.
-    .ran {
+    .loading {
+      display: flow-root;
       min-height: 7rem;
 
       @media (width < 40rem) {
@@ -31,7 +33,7 @@ type Channels = Schemas['CptChannels'];
     }
   `,
   template: `
-    <h1>Licenses</h1>
+    <h1 id="licenses-title" tabindex="-1">Licenses</h1>
     <p class="intro">
       Which licensed codes Breaking B may use. Come here to accept a license, so claims with those
       codes can be priced, or to withdraw one.
@@ -45,7 +47,7 @@ type Channels = Schemas['CptChannels'];
     @if (failed()) {
       <p role="alert">
         <app-status kind="critical">The licenses could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
+        <button type="button" (click)="retry()">Try again</button>
       </p>
     } @else if (licenses().length === 0) {
       <p class="hint">Reading…</p>
@@ -101,14 +103,14 @@ type Channels = Schemas['CptChannels'];
         </p>
       }
 
-      <h2>Accept and load</h2>
+      <h2>{{ placesOnly() ? 'Save places' : 'Accept and load' }}</h2>
       <p class="hint">
         @if (chosen().length > 0) {
           Accepts {{ chosenNames() }}, saves where CPT content is shown, then loads all of
           {{ year }}. Files already loaded are loaded again with what the licenses add, within about
           a minute.
         } @else if (changed()) {
-          Saves where CPT content is shown, then loads all of {{ year }}.
+          Saves where CPT content is shown.
         } @else {
           @if (offered()) {
             Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
@@ -131,15 +133,15 @@ type Channels = Schemas['CptChannels'];
         [attr.aria-disabled]="!ready()"
         (click)="acceptAndLoad()"
       >
-        Accept selected and load data
+        {{ placesOnly() ? 'Save places' : 'Accept selected and load data' }}
       </button>
-      <div class="loading" [class.ran]="loadNotice() !== ''" [attr.aria-busy]="busy()">
+      <div class="loading" [attr.aria-busy]="busy()">
         @if (busy()) {
           <!-- Without a value, the bar shows work under way whose length is not known yet. -->
           @if (progress(); as p) {
             <progress [value]="p.done" [max]="p.total" aria-label="Releases loaded"></progress>
           } @else {
-            <progress aria-label="Accepting"></progress>
+            <progress aria-label="Saving"></progress>
           }
         }
         <p role="status" class="hint">{{ loadNotice() }}</p>
@@ -182,7 +184,7 @@ export class LicensesPage {
   protected readonly withdrawal = signal<{ readonly id: string; readonly text: string } | null>(
     null,
   );
-  /** What Accept selected and load data is doing, shown under the button, where the person is looking. */
+  /** What the button is doing, shown under the button, where the person is looking. */
   protected readonly loadNotice = signal('');
   /** The load's releases done and in all, once the server has listed them. */
   protected readonly progress = signal<{ readonly done: number; readonly total: number } | null>(
@@ -224,8 +226,18 @@ export class LicensesPage {
     () => !this.busy() && (this.chosen().length > 0 || this.changed()) && this.missing() === null,
   );
 
+  /** No license is ticked, so the button only saves where CPT content shows: that brings in no data. */
+  protected readonly placesOnly = computed(
+    () => this.chosen().length === 0 && this.cptOn() && (this.changed() || !this.offered()),
+  );
+
   constructor() {
     this.read();
+  }
+
+  protected retry(): void {
+    this.read();
+    focusLater('licenses-title');
   }
 
   read(): void {
@@ -325,7 +337,13 @@ export class LicensesPage {
       return;
     }
 
-    const accepted = choices.length > 0 ? 'Accepted. ' : 'Saved. ';
+    if (choices.length === 0) {
+      this.loadNotice.set('Saved.');
+      this.busy.set(false);
+      return;
+    }
+
+    const accepted = 'Accepted. ';
     this.loadNotice.set(`${accepted}Asking to load all of ${String(this.year)}…`);
     try {
       const end = await this.loads.follow({ year: this.year }, (status) => {
@@ -339,8 +357,12 @@ export class LicensesPage {
       });
       this.loadNotice.set(`${accepted}All of ${String(this.year)}: ${loadOutcome(end)}`);
     } catch (error) {
-      // Such as a year already loaded: what the licenses add still loads within about a minute.
-      this.loadNotice.set(`${accepted}${loadFailure(error)}`);
+      // The licenses are saved, so ingestion loads what they add whatever became of this request: nothing to try again.
+      const why =
+        error instanceof HttpErrorResponse && error.status === 400 ? `${loadFailure(error)} ` : '';
+      this.loadNotice.set(
+        `${accepted}${why}What the licenses add loads in the background within about a minute.`,
+      );
     } finally {
       this.busy.set(false);
       this.progress.set(null);

@@ -854,11 +854,30 @@ export class SetupWizard {
     }
     this.notice.set('');
     this.step.set(steps[this.index() + by]?.id ?? 'start');
-    // The first page keeps the defaults, as it says: nothing changed on the other pages goes with its button.
+    // The first page's button uses the defaults, as it says. What was changed on the other pages waits for them.
     if (this.step() === 'start') {
+      this.kept = this.options();
       this.reset();
     }
     startAt(`setup-${this.step()}`);
+  }
+
+  /** Puts back the options as they are now; null while the first page has none to put back. */
+  private kept: (() => void) | null = null;
+
+  private options(): () => void {
+    const [ingestion, ai, channels] = [this.ingestion(), this.ai(), this.channels()];
+    const [webhook, useLists, aiCpt] = [this.webhook(), this.useLists(), this.aiCpt()];
+    const aiNot = this.aiNot();
+    return () => {
+      this.ingestion.set(ingestion);
+      this.ai.set(ai);
+      this.channels.set(channels);
+      this.webhook.set(webhook);
+      this.useLists.set(useLists);
+      this.aiCpt.set(aiCpt);
+      this.aiNot.set(aiNot);
+    };
   }
 
   private reset(): void {
@@ -891,6 +910,8 @@ export class SetupWizard {
   protected choose(): void {
     if (!this.busy()) {
       this.notice.set('');
+      this.kept?.();
+      this.kept = null;
       this.step.set('licenses');
       startAt('setup-licenses');
     }

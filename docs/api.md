@@ -248,6 +248,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |
 | Sources: **Try on** a release, **Approve**, **Reject** | `POST /api/v1/admin/mappings/{id}/trial`, `POST /api/v1/admin/mappings/{id}/decision` | none |
 | Licenses: **Accept selected and load data** | `POST /api/v1/admin/licenses/acceptances` with `channels` and `aiUse`, `POST /api/v1/catalog/loads` with `year` | none |
+| Licenses: **Save places** | `POST /api/v1/admin/licenses/acceptances` with `channels` and `aiUse` | none |
 | Licenses: **Withdraw** | `DELETE /api/v1/admin/licenses/{license}/acceptance` | none |
 | CPT content: **Accept the license** | `POST /api/v1/admin/cpt/acceptance`, `mode`: `download`, `upload` | none |
 | CPT content: Where CPT codes show, **Save places** | `PUT /api/v1/admin/cpt/channels` | none |

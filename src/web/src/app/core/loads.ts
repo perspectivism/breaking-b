@@ -90,7 +90,11 @@ export function loadFailure(error: unknown): string {
       return 'Your account cannot load Medicare data. Ask an Admin to load it.';
     }
     if (error.status === 429) {
-      return 'Too many load requests. Wait a moment and try again.';
+      // The server says how long: jobs and loads are counted by the hour.
+      const minutes = Math.ceil(Number(error.headers.get('Retry-After')) / 60);
+      return minutes > 1
+        ? `Too many loads and jobs were started this hour. Try again in ${String(minutes)} minutes.`
+        : 'Too many requests. Wait a minute and try again.';
     }
     // Such as a year whose releases someone else has loaded since the page was read.
     const problem = error.error as { errors?: ({ message?: unknown } | null)[] } | null;

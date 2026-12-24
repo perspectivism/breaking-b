@@ -30,7 +30,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.CheckAsync();
-        await Expect(page.GetByText("CPT codes are looked up only while the CPT content page allows web search.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("CPT codes are looked up only once an Admin allows web search under Administration → CPT content.")).ToBeVisibleAsync();
         await page.GetByLabel("Web lookup requests a day", new() { Exact = false }).FillAsync("40");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
@@ -76,10 +76,21 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" }).ClickAsync();
             await Expect(page.GetByText("License accepted.", new() { Exact = false })).ToBeVisibleAsync();
             Assert.False(await MaySearchAsync(connection));
+            // Without its statement ticked, Allow says what to do; with it, the button that replaces it takes the keyboard.
+            var allow = search.GetByRole(AriaRole.Button, new() { Name = "Allow" });
+            await allow.ClickAsync();
+            await Expect(search.GetByRole(AriaRole.Status)).ToHaveTextAsync("Tick the statement above first, then Allow.");
             await search.GetByLabel("web search service used by web lookup", new() { Exact = false }).CheckAsync();
-            await search.GetByRole(AriaRole.Button, new() { Name = "Allow" }).ClickAsync();
+            await allow.PressAsync("Enter");
             await Expect(search).ToContainTextAsync("Allowed by");
             await Expect(search.GetByRole(AriaRole.Status)).ToHaveTextAsync("AI use allowed.");
+            var withdraw = search.GetByRole(AriaRole.Button, new() { Name = "Withdraw" });
+            await Expect(withdraw).ToBeFocusedAsync();
+            await withdraw.PressAsync("Enter");
+            await Expect(search.GetByRole(AriaRole.Checkbox)).ToBeFocusedAsync();
+            await search.GetByRole(AriaRole.Checkbox).CheckAsync();
+            await allow.ClickAsync();
+            await Expect(withdraw).ToBeVisibleAsync();
             Assert.True(await MaySearchAsync(connection));
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 375 px.");
             var violations = await page.AccessibilityAsync();
@@ -88,8 +99,9 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             // Turning web lookup off keeps a line already allowed in view, so it can still be withdrawn.
             await web.AiAsync(true);
             await page.ReloadAsync();
-            await search.GetByRole(AriaRole.Button, new() { Name = "Withdraw" }).ClickAsync();
+            await withdraw.PressAsync("Enter");
             await Expect(search).ToHaveCountAsync(0);
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI use of CPT content" })).ToBeFocusedAsync();
             Assert.False(await MaySearchAsync(connection));
         }
         finally

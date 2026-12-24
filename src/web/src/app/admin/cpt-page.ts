@@ -27,6 +27,7 @@ import {
   sizeProblem,
   typed,
 } from '../shared/field-checks';
+import { focusLater } from '../shared/focus-later';
 
 const removalWords = 'remove all CPT content';
 
@@ -40,7 +41,7 @@ const removalWords = 'remove all CPT content';
   imports: [ChannelsForm, LicenseForm, PaymentModifiers, Status],
   styleUrl: './admin.scss',
   template: `
-    <h1>CPT content</h1>
+    <h1 id="cpt-title" tabindex="-1">CPT content</h1>
     <p class="intro">
       Whether Breaking B uses CPT codes, where it may show them, and the lists of codes and
       modifiers that change what Medicare pays. Come here when Medicare changes one of those lists,
@@ -75,7 +76,7 @@ const removalWords = 'remove all CPT content';
       }
       <p role="status" class="hint">{{ said.at('force') }}</p>
 
-      <h2>Accept the license</h2>
+      <h2 id="cpt-accept" tabindex="-1">Accept the license</h2>
       <div class="field">
         <label for="cpt-mode">Mode</label>
         <select id="cpt-mode" (change)="mode.set($any($event.target).value)">
@@ -109,20 +110,22 @@ const removalWords = 'remove all CPT content';
       <button type="button" (click)="saveChannels()">Save places</button>
       <p role="status" class="hint">{{ said.at('channels') }}</p>
 
-      <h2>AI use of CPT content</h2>
+      <h2 id="cpt-ai" tabindex="-1">AI use of CPT content</h2>
       <p class="hint">Off for each destination until you confirm its statement.</p>
       @for (d of destinationsFor(c); track d) {
         <section class="card" [attr.aria-labelledby]="'ai-' + d">
           <h3 [id]="'ai-' + d">{{ destinationNames[d] }}</h3>
           @if (attested(c, d); as line) {
             <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
-            <button type="button" (click)="withdrawAi(d)">Withdraw</button>
+            <button type="button" [id]="'ai-withdraw-' + d" (click)="withdrawAi(d)">
+              Withdraw
+            </button>
           } @else {
             <div class="check">
               <input type="checkbox" [id]="'ai-check-' + d" #check />
               <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
             </div>
-            <button type="button" (click)="check.checked && attest(c, d)">Allow</button>
+            <button type="button" (click)="attest(c, d, check.checked)">Allow</button>
           }
           <p role="status" class="hint">{{ said.at('ai-' + d) }}</p>
         </section>
@@ -227,7 +230,7 @@ const removalWords = 'remove all CPT content';
     } @else if (failed()) {
       <p role="alert">
         <app-status kind="critical">The CPT content page could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
+        <button type="button" (click)="retry()">Try again</button>
       </p>
     } @else {
       <p class="hint">Reading…</p>
@@ -285,6 +288,11 @@ export class CptPage {
     this.read();
   }
 
+  protected retry(): void {
+    this.read();
+    focusLater('cpt-title');
+  }
+
   read(): void {
     this.failed.set(false);
     this.api.cpt().subscribe({
@@ -319,12 +327,21 @@ export class CptPage {
     this.change(
       this.api.accept(body),
       (cpt) => {
+        const any = (places: Schemas['CptChannels']) =>
+          channelNames.some((c) => places[c.key] === true);
         // Preselected for the Admin to review, as in setup, unless some are saved or ticked already (CPT-10, ADR 0067).
-        if (this.channels() === null && !channelNames.some((c) => cpt.channels[c.key] === true)) {
-          this.channels.set(everyChannel);
-        }
-        if (this.channels() !== null) {
+        if (!any(cpt.channels)) {
+          this.channels.update((ticked) =>
+            ticked !== null && any(ticked) ? ticked : everyChannel,
+          );
           return 'License accepted. Now choose where CPT codes show, below, then save.';
+        }
+        const ticked = this.channels() ?? cpt.channels;
+        if (channelNames.some((c) => (ticked[c.key] ?? false) !== (cpt.channels[c.key] ?? false))) {
+          return 'License accepted. CPT codes show in the places saved before. Save places, below, to use the ones ticked now.';
+        }
+        if (!any(cpt.serving)) {
+          return 'License accepted. The MCP server shows CPT codes once you allow it under AI use of CPT content, below.';
         }
         return this.destinationsFor(cpt).some((d) => this.attested(cpt, d) === undefined)
           ? 'License accepted. CPT codes show in the places ticked below. To let AI use them, confirm it under AI use of CPT content, below.'
@@ -339,6 +356,7 @@ export class CptPage {
       this.api.withdraw(),
       'License withdrawn. CPT content stops being used now.',
       'force',
+      ['cpt-accept'],
     );
   }
 
@@ -356,16 +374,25 @@ export class CptPage {
     );
   }
 
-  protected attest(cpt: Schemas['CptBody'], destination: string): void {
+  protected attest(cpt: Schemas['CptBody'], destination: string, ticked: boolean): void {
+    if (!ticked) {
+      this.said.set(`ai-${destination}`, 'Tick the statement above first, then Allow.');
+      return;
+    }
     this.change(
       this.api.attestAi(destination, cpt.aiStatements[destination] ?? ''),
       'AI use allowed.',
       'ai-' + destination,
+      [`ai-withdraw-${destination}`],
     );
   }
 
   protected withdrawAi(destination: string): void {
-    this.change(this.api.withdrawAi(destination), 'AI use withdrawn.', 'ai-' + destination);
+    // A use that no longer applies goes with its card, so the heading above the cards takes the keyboard.
+    this.change(this.api.withdrawAi(destination), 'AI use withdrawn.', 'ai-' + destination, [
+      `ai-check-${destination}`,
+      'cpt-ai',
+    ]);
   }
 
   /** Reads the chosen file's first line, then checks the file (DSN-09). */
@@ -403,11 +430,15 @@ export class CptPage {
     this.change(this.api.remove(this.removal()), 'Removal asked for.', 'remove');
   }
 
-  /** Runs a change, saying what it did beside the button at `place`. */
+  /**
+   * Runs a change, saying what it did beside the button at `place`. When the change takes the button away, the first of
+   * `next` on the page takes the keyboard.
+   */
   private change(
     call: ReturnType<AdminApi['cpt']>,
     done: string | ((cpt: Schemas['CptBody']) => string),
     place: string,
+    next: readonly string[] = [],
   ): void {
     this.said.set(place, 'Saving…');
     call.subscribe({
@@ -415,6 +446,7 @@ export class CptPage {
         this.show(cpt);
         this.modifiers()?.read();
         this.said.set(place, typeof done === 'string' ? done : done(cpt));
+        focusLater(...next);
       },
       error: (error: unknown) => {
         this.said.set(place, refusal(error));
