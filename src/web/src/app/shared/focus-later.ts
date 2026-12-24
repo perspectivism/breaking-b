@@ -1,3 +1,8 @@
+/** What takes the focus for an element: a row's heading leaves it to its summary, whose keys open and close the row. */
+export function focusable(element: HTMLElement): HTMLElement {
+  return element.closest('summary') ?? element;
+}
+
 /**
  * Moves focus to an element once what an action changed is drawn, when the control that had it is gone: a keyboard or a
  * screen reader otherwise starts again from the top of the page. The first of the elements that is there takes it.
@@ -12,7 +17,9 @@ export function focusLater(...ids: readonly string[]): void {
       }
       const target = ids.map((id) => document.getElementById(id)).find((e) => e !== null);
       // The page itself is as tall as the page: scrolling to it would take the header out of view.
-      target?.focus({ preventScroll: target.id === 'main' });
+      if (target) {
+        focusable(target).focus({ preventScroll: target.id === 'main' });
+      }
     });
   });
 }

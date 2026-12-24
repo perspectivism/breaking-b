@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, output, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Fold } from '../shared/fold';
@@ -197,6 +197,11 @@ export function given(role: Role): string {
           </p>
         } @else {
           <p class="hint">Shown once CPT content is in force: they are CPT content.</p>
+          <p role="status" id="lists-notice" tabindex="-1">
+            @if (notice()) {
+              <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
+            }
+          </p>
         }
       } @else if (failed()) {
         <app-read-failed
@@ -412,6 +417,16 @@ export class PaymentModifiers {
     ].filter((t) => t !== false);
   });
 
+  /** A save was refused, so what the page says of the license may be out of date. */
+  readonly turnedDown = output();
+
+  /** Whether a box holds something not saved. */
+  readonly changed = computed(
+    () =>
+      this.body()?.enabled === true &&
+      this.roles().some((r) => (this.draft()[r.role] ?? '') !== given(r)),
+  );
+
   /** A save is on its way, so a second press sends nothing. */
   private saving = false;
 
@@ -423,11 +438,12 @@ export class PaymentModifiers {
    * Reads again, after a change to CPT content on the page: what is typed here and not saved stays, unless `fresh` asks
    * for the boxes as they are now.
    */
-  read(fresh = false): void {
+  read(fresh = false, then: () => void = () => undefined): void {
     this.failed.set(false);
     this.api.paymentModifiers().subscribe({
       next: (body) => {
         this.show(body, !fresh);
+        then();
       },
       error: () => {
         this.failed.set(true);
@@ -533,11 +549,12 @@ export class PaymentModifiers {
         const text = refusal(error);
         this.notice.set(text);
         this.refused.set(true);
-        focusLater(below ? 'lists-saved' : 'lists-notice');
-        // Read since the page was opened: the boxes are filled again from what Medicare says now.
-        if (text.startsWith('Nothing was saved.')) {
-          this.read(true);
-        }
+        // Read since the page was opened: the boxes are filled again from what Medicare says now. The license may have
+        // stopped holding, too: then the lists go, and the page says why.
+        this.read(text.startsWith('Nothing was saved.'), () => {
+          focusLater(below ? 'lists-saved' : 'lists-notice', 'lists-notice');
+        });
+        this.turnedDown.emit();
       },
     });
   }
@@ -554,6 +571,11 @@ export class PaymentModifiers {
           .filter(([role, text]) => before.some((r) => r.role === role && given(r) !== text))
       : [];
     const waited = this.waiting().length > 0;
+    if (this.body()?.enabled === false && body.enabled) {
+      // The refusal for want of a license is over.
+      this.notice.set('');
+      this.refused.set(false);
+    }
     this.failed.set(false);
     this.filled.update((f) => new Set([...f].filter((role) => typed.some(([r]) => r === role))));
     this.body.set(body);

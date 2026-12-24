@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 import { AdminLayout } from './admin-layout';
+import { mayLeave } from './leave';
 
 /** Each screen's path is what notices and the Status page's warnings link to. */
 export const adminRoutes: Routes = [
@@ -21,6 +22,7 @@ export const adminRoutes: Routes = [
       {
         path: 'sources',
         title: 'Sources · Administration · Breaking B',
+        canDeactivate: [mayLeave],
         loadComponent: () => import('./sources-page').then((m) => m.SourcesPage),
       },
       {
@@ -31,6 +33,7 @@ export const adminRoutes: Routes = [
       {
         path: 'cpt',
         title: 'CPT content · Administration · Breaking B',
+        canDeactivate: [mayLeave],
         loadComponent: () => import('./cpt-page').then((m) => m.CptPage),
       },
       {
@@ -41,6 +44,7 @@ export const adminRoutes: Routes = [
       {
         path: 'settings',
         title: 'Settings · Administration · Breaking B',
+        canDeactivate: [mayLeave],
         loadComponent: () => import('./settings-page').then((m) => m.SettingsPage),
       },
       {

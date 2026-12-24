@@ -1,12 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { afterLayout, uncover } from '../shared/bring-into-view';
 import { focusLater } from '../shared/focus-later';
 import { Said } from '../shared/said';
 import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
+import { Leave } from './leave';
 import { when } from '../shared/when';
 
 type Source = Schemas['SourceItem'];
@@ -15,6 +17,8 @@ type Source = Schemas['SourceItem'];
 interface Draft {
   readonly mode: 'move' | 'edit';
   readonly text: string;
+  /** What the box held at first: until it differs, there is nothing to save. */
+  readonly from: string;
 }
 
 const origins: Readonly<Partial<Record<string, string>>> = {
@@ -31,7 +35,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-sources-page',
-  imports: [Fold, ReadFailed, Status],
+  imports: [Fold, Leave, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="sources-title" tabindex="-1">Sources</h1>
@@ -48,8 +52,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
         <section class="card" [attr.aria-labelledby]="'waiting-' + w.id">
           <h3 [id]="'waiting-' + w.id">{{ titleOf(w.dataset) }}, version {{ w.version }}</h3>
           <p>
-            {{ origins[w.origin] ?? w.origin }}: {{ w.detail }}, by {{ who(w.createdBy) }},
-            {{ when(w.createdAt) }}
+            {{ origins[w.origin] ?? w.origin }}, by {{ who(w.createdBy) }}, {{ when(w.createdAt) }}
           </p>
           <details>
             <summary>Definition</summary>
@@ -83,7 +86,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             <button type="button" class="primary" (click)="decide(w.id, 'approve')">Approve</button>
             <button type="button" (click)="decide(w.id, 'reject')">Reject</button>
           </div>
-          <p role="status" class="hint">{{ said.at(w.id) }}</p>
+          <p role="status" class="hint" [id]="'said-' + w.id">{{ said.at(w.id) }}</p>
         </section>
       } @empty {
         <p class="hint">Nothing waits.</p>
@@ -126,7 +129,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
             } @else {
               {{ origins[s.origin] ?? s.origin }}, version {{ s.version }}
             }
-            @if (drafts().has(s.dataset) && !opened().has(s.dataset)) {
+            @if (typedIn(s.dataset) && !opened().has(s.dataset)) {
               <span class="line"><app-status kind="info">A change not saved yet</app-status></span>
             }
           </ng-container>
@@ -249,10 +252,11 @@ const origins: Readonly<Partial<Record<string, string>>> = {
               </button>
             </div>
           }
-          <p role="status" class="hint">{{ said.at(s.dataset) }}</p>
+          <p role="status" class="hint" [id]="'said-' + s.dataset">{{ said.at(s.dataset) }}</p>
         </app-fold>
       </section>
     }
+    <app-leave [unsaved]="unsaved()" />
   `,
 })
 export class SourcesPage {
@@ -384,13 +388,35 @@ export class SourcesPage {
         );
       },
       error: (error: unknown) => {
-        this.said.set(id, refusal(error));
+        this.refuse(id, error);
       },
     });
   }
 
   protected type(source: Source, mode: Draft['mode'], text: string): void {
-    this.drafts.update((d) => new Map(d).set(source.dataset, { mode, text }));
+    this.drafts.update((d) =>
+      new Map(d).set(source.dataset, { mode, text, from: d.get(source.dataset)?.from ?? text }),
+    );
+  }
+
+  /** Whether a dataset's change was started and holds something else than what it started from. */
+  protected typedIn(dataset: string): boolean {
+    const draft = this.drafts().get(dataset);
+    return draft !== undefined && draft.text !== draft.from;
+  }
+
+  /** What leaving the page would drop. */
+  protected readonly unsaved = computed(() =>
+    [...this.drafts().keys()].filter((d) => this.typedIn(d)).map((d) => this.titleOf(d)),
+  );
+  readonly leave = viewChild.required(Leave);
+
+  /** Says why something was refused under its buttons, in view: on a phone that place is often below the window. */
+  private refuse(place: string, error: unknown): void {
+    this.said.set(place, refusal(error));
+    afterLayout(() => {
+      uncover(document.getElementById(`said-${place}`));
+    });
   }
 
   private drop(source: Source): void {
@@ -414,7 +440,7 @@ export class SourcesPage {
         focusLater(`yaml-${source.dataset}`);
       },
       error: (error: unknown) => {
-        this.said.set(source.dataset, refusal(error));
+        this.refuse(source.dataset, error);
       },
     });
   }
@@ -432,7 +458,7 @@ export class SourcesPage {
         focusLater(`source-${source.dataset}`);
       },
       error: (error: unknown) => {
-        this.said.set(source.dataset, refusal(error));
+        this.refuse(source.dataset, error);
       },
     });
   }
@@ -449,7 +475,7 @@ export class SourcesPage {
         focusLater(`source-${source.dataset}`);
       },
       error: (error: unknown) => {
-        this.said.set(source.dataset, refusal(error));
+        this.refuse(source.dataset, error);
       },
     });
   }
@@ -470,7 +496,7 @@ export class SourcesPage {
         });
       },
       error: (error: unknown) => {
-        this.said.set(id, refusal(error));
+        this.refuse(id, error);
       },
     });
   }
@@ -494,7 +520,7 @@ export class SourcesPage {
         }
       },
       error: (error: unknown) => {
-        this.said.set(source.dataset, refusal(error));
+        this.refuse(source.dataset, error);
       },
     });
   }

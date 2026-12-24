@@ -37,7 +37,9 @@ import {
   stateName,
   statusKind,
   statusName,
+  rowKind,
   rowStatus,
+  withoutAmount,
   dollars,
   partial,
 } from './job-view';
@@ -147,7 +149,9 @@ export class JobPage implements OnInit {
   protected readonly formatName = formatName;
   protected readonly stateKind = stateKind;
   protected readonly statusName = statusName;
+  protected readonly rowKind = rowKind;
   protected readonly rowStatus = rowStatus;
+  protected readonly withoutAmount = withoutAmount;
   protected readonly dollars = dollars;
   protected readonly partial = partial;
   protected readonly statusKind = statusKind;

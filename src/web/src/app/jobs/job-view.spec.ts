@@ -7,6 +7,7 @@ import {
   mixedProviderTypes,
   restrictedLines,
   resultRow,
+  rowKind,
   rowStatus,
   dollars,
   partial,
@@ -14,6 +15,7 @@ import {
   stateKind,
   stateName,
   statusName,
+  withoutAmount,
 } from './job-view';
 
 // HCPCS Level II only; the ZIP code and state are made up for the test.
@@ -118,6 +120,12 @@ describe('job view', () => {
       rowStatus({ ...row, status: 'provisional', pricedAsOf: '2026-12-31', flagged: true }),
     ).toBe('Priced with earlier rates, as of 2026-12-31, flagged');
     expect(rowStatus({ ...row, edited: true })).toBe('Priced, edited before pricing');
+    // An estimate without an allowed amount is never called priced (ENG-09).
+    expect([rowStatus({ ...row, allowed: '' }), rowKind({ ...row, allowed: '' })]).toEqual([
+      'No allowed amount',
+      'caution',
+    ]);
+    expect(rowKind(row)).toBe('neutral');
     expect(dollars('8.00')).toBe('$8.00');
     expect(dollars('')).toBe('');
     expect([partial(0), partial(1), partial(2)]).toEqual([
@@ -125,6 +133,23 @@ describe('job view', () => {
       'Partial: 1 line has no amount',
       'Partial: 2 lines have no amount',
     ]);
+  });
+
+  it('counts the priced lines without an allowed amount once each [ENG-09, BULK-11]', () => {
+    const total = (excluded: number, geography: string | null) => ({
+      paymentSystem: 'dmepos',
+      dateBasis: 'requestedDate',
+      referenceDate: null,
+      excluded,
+      geography,
+    });
+    const said = (...totals: object[]) =>
+      withoutAmount({ totals } as unknown as Schemas['JobSummary']);
+    expect(said(total(0, null))).toBeNull();
+    // National and local totals each count the same lines.
+    expect(said(total(2, 'national'), total(2, 'local'))).toBe(
+      'The lines counted as priced include 2 lines with no allowed amount. The Reason column says why.',
+    );
   });
 
   it("says the code's description, its coverage and what needs attention [DESC-05, CODE-06, RES-04]", () => {

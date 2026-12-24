@@ -342,6 +342,11 @@
             }
           </div>
           <p class="hint">Flagged claims are also counted in the status of each of their lines.</p>
+          @if (withoutAmount(s); as none) {
+            <p>
+              <app-status kind="caution">{{ none }}</app-status>
+            </p>
+          }
 
           <h3>Allowed totals</h3>
           @if (s.totals.length === 0) {
@@ -579,17 +584,26 @@
             </thead>
             <tbody role="rowgroup">
               @for (r of rows(); track r.key; let i = $index) {
-                <tr role="row">
+                @let described = !allColumns() && r.description !== "";
+                <!-- What the code is stands under the line, across its columns, so it takes no width from the amounts. -->
+                <tr role="row" [class.described]="described">
                   <th
                     role="rowheader"
                     scope="row"
                     class="amount"
                     data-label="Claim"
                     [class.empty]="!r.claim"
+                    [attr.rowspan]="described ? 2 : null"
                   >
                     {{ r.claim }}
                   </th>
-                  <td role="cell" class="amount" data-label="Line" [class.empty]="!r.line">
+                  <td
+                    role="cell"
+                    class="amount"
+                    data-label="Line"
+                    [class.empty]="!r.line"
+                    [attr.rowspan]="described ? 2 : null"
+                  >
                     {{ r.line }}
                   </td>
                   @if (allColumns()) {
@@ -604,8 +618,8 @@
                   }
                   <td role="cell" class="code" data-label="Code" [class.empty]="!r.code">
                     <span class="mono">{{ r.code }}</span>
-                    @if (!allColumns() && r.description) {
-                      <span class="what">{{ r.description }}</span>
+                    @if (described) {
+                      <span class="card-description">{{ r.description }}</span>
                     }
                   </td>
                   @if (allColumns()) {
@@ -651,9 +665,7 @@
                     </td>
                   }
                   <td role="cell" data-label="Status">
-                    <app-status [kind]="r.flagged ? 'caution' : statusKind(r.status)">{{
-                      rowStatus(r)
-                    }}</app-status>
+                    <app-status [kind]="rowKind(r)">{{ rowStatus(r) }}</app-status>
                   </td>
                   @if (allColumns()) {
                     <td role="cell" data-label="Payment system" [class.empty]="!r.paymentSystem">
@@ -708,7 +720,13 @@
                       {{ dollars(r.patientNotMet) }}
                     </td>
                   }
-                  <td role="cell" class="reason" data-label="Reason" [class.empty]="!r.reason">
+                  <td
+                    role="cell"
+                    class="reason"
+                    data-label="Reason"
+                    [class.empty]="!r.reason"
+                    [attr.rowspan]="described ? 2 : null"
+                  >
                     {{ r.reason }}
                   </td>
                   @if (allColumns()) {
@@ -737,6 +755,7 @@
                     role="cell"
                     data-label="Worksheet"
                     [class.empty]="i !== 0 && rows()[i - 1].claim === r.claim"
+                    [attr.rowspan]="described ? 2 : null"
                   >
                     @if (i === 0 || rows()[i - 1].claim !== r.claim) {
                       <button type="button" (click)="open(r.claim)">
@@ -747,6 +766,13 @@
                     }
                   </td>
                 </tr>
+                @if (described) {
+                  <tr role="row" class="description">
+                    <td role="cell" colspan="7">
+                      <p>{{ r.description }}</p>
+                    </td>
+                  </tr>
+                }
               } @empty {
                 <tr role="row">
                   <td role="cell" [attr.colspan]="allColumns() ? 23 : 11" class="hint">

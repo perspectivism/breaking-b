@@ -543,8 +543,13 @@ main.drawing > * {
     font-weight: 600;
   }
 
-  .cards td:is(:empty, .empty) {
+  .cards td:is(:empty, .empty),
+  .cards tr.description {
     display: none;
+  }
+
+  .card-description {
+    display: block;
   }
 }
 
@@ -600,6 +605,47 @@ ul.tabs {
 
   .results .reason {
     min-width: 12rem;
+  }
+
+  // What a line's code is: a row of its own under the line, so it takes no width from the columns.
+  .results .described > :not([rowspan]) {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
+  .results .description td {
+    padding-block-start: 0;
+  }
+
+  // Within the window on a tablet, too, where the columns after it scroll.
+  .results .description p {
+    max-width: calc(100vw - 13rem);
+    margin: 0;
+  }
+
+  .results .card-description {
+    display: none;
+  }
+}
+
+.results :is(.description, .card-description) {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+// Under a page whose last reading failed: at the end, so nothing moves, and along the bottom of the window till then.
+.late {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-2);
+  display: block;
+
+  > p {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
   }
 }
 

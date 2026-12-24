@@ -6,6 +6,7 @@ import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
+import { Late } from './late';
 import { when } from '../shared/when';
 import { today } from '../worksheet/model';
 import { gaps, spansText } from './spans';
@@ -20,7 +21,7 @@ const followEvery = 5000;
  */
 @Component({
   selector: 'app-status-page',
-  imports: [Fold, ReadFailed, RouterLink, Status],
+  imports: [Fold, Late, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="status-title" tabindex="-1">Status</h1>
@@ -75,15 +76,6 @@ const followEvery = 5000;
         </button>
       </div>
       <p role="alert" class="error">{{ checkFailed() }}</p>
-      <!-- What was read stays, with its open rows: one failed reading says so and is tried again. -->
-      <p role="status">
-        @if (failed()) {
-          <app-status kind="caution"
-            >This page could not be refreshed just now, so it may be out of date. It tries again
-            every few seconds.</app-status
-          >
-        }
-      </p>
 
       <app-fold name="status-pricing" heading="What you can price">
         <ng-container answer>
@@ -296,6 +288,8 @@ const followEvery = 5000;
           </li>
         </ul>
       </app-fold>
+      <!-- What was read stays, with its open rows: one failed reading says so and is tried again. -->
+      <app-late [late]="failed()" />
     } @else if (failed()) {
       <app-read-failed
         text="The status could not be read."

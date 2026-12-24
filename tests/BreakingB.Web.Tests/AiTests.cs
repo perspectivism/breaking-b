@@ -112,7 +112,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.OpenRowAsync("AI use of CPT content");
             await withdraw.PressAsync("Enter");
             await Expect(search).ToHaveCountAsync(0);
-            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI use of CPT content" })).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI use of CPT content" }).SummaryOf()).ToBeFocusedAsync();
             await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "AI use withdrawn." })).ToBeInViewportAsync();
             Assert.False(await MaySearchAsync(connection));
 
@@ -144,7 +144,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.OpenRowAsync("Remove all CPT content");
             await page.GetByLabel("to confirm", new() { Exact = false }).FillAsync("remove all CPT content");
             await page.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).PressAsync("Enter");
-            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Remove all CPT content" })).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Remove all CPT content" }).SummaryOf()).ToBeFocusedAsync();
             await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Removal asked for." })).ToBeVisibleAsync();
         }
         finally

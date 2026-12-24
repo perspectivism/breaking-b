@@ -18,10 +18,10 @@ describe('the closed rows of the Status page', () => {
       pricingAnswer(status({ availablePricingDates: systems }), '2026-05-01', name).text;
     expect(answer(ready, ready)).toBe('All 2 Medicare price lists have prices for today.');
     expect(answer(ready, system('b', '2025-01-01', '2025-12-31'))).toBe(
-      '1 of 2 Medicare price lists have prices for today. Not yet: B.',
+      '1 of 2 Medicare price lists has prices for today. Not yet: B.',
     );
     expect(answer(ready, ...['b', 'c', 'd', 'e'].map((s) => system(s, '', '')))).toBe(
-      '1 of 5 Medicare price lists have prices for today.',
+      '1 of 5 Medicare price lists has prices for today.',
     );
   });
 

@@ -11,14 +11,9 @@ import { Component, input, model } from '@angular/core';
   template: `
     <details [open]="open()" (toggle)="open.set($any($event.target).open)">
       <summary>
-        <span
-          class="heading"
-          role="heading"
-          tabindex="-1"
-          [attr.aria-level]="level()"
-          [id]="name()"
-          >{{ heading() }}</span
-        >
+        <span class="heading" role="heading" [attr.aria-level]="level()" [id]="name()">{{
+          heading()
+        }}</span>
         <span class="answer"><ng-content select="[answer]" /></span>
       </summary>
       <div class="body"><ng-content /></div>
@@ -26,7 +21,7 @@ import { Component, input, model } from '@angular/core';
   `,
 })
 export class Fold {
-  /** The heading's ID, which a page moves focus to when a change takes a button away. */
+  /** The heading's ID. A page that moves focus to it, when a change takes a button away, reaches the row's summary. */
   readonly name = input.required<string>();
   readonly heading = input.required<string>();
   /** The heading's level, below the headings it stands under. */

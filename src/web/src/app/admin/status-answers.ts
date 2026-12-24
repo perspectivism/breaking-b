@@ -19,7 +19,8 @@ export function pricingAnswer(
   if (without.length === 0) {
     return { text: `All ${String(all.length)} Medicare price lists have prices for today.` };
   }
-  const text = `${String(all.length - without.length)} of ${String(all.length)} Medicare price lists have prices for today.`;
+  const priced = all.length - without.length;
+  const text = `${String(priced)} of ${String(all.length)} Medicare price lists ${priced === 1 ? 'has' : 'have'} prices for today.`;
   return {
     text:
       without.length <= 3

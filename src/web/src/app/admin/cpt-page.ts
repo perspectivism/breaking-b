@@ -30,6 +30,7 @@ import {
   typed,
 } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
+import { Leave } from './leave';
 
 const removalWords = 'remove all CPT content';
 
@@ -48,7 +49,7 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
  */
 @Component({
   selector: 'app-cpt-page',
-  imports: [ChannelsForm, Fold, LicenseForm, PaymentModifiers, ReadFailed, Status],
+  imports: [ChannelsForm, Fold, Leave, LicenseForm, PaymentModifiers, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="cpt-title" tabindex="-1">CPT content</h1>
@@ -162,7 +163,7 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
         }
       </app-fold>
 
-      <app-payment-modifiers />
+      <app-payment-modifiers (turnedDown)="reread()" />
 
       @if (c.mode === 'upload' || c.chosen === 'upload') {
         <app-fold name="cpt-uploads" heading="Uploaded descriptions" [(open)]="open.uploads">
@@ -269,6 +270,7 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
     } @else {
       <p class="hint">Reading…</p>
     }
+    <app-leave [unsaved]="unsaved()" />
   `,
 })
 export class CptPage {
@@ -555,9 +557,43 @@ export class CptPage {
       },
       error: (error: unknown) => {
         this.said.set(place, refusal(error));
+        this.reread((cpt) => {
+          this.modifiers()?.read();
+          // The license stopped holding since the page was read: what the License row now says, said here too.
+          if (cpt.withdrawn && !['accept', 'force', 'remove'].includes(place)) {
+            this.said.set(place, `Nothing was changed. ${this.notInForce(cpt.withdrawn)}`);
+          }
+        });
       },
     });
   }
+
+  /** Reads the page's own state again after something was refused: it may have changed since the page was opened. */
+  protected reread(then: (cpt: Schemas['CptBody']) => void = () => undefined): void {
+    this.api.cpt().subscribe({
+      next: (cpt) => {
+        this.show(cpt);
+        then(cpt);
+      },
+      // The refusal already says what matters; the rows stay as they were read.
+      error: () => undefined,
+    });
+  }
+
+  /** What leaving the page would drop. */
+  protected readonly unsaved = computed(() => {
+    const [cpt, ticked] = [this.cpt(), this.channels()];
+    const places =
+      cpt !== null &&
+      cpt.mode !== 'none' &&
+      ticked !== null &&
+      channelNames.some((c) => (ticked[c.key] ?? false) !== (cpt.channels[c.key] ?? false));
+    return [
+      ...(places ? ['Where CPT codes show'] : []),
+      ...(this.modifiers()?.changed() === true ? ['Payment modifiers and code lists'] : []),
+    ];
+  });
+  readonly leave = viewChild.required(Leave);
 
   private show(cpt: Schemas['CptBody']): void {
     if (this.cpt() === null) {

@@ -67,12 +67,41 @@ export function statusName(status: string): string {
   return statusNames[status] ?? status;
 }
 
+/** A line with an estimate but no allowed amount: "Priced" with a check would read as one that has it (ENG-09). */
+function hasNoAmount(row: ResultRow): boolean {
+  return row.allowed === '' && (row.status === 'priced' || row.status === 'provisional');
+}
+
+/** A results row's sign, beside its status. */
+export function rowKind(row: ResultRow): StatusKind {
+  return row.flagged || hasNoAmount(row) ? 'caution' : statusKind(row.status);
+}
+
+/**
+ * How many lines the counts call priced, on their own date or with earlier rates, that have no allowed amount: each
+ * total says how many of its lines have none. Null when every one has an amount.
+ */
+export function withoutAmount(summary: Schemas['JobSummary']): string | null {
+  // National and local totals of one payment system each count every line of theirs without an amount.
+  const excluded = new Map(
+    summary.totals.map((t) => [
+      [t.paymentSystem, t.dateBasis, t.referenceDate].join(' '),
+      Number(t.excluded),
+    ]),
+  );
+  const lines = [...excluded.values()].reduce((sum, n) => sum + n, 0);
+  return lines === 0
+    ? null
+    : `The lines counted as priced include ${countOf(lines, 'lines')} with no allowed amount. The Reason column says why.`;
+}
+
 /**
  * A results row's status in plain words: its date basis when priced as of a reference date (ENG-12), and an input
  * edited in review (EXP-09).
  */
 export function rowStatus(row: ResultRow): string {
-  const said = statusName(row.status) + (row.pricedAsOf ? `, as of ${row.pricedAsOf}` : '');
+  const name = hasNoAmount(row) ? 'No allowed amount' : statusName(row.status);
+  const said = name + (row.pricedAsOf ? `, as of ${row.pricedAsOf}` : '');
   return said + (row.flagged ? ', flagged' : '') + (row.edited ? ', edited before pricing' : '');
 }
 

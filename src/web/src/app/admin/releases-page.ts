@@ -13,6 +13,7 @@ import type { Schemas } from '../api/api';
 import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
 import { Fold } from '../shared/fold';
+import { Late } from './late';
 import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -126,6 +127,9 @@ const recheckEvery = 5000;
 /** How long it keeps reading them again after the last action, in milliseconds. */
 const recheckFor = 15 * 60 * 1000;
 
+/** What a row says once its action is on its way. */
+const updates = 'This page updates when it is done.';
+
 const reasons: Readonly<Partial<Record<string, string>>> = {
   approval: 'Waits for approval',
   error: 'Failed unexpectedly',
@@ -231,7 +235,7 @@ export function heldNext(release: Held): string {
  */
 @Component({
   selector: 'app-releases-page',
-  imports: [Fold, ReadFailed, RouterLink, Status],
+  imports: [Fold, Late, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="releases-title" tabindex="-1">Releases</h1>
@@ -470,6 +474,8 @@ export function heldNext(release: Held): string {
           </p>
         }
       }
+      <!-- What was read stays, with its open rows: one failed reading says so and is tried again. -->
+      <app-late [late]="failed()" />
     } @else if (failed()) {
       <app-read-failed
         text="The releases could not be read."
@@ -558,7 +564,7 @@ export class ReleasesPage {
   );
   protected readonly retrying = signal(false);
 
-  /** Asks for each to be tried again; what each came to shows in its card when the next data check has run. */
+  /** Asks for each to be tried again, as Retry in its row does; what each came to shows there after the next data check. */
   protected async retryAll(): Promise<void> {
     if (this.retrying()) {
       return;
@@ -569,19 +575,25 @@ export class ReleasesPage {
     let refused = '';
     for (const release of list) {
       this.notice.set(`Asking for another try: ${String(asked)} of ${String(list.length)}…`);
+      if (this.busy(release)) {
+        continue;
+      }
+      const sent = this.start(release, 'retry');
       try {
-        await firstValueFrom(
+        const response = await firstValueFrom(
           this.api.command(release.id, { action: 'retry', sha256: null, reviewedEvent: null }),
         );
+        sent(`${response.detail} ${updates}`);
         asked++;
       } catch (error) {
         refused = refusal(error);
+        sent(refused);
       }
     }
     this.retrying.set(false);
     this.recheckUntil = Date.now() + recheckFor;
     this.notice.set(
-      `${String(asked)} of ${String(list.length)} are tried again at the next data check.${refused ? ` The rest were refused: ${refused}` : ''}`,
+      `${String(asked)} of ${String(list.length)} are tried again at the next data check. Each row says what came of it.${refused ? ` The rest were refused: ${refused}` : ''}`,
     );
     // The button goes away once the list is read again, so a keyboard goes to what it came to now.
     if (document.activeElement?.id === 'retry-all') {
@@ -619,13 +631,27 @@ export class ReleasesPage {
   }
 
   read(): void {
-    this.failed.set(false);
+    if (this.releases() === null) {
+      this.failed.set(false);
+    }
     clearTimeout(this.timer);
     const filter = this.filter();
+    // The rows stay as they are, the page says that it is late, and the next reading asks again, until one succeeds.
+    const missed = (): void => {
+      if (filter === this.filter()) {
+        this.failed.set(true);
+        if (this.releases() !== null) {
+          this.readLater();
+        }
+      }
+    };
     this.api
       .releases(filter === 'findings' ? undefined : filter || undefined, filter === 'findings')
       .subscribe({
         next: (response) => {
+          if (filter !== this.filter()) {
+            return;
+          }
           const gone = this.leaving(response.releases);
           if (gone.length === 0) {
             this.kept.set([]);
@@ -640,15 +666,10 @@ export class ReleasesPage {
                 this.take(response.releases);
               }
             },
-            error: () => {
-              // The rows stay as they are until the next reading, which asks again.
-              this.recheck(this.releases() ?? []);
-            },
+            error: missed,
           });
         },
-        error: () => {
-          this.failed.set(true);
-        },
+        error: missed,
       });
   }
 
@@ -660,6 +681,7 @@ export class ReleasesPage {
       this.openFirst(list);
     }
     this.releases.set(list);
+    this.failed.set(false);
     this.recheck(rows);
   }
 
@@ -763,10 +785,15 @@ export class ReleasesPage {
       (r) => r.pending !== null || r.queued || (r.status === 'held' && r.heldReason === 'license'),
     );
     if (waiting && Date.now() < this.recheckUntil) {
-      this.timer = setTimeout(() => {
-        this.read();
-      }, recheckEvery);
+      this.readLater();
     }
+  }
+
+  private readLater(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.read();
+    }, recheckEvery);
   }
 
   protected show(status: string): void {
@@ -870,11 +897,25 @@ export class ReleasesPage {
       action === 'approve'
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }
         : { action, sha256: null, reviewedEvent: null };
+    const sent = this.start(release, action);
+    this.api.command(release.id, body).subscribe({
+      next: (response) => {
+        sent(`${response.detail} ${updates}`);
+        this.read();
+      },
+      error: (error: unknown) => {
+        sent(refusal(error));
+      },
+    });
+  }
+
+  /** Marks an action as on its way in the release's row; the function it gives says what came of sending it. */
+  private start(release: Release, action: Action): (message: string) => void {
     this.recheckUntil = Date.now() + recheckFor;
     this.actions.set(release.id, action);
     this.sending.update((s) => new Set(s).add(release.id));
     this.sent.update((m) => new Map(m).set(release.id, 'Sending…'));
-    const sent = (message: string) => {
+    return (message) => {
       this.sending.update((s) => {
         const next = new Set(s);
         next.delete(release.id);
@@ -882,14 +923,5 @@ export class ReleasesPage {
       });
       this.sent.update((m) => new Map(m).set(release.id, message));
     };
-    this.api.command(release.id, body).subscribe({
-      next: (response) => {
-        sent(`${response.detail} This page updates when it is done.`);
-        this.read();
-      },
-      error: (error: unknown) => {
-        sent(refusal(error));
-      },
-    });
   }
 }

@@ -223,7 +223,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         ILocator Line(string modifier) => lines.GetByRole(AriaRole.Row).Filter(new() { Has = page.Locator("td[data-label='Modifiers']", new() { HasTextRegex = new Regex($"^\\s*{modifier}\\s*$") }) });
         var sold = Line("NU");
         var rented = Line("RR");
-        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Priced");
+        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("No allowed amount");
+        await Expect(page.GetByText("The lines counted as priced include 1 line with no allowed amount. The Reason column says why.")).ToBeVisibleAsync();
         await Expect(rented.Locator("td[data-label='Allowed']")).ToHaveTextAsync("No amount");
         Assert.Equal(string.Empty, CsvRow("RR")[Array.IndexOf(csv[0], "Allowed")]);
         var headers = await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync();
@@ -241,8 +242,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.True(patient!.X + patient.Width <= region!.X + region.Width, $"The patient column ends at {patient.X + patient.Width}, past the table's edge at {region.X + region.Width}.");
         Assert.Equal(1, await sold.Locator("td[data-label='Code'] .mono").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"));
 
-        // Under it, what the code is; the reason a line has no estimate is not said again as what needs attention.
-        await Expect(sold.Locator("td[data-label='Code'] .what")).ToHaveTextAsync(Csv("Description"));
+        // Under the line, what the code is; the reason a line has no estimate is not said again as what needs attention.
+        await Expect(sold.Locator("xpath=following-sibling::tr[1]")).ToHaveTextAsync(Csv("Description"));
         var unpriced = csv.Single(r => r[Array.IndexOf(csv[0], "Code")] == "E9999");
         Assert.NotEqual(string.Empty, unpriced[Array.IndexOf(csv[0], "Reason")]);
         Assert.DoesNotContain(unpriced[Array.IndexOf(csv[0], "Reason")], unpriced[Array.IndexOf(csv[0], "Attention")], StringComparison.Ordinal);
@@ -263,6 +264,44 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         }
 
         await page.GetByLabel("Show every column").UncheckAsync();
+
+        // A description of the length CMS's are takes no width from the columns, and covers none of them (RESP-01).
+        const string Long = "Synthetic description, adjustable or fixed, with tip and handle, as long as the longer ones Medicare publishes";
+        await page.RouteAsync("**/results?*", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await answer.TextAsync())!;
+            foreach (var line in body["lines"]!.AsArray())
+            {
+                line!["description"] = Long;
+            }
+
+            await route.FulfillAsync(new() { Response = answer, Body = body.ToJsonString() });
+        });
+        foreach (var width in new[] { 1280, 768 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            await page.ReloadAsync();
+            var described = sold.Locator("xpath=following-sibling::tr[1]");
+            await Expect(described).ToHaveTextAsync(Long);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await lines.ScreenshotAsync(new() { Path = Path.Combine(folder, $"lines-{width}.png") });
+            }
+
+            var words = await described.Locator("p").BoundingBoxAsync();
+            var seen = await lines.BoundingBoxAsync();
+            Assert.True(words!.X + words.Width <= seen!.X + seen.Width, $"The description runs out of view at {width} px.");
+            Assert.True(width < 1280 || await lines.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth"), "The lines table scrolls sideways at 1280 px.");
+            var above = await sold.Locator("td[data-label='Status']").BoundingBoxAsync();
+            var text = await described.GetByRole(AriaRole.Cell).BoundingBoxAsync();
+            Assert.True(text!.Y >= above!.Y + above.Height - 1, $"The description covers the line's status at {width} px.");
+            var first = await sold.Locator("td[data-label='Allowed']").BoundingBoxAsync();
+            Assert.True(first!.X + first.Width <= seen.X + seen.Width, $"The allowed amount is out of view at {width} px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+
         foreach (var width in new[] { 320, 375 })
         {
             await page.SetViewportSizeAsync(width, 800);
@@ -272,6 +311,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             Assert.Equal("block", await allowed.EvaluateAsync<string>("e => getComputedStyle(e).display"));
             Assert.Contains("Allowed", await allowed.EvaluateAsync<string>("e => getComputedStyle(e, '::before').content"), StringComparison.Ordinal);
             await Expect(lines.GetByRole(AriaRole.Cell, new() { Name = "$" + Csv("Allowed") })).ToHaveCountAsync(1);
+            await Expect(sold.Locator("td[data-label='Code']").GetByText(Long)).ToBeVisibleAsync();
+            await Expect(lines.GetByText(Long).Filter(new() { Visible = true })).ToHaveCountAsync(await lines.Locator("td[data-label='Code']").CountAsync());
         }
 
         Assert.Empty(await page.ViolationsAsync());

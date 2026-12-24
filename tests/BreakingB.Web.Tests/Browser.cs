@@ -137,6 +137,9 @@ public static class Pages
         await Assertions.Expect(row).ToHaveAttributeAsync("open", "");
     }
 
+    /// <summary>The part of a row (app-fold) that takes the keyboard, found by the heading it holds.</summary>
+    public static ILocator SummaryOf(this ILocator heading) => heading.Locator("xpath=ancestor::summary");
+
     public static async Task<string[]> ViolationsAsync(this IPage page) => await page.EvaluateAsync<string[]>("window.__violations");
 
     /// <summary>

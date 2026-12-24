@@ -78,7 +78,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.UnrouteAsync($"**/api/v1/{api}");
         await again.PressAsync("Enter");
         await Expect(again).ToHaveCountAsync(0);
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Exact = true })).ToBeFocusedAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Exact = true }).Locator("xpath=ancestor-or-self::*[self::h1 or self::h2 or self::summary]")).ToBeFocusedAsync();
     }
 
     [Fact]
@@ -235,11 +235,25 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await Expect(page.Locator("#releases-notice")).ToContainTextAsync("3 of 3 are tried again at the next data check.");
             await Expect(retry).ToHaveCountAsync(0);
             await Expect(page.Locator("#releases-notice")).ToBeFocusedAsync();
+
+            // Each row stays and says what came of its try, as after Retry in the row: one leaves the list, one is held again.
+            await connection.ExecuteAsync(
+                """
+                UPDATE release.release SET status = 'rejected', held_stage = NULL, held_reason = NULL, held_detail = NULL WHERE name = 'Synthetic retry 1';
+                INSERT INTO release.command_outcome (command_id, succeeded, detail)
+                  SELECT c.id, true, 'Tried.' FROM ops.release_command c JOIN release.release r ON r.id = c.release_id WHERE r.name IN ('Synthetic retry 1', 'Synthetic retry 2');
+                """);
+            foreach (var (n, came) in new[] { (1, "Done: rejected."), (2, "Done, but the release is still held for the reason above.") })
+            {
+                await page.OpenRowAsync($"Ambulance fee schedule: Synthetic retry {n}");
+                await Expect(page.GetByRole(AriaRole.Region, new() { Name = $"Ambulance fee schedule: Synthetic retry {n}", Exact = true })).ToContainTextAsync(came, new() { Timeout = 20_000 });
+            }
         }
         finally
         {
             await connection.ExecuteAsync(
                 """
+                DELETE FROM release.command_outcome WHERE command_id IN (SELECT c.id FROM ops.release_command c JOIN release.release r ON r.id = c.release_id WHERE r.name LIKE 'Synthetic retry %');
                 DELETE FROM ops.release_command WHERE release_id IN (SELECT id FROM release.release WHERE name LIKE 'Synthetic retry %');
                 DELETE FROM release.release WHERE name LIKE 'Synthetic retry %';
                 """);
@@ -413,7 +427,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             INSERT INTO release.command_outcome (command_id, succeeded, detail) SELECT id, true, 'Kept.' FROM ops.release_command WHERE action = 'keep';
             """);
         await Expect(release).ToContainTextAsync("Kept: the warning is closed. You can still roll it back.", new() { Timeout = 20_000 });
-        await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 })).ToBeFocusedAsync();
+        await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 }).SummaryOf()).ToBeFocusedAsync();
         await page.GotoAsync("/admin/audit");
         var kept = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Keep" }).Filter(new() { HasText = "2028 Synthetic" }).First;
         await Expect(kept).ToBeVisibleAsync();
@@ -749,7 +763,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).PressAsync("Enter");
         await Expect(dental.GetByRole(AriaRole.Status)).ToHaveTextAsync("Withdrawn. Its content stops being used within a minute.");
         await Expect(dental.GetByRole(AriaRole.Status)).ToBeInViewportAsync();
-        await Expect(dental.GetByRole(AriaRole.Heading)).ToBeFocusedAsync();
+        await Expect(dental.GetByRole(AriaRole.Heading).SummaryOf()).ToBeFocusedAsync();
         Assert.Equal(order, await page.Locator("app-license-checklist app-fold .heading").AllInnerTextsAsync());
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).Not.ToBeCheckedAsync();
 
@@ -814,6 +828,18 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await save.ClickAsync();
         await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: More data settings: ");
         await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
+        // On a phone, from the top with the row closed: the row comes into view, open, and what was refused with it.
+        var more = page.Locator("summary").Filter(new() { HasText = "More data settings" });
+        await more.ClickAsync();
+        await page.SetViewportSizeAsync(320, 700);
+        await page.EvaluateAsync("() => window.scrollTo(0, 0)");
+        await save.PressAsync("Enter");
+        await Expect(more).ToBeFocusedAsync();
+        await Expect(more).ToBeInViewportAsync(new() { Ratio = 1 });
+        await Expect(datasets).ToBeVisibleAsync();
+        await Expect(said).ToContainTextAsync("Not saved: More data settings: ");
+        await Expect(said).ToBeInViewportAsync(new() { Ratio = 1 });
+        await page.SetViewportSizeAsync(1280, 800);
         await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
         await page.OpenRowAsync("Data updates");
         await page.GetByLabel("Earlier years to load").SelectOptionAsync("0");
@@ -821,6 +847,18 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await save.ClickAsync();
         await Expect(said).ToHaveTextAsync("Saved.");
         await Expect(hours).ToHaveValueAsync("48");
+
+        // What the last save came to says nothing of what is typed after it, and leaving asks before it is dropped.
+        await hours.FillAsync("49");
+        await Expect(said).ToHaveTextAsync("Not saved yet");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Audit log" }).ClickAsync();
+        var leaving = page.GetByRole(AriaRole.Dialog, new() { Name = "Leave without saving?" });
+        await Expect(leaving).ToContainTextAsync("Not saved yet: Bulk jobs.");
+        await LookAsync(page, "leave.png");
+        await leaving.GetByRole(AriaRole.Button, new() { Name = "Stay on this page" }).ClickAsync();
+        await Expect(hours).ToHaveValueAsync("49");
+        await hours.FillAsync("48");
+        await Expect(said).ToHaveTextAsync("Saved.");
 
         // The log says what changed in words, and by whom; the record as kept is a press away.
         await page.GetByRole(AriaRole.Link, new() { Name = "Audit log" }).ClickAsync();
@@ -889,6 +927,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await ImportAsync("not JSON", "The file is not a settings export.");
             await ImportAsync("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 0}}}""", "Keep bulk jobs from 1 to 720 hours.");
             await ImportAsync("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 36}}}""", "Imported: Bulk jobs.");
+            // Emptied each time: a browser says nothing when the same file, corrected, is chosen again.
+            await Expect(page.GetByLabel("Import a settings file")).ToHaveValueAsync(string.Empty);
         }
 
         // Only what the file held is shown anew: the change typed in the other row is still there to save.
@@ -941,8 +981,17 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var text = await yaml.InputValueAsync();
         await yaml.FillAsync(new Regex(@"(?m)^version: \d+").Replace(text, "version: 9999"));
         await other.GetByRole(AriaRole.Button, new() { Name = "Save for approval" }).PressAsync("Enter");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Clinical laboratory fee schedule", Exact = true })).ToBeFocusedAsync();
+        // The row's summary has the keyboard, so Space closes and opens the row and scrolls nothing.
+        var laboratory = page.GetByRole(AriaRole.Heading, new() { Name = "Clinical laboratory fee schedule", Exact = true }).SummaryOf();
+        await Expect(laboratory).ToBeFocusedAsync();
+        var scrolled = await page.EvaluateAsync<double>("scrollY");
+        await page.Keyboard.PressAsync("Space");
+        await Expect(laboratory.Locator("xpath=..")).Not.ToHaveAttributeAsync("open", "");
+        await page.Keyboard.PressAsync("Space");
+        await Expect(laboratory.Locator("xpath=..")).ToHaveAttributeAsync("open", "");
+        Assert.Equal(scrolled, await page.EvaluateAsync<double>("scrollY"), 1.0);
         var waiting = page.GetByRole(AriaRole.Region, new() { Name = "Clinical laboratory fee schedule, version 9999" });
+        await Expect(waiting.GetByText("Edited by an Admin, by you,", new() { Exact = false })).ToBeVisibleAsync();
         await waiting.GetByRole(AriaRole.Button, new() { Name = "Reject" }).PressAsync("Enter");
         await Expect(waiting).ToHaveCountAsync(0);
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Waiting for a decision" })).ToBeFocusedAsync();
@@ -951,6 +1000,29 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // Closed, the row says that a change waits in it.
         await page.Locator("summary").Filter(new() { HasText = "Ambulance fee schedule" }).First.ClickAsync();
         await Expect(one.Locator("summary").First).ToContainTextAsync("A change not saved yet");
+
+        // A definition that is not valid: on a phone, too, the answer is in view, with the line and the field and no
+        // name of a class.
+        await page.SetViewportSizeAsync(320, 800);
+        await other.GetByRole(AriaRole.Button, new() { Name = "Edit definition" }).PressAsync("Enter");
+        await yaml.FillAsync("not: a definition");
+        await other.GetByRole(AriaRole.Button, new() { Name = "Save for approval" }).ClickAsync();
+        var refused = other.GetByText("The source definition is not valid at line 1: a definition has no field named not.");
+        await Expect(refused).ToBeInViewportAsync(new() { Ratio = 1 });
+
+        // Leaving would drop both drafts: it asks, naming them, and staying keeps them.
+        await page.SetViewportSizeAsync(1280, 800);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Audit log" }).ClickAsync();
+        var leaving = page.GetByRole(AriaRole.Dialog, new() { Name = "Leave without saving?" });
+        await Expect(leaving).ToContainTextAsync("Not saved yet: Ambulance fee schedule, Clinical laboratory fee schedule.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(leaving).ToBeHiddenAsync();
+        await Expect(yaml).ToHaveValueAsync("not: a definition");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Audit log" }).ClickAsync();
+        await leaving.GetByRole(AriaRole.Button, new() { Name = "Leave without saving" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Audit log");
     }
 
     // A release acted on stays where it was, with what became of it, though the filter no longer finds it (ADM-04).
@@ -974,6 +1046,16 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await page.WaitForTimeoutAsync(600);
             await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Reject release" }).PressAsync("Enter");
             await Expect(release).ToContainTextAsync("Rejection waits for the next data check");
+
+            // One reading that fails keeps the rows, says so in view, moves nothing, and is tried again.
+            var place = (await release.BoundingBoxAsync())!.Y;
+            await page.RouteAsync("**/api/v1/admin/releases*", route => route.AbortAsync());
+            var late = page.GetByText("This page could not be refreshed just now", new() { Exact = false });
+            await Expect(late).ToBeInViewportAsync(new() { Timeout = 15_000 });
+            await LookAsync(page, "late.png");
+            Assert.Equal(place, (await release.BoundingBoxAsync())!.Y, 1.0);
+            await page.UnrouteAsync("**/api/v1/admin/releases*");
+            await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
             var before = await page.Locator("app-fold .heading").AllInnerTextsAsync();
             await connection.ExecuteAsync(
                 """
@@ -983,7 +1065,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                 """);
             await Expect(release).ToContainTextAsync("Rejected: prices never use it.", new() { Timeout = 20_000 });
             await Expect(release).ToBeInViewportAsync();
-            await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 })).ToBeFocusedAsync();
+            await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 }).SummaryOf()).ToBeFocusedAsync();
             Assert.Equal(before, await page.Locator("app-fold .heading").AllInnerTextsAsync());
 
             // Only the first list opens a row; what the Admin closes stays closed as the filter changes, and the row goes.
@@ -1024,7 +1106,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{}" }));
         await page.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).PressAsync("Enter");
         var late = page.GetByText("This page could not be refreshed just now", new() { Exact = false });
-        await Expect(late).ToBeVisibleAsync();
+        await Expect(late).ToBeInViewportAsync();
         await Expect(row).ToHaveAttributeAsync("open", "");
         await page.UnrouteAsync("**/api/v1/admin/status");
         await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
@@ -1061,7 +1143,17 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await Expect(page.GetByText("Places saved.", new() { Exact = false })).ToBeVisibleAsync();
             await Expect(typed).ToHaveValueAsync("QX");
 
+            // The license ends while the page is open: what is pressed next says why it is refused, and the page then
+            // shows the license as it is and no list.
             await connection.ExecuteAsync("UPDATE ops.license_acceptance SET ends_on = DATE '2000-01-01' WHERE withdrawn_at IS NULL AND license = 'ama'");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save the lists" }).PressAsync("Enter");
+            await Expect(page.Locator("#lists-notice")).ToContainTextAsync("Accept the CPT license first");
+            await Expect(page.Locator("#lists-notice")).ToBeFocusedAsync();
+            await Expect(typed).ToHaveCountAsync(0);
+            await Expect(page.Locator("summary").Filter(new() { HasText = "License" }).First).ToContainTextAsync("The license ended on 2000-01-01.");
+            await page.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+            await Expect(page.GetByText("Nothing was changed. The license ended on 2000-01-01. Accept it again to use CPT codes.")).ToBeVisibleAsync();
             await page.ReloadAsync();
             var license = page.Locator("summary").Filter(new() { HasText = "License" }).First;
             await Expect(license).ToContainTextAsync("The license ended on 2000-01-01. Accept it again to use CPT codes.");

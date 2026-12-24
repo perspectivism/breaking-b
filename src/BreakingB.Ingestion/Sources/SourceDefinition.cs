@@ -9,7 +9,7 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace BreakingB.Ingestion.Sources;
 
 /// <summary>Where a dataset's releases are listed and how to recognize them (ING-11).</summary>
-public sealed class SourceDefinition
+public sealed partial class SourceDefinition
 {
     public required string Dataset { get; init; }
 
@@ -54,6 +54,23 @@ public sealed class SourceDefinition
     [YamlIgnore]
     public string Yaml { get; private set; } = string.Empty;
 
+    // The parser's own words name classes of this program; an Admin needs the line and the field (ADM-05).
+    private static string Explain(Exception e)
+    {
+        var inner = e;
+        while (inner.InnerException is { } next)
+        {
+            inner = next;
+        }
+
+        var line = e is YamlException { Start.Line: > 0 } at ? $" at line {at.Start.Line}" : string.Empty;
+        var said = UnknownField().Match(inner.Message) is { Success: true } unknown ? $"a definition has no field named {unknown.Groups[1].Value}." : inner.Message;
+        return $"The source definition is not valid{line}: {said}";
+    }
+
+    [GeneratedRegex("^Property '(.+)' not found on type ")]
+    private static partial Regex UnknownField();
+
     /// <summary>Reads a definition; an unknown, missing or malformed field throws <see cref="InvalidDataException"/>.</summary>
     public static SourceDefinition Parse(string yaml)
     {
@@ -71,7 +88,7 @@ public sealed class SourceDefinition
         }
         catch (Exception e) when (e is YamlException or ArgumentException or NotSupportedException)
         {
-            throw new InvalidDataException($"The source definition is not valid: {e.Message}", e);
+            throw new InvalidDataException(Explain(e), e);
         }
 
         definition.Yaml = yaml;

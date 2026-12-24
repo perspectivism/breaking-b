@@ -7,9 +7,10 @@ import { ReadFailed } from '../shared/read-failed';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
+import { Leave } from './leave';
 import { FieldChecks, limitProblem, objectIdsProblem, typed } from '../shared/field-checks';
-import { Said } from '../shared/said';
-import { afterLayout, uncover } from '../shared/bring-into-view';
+import { afterLayout, bringIntoView, uncover } from '../shared/bring-into-view';
+import { focusable } from '../shared/focus-later';
 import { Status } from '../shared/status';
 import type { StatusKind } from '../shared/status';
 import { settingsLimits } from './settings-limits';
@@ -47,6 +48,13 @@ const rowNames: Readonly<Record<Row, string>> = {
   ai: 'AI features',
 };
 
+const headingIds: Readonly<Record<Row, string>> = {
+  updates: 'settings-ingestion',
+  more: 'settings-more',
+  jobs: 'settings-retention',
+  ai: 'settings-ai',
+};
+
 /** The rows that show each section the server saves. */
 const sectionRows = {
   ingestion: ['updates', 'more'],
@@ -74,7 +82,7 @@ interface Saved {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [AiSettingsForm, Fold, ReadFailed, RouterLink, Status],
+  imports: [AiSettingsForm, Fold, Leave, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   styles: `
     // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
@@ -317,17 +325,17 @@ interface Saved {
             id="settings-import"
             type="file"
             accept=".json,application/json"
-            (change)="import($any($event.target).files?.[0])"
+            (change)="choose($any($event.target))"
           />
         </div>
-        <p id="settings-file-said" role="status" class="hint">{{ said.at('file') }}</p>
+        <p id="settings-file-said" role="status" class="hint">{{ fileSaid() }}</p>
       </app-fold>
       <!-- One button for the whole screen, in view wherever the change was made. -->
       <div class="save-bar">
         <button type="button" class="primary" [attr.aria-disabled]="saving()" (click)="saveAll()">
           Save changes
         </button>
-        <p role="status">{{ said.at('all') || (changed().length > 0 ? 'Not saved yet' : '') }}</p>
+        <p id="settings-said" role="status">{{ barText() }}</p>
       </div>
     } @else if (failed()) {
       <app-read-failed
@@ -338,6 +346,7 @@ interface Saved {
     } @else {
       <p class="hint">Reading settings…</p>
     }
+    <app-leave [unsaved]="unsavedNames()" />
   `,
 })
 export class SettingsPage {
@@ -349,8 +358,8 @@ export class SettingsPage {
   protected readonly terms = signal<Schemas['WebLookupTermsBody'] | null>(null);
   protected readonly connected = signal(false);
   protected readonly failed = signal(false);
-  /** Each section's message, beside its button. */
-  protected readonly said = new Said();
+  /** What became of a file exported or imported. */
+  protected readonly fileSaid = signal('');
   protected readonly hoursOf = hoursOf;
   /** Which rows are open: as the Admin leaves them, and one that holds a field to fix. */
   protected readonly open = {
@@ -446,6 +455,25 @@ export class SettingsPage {
     sections.filter((s) => sectionRows[s].some((r) => this.changedRows().includes(r))),
   );
 
+  protected readonly unsavedNames = computed(() => this.changedRows().map((r) => rowNames[r]));
+  readonly leave = viewChild.required(Leave);
+
+  /** What the last press of Save came to, and what the fields held then. */
+  private readonly result = signal<{ readonly text: string; readonly of: string } | null>(null);
+  /** Beside Save: what the last press came to, until something is typed after it; then whether a change waits. */
+  protected readonly barText = computed(() => {
+    const result = this.result();
+    return result !== null && result.of === JSON.stringify(this.current())
+      ? result.text
+      : this.changed().length > 0
+        ? 'Not saved yet'
+        : '';
+  });
+
+  private say(text: string): void {
+    this.result.set({ text, of: JSON.stringify(this.current()) });
+  }
+
   /** What a closed row adds to its answer while it holds a change that is not saved. An open one shows its fields. */
   protected unsaved(row: Row): { readonly kind: StatusKind; readonly text: string } | null {
     if (this.open[row]() || !this.changedRows().includes(row)) {
@@ -499,12 +527,12 @@ export class SettingsPage {
     }
     const wrong = this.openWrong(Object.keys(rowNames) as Row[]);
     if (!this.checks.all(Object.values(this.rowIds).flat()) || this.aiForm()?.check() === false) {
-      this.said.set('all', `Not saved: fix the field marked under ${names(wrong)}.`);
+      this.say(`Not saved: fix the field marked under ${names(wrong)}.`);
       return;
     }
     const changed = this.changed();
     if (changed.length === 0) {
-      this.said.set('all', 'Nothing has changed.');
+      this.say('Nothing has changed.');
       return;
     }
     const values: Readonly<Record<Section, unknown>> = {
@@ -517,7 +545,7 @@ export class SettingsPage {
       sectionRows[section].filter((r) => this.changedRows().includes(r));
     const rowsOf = new Map(changed.map((section) => [section, touched(section)]));
     this.saving.set(true);
-    this.said.set('all', 'Saving…');
+    this.say('Saving…');
     const saved: Section[] = [];
     const refused: string[] = [];
     let last: Schemas['SettingsResponse'] | null = null;
@@ -538,12 +566,20 @@ export class SettingsPage {
       this.show(last, saved);
     }
     const done = names(saved.flatMap((s) => rowsOf.get(s) ?? []));
-    this.said.set(
-      'all',
+    this.say(
       refused.length === 0
         ? 'Saved.'
         : `${saved.length > 0 ? `Saved: ${done}. ` : ''}Not saved: ${refused.join(' ')}`,
     );
+    // The server names no field, so the first row it refused comes into view, and the reason with it.
+    const first = changed.find((s) => !saved.includes(s));
+    const row = first && rowsOf.get(first)?.[0];
+    if (row) {
+      afterLayout(() => {
+        const heading = document.getElementById(headingIds[row]);
+        bringIntoView(heading && focusable(heading));
+      });
+    }
   }
 
   private problem(id: string): string | null {
@@ -585,10 +621,16 @@ export class SettingsPage {
     });
   }
 
-  protected import(file: File | undefined): void {
-    if (!file) {
-      return;
+  /** Takes the chosen file and empties the box, so the same file, corrected, can be chosen again. */
+  protected choose(box: HTMLInputElement): void {
+    const file = box.files?.[0];
+    if (file) {
+      this.import(file);
+      box.value = '';
     }
+  }
+
+  private import(file: File): void {
     void file.text().then((text) => {
       let parsed: unknown;
       try {
@@ -619,7 +661,7 @@ export class SettingsPage {
 
   /** Says what became of a file, above the bar with Save, which would otherwise cover it. */
   private sayFile(text: string): void {
-    this.said.set('file', text);
+    this.fileSaid.set(text);
     afterLayout(() => {
       uncover(document.getElementById('settings-file-said'));
     });
