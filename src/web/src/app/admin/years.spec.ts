@@ -23,7 +23,10 @@ describe('the earlier years to load', () => {
     expect(yearsHint(3, 2026)).toMatch(/^Prices for 2023 to 2025 load .*need only 2025/);
   });
 
-  it('keeps a saved value outside the choices', () => {
-    expect(yearChoices(5)).toEqual([0, 1, 2, 3, 5]);
+  it('offers only years with prices, up to three back, and keeps a saved value outside them', () => {
+    expect(yearChoices(1, 2026)).toEqual([0, 1]);
+    expect(yearChoices(1, 2027)).toEqual([0, 1, 2]);
+    expect(yearChoices(1, 2030)).toEqual([0, 1, 2, 3]);
+    expect(yearChoices(2, 2026)).toEqual([0, 1, 2]);
   });
 });

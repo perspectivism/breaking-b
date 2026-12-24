@@ -24,13 +24,14 @@ Option 3.
 - **Order.** A check first brings each dataset up to date for this year and later ones. Then it loads the earlier years of the window, the datasets that price most claims first and each one's newest release first, so a release is compared with the one right after it ([ADR 0060](0060-change-checks-report.md)). A license accepted meanwhile is still answered between two files.
 - **Setup and the bar** follow this year first: prices open as they did. The bar then goes on for the earlier years, and says which are still coming.
 - **A wider window takes effect at the next hourly check,** not only when each dataset's next check is due.
+- **The screens offer 2025 and later only,** up to three years back. A load of 2023 to 2025 from cms.gov (2026-12-24) found no Healthcare Common Procedure Coding System (HCPCS) code list for 2023, so nothing had a price that year. It held six equipment files from before October 2024, whose layout or link the definition does not read. The REST API, a settings import and a load on demand still take older years.
 - **Setup names the years** ("2025", not "1 year"), and says where to change its choices later.
 
 ### Consequences
 
 - Good: a claim from last year prices without anyone asking for its data.
 - Bad: a new instance downloads more. One measured load from cms.gov (2026-12-23) brought in this year's and next year's files in 19 minutes, and 2025's 35 files in 4 more, before the newest-first order. An Admin who does not need them sets **Earlier years to load** to **None**.
-- Bad: most source definitions read releases from 2026 only, the first year whose layouts were checked, so in 2026 last year brings prices for ambulance, equipment and supplies, and Part B drugs only. Setup and Settings say so. From January 2027 last year is complete.
+- Bad: most source definitions read releases from 2026 only, the first year whose layouts were checked, so in 2026 last year brings prices for ambulance, equipment and supplies, and Part B drugs only. Setup and Settings say so. From January 2027 last year is complete. The maintainer decided on 2026-12-24 not to add the other 2025 files: after 2026 a claim for a 2025 service can be filed only under an exception.
 
 ## Related
 

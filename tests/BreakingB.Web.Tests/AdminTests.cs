@@ -505,7 +505,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(said).ToContainTextAsync("Saved: Bulk jobs. Not saved: Data updates: ");
         await Expect(said).ToContainTextAsync("No dataset has the ID no-such-dataset");
         await Expect(datasets).ToHaveValueAsync(new Regex("no-such-dataset"));
-        await page.GetByLabel("Earlier years to load").SelectOptionAsync("2");
+        await page.GetByLabel("Earlier years to load").SelectOptionAsync("0");
         await datasets.FillAsync("{}");
         await save.ClickAsync();
         await Expect(said).ToHaveTextAsync("Saved.");
@@ -688,9 +688,9 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         var every = admin.GetByLabel("Check each dataset every, in hours (1 to 744)");
         await Expect(every).ToBeHiddenAsync();
         await admin.GetByText("Change defaults").ClickAsync();
-        // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)); older ones load on demand.
+        // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)), and before 2025, where prices have gaps (ADR 0066).
         await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(
-            ["None", $"{year - 1}", $"{year - 2} and {year - 1}", $"{year - 3} to {year - 1}"]);
+            new[] { "None", $"{year - 1}", $"{year - 2} and {year - 1}", $"{year - 3} to {year - 1}" }.Take(Math.Min(4, year - 2024)).ToArray());
         await Expect(admin.GetByLabel("Earlier years to load").Locator("option:checked")).ToHaveTextAsync($"{year - 1}");
         if (Environment.GetEnvironmentVariable("LOOK") is { } setup)
         {
@@ -754,7 +754,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready to use|No prices are ready to use yet|\\d+ of \\d+ kinds of service are ready to price)$") })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready to use|No prices are ready to use yet|\\d+ of \\d+ Medicare price lists (is|are) ready to use)$") })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
 
         // Every license ticked was accepted.

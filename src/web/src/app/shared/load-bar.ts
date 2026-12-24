@@ -66,7 +66,7 @@ export function timeLeft(minutes: number | null): string {
 
 /**
  * How far the load of Medicare's files is, for someone who has never seen it (ADM-10): what is happening and why, the time
- * left, the step it is on, and which kinds of service can be priced already.
+ * left, the step it is on, and which of Medicare's price lists can be used already.
  */
 @Component({
   selector: 'app-load-bar',
@@ -198,12 +198,12 @@ export class LoadBar {
     if (!this.ended()) {
       return 'Getting Medicare’s prices ready';
     }
-    const [ready, all] = [this.ready().length, this.systems().length];
+    const ready = this.ready().length;
     return this.missing().length === 0
       ? 'Medicare’s prices are ready to use'
       : ready === 0
         ? 'No prices are ready to use yet'
-        : `${String(ready)} of ${String(all)} kinds of service are ready to price`;
+        : this.count();
   });
   /** What can be priced, in the one line that is always seen. */
   protected readonly sum = computed(() => {
@@ -211,9 +211,14 @@ export class LoadBar {
     return ready === 0
       ? `No prices are ready yet. ${this.first(true)}`
       : ready === all
-        ? 'You can price every kind of service now.'
-        : `You can price ${String(ready)} of ${String(all)} kinds of service now.`;
+        ? 'All Medicare price lists are ready to use.'
+        : `${this.count()}.`;
   });
+  /** One price list for each kind of service, named as what a person sees downloading. */
+  private count(): string {
+    const [ready, all] = [this.ready().length, this.systems().length];
+    return `${String(ready)} of ${String(all)} Medicare price lists ${ready === 1 ? 'is' : 'are'} ready to use`;
+  }
   protected readonly left = computed(() => {
     const minutes = this.progress()?.minutesLeft ?? null;
     return timeLeft(minutes === null ? null : Number(minutes));
@@ -280,7 +285,7 @@ export class LoadBar {
     const says = reasons[missing[0].reason];
     const names = missing.filter((s) => says.path === undefined || s.reason === missing[0].reason);
     const one = names.length === 1;
-    const who = one ? names[0].name : `${String(names.length)} kinds of service`;
+    const who = one ? names[0].name : `${String(names.length)} price lists`;
     return says.path === undefined
       ? {
           text: `${this.background()}. You do not need to do anything: this page tells you when they are ready to use.`,
@@ -297,7 +302,7 @@ export class LoadBar {
     const waits = reasons[reason].path !== undefined;
     const names = missing.filter((s) => !waits || s.reason === reason);
     const one = names.length === 1;
-    const who = one ? names[0].name : `${String(names.length)} kinds of service`;
+    const who = one ? names[0].name : `${String(names.length)} price lists`;
     if (reason === 'license') {
       return `${who} ${one ? 'loads once its license is' : 'load once their licenses are'} accepted.`;
     }
@@ -311,17 +316,17 @@ export class LoadBar {
     const count = (reason: string) => missing.filter((s) => s.reason === reason).length;
     const who =
       missing.length === 1
-        ? missing[0].name
-        : `${this.ready().length > 0 ? 'the other ' : ''}${String(missing.length)} kinds of service`;
+        ? `prices for ${missing[0].name}`
+        : `${this.ready().length > 0 ? 'the other ' : ''}${String(missing.length)} price lists`;
     const later = count('unpublished');
     if (later === missing.length) {
-      return `Medicare has not published prices for ${who} yet`;
+      return `Medicare has not published ${who} yet`;
     }
     const doing =
       count('saving') === missing.length
         ? 'being processed in the background'
         : 'still downloading in the background';
-    return `Prices for ${who} are ${doing}${later > 0 ? ' or not published by Medicare yet' : ''}`;
+    return `${who[0].toUpperCase()}${who.slice(1)} are ${doing}${later > 0 ? ' or not published by Medicare yet' : ''}`;
   }
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));

@@ -11,7 +11,6 @@ import {
   webhookProblem,
 } from './field-checks';
 import { settingsLimits } from '../admin/settings-limits';
-import { yearChoices } from '../admin/years';
 
 // The test page has no layout: bringing a field into view only scrolls nothing.
 beforeAll(() => {
@@ -40,11 +39,6 @@ describe('settings field checks', () => {
     expect(limitProblem(settingsLimits.dailySearches, '300001')).toBe(
       settingsLimits.dailySearches.message,
     );
-  });
-
-  it('offers the earlier years the server allows, and a saved value beyond them as it is', () => {
-    expect(yearChoices(1)).toEqual([0, 1, 2, 3]);
-    expect(yearChoices(5)).toEqual([0, 1, 2, 3, 5]);
   });
 
   it('takes object IDs one a line, in any case [IAM-02]', () => {

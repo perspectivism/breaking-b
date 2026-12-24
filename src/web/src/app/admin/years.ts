@@ -1,10 +1,16 @@
 import { settingsLimits } from './settings-limits';
 
-/** The earlier years an Admin may choose, and a saved value outside them, so it shows as it is with its error. */
-export function yearChoices(saved: number): number[] {
-  const choices = Array.from(
-    { length: settingsLimits.yearsBack.max - settingsLimits.yearsBack.min + 1 },
-    (_, i) => settingsLimits.yearsBack.min + i,
+/**
+ * The first year worth offering. A load from cms.gov on 2026-12-24 found no code list for 2023, so nothing had a price,
+ * and equipment files before October 2024 that Breaking B cannot read (ADR 0066).
+ */
+const firstOffered = 2025;
+
+/** The earlier years an Admin may choose, and a saved value outside them, so it shows as it is. */
+export function yearChoices(saved: number, year = new Date().getFullYear()): number[] {
+  const { min, max } = settingsLimits.yearsBack;
+  const choices = Array.from({ length: max - min + 1 }, (_, i) => min + i).filter(
+    (years) => years === 0 || year - years >= firstOffered,
   );
   return choices.includes(saved) ? choices : [...choices, saved];
 }

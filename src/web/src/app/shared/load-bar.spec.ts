@@ -45,7 +45,7 @@ describe('the load bar', () => {
     expect(page.querySelector('progress')?.value).toBe(38);
     // One line says how much can be priced; the services are under it, folded.
     expect(page.querySelector('summary')?.textContent.trim()).toBe(
-      'You can price 1 of 2 kinds of service now.',
+      '1 of 2 Medicare price lists is ready to use.',
     );
     expect(page.querySelector('details')?.open).toBe(false);
     // What can be priced and what cannot yet are told apart by their headings.
@@ -110,7 +110,7 @@ describe('the load bar', () => {
   it('says in one line what to do about services without prices, and folds the rest [ADM-10] [ENG-14]', async () => {
     const page = await shown(over({ asc: 'retrying', opps: 'license', anesthesia: 'review' }));
     expect(page.querySelector('h2')?.textContent).toBe(
-      '1 of 4 kinds of service are ready to price',
+      '1 of 4 Medicare price lists is ready to use',
     );
     // What waits for an Admin first, with the way there.
     expect(line(page)).toMatch(
@@ -129,7 +129,7 @@ describe('the load bar', () => {
   it('says that nothing needs doing when the files download in the background [ADM-10]', async () => {
     const page = await shown(over({ asc: 'retrying', anesthesia: 'unpublished' }));
     expect(line(page)).toBe(
-      'Prices for the other 2 kinds of service are still downloading in the background or not published by Medicare yet. You do not need to do anything: this page tells you when they are ready to use.',
+      'The other 2 price lists are still downloading in the background or not published by Medicare yet. You do not need to do anything: this page tells you when they are ready to use.',
     );
     TestBed.resetTestingModule();
     expect(line(await shown(over({ asc: 'unpublished' })))).toMatch(
@@ -159,14 +159,14 @@ describe('the load bar', () => {
       return { heading: page.querySelector('h2')?.textContent, line: line(page) };
     };
     expect((await during({ asc: 'retrying', opps: 'saving' })).line).toBe(
-      `${next} Prices for the other 2 kinds of service are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
+      `${next} The other 2 price lists are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
     );
     expect(await during({ asc: 'retrying' }, false)).toEqual({
       heading: 'No prices are ready to use yet',
       line: `${next} Prices for Ambulatory surgical center are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
     });
     expect((await during({ asc: 'license', opps: 'license', pfs: 'retrying' })).line).toBe(
-      `${next} 2 kinds of service load once their licenses are accepted.`,
+      `${next} 2 price lists load once their licenses are accepted.`,
     );
     expect((await during({ asc: 'saving' })).line).toContain(
       'are being processed in the background',
