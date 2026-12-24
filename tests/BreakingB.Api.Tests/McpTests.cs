@@ -146,7 +146,9 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         snapshots.Use(current with { Loading = new HashSet<string> { "dmepos", "part-b-drugs" } }, catalog);
         try
         {
-            var waiting = await CallAsync(client, "search_codes", new { q = "E0100", date = "2025-05-01", byCode = true });
+            // Another person, who has requests left this minute.
+            await using var second = await ConnectAsync("mcp-searcher-while-loading");
+            var waiting = await CallAsync(second, "search_codes", new { q = "E0100", date = "2025-05-01", byCode = true });
             Assert.True(waiting.GetProperty("stillLoading").GetBoolean());
             Assert.Equal(JsonValueKind.Null, waiting.GetProperty("load").ValueKind);
         }

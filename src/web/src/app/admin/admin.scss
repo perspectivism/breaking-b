@@ -75,6 +75,11 @@ legend {
   margin-top: var(--space-1);
 }
 
+// A choice among facts in a list: its box stands in for the dot.
+.choice {
+  list-style: none;
+}
+
 fieldset {
   margin: var(--space-3) 0;
   padding: var(--space-2) var(--space-3);

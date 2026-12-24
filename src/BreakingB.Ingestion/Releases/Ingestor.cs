@@ -247,21 +247,46 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         var failures = new List<Exception>();
-
-        foreach (var active in definitions.OrderBy(a => LoadProgress.OrderOf(a.Definition.Dataset)).ThenBy(a => a.Definition.Dataset, StringComparer.Ordinal))
+        // A license accepted while this runs is answered from within it: what that leaves for later joins this run's.
+        var outermost = !_checking;
+        _checking = true;
+        try
         {
-            try
+            foreach (var active in definitions.OrderBy(a => LoadProgress.OrderOf(a.Definition.Dataset)).ThenBy(a => a.Definition.Dataset, StringComparer.Ordinal))
             {
-                // One each: what happens to a connection ends with its dataset.
-                await using var connection = await database.OpenConnectionAsync(cancellationToken);
-                await CheckAsync(new ReleaseStore(connection), active, settings, licensedOnly, since, cancellationToken);
-            }
-            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                failures.Add(new DatasetCheckException(active.Definition.Dataset, e));
-                await MarkFailedAsync(active.Definition.Dataset);
+                try
+                {
+                    // One each: what happens to a connection ends with its dataset.
+                    await using var connection = await database.OpenConnectionAsync(cancellationToken);
+                    await CheckAsync(new ReleaseStore(connection), active, settings, licensedOnly, since, cancellationToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    failures.Add(new DatasetCheckException(active.Definition.Dataset, e));
+                    await MarkFailedAsync(active.Definition.Dataset);
+                }
+
+                await AnsweredAsync();
             }
 
+            if (outermost)
+            {
+                await LoadEarlierYearsAsync(definitions, settings, failures, AnsweredAsync, cancellationToken);
+            }
+        }
+        finally
+        {
+            if (outermost)
+            {
+                _checking = false;
+                _earlier.Clear();
+            }
+        }
+
+        Report(failures);
+
+        async Task AnsweredAsync()
+        {
             try
             {
                 await (answer?.Invoke() ?? Task.CompletedTask);
@@ -271,8 +296,59 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
                 failures.Add(e);
             }
         }
+    }
 
-        Report(failures);
+    // Releases of earlier years that a check found to load, which wait until every dataset has this year's.
+    private readonly List<(string Dataset, Guid Release, int Period)> _earlier = [];
+    private bool _checking;
+
+    private static int PeriodOf(Release release) => ((release.StatedYear ?? release.Year) * 12) + (release.Month ?? 1);
+
+    /// <summary>
+    /// Loads the earlier years of the coverage window once every dataset has this year's, so that they never keep today's
+    /// prices waiting (ING-22): what the checks just made left, and what an earlier run did not get to.
+    /// </summary>
+    private async Task LoadEarlierYearsAsync(
+        IReadOnlyList<ActiveDefinition> definitions, IngestionSettings settings, List<Exception> failures, Func<Task> answer, CancellationToken cancellationToken)
+    {
+        if (settings.AutoDownload)
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            var store = new ReleaseStore(connection);
+            foreach (var definition in definitions.Select(d => d.Definition).Where(d => d.Files.Count > 0 && !settings.For(d.Dataset).Paused))
+            {
+                _earlier.AddRange((await store.NotLoadedAsync(definition.Dataset))
+                    .Where(r => IsEarlier(definition, r) && IsCovered(definition, settings.For(definition.Dataset), r) && !_earlier.Any(e => e.Release == r.Id))
+                    .Select(r => (definition.Dataset, r.Id, PeriodOf(r))));
+            }
+        }
+
+        while (_earlier.Count > 0)
+        {
+            // Newest first: each is then compared with the one right after it (ADR 0060), not with one a year away.
+            var next = _earlier.MinBy(e => (LoadProgress.OrderOf(e.Dataset), -e.Period));
+            _earlier.Remove(next);
+            try
+            {
+                await using var connection = await database.OpenConnectionAsync(cancellationToken);
+                var store = new ReleaseStore(connection);
+                await using var gate = await DatasetLock.TakeAsync(connection, next.Dataset, TimeSpan.Zero, cancellationToken);
+                var release = await store.GetAsync(next.Release);
+                // Someone may have asked for it meanwhile, or be loading it now.
+                if (gate is not null && release.Status is ReleaseStatus.Discovered or ReleaseStatus.Held)
+                {
+                    var active = definitions.Single(d => d.Definition.Dataset == next.Dataset);
+                    await _pipeline.LoadAsync(store, active, settings.For(next.Dataset), release, System, cancellationToken);
+                    await RevalidateAsync(store, active, settings.For(next.Dataset), cancellationToken);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                failures.Add(new DatasetCheckException(next.Dataset, e));
+            }
+
+            await answer();
+        }
     }
 
     // A failed check counts even when its own connection broke; when the database cannot be reached at all, the
@@ -519,18 +595,29 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var started = release.Status == ReleaseStatus.Held || artifact is not null || release.Revision > 1;
         if (waiting && (started || IsCovered(active.Definition, settings, release)))
         {
+            if (IsEarlier(active.Definition, release))
+            {
+                _earlier.Add((active.Definition.Dataset, release.Id, PeriodOf(release)));
+                return;
+            }
+
             await _pipeline.LoadAsync(store, active, settings, release, System, cancellationToken);
         }
     }
 
     /// <summary>Whether the release is in the coverage window (ING-22).</summary>
-    private bool IsCovered(SourceDefinition definition, DatasetSettings settings, Release release)
+    private bool IsCovered(SourceDefinition definition, DatasetSettings settings, Release release) => IsCovered(definition, settings.YearsBack ?? 0, release);
+
+    /// <summary>Whether it is only of a year before this one, which no price for today needs.</summary>
+    private bool IsEarlier(SourceDefinition definition, Release release) => !IsCovered(definition, 0, release);
+
+    private bool IsCovered(SourceDefinition definition, int yearsBack, Release release)
     {
         // A file that dates itself can be about a year its link does not name; one that holds until the next covers
         // every year after its own.
         var datesItself = release.StatedYear is null && definition.Files.Any(f => f.Dates.YearToQuarter);
         var onward = definition.Files.Any(f => f.Dates.LinkYearOnward);
-        return datesItself || onward || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - settings.YearsBack;
+        return datesItself || onward || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - yearsBack;
     }
 
     /// <summary>

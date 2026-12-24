@@ -124,6 +124,10 @@ public sealed class PricingEngine
         _systems.Where(s => s.BaseDatasets.All(d => data.Serves(d).Any(r => r.Contains(day))) && data.LoadingOf(s.BaseDatasets.ToHashSet(StringComparer.Ordinal), day).Count == 0)
             .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>The datasets a payment system prices from that have nothing in use for a day.</summary>
+    public IReadOnlyList<string> Missing(Snapshot data, DateOnly day, string system) =>
+        [.. _systems.Single(s => s.Id == system).BaseDatasets.Where(d => !data.Serves(d).Any(r => r.Contains(day)))];
+
     /// <summary>Whether a file that lists codes for a day is still to come, so that a code not found may be in it (ENG-14).</summary>
     public bool ListsLoading(Snapshot data, DateOnly day) => data.LoadingOf(BaseDatasets, day).Count > 0;
 

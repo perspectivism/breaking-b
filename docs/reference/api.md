@@ -3196,7 +3196,7 @@ Response `200`:
     "checkEvery": "1.00:00:00",
     "autoDownload": true,
     "autoPublish": true,
-    "yearsBack": 0,
+    "yearsBack": 1,
     "applyMappingPacks": false,
     "userLoads": true,
     "userLoadYearsBack": null,
@@ -3385,7 +3385,7 @@ Response `200`:
   "warnings": [
     {
       "kind": "held",
-      "text": "1 of Medicare's files is not in use yet and may need you.",
+      "text": "1 of Medicare's files is on hold and may need you.",
       "screen": "releases"
     }
   ],
@@ -3422,7 +3422,7 @@ Response `200`:
       "checkEvery": "1.00:00:00",
       "autoDownload": true,
       "autoPublish": true,
-      "yearsBack": 0,
+      "yearsBack": 1,
       "applyMappingPacks": false,
       "userLoads": true,
       "userLoadYearsBack": null,
@@ -3514,7 +3514,7 @@ Response `200`:
       "checkEvery": "1.00:00:00",
       "autoDownload": true,
       "autoPublish": true,
-      "yearsBack": 0,
+      "yearsBack": 1,
       "applyMappingPacks": false,
       "userLoads": true,
       "userLoadYearsBack": null,
@@ -3592,7 +3592,7 @@ Response `200`:
       "checkEvery": "1.00:00:00",
       "autoDownload": true,
       "autoPublish": true,
-      "yearsBack": 0,
+      "yearsBack": 1,
       "applyMappingPacks": false,
       "userLoads": true,
       "userLoadYearsBack": null,
@@ -3659,7 +3659,7 @@ Apply settings from an exported file (ADM-01)
       "checkEvery": "1.00:00:00",
       "autoDownload": true,
       "autoPublish": true,
-      "yearsBack": 0,
+      "yearsBack": 1,
       "applyMappingPacks": false,
       "userLoads": true,
       "userLoadYearsBack": null,
@@ -7162,7 +7162,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `checkEvery` | string |  | How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days). |
 | `autoDownload` | boolean |  | Whether a new release is downloaded when it is found. |
 | `autoPublish` | boolean |  | Whether a release that passes every check is published without asking. |
-| `yearsBack` | integer |  | Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand. |
+| `yearsBack` | integer |  | Calendar years loaded before the current one, from 0 to 3, after the current one's files. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand. |
 | `applyMappingPacks` | boolean |  | Whether a mapping pack's definitions are used without an Admin's approval. |
 | `userLoads` | boolean |  | Whether signed-in users may load releases from the catalog. |
 | `userLoadYearsBack` | integer |  | How many calendar years back users may load, from 0; empty is no limit. |
@@ -8252,6 +8252,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `saving` | boolean | yes | Whether its file has arrived and is being checked and saved to the database, rather than downloaded. |
 | `checking` | boolean | yes | Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read. |
 | `systems` | [SystemLoad](#systemload)[] | yes | Each payment system, with whether it can price today yet. |
+| `earlierYears` | integer[] | yes | Years before this one whose files are still being loaded in the background, after everything for this year. |
+| `earlierPercent` | integer | yes | The part of those earlier years' files that is in, from 0 to 100. |
+| `nextYear` | integer | yes | Next calendar year, once Medicare has published prices for it, which load by themselves; null before. |
 
 ### SetupResponse
 
@@ -8427,6 +8430,7 @@ string (binary)
 | `system` | string | yes |  |
 | `state` | string | yes | ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. |
 | `minutesLeft` | integer | yes | About how many minutes until its files are in; null when they are, or while that is not known. |
+| `reason` | string | yes | For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. |
 
 ### SystemPricingDates
 

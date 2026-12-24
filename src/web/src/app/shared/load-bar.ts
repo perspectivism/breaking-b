@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { type LoadProgress, loadEnded } from '../core/setup-load';
+import { type LoadProgress, loadEnded, stillLoading } from '../core/setup-load';
 import { systemName } from '../results/view';
 import { Status, type StatusKind } from './status';
 
@@ -13,6 +13,48 @@ const states: Readonly<Record<string, { readonly kind: StatusKind; readonly text
 const order = ['ready', 'loading', 'waiting', 'missing'];
 /** Ready first and those not coming last; between them the soonest first. */
 const late = (state: string): number => (state === 'ready' ? 0 : state === 'missing' ? 2 : 1);
+
+/**
+ * Why a service has no prices once the load has ended. The first three wait for an Admin, so each says what to do and
+ * where; the others come by themselves.
+ */
+const reasons: Readonly<
+  Record<
+    string,
+    {
+      readonly why: string;
+      readonly one?: string;
+      readonly many?: string;
+      readonly link?: string;
+      readonly path?: string;
+    }
+  >
+> = {
+  license: {
+    why: 'Needs a license',
+    one: 'needs a license first.',
+    many: 'need a license first.',
+    link: 'Read and accept it',
+    path: '/admin/licenses',
+  },
+  review: {
+    why: 'A file is on hold',
+    one: 'waits until you check a file.',
+    many: 'wait until you check a file.',
+    link: 'Check it now',
+    path: '/admin/releases',
+  },
+  paused: {
+    why: 'Loading is paused',
+    one: 'is paused in Settings.',
+    many: 'are paused in Settings.',
+    link: 'Open Settings',
+    path: '/admin/settings',
+  },
+  retrying: { why: 'Could not be loaded; trying again' },
+  saving: { why: 'Being saved now' },
+  unpublished: { why: 'Not published by Medicare yet' },
+};
 
 /** The time left in whole minutes: seconds would jump as files of very different sizes come in. */
 export function timeLeft(minutes: number | null): string {
@@ -31,39 +73,41 @@ export function timeLeft(minutes: number | null): string {
   imports: [RouterLink, Status],
   styleUrl: './load-bar.scss',
   template: `
-    <div class="top">
+    <div class="top" [class.ended]="ended()">
       <h2>{{ heading() }}</h2>
       @if (!ended()) {
         <span class="left">{{ left() }}</span>
       }
+      <!-- The button that puts it away, once nothing is left to follow. -->
+      <ng-content />
     </div>
+    @if (busy()) {
+      <div class="track">
+        <progress [value]="part()" max="100" aria-label="Medicare’s prices loaded"></progress>
+        <div class="part" [style.width.%]="part()"></div>
+      </div>
+    }
     @if (ended()) {
       <p>
-        {{
-          missing().length > 0
-            ? (missing().length > 2
-                ? missing().length + ' kinds of service'
-                : missing().join(' and ')) +
-              ' cannot be priced for today yet: ' +
-              (missing().length === 1 ? 'a file it needs is' : 'files they need are') +
-              ' not in use.'
-            : 'You can price claims now. New files from Medicare come in by themselves.'
-        }}
-        @if (missing().length > 0 && !compact()) {
-          <a routerLink="/admin/releases">See why, and what to do</a>
+        {{ outcome().text }}
+        @if (outcome().path) {
+          <a class="follow" [routerLink]="outcome().path">{{ outcome().link }}</a>
         }
       </p>
-      @if (missing().length > 2) {
+      @if (missing().length > 0) {
         <details>
-          <summary>Which ones</summary>
-          <p class="services">{{ missing().join(', ') }}</p>
+          <summary>Which ones, and why</summary>
+          <ul>
+            @for (s of missing(); track s.system) {
+              <li>
+                <span>{{ s.name }}</span>
+                <app-status [kind]="s.kind">{{ s.why }}</app-status>
+              </li>
+            }
+          </ul>
         </details>
       }
     } @else {
-      <div class="track">
-        <progress [value]="percent()" max="100" aria-label="Medicare’s prices loaded"></progress>
-        <div class="part" [style.width.%]="percent()"></div>
-      </div>
       <!-- Always the same lines, so nothing below moves as they change. -->
       <p class="step">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -134,13 +178,30 @@ export class LoadBar {
     const progress = this.progress();
     return progress !== null && loadEnded(progress);
   });
-  protected readonly heading = computed(() =>
-    !this.ended()
-      ? 'Getting Medicare’s prices ready'
-      : this.missing().length > 0
-        ? 'Some of Medicare’s prices are not in use yet'
-        : 'Medicare’s prices are ready',
-  );
+  protected readonly busy = computed(() => {
+    const progress = this.progress();
+    return progress === null || stillLoading(progress);
+  });
+  /** How full the bar is: of the load, then of the services that can be priced, then of the earlier years' files. */
+  protected readonly part = computed(() => {
+    if (!this.ended()) {
+      return this.percent();
+    }
+    return this.missing().length > 0
+      ? Math.round((100 * this.ready().length) / this.systems().length)
+      : Number(this.progress()?.earlierPercent ?? 100);
+  });
+  protected readonly heading = computed(() => {
+    if (!this.ended()) {
+      return 'Getting Medicare’s prices ready';
+    }
+    const [ready, all] = [this.ready().length, this.systems().length];
+    return this.missing().length === 0
+      ? 'Medicare’s prices are ready to use'
+      : ready === 0
+        ? 'No prices are ready to use yet'
+        : `${String(ready)} of ${String(all)} kinds of service are ready to price`;
+  });
   /** What can be priced, in the one line that is always seen. */
   protected readonly sum = computed(() => {
     const [ready, all] = [this.ready().length, this.systems().length];
@@ -186,12 +247,47 @@ export class LoadBar {
           a.name.localeCompare(b.name),
       ),
   );
-  /** Those whose file for today was held or could not be loaded. */
-  protected readonly missing = computed(() =>
-    this.systems()
+  /** Those without prices once the load has ended, what waits for an Admin first, each with why. */
+  protected readonly missing = computed(() => {
+    const known = Object.keys(reasons);
+    return this.systems()
       .filter((s) => s.state === 'missing')
-      .map((s) => s.name),
-  );
+      .map((s) => {
+        const reason = s.reason !== null && known.includes(s.reason) ? s.reason : 'retrying';
+        return { ...s, reason, why: reasons[reason].why };
+      })
+      .sort((a, b) => known.indexOf(a.reason) - known.indexOf(b.reason));
+  });
+  /** What to do once the load has ended, in one line: the first thing that waits for an Admin, or that nothing does. */
+  protected readonly outcome = computed((): { text: string; link?: string; path?: string } => {
+    const missing = this.missing();
+    if (missing.length === 0) {
+      const years = (this.progress()?.earlierYears ?? []).map(String).join(' and ');
+      return {
+        text: years
+          ? `You can price claims now. Medicare’s files for ${years} are still loading in the background.`
+          : 'You can price claims now. New files from Medicare come in by themselves.',
+      };
+    }
+    const says = reasons[missing[0].reason];
+    const names = missing.filter((s) => says.path === undefined || s.reason === missing[0].reason);
+    const one = names.length === 1;
+    const who = one ? names[0].name : `${String(names.length)} kinds of service`;
+    // During setup the licenses are on the same page, and no other page opens yet.
+    if (this.compact() && missing[0].reason === 'license') {
+      return { text: `${who} ${one ? 'loads' : 'load'} once you accept the licenses above.` };
+    }
+    if (this.compact() && says.path !== undefined) {
+      return {
+        text: `${who} ${one ? 'is' : 'are'} not ready yet. Finish setup now; Breaking B then shows what to do.`,
+      };
+    }
+    return says.path === undefined
+      ? {
+          text: `Breaking B is still getting prices for ${who}. You do not need to do anything: this page updates by itself when they are ready to use.`,
+        }
+      : { text: `${who} ${(one ? says.one : says.many) ?? ''}`, link: says.link, path: says.path };
+  });
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));
   /** When the first of them opens. */
@@ -203,7 +299,7 @@ export class LoadBar {
     const time = soonest === 1 ? 'a minute' : `${String(soonest)} minutes`;
     return short
       ? `The first come in about ${time}.`
-      : `The first prices are ready in about ${time}.`;
+      : `The first prices are ready to use in about ${time}.`;
   }
   protected readonly said = computed(() => {
     if (this.ended()) {

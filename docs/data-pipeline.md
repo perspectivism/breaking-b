@@ -80,7 +80,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 ## What gets loaded
 
-**Coverage window (ING-22).** Every release listed for this calendar year and later ones; an Admin can add earlier years. A file that dates itself, such as the current ZIP code file, always counts as this year's, and so does one that holds until the next, such as the anesthesia base units.
+**Coverage window (ING-22).** Every release listed for last calendar year, this one and later ones; an Admin can choose no earlier year, or up to three. Earlier years load once every dataset has this year's, so they never keep today's prices waiting ([ADR 0066](adr/0066-last-year-by-default.md)). A file that dates itself, such as the current ZIP code file, always counts as this year's, and so does one that holds until the next, such as the anesthesia base units.
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. So does a file kept without its CPT rows once a license covers them ([data licensing](data-licensing.md#license-pages)). A version CMS replaced before Breaking B first saw it cannot be recovered.
 
@@ -350,7 +350,7 @@ An Admin changes these in administration; they are stored as `ingestion` in `ops
 | Check every                          | 24 hours                |
 | Download automatically               | On                      |
 | Publish automatically                | On                      |
-| Earlier years to load                | 0                       |
+| Earlier years to load                | 1                       |
 | Apply mapping packs without approval | Off                     |
 | Users may load data                  | On, any year            |
 | Applications that may load data      | None                    |

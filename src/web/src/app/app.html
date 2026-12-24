@@ -73,12 +73,11 @@
               </p>
             }
             @defer {
-              <app-load-bar [progress]="load.progress" />
-            }
-            @if (!load.running) {
-              <div class="foot">
-                <button type="button" (click)="setupLoad.dismiss(); focusMain()">Dismiss</button>
-              </div>
+              <app-load-bar [progress]="load.progress">
+                @if (load.progress && !stillLoading(load.progress)) {
+                  <button type="button" (click)="setupLoad.dismiss(); focusMain()">Dismiss</button>
+                }
+              </app-load-bar>
             }
           </div>
         }

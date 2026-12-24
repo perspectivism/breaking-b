@@ -544,6 +544,66 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?dataset=synthetic-queued"))).GetProperty("releases").EnumerateArray()).GetProperty("queued").GetBoolean();
     }
 
+    // What the bar says once the load has ended: why each file is missing, and so whether anyone must do something (ADM-10).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    public async Task A_dataset_without_prices_says_why()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        (string Id, string? Status, string? Reason, string Detail, bool File, string Expected)[] cases =
+        [
+            ("approval", "held", "approval", "It waits for approval.", true, "review"),
+            ("asked", "held", "validation", "A check failed.", true, "saving"),
+            ("failed", null, null, "", false, "retrying"),
+            ("kept", "held", "file", "It has no rows that are kept without a license.", true, "license"),
+            ("license", "held", "license", "An Admin has not accepted its license.", false, "license"),
+            ("none", null, null, "", false, "unpublished"),
+            ("offline", "held", "file", "The website did not answer.", false, "retrying"),
+            ("unreadable", "held", "file", "It could not be read.", true, "review"),
+        ];
+        await using var transaction = await connection.BeginTransactionAsync(Http.Cancel);
+        foreach (var (id, status, reason, detail, file, _) in cases)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO release.dataset (id, title, loadable, may_retrieve, checked_at, failed_runs) VALUES ('why-' || @id, 'Why', true, true, now(), CASE WHEN @id = 'failed' THEN 1 ELSE 0 END)", new { id });
+            if (status is null)
+            {
+                continue;
+            }
+
+            var release = await connection.QuerySingleAsync<Guid>(
+                """
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+                VALUES ('why-' || @id, 'Why', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/w.zip', @status, 'downloaded', @reason, @detail) RETURNING id
+                """,
+                new { id, status, reason, detail });
+            if (file)
+            {
+                await connection.ExecuteAsync(
+                    """
+                    WITH terms AS (
+                      INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+                      VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, false) RETURNING id)
+                    INSERT INTO release.artifact (release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+                    SELECT @release, 'w.zip', 'https://www.cms.gov/a', 'https://www.cms.gov/w.zip', repeat('a', 64), 1, 'download', id, now() FROM terms
+                    """,
+                    new { release });
+            }
+
+            if (id == "asked")
+            {
+                await connection.ExecuteAsync("INSERT INTO ops.release_command (release_id, action, requested_by) VALUES (@release, 'retry', 'test')", new { release });
+            }
+        }
+
+        var why = await BreakingB.Admin.MissingPrices.ReadAsync(connection, new DateOnly(2026, 6, 1));
+        Assert.Equal(cases.Select(c => (c.Id, c.Expected)), cases.Select(c => (c.Id, why["why-" + c.Id])));
+
+        // What waits for a person is said before what comes by itself.
+        Assert.Equal("license", BreakingB.Admin.MissingPrices.Of(["unpublished", "retrying", "license", "review"]));
+        Assert.Equal("saving", BreakingB.Admin.MissingPrices.Of([]));
+    }
+
     // Only an accepted license lets more of a file in: withdrawing one, or showing CPT content elsewhere, makes nothing wait (ENG-14).
     [Fact]
     [Trait("Req", "ENG-14")]

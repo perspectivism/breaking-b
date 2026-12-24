@@ -77,7 +77,7 @@ describe('App', () => {
     const page = await signedIn({ roles: ['Admin'], heldReleases: 2, openNotices: 1 });
     const banners = [...page.querySelectorAll('.banner')];
     expect(banners.map((b) => b.querySelector('app-status')?.textContent.trim())).toEqual([
-      '2 of Medicare’s files are not in use yet.',
+      '2 of Medicare’s files are on hold.',
       '1 notice needs a look.',
     ]);
     expect(banners.map((b) => b.querySelector('a')?.getAttribute('href'))).toEqual([
@@ -96,6 +96,7 @@ describe('App', () => {
       current: 'ZIP codes',
       checking: true,
       systems: [],
+      earlierYears: [],
       percent: 30,
       minutesLeft: 4,
       saving: false,

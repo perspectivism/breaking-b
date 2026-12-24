@@ -76,7 +76,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
         var dates = page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" });
         await Expect(dates.GetByRole(AriaRole.Row)).Not.ToHaveCountAsync(1);
-        await Expect(page.GetByText("1 of Medicare's files is not in use yet and may need you.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("1 of Medicare's files is on hold and may need you.", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     // Supplying a file answers beside its button, and a long file name breaks rather than widening the page (RESP-01).
@@ -666,11 +666,21 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Options", Level = 2 })).ToBeVisibleAsync();
         await Expect(admin.GetByText("CPT codes shown in: Web app")).ToBeVisibleAsync();
+        var year = DateTime.UtcNow.Year;
+        await Expect(admin.GetByText("choose Administration at the top of the page, then Settings or Licenses", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText($"prices for {year + 1}", new() { Exact = false }).First).ToBeVisibleAsync();
         var every = admin.GetByLabel("Check each dataset every, in hours (1 to 744)");
         await Expect(every).ToBeHiddenAsync();
         await admin.GetByText("Change defaults").ClickAsync();
         // Earlier years stop where claims are filed (42 CFR 424.44(a)(1)); older ones load on demand.
-        await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(["None", "1 year", "2 years", "3 years"]);
+        await Expect(admin.GetByLabel("Earlier years to load").Locator("option")).ToHaveTextAsync(
+            ["None", $"{year - 1}", $"{year - 2} and {year - 1}", $"{year - 3} to {year - 1}"]);
+        await Expect(admin.GetByLabel("Earlier years to load").Locator("option:checked")).ToHaveTextAsync($"{year - 1}");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } setup)
+        {
+            await admin.ScreenshotAsync(new() { Path = Path.Combine(setup, "finish.png"), FullPage = true });
+        }
+
         await every.FillAsync("0");
         await Expect(admin.Locator("#setup-every-error")).ToHaveCountAsync(0);
 
@@ -711,7 +721,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready|Some of Medicare’s prices are not in use yet)$") })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready to use|No prices are ready to use yet|\\d+ of \\d+ kinds of service are ready to price)$") })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
 
         // Every license ticked was accepted.
@@ -957,10 +967,60 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         // The load ends without the files: never called ready, with the way to the reason. What Price claim waited for is over.
         await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");
         await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Some of Medicare’s prices are not in use yet" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(admin.GetByRole(AriaRole.Link, new() { Name = "See why, and what to do" }).First).ToHaveAttributeAsync("href", "/admin/releases");
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "No prices are ready to use yet" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("this page updates by itself when they are ready to use");
+        await Expect(admin.Locator("app-load-bar details")).Not.ToHaveAttributeAsync("open", "");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            foreach (var width in new[] { 1280, 375 })
+            {
+                await admin.SetViewportSizeAsync(width, 800);
+                await admin.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
+                await admin.ScreenshotAsync(new() { Path = Path.Combine(look, $"ended-{width}.png") });
+            }
+
+            await admin.SetViewportSizeAsync(1280, 800);
+        }
+
         await Expect(waits).ToBeEmptyAsync(new() { Timeout = 15_000 });
         await admin.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
+        // While anything is on its way the bar stays, and nothing hides it; then Dismiss stands in the corner, on the heading's line.
+        var dismiss = admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" });
+        var bar = admin.Locator("app-load-bar .track");
+        await Expect(bar).ToBeVisibleAsync();
+        await Expect(dismiss).ToHaveCountAsync(0);
+        var earlier = "[2025]";
+        await admin.RouteAsync("**/api/v1/admin/setup/progress", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = $$"""{"files":9,"done":2,"total":2,"percent":100,"minutesLeft":null,"current":null,"saving":false,"checking":true,"earlierYears":{{earlier}},"earlierPercent":40,"nextYear":null,"systems":[{"system":"dmepos","state":"ready","minutesLeft":null,"reason":null}]}""",
+        }));
+        foreach (var years in new[] { "[2025]", "[]" })
+        {
+            earlier = years;
+            await admin.ReloadAsync();
+            await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Medicare’s prices are ready to use" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(bar).ToHaveCountAsync(years == "[]" ? 0 : 1);
+            await Expect(dismiss).ToHaveCountAsync(years == "[]" ? 1 : 0);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } ready)
+            {
+                foreach (var width in new[] { 375, 1280 })
+                {
+                    await admin.SetViewportSizeAsync(width, 800);
+                    await admin.ScreenshotAsync(new() { Path = Path.Combine(ready, $"ready-{(years == "[]" ? "all" : "earlier")}-{width}.png") });
+                }
+            }
+        }
+
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            var gap = await admin.EvaluateAsync<double>(
+                "() => { const [h, b] = ['.load h2', '.load .top button'].map(s => document.querySelector(s).getBoundingClientRect()); return b.top < h.bottom && b.left >= h.right ? 1 : 0; }");
+            Assert.True(gap == 1, $"Dismiss is not beside the heading at {width}.");
+        }
+
+        await admin.SetViewportSizeAsync(1280, 800);
         await admin.GetByRole(AriaRole.Button, new() { Name = "Dismiss" }).PressAsync("Enter");
         await Expect(admin.Locator("#main")).ToBeFocusedAsync();
         // The header stays in view.

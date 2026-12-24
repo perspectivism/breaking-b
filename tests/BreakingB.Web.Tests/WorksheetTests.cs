@@ -2207,7 +2207,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task Duplicate_mid_screen_moves_nothing_and_the_resting_ZIP_hint_is_not_announced()
     {
         var page = await OpenAsync();
-        await Expect(page.GetByText("Where the service was given.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Where the service is given.")).ToBeVisibleAsync();
         await Expect(page.Locator("#zip-where")).ToHaveTextAsync(string.Empty);
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         await AddLineAsync(page);
@@ -2377,7 +2377,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var zip = page.GetByLabel("ZIP code");
         await Expect(zip).Not.ToHaveAttributeAsync("aria-invalid", "true");
         await page.Locator("#price").ClickAsync();
-        await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).ToHaveTextAsync("Enter the ZIP code where the service was given or, for equipment, where the patient lives.");
+        await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).ToHaveTextAsync("Enter the ZIP code where the service is given or, for equipment, where the patient lives.");
         await Expect(zip).ToBeFocusedAsync();
         await Expect(zip).ToHaveAttributeAsync("aria-invalid", "true");
 
@@ -2397,7 +2397,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task The_ZIP_code_field_is_described_by_its_resting_hint()
     {
         var page = await OpenAsync();
-        await Expect(page.GetByLabel("ZIP code")).ToHaveAccessibleDescriptionAsync("Where the service was given.");
+        await Expect(page.GetByLabel("ZIP code")).ToHaveAccessibleDescriptionAsync("Where the service is given.");
     }
 
     // A physician's service has the most rates and totals: the setting and the clinician's status each split them.

@@ -6,7 +6,7 @@ import { type SetupDone, SetupWizard } from './admin/setup-wizard';
 import { Api } from './api/api';
 import { AccountService } from './core/account';
 import { DataWatch } from './core/data-watch';
-import { SetupLoad } from './core/setup-load';
+import { SetupLoad, stillLoading } from './core/setup-load';
 import { LoadBar } from './shared/load-bar';
 import { Status } from './shared/status';
 import { drawWhole } from './shell/draw';
@@ -56,6 +56,7 @@ function remembered(): readonly string[] {
   host: { '(document:keydown)': 'key($event)' },
 })
 export class App {
+  protected readonly stillLoading = stillLoading;
   protected readonly draw = drawWhole();
   protected readonly account = inject(AccountService);
   protected readonly setupLoad = inject(SetupLoad);
@@ -110,7 +111,7 @@ export class App {
       ...(held > 0
         ? [
             {
-              text: `${String(held)} of Medicare’s files ${held === 1 ? 'is' : 'are'} not in use yet.`,
+              text: `${String(held)} of Medicare’s files ${held === 1 ? 'is' : 'are'} on hold.`,
               link: 'See why, and what to do',
               path: '/admin/releases',
             },

@@ -127,7 +127,8 @@ internal sealed class Bench : IAsyncDisposable
             DO $$ BEGIN CREATE ROLE {Role} IN ROLE app_reader, ingestion_writer, ops_reader;
             EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$
             """);
-        await bench.SetAsync(new IngestionSettings());
+        // This year only, so earlier ones are there for a test to ask for; a test of the window sets it.
+        await bench.SetAsync(new IngestionSettings { YearsBack = 0 });
         return bench;
     }
 

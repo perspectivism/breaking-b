@@ -23,7 +23,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `checkEvery` | duration | `"1.00:00:00"` | How often each dataset is checked, as days.hours:minutes:seconds, from 1 to 744 hours (31 days). |
 | `autoDownload` | true or false | `true` | Whether a new release is downloaded when it is found. |
 | `autoPublish` | true or false | `true` | Whether a release that passes every check is published without asking. |
-| `yearsBack` | whole number | `0` | Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand. |
+| `yearsBack` | whole number | `1` | Calendar years loaded before the current one, from 0 to 3, after the current one's files. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand. |
 | `applyMappingPacks` | true or false | `false` | Whether a mapping pack's definitions are used without an Admin's approval. |
 | `userLoads` | true or false | `true` | Whether signed-in users may load releases from the catalog. |
 | `userLoadYearsBack` | whole number, optional | empty | How many calendar years back users may load, from 0; empty is no limit. |

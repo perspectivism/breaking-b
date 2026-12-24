@@ -517,6 +517,7 @@ It opens on one page with one main button (ADM-10):
 | [                     Accept all and start pricing                         ] |
 | Choosing this accepts every license above and confirms its statements.       |
 | Prefer to choose? Choose licenses and settings                               |
+| You can change them later under Administration.                             |
 | Getting Medicare's prices ready                      About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
@@ -533,7 +534,7 @@ The button waits until every license's text has been read, which comes before an
 | > You can price <n> of <n> kinds of service now.                             |
 ```
 
-The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading says so instead of "ready", with a link to Releases; more than two are counted, and named under **Which ones**. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
+The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading counts those that can, and one line says what to do: a link to the license, held file or setting that an Admin must see to, or that nothing needs doing because the files come by themselves. **Which ones, and why** is folded under it. The message updates by itself. The bar stays while anything is still on its way, an earlier year's files included; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 

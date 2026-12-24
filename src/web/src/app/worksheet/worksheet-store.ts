@@ -197,7 +197,7 @@ export class WorksheetStore {
             field: 'zip' as const,
             line: null,
             message:
-              'Enter the ZIP code where the service was given or, for equipment, where the patient lives.',
+              'Enter the ZIP code where the service is given or, for equipment, where the patient lives.',
           },
         ]
       : []),

@@ -162,7 +162,7 @@ public sealed record AdminStatus(
         {
             warnings.Add(reason == "license"
                 ? new("license", $"{Files(count, "waits", "wait")} for a license nobody has accepted.", "licenses")
-                : new("held", $"{Files(count, "is", "are")} not in use yet and may need you.", "releases"));
+                : new("held", $"{Files(count, "is", "are")} on hold and may need you.", "releases"));
         }
 
         if (cpt.Withdrawn is { } withdrawn)
@@ -207,7 +207,10 @@ public sealed record SetupProgress(
     [property: Description("The dataset being loaded for the first time.")] string? Current,
     [property: Description("Whether its file has arrived and is being checked and saved to the database, rather than downloaded.")] bool Saving,
     [property: Description("Whether the check of a first dataset has begun. License texts are read before any, so one still missing then could not be read.")] bool Checking,
-    [property: Description("Each payment system, with whether it can price today yet.")] IReadOnlyList<SystemLoad> Systems)
+    [property: Description("Each payment system, with whether it can price today yet.")] IReadOnlyList<SystemLoad> Systems,
+    [property: Description("Years before this one whose files are still being loaded in the background, after everything for this year.")] IReadOnlyList<int> EarlierYears,
+    [property: Description("The part of those earlier years' files that is in, from 0 to 100.")] int EarlierPercent,
+    [property: Description("Next calendar year, once Medicare has published prices for it, which load by themselves; null before.")] int? NextYear)
 {
     public const string Ready = "ready";
     public const string Loading = "loading";
@@ -215,7 +218,8 @@ public sealed record SetupProgress(
     public const string Missing = "missing";
 
     /// <param name="ready">The payment systems whose prices for today are in.</param>
-    public static SetupProgress Of(LoadProgress load, IReadOnlyList<BreakingB.Engine.SystemDates> systems, IReadOnlySet<string> ready)
+    /// <param name="why">Why a payment system has none, once the load has ended.</param>
+    public static SetupProgress Of(LoadProgress load, IReadOnlyList<BreakingB.Engine.SystemDates> systems, IReadOnlySet<string> ready, Func<string, string> why)
     {
         var ended = load.Total > 0 && load.Done == load.Total;
         return new SetupProgress(
@@ -230,15 +234,18 @@ public sealed record SetupProgress(
                     // Its files may be in and not in use yet, which takes moments.
                     : load.Current is { } current && s.Datasets.Contains(current.Id) || (load.Total > 0 && left.Count == 0) ? Loading
                     : Waiting,
-                    ready.Contains(s.System) ? null : left.Max(d => load.Left[d]));
-            })]);
+                    ready.Contains(s.System) ? null : left.Max(d => load.Left[d]),
+                    ended && !ready.Contains(s.System) ? why(s.System) : null);
+            })],
+            load.EarlierYears, load.EarlierPercent, load.NextYear);
     }
 }
 
 public sealed record SystemLoad(
     string System,
     [property: Description("ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today.")] string State,
-    [property: Description("About how many minutes until its files are in; null when they are, or while that is not known.")] int? MinutesLeft);
+    [property: Description("About how many minutes until its files are in; null when they are, or while that is not known.")] int? MinutesLeft,
+    [property: Description("For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise.")] string? Reason);
 
 public sealed record JobCounts(int Queued, int Running);
 

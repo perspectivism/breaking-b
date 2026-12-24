@@ -20,6 +20,12 @@ h3 {
   gap: var(--space-1) var(--space-4);
   align-items: baseline;
   justify-content: space-between;
+
+  // With the button in the corner, where the time left stood; a long heading wraps beside it.
+  &.ended {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
 }
 
 .left {
@@ -63,6 +69,11 @@ summary {
     -webkit-line-clamp: 2;
     white-space: normal;
   }
+}
+
+// A link after a sentence, on the same line.
+.follow {
+  margin-inline-start: var(--space-2);
 }
 
 .services {

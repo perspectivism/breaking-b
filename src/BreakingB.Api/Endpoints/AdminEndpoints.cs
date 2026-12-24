@@ -119,7 +119,11 @@ public static class AdminEndpoints
         var load = await LoadProgress.ReadAsync(connection, clock.GetUtcNow());
         var data = snapshots.Current ?? new BreakingB.Engine.Snapshot();
         var engine = BreakingB.Engine.PricingEngine.Standard;
-        return TypedResults.Ok(SetupProgress.Of(load, engine.PricingDates(data), engine.Ready(data, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))));
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var reasons = await MissingPrices.ReadAsync(connection, today);
+        return TypedResults.Ok(SetupProgress.Of(
+            load, engine.PricingDates(data), engine.Ready(data, today),
+            system => MissingPrices.Of(engine.Missing(data, today, system).Select(d => reasons.GetValueOrDefault(d, MissingPrices.Unpublished)))));
     }
 
     private static async Task<SetupResponse> SetupBodyAsync(NpgsqlConnection connection, IConfiguration configuration, TimeProvider clock)

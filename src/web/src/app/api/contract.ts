@@ -8621,7 +8621,7 @@ export interface components {
       userLoadYearsBack?: null | number | string;
       /**
        * Format: int32
-       * @description Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.
+       * @description Calendar years loaded before the current one, from 0 to 3, after the current one's files. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.
        */
       yearsBack?: number | string;
     };
@@ -9750,6 +9750,13 @@ export interface components {
       done: number | string;
       /**
        * Format: int32
+       * @description The part of those earlier years' files that is in, from 0 to 100.
+       */
+      earlierPercent: number | string;
+      /** @description Years before this one whose files are still being loaded in the background, after everything for this year. */
+      earlierYears: (number | string)[];
+      /**
+       * Format: int32
        * @description Files loaded and in use so far.
        */
       files: number | string;
@@ -9758,6 +9765,11 @@ export interface components {
        * @description About how many minutes are left, at this instance's own speed so far; null while that is not known.
        */
       minutesLeft: null | number | string;
+      /**
+       * Format: int32
+       * @description Next calendar year, once Medicare has published prices for it, which load by themselves; null before.
+       */
+      nextYear: null | number | string;
       /**
        * Format: int32
        * @description The part of the work done, from 0 to 100, by how long each dataset takes to download and save.
@@ -9981,6 +9993,8 @@ export interface components {
        * @description About how many minutes until its files are in; null when they are, or while that is not known.
        */
       minutesLeft: null | number | string;
+      /** @description For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. */
+      reason: null | string;
       /** @description ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. */
       state: string;
       system: string;

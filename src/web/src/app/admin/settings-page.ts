@@ -121,7 +121,7 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
               <option [value]="y" [selected]="y === +(i.yearsBack ?? 0)">{{ yearsText(y) }}</option>
             }
           </select>
-          <p id="years-back-hint" class="hint">{{ yearsHint }}</p>
+          <p id="years-back-hint" class="hint">{{ yearsHint(+(i.yearsBack ?? 0)) }}</p>
           @if (checks.error('years-back'); as message) {
             <p class="error" id="years-back-error">{{ message }}</p>
           }

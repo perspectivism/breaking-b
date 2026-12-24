@@ -13,9 +13,12 @@ namespace BreakingB.Admin;
 /// <param name="Current">The dataset being loaded for the first time.</param>
 /// <param name="Saving">Whether its file has arrived and is being checked and saved, rather than downloaded.</param>
 /// <param name="Checking">Whether any dataset's check has begun.</param>
+/// <param name="EarlierYears">The years before this one whose files are still to come: they load after everything for this year.</param>
+/// <param name="EarlierPercent">The part of those years' files that is in, from 0 to 100.</param>
+/// <param name="NextYear">Next year, once Medicare has published prices for it; null before.</param>
 /// <param name="Left">The datasets not done yet, with about how many minutes until each is; null while that is not known.</param>
 public sealed record LoadProgress(
-    int Files, int Done, int Total, int Percent, int? MinutesLeft, (string Id, string Title)? Current, bool Saving, bool Checking, IReadOnlyDictionary<string, int?> Left)
+    int Files, int Done, int Total, int Percent, int? MinutesLeft, (string Id, string Title)? Current, bool Saving, bool Checking, IReadOnlyList<int> EarlierYears, int EarlierPercent, int? NextYear, IReadOnlyDictionary<string, int?> Left)
 {
     // What payment systems price from (ENG-11), that of most claims first, which every other dataset is checked against: a
     // first load makes each system ready as early as it can.
@@ -97,9 +100,33 @@ public sealed record LoadProgress(
         var started = datasets.Min(d => d.Listed);
         var pace = started is { } from && now - from < Recent ? new Pace((current.Listed ?? now) - from, current.Listed is { } since ? now - since : TimeSpan.Zero) : (Pace?)null;
         var (percent, left) = Estimate([.. datasets.Select(d => (d.Id, d.Done))], current.Id, pace, datasets.Where(d => d.Checked).Sum(d => (double)Share(d.Id)));
+        var (earlier, earlierPercent) = await EarlierYearsAsync(connection, now.Year);
         return new LoadProgress(
             files, datasets.Count(d => d.Done), datasets.Count, percent, left.Count == 0 ? null : left.Values.Max(), current.Id is null ? null : (current.Id, current.Title), saving,
-            datasets.Any(d => d.Checked || d.Listed is not null), left);
+            datasets.Any(d => d.Checked || d.Listed is not null), earlier, earlierPercent, await NextYearAsync(connection, now.Year + 1), left);
+    }
+
+    // Only what prices are read from says so: a fiscal year's wage index comes out months before.
+    private static async Task<int?> NextYearAsync(NpgsqlConnection connection, int year) =>
+        await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (SELECT FROM release.release
+              WHERE dataset_id = ANY (@First) AND coalesce(stated_year, year) = @year AND status NOT IN ('rejected', 'rolled_back'))
+            """,
+            new { First, year }) ? year : null;
+
+    private static async Task<(IReadOnlyList<int> Years, int Percent)> EarlierYearsAsync(NpgsqlConnection connection, int year)
+    {
+        var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+        var listed = await connection.QueryAsync<(string Dataset, int Year, bool Waits)>(
+            """
+            SELECT r.dataset_id, coalesce(r.stated_year, r.year), r.status IN ('discovered', 'downloaded', 'parsed', 'validated', 'staged')
+            FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
+            WHERE d.loadable AND r.last_listed_at = d.checked_at AND coalesce(r.stated_year, r.year) < @year
+            """,
+            new { year });
+        var covered = listed.Where(r => settings.AutoDownload && settings.For(r.Dataset) is { Paused: false } own && r.Year >= year - own.YearsBack).ToList();
+        return ([.. covered.Where(r => r.Waits).Select(r => r.Year).Distinct().Order()], covered.Count == 0 ? 100 : 100 * covered.Count(r => !r.Waits) / covered.Count);
     }
 
     /// <summary>

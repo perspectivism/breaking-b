@@ -14,8 +14,9 @@ export interface SetupLoadState {
   readonly running: boolean;
 }
 
-/** How often the load is looked at, in milliseconds. */
+/** How often the load is looked at, in milliseconds: while it runs, and once it ended without some prices. */
 const every = 5000;
+const everyAfter = 30_000;
 const key = 'breaking-b.setup-load';
 
 /** Whether everything Breaking B set out to load has been. */
@@ -24,8 +25,21 @@ export function loadEnded(progress: LoadProgress): boolean {
 }
 
 /**
+ * Whether anything is still on its way: this year's files, one that is tried again or being saved, or an earlier year's.
+ * What waits for an Admin or for Medicare does not count, so its message can be put away.
+ */
+export function stillLoading(progress: LoadProgress): boolean {
+  return (
+    !loadEnded(progress) ||
+    progress.earlierYears.length > 0 ||
+    progress.systems.some((s) => s.reason === 'retrying' || s.reason === 'saving')
+  );
+}
+
+/**
  * The load of Medicare's files after setup (ADM-10, ADR 0063). It began when Breaking B started and goes on with what
- * the accepted licenses let in, so it is followed here, above every screen, until it ends; a reload keeps following.
+ * the accepted licenses let in, so it is followed here, above every screen, until every service can be priced or the
+ * message is dismissed; a reload keeps following.
  */
 @Injectable({ providedIn: 'root' })
 export class SetupLoad {
@@ -34,6 +48,7 @@ export class SetupLoad {
   private readonly account = inject(AccountService);
   readonly state = signal<SetupLoadState | null>(null);
   private timer: ReturnType<typeof setInterval> | undefined;
+  private pace = 0;
   private systems: string | null = null;
 
   constructor() {
@@ -56,20 +71,31 @@ export class SetupLoad {
   }
 
   dismiss(): void {
-    clearInterval(this.timer);
+    this.lookEvery(0);
     remember(false);
     this.state.set(null);
   }
 
-  private follow(before: string): void {
+  /** Looks again at this pace; 0 stops. */
+  private lookEvery(pace: number): void {
+    if (pace === this.pace) {
+      return;
+    }
     clearInterval(this.timer);
+    this.pace = pace;
+    if (pace > 0) {
+      this.timer = setInterval(() => {
+        if (!document.hidden) {
+          void this.look();
+        }
+      }, pace);
+    }
+  }
+
+  private follow(before: string): void {
     this.systems = null;
     this.state.set({ before, progress: null, running: true });
-    this.timer = setInterval(() => {
-      if (!document.hidden) {
-        void this.look();
-      }
-    }, every);
+    this.lookEvery(every);
     void this.look();
   }
 
@@ -81,7 +107,7 @@ export class SetupLoad {
       return; // The next look says.
     }
     const state = this.state();
-    if (!state?.running) {
+    if (state === null) {
       return;
     }
     const running = !loadEnded(progress);
@@ -90,13 +116,20 @@ export class SetupLoad {
     const systems = progress.systems.map((s) => s.system + s.state).join();
     const more = this.systems !== null && systems !== this.systems;
     this.systems = systems;
-    if (more || !running) {
+    const ended = state.running && !running;
+    if (more || ended) {
       this.loads.loaded.update((n) => n + 1);
     }
-    if (!running) {
-      clearInterval(this.timer);
-      remember(false);
+    if (ended || (more && !running)) {
       this.account.refresh();
+    }
+    // Without some prices it is not over: a file tried again, approved or let in by a license brings them in. Nor is it
+    // while earlier years load.
+    const unfinished =
+      progress.systems.some((s) => s.state === 'missing') || progress.earlierYears.length > 0;
+    this.lookEvery(running ? every : unfinished ? everyAfter : 0);
+    if (!running && !unfinished) {
+      remember(false);
     }
   }
 }

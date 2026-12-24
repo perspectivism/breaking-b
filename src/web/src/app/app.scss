@@ -133,14 +133,6 @@ main:focus {
     p {
       margin: 0;
     }
-
-    .foot {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2) var(--space-4);
-      align-items: center;
-      justify-content: flex-end;
-    }
   }
 
   // A link after the banner's sentence, on the same line.

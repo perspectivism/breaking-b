@@ -10616,7 +10616,7 @@
               "integer",
               "string"
             ],
-            "description": "Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.",
+            "description": "Calendar years loaded before the current one, from 0 to 3, after the current one\u0027s files. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.",
             "format": "int32"
           },
           "applyMappingPacks": {
@@ -14899,7 +14899,10 @@
           "current",
           "saving",
           "checking",
-          "systems"
+          "systems",
+          "earlierYears",
+          "earlierPercent",
+          "nextYear"
         ],
         "type": "object",
         "properties": {
@@ -14970,6 +14973,37 @@
               "$ref": "#/components/schemas/SystemLoad"
             },
             "description": "Each payment system, with whether it can price today yet."
+          },
+          "earlierYears": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "Years before this one whose files are still being loaded in the background, after everything for this year."
+          },
+          "earlierPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "The part of those earlier years\u0027 files that is in, from 0 to 100.",
+            "format": "int32"
+          },
+          "nextYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "Next calendar year, once Medicare has published prices for it, which load by themselves; null before.",
+            "format": "int32"
           }
         }
       },
@@ -15674,7 +15708,8 @@
         "required": [
           "system",
           "state",
-          "minutesLeft"
+          "minutesLeft",
+          "reason"
         ],
         "type": "object",
         "properties": {
@@ -15694,6 +15729,13 @@
             ],
             "description": "About how many minutes until its files are in; null when they are, or while that is not known.",
             "format": "int32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise."
           }
         }
       },

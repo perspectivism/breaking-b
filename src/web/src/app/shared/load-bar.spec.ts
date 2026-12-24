@@ -12,6 +12,7 @@ const progress = (change: object = {}) => ({
   saving: false,
   checking: false,
   systems: [],
+  earlierYears: [],
   ...change,
 });
 
@@ -69,7 +70,7 @@ describe('the load bar', () => {
       ],
     });
     expect(page.textContent).toContain('Nothing can be priced yet');
-    expect(page.textContent).toContain('The first prices are ready in about 3 minutes.');
+    expect(page.textContent).toContain('The first prices are ready to use in about 3 minutes.');
   });
 
   it('lists the soonest first, whatever loads now [ADM-10]', async () => {
@@ -87,40 +88,68 @@ describe('the load bar', () => {
     ]);
   });
 
-  it('never says ready when a service cannot be priced [ADM-10] [ENG-14]', async () => {
-    const page = await shown({
-      done: 35,
-      total: 35,
-      percent: 100,
-      checking: true,
-      systems: [
-        { system: 'asc', state: 'missing', minutesLeft: null },
-        { system: 'anesthesia', state: 'missing', minutesLeft: null },
-      ],
-    });
-    expect(page.querySelector('h2')?.textContent).toBe(
-      'Some of Medicare’s prices are not in use yet',
-    );
-    expect(page.textContent).toContain('files they need are not in use');
-    expect(page.textContent).not.toContain('prices are ready');
-    expect(page.querySelector('a')?.getAttribute('href')).toBe('/admin/releases');
-  });
-
-  it('counts the services that cannot be priced when they are many, and names them on request [ADM-10]', async () => {
-    const page = await shown({
-      done: 35,
-      total: 35,
-      percent: 100,
-      checking: true,
-      systems: ['asc', 'anesthesia', 'opps'].map((system) => ({
+  /** The load over, with these services left without prices for these reasons, and one that is ready. */
+  const over = (reasons: Readonly<Record<string, string>>) => ({
+    done: 35,
+    total: 35,
+    percent: 100,
+    checking: true,
+    systems: [
+      { system: 'dmepos', state: 'ready', minutesLeft: null, reason: null },
+      ...Object.entries(reasons).map(([system, reason]) => ({
         system,
         state: 'missing',
         minutesLeft: null,
+        reason,
       })),
-    });
-    expect(page.textContent).toContain('3 kinds of service cannot be priced for today yet');
-    expect(page.querySelector('summary')?.textContent).toBe('Which ones');
-    expect(page.querySelector('details')?.textContent).toContain('Anesthesia');
+    ],
+  });
+  const line = (page: HTMLElement) =>
+    page.querySelector('p')?.textContent.replaceAll(/\s+/g, ' ').trim();
+
+  it('says in one line what to do about services without prices, and folds the rest [ADM-10] [ENG-14]', async () => {
+    const page = await shown(over({ asc: 'retrying', opps: 'license', anesthesia: 'review' }));
+    expect(page.querySelector('h2')?.textContent).toBe(
+      '1 of 4 kinds of service are ready to price',
+    );
+    // What waits for an Admin first, with the way there.
+    expect(line(page)).toMatch(
+      /^Hospital outpatient.* needs a license first\. Read and accept it$/,
+    );
+    expect(page.querySelector('p a')?.getAttribute('href')).toBe('/admin/licenses');
+    expect(page.querySelector('details')?.open).toBe(false);
+    expect(page.querySelector('summary')?.textContent).toBe('Which ones, and why');
+    expect([...page.querySelectorAll('li app-status')].map((l) => l.textContent.trim())).toEqual([
+      'Needs a license',
+      'A file is on hold',
+      'Could not be loaded; trying again',
+    ]);
+  });
+
+  it('says that nothing needs doing when the files come by themselves [ADM-10]', async () => {
+    const page = await shown(over({ asc: 'retrying', anesthesia: 'unpublished' }));
+    expect(line(page)).toBe(
+      'Breaking B is still getting prices for 2 kinds of service. You do not need to do anything: this page updates by itself when they are ready to use.',
+    );
+    expect(page.querySelector('a')).toBeNull();
+    // One of three can be priced.
+    expect(page.querySelector('progress')?.value).toBe(33);
+  });
+
+  it('never says ready when nothing is, nor links away from setup [ADM-10]', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(LoadBar);
+    const left = over({ asc: 'license' });
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput(
+      'progress',
+      progress({ ...left, systems: left.systems.slice(1) }),
+    );
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('h2')?.textContent).toBe('No prices are ready to use yet');
+    expect(line(page)).toBe('Ambulatory surgical center loads once you accept the licenses above.');
+    expect(page.querySelector('a')).toBeNull();
   });
 
   it('says it is starting, then that it is done [ADM-10]', async () => {
@@ -129,6 +158,20 @@ describe('the load bar', () => {
     const ended = await shown({ done: 35, total: 35, percent: 100, checking: true });
     expect(ended.textContent).toContain('You can price claims now.');
     expect(ended.querySelector('progress')).toBeNull();
+    TestBed.resetTestingModule();
+    const later = await shown({
+      done: 35,
+      total: 35,
+      percent: 100,
+      checking: true,
+      earlierYears: [2025],
+      earlierPercent: 40,
+    });
+    // The bar goes on for them.
+    expect(later.querySelector('progress')?.value).toBe(40);
+    expect(later.textContent).toContain(
+      'Medicare’s files for 2025 are still loading in the background.',
+    );
   });
 
   it('gives the time left in whole minutes [ADM-10]', () => {

@@ -43,9 +43,36 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal(1234.50m, await UrbanAsync("2026-12-31"));
         Assert.Equal(1250.00m, await UrbanAsync("2027-01-01"));
 
-        await _bench.SetAsync(new IngestionSettings { YearsBack = 1 });
-        await _bench.CheckAsync();
+        // Last year's too, as an instance does unless an Admin chose otherwise; no new check of the pages is due for it.
+        await _bench.SetAsync(new IngestionSettings());
+        await _bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
         Assert.Contains("CY 2025 File (ZIP)", await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-08")]
+    [Trait("Req", "ING-22")]
+    public async Task Last_year_loads_after_every_dataset_has_this_years()
+    {
+        await using var bench = await Bench.CreateAsync("ambulance", "anesthesia");
+        await bench.SetAsync(new IngestionSettings());
+        bench.Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,240.00"));
+        bench.Cms.Links(FakeCms.AmbulancePage, ("CY 2025 File (ZIP)", "/files/zip/cy-2025-file.zip"), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+
+        // When the second dataset is looked at, the first has this year's files and not yet last year's.
+        List<string> during = [];
+        bench.Time.Advance(TimeSpan.FromDays(1));
+        await bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken, answer: async () =>
+        {
+            await using var connection = await bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            var progress = await BreakingB.Admin.LoadProgress.ReadAsync(connection, bench.Time.GetUtcNow());
+            during.Add($"{progress.Done}/{progress.Total} {await bench.StatusAsync("CY 2025 File (ZIP)")} {string.Join(",", progress.EarlierYears)}");
+        });
+        await using var after = await bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2027, (await BreakingB.Admin.LoadProgress.ReadAsync(after, bench.Time.GetUtcNow())).NextYear);
+        // The next year is named only once its files are there: right after New Year there are none for the one after.
+        Assert.Null((await BreakingB.Admin.LoadProgress.ReadAsync(after, new DateTimeOffset(2027, 1, 5, 0, 0, 0, TimeSpan.Zero))).NextYear);
+        Assert.Equal(["1/1 discovered 2025", "2/2 discovered 2025", "2/2 published "], during.Distinct().Where(d => d[0] != '0'));
     }
 
     [Fact]
@@ -175,7 +202,7 @@ public sealed class PipelineTests : IAsyncLifetime
 
         // The original is read again in the meantime; it is not the duplicate.
         await _bench.ExecuteAsync("ALTER TABLE release.release DROP CONSTRAINT broken");
-        await _bench.SetAsync(new IngestionSettings());
+        await _bench.SetAsync(new IngestionSettings { YearsBack = 0 });
         Assert.Equal("Done.", await _bench.ApproveAsync(Cy2026));
         await _bench.CheckAsync();
         Assert.Equal("rejected", await _bench.StatusAsync(Cy2027));
@@ -282,7 +309,7 @@ public sealed class PipelineTests : IAsyncLifetime
               SELECT id, @failed, false, '22 rows added and 22 removed, of 205.' FROM release.release WHERE name = @Cy2026;
             """,
             new { Cy2026, failed });
-        await _bench.SetAsync(new IngestionSettings());
+        await _bench.SetAsync(new IngestionSettings { YearsBack = 0 });
         await _bench.CheckAsync();
         Assert.Equal(then, await _bench.StatusAsync(Cy2026));
     }
@@ -809,7 +836,7 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal("It needs an Admin: It could not be loaded (PostgresException).", await _bench.QueryAsync<string>("SELECT detail FROM release.command_outcome"));
 
         // The same when an operator reads it again.
-        await _bench.SetAsync(new IngestionSettings());
+        await _bench.SetAsync(new IngestionSettings { YearsBack = 0 });
         var id = await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @Cy2026", new { Cy2026 });
         await Assert.ThrowsAsync<AggregateException>(() => _bench.Ingestor.ReprocessAsync(id, Cancel));
     }
@@ -822,7 +849,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.CheckAsync();
         await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
         await _bench.ExecuteAsync("INSERT INTO ops.release_command (release_id, action, requested_by) SELECT id, 'retry', 'admin' FROM release.release WHERE name = @Cy2026", new { Cy2026 });
-        await _bench.SetAsync(new IngestionSettings());
+        await _bench.SetAsync(new IngestionSettings { YearsBack = 0 });
         List("CY 2028 File (ZIP)");
         Cms.File("/files/zip/cy-2028-file.zip", Ambulance("$1,260.00"));
         _bench.Time.Advance(TimeSpan.FromDays(1));

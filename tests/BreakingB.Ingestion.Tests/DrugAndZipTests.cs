@@ -79,6 +79,35 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal(["J0001"], await _bench.ListAsync<string>("SELECT DISTINCT code FROM ref.rate_drug"));
     }
 
+    // Each is compared with the release right after it: the first of the year with one a year later would raise a false alarm.
+    [Fact]
+    [Trait("Req", "ING-08")]
+    [Trait("Req", "ING-22")]
+    public async Task Last_years_quarters_load_newest_first()
+    {
+        List<(string, string)> listed = [];
+        foreach (var (name, dates) in new[]
+        {
+            ("January 2025", "Effective January 1, 2025 through March 31, 2025"),
+            ("April 2025", "Effective April 1, 2025 through June 30, 2025"),
+            ("July 2025", "Effective July 1, 2025 through September 30, 2025"),
+            ("October 2025", "Effective October 1, 2025 through December 31, 2025"),
+            ("January 2026", "Effective January 1, 2026 through March 31, 2026"),
+        })
+        {
+            var path = $"/files/zip/{name.Replace(' ', '-')}.zip";
+            Cms.File(path, Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n", dates: dates), null));
+            // As CMS named the first of 2025.
+            listed.Add((name == "January 2025" ? $"{name} ASP Pricing File" : $"{name} Medicare Part B Payment Limit Files", path));
+        }
+
+        Cms.Links(FakeCms.DrugPage, [.. listed]);
+        await _bench.SetAsync(new BreakingB.Admin.IngestionSettings());
+        await _bench.CheckAsync();
+        Assert.Equal(["January 2026", "October 2025", "July 2025", "April 2025", "January 2025"], (await _bench.ListAsync<string>(
+            "SELECT r.name FROM release.release_event e JOIN release.release r ON r.id = e.release_id WHERE e.to_status = 'published' ORDER BY e.id")).Select(n => string.Join(' ', n.Split(' ')[..2])));
+    }
+
     [Theory]
     [Trait("Req", "ING-06")]
     [InlineData("Effective January 1, 2026 through March 31, 2026", "January", "published")]

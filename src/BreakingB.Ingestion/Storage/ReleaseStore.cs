@@ -120,6 +120,15 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { dataset, listedAt = listedAt.UtcDateTime })];
 
+    /// <summary>The releases the dataset's pages listed at its last check that nothing has loaded yet.</summary>
+    public async Task<IReadOnlyList<Release>> NotLoadedAsync(string dataset) =>
+        [.. await connection.QueryAsync<Release>(
+            $"""
+            SELECT {Columns} FROM release.release r
+            WHERE dataset_id = @dataset AND status = 'discovered' AND last_listed_at = (SELECT checked_at FROM release.dataset WHERE id = @dataset) ORDER BY id
+            """,
+            new { dataset })];
+
     public async Task<IReadOnlyList<Release>> InterruptedAsync(string dataset) =>
         [.. await connection.QueryAsync<Release>(
             $"""

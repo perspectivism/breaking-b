@@ -31,8 +31,8 @@ public sealed record IngestionSettings
     public bool AutoPublish { get; init; } = true;
 
     /// <summary>Calendar years loaded before the current one.</summary>
-    [Description("Calendar years loaded before the current one, from 0 to 3. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.")]
-    public int YearsBack { get; init; }
+    [Description("Calendar years loaded before the current one, from 0 to 3, after the current one's files. Claims are filed within a year of the date of service (42 CFR 424.44(a)(1)); older years load on demand.")]
+    public int YearsBack { get; init; } = 1;
 
     /// <summary>Whether a mapping pack that passes every check is applied without asking (ING-15).</summary>
     [Description("Whether a mapping pack's definitions are used without an Admin's approval.")]

@@ -274,6 +274,7 @@ const followEvery = 3000;
                 <button type="button" class="link" [attr.aria-disabled]="busy()" (click)="choose()">
                   Choose licenses and settings
                 </button>
+                You can change them later under Administration.
               </p>
               <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
               <div class="loading-files">
@@ -331,7 +332,10 @@ const followEvery = 3000;
         }
         @case ('options') {
           <h2>Options</h2>
-          <p>These suit most instances. You can change each later in Administration.</p>
+          <p>
+            These suit most people. To change any of them later, choose Administration at the top of
+            the page, then Settings or Licenses.
+          </p>
           <ul>
             <li>
               Licenses:
@@ -339,16 +343,18 @@ const followEvery = 3000;
             </li>
             @if (cpt()) {
               <li>CPT codes shown in: {{ channelList() }}</li>
-              <li>
-                <label>
+              <li class="choice">
+                <label class="check">
                   <input
                     type="checkbox"
                     [checked]="useLists()"
                     (change)="useLists.set($any($event.target).checked)"
                   />
-                  Use the lists of codes and modifiers that change what Medicare pays, as Medicare's
-                  manuals publish them. Without this, claims that need them are not priced until you
-                  save them on the CPT content page.
+                  <span
+                    >Use the lists of codes and modifiers that change what Medicare pays, as
+                    Medicare's manuals publish them. Without this, claims that need them are not
+                    priced until you save them on the CPT content page.</span
+                  >
                 </label>
               </li>
             }
@@ -370,8 +376,16 @@ const followEvery = 3000;
             </li>
           </ul>
           <p>
-            Finish loads Medicare data for {{ year }} and opens the worksheet, which shows how far
-            the load has got.
+            Finish loads Medicare's prices for {{ year }} and opens the worksheet, which shows how
+            far the load has got.
+            @if (progress()?.nextYear; as next) {
+              Medicare has already published prices for {{ next }}, so those load too.
+            } @else if (loaded()) {
+              Medicare has not published prices for {{ year + 1 }} yet. They will load by themselves
+              when it does.
+            } @else {
+              Prices for {{ year + 1 }} load by themselves when Medicare publishes them.
+            }
           </p>
           <details
             class="change"
@@ -472,7 +486,9 @@ const followEvery = 3000;
                   </option>
                 }
               </select>
-              <p id="setup-years-hint" class="hint">{{ yearsHint }}</p>
+              <p id="setup-years-hint" class="hint">
+                {{ yearsHint(+(ingestion().yearsBack ?? 0)) }}
+              </p>
               @if (checks.error('setup-years'); as message) {
                 <p class="error" id="setup-years-error">{{ message }}</p>
               }
