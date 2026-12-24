@@ -8,6 +8,7 @@ using BreakingB.Api.Hosting;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
 using BreakingB.Bulk.Reading;
+using BreakingB.Bulk.Results;
 using BreakingB.Engine;
 using BreakingB.Identity;
 using BreakingB.Pricing;
@@ -202,9 +203,18 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     [Trait("Req", "BULK-05")]
     [Trait("Req", "BULK-07")]
     [Trait("Req", "BULK-11")]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "DESC-05")]
     [Trait("Req", "EXP-05")]
     public async Task Downloads_come_in_several_formats_escape_formulas_and_delete_nothing()
     {
+        // The code set, with a synthetic description for the drug; the rest of this class needs none.
+        await TestCatalog.CodesAsync(api.Database.Source);
+        await using (var codes = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await codes.ExecuteAsync("UPDATE ref.hcpcs_code SET code = @Drug, long_description = 'Synthetic drug, 1 mg' WHERE code = 'A0428'", new { TestWorld.Drug });
+        }
+
         var client = api.As("owner-downloads");
         var csv = $"claim,code,units,date,charge\n=HYPERLINK(1),{TestWorld.Drug},3,2026-08-01,45\n";
         var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
@@ -215,7 +225,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal("text/csv", lines.Content.Headers.ContentType?.MediaType);
         Assert.Equal("attachment", lines.Content.Headers.ContentDisposition?.DispositionType);
         var text = await lines.Content.ReadAsStringAsync(Cancel);
-        Assert.StartsWith("Claim,Line,Claim control number,", text, StringComparison.Ordinal);
+        Assert.StartsWith("Claim,Line,Claim control number,Code,Description,", text, StringComparison.Ordinal);
         Assert.Contains(",'=HYPERLINK(1),", text, StringComparison.Ordinal);
         Assert.Contains(",30.00,", text, StringComparison.Ordinal);
 
@@ -227,6 +237,18 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var ndjson = await (await client.Get(location + "/results.ndjson")).Content.ReadAsStringAsync(Cancel);
         var row = JsonDocument.Parse(Assert.Single(ndjson.Split('\n', StringSplitOptions.RemoveEmptyEntries))).RootElement;
         Assert.Equal(JsonValueKind.String, row.GetProperty("input").GetProperty("code").ValueKind);
+
+        // Each names its code (DESC-05) and what CMS says about coverage (CODE-06); JobsTests checks what could change its amounts.
+        var found = (await (await client.Post("/api/v1/codes/search", new { q = TestWorld.Drug, date = "2026-08-01" })).JsonAsync()).GetProperty("items")[0];
+        var description = found.GetProperty("description").GetString()!;
+        Assert.Equal((description, "CMS"), (row.GetProperty("description").GetString(), row.GetProperty("descriptionSource").GetString()));
+        Assert.Contains($",{TestWorld.Drug},{ResultFiles.Cell(description)},", text, StringComparison.Ordinal);
+        Assert.Contains("," + ResultFiles.Cell(row.GetProperty("requested").GetProperty("coverage").GetProperty("text").GetString()) + ",", text, StringComparison.Ordinal);
+        await using (var stored = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            // Never stored with the job, so licensed words leave with their license (CPT-06).
+            Assert.Equal(0, await stored.ExecuteScalarAsync<int>("SELECT count(*) FROM job.job_result WHERE result->>'description' IS NOT NULL"));
+        }
         Assert.Equal(JsonValueKind.Null, row.GetProperty("requested").GetProperty("estimates")[0].GetProperty("trace").ValueKind);
 
         // Downloads delete nothing: the job and its results are all still there.

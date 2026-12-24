@@ -820,7 +820,9 @@ Structured result:
           {
             "text": "Synthetic walker, folding",
             "type": "long",
-            "source": "CMS"
+            "source": "CMS",
+            "file": null,
+            "edition": null
           }
         ],
         "matchedDescription": null
@@ -874,7 +876,9 @@ Structured result:
           {
             "text": "Synthetic: new equipment",
             "type": "long",
-            "source": "CMS"
+            "source": "CMS",
+            "file": null,
+            "edition": null
           }
         ],
         "matchedDescription": null

@@ -27,11 +27,28 @@ export class DescriptionPreference {
     return preferred?.text ?? item.description ?? item.shortDescription ?? '';
   }
 
+  /** The description {@link primary} shows, with where it came from (EXP-09). */
+  shown(item: Schemas['SearchItem']): Schemas['DescriptionItem'] | undefined {
+    const text = this.primary(item);
+    return (item.descriptions ?? []).find((d) => d.text === text);
+  }
+
   /** Every other distinct description, each once (DESC-02). */
   others(item: Schemas['SearchItem']): Schemas['DescriptionItem'][] {
     const shown = this.primary(item);
     return (item.descriptions ?? []).filter((d) => d.text !== shown);
   }
+}
+
+/** Where a description came from: its publisher and type, and for an uploaded file its edition and name (EXP-03, CPT-03). */
+export function descriptionSource(d: Schemas['DescriptionItem']): string {
+  return [
+    `${d.source} ${d.type}`,
+    d.edition == null ? null : `${String(d.edition)} edition`,
+    d.file,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function saved(): DescriptionType {

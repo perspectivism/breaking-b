@@ -53,6 +53,7 @@ describe('job view', () => {
       line: 2,
       controlNumber: 'ABC1',
       code: 'E0100',
+      description: '',
       modifiers: 'NU',
       units: '1',
       dateOfService: '2026-03-02',
@@ -71,6 +72,8 @@ describe('job view', () => {
       patientMet: '',
       patientNotMet: '',
       chargeReview: '',
+      coverage: '',
+      attention: '',
     });
   });
 
@@ -121,6 +124,29 @@ describe('job view', () => {
       'Partial',
       'Partial: 1 line has no amount',
       'Partial: 2 lines have no amount',
+    ]);
+  });
+
+  it("says the code's description, its coverage and what needs attention [DESC-05, CODE-06, RES-04]", () => {
+    // Synthetic texts: only where each goes matters here.
+    const line = {
+      claim: 1,
+      line: 1,
+      input: { code: 'E0100', modifiers: [] },
+      status: 'unavailable',
+      description: 'Synthetic cane',
+      requested: {
+        estimates: [],
+        dateBasis: { date: '2026-05-01' },
+        coverage: { text: 'Synthetic coverage text', notCovered: true },
+        attention: [{ text: 'Synthetic step' }],
+      },
+    } as unknown as Schemas['JobLineResult'];
+    const row = resultRow(line);
+    expect([row.description, row.coverage, row.attention]).toEqual([
+      'Synthetic cane',
+      'Synthetic coverage text',
+      'Not covered; Synthetic step',
     ]);
   });
 

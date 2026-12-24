@@ -556,7 +556,8 @@ public static class JobEndpoints
         var levelOne = await ExportsServeLevelOneAsync(connection, clock);
         var rows = await JobStore.ResultsAsync(connection, id, cursor, size, status, flagged, reason, flaggedFirst: true, levelOne);
         var next = rows.Count == size ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
-        return TypedResults.Ok(new JobResultsBody([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))], next));
+        var lines = await new LineDescriptions(connection, levelOne).AddAsync([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))]);
+        return TypedResults.Ok(new JobResultsBody(lines, next));
     }
 
     private static async Task<IResult> SummaryCsvAsync(Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock)
@@ -579,7 +580,7 @@ public static class JobEndpoints
     // Downloads stream from the database a page at a time, and never change or delete anything (BULK-05).
     private static async Task<IResult> DownloadAsync(
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, string name, string contentType,
-        Func<IAsyncEnumerable<string>, JobSummary, Stream, CancellationToken, Task> write)
+        Func<IAsyncEnumerable<JobLineResult>, JobSummary, Stream, CancellationToken, Task> write)
     {
         var owner = Caller.From(context.User).Id;
         JobSummary summary;
@@ -604,7 +605,8 @@ public static class JobEndpoints
             async output =>
             {
                 await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-                await write(ResultFiles.Served(JobStore.AllResultsAsync(connection, id), levelOne), summary, output, context.RequestAborted);
+                var descriptions = new LineDescriptions(connection, levelOne);
+                await write(ResultFiles.Served(JobStore.AllResultsAsync(connection, id), levelOne, descriptions.AddAsync), summary, output, context.RequestAborted);
             },
             contentType,
             $"job-{id}-{name}");

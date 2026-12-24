@@ -194,6 +194,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     [Fact]
     [Trait("Req", "BULK-11")]
     [Trait("Req", "ENG-09")]
+    [Trait("Req", "RES-04")]
     [Trait("Req", "RESP-01")]
     public async Task The_lines_table_leads_with_the_amounts_and_shows_cards_on_a_phone()
     {
@@ -244,6 +245,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GetByLabel("Show every column").CheckAsync();
         await Expect(lines.GetByRole(AriaRole.Columnheader, new() { Name = "Claim control number" })).ToBeVisibleAsync();
         await Expect(sold.Locator("td[data-label='Medicare payment, deductible not met']")).ToHaveTextAsync("$" + Csv("Medicare payment, deductible not met"));
+        foreach (var column in new[] { "Description", "Coverage indicator", "Attention" })
+        {
+            Assert.NotEqual(string.Empty, Csv(column));
+            await Expect(sold.Locator($"td[data-label='{column}']")).ToHaveTextAsync(Csv(column));
+        }
+
         foreach (var header in await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync())
         {
             Assert.True(header.Trim() == "Worksheet" || csv[0].Contains(header.Trim()), $"{header} is not a column of the CSV download.");
@@ -489,5 +496,11 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         };
 
         protected override bool Jobs => true;
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+        }
     }
 }

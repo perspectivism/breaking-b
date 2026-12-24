@@ -534,6 +534,9 @@
                   <th role="columnheader" scope="col">Claim control number</th>
                 }
                 <th role="columnheader" scope="col">Code</th>
+                @if (allColumns()) {
+                  <th role="columnheader" scope="col">Description</th>
+                }
                 <th role="columnheader" scope="col">Modifiers</th>
                 @if (allColumns()) {
                   <th role="columnheader" scope="col" class="amount">Units</th>
@@ -568,6 +571,8 @@
                 <th role="columnheader" scope="col">Reason</th>
                 @if (allColumns()) {
                   <th role="columnheader" scope="col">Charge review</th>
+                  <th role="columnheader" scope="col">Coverage indicator</th>
+                  <th role="columnheader" scope="col">Attention</th>
                 }
                 <th role="columnheader" scope="col">Worksheet</th>
               </tr>
@@ -600,6 +605,16 @@
                   <td role="cell" class="mono code" data-label="Code" [class.empty]="!r.code">
                     {{ r.code }}
                   </td>
+                  @if (allColumns()) {
+                    <td
+                      role="cell"
+                      class="reason"
+                      data-label="Description"
+                      [class.empty]="!r.description"
+                    >
+                      {{ r.description }}
+                    </td>
+                  }
                   <td
                     role="cell"
                     class="mono code"
@@ -697,6 +712,22 @@
                     <td role="cell" data-label="Charge review" [class.empty]="!r.chargeReview">
                       {{ r.chargeReview }}
                     </td>
+                    <td
+                      role="cell"
+                      class="reason"
+                      data-label="Coverage indicator"
+                      [class.empty]="!r.coverage"
+                    >
+                      {{ r.coverage }}
+                    </td>
+                    <td
+                      role="cell"
+                      class="reason"
+                      data-label="Attention"
+                      [class.empty]="!r.attention"
+                    >
+                      {{ r.attention }}
+                    </td>
                   }
                   <!-- On the first row of each claim the page shows. -->
                   <td
@@ -715,7 +746,7 @@
                 </tr>
               } @empty {
                 <tr role="row">
-                  <td role="cell" [attr.colspan]="allColumns() ? 20 : 11" class="hint">
+                  <td role="cell" [attr.colspan]="allColumns() ? 23 : 11" class="hint">
                     No line matches.
                   </td>
                 </tr>

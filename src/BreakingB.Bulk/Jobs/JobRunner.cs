@@ -37,6 +37,15 @@ public sealed record JobLineResult
 
     public required LineFields Input { get; init; }
 
+    /// <summary>
+    /// The code's primary description on the line's date (DESC-05), added when the line is served and never stored, so
+    /// licensed text leaves with its license (CPT-06, CPT-10).
+    /// </summary>
+    public string? Description { get; init; }
+
+    /// <summary>Who published the description: CMS, AMA or ADA (EXP-09).</summary>
+    public string? DescriptionSource { get; init; }
+
     /// <summary>The values first read, where the user edited them in review (EXP-09).</summary>
     public LineFields? Original { get; init; }
 

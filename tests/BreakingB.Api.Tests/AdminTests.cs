@@ -176,7 +176,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     [Trait("Req", "CPT-10")]
     public async Task Channels_serve_only_under_the_license_and_stop_when_it_is_withdrawn()
     {
-        await Refused(await Put("/cpt/channels", new { web = true }), "Accept the license first");
+        await Refused(await Put("/cpt/channels", new { web = true }), "Accept the CPT license first");
         await AcceptDownloadAsync();
         await Ok(await Put("/cpt/channels", new { web = true, rest = true, mcp = true }));
 
@@ -939,7 +939,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post(Admin + "/licenses/acceptances", new { })).StatusCode);
         // The places and AI use sent with it are saved with it or not at all (CPT-05, CPT-10).
         await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = new[] { Of("ama") }, channels = new { web = true }, aiUse = new[] { new { destination = "mcp", confirmed = "Yes" } } }), "Confirm the statement");
-        await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>(), channels = new { web = true } }), "Accept the license first");
+        await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>(), channels = new { web = true } }), "Accept the CPT license first");
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.ai_attestation"));
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.license_acceptance"));
 

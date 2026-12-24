@@ -45,7 +45,14 @@ public sealed record SearchItem(
 public sealed record DescriptionItem(
     string Text,
     [property: Description("long, medium or short.")] string Type,
-    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source);
+    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source)
+{
+    [Description("For a description from an uploaded CPT file, the file's name (EXP-03). Null otherwise.")]
+    public string? File { get; init; }
+
+    [Description("For a description from an uploaded CPT file, its edition year (CPT-03). Null otherwise.")]
+    public int? Edition { get; init; }
+}
 
 /// <summary>Descriptions shown once each (DESC-02).</summary>
 public static partial class Descriptions
@@ -116,6 +123,50 @@ public sealed class SearchService(NpgsqlDataSource database)
                 .Select(r => r.Item)],
             null);
     }
+
+    /// <summary>
+    /// The primary description (DESC-01) of each of these codes on the date, for a file that lists codes (DESC-05). A code
+    /// without one is left out; Level I codes are too, unless the caller is served them (CPT-10).
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, DescriptionItem>> PrimaryAsync(NpgsqlConnection connection, IReadOnlyCollection<string> codes, DateOnly date, bool levelOne)
+    {
+        var parameters = new { codes = codes.ToArray(), date, levelOne = LevelOneDatasets };
+        var found = (await connection.QueryAsync<Found>(ListedSql, parameters)).Select(Item)
+            .Concat((await connection.QueryAsync<Found>(ListedDentalSql, parameters)).Select(DentalItem))
+            .Concat(levelOne ? (await connection.QueryAsync<LevelOne>(ListedLevelOneSql, parameters)).Select(Item) : []);
+        var primary = new Dictionary<string, DescriptionItem>(StringComparer.Ordinal);
+        foreach (var item in found.Where(i => i.Descriptions.Count > 0))
+        {
+            primary.TryAdd(item.Code, item.Descriptions[0]);
+        }
+
+        return primary;
+    }
+
+    private const string ListedSql =
+        """
+        SELECT c.code AS Code, c.long_description AS Long, c.short_description AS Short, 'exact' AS Matched, 1::float8 AS Score, true AS LongMatched
+        FROM ref.hcpcs_code c
+        WHERE c.release_id = ANY (ARRAY(SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date))
+          AND c.service_dates @> @date::date AND c.code = ANY (@codes)
+        """;
+
+    private const string ListedDentalSql =
+        $"""
+        SELECT DISTINCT ON (code) code AS Code, NULL AS Long, description AS Short, 'exact' AS Matched, 1::float8 AS Score, false AS LongMatched
+        FROM ref.dental_description
+        WHERE release_id = ANY (ARRAY(SELECT id FROM release.active_releases() WHERE dataset_id = '{DentalDataset}' AND serves @> @date::date))
+          AND service_dates @> @date::date AND code = ANY (@codes) AND description IS NOT NULL AND (SELECT enabled FROM release.dental_content)
+        ORDER BY code, modifier = '' DESC, modifier
+        """;
+
+    private const string ListedLevelOneSql =
+        $"""
+        WITH {LevelOneOnDate}
+        SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
+          'exact' AS Matched, 1::float8 AS Score, NULL::text AS Best, {Files}
+        FROM unnest(@codes) b(code) {LevelOneDescriptions}
+        """;
 
     public Task<SearchResponse> ModifiersAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
 
@@ -192,7 +243,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             bool_or(ama) FILTER (WHERE tier > 2) AS ama
           FROM candidate GROUP BY code ORDER BY 2, 3 DESC, 1 LIMIT {Most})
         SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
-          (ARRAY['exact', 'prefix', 'words', 'similar'])[b.tier] AS Matched, b.score::float8 AS Score, m.body AS Best
+          (ARRAY['exact', 'prefix', 'words', 'similar'])[b.tier] AS Matched, b.score::float8 AS Score, m.body AS Best, {Files}
         FROM best b {LevelOneDescriptions}
           -- The description that matched best, an uploaded one where any did.
           CROSS JOIN LATERAL (
@@ -220,15 +271,20 @@ public sealed class SearchService(NpgsqlDataSource database)
     private const string UploadedColumns =
         "code, body, search_words, true AS ama FROM search.cpt_description WHERE upload_id = ANY (ARRAY(SELECT id FROM edition))";
 
+    private const string Files = "a.long_file AS LongFile, a.medium_file AS MediumFile, a.short_file AS ShortFile, a.edition AS Edition";
+
     // Every description of code b: the edition's newest upload with each type (upload IDs are UUIDv7, so they sort by time),
     // and CMS's. The same code's rows for its modifiers read the same; the physician file's come first where both have it.
     private const string LevelOneDescriptions =
         """
         CROSS JOIN LATERAL (
-            SELECT max(body) FILTER (WHERE type = 'long') AS long, max(body) FILTER (WHERE type = 'medium') AS medium, max(body) FILTER (WHERE type = 'short') AS short
+            SELECT max(body) FILTER (WHERE type = 'long') AS long, max(body) FILTER (WHERE type = 'medium') AS medium, max(body) FILTER (WHERE type = 'short') AS short,
+              max(file_name) FILTER (WHERE type = 'long') AS long_file, max(file_name) FILTER (WHERE type = 'medium') AS medium_file,
+              max(file_name) FILTER (WHERE type = 'short') AS short_file, max(edition_year)::int AS edition
             FROM (
-              SELECT DISTINCT ON (type) type, body FROM search.cpt_description
-              WHERE code = b.code AND upload_id = ANY (ARRAY(SELECT id FROM edition)) ORDER BY type, upload_id DESC) newest) a
+              SELECT DISTINCT ON (d.type) d.type, d.body, u.file_name, u.edition_year
+              FROM search.cpt_description d JOIN ops.cpt_upload u ON u.id = d.upload_id
+              WHERE d.code = b.code AND d.upload_id = ANY (ARRAY(SELECT id FROM edition)) ORDER BY d.type, d.upload_id DESC) newest) a
           CROSS JOIN LATERAL (
             SELECT (array_agg(c.long_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.long_description IS NOT NULL))[1] AS long,
               (array_agg(c.short_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.short_description IS NOT NULL))[1] AS short
@@ -250,7 +306,7 @@ public sealed class SearchService(NpgsqlDataSource database)
           WHERE encode(sha256(convert_to(d.body, 'UTF8')), 'hex') = n.hash),
         nearest AS (SELECT DISTINCT ON (code) code, distance, body FROM held ORDER BY code, distance)
         SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
-          'meaning' AS Matched, b.distance AS Score, b.body AS Best
+          'meaning' AS Matched, b.distance AS Score, b.body AS Best, {Files}
         FROM nearest b {LevelOneDescriptions}
         ORDER BY b.distance, b.code LIMIT @most
         """;
@@ -328,7 +384,7 @@ public sealed class SearchService(NpgsqlDataSource database)
     {
         var uploaded = row.AmaLong is not null || row.AmaMedium is not null || row.AmaShort is not null;
         var descriptions = Descriptions.Distinct(uploaded
-            ? [new(row.AmaLong ?? string.Empty, "long", Ama), new(row.AmaMedium ?? string.Empty, "medium", Ama), new(row.AmaShort ?? string.Empty, "short", Ama)]
+            ? [Uploaded(row.AmaLong, "long", row.LongFile), Uploaded(row.AmaMedium, "medium", row.MediumFile), Uploaded(row.AmaShort, "short", row.ShortFile)]
             : [new(row.CmsLong ?? string.Empty, "long", Cms), new(row.CmsShort ?? string.Empty, "short", Cms)]);
         var primary = descriptions.Count > 0 ? descriptions[0].Text : null;
 
@@ -339,6 +395,8 @@ public sealed class SearchService(NpgsqlDataSource database)
             Descriptions = descriptions,
             MatchedDescription = row.Matched is "words" or "similar" or "meaning" && !says ? row.Best : null,
         };
+
+        DescriptionItem Uploaded(string? text, string type, string? file) => new(text ?? string.Empty, type, Ama) { File = file, Edition = row.Edition };
     }
 
     /// <summary>Who published a description from CMS's files. A Level I one is the AMA's content, used under its license.</summary>
@@ -370,5 +428,6 @@ public sealed class SearchService(NpgsqlDataSource database)
     private sealed record Found(string Code, string? Long, string? Short, string Matched, double Score, bool LongMatched);
 
     private sealed record LevelOne(
-        string Code, string? AmaLong, string? AmaMedium, string? AmaShort, string? CmsLong, string? CmsShort, string Matched, double Score, string? Best);
+        string Code, string? AmaLong, string? AmaMedium, string? AmaShort, string? CmsLong, string? CmsShort, string Matched, double Score, string? Best,
+        string? LongFile, string? MediumFile, string? ShortFile, int? Edition);
 }

@@ -714,6 +714,12 @@
                         }
                       }
                       @if (item(line.code); as item) {
+                        @if (preference.shown(item); as shown) {
+                          <p class="hint">
+                            Description from
+                            <span class="source">{{ descriptionSource(shown) }}</span>
+                          </p>
+                        }
                         @if (preference.others(item); as others) {
                           @if (others.length > 0) {
                             <button
@@ -732,7 +738,7 @@
                             >
                               @for (d of others; track d.text) {
                                 <li>
-                                  <span class="source">{{ d.source }} {{ d.type }}</span>
+                                  <span class="source">{{ descriptionSource(d) }}</span>
                                   <app-clamped-text [text]="d.text" />
                                 </li>
                               }

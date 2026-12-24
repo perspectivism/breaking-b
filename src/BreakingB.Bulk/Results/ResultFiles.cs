@@ -18,10 +18,10 @@ public static class ResultFiles
     /// <summary>The line-items columns, in order: the same names as the results table.</summary>
     public static readonly IReadOnlyList<string> Columns =
     [
-        "Claim", "Line", "Claim control number", "Code", "Modifiers", "Units", "Date of service", "ZIP code", "State", "Charge",
+        "Claim", "Line", "Claim control number", "Code", "Description", "Modifiers", "Units", "Date of service", "ZIP code", "State", "Charge",
         "Status", "Reason code", "Reason", "Flagged", "Edited before pricing", "Payment system", "Setting", "Qualifying Alternative Payment Model participant", "Priced as of",
         "Allowed", "Medicare payment, deductible met", "Medicare payment, deductible not met",
-        "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Charge review", "Charge review reason", "Bundle",
+        "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Charge review", "Charge review reason", "Coverage indicator", "Attention", "Bundle",
     ];
 
     /// <summary>
@@ -62,6 +62,7 @@ public static class ResultFiles
             line.Line.ToString(CultureInfo.InvariantCulture),
             line.ControlNumber,
             line.Input.Code,
+            line.Description,
             string.Join(' ', line.Input.Modifiers),
             line.Input.Units,
             line.Input.DateOfService?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -84,18 +85,28 @@ public static class ResultFiles
             Amount("patientResponsibility", "notMet"),
             estimate?.Facts.ChargeReview.Status,
             estimate?.Facts.ChargeReview.Reason.Text,
+            used?.Coverage?.Text,
+            Attention(used, estimate),
             line.BundleId,
         ]);
     }
 
+    // What could change the line's amounts or leave them incomplete, such as a coding edit not checked (RES-04), and that
+    // Medicare does not cover the code (CODE-06), as the worksheet's own CSV says it.
+    private static string Attention(LineBodyResult? line, EstimateBody? estimate)
+    {
+        var items = (line?.Attention ?? []).Concat(estimate?.Attention ?? []).Select(a => a.Text);
+        return string.Join("; ", line?.Coverage is { NotCovered: true } && estimate is null ? items.Prepend("Not covered") : items);
+    }
+
     /// <summary>The line items, streamed.</summary>
-    public static async Task WriteCsvAsync(IAsyncEnumerable<string> results, Stream output, CancellationToken cancellationToken)
+    public static async Task WriteCsvAsync(IAsyncEnumerable<JobLineResult> results, Stream output, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
         await writer.WriteAsync(Row(Columns));
-        await foreach (var json in results.WithCancellation(cancellationToken))
+        await foreach (var line in results.WithCancellation(cancellationToken))
         {
-            await writer.WriteAsync(LineRow(Read(json)));
+            await writer.WriteAsync(LineRow(line));
         }
     }
 
@@ -123,28 +134,28 @@ public static class ResultFiles
     }
 
     /// <summary>One JSON object a line, without traces unless asked for (NDJSON).</summary>
-    public static async Task WriteNdjsonAsync(IAsyncEnumerable<string> results, Stream output, bool traces, CancellationToken cancellationToken)
+    public static async Task WriteNdjsonAsync(IAsyncEnumerable<JobLineResult> results, Stream output, bool traces, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
-        await foreach (var json in results.WithCancellation(cancellationToken))
+        await foreach (var line in results.WithCancellation(cancellationToken))
         {
-            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            await writer.WriteAsync(JsonSerializer.Serialize(traces ? line : WithoutTraces(line), JobStore.Json));
             await writer.WriteAsync('\n');
         }
     }
 
     /// <summary>The full structured result: the summary, then every line, with traces when asked for.</summary>
-    public static async Task WriteJsonAsync(JobSummary summary, IAsyncEnumerable<string> results, Stream output, bool traces, CancellationToken cancellationToken)
+    public static async Task WriteJsonAsync(JobSummary summary, IAsyncEnumerable<JobLineResult> results, Stream output, bool traces, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
         await writer.WriteAsync("{\"summary\":");
         await writer.WriteAsync(JsonSerializer.Serialize(summary, JobStore.Json));
         await writer.WriteAsync(",\"lines\":[");
         var first = true;
-        await foreach (var json in results.WithCancellation(cancellationToken))
+        await foreach (var line in results.WithCancellation(cancellationToken))
         {
             await writer.WriteAsync(first ? string.Empty : ",");
-            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            await writer.WriteAsync(JsonSerializer.Serialize(traces ? line : WithoutTraces(line), JobStore.Json));
             first = false;
         }
 
@@ -202,12 +213,20 @@ public static class ResultFiles
             BundleId = null,
         };
 
-    /// <summary>Stored lines as JSON, as they may be served now.</summary>
-    public static async IAsyncEnumerable<string> Served(IAsyncEnumerable<string> results, bool levelOne)
+    /// <summary>How many lines are described at a time.</summary>
+    private const int Described = 500;
+
+    /// <summary>Stored lines as they may be served now, each with its code's description (DESC-05), read a few at a time.</summary>
+    /// <param name="describe">Adds the descriptions to some lines.</param>
+    public static async IAsyncEnumerable<JobLineResult> Served(
+        IAsyncEnumerable<string> results, bool levelOne, Func<IReadOnlyList<JobLineResult>, Task<IReadOnlyList<JobLineResult>>> describe)
     {
-        await foreach (var json in results)
+        await foreach (var some in results.Chunk(Described))
         {
-            yield return levelOne ? json : JsonSerializer.Serialize(Served(Read(json), levelOne), JobStore.Json);
+            foreach (var line in await describe([.. some.Select(json => Served(Read(json), levelOne))]))
+            {
+                yield return line;
+            }
         }
     }
 

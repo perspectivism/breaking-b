@@ -8362,6 +8362,13 @@ export interface components {
       status?: string;
     };
     DescriptionItem: {
+      /**
+       * Format: int32
+       * @description For a description from an uploaded CPT file, its edition year (CPT-03). Null otherwise.
+       */
+      edition?: null | number | string;
+      /** @description For a description from an uploaded CPT file, the file's name (EXP-03). Null otherwise. */
+      file?: null | string;
       /** @description Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). */
       source: string;
       text: string;
@@ -8721,6 +8728,8 @@ export interface components {
       /** Format: int32 */
       claim: number | string;
       controlNumber?: null | string;
+      description?: null | string;
+      descriptionSource?: null | string;
       editedBeforePricing?: boolean;
       flag?: null | components['schemas']['LineFlag'];
       input: components['schemas']['LineFields'];

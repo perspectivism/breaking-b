@@ -13,7 +13,11 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
-import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
+import {
+  DescriptionPreference,
+  descriptionSource,
+  type DescriptionType,
+} from '../core/descriptions';
 import { AccountService } from '../core/account';
 import { Rules } from '../core/rules';
 import { inputShapes } from '../core/input-shapes';
@@ -140,6 +144,7 @@ export class WorksheetPage {
   } | null>(null);
   protected readonly rules = inject(Rules);
   protected readonly sourceText = sourceText;
+  protected readonly descriptionSource = descriptionSource;
 
   protected readonly shapes = inputShapes;
   /** Today, for a line whose date of service is empty. */

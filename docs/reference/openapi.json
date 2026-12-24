@@ -9727,6 +9727,23 @@
           "source": {
             "type": "string",
             "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11)."
+          },
+          "file": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a description from an uploaded CPT file, the file\u0027s name (EXP-03). Null otherwise."
+          },
+          "edition": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "For a description from an uploaded CPT file, its edition year (CPT-03). Null otherwise.",
+            "format": "int32"
           }
         }
       },
@@ -11042,6 +11059,18 @@
           },
           "input": {
             "$ref": "#/components/schemas/LineFields"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "descriptionSource": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "original": {
             "oneOf": [

@@ -125,6 +125,8 @@ export interface ResultRow {
   readonly line: number;
   readonly controlNumber: string;
   readonly code: string;
+  /** The code's primary description on the line's date (DESC-05). */
+  readonly description: string;
   readonly modifiers: string;
   readonly units: string;
   readonly dateOfService: string;
@@ -145,6 +147,9 @@ export interface ResultRow {
   readonly patientMet: string;
   readonly patientNotMet: string;
   readonly chargeReview: string;
+  readonly coverage: string;
+  /** What could change the amounts or leave them incomplete, as the CSV has it (RES-04). */
+  readonly attention: string;
 }
 
 /**
@@ -182,6 +187,7 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
     line: Number(line.line),
     controlNumber: line.controlNumber ?? '',
     code: line.input.code ?? '',
+    description: line.description ?? '',
     modifiers: (line.input.modifiers ?? []).join(' '),
     units: line.input.units ?? '',
     dateOfService: line.input.dateOfService ?? '',
@@ -209,6 +215,11 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
         ? estimate.facts.chargeReview.reason.text
         : chargeReviewName(estimate.facts.chargeReview.status)
       : '',
+    coverage: used?.coverage?.text ?? '',
+    attention: [
+      ...(used?.coverage?.notCovered && !estimate ? ['Not covered'] : []),
+      ...[...(used?.attention ?? []), ...(estimate?.attention ?? [])].map((a) => a.text),
+    ].join('; '),
   };
 }
 

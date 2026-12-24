@@ -27,8 +27,9 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await page.GetByLabel("Line 1 code").FillAsync(App.Walker);
 
         // The long description first; the short one behind a collapsed control, with its source.
-        await Expect(page.Locator(".line .description")).ToHaveTextAsync(App.LongText);
+        await Expect(page.Locator(".line .description .body")).ToHaveTextAsync(App.LongText);
         await page.GetByText("About this code").ClickAsync();
+        await Expect(page.Locator(".line-details")).ToContainTextAsync("Description from CMS long");
         var others = page.GetByRole(AriaRole.Button, new() { Name = "Other descriptions (1)" });
         await Expect(others).ToHaveAttributeAsync("aria-expanded", "false");
         await others.ClickAsync();
@@ -83,6 +84,7 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
     [InlineData(1280)]
     [InlineData(320)]
     [Trait("Req", "CPT-03")]
+    [Trait("Req", "EXP-03")]
     public async Task An_uploaded_code_medicare_does_not_price_says_so_in_search(int width)
     {
         var page = await web.OpenAsync(width, identity: $"not-priced-{Guid.NewGuid():N}");
@@ -96,7 +98,7 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
             ContentType = "application/json",
             Body = $$"""
                 {"items":[{"code":"{{code}}","description":"Synthetic uploaded description","shortDescription":"Synthetic","matched":"words",
-                  "descriptions":[{"text":"Synthetic uploaded description","type":"long","source":"AMA"}],"matchedDescription":null,"notPricedByMedicare":true}],
+                  "descriptions":[{"text":"Synthetic uploaded description","type":"long","source":"AMA","file":"synthetic-2026.csv","edition":2026}],"matchedDescription":null,"notPricedByMedicare":true}],
                  "next":null,"load":null}
                 """,
         }));
@@ -104,6 +106,11 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await page.GetByLabel("Search for a code or a service").FillAsync("uploaded");
         var option = page.GetByRole(AriaRole.Option).Filter(new() { HasText = code });
         await Expect(option.Locator(".not-priced")).ToHaveTextAsync("Not priced by Medicare");
+
+        // In a line, its description cites the file and edition it came from (EXP-03).
+        await option.ClickAsync();
+        await page.GetByText("About this code").ClickAsync();
+        await Expect(page.Locator(".line-details")).ToContainTextAsync("Description from AMA long, 2026 edition, synthetic-2026.csv");
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
