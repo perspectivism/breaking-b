@@ -1045,6 +1045,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by)
               SELECT 'ama', 'download', sha256, source_url, 'admin' FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC, first_read_at DESC LIMIT 1;
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', '{"mode": "download"}', 'admin') ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            -- Another test may have saved the lists; here they wait.
+            DELETE FROM ops.payment_modifier;
             """);
         try
         {
