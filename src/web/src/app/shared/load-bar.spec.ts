@@ -126,30 +126,56 @@ describe('the load bar', () => {
     ]);
   });
 
-  it('says that nothing needs doing when the files come by themselves [ADM-10]', async () => {
+  it('says that nothing needs doing when the files download in the background [ADM-10]', async () => {
     const page = await shown(over({ asc: 'retrying', anesthesia: 'unpublished' }));
     expect(line(page)).toBe(
-      'Breaking B is still getting prices for 2 kinds of service. You do not need to do anything: this page updates by itself when they are ready to use.',
+      'Prices for the other 2 kinds of service are still downloading in the background or not published by Medicare yet. You do not need to do anything: this page tells you when they are ready to use.',
+    );
+    TestBed.resetTestingModule();
+    expect(line(await shown(over({ asc: 'unpublished' })))).toMatch(
+      /^Medicare has not published prices for Ambulatory surgical center yet\. /,
     );
     expect(page.querySelector('a')).toBeNull();
     // One of three can be priced.
     expect(page.querySelector('progress')?.value).toBe(33);
   });
 
-  it('never says ready when nothing is, nor links away from setup [ADM-10]', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const fixture = TestBed.createComponent(LoadBar);
-    const left = over({ asc: 'license' });
-    fixture.componentRef.setInput('compact', true);
-    fixture.componentRef.setInput(
-      'progress',
-      progress({ ...left, systems: left.systems.slice(1) }),
+  it('puts the next step first during setup, and says who tells when the rest is ready [ADM-10]', async () => {
+    const next = 'Accept the licenses above to start pricing.';
+    const during = async (reasons: Record<string, string>, some = true) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const fixture = TestBed.createComponent(LoadBar);
+      const left = over(reasons);
+      fixture.componentRef.setInput('next', next);
+      fixture.componentRef.setInput(
+        'progress',
+        progress({ ...left, systems: left.systems.slice(some ? 0 : 1) }),
+      );
+      await fixture.whenStable();
+      const page = fixture.nativeElement as HTMLElement;
+      // No other page opens yet, so nothing links away.
+      expect(page.querySelector('a')).toBeNull();
+      return { heading: page.querySelector('h2')?.textContent, line: line(page) };
+    };
+    expect((await during({ asc: 'retrying', opps: 'saving' })).line).toBe(
+      `${next} Prices for the other 2 kinds of service are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
     );
-    await fixture.whenStable();
-    const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('h2')?.textContent).toBe('No prices are ready to use yet');
-    expect(line(page)).toBe('Ambulatory surgical center loads once you accept the licenses above.');
-    expect(page.querySelector('a')).toBeNull();
+    expect(await during({ asc: 'retrying' }, false)).toEqual({
+      heading: 'No prices are ready to use yet',
+      line: `${next} Prices for Ambulatory surgical center are still downloading in the background, and a message at the top of the page tells you when they are ready to use.`,
+    });
+    expect((await during({ asc: 'license', opps: 'license', pfs: 'retrying' })).line).toBe(
+      `${next} 2 kinds of service load once their licenses are accepted.`,
+    );
+    expect((await during({ asc: 'saving' })).line).toContain(
+      'are being processed in the background',
+    );
+    expect((await during({ asc: 'review' })).line).toBe(
+      `${next} Breaking B then shows what Ambulatory surgical center still needs.`,
+    );
+    // Nothing can be priced before setup is finished, so it does not say so.
+    expect((await during({})).line).toBe(next);
   });
 
   it('says it is starting, then that it is done [ADM-10]', async () => {
@@ -172,6 +198,14 @@ describe('the load bar', () => {
     expect(later.textContent).toContain(
       'Medicare’s files for 2025 are still loading in the background.',
     );
+    TestBed.resetTestingModule();
+    const three = await shown({
+      done: 35,
+      total: 35,
+      percent: 100,
+      earlierYears: [2025, 2024, 2023],
+    });
+    expect(three.textContent).toContain('Medicare’s files for 2023, 2024, and 2025 are still');
   });
 
   it('gives the time left in whole minutes [ADM-10]', () => {

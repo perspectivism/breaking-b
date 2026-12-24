@@ -33,7 +33,7 @@ public sealed record CptSettings
     public string? Problem() => Mode is None or Download or Upload ? null : "The CPT content mode is none, download or upload.";
 }
 
-/// <summary>Where Level I content may be served, each off until an Admin turns it on (CPT-10).</summary>
+/// <summary>Where Level I content may be served, each off until an Admin accepts the license with it ticked (CPT-10, ADR 0067).</summary>
 public sealed record CptChannels
 {
     [Description("In the web app.")]

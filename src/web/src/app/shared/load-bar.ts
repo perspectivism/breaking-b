@@ -156,8 +156,7 @@ export function timeLeft(minutes: number | null): string {
               }
             </ul>
             <p class="why">
-              Each one becomes available by itself. You can enter your whole claim now: every line
-              shows its rate as soon as it is ready.
+              You can enter your whole claim now: every line shows its rate as soon as it is ready.
             </p>
           }
         </div>
@@ -170,9 +169,13 @@ export function timeLeft(minutes: number | null): string {
 export class LoadBar {
   readonly progress = input<LoadProgress | null>(null);
   protected readonly why =
-    'Breaking B is bringing in Medicare’s official prices, checking each file and saving it for you. This happens once; later updates come in by themselves.';
-  /** Without the list of services, where the page has other things to do first, as setup has. */
-  readonly compact = input(false);
+    'Breaking B is downloading Medicare’s official prices, checking each file and saving it for you. This happens once; later updates download automatically.';
+  /**
+   * During setup, what to do on that page. It comes first once the load has ended, since nobody needs to wait for the
+   * rest, and the list of services is left out.
+   */
+  readonly next = input('');
+  protected readonly compact = computed(() => this.next() !== '');
   protected readonly percent = computed(() => Number(this.progress()?.percent ?? 0));
   protected readonly ended = computed(() => {
     const progress = this.progress();
@@ -206,7 +209,7 @@ export class LoadBar {
   protected readonly sum = computed(() => {
     const [ready, all] = [this.ready().length, this.systems().length];
     return ready === 0
-      ? `No prices are in yet. ${this.first(true)}`
+      ? `No prices are ready yet. ${this.first(true)}`
       : ready === all
         ? 'You can price every kind of service now.'
         : `You can price ${String(ready)} of ${String(all)} kinds of service now.`;
@@ -261,44 +264,76 @@ export class LoadBar {
   /** What to do once the load has ended, in one line: the first thing that waits for an Admin, or that nothing does. */
   protected readonly outcome = computed((): { text: string; link?: string; path?: string } => {
     const missing = this.missing();
+    if (this.compact()) {
+      return { text: [this.next(), this.rest()].join(' ').trim() };
+    }
     if (missing.length === 0) {
-      const years = (this.progress()?.earlierYears ?? []).map(String).join(' and ');
+      const years = new Intl.ListFormat('en-US').format(
+        (this.progress()?.earlierYears ?? []).map(String).sort(),
+      );
       return {
         text: years
           ? `You can price claims now. Medicare’s files for ${years} are still loading in the background.`
-          : 'You can price claims now. New files from Medicare come in by themselves.',
+          : 'You can price claims now. New files from Medicare download automatically.',
       };
     }
     const says = reasons[missing[0].reason];
     const names = missing.filter((s) => says.path === undefined || s.reason === missing[0].reason);
     const one = names.length === 1;
     const who = one ? names[0].name : `${String(names.length)} kinds of service`;
-    // During setup the licenses are on the same page, and no other page opens yet.
-    if (this.compact() && missing[0].reason === 'license') {
-      return { text: `${who} ${one ? 'loads' : 'load'} once you accept the licenses above.` };
-    }
-    if (this.compact() && says.path !== undefined) {
-      return {
-        text: `${who} ${one ? 'is' : 'are'} not ready yet. Finish setup now; Breaking B then shows what to do.`,
-      };
-    }
     return says.path === undefined
       ? {
-          text: `Breaking B is still getting prices for ${who}. You do not need to do anything: this page updates by itself when they are ready to use.`,
+          text: `${this.background()}. You do not need to do anything: this page tells you when they are ready to use.`,
         }
       : { text: `${who} ${(one ? says.one : says.many) ?? ''}`, link: says.link, path: says.path };
   });
+  /** After the next step of setup: what happens to the services without prices, and who says when they have them. */
+  private rest(): string {
+    const missing = this.missing();
+    if (missing.length === 0) {
+      return '';
+    }
+    const reason = missing[0].reason;
+    const waits = reasons[reason].path !== undefined;
+    const names = missing.filter((s) => !waits || s.reason === reason);
+    const one = names.length === 1;
+    const who = one ? names[0].name : `${String(names.length)} kinds of service`;
+    if (reason === 'license') {
+      return `${who} ${one ? 'loads once its license is' : 'load once their licenses are'} accepted.`;
+    }
+    return waits
+      ? `Breaking B then shows what ${who} still ${one ? 'needs' : 'need'}.`
+      : `${this.background()}, and a message at the top of the page tells you when they are ready to use.`;
+  }
+  /** What happens to the prices nobody has to do anything for: downloading, being processed or not published yet. */
+  private background(): string {
+    const missing = this.missing();
+    const count = (reason: string) => missing.filter((s) => s.reason === reason).length;
+    const who =
+      missing.length === 1
+        ? missing[0].name
+        : `${this.ready().length > 0 ? 'the other ' : ''}${String(missing.length)} kinds of service`;
+    const later = count('unpublished');
+    if (later === missing.length) {
+      return `Medicare has not published prices for ${who} yet`;
+    }
+    const doing =
+      count('saving') === missing.length
+        ? 'being processed in the background'
+        : 'still downloading in the background';
+    return `Prices for ${who} are ${doing}${later > 0 ? ' or not published by Medicare yet' : ''}`;
+  }
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));
   /** When the first of them opens. */
   protected first(short = false): string {
     const soonest = Math.min(...this.later().map((s) => s.minutes || Infinity));
     if (!Number.isFinite(soonest)) {
-      return short ? 'The first are on their way.' : 'The first prices are on their way.';
+      return short ? 'The first are downloading.' : 'The first prices are downloading.';
     }
     const time = soonest === 1 ? 'a minute' : `${String(soonest)} minutes`;
     return short
-      ? `The first come in about ${time}.`
+      ? `The first are ready in about ${time}.`
       : `The first prices are ready to use in about ${time}.`;
   }
   protected readonly said = computed(() => {

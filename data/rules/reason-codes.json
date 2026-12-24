@@ -1203,7 +1203,7 @@
     },
     {
       "code": "still_loading",
-      "text": "Medicare's files are still loading: {source}. Ask again once they are in.",
+      "text": "Medicare's files are still loading: {source}. Ask again once they are ready.",
       "summary": "Medicare's files this needs are still loading.",
       "appliesTo": ["amount", "check", "result"],
       "nextSteps": []

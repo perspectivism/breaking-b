@@ -62,8 +62,8 @@ const followEvery = 5000;
         <div>
           <p class="check-text">{{ checkText(s) }}</p>
           <p class="hint">
-            Breaking B looks for new files by itself. Check now when Medicare has just published
-            one, or when its website was down.
+            Breaking B checks for new files automatically. Check now when Medicare has just
+            published one, or when its website was down.
           </p>
         </div>
         <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">

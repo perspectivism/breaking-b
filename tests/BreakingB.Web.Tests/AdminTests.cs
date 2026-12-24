@@ -442,17 +442,29 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await dentalBox.CheckAsync();
         await Expect(accept).ToBeEnabledAsync();
 
-        // Where CPT content shows is asked once its license is ticked, which shows it in the web app (CPT-10).
+        // Where CPT content shows is asked once its license is ticked, which ticks every place (CPT-10, ADR 0067). What
+        // MCP needs confirmed stands beside the button while MCP is ticked, and only then (CPT-05).
         var web = page.GetByLabel("Web app", new() { Exact = true });
         await Expect(web).ToHaveCountAsync(0);
         await cpt.GetByLabel("I accept: CPT codes and descriptions").CheckAsync();
-        await Expect(web).ToBeCheckedAsync();
+        foreach (var place in Cpt.Places)
+        {
+            await Expect(page.GetByLabel(place, new() { Exact = true })).ToBeCheckedAsync();
+        }
+
+        var statement = page.GetByText("The button below also confirms: I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false });
+        await Expect(statement).ToBeVisibleAsync();
+        await page.GetByLabel("MCP server", new() { Exact = false }).UncheckAsync();
+        await Expect(statement).ToHaveCountAsync(0);
+        await page.GetByLabel("MCP server", new() { Exact = false }).CheckAsync();
+        await Expect(statement).ToBeVisibleAsync();
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
         await accept.ClickAsync();
         await Expect(cpt.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
+        await Cpt.ServesEverywhereAsync(page);
 
         // Withdrawing says so in the license's own card, which stays where it is and keeps the keyboard.
         var order = await page.Locator(".license-name").AllInnerTextsAsync();
@@ -665,7 +677,11 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         // are folded under Change defaults.
         await admin.GetByRole(AriaRole.Button, new() { Name = "Next" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Options", Level = 2 })).ToBeVisibleAsync();
-        await Expect(admin.GetByText("CPT codes shown in: Web app")).ToBeVisibleAsync();
+        // Every place, with what MCP needs confirmed in view before the fold is opened (CPT-05, ADR 0067).
+        await Expect(admin.GetByText("CPT codes shown in: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server", new() { Exact = true })).ToBeVisibleAsync();
+        var statement = admin.GetByText("I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false }).First;
+        await Expect(admin.GetByText("Finish setup also confirms:")).ToBeVisibleAsync();
+        await Expect(statement).ToBeVisibleAsync();
         var year = DateTime.UtcNow.Year;
         await Expect(admin.GetByText("choose Administration at the top of the page, then Settings or Licenses", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(admin.GetByText($"prices for {year + 1}", new() { Exact = false }).First).ToBeVisibleAsync();
@@ -678,6 +694,9 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(admin.GetByLabel("Earlier years to load").Locator("option:checked")).ToHaveTextAsync($"{year - 1}");
         if (Environment.GetEnvironmentVariable("LOOK") is { } setup)
         {
+            // The fields fade in as they open; a picture taken before that ends shows them as if they were disabled.
+            await Expect(admin.Locator("details.change")).ToHaveJSPropertyAsync("open", true);
+            await admin.WaitForFunctionAsync("() => getComputedStyle(document.querySelector('details.change'), '::details-content').opacity === '1'");
             await admin.ScreenshotAsync(new() { Path = Path.Combine(setup, "finish.png"), FullPage = true });
         }
 
@@ -690,6 +709,20 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(admin.Locator("#setup-webhook-error")).ToHaveTextAsync("Enter an https:// address.");
         await address.FillAsync("https://hooks.example.org/breaking-b");
         await Expect(admin.Locator("#setup-webhook-error")).ToHaveCountAsync(0);
+
+        // Each place is ticked. Without AI use, or without MCP, nothing is confirmed for MCP and it shows no CPT codes.
+        foreach (var place in Cpt.Places)
+        {
+            await Expect(admin.GetByLabel(place, new() { Exact = true })).ToBeCheckedAsync();
+        }
+
+        var ai = admin.GetByLabel("Use CPT content with AI");
+        await Expect(ai).ToBeCheckedAsync();
+        await ai.UncheckAsync();
+        await Expect(admin.GetByText("Finish setup also confirms:")).ToHaveCountAsync(0);
+        await Expect(admin.GetByText("CPT codes shown in: Web app, REST API, Bulk results and exports, Archived file downloads", new() { Exact = true })).ToBeVisibleAsync();
+        await ai.CheckAsync();
+        await Expect(statement).ToBeVisibleAsync();
 
         // No Foundry resource is connected here, and web lookup needs AI on.
         await Expect(admin.GetByLabel("AI features on", new() { Exact = false })).ToBeDisabledAsync();
@@ -730,6 +763,8 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         {
             await Expect(admin.GetByRole(AriaRole.Region, new() { Name = name }).GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         }
+
+        await Cpt.ServesEverywhereAsync(admin);
 
         await admin.GotoAsync("/admin/webhooks");
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
@@ -841,12 +876,25 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         var start = admin.GetByRole(AriaRole.Button, new() { Name = "Accept all and start pricing" });
         await Expect(start).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.GetByText("Choosing this accepts every license above and confirms its statements.")).ToBeVisibleAsync();
+        // With the load ended, the bar puts the next step first: nobody needs to wait for the rest.
+        await Expect(admin.GetByText("Accept the licenses above to start pricing.", new() { Exact = false })).ToBeVisibleAsync();
+        // It says where CPT codes will show, AI programs included, and lists what that confirms with the license (CPT-05).
+        await Expect(admin.GetByText("which passes them to the AI programs you connect", new() { Exact = false })).ToBeVisibleAsync();
+        await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
+        await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await admin.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)");
+            await admin.ScreenshotAsync(new() { Path = Path.Combine(look, "start.png"), FullPage = true });
+        }
+
         await start.ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         await admin.GotoAsync("/admin/licenses");
         await Expect(admin.GetByText("Accepted by", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept: ") })).ToHaveCountAsync(0);
+        await Cpt.ServesEverywhereAsync(admin);
     }
 }
 
@@ -895,7 +943,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         Assert.Equal(0, await admin.EvaluateAsync<double>("scrollY"));
         // One line says what can be priced, and the services are folded under it, so the bar leaves the first screen to the claim.
         var services = admin.Locator("app-load-bar summary");
-        await Expect(services).ToContainTextAsync("No prices are in yet.");
+        await Expect(services).ToContainTextAsync("No prices are ready yet.");
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
             await admin.ScreenshotAsync(new() { Path = Path.Combine(folder, "bar-1280.png") });
@@ -939,7 +987,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await admin.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
         await admin.GetByLabel("ZIP code", new() { Exact = false }).First.FillAsync("00000");
         await admin.GetByLabel("Line 1 code").FillAsync("E0100");
-        await Expect(admin.GetByText("Still loading; it appears here by itself")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(admin.GetByText("Still loading; it appears here when ready")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…");
         await Expect(admin.GetByText("No Medicare rate")).ToHaveCountAsync(0);
         await Expect(admin.GetByText("ZIP codes are still loading.", new() { Exact = false })).ToBeVisibleAsync();
@@ -968,7 +1016,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");
         await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "No prices are ready to use yet" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("this page updates by itself when they are ready to use");
+        await Expect(admin.Locator("app-load-bar")).ToContainTextAsync("this page tells you when they are ready to use");
         await Expect(admin.Locator("app-load-bar details")).Not.ToHaveAttributeAsync("open", "");
         if (Environment.GetEnvironmentVariable("LOOK") is { } look)
         {
@@ -1055,4 +1103,14 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
             await connection.ExecuteAsync("DELETE FROM release.notice; DELETE FROM release.layout_diff; DELETE FROM release.validation_result; DELETE FROM release.release_event; DELETE FROM release.release; DELETE FROM release.dataset");
         }
     }
+}
+
+/// <summary>Where CPT content is served, as the screens name each place and as the server answers (CPT-10, ADR 0067).</summary>
+internal static class Cpt
+{
+    public static readonly string[] Places = ["Web app", "REST API, for clients other than the web app", "Bulk results and exports", "Archived file downloads", "MCP server, which also needs the AI use statement for MCP"];
+
+    public static async Task ServesEverywhereAsync(IPage page) =>
+        Assert.Equal("archivedFiles,exports,mcp,rest,web", await page.EvaluateAsync<string>(
+            "async () => { const { serving } = await (await fetch('/api/v1/admin/cpt')).json(); return Object.keys(serving).filter(k => serving[k]).sort().join(','); }"));
 }

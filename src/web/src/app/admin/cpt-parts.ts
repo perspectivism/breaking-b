@@ -15,6 +15,15 @@ export const channelNames: readonly { readonly key: keyof Channels; readonly tex
   { key: 'mcp', text: 'MCP server, which also needs the AI use statement for MCP' },
 ];
 
+/** What accepting the CPT license turns on unless the Admin unticks it: every channel (CPT-10, ADR 0067). */
+export const everyChannel: Channels = {
+  web: true,
+  rest: true,
+  exports: true,
+  archivedFiles: true,
+  mcp: true,
+};
+
 /** Each CPT content mode (CPT-01 to CPT-03), named by what it includes. */
 export const modeNames: Readonly<Record<string, string>> = {
   download: 'CPT codes from CMS files',
@@ -166,7 +175,7 @@ export class LicenseForm {
   }
 }
 
-/** The channels that serve Level I content (CPT-10), each off until an Admin turns it on. */
+/** The channels that serve Level I content (CPT-10). */
 @Component({
   selector: 'app-channels-form',
   styleUrl: './admin.scss',

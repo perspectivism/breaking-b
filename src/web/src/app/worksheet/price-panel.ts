@@ -163,7 +163,7 @@ export class PricePanel {
         : 'See below for why, and what to do.';
     }
     if (this.waiting()) {
-      return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so Price claim opens by itself once they are in.';
+      return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so you can choose Price claim once they are ready.';
     }
     if (this.store.problems().length > 0 && this.rates.rates().size === lines) {
       return 'Something above still needs an answer: Price claim shows where.';

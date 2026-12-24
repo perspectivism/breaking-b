@@ -226,7 +226,7 @@ export function heldNext(release: Held): string {
     <h1>Releases</h1>
     <p class="intro">
       A release is one file of rates or rules as Medicare published it, such as the hospital rates
-      for October 2026. Most load by themselves. Come here when one is held: each says why it is not
+      for October 2026. Most load automatically. Come here when one is held: each says why it is not
       used yet and what to do about it.
     </p>
     <p class="hint">
@@ -263,8 +263,8 @@ export function heldNext(release: Held): string {
           </h2>
           <p>
             <app-status kind="info">Nothing to do.</app-status>
-            Breaking B is working through Medicare’s files and checks these again by itself, under
-            the licenses you have accepted. This page updates as each is done.
+            Breaking B is working through Medicare’s files and checks these again automatically,
+            under the licenses you have accepted. This page updates as each is done.
           </p>
           <details>
             <summary>Show the files</summary>

@@ -742,10 +742,10 @@
         @if (j.state === "validating") {
           Reading the file…
         } @else if (j.state === "queued") {
-          Waiting to price. This page updates by itself.
+          Waiting to price. This page updates automatically.
         } @else {
           Pricing: {{ j.progress.linesPriced }} of {{ j.progress.linesRead }} lines. This page
-          updates by itself.
+          updates automatically.
         }
       </p>
     }

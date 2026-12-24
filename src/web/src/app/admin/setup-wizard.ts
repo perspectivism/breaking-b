@@ -7,7 +7,7 @@ import { Status } from '../shared/status';
 import { loadEnded } from '../core/setup-load';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
-import { ChannelsForm, channelNames, destinationNames } from './cpt-parts';
+import { ChannelsForm, channelNames, destinationNames, everyChannel } from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
 import { FieldChecks, limitProblem, typed, webhookProblem } from '../shared/field-checks';
 import { LicenseChecklist, acceptable, choiceOf, missingLicense } from './license-checklist';
@@ -211,6 +211,11 @@ const followEvery = 3000;
                             @for (statement of l.statements; track $index) {
                               <li>{{ statement }}</li>
                             }
+                            @if (l.id === 'ama') {
+                              @for (statement of aiStatements(); track $index) {
+                                <li>{{ statement }}</li>
+                              }
+                            }
                           </ul>
                           <pre tabindex="0" [attr.aria-label]="l.name + ': license text'">{{
                             l.text
@@ -266,9 +271,11 @@ const followEvery = 3000;
               <p class="hint">
                 {{ accepts() }}
                 @if (offersCpt()) {
-                  It also uses the lists of codes and modifiers that change what Medicare pays, as
-                  Medicare's manuals publish them. If Medicare changes one later, you are shown what
-                  changed before it is used.
+                  CPT codes then show in the web app, REST API, exports, archived files and MCP
+                  server, which passes them to the AI programs you connect. It also uses the lists
+                  of codes and modifiers that change what Medicare pays, as Medicare's manuals
+                  publish them. If Medicare changes one later, you are shown what changed before it
+                  is used.
                 }
                 Prefer to choose?
                 <button type="button" class="link" [attr.aria-disabled]="busy()" (click)="choose()">
@@ -278,7 +285,7 @@ const followEvery = 3000;
               </p>
               <!-- The files load from the moment Breaking B starts, before anyone opens this page. -->
               <div class="loading-files">
-                <app-load-bar [compact]="true" [progress]="progress()" />
+                <app-load-bar [next]="nextStep()" [progress]="progress()" />
                 @if (reading()) {
                   <p>
                     <strong>{{ slow() ? 'This takes longer than usual.' : 'One moment.' }}</strong>
@@ -343,6 +350,16 @@ const followEvery = 3000;
             </li>
             @if (cpt()) {
               <li>CPT codes shown in: {{ channelList() }}</li>
+              @if (aiStatements().length > 0) {
+                <li>
+                  Finish setup also confirms:
+                  <ul>
+                    @for (statement of aiStatements(); track $index) {
+                      <li>{{ statement }}</li>
+                    }
+                  </ul>
+                </li>
+              }
               <li class="choice">
                 <label class="check">
                   <input
@@ -363,7 +380,7 @@ const followEvery = 3000;
               {{ hoursOf(ingestion().checkEvery) }} hours;
               {{
                 ingestion().autoPublish !== false
-                  ? 'a release that passes every check is published by itself'
+                  ? 'a release that passes every check is used automatically'
                   : 'each release waits for approval'
               }}; earlier years loaded: {{ yearsText(+(ingestion().yearsBack ?? 0)).toLowerCase() }}
             </li>
@@ -381,10 +398,10 @@ const followEvery = 3000;
             @if (progress()?.nextYear; as next) {
               Medicare has already published prices for {{ next }}, so those load too.
             } @else if (loaded()) {
-              Medicare has not published prices for {{ year + 1 }} yet. They will load by themselves
-              when it does.
+              Medicare has not published prices for {{ year + 1 }} yet. They will download
+              automatically when it does.
             } @else {
-              Prices for {{ year + 1 }} load by themselves when Medicare publishes them.
+              Prices for {{ year + 1 }} download automatically when Medicare publishes them.
             }
           </p>
           <details
@@ -396,6 +413,7 @@ const followEvery = 3000;
             @if (cpt()) {
               <h3>CPT codes</h3>
               <app-channels-form [channels]="channels()" (changed)="channels.set($event)" />
+              <p class="hint">Untick any place where your license does not allow CPT codes.</p>
               <div class="check">
                 <input
                   id="setup-ai-cpt"
@@ -419,7 +437,7 @@ const followEvery = 3000;
                           <input
                             type="checkbox"
                             [id]="'setup-ai-' + d"
-                            [checked]="aiUse().includes(d)"
+                            [checked]="!aiNot().includes(d)"
                             (change)="toggleAi(d, $any($event.target).checked)"
                           />
                           <label [for]="'setup-ai-' + d"
@@ -582,11 +600,22 @@ export class SetupWizard {
   protected readonly step = signal<Step>('start');
   /** Change defaults is open: by the Admin, or to show a field's error. */
   protected readonly changing = signal(false);
-  /** The web app shows CPT content once its license is accepted; the other channels wait for an Admin (CPT-10). */
-  protected readonly channels = signal<Schemas['CptChannels']>({ web: true });
-  protected readonly aiUse = signal<readonly string[]>([]);
-  /** AI use of CPT content (CPT-05): off by default; its lines show only once it is on. */
-  protected readonly aiCpt = signal(false);
+  /** Once its license is accepted, CPT content shows in every channel the Admin does not untick (CPT-10, ADR 0067). */
+  protected readonly channels = signal<Schemas['CptChannels']>(everyChannel);
+  /** AI use of CPT content (CPT-05): on by default, for each destination not unticked. */
+  protected readonly aiCpt = signal(true);
+  protected readonly aiNot = signal<readonly string[]>([]);
+  private readonly aiUse = computed(() =>
+    this.aiCpt()
+      ? this.aiDestinations(this.setup()?.foundryConnected === true).filter(
+          (d) => !this.aiNot().includes(d),
+        )
+      : [],
+  );
+  /** What the button confirms for AI, in full beside it: a person makes these statements, so none is out of sight. */
+  protected readonly aiStatements = computed(() =>
+    this.aiUse().map((d) => this.setup()?.cpt.aiStatements[d] ?? ''),
+  );
   protected readonly webhook = signal('');
   /** The summary shows the host only: the rest of the address may hold a secret. */
   protected readonly webhookHost = computed(() => {
@@ -631,6 +660,13 @@ export class SetupWizard {
       ? 'Choosing this accepts the one license above that can be read and confirms its statements.'
       : `Choosing this accepts the ${String(some)} licenses above that can be read and confirms their statements.`;
   });
+  /** What to do on the first page, said with how far the load is. */
+  protected readonly nextStep = computed(() => {
+    const licenses = this.reading() ? this.toAccept().length : this.offered().length;
+    return licenses === 0
+      ? 'Choose Start pricing above.'
+      : `Accept the ${licenses === 1 ? 'license' : 'licenses'} above to start pricing.`;
+  });
   protected readonly progress = signal<Schemas['SetupProgress'] | null>(null);
   protected readonly loaded = computed(() => {
     const progress = this.progress();
@@ -662,6 +698,8 @@ export class SetupWizard {
     () =>
       channelNames
         .filter((c) => this.channels()[c.key] === true)
+        // MCP serves them only with its statement.
+        .filter((c) => c.key !== 'mcp' || this.aiUse().includes('mcp'))
         .map((c) => c.text.split(',')[0])
         .join(', ') || 'nowhere yet',
   );
@@ -782,13 +820,11 @@ export class SetupWizard {
 
   protected useAiCpt(on: boolean): void {
     this.aiCpt.set(on);
-    if (!on) {
-      this.aiUse.set([]);
-    }
+    this.aiNot.set([]);
   }
 
   protected toggleAi(destination: string, on: boolean): void {
-    this.aiUse.update((a) => (on ? [...a, destination] : a.filter((d) => d !== destination)));
+    this.aiNot.update((a) => (on ? a.filter((d) => d !== destination) : [...a, destination]));
   }
 
   protected setIngestion(change: Partial<Schemas['IngestionSettings']>): void {
@@ -813,11 +849,10 @@ export class SetupWizard {
       this.ingestion.set(setup.ingestion);
       this.ai.set(setup.ai);
     }
-    this.channels.set({ web: true });
+    this.channels.set(everyChannel);
     this.webhook.set('');
     this.useLists.set(true);
-    this.aiCpt.set(false);
-    this.aiUse.set([]);
+    this.useAiCpt(true);
     this.failure.set('');
   }
 
@@ -886,12 +921,12 @@ export class SetupWizard {
               }
             : null,
           channels: ama ? this.channels() : null,
-          aiUse:
-            !ama || !this.aiCpt()
-              ? null
-              : this.aiUse()
-                  .filter((d) => this.aiDestinations(setup?.foundryConnected === true).includes(d))
-                  .map((d) => ({ destination: d, confirmed: setup?.cpt.aiStatements[d] ?? '' })),
+          aiUse: ama
+            ? this.aiUse().map((d) => ({
+                destination: d,
+                confirmed: setup?.cpt.aiStatements[d] ?? '',
+              }))
+            : null,
           ingestion: this.ingestion(),
           ai: this.ai(),
           webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),

@@ -5,7 +5,7 @@ import { Loads, loadFailure, loadOutcome } from '../core/loads';
 import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
-import { channelNames } from './cpt-parts';
+import { channelNames, everyChannel } from './cpt-parts';
 import { LicenseChecklist, choiceOf, missingLicense } from './license-checklist';
 
 type License = Schemas['LicenseItem'];
@@ -65,7 +65,13 @@ type Channels = Schemas['CptChannels'];
             </div>
           }
         </fieldset>
-        <p class="hint">AI use of CPT content, uploads and removal are on the CPT content page.</p>
+        @if (mcpStatement(); as statement) {
+          <p>The button below also confirms: {{ statement }}</p>
+        }
+        <p class="hint">Untick any place where your license does not allow CPT codes.</p>
+        <p class="hint">
+          Other AI use of CPT content, uploads and removal are on the CPT content page.
+        </p>
       }
 
       <h2>Accept and load</h2>
@@ -115,6 +121,13 @@ export class LicensesPage {
   protected readonly chosenIds = signal<readonly string[]>([]);
   private readonly channels = signal<Channels>({});
   protected readonly serve = signal<Channels>({});
+  private readonly mcpLine = signal('');
+  /** MCP needs its statement (CPT-05): shown, and confirmed by the button, when MCP is turned on or the license is new. */
+  protected readonly mcpStatement = computed(() =>
+    this.serve().mcp === true && (this.channels().mcp !== true || this.chosenIds().includes('ama'))
+      ? this.mcpLine()
+      : '',
+  );
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
   protected readonly withdrawal = signal<{ readonly id: string; readonly text: string } | null>(
@@ -166,18 +179,19 @@ export class LicensesPage {
     });
     this.api.cpt().subscribe({
       next: (cpt) => {
+        this.mcpLine.set(cpt.aiStatements['mcp'] ?? '');
         this.channels.set(cpt.channels);
         this.serve.set({ ...cpt.channels });
       },
     });
   }
 
-  /** Ticking the CPT license shows CPT content in the web app, unless a channel is already chosen (CPT-10). */
+  /** Ticking the CPT license ticks every channel, unless one is already chosen (CPT-10, ADR 0067). */
   protected pick(ids: readonly string[]): void {
     const amaNew = ids.includes('ama') && !this.chosenIds().includes('ama');
     this.chosenIds.set(ids);
     if (amaNew && !channelNames.some((c) => this.serve()[c.key] === true)) {
-      this.setChannel('web', true);
+      this.serve.set({ ...everyChannel });
     }
   }
 
@@ -216,6 +230,7 @@ export class LicensesPage {
     this.withdrawal.set(null);
     this.progress.set(null);
     const choices = this.chosen().map(choiceOf);
+    const mcp = this.mcpStatement();
     this.loadNotice.set(
       choices.length > 0
         ? `Accepting ${this.chosenNames()}…`
@@ -224,6 +239,10 @@ export class LicensesPage {
     try {
       if (choices.length > 0) {
         this.show(await firstValueFrom(this.api.acceptLicenses({ choices })));
+      }
+      // Before the channel, so a refusal leaves MCP to be asked for again.
+      if (mcp) {
+        await firstValueFrom(this.api.attestAi('mcp', mcp));
       }
       if (this.channelsChanged()) {
         const cpt = await firstValueFrom(this.api.channels(this.serve()));

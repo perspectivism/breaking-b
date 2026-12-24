@@ -52,7 +52,7 @@ const again = 6000;
 
 /** What a line says instead of a rate while its files load, never that it has none. */
 const loadingText =
-  'Still loading Medicare’s files for this code. Its rate appears here by itself.';
+  'Still loading Medicare’s files for this code. Its rate appears here when they are ready.';
 
 /** A line's rates in a price response: its fee schedule amounts, each value once. */
 export function ratesOf(line: Line): LineRate {

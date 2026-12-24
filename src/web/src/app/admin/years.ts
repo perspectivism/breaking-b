@@ -22,11 +22,17 @@ export function yearsText(years: number, year = new Date().getFullYear()): strin
 /** The first year for which Breaking B reads every kind of service's files; before it, only the three below. */
 const allFrom = 2026;
 
-/** Why last year, when it comes (42 CFR 424.44(a)(1)), and what the years chosen leave out. */
+/** What the choice loads, why last year is enough for most (42 CFR 424.44(a)(1)), and what has no prices that far back. */
 export function yearsHint(years: number, year = new Date().getFullYear()): string {
-  const why =
-    'A claim can be filed up to a year after the service (42 CFR 424.44(a)(1)), so last year’s prices load too, after this year’s. Older years load when someone asks for them.';
+  const filing = 'a claim can be filed up to a year after the service (42 CFR 424.44(a)(1))';
+  const last = String(year - 1);
+  const loads =
+    years === 0
+      ? `Prices load from ${String(year)} on. To price last year’s claims too, choose ${last}: ${filing}.`
+      : years === 1
+        ? `Prices for ${last} load after this year’s, because ${filing}.`
+        : `Prices for ${yearsText(years, year)} load after this year’s. Most people need only ${last}: ${filing}.`;
   return years > 0 && year - years < allFrom
-    ? `${why} Before ${String(allFrom)}, only ambulance, equipment and supplies, and Part B drugs have prices here.`
-    : why;
+    ? `${loads} Before ${String(allFrom)}, only ambulance, equipment and supplies, and Part B drugs have prices here.`
+    : loads;
 }

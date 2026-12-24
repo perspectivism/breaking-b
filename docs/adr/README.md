@@ -72,6 +72,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0064: Claim-first design](0064-claim-first-design.md) | Accepted | ADM-10, API-01, CPT-04, DSN-01, DSN-02, DSN-03, DSN-07, EXP-01, EXP-03, EXP-10, PS-06, RES-06, WS-01, WS-07, WS-08, WS-09 |
 | [0065: Pricing while the first files load](0065-first-load.md) | Accepted | ADM-06, ADM-10, BULK-01, CPT-04, DSN-07, ENG-14, ING-14, SRCH-01, WS-08, WS-10 |
 | [0066: Last year's prices load by default, after this year's](0066-last-year-by-default.md) | Accepted | ADM-03, ADM-10, ING-08, ING-22 |
+| [0067: Consistent access to CPT content following license acceptance](0067-consistent-cpt-access.md) | Accepted | ADM-10, CPT-05, CPT-10 |
 
 ## Related
 

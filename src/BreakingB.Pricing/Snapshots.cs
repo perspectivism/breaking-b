@@ -41,7 +41,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     {
         if (Current?.Loading.Count > 0)
         {
-            throw new SnapshotUnavailableException("Medicare's files are still loading, so some lines would get no price. Try again once they are in.");
+            throw new SnapshotUnavailableException("Medicare's files are still loading, so some lines would get no price. Try again once they are ready.");
         }
     }
 

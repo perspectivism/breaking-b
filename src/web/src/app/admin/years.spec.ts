@@ -16,6 +16,13 @@ describe('the earlier years to load', () => {
     expect(yearsHint(1, 2027)).not.toContain('Before 2026');
   });
 
+  it('says what each choice loads [ADM-03] [ING-22]', () => {
+    expect(yearsHint(0, 2026)).toMatch(/^Prices load from 2026 on\. .*choose 2025/);
+    expect(yearsHint(1, 2026)).toMatch(/^Prices for 2025 load after this year’s/);
+    expect(yearsHint(2, 2026)).toMatch(/^Prices for 2024 and 2025 load .*need only 2025/);
+    expect(yearsHint(3, 2026)).toMatch(/^Prices for 2023 to 2025 load .*need only 2025/);
+  });
+
   it('keeps a saved value outside the choices', () => {
     expect(yearChoices(5)).toEqual([0, 1, 2, 3, 5]);
   });

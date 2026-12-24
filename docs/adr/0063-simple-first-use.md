@@ -35,7 +35,7 @@ Option 2. Option 3 was rejected: each held release is held for its own reason, a
   - Options: the defaults in a list, with the fields folded under **Change defaults**.
   - **Finish setup** saves the CPT license with the options, or nothing. It then accepts the other licenses and opens the worksheet. A bar above every screen shows how far the load of Medicare's files is ([ADR 0065](0065-first-load.md)).
   - The CPT content page keeps a box per statement, and the choice of your own AMA file.
-- **CPT content shows in the web app by default** once its license is ticked, in setup or on the Licenses page. The other channels stay off until an Admin turns them on (CPT-10).
+- **CPT content shows in the web app by default** once its license is ticked, in setup or on the Licenses page. The other channels stay off until an Admin turns them on (CPT-10). [ADR 0067](0067-consistent-cpt-access.md) replaces this: the channels start selected for the Admin to review.
 - **The screens are in the header**, with the current one marked. About, Glossary and the theme switch are in the footer (DSN-01).
 - **Search is on the worksheet**, above the lines it adds to (SRCH-01).
 - **How to price** heads the worksheet in four steps. It is open when the worksheet opens empty, and Help repeats it (WS-01).
