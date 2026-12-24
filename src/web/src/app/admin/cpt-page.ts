@@ -318,7 +318,7 @@ export class CptPage {
     this.change(
       this.api.accept(body),
       (cpt) => {
-        // As everywhere a license is accepted: every place, unless some are saved or ticked already (CPT-10, ADR 0067).
+        // Preselected for the Admin to review, as in setup, unless some are saved or ticked already (CPT-10, ADR 0067).
         if (this.channels() === null && !channelNames.some((c) => cpt.channels[c.key] === true)) {
           this.channels.set(everyChannel);
         }

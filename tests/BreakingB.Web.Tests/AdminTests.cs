@@ -344,7 +344,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await accept.PressAsync("Enter");
         await Expect(page.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(accept).ToBeFocusedAsync();
-        // Nothing shows yet, so it says what to do next, with every place ticked (CPT-10, ADR 0067).
+        // Nothing shows yet, so it says what to do next, with the places preselected (CPT-10, ADR 0067).
         await Expect(page.GetByText("License accepted. Now choose where CPT codes show, below, then save.")).ToBeVisibleAsync();
         await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         foreach (var place in Cpt.Places)
@@ -501,7 +501,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await dentalBox.CheckAsync();
         await Expect(accept).ToBeEnabledAsync();
 
-        // Where CPT content shows is asked once its license is ticked, which ticks every place (CPT-10, ADR 0067). What
+        // Where CPT content shows is asked once its license is ticked, which preselects them (CPT-10, ADR 0067). What
         // MCP needs confirmed stands beside the button while MCP is ticked, and only then (CPT-05).
         var places = page.GetByLabel("Web app", new() { Exact = true });
         await Expect(places).ToHaveCountAsync(0);
@@ -796,7 +796,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
 
         await admin.SetViewportSizeAsync(1280, 800);
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Options", Level = 2 })).ToBeVisibleAsync();
-        // Every place, with what MCP needs confirmed in view before the fold is opened (CPT-05, ADR 0067).
+        // The preselected places, with what MCP needs confirmed in view before the fold is opened (CPT-05, ADR 0067).
         await Expect(admin.GetByText("CPT codes shown in: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server", new() { Exact = true })).ToBeVisibleAsync();
         var statement = admin.GetByText("I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false }).First;
         await Expect(admin.GetByText("Finish setup also confirms:")).ToBeVisibleAsync();

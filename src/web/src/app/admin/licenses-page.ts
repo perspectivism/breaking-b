@@ -244,7 +244,7 @@ export class LicensesPage {
   }
 
   /**
-   * Ticking the CPT license ticks every channel, unless one is already chosen (CPT-10, ADR 0067); unticking it puts back
+   * Ticking the CPT license preselects the channels, unless one is already chosen (CPT-10, ADR 0067); unticking it puts back
    * the saved ones.
    */
   protected pick(ids: readonly string[]): void {

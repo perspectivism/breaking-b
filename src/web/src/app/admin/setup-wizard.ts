@@ -271,8 +271,8 @@ const followEvery = 3000;
               @if (offersCpt()) {
                 <ul class="hint">
                   <li>
-                    CPT codes then show everywhere: in the web app, REST API, exports, archived
-                    files and MCP server.
+                    CPT codes can then be used in the web app, REST API, exports, archived files and
+                    MCP server.
                   </li>
                   <li>
                     AI programs you connect through MCP
@@ -606,7 +606,7 @@ export class SetupWizard {
   protected readonly step = signal<Step>('start');
   /** Change defaults is open: by the Admin, or to show a field's error. */
   protected readonly changing = signal(false);
-  /** Once its license is accepted, CPT content shows in every channel the Admin does not untick (CPT-10, ADR 0067). */
+  /** Once its license is accepted, CPT content is served in the channels the Admin keeps selected (CPT-10, ADR 0067). */
   protected readonly channels = signal<Schemas['CptChannels']>(everyChannel);
   /** AI use of CPT content (CPT-05): on by default, for each destination not unticked. */
   protected readonly aiCpt = signal(true);

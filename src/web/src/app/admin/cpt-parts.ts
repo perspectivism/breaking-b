@@ -15,7 +15,7 @@ export const channelNames: readonly { readonly key: keyof Channels; readonly tex
   { key: 'mcp', text: 'MCP server, which also needs the AI use statement for MCP' },
 ];
 
-/** What accepting the CPT license turns on unless the Admin unticks it: every channel (CPT-10, ADR 0067). */
+/** The channels that start selected for an Admin who accepts the CPT license to review (CPT-10, ADR 0067). */
 export const everyChannel: Channels = {
   web: true,
   rest: true,
