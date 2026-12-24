@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
 import { focusLater } from '../shared/focus-later';
@@ -65,10 +66,10 @@ export function stateOf(role: Role): string {
  */
 @Component({
   selector: 'app-payment-modifiers',
-  imports: [Status],
+  imports: [ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
-    <h2>Payment modifiers and code lists</h2>
+    <h2 id="modifiers-title" tabindex="-1">Payment modifiers and code lists</h2>
     @if (body(); as b) {
       @if (b.enabled) {
         <p>
@@ -276,10 +277,11 @@ export function stateOf(role: Role): string {
         <p class="hint">Shown once CPT content is in force: they are CPT content.</p>
       }
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The payment modifiers could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The payment modifiers could not be read."
+        heading="modifiers-title"
+        (again)="read()"
+      />
     }
   `,
 })
@@ -358,6 +360,7 @@ export class PaymentModifiers {
 
   /** Reads again, after a change to CPT content on the page. */
   read(): void {
+    this.failed.set(false);
     this.api.paymentModifiers().subscribe({
       next: (body) => {
         this.show(body);

@@ -4,6 +4,8 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { jobMostBytes, sizeProblem } from '../shared/field-checks';
+import { focusLater } from '../shared/focus-later';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { JobsApi } from './jobs-api';
@@ -17,7 +19,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
  */
 @Component({
   selector: 'app-jobs-page',
-  imports: [RouterLink, Status],
+  imports: [ReadFailed, RouterLink, Status],
   styleUrl: './jobs.scss',
   template: `
     <h1>Bulk jobs</h1>
@@ -39,7 +41,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       (dragleave)="over.set(false)"
       (drop)="dropped($event)"
     >
-      <h2 id="add-file">Add a file</h2>
+      <h2 id="add-file" tabindex="-1">Add a file</h2>
       <p class="hint">
         Drop a file here, or choose one; or an 837 file and its 835 file together. At most 100 MB
         and 50,000 claims a file.
@@ -68,7 +70,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
         <p role="alert">
           <app-status kind="critical">{{ text }}</app-status>
           @if (retry()) {
-            <button type="button" (click)="send()">Try again</button>
+            <button type="button" (click)="sendAgain()">Try again</button>
           }
           @if (jobAdded(); as added) {
             <a [routerLink]="['/jobs', added]">Open the job</a>
@@ -77,12 +79,9 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       }
     </section>
 
-    <h2>Your jobs</h2>
+    <h2 id="your-jobs" tabindex="-1">Your jobs</h2>
     @if (listFailed()) {
-      <p role="alert">
-        <app-status kind="critical">Your jobs could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed text="Your jobs could not be read." heading="your-jobs" (again)="read()" />
     } @else if (jobs(); as list) {
       @if (list.length === 0) {
         <p class="hint">No jobs yet. Jobs are deleted when they expire.</p>
@@ -225,6 +224,12 @@ export class JobsPage {
       remittance: answers[0] ?? null,
     };
     await this.send();
+  }
+
+  /** The button goes as the sending starts, so its section's heading takes the keyboard. */
+  protected sendAgain(): void {
+    void this.send();
+    focusLater('add-file');
   }
 
   async send(): Promise<void> {

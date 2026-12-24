@@ -3,7 +3,7 @@ import type { Schemas } from '../api/api';
 import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
-import { Status } from '../shared/status';
+import { ReadFailed } from '../shared/read-failed';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
 import { FieldChecks, webhookProblem } from '../shared/field-checks';
@@ -14,10 +14,10 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
  */
 @Component({
   selector: 'app-webhooks-page',
-  imports: [Status],
+  imports: [ReadFailed],
   styleUrl: './admin.scss',
   template: `
-    <h1>Webhooks</h1>
+    <h1 id="webhooks-title" tabindex="-1">Webhooks</h1>
     <p class="intro">
       Optional. Have Breaking B send a message to another system, such as your ticketing tool, when
       Medicare’s data needs attention, so nobody has to keep checking here.
@@ -48,10 +48,11 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
     <button type="button" class="primary" (click)="add()">Add</button>
     <p role="status" class="hint">{{ said.at('add') }}</p>
     @if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The webhooks could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The webhooks could not be read."
+        heading="webhooks-title"
+        (again)="read()"
+      />
     }
     <h2>Addresses</h2>
     <p role="status" class="hint" id="webhooks-said" tabindex="-1">{{ said.at('list') }}</p>

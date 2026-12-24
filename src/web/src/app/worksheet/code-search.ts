@@ -137,6 +137,9 @@ export class CodeSearch {
    * of view; in the field, it covers nothing.
    */
   readonly added = input('');
+  /** What the load asked for here says, shown under the box: at phone widths the estimate that also says it is out of view. */
+  readonly loadSays = input('');
+  private readonly loadAsked = signal(false);
   protected readonly showsAdded = signal(false);
   /** Search with Foundry was chosen: the phrase and the local matches, which stay first (AI-04). */
   readonly lookupRequested = output<{
@@ -171,11 +174,14 @@ export class CodeSearch {
   protected readonly count = computed(
     () => this.items().length + (this.offersLookup() ? 1 : 0) + (this.load().length > 0 ? 1 : 0),
   );
-  /** Shown in the drop-down when there is nothing to choose. */
+  /** Shown in the drop-down when there is nothing to choose, or a load was asked for there. */
   protected readonly message = computed(() => {
     const found = this.found();
     if (!this.focused()) {
       return null;
+    }
+    if (this.loadAsked() && found.kind === 'idle' && this.loadSays() !== '') {
+      return this.loadSays();
     }
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
@@ -234,6 +240,7 @@ export class CodeSearch {
 
   protected type(text: string): void {
     this.showsAdded.set(false);
+    this.loadAsked.set(false);
     this.query.set(text);
     this.found.set(text.trim() === '' ? { kind: 'idle' } : { kind: 'loading' });
     this.queries.next(text);
@@ -283,6 +290,7 @@ export class CodeSearch {
   protected loadData(): void {
     this.loadRequested.emit(this.load());
     this.type('');
+    this.loadAsked.set(true);
     this.open.set(false);
   }
 

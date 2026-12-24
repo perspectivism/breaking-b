@@ -90,7 +90,7 @@ public static class CptActions
         var state = await CptState.ReadAsync(connection, today, work.Transaction);
         if (!state.Licensed && channels != new CptChannels())
         {
-            throw new AdminException("Accept the license first: channels serve CPT content only under it.");
+            throw new AdminException("Accept the CPT license first: CPT codes show in these places only under it.");
         }
 
         await SaveAsync(connection, actor, state.Settings, state.Settings with { Channels = channels }, work.Transaction);

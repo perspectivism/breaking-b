@@ -12,6 +12,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
+import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 
@@ -220,10 +221,10 @@ export function heldNext(release: Held): string {
  */
 @Component({
   selector: 'app-releases-page',
-  imports: [RouterLink, Status],
+  imports: [ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
-    <h1>Releases</h1>
+    <h1 id="releases-title" tabindex="-1">Releases</h1>
     <p class="intro">
       A release is one file of rates or rules as Medicare published it, such as the hospital rates
       for October 2026. Most load automatically. Come here when one is held: each says why it is not
@@ -454,10 +455,11 @@ export function heldNext(release: Held): string {
         }
       }
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The releases could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The releases could not be read."
+        heading="releases-title"
+        (again)="read()"
+      />
     } @else {
       <p class="hint">Reading releases…</p>
     }

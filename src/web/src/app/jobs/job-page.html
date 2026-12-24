@@ -1,17 +1,12 @@
 <p><a routerLink="/jobs">All jobs</a></p>
+<h1 id="job-title" tabindex="-1">{{ missing() ? "Job not found" : "Bulk job" }}</h1>
 @if (missing()) {
-  <h1>Job not found</h1>
   <p>
     It was deleted, or it expired. Jobs are kept for a set time, then deleted with their results.
   </p>
 } @else if (failed()) {
-  <h1>Bulk job</h1>
-  <p role="alert">
-    <app-status kind="critical">The job could not be read.</app-status>
-    <button type="button" (click)="read()">Try again</button>
-  </p>
+  <app-read-failed text="The job could not be read." heading="job-title" (again)="read()" />
 } @else if (job(); as j) {
-  <h1>Bulk job</h1>
   <p class="state">
     <app-status [kind]="stateKind(j.state)">{{ stateName(j.state) }}</app-status>
     <span class="hint"

@@ -52,6 +52,35 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    /// <summary>
+    /// A page that could not be read offers Try again. The button goes as it reads again, so the heading takes the keyboard.
+    /// </summary>
+    [Theory]
+    [InlineData("/admin/cpt", "admin/cpt", "CPT content")]
+    [InlineData("/admin/cpt", "admin/cpt/payment-modifiers", "Payment modifiers and code lists")]
+    [InlineData("/admin/documents", "admin/documents", "Documents")]
+    [InlineData("/admin/releases", "admin/releases*", "Releases")]
+    [InlineData("/admin/settings", "admin/settings", "Settings")]
+    [InlineData("/admin/sources", "admin/sources", "Sources")]
+    [InlineData("/admin/status", "admin/status", "Status")]
+    [InlineData("/admin/webhooks", "admin/webhooks", "Webhooks")]
+    [InlineData("/data", "catalog", "Medicare data")]
+    [InlineData("/jobs", "jobs*", "Your jobs")]
+    [InlineData("/jobs/00000000-0000-7000-8000-000000000099", "jobs/00000000-0000-7000-8000-000000000099", "Job not found")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Try_again_keeps_the_keyboard_on_the_page(string path, string api, string heading)
+    {
+        var page = await OpenAsync("/admin/roles");
+        await page.RouteAsync($"**/api/v1/{api}", route => route.AbortAsync());
+        await page.GotoAsync(path);
+        var again = page.GetByRole(AriaRole.Button, new() { Name = "Try again" });
+        await Expect(again).ToBeVisibleAsync();
+        await page.UnrouteAsync($"**/api/v1/{api}");
+        await again.PressAsync("Enter");
+        await Expect(again).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Exact = true })).ToBeFocusedAsync();
+    }
+
     [Fact]
     [Trait("Req", "ADM-01")]
     public async Task Only_an_admin_finds_administration()
@@ -582,14 +611,32 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await foundry.CheckAsync();
         }
 
-        // The button keeps the keyboard while it works and after, and stays where it is.
+        // The button keeps the keyboard while it works and after, and stays where it is. What the page says it does stays
+        // as it was pressed until the load ends, also once the licenses are accepted and only places could be saved.
+        await page.SetViewportSizeAsync(320, 720);
         await accept.ScrollIntoViewIfNeededAsync();
         await accept.FocusAsync();
         var above = await TopAsync(accept);
+        var says = await page.Locator("#licenses-does").InnerTextAsync();
+        TaskCompletionSource accepting = new(), loading = new();
+        await page.RouteAsync("**/api/v1/admin/licenses/acceptances", async route => { await accepting.Task; await route.ContinueAsync(); });
+        await page.RouteAsync("**/api/v1/catalog/loads", async route => { await loading.Task; await route.ContinueAsync(); });
         await accept.PressAsync("Enter");
         await Expect(page.Locator(".loading progress")).ToBeVisibleAsync();
         Assert.Equal(above, await TopAsync(accept), 1.0);
+        accepting.SetResult();
+        await Expect(page.GetByText("Accepted. Asking to load", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(cpt.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Accept and load" })).ToBeVisibleAsync();
+        await Expect(accept).ToHaveTextAsync("Accept selected and load data");
+        await Expect(statement).ToBeVisibleAsync();
+        Assert.Equal(says, await page.Locator("#licenses-does").InnerTextAsync());
+        Assert.Equal(above, await TopAsync(accept), 1.0);
+        loading.SetResult();
+        await Expect(statement).ToHaveCountAsync(0);
+        await page.UnrouteAsync("**/api/v1/admin/licenses/acceptances");
+        await page.UnrouteAsync("**/api/v1/catalog/loads");
+        await page.SetViewportSizeAsync(375, 720);
         await Expect(accept).ToBeFocusedAsync();
         Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
         await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
@@ -618,12 +665,17 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // Over the hour's limit of loads: the licenses are saved all the same, and nothing is left to try again.
         await page.RouteAsync("**/api/v1/catalog/loads", route => route.FulfillAsync(new() { Status = 429, Headers = new Dictionary<string, string> { ["Retry-After"] = "1500" } }));
         await dental.GetByLabel("I accept: Dental codes and descriptions").CheckAsync();
+        await Expect(page.Locator("#licenses-does")).ToContainTextAsync("saves where CPT content is shown");
         await accept.ClickAsync();
         await Expect(page.Locator(".loading [role=status]")).ToHaveTextAsync("Accepted. What the licenses add loads in the background within about a minute.");
         await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).ToBeVisibleAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
+
+        // Without the CPT license, what the button does names no place to show CPT content.
+        await dental.GetByLabel("I accept: Dental codes and descriptions").CheckAsync();
+        await Expect(page.Locator("#licenses-does")).ToContainTextAsync("Accepts Dental codes and descriptions, then loads all of");
 
         // The licenses cannot be read: Try again keeps the keyboard on the page, at its heading.
         await page.RouteAsync("**/api/v1/admin/licenses", route => route.AbortAsync());

@@ -383,6 +383,7 @@
         [date]="store.searchDate()"
         [webLookup]="account.webLookupOn()"
         [added]="searchAdded()"
+        [loadSays]="store.dataLoad()?.text ?? ''"
         (chosen)="addFound($event)"
         (lookupRequested)="lookUp($event.phrase, $event.items)"
         (loadRequested)="store.loadData($event)"
@@ -443,7 +444,9 @@
                     }
                   </h3>
                   @if (item(line.code); as item) {
-                    <p class="description">{{ preference.primary(item) }}</p>
+                    <p class="description">
+                      <app-clamped-text [text]="preference.primary(item)" />
+                    </p>
                   }
                 </div>
                 <!-- Medicare's rate as the person types, or what it still needs (WS-08). -->

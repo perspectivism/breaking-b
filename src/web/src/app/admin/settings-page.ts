@@ -2,7 +2,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
-import { Status } from '../shared/status';
+import { ReadFailed } from '../shared/read-failed';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
@@ -45,7 +45,7 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [AiSettingsForm, RouterLink, Status],
+  imports: [AiSettingsForm, ReadFailed, RouterLink],
   styleUrl: './admin.scss',
   styles: `
     // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
@@ -68,7 +68,7 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
     }
   `,
   template: `
-    <h1>Settings</h1>
+    <h1 id="settings-title" tabindex="-1">Settings</h1>
     <p class="intro">
       How often Breaking B checks Medicare for new files, how many years it loads, how long it keeps
       bulk jobs, and whether AI features are on. The defaults work without any change.
@@ -273,10 +273,11 @@ const sectionNames: Readonly<Partial<Record<string, string>>> = {
         <p role="status">{{ said.at('all') || (changed().length > 0 ? 'Not saved yet' : '') }}</p>
       </div>
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The settings could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The settings could not be read."
+        heading="settings-title"
+        (again)="read()"
+      />
     } @else {
       <p class="hint">Reading settings…</p>
     }

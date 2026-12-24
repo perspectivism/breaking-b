@@ -81,15 +81,22 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await allow.ClickAsync();
             await Expect(search.GetByRole(AriaRole.Status)).ToHaveTextAsync("Tick the statement above first, then Allow.");
             await search.GetByLabel("web search service used by web lookup", new() { Exact = false }).CheckAsync();
+            var at = await TopAsync(allow);
             await allow.PressAsync("Enter");
             await Expect(search).ToContainTextAsync("Allowed by");
+            // The statement confirmed stays in view, and the button that undoes it is where Allow was.
+            await Expect(search.GetByLabel("web search service used by web lookup", new() { Exact = false })).ToBeCheckedAsync();
             await Expect(search.GetByRole(AriaRole.Status)).ToHaveTextAsync("AI use allowed.");
             var withdraw = search.GetByRole(AriaRole.Button, new() { Name = "Withdraw" });
             await Expect(withdraw).ToBeFocusedAsync();
+            Assert.Equal(at, await TopAsync(withdraw), 1.0);
             await withdraw.PressAsync("Enter");
             await Expect(search.GetByRole(AriaRole.Checkbox)).ToBeFocusedAsync();
             await search.GetByRole(AriaRole.Checkbox).CheckAsync();
             await allow.ClickAsync();
+            await Expect(withdraw).ToBeVisibleAsync();
+            // The second press of a double click does not undo it.
+            await withdraw.DispatchEventAsync("click", new { detail = 2 });
             await Expect(withdraw).ToBeVisibleAsync();
             Assert.True(await MaySearchAsync(connection));
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 375 px.");
@@ -102,13 +109,44 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await withdraw.PressAsync("Enter");
             await Expect(search).ToHaveCountAsync(0);
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI use of CPT content" })).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "AI use withdrawn." })).ToBeInViewportAsync();
             Assert.False(await MaySearchAsync(connection));
+
+            // The MCP server needs its own line, and every message says so until it has it (CPT-10).
+            await page.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
+            await page.GetByLabel("MCP server", new() { Exact = false }).CheckAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+            const string Mcp = "The MCP server shows CPT codes once you allow it under AI use of CPT content, below.";
+            await Expect(page.GetByText("Places saved. " + Mcp)).ToBeVisibleAsync();
+            foreach (var statement in await StatementsAsync(page))
+            {
+                await statement.CheckAsync();
+            }
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" }).ClickAsync();
+            await Expect(page.GetByText("License accepted. CPT codes show in the other places ticked below. " + Mcp, new() { Exact = false })).ToBeVisibleAsync();
+            await page.GetByLabel("REST API", new() { Exact = false }).ClickAsync();
+            foreach (var statement in await StatementsAsync(page))
+            {
+                await statement.CheckAsync();
+            }
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" }).ClickAsync();
+            await Expect(page.GetByText("to use the ones ticked now. " + Mcp, new() { Exact = false })).ToBeVisibleAsync();
+
+            // Removal takes its button away: its heading takes the keyboard, and the page says it was asked for.
+            await page.GetByLabel("to confirm", new() { Exact = false }).FillAsync("remove all CPT content");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).PressAsync("Enter");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Remove all CPT content" })).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Removal asked for." })).ToBeVisibleAsync();
         }
         finally
         {
             await web.AiAsync(false);
-            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'");
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.cpt_removal");
         }
+
+        static Task<double> TopAsync(ILocator locator) => locator.EvaluateAsync<double>("e => e.getBoundingClientRect().top");
 
         static async Task<IReadOnlyList<ILocator>> StatementsAsync(IPage page)
         {

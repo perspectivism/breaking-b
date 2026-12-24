@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { Api, type LoadWhat, type Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Said } from '../shared/said';
+import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 
 type Item = Schemas['CatalogItem'];
@@ -49,10 +50,10 @@ interface Dataset {
  */
 @Component({
   selector: 'app-medicare-data',
-  imports: [NgTemplateOutlet, Status],
+  imports: [NgTemplateOutlet, ReadFailed, Status],
   styleUrl: './medicare-data.scss',
   template: `
-    <h1>Medicare data</h1>
+    <h1 id="medicare-title" tabindex="-1">Medicare data</h1>
     <p class="intro">
       Breaking B prices claims from the rate files Medicare publishes. This page shows which dates
       of service it can price now, and loads the rates for another year. Come here when a claim’s
@@ -91,28 +92,27 @@ interface Dataset {
          was not loaded. -->
     <ng-template #feedback let-place>
       <p class="notice" role="status">{{ said.at(place) }}</p>
-      @if (loadAt() === place) {
-        @if (busy()) {
-          <progress
-            [attr.value]="progress()?.total ? progress()?.done : null"
-            [max]="progress()?.total || 1"
-            aria-label="Releases loaded"
-          ></progress>
-        }
-        @if (refused().length > 0) {
-          <ul class="refused" aria-label="Not loaded">
-            @for (r of refused(); track r.releaseId) {
-              <li>{{ name(r.releaseId) }}: {{ reason(r) }}</li>
-            }
-          </ul>
-        }
+      @if (busy() && loadAt() === place) {
+        <progress
+          [attr.value]="progress()?.total ? progress()?.done : null"
+          [max]="progress()?.total || 1"
+          aria-label="Releases loaded"
+        ></progress>
+      }
+      @if (refused().get(place); as releases) {
+        <ul class="refused" aria-label="Not loaded">
+          @for (r of releases; track r.releaseId) {
+            <li>{{ name(r.releaseId) }}: {{ reason(r) }}</li>
+          }
+        </ul>
       }
     </ng-template>
     @if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The Medicare data list could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The Medicare data list could not be read."
+        heading="medicare-title"
+        (again)="read()"
+      />
     } @else if (datasets() === null) {
       <p class="hint">Reading the list…</p>
     } @else if (datasets()?.length === 0) {
@@ -255,13 +255,16 @@ export class MedicareData {
     return `${String(loaded)} of ${String(items.length)} loaded`;
   }
   /** Each load's message, beside the button that asked for it. */
-  protected readonly said = new Said();
+  protected readonly said = new Said(true);
   /** Where the last load was asked for, and how many of its releases are done. */
   protected readonly loadAt = signal('');
   protected readonly progress = signal<{ readonly done: number; readonly total: number } | null>(
     null,
   );
-  protected readonly refused = signal<readonly Schemas['LoadedRelease'][]>([]);
+  /** What each place's last load could not load. */
+  protected readonly refused = signal<ReadonlyMap<string, readonly Schemas['LoadedRelease'][]>>(
+    new Map(),
+  );
   protected readonly reason = loadReason;
   protected readonly chosenYear = signal<number | null>(null);
 
@@ -326,6 +329,7 @@ export class MedicareData {
         untracked(() => {
           if (!this.busy()) {
             this.loadAt.set('');
+            this.refuse('all', []);
             this.said.set('all', loadOutcome(end));
           }
           this.read();
@@ -352,7 +356,7 @@ export class MedicareData {
       return;
     }
     this.busy.set(true);
-    this.refused.set([]);
+    this.refuse(place, []);
     this.loadAt.set(place);
     this.progress.set(null);
     this.said.set(place, `Asking to load ${what}…`);
@@ -365,7 +369,8 @@ export class MedicareData {
             done: status.releases.filter((r) => r.status !== 'loading').length,
             total: status.releases.length,
           });
-          this.refused.set(
+          this.refuse(
+            place,
             status.releases.filter((r) => r.status === 'refused' || r.status === 'failed'),
           );
           this.read();
@@ -380,6 +385,18 @@ export class MedicareData {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private refuse(place: string, releases: readonly Schemas['LoadedRelease'][]): void {
+    this.refused.update((all) => {
+      const next = new Map(all);
+      if (releases.length > 0) {
+        next.set(place, releases);
+      } else {
+        next.delete(place);
+      }
+      return next;
+    });
   }
 
   protected shownYears(dataset: Dataset): readonly Year[] {

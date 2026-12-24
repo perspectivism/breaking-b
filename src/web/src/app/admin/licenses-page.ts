@@ -4,6 +4,7 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome } from '../core/loads';
 import { focusLater } from '../shared/focus-later';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { channelNames, everyChannel } from './cpt-parts';
@@ -12,6 +13,13 @@ import { LicenseChecklist, acceptable, choiceOf, missingLicense } from './licens
 type License = Schemas['LicenseItem'];
 type Channels = Schemas['CptChannels'];
 
+interface Shown {
+  readonly foundry: boolean | null;
+  readonly aiUse: readonly Schemas['AiUseBody'][];
+  readonly placesOnly: boolean;
+  readonly does: string;
+}
+
 /**
  * The Licenses page (CPT-04, CPT-11, CPT-12, ADR 0047, ADR 0063): the license checklist, none ticked; where CPT
  * content is shown; and one button that accepts every ticked license with those places and the AI use confirmed, all or
@@ -19,7 +27,7 @@ type Channels = Schemas['CptChannels'];
  */
 @Component({
   selector: 'app-licenses-page',
-  imports: [LicenseChecklist, Status],
+  imports: [LicenseChecklist, ReadFailed, Status],
   styleUrl: './admin.scss',
   styles: `
     // Room for the bar and what it says, so the button above stays put as the load ends.
@@ -45,10 +53,11 @@ type Channels = Schemas['CptChannels'];
       accept here. Tick each license you hold, or Accept all, then accept them together.
     </p>
     @if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The licenses could not be read.</app-status>
-        <button type="button" (click)="retry()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The licenses could not be read."
+        heading="licenses-title"
+        (again)="read()"
+      />
     } @else if (licenses().length === 0) {
       <p class="hint">Reading…</p>
     } @else {
@@ -77,23 +86,23 @@ type Channels = Schemas['CptChannels'];
             </div>
           }
         </fieldset>
-        @if (offersFoundry()) {
+        @if (shown().foundry !== null) {
           <div class="check">
             <input
               id="serve-foundry"
               type="checkbox"
               [disabled]="busy()"
-              [checked]="foundry()"
+              [checked]="shown().foundry"
               (change)="foundry.set($any($event.target).checked)"
             />
             <label for="serve-foundry">Let your Microsoft Foundry models use CPT content</label>
           </div>
         }
         <p class="hint">Untick any place where your license does not allow CPT codes.</p>
-        @if (aiUse().length > 0) {
+        @if (shown().aiUse.length > 0) {
           <p>The button below also confirms:</p>
           <ul>
-            @for (use of aiUse(); track use.destination) {
+            @for (use of shown().aiUse; track use.destination) {
               <li>{{ use.confirmed }}</li>
             }
           </ul>
@@ -103,25 +112,8 @@ type Channels = Schemas['CptChannels'];
         </p>
       }
 
-      <h2>{{ placesOnly() ? 'Save places' : 'Accept and load' }}</h2>
-      <p class="hint">
-        @if (chosen().length > 0) {
-          Accepts {{ chosenNames() }}, saves where CPT content is shown, then loads all of
-          {{ year }}. Files already loaded are loaded again with what the licenses add, within about
-          a minute.
-        } @else if (changed()) {
-          Saves where CPT content is shown.
-        } @else {
-          @if (offered()) {
-            Tick at least one license{{ cptOn() ? ', or change where CPT content is shown' : '' }}.
-          } @else {
-            {{ allHeld() ? 'Every license is accepted.' : 'No other license can be accepted yet.' }}
-            @if (cptOn()) {
-              You can still change where CPT content is shown.
-            }
-          }
-        }
-      </p>
+      <h2>{{ shown().placesOnly ? 'Save places' : 'Accept and load' }}</h2>
+      <p class="hint" id="licenses-does">{{ shown().does }}</p>
       @if (missing(); as m) {
         <p role="alert">
           <app-status kind="caution">{{ m }}</app-status>
@@ -131,9 +123,10 @@ type Channels = Schemas['CptChannels'];
         type="button"
         class="primary"
         [attr.aria-disabled]="!ready()"
+        aria-describedby="licenses-does"
         (click)="acceptAndLoad()"
       >
-        {{ placesOnly() ? 'Save places' : 'Accept selected and load data' }}
+        {{ shown().placesOnly ? 'Save places' : 'Accept selected and load data' }}
       </button>
       <div class="loading" [attr.aria-busy]="busy()">
         @if (busy()) {
@@ -231,13 +224,37 @@ export class LicensesPage {
     () => this.chosen().length === 0 && this.cptOn() && (this.changed() || !this.offered()),
   );
 
+  /** What the button does, in a sentence. */
+  private readonly does = computed(() => {
+    if (this.chosen().length > 0) {
+      const places = this.cptOn() ? ', saves where CPT content is shown' : '';
+      return `Accepts ${this.chosenNames()}${places}, then loads all of ${String(this.year)}. Files already loaded are loaded again with what the licenses add, within about a minute.`;
+    }
+    if (this.changed()) {
+      return 'Saves where CPT content is shown.';
+    }
+    if (this.offered()) {
+      return `Tick at least one license${this.cptOn() ? ', or change where CPT content is shown' : ''}.`;
+    }
+    const held = this.allHeld()
+      ? 'Every license is accepted.'
+      : 'No other license can be accepted yet.';
+    return this.cptOn() ? `${held} You can still change where CPT content is shown.` : held;
+  });
+
+  /** The choices above the button and what it does; "foundry" is null when that choice is not offered. */
+  private readonly now = computed((): Shown => ({
+    foundry: this.offersFoundry() ? this.foundry() : null,
+    aiUse: this.aiUse(),
+    placesOnly: this.placesOnly(),
+    does: this.does(),
+  }));
+  /** All of it as the button was pressed: until the work ends, nothing says another thing or moves the button. */
+  private readonly pressed = signal<Shown | null>(null);
+  protected readonly shown = computed(() => this.pressed() ?? this.now());
+
   constructor() {
     this.read();
-  }
-
-  protected retry(): void {
-    this.read();
-    focusLater('licenses-title');
   }
 
   read(): void {
@@ -307,6 +324,7 @@ export class LicensesPage {
     if (!this.ready()) {
       return;
     }
+    this.pressed.set(this.now());
     this.busy.set(true);
     this.withdrawal.set(null);
     this.progress.set(null);
@@ -333,13 +351,13 @@ export class LicensesPage {
     } catch (error) {
       await this.readAgain();
       this.loadNotice.set(refusal(error));
-      this.busy.set(false);
+      this.done();
       return;
     }
 
     if (choices.length === 0) {
       this.loadNotice.set('Saved.');
-      this.busy.set(false);
+      this.done();
       return;
     }
 
@@ -364,9 +382,14 @@ export class LicensesPage {
         `${accepted}${why}What the licenses add loads in the background within about a minute.`,
       );
     } finally {
-      this.busy.set(false);
+      this.done();
       this.progress.set(null);
     }
+  }
+
+  private done(): void {
+    this.busy.set(false);
+    this.pressed.set(null);
   }
 
   /**

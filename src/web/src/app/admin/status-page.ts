@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
@@ -16,19 +17,20 @@ const followEvery = 5000;
  */
 @Component({
   selector: 'app-status-page',
-  imports: [RouterLink, Status],
+  imports: [ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
-    <h1>Status</h1>
+    <h1 id="status-title" tabindex="-1">Status</h1>
     <p class="intro">
       Is Breaking B ready to price claims? First comes anything that needs you, then the dates of
       service it can price and when it last checked Medicare for new files.
     </p>
     @if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The status could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The status could not be read."
+        heading="status-title"
+        (again)="read()"
+      />
     } @else if (status(); as s) {
       <h2>Needs attention</h2>
       @if (s.warnings.length === 0) {

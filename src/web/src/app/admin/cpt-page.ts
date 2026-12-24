@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import {
@@ -31,6 +32,13 @@ import { focusLater } from '../shared/focus-later';
 
 const removalWords = 'remove all CPT content';
 
+/** Says that MCP is a saved place that shows nothing yet, for want of its AI line (CPT-10); otherwise nothing. */
+function mcpWaits(cpt: Schemas['CptBody']): string {
+  return cpt.channels.mcp === true && cpt.serving.mcp !== true
+    ? ' The MCP server shows CPT codes once you allow it under AI use of CPT content, below.'
+    : '';
+}
+
 /**
  * The CPT content page (ADM-02): the mode in force and why, CMS's license text with its statements, the channels
  * that serve Level I content, its AI uses, uploaded descriptions, and removal of all of it. Every change applies at
@@ -38,7 +46,7 @@ const removalWords = 'remove all CPT content';
  */
 @Component({
   selector: 'app-cpt-page',
-  imports: [ChannelsForm, LicenseForm, PaymentModifiers, Status],
+  imports: [ChannelsForm, LicenseForm, PaymentModifiers, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="cpt-title" tabindex="-1">CPT content</h1>
@@ -112,14 +120,20 @@ const removalWords = 'remove all CPT content';
 
       <h2 id="cpt-ai" tabindex="-1">AI use of CPT content</h2>
       <p class="hint">Off for each destination until you confirm its statement.</p>
+      <p role="status" class="hint">{{ said.at('ai') }}</p>
       @for (d of destinationsFor(c); track d) {
         <section class="card" [attr.aria-labelledby]="'ai-' + d">
           <h3 [id]="'ai-' + d">{{ destinationNames[d] }}</h3>
           @if (attested(c, d); as line) {
-            <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
-            <button type="button" [id]="'ai-withdraw-' + d" (click)="withdrawAi(d)">
+            <!-- The statement stays, ticked, so Allow and Withdraw are in the same place. -->
+            <div class="check">
+              <input type="checkbox" [id]="'ai-check-' + d" checked disabled />
+              <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
+            </div>
+            <button type="button" [id]="'ai-withdraw-' + d" (click)="withdrawAi(d, $event)">
               Withdraw
             </button>
+            <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
           } @else {
             <div class="check">
               <input type="checkbox" [id]="'ai-check-' + d" #check />
@@ -144,8 +158,9 @@ const removalWords = 'remove all CPT content';
           Breaking B does not read the AMA's own file layouts: convert your AMA data file to a
           comma-separated file whose first line is <code>{{ uploadHeader }}</code>, one description
           a row, the type long, medium or short. Up to 50 MB and 200,000 descriptions. Nothing from
-          it is logged or sent anywhere. Search shows uploaded descriptions once Level I codes are
-          priced, in a later version.
+          it is logged, and AI gets it only as you allow under AI use of CPT content. For each code
+          in your file, Breaking B shows your descriptions in place of the ones in CMS's files. Add
+          a file for each year you have: the date of service chooses the edition.
         </p>
         <p class="actions">
           <button type="button" (click)="downloadTemplate()">Download a template</button>
@@ -199,7 +214,7 @@ const removalWords = 'remove all CPT content';
         }
       }
 
-      <h2>Remove all CPT content</h2>
+      <h2 id="cpt-remove-title" tabindex="-1">Remove all CPT content</h2>
       @if (c.removalPending) {
         <p>
           <app-status kind="info"
@@ -225,13 +240,14 @@ const removalWords = 'remove all CPT content';
         <button type="button" [disabled]="removal() !== removalWords" (click)="remove()">
           Remove
         </button>
-        <p role="status" class="hint">{{ said.at('remove') }}</p>
       }
+      <p role="status" class="hint">{{ said.at('remove') }}</p>
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The CPT content page could not be read.</app-status>
-        <button type="button" (click)="retry()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The CPT content page could not be read."
+        heading="cpt-title"
+        (again)="read()"
+      />
     } @else {
       <p class="hint">Reading…</p>
     }
@@ -288,11 +304,6 @@ export class CptPage {
     this.read();
   }
 
-  protected retry(): void {
-    this.read();
-    focusLater('cpt-title');
-  }
-
   read(): void {
     this.failed.set(false);
     this.api.cpt().subscribe({
@@ -338,14 +349,25 @@ export class CptPage {
         }
         const ticked = this.channels() ?? cpt.channels;
         if (channelNames.some((c) => (ticked[c.key] ?? false) !== (cpt.channels[c.key] ?? false))) {
-          return 'License accepted. CPT codes show in the places saved before. Save places, below, to use the ones ticked now.';
+          return (
+            'License accepted. CPT codes show in the places saved before. Save places, below, to use the ones ticked now.' +
+            mcpWaits(cpt)
+          );
         }
         if (!any(cpt.serving)) {
-          return 'License accepted. The MCP server shows CPT codes once you allow it under AI use of CPT content, below.';
+          return 'License accepted.' + mcpWaits(cpt);
         }
-        return this.destinationsFor(cpt).some((d) => this.attested(cpt, d) === undefined)
-          ? 'License accepted. CPT codes show in the places ticked below. To let AI use them, confirm it under AI use of CPT content, below.'
-          : 'License accepted. CPT codes show in the places ticked below.';
+        const waiting = this.destinationsFor(cpt).filter(
+          (d) => this.attested(cpt, d) === undefined,
+        );
+        const ai = waiting.some((d) => d !== 'mcp')
+          ? ' To let AI use them, confirm it under AI use of CPT content, below.'
+          : '';
+        return mcpWaits(cpt) === ''
+          ? 'License accepted. CPT codes show in the places ticked below.' + ai
+          : 'License accepted. CPT codes show in the other places ticked below.' +
+              mcpWaits(cpt) +
+              ai;
       },
       'accept',
     );
@@ -366,13 +388,14 @@ export class CptPage {
       this.api.channels(channels),
       (cpt) => {
         this.channels.set(null);
-        return cpt.channels.mcp === true && cpt.serving.mcp !== true
-          ? 'Places saved. The MCP server shows CPT codes once you allow it under AI use of CPT content, below.'
-          : 'Places saved.';
+        return 'Places saved.' + mcpWaits(cpt);
       },
       'channels',
     );
   }
+
+  /** When an AI use was last allowed here. */
+  private allowedAt = 0;
 
   protected attest(cpt: Schemas['CptBody'], destination: string, ticked: boolean): void {
     if (!ticked) {
@@ -381,18 +404,29 @@ export class CptPage {
     }
     this.change(
       this.api.attestAi(destination, cpt.aiStatements[destination] ?? ''),
-      'AI use allowed.',
+      () => {
+        this.allowedAt = Date.now();
+        return 'AI use allowed.';
+      },
       'ai-' + destination,
       [`ai-withdraw-${destination}`],
     );
   }
 
-  protected withdrawAi(destination: string): void {
-    // A use that no longer applies goes with its card, so the heading above the cards takes the keyboard.
-    this.change(this.api.withdrawAi(destination), 'AI use withdrawn.', 'ai-' + destination, [
-      `ai-check-${destination}`,
-      'cpt-ai',
-    ]);
+  protected withdrawAi(destination: string, event: Event): void {
+    // Withdraw takes the place of Allow: the second press of a double click there does not undo the first.
+    if ((event as PointerEvent).detail > 0 && Date.now() - this.allowedAt < 500) {
+      return;
+    }
+    // A use that no longer applies goes with its card, so the heading above the cards takes the keyboard
+    // and the status line under it says so.
+    this.change(
+      this.api.withdrawAi(destination),
+      'AI use withdrawn.',
+      'ai-' + destination,
+      [`ai-check-${destination}`, 'cpt-ai'],
+      (cpt) => (this.destinationsFor(cpt).includes(destination) ? 'ai-' + destination : 'ai'),
+    );
   }
 
   /** Reads the chosen file's first line, then checks the file (DSN-09). */
@@ -427,25 +461,28 @@ export class CptPage {
   }
 
   protected remove(): void {
-    this.change(this.api.remove(this.removal()), 'Removal asked for.', 'remove');
+    this.change(this.api.remove(this.removal()), 'Removal asked for.', 'remove', [
+      'cpt-remove-title',
+    ]);
   }
 
   /**
    * Runs a change, saying what it did beside the button at `place`. When the change takes the button away, the first of
-   * `next` on the page takes the keyboard.
+   * `next` on the page takes the keyboard; when it takes the place away, `placeAfter` says where the message goes.
    */
   private change(
     call: ReturnType<AdminApi['cpt']>,
     done: string | ((cpt: Schemas['CptBody']) => string),
     place: string,
     next: readonly string[] = [],
+    placeAfter: (cpt: Schemas['CptBody']) => string = () => place,
   ): void {
     this.said.set(place, 'Saving…');
     call.subscribe({
       next: (cpt) => {
         this.show(cpt);
         this.modifiers()?.read();
-        this.said.set(place, typeof done === 'string' ? done : done(cpt));
+        this.said.set(placeAfter(cpt), typeof done === 'string' ? done : done(cpt));
         focusLater(...next);
       },
       error: (error: unknown) => {

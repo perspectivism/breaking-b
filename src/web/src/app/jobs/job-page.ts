@@ -15,6 +15,7 @@ import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
 import { inputShapes } from '../core/input-shapes';
 import { FieldChecks } from '../shared/field-checks';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { holds, matches } from '../worksheet/model';
@@ -98,7 +99,7 @@ const dateBasisNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-job-page',
-  imports: [Reconciliation, RouterLink, Status],
+  imports: [ReadFailed, Reconciliation, RouterLink, Status],
   styleUrl: './jobs.scss',
   templateUrl: './job-page.html',
 })

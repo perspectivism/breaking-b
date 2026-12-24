@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { focusLater, startAt } from '../shared/focus-later';
 import { LoadBar } from '../shared/load-bar';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { loadEnded } from '../core/setup-load';
 import { AdminApi, refusal } from './admin-api';
@@ -41,7 +42,7 @@ const followEvery = 3000;
  */
 @Component({
   selector: 'app-setup-wizard',
-  imports: [AiSettingsForm, ChannelsForm, LicenseChecklist, LoadBar, Status],
+  imports: [AiSettingsForm, ChannelsForm, LicenseChecklist, LoadBar, ReadFailed, Status],
   styleUrl: './admin.scss',
   styles: `
     // A numbered circle for each step, joined by a line: done steps show a check, the current one is filled (ADM-10).
@@ -312,10 +313,11 @@ const followEvery = 3000;
                 }
               </div>
             } @else if (licensesFailed()) {
-              <p role="alert">
-                <app-status kind="critical">The licenses could not be read.</app-status>
-                <button type="button" (click)="readLicenses()">Try again</button>
-              </p>
+              <app-read-failed
+                text="The licenses could not be read."
+                heading="setup-start"
+                (again)="readLicenses()"
+              />
             } @else {
               <p class="hint">Reading the licenses…</p>
             }
@@ -338,10 +340,11 @@ const followEvery = 3000;
               </p>
             }
           } @else if (licensesFailed()) {
-            <p role="alert">
-              <app-status kind="critical">The licenses could not be read.</app-status>
-              <button type="button" (click)="readLicenses()">Try again</button>
-            </p>
+            <app-read-failed
+              text="The licenses could not be read."
+              heading="setup-licenses"
+              (again)="readLicenses()"
+            />
           } @else {
             <p class="hint">Reading…</p>
           }
@@ -582,10 +585,7 @@ const followEvery = 3000;
         <p role="status" class="hint" id="setup-notice" tabindex="-1">{{ notice() }}</p>
       </div>
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">Setup could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed text="Setup could not be read." heading="setup-start" (again)="read()" />
     } @else {
       <p class="hint">Reading…</p>
     }

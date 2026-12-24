@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
+import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
@@ -22,10 +23,10 @@ const origins: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-sources-page',
-  imports: [Status],
+  imports: [ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
-    <h1>Sources</h1>
+    <h1 id="sources-title" tabindex="-1">Sources</h1>
     <p class="intro">
       Where Breaking B looks for each Medicare file, and how it reads the file’s columns. You rarely
       need this page: come here when Medicare moves a page or changes a file’s layout, and a release
@@ -95,10 +96,11 @@ const origins: Readonly<Partial<Record<string, string>>> = {
     </div>
     <p role="status" class="hint">{{ count() }}</p>
     @if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The sources could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The sources could not be read."
+        heading="sources-title"
+        (again)="read()"
+      />
     }
     @for (s of shown(); track s.dataset) {
       <section class="card" [attr.aria-labelledby]="'source-' + s.dataset">

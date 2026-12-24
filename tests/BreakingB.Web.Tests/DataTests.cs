@@ -78,6 +78,13 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         var before = asked;
         await web.FinishLoadsAsync(name);
         await Expect(page.GetByText($"{name}: Medicare data loaded.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+        // It stays as another load is asked for, so the button under the pointer does not move (DSN-09).
+        await page.RouteAsync("**/api/v1/catalog/loads", route => route.FulfillAsync(new() { Status = 429, Headers = new Dictionary<string, string> { ["Retry-After"] = "1500" } }));
+        await loadAll.ClickAsync();
+        await Expect(page.GetByText("Too many loads", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText($"{name}: Medicare data loaded.")).ToBeVisibleAsync();
+
         await page.WaitForTimeoutAsync(500);
         Assert.True(asked > before, "The worksheet line was not asked about again after the load.");
     }
@@ -121,7 +128,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     [Trait("Req", "ING-23")]
     public async Task Search_offers_to_load_the_codes_for_a_date_not_loaded()
     {
-        var page = await OpenAsync();
+        var page = await OpenAsync(375);
         var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" });
         await add.ClickAsync();
         await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-03");
@@ -133,7 +140,12 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "No codes are loaded for 2025-02-03" })).ToBeAttachedAsync();
         await search.PressAsync("ArrowDown");
         await search.PressAsync("Enter");
-        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+
+        // The answer is under the search box, where it was asked: at this width the estimate that says it too is out of view.
+        await Expect(page.Locator("app-code-search .message")).ToContainTextAsync("Loading Medicare data. You can keep working");
+        await Expect(page.Locator("app-code-search .message")).ToBeInViewportAsync(new() { Ratio = 1 });
+        await search.FillAsync("E");
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToHaveCountAsync(1);
         Assert.Equal(1, await web.LoadsAskedAsync(App.CodesJanuary2025));
     }
 

@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
+import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
 import { AdminApi, refusal } from './admin-api';
@@ -19,10 +20,10 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
  */
 @Component({
   selector: 'app-documents-page',
-  imports: [Status],
+  imports: [ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
-    <h1>Documents</h1>
+    <h1 id="documents-title" tabindex="-1">Documents</h1>
     <p class="intro">
       Medicare’s manuals and notices, which Breaking B reads for payment rules and quotes when it
       explains a price. Come here to see which ones it has, and what a changed one may affect.
@@ -114,10 +115,11 @@ const effects: Readonly<Record<string, { readonly text: string; readonly kind: S
         </table>
       </div>
     } @else if (failed()) {
-      <p role="alert">
-        <app-status kind="critical">The documents could not be read.</app-status>
-        <button type="button" (click)="read()">Try again</button>
-      </p>
+      <app-read-failed
+        text="The documents could not be read."
+        heading="documents-title"
+        (again)="read()"
+      />
     } @else {
       <p class="hint">Reading documents…</p>
     }
