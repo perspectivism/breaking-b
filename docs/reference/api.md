@@ -3190,7 +3190,8 @@ Response `200`:
     "ai": [],
     "uploads": [],
     "removalPending": null,
-    "foundryConnected": false
+    "foundryConnected": false,
+    "webLookupOn": false
   },
   "ingestion": {
     "checkEvery": "1.00:00:00",
@@ -4566,7 +4567,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -4650,7 +4652,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -4709,7 +4712,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -4789,7 +4793,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -4876,7 +4881,8 @@ Response `200`:
   ],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -4951,7 +4957,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": null,
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -5038,7 +5045,8 @@ Response `200`:
   "ai": [],
   "uploads": [],
   "removalPending": "2026-12-09T12:00:00Z",
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupOn": false
 }
 ```
 
@@ -6807,6 +6815,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `uploads` | [CptUpload](#cptupload)[] | yes |  |
 | `removalPending` | string (date-time) | yes | When a removal of all CPT content was asked for, while ingestion has not finished it. |
 | `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05). |
+| `webLookupOn` | boolean | yes | Whether web lookup is on, so that the web search line applies (CPT-05). |
 
 ### CptChannels
 

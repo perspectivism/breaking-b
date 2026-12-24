@@ -64,9 +64,10 @@ public sealed record CptBody(
     IReadOnlyList<AiLine> Ai,
     IReadOnlyList<CptUpload> Uploads,
     [property: Description("When a removal of all CPT content was asked for, while ingestion has not finished it.")] DateTimeOffset? RemovalPending,
-    [property: Description("Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05).")] bool FoundryConnected)
+    [property: Description("Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05).")] bool FoundryConnected,
+    [property: Description("Whether web lookup is on, so that the web search line applies (CPT-05).")] bool WebLookupOn)
 {
-    public static CptBody Of(CptState state, DateTimeOffset? removal, bool foundry) => new(
+    public static CptBody Of(CptState state, DateTimeOffset? removal, bool foundry, bool webLookup) => new(
         state.Mode,
         state.Settings.Mode,
         state.Current,
@@ -83,7 +84,8 @@ public sealed record CptBody(
         state.Ai,
         state.Uploads,
         removal,
-        foundry);
+        foundry,
+        foundry && webLookup);
 }
 
 /// <summary>Where this instance's parts are (ADM-06).</summary>

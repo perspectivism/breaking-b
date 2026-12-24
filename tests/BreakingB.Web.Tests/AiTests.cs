@@ -30,6 +30,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.CheckAsync();
+        await Expect(page.GetByText("CPT codes are looked up only while the CPT content page allows web search.")).ToBeVisibleAsync();
         await page.GetByLabel("Web lookup requests a day", new() { Exact = false }).FillAsync("40");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
@@ -43,6 +44,69 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByLabel("Web lookup of missing codes", new() { Exact = false })).Not.ToBeCheckedAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
+    }
+
+    /// <summary>With web lookup on, an Admin can let it use CPT codes, and stop it, without the API (CPT-05, ADR 0067).</summary>
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "CPT-05")]
+    public async Task Web_search_is_allowed_for_CPT_content_on_its_page_only_while_web_lookup_is_on()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            VALUES (repeat('6', 64), 'https://license.example.com/synthetic', 'Synthetic license text.', now(), now()) ON CONFLICT DO NOTHING;
+            """);
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AdminAsync("/admin/cpt", 375);
+            var search = page.GetByRole(AriaRole.Region, new() { Name = "Web search" });
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Microsoft Foundry models" })).ToBeVisibleAsync();
+            await Expect(search).ToHaveCountAsync(0);
+
+            await web.AiAsync(true, webLookup: true);
+            await page.ReloadAsync();
+            foreach (var statement in await StatementsAsync(page))
+            {
+                await statement.CheckAsync();
+            }
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" }).ClickAsync();
+            await Expect(page.GetByText("License accepted.", new() { Exact = false })).ToBeVisibleAsync();
+            Assert.False(await MaySearchAsync(connection));
+            await search.GetByLabel("web search service used by web lookup", new() { Exact = false }).CheckAsync();
+            await search.GetByRole(AriaRole.Button, new() { Name = "Allow" }).ClickAsync();
+            await Expect(search).ToContainTextAsync("Allowed by");
+            await Expect(search.GetByRole(AriaRole.Status)).ToHaveTextAsync("AI use allowed.");
+            Assert.True(await MaySearchAsync(connection));
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 375 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            // Turning web lookup off keeps a line already allowed in view, so it can still be withdrawn.
+            await web.AiAsync(true);
+            await page.ReloadAsync();
+            await search.GetByRole(AriaRole.Button, new() { Name = "Withdraw" }).ClickAsync();
+            await Expect(search).ToHaveCountAsync(0);
+            Assert.False(await MaySearchAsync(connection));
+        }
+        finally
+        {
+            await web.AiAsync(false);
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'");
+        }
+
+        static async Task<IReadOnlyList<ILocator>> StatementsAsync(IPage page)
+        {
+            var boxes = page.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement" }).GetByRole(AriaRole.Checkbox);
+            await Expect(boxes.First).ToBeVisibleAsync();
+            return await boxes.AllAsync();
+        }
+
+        static async Task<bool> MaySearchAsync(Npgsql.NpgsqlConnection connection) =>
+            (await CptState.ReadAsync(connection, DateOnly.FromDateTime(DateTime.UtcNow))).MaySend(BreakingB.Ai.Destinations.WebSearch);
     }
 
     [Fact]

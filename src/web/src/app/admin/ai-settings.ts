@@ -185,6 +185,9 @@ function labelOf(setting: Setting): string {
         >Web lookup of missing codes and published rates (paid)</label
       >
     </div>
+    @if (a.webLookup) {
+      <p class="hint">CPT codes are looked up only while the CPT content page allows web search.</p>
+    }
     <section class="terms" [attr.aria-labelledby]="prefix() + '-terms'">
       <h3 [id]="prefix() + '-terms'">Web lookup terms: {{ terms().backend }}</h3>
       <p>{{ terms().text }}</p>

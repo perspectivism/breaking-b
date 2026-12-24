@@ -298,15 +298,16 @@ export class CptPage {
   }
 
   /**
-   * The AI destinations whose line applies (CPT-05): Foundry when connected, MCP while its channel is on. Web lookup
-   * is not available in this version. A line already allowed stays listed, so it can be withdrawn.
+   * The AI destinations whose line applies (CPT-05): Foundry when connected, MCP while its channel is on, web search
+   * while web lookup is on. A line already allowed stays listed, so it can be withdrawn.
    */
   protected destinationsFor(cpt: Schemas['CptBody']): string[] {
     return ['foundry', 'mcp', 'web_search'].filter(
       (d) =>
         this.attested(cpt, d) !== undefined ||
         (d === 'foundry' && cpt.foundryConnected) ||
-        (d === 'mcp' && cpt.channels.mcp === true),
+        (d === 'mcp' && cpt.channels.mcp === true) ||
+        (d === 'web_search' && cpt.webLookupOn),
     );
   }
 

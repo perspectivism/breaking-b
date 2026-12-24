@@ -8239,6 +8239,8 @@ export interface components {
         [key: string]: string[];
       };
       uploads: components['schemas']['CptUpload'][];
+      /** @description Whether web lookup is on, so that the web search line applies (CPT-05). */
+      webLookupOn: boolean;
       /** @description Why the acceptance no longer holds, when it does not. */
       withdrawn: null | string;
     };

@@ -761,7 +761,8 @@ public static class AdminEndpoints
     private static async Task<CptBody> CptBodyAsync(NpgsqlConnection connection, DateOnly today, IConfiguration configuration)
     {
         var state = await CptState.ReadAsync(connection, today);
-        return CptBody.Of(state, await CptActions.PendingRemovalAsync(connection), FoundryConnected(configuration));
+        var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
+        return CptBody.Of(state, await CptActions.PendingRemovalAsync(connection), FoundryConnected(configuration), ai.LookupOn);
     }
 
     /// <summary>Applies a change on this replica at once; others see it within <see cref="InstanceGates.Fresh"/> or their next refresh.</summary>

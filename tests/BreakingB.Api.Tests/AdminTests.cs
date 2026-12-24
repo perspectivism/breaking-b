@@ -193,6 +193,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         var attested = await Ok(await _admin.Post(Admin + "/cpt/ai", new { destination = "web_search", confirmed = page.GetProperty("aiStatements").GetProperty("web_search").GetString() }));
         Assert.Contains("web_search", attested.GetProperty("ai").EnumerateArray().Select(l => l.GetProperty("destination").GetString()));
         Assert.False(page.GetProperty("foundryConnected").GetBoolean());
+        Assert.False(page.GetProperty("webLookupOn").GetBoolean());
 
         var withdrawn = await Ok(await _admin.DeleteAsync(new Uri(Admin + "/cpt/acceptance", UriKind.Relative), Http.Cancel));
         Assert.Equal("none", withdrawn.GetProperty("mode").GetString());

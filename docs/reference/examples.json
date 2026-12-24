@@ -6317,7 +6317,8 @@
           "ai": [],
           "uploads": [],
           "removalPending": null,
-          "foundryConnected": false
+          "foundryConnected": false,
+          "webLookupOn": false
         },
         "ingestion": {
           "checkEvery": "1.00:00:00",
@@ -8551,7 +8552,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8629,7 +8631,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8703,7 +8706,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8784,7 +8788,8 @@
         ],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8855,7 +8860,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8914,7 +8920,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": null,
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },
@@ -8975,7 +8982,8 @@
         "ai": [],
         "uploads": [],
         "removalPending": "2026-12-09T12:00:00Z",
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupOn": false
       }
     }
   },

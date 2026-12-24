@@ -16,7 +16,7 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable NotConnected = new("not_connected", "No Foundry resource is connected to this instance.");
     public static readonly Unavailable SignedOut = new("signed_out", "Sign in to Foundry again.");
     public static readonly Unavailable Upload = new("upload", "AI is never used with uploaded data or results priced from it.");
-    public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI.");
+    public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI. An Admin can allow it on the CPT content page.");
     public static readonly Unavailable Busy = new("busy", "AI is busy, try again shortly.");
     public static readonly Unavailable Failed = new("failed", "AI could not answer. Try again later.");
     public static readonly Unavailable LookupOff = new("lookup_off", "Web lookup is off on this instance.");

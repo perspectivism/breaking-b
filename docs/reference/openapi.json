@@ -9299,7 +9299,8 @@
           "ai",
           "uploads",
           "removalPending",
-          "foundryConnected"
+          "foundryConnected",
+          "webLookupOn"
         ],
         "type": "object",
         "properties": {
@@ -9386,6 +9387,10 @@
           "foundryConnected": {
             "type": "boolean",
             "description": "Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05)."
+          },
+          "webLookupOn": {
+            "type": "boolean",
+            "description": "Whether web lookup is on, so that the web search line applies (CPT-05)."
           }
         }
       },
