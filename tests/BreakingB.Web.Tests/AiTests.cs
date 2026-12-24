@@ -63,6 +63,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         {
             var page = await AdminAsync("/admin/cpt", 375);
             var search = page.GetByRole(AriaRole.Region, new() { Name = "Web search" });
+            await page.OpenRowAsync("AI use of CPT content");
             await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Microsoft Foundry models" })).ToBeVisibleAsync();
             await Expect(search).ToHaveCountAsync(0);
 
@@ -106,6 +107,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             // Turning web lookup off keeps a line already allowed in view, so it can still be withdrawn.
             await web.AiAsync(true);
             await page.ReloadAsync();
+            await page.OpenRowAsync("AI use of CPT content");
             await withdraw.PressAsync("Enter");
             await Expect(search).ToHaveCountAsync(0);
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI use of CPT content" })).ToBeFocusedAsync();
@@ -113,11 +115,13 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             Assert.False(await MaySearchAsync(connection));
 
             // The MCP server needs its own line, and every message says so until it has it (CPT-10).
+            await page.OpenRowAsync("Where CPT codes show");
             await page.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
             await page.GetByLabel("MCP server", new() { Exact = false }).CheckAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
             const string Mcp = "The MCP server shows CPT codes once you allow it under AI use of CPT content, below.";
             await Expect(page.GetByText("Places saved. " + Mcp)).ToBeVisibleAsync();
+            await page.OpenRowAsync("License");
             foreach (var statement in await StatementsAsync(page))
             {
                 await statement.CheckAsync();
@@ -135,6 +139,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await Expect(page.GetByText("to use the ones ticked now. " + Mcp, new() { Exact = false })).ToBeVisibleAsync();
 
             // Removal takes its button away: its heading takes the keyboard, and the page says it was asked for.
+            await page.OpenRowAsync("Remove all CPT content");
             await page.GetByLabel("to confirm", new() { Exact = false }).FillAsync("remove all CPT content");
             await page.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).PressAsync("Enter");
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Remove all CPT content" })).ToBeFocusedAsync();
@@ -165,6 +170,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     public async Task Status_shows_each_model_role_with_its_status_and_the_sign_in()
     {
         var page = await AdminAsync("/admin/status");
+        await page.OpenRowAsync("AI");
         var roles = page.GetByRole(AriaRole.Table, new() { Name = "Model roles" });
         await Expect(roles.GetByRole(AriaRole.Row)).ToHaveCountAsync(4);
         await Expect(roles).ToContainTextAsync("Provisional");

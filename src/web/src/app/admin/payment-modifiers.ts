@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
 import { when } from '../shared/when';
@@ -66,223 +67,239 @@ export function stateOf(role: Role): string {
  */
 @Component({
   selector: 'app-payment-modifiers',
-  imports: [ReadFailed, Status],
+  imports: [Fold, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
-    <h2 id="modifiers-title" tabindex="-1">Payment modifiers and code lists</h2>
-    @if (body(); as b) {
-      @if (b.enabled) {
-        <p>
-          Some modifiers and codes change what Medicare pays: an assistant at surgery, for example,
-          is paid a share of the fee. Medicare names them in its manuals. Breaking B reads those
-          manuals and fills in the lists below; you save them once, and again if Medicare changes
-          them.
-        </p>
-        @if (waiting().length > 0) {
-          <div class="notice" role="note">
-            <ul>
-              @for (text of summary(); track text) {
-                <li>{{ text }}</li>
-              }
-            </ul>
-            @if (takes().length > 0) {
-              <div class="actions">
-                <button
-                  type="button"
-                  class="primary"
-                  aria-describedby="use-all-hint"
-                  (click)="useAll()"
-                >
-                  Use Medicare’s {{ takes().length === 1 ? 'list' : takes().length + ' lists' }}
-                  and save
-                </button>
-              </div>
-              <p id="use-all-hint" class="hint">
-                Copies the codes and modifiers from Medicare’s documents into
-                {{ takes().length === 1 ? 'the list' : 'the ' + takes().length + ' lists' }} below
-                and saves {{ takes().length === 1 ? 'it' : 'them' }}, so claims that use
-                {{ takes().length === 1 ? 'it' : 'them' }} are priced right away. Lists you changed
-                yourself stay as they are, and you can edit any list later. If you are not sure,
-                press it: this is what Medicare publishes.
-              </p>
-            }
-          </div>
+    <app-fold name="modifiers-title" heading="Payment modifiers and code lists" [(open)]="open">
+      <ng-container answer>
+        @if (body()?.enabled === false) {
+          Shown once you accept the license.
+        } @else if (waiting().length > 0) {
+          <app-status kind="caution"
+            >{{ waiting().length === 1 ? '1 list waits' : waiting().length + ' lists wait' }} for
+            you</app-status
+          >
+        } @else if (body()) {
+          No list waits for you.
         }
-        <p role="status" class="hint" id="lists-notice" tabindex="-1">
-          {{ atSave() ? '' : notice() }}
-        </p>
-        <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Rule</th>
-                <th scope="col">Medicare’s list</th>
-                <th scope="col">List pricing uses</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (r of roles(); track r.role) {
-                @let state = stateOf(r);
+      </ng-container>
+      @if (body(); as b) {
+        @if (b.enabled) {
+          <p>
+            Some modifiers and codes change what Medicare pays: an assistant at surgery, for
+            example, is paid a share of the fee. Medicare names them in its manuals. Breaking B
+            reads those manuals and fills in the lists below; you save them once, and again if
+            Medicare changes them.
+          </p>
+          @if (waiting().length > 0) {
+            <div class="notice" role="note">
+              <ul>
+                @for (text of summary(); track text) {
+                  <li>{{ text }}</li>
+                }
+              </ul>
+              @if (takes().length > 0) {
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="primary"
+                    aria-describedby="use-all-hint"
+                    (click)="useAll()"
+                  >
+                    Use Medicare’s {{ takes().length === 1 ? 'list' : takes().length + ' lists' }}
+                    and save
+                  </button>
+                </div>
+                <p id="use-all-hint" class="hint">
+                  Copies the codes and modifiers from Medicare’s documents into
+                  {{ takes().length === 1 ? 'the list' : 'the ' + takes().length + ' lists' }} below
+                  and saves {{ takes().length === 1 ? 'it' : 'them' }}, so claims that use
+                  {{ takes().length === 1 ? 'it' : 'them' }} are priced right away. Lists you
+                  changed yourself stay as they are, and you can edit any list later. If you are not
+                  sure, press it: this is what Medicare publishes.
+                </p>
+              }
+            </div>
+          }
+          <p role="status" class="hint" id="lists-notice" tabindex="-1">
+            {{ atSave() ? '' : notice() }}
+          </p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
+            <table>
+              <thead>
                 <tr>
-                  <th scope="row">{{ r.name }}</th>
-                  <td>
-                    @if (r.found.length > 0) {
-                      <p class="mono">{{ r.found.join(', ') }}</p>
-                    } @else {
-                      <p>
-                        {{
-                          state === 'notRead'
-                            ? 'Not read yet: '
-                            : state === 'notNamed'
-                              ? 'Medicare names none in '
-                              : 'No longer named in '
-                        }}{{ nameOf(r) }}
-                      </p>
-                    }
-                    @if (r.status === 'changedByCms') {
-                      <!-- What changed, in full, never only that something did (ADR 0021). -->
-                      <dl class="changed-list">
-                        <dt>Added</dt>
-                        <dd class="mono">{{ (r.added ?? []).join(', ') || 'nothing' }}</dd>
-                        <dt>Removed</dt>
-                        <dd class="mono">{{ (r.removed ?? []).join(', ') || 'nothing' }}</dd>
-                        <dt>You confirmed</dt>
-                        <dd>{{ version(r.confirmedRevision, r.confirmedReadOn) }}</dd>
-                        <dt>Medicare’s now</dt>
-                        <dd>{{ version(r.revision, r.readOn) }}</dd>
-                      </dl>
-                    }
-                    @if (r.url) {
-                      <a
-                        [href]="r.url + (r.page ? '#page=' + r.page : '')"
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        >Read it in Medicare’s document: {{ nameOf(r)
-                        }}{{ r.section ? ', section ' + r.section : ''
-                        }}{{ r.page ? ', page ' + r.page : '' }}</a
-                      >
-                    }
-                    @if (notes[r.role]; as note) {
-                      <p class="hint">{{ note }}</p>
-                    }
-                    @if (r.words) {
-                      <details>
-                        <summary>Medicare’s words</summary>
-                        <blockquote class="their-words">“{{ r.words }}”</blockquote>
-                      </details>
-                    }
-                  </td>
-                  <td>
-                    <label class="visually-hidden" [for]="'modifiers-' + r.role"
-                      >Use for {{ r.name }}</label
-                    >
-                    <input
-                      type="text"
-                      class="mono"
-                      autocomplete="off"
-                      [id]="'modifiers-' + r.role"
-                      [value]="draft()[r.role] ?? ''"
-                      (input)="edit(r.role, $any($event.target).value)"
-                    />
-                    @if (r.found.length > 0 && differs(r)) {
-                      @if (!draft()[r.role]) {
-                        <p class="hint">Blank: a claim that needs this list is not priced.</p>
-                      }
-                      <button type="button" (click)="put(r.role, r.found.join(', '))">
-                        Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
-                      </button>
-                    } @else if (r.status === 'changedByCms' && r.found.length === 0) {
-                      @if (draft()[r.role]) {
-                        <p class="hint">Medicare names nothing here any more.</p>
-                        <button type="button" (click)="put(r.role, '')">
-                          Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
-                        </button>
+                  <th scope="col">Rule</th>
+                  <th scope="col">Medicare’s list</th>
+                  <th scope="col">List pricing uses</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of roles(); track r.role) {
+                  @let state = stateOf(r);
+                  <tr>
+                    <th scope="row">{{ r.name }}</th>
+                    <td>
+                      @if (r.found.length > 0) {
+                        <p class="mono">{{ r.found.join(', ') }}</p>
                       } @else {
-                        <p class="hint" [id]="'put-' + r.role" tabindex="-1">
-                          Cleared. Choose Save the lists to finish.
+                        <p>
+                          {{
+                            state === 'notRead'
+                              ? 'Not read yet: '
+                              : state === 'notNamed'
+                                ? 'Medicare names none in '
+                                : 'No longer named in '
+                          }}{{ nameOf(r) }}
                         </p>
                       }
-                    } @else if (filled().has(r.role)) {
-                      <p class="hint" [id]="'put-' + r.role" tabindex="-1">
-                        Medicare’s list is filled in. Choose Save the lists to finish.
-                      </p>
-                    }
-                  </td>
-                  <td>
-                    <app-status [kind]="kinds[state] ?? 'muted'">{{ statuses[state] }}</app-status>
-                    @if (r.confirmedBy && r.confirmedAt) {
-                      <p class="hint">
-                        @if (r.status === 'changedByCms') {
-                          Pricing still uses the list saved
-                        } @else {
-                          Saved
+                      @if (r.status === 'changedByCms') {
+                        <!-- What changed, in full, never only that something did (ADR 0021). -->
+                        <dl class="changed-list">
+                          <dt>Added</dt>
+                          <dd class="mono">{{ (r.added ?? []).join(', ') || 'nothing' }}</dd>
+                          <dt>Removed</dt>
+                          <dd class="mono">{{ (r.removed ?? []).join(', ') || 'nothing' }}</dd>
+                          <dt>You confirmed</dt>
+                          <dd>{{ version(r.confirmedRevision, r.confirmedReadOn) }}</dd>
+                          <dt>Medicare’s now</dt>
+                          <dd>{{ version(r.revision, r.readOn) }}</dd>
+                        </dl>
+                      }
+                      @if (r.url) {
+                        <a
+                          [href]="r.url + (r.page ? '#page=' + r.page : '')"
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          >Read it in Medicare’s document: {{ nameOf(r)
+                          }}{{ r.section ? ', section ' + r.section : ''
+                          }}{{ r.page ? ', page ' + r.page : '' }}</a
+                        >
+                      }
+                      @if (notes[r.role]; as note) {
+                        <p class="hint">{{ note }}</p>
+                      }
+                      @if (r.words) {
+                        <details>
+                          <summary>Medicare’s words</summary>
+                          <blockquote class="their-words">“{{ r.words }}”</blockquote>
+                        </details>
+                      }
+                    </td>
+                    <td>
+                      <label class="visually-hidden" [for]="'modifiers-' + r.role"
+                        >Use for {{ r.name }}</label
+                      >
+                      <input
+                        type="text"
+                        class="mono"
+                        autocomplete="off"
+                        [id]="'modifiers-' + r.role"
+                        [value]="draft()[r.role] ?? ''"
+                        (input)="edit(r.role, $any($event.target).value)"
+                      />
+                      @if (r.found.length > 0 && differs(r)) {
+                        @if (!draft()[r.role]) {
+                          <p class="hint">Blank: a claim that needs this list is not priced.</p>
                         }
-                        by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
-                      </p>
-                    }
-                    @if (r.changedByAdmin && state !== 'blank') {
-                      <p class="hint">Differs from Medicare’s list</p>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        @for (w of b.warnings; track w) {
-          <p>
-            <app-status kind="caution">{{ w }}</app-status>
-          </p>
-        }
-        <div class="actions">
-          <button
-            type="button"
-            aria-describedby="save-lists-hint"
-            [class.primary]="takes().length === 0"
-            (click)="confirm()"
-          >
-            Save the lists
-          </button>
-        </div>
-        <!-- What saving came to, where the button is: the table between here and the top is several screens long. -->
-        <p role="status" id="lists-saved" tabindex="-1">
-          @if (atSave() && notice()) {
-            <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
-          }
-        </p>
-        <!-- Under the button that asks it, which so stays where it was pressed. -->
-        @if (blank().length > 0) {
-          <div class="notice" role="alert">
-            <p>
-              Nothing is saved yet. {{ blank().length === 1 ? 'This list is' : 'These lists are' }}
-              blank although Medicare names codes or modifiers for
-              {{ blank().length === 1 ? 'it' : 'them' }}, so claims that need
-              {{ blank().length === 1 ? 'it' : 'them' }} would not be priced:
-              {{ blank().join('; ') }}.
-            </p>
-            <div class="actions">
-              <button type="button" class="primary" (click)="fill(); save()">
-                Fill in Medicare’s and save
-              </button>
-              <button type="button" (click)="save()">Save blank</button>
-            </div>
+                        <button type="button" (click)="put(r.role, r.found.join(', '))">
+                          Use Medicare’s list<span class="visually-hidden"> for {{ r.name }}</span>
+                        </button>
+                      } @else if (r.status === 'changedByCms' && r.found.length === 0) {
+                        @if (draft()[r.role]) {
+                          <p class="hint">Medicare names nothing here any more.</p>
+                          <button type="button" (click)="put(r.role, '')">
+                            Clear this list<span class="visually-hidden"> for {{ r.name }}</span>
+                          </button>
+                        } @else {
+                          <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                            Cleared. Choose Save the lists to finish.
+                          </p>
+                        }
+                      } @else if (filled().has(r.role)) {
+                        <p class="hint" [id]="'put-' + r.role" tabindex="-1">
+                          Medicare’s list is filled in. Choose Save the lists to finish.
+                        </p>
+                      }
+                    </td>
+                    <td>
+                      <app-status [kind]="kinds[state] ?? 'muted'">{{
+                        statuses[state]
+                      }}</app-status>
+                      @if (r.confirmedBy && r.confirmedAt) {
+                        <p class="hint">
+                          @if (r.status === 'changedByCms') {
+                            Pricing still uses the list saved
+                          } @else {
+                            Saved
+                          }
+                          by {{ account.who(r.confirmedBy) }} on {{ when(r.confirmedAt) }}
+                        </p>
+                      }
+                      @if (r.changedByAdmin && state !== 'blank') {
+                        <p class="hint">Differs from Medicare’s list</p>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
+          @for (w of b.warnings; track w) {
+            <p>
+              <app-status kind="caution">{{ w }}</app-status>
+            </p>
+          }
+          <div class="actions">
+            <button
+              type="button"
+              aria-describedby="save-lists-hint"
+              [class.primary]="takes().length === 0"
+              (click)="confirm()"
+            >
+              Save the lists
+            </button>
+          </div>
+          <!-- What saving came to, where the button is: the table between here and the top is several screens long. -->
+          <p role="status" id="lists-saved" tabindex="-1">
+            @if (atSave() && notice()) {
+              <app-status [kind]="refused() ? 'critical' : 'neutral'">{{ notice() }}</app-status>
+            }
+          </p>
+          <!-- Under the button that asks it, which so stays where it was pressed. -->
+          @if (blank().length > 0) {
+            <div class="notice" role="alert">
+              <p>
+                Nothing is saved yet.
+                {{ blank().length === 1 ? 'This list is' : 'These lists are' }}
+                blank although Medicare names codes or modifiers for
+                {{ blank().length === 1 ? 'it' : 'them' }}, so claims that need
+                {{ blank().length === 1 ? 'it' : 'them' }} would not be priced:
+                {{ blank().join('; ') }}.
+              </p>
+              <div class="actions">
+                <button type="button" class="primary" (click)="fill(); save()">
+                  Fill in Medicare’s and save
+                </button>
+                <button type="button" (click)="save()">Save blank</button>
+              </div>
+            </div>
+          }
+          <p id="save-lists-hint" class="hint">
+            Saves every list as its box shows it now, with your own changes. Separate entries with
+            commas.
+          </p>
+        } @else {
+          <p class="hint">Shown once CPT content is in force: they are CPT content.</p>
         }
-        <p id="save-lists-hint" class="hint">
-          Saves every list as its box shows it now, with your own changes. Separate entries with
-          commas.
-        </p>
-      } @else {
-        <p class="hint">Shown once CPT content is in force: they are CPT content.</p>
+      } @else if (failed()) {
+        <app-read-failed
+          text="The payment modifiers could not be read."
+          heading="modifiers-title"
+          (again)="read()"
+        />
       }
-    } @else if (failed()) {
-      <app-read-failed
-        text="The payment modifiers could not be read."
-        heading="modifiers-title"
-        (again)="read()"
-      />
-    }
+    </app-fold>
   `,
 })
 export class PaymentModifiers {
@@ -292,6 +309,8 @@ export class PaymentModifiers {
   protected readonly body = signal<Schemas['PaymentModifiersBody'] | null>(null);
   protected readonly draft = signal<Record<string, string>>({});
   protected readonly failed = signal(false);
+  /** Opens when a list starts to wait or none could be read; only the Admin closes it. */
+  protected readonly open = signal(false);
   protected readonly notice = signal('');
   /** Whether the notice answers the button under the table rather than the one above it, and whether it is a refusal. */
   protected readonly atSave = signal(false);
@@ -367,6 +386,7 @@ export class PaymentModifiers {
       },
       error: () => {
         this.failed.set(true);
+        this.open.set(true);
       },
     });
   }
@@ -478,9 +498,13 @@ export class PaymentModifiers {
   }
 
   private show(body: Schemas['PaymentModifiersBody']): void {
+    const waited = this.waiting().length > 0;
     this.failed.set(false);
     this.filled.set(new Set());
     this.body.set(body);
+    if (!waited && this.waiting().length > 0) {
+      this.open.set(true);
+    }
     this.draft.set(
       Object.fromEntries(
         body.roles.map((r: Role) => [

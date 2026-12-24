@@ -102,10 +102,70 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     public async Task Status_shows_the_addresses_and_the_dates_each_payment_system_can_price()
     {
         var page = await OpenAsync("/admin/status");
+        await page.OpenRowAsync("Addresses and jobs");
         await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
+        await page.OpenRowAsync("What you can price");
         var dates = page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" });
         await Expect(dates.GetByRole(AriaRole.Row)).Not.ToHaveCountAsync(1);
+        // Opening one row leaves the others as they were.
+        await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(page.GetByText("1 of Medicare's files is on hold and may need you.", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    // A long page is a list of rows, each with its answer: every row opens from the keyboard, none closes another, and
+    // open or closed they fit a phone and pass the accessibility checks (ADM-02, ADM-06).
+    [Theory]
+    [InlineData("/admin/status", 320)]
+    [InlineData("/admin/status", 1280)]
+    [InlineData("/admin/cpt", 320)]
+    [InlineData("/admin/cpt", 1280)]
+    [Trait("Req", "ADM-02")]
+    [Trait("Req", "ADM-06")]
+    [Trait("Req", "RESP-01")]
+    public async Task Rows_open_from_the_keyboard_and_stay_as_the_admin_leaves_them(string path, int width)
+    {
+        var page = await OpenAsync(path);
+        await page.SetViewportSizeAsync(width, 800);
+        var rows = page.Locator("app-fold > details");
+        await Expect(rows.Nth(3)).ToBeVisibleAsync();
+        await Expect(page.GetByText("Reading…")).ToHaveCountAsync(0);
+        var count = await rows.CountAsync();
+        for (var i = 0; i < count; i++)
+        {
+            await Expect(rows.Nth(i).Locator(".answer")).Not.ToBeEmptyAsync();
+        }
+
+        await LookAsync(page, $"{path.Split('/')[^1]}-{width}-closed.png");
+        Assert.False(await page.OverflowsAsync(), $"Closed, scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        for (var i = 0; i < count; i++)
+        {
+            if (await rows.Nth(i).GetAttributeAsync("open") is null)
+            {
+                await rows.Nth(i).Locator("> summary").PressAsync("Enter");
+            }
+
+            await Expect(rows.Nth(i)).ToHaveAttributeAsync("open", "");
+        }
+
+        await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(count);
+        await LookAsync(page, $"{path.Split('/')[^1]}-{width}-open.png");
+        Assert.False(await page.OverflowsAsync(), $"Open, scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+        violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        await rows.First.Locator("> summary").PressAsync("Enter");
+        await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(count - 1);
+    }
+
+    private static async Task LookAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name), FullPage = true });
+        }
     }
 
     // Supplying a file answers beside its button, and a long file name breaks rather than widening the page (RESP-01).
@@ -294,9 +354,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     public async Task A_release_published_with_critical_findings_waits_for_an_admin_to_keep_it_or_roll_it_back()
     {
         var page = await OpenAsync("/admin/status");
-        var finding = page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "2028 Synthetic" }).Last;
-        await Expect(finding).ToContainTextAsync("Critical");
-        await Expect(finding).ToContainTextAsync("waits for your decision");
+        // The closed row says that something is wrong; opened, the file that needs a decision comes first.
+        var row = page.Locator("summary").Filter(new() { HasText = "Medicare files" });
+        await Expect(row).ToContainTextAsync("large changes");
+        await page.OpenRowAsync("Medicare files");
+        var finding = page.GetByRole(AriaRole.Region, new() { Name = "Data in use" }).GetByRole(AriaRole.Row).Nth(1);
+        await Expect(finding).ToContainTextAsync("Critical: large changes in 2028 Synthetic");
+        await Expect(finding.GetByRole(AriaRole.Link, new() { Name = "Keep it or roll it back" })).ToBeVisibleAsync();
         await page.Locator("a[href*=\"show=findings\"]").First.ClickAsync();
 
         await Expect(page.GetByLabel("Show")).ToHaveValueAsync("findings");
@@ -462,6 +526,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         }
 
         await page.ReloadAsync();
+        // A list that waits opens its row by the time the page is read.
         var changed = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "No change to the fee schedule amount" });
         await Expect(changed).ToContainTextAsync("Medicare changed its list");
         await Expect(changed.Locator("dl.changed-list")).ToContainTextAsync("AddedQFRemovedQA", new() { UseInnerText = false });
@@ -494,6 +559,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.Locator("#lists-saved")).ToContainTextAsync("Saved.");
         await Expect(changed).ToContainTextAsync("Not named by Medicare");
 
+        // The license needs nothing, so its row is closed and says who accepted it.
+        await Expect(page.Locator("summary").Filter(new() { HasText = "License" }).First).ToContainTextAsync("Accepted by");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" })).ToBeHiddenAsync();
+        await page.OpenRowAsync("License");
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
         await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
@@ -771,7 +840,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         var admin = await OpenAsync("/admin/status");
-        const string Below = "() => [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Release findings').getBoundingClientRect().top + scrollY";
+        const string Below = "() => [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'What you can price').getBoundingClientRect().top + scrollY";
         const string Button = "() => { const b = document.querySelector('.check-now button').getBoundingClientRect(); return b.top + scrollY + b.width * 10000; }";
         var before = new Dictionary<int, (double Below, double Button)>();
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeVisibleAsync();

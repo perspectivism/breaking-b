@@ -304,7 +304,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             {
                 release.Id,
                 release.DatasetId,
-                message = $"{release.Name} is published with critical findings: {string.Join(" ", critical.Select(c => $"{c.Name}: {c.Detail}"))} Keep it or roll it back on the Releases page.",
+                message = $"{release.Name} is in use, but it changed far more than usual: {string.Join(" ", critical.Select(c => c.Detail))} Keep it or roll it back on the Releases page.",
             },
             transaction);
 

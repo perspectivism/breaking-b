@@ -13,7 +13,12 @@
 
 svg {
   flex: none;
-  align-self: center;
+
+  // On the first line, also when the words wrap.
+  --drop: calc((1lh - 16px) / 2);
+
+  align-self: flex-start;
+  margin-block-start: var(--drop);
   fill: none;
   stroke: currentcolor;
   stroke-width: 1.5;

@@ -1,0 +1,61 @@
+import type { Schemas } from '../api/api';
+import { aiAnswer, filesAnswer, pricingAnswer, problemsFirst } from './status-answers';
+
+// Synthetic: only what each answer reads.
+const system = (name: string, from: string, to: string) => ({
+  system: name,
+  datasets: [],
+  spans: from ? [{ from, to }] : [],
+});
+const status = (part: object) =>
+  ({ findings: [], datasets: { items: [] }, ...part }) as unknown as Schemas['AdminStatus'];
+
+describe('the closed rows of the Status page', () => {
+  it('count the price lists with prices for today and name the few without [ADM-06]', () => {
+    const ready = system('a', '2026-01-01', '2026-12-31');
+    const name = (s: string) => s.toUpperCase();
+    const answer = (...systems: object[]) =>
+      pricingAnswer(status({ availablePricingDates: systems }), '2026-05-01', name).text;
+    expect(answer(ready, ready)).toBe('All 2 Medicare price lists have prices for today.');
+    expect(answer(ready, system('b', '2025-01-01', '2025-12-31'))).toBe(
+      '1 of 2 Medicare price lists have prices for today. Not yet: B.',
+    );
+    expect(answer(ready, ...['b', 'c', 'd', 'e'].map((s) => system(s, '', '')))).toBe(
+      '1 of 5 Medicare price lists have prices for today.',
+    );
+  });
+
+  it('say how many files are in use, and put those with a problem first [ADM-06]', () => {
+    const item = (title: string, heldSince: string | null, releases: number) => ({
+      dataset: title,
+      title,
+      heldSince,
+      releases: Array(releases).fill({}),
+    });
+    const items = [item('b', null, 1), item('a', null, 1), item('z', '2026-01-01', 0)];
+    expect(filesAnswer(status({ datasets: { items: items.slice(0, 2) } }))).toEqual({
+      text: '2 of 2 sets of files are in use.',
+    });
+    const troubled = status({ datasets: { items }, findings: [{ dataset: 'b' }] });
+    expect(filesAnswer(troubled)).toEqual({
+      text: '2 of 3 sets of files are in use.',
+      problem: '1 on hold, 1 with large changes',
+    });
+    expect(problemsFirst(troubled).map((d) => d.title)).toEqual(['b', 'z', 'a']);
+  });
+
+  it('say what AI needs only while it is on [ADM-06]', () => {
+    const ai = (enabled: boolean, connected: boolean, state: string) =>
+      aiAnswer({
+        enabled,
+        connected,
+        webLookup: false,
+        models: [],
+        signedIn: { state },
+      } as unknown as Schemas['AiState']);
+    expect(ai(false, false, 'unknown').problem).toBeUndefined();
+    expect(ai(true, false, 'unknown').problem).toBe('No Foundry resource is connected');
+    expect(ai(true, true, 'signedOut').problem).toBe('Sign in to Foundry again');
+    expect(ai(true, true, 'matches')).toEqual({ text: 'On; web lookup off.' });
+  });
+});

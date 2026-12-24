@@ -5,10 +5,10 @@
 screenshots:
   - file: admin-status.png
     page: Administration, Status
-    state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release.
+    state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release, with What you can price open.
     viewport: 1280
     theme: light
-    alt: "The Status page: what needs attention, including a release published with critical findings, when Medicare was last checked for new files with the Check for new files now button, the release findings list with that release waiting for a decision, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status."
+    alt: "The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, and addresses and jobs, closed with their answers."
     usedIn:
       - docs/deployment/azure.md
       - docs/deployment/first-run.md

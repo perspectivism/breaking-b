@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Said } from '../shared/said';
+import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
@@ -41,12 +42,13 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
 
 /**
  * The CPT content page (ADM-02): the mode in force and why, CMS's license text with its statements, the channels
- * that serve Level I content, its AI uses, uploaded descriptions, and removal of all of it. Every change applies at
+ * that serve Level I content, its AI uses, uploaded descriptions, and removal of all of it, a row each: what waits for the
+ * Admin starts open, the rest closed with its answer. Every change applies at
  * once on this server and within seconds on the others (ADR 0026).
  */
 @Component({
   selector: 'app-cpt-page',
-  imports: [ChannelsForm, LicenseForm, PaymentModifiers, ReadFailed, Status],
+  imports: [ChannelsForm, Fold, LicenseForm, PaymentModifiers, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="cpt-title" tabindex="-1">CPT content</h1>
@@ -61,187 +63,208 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
       allow.
     </p>
     @if (cpt(); as c) {
-      <h2>Current status</h2>
-      <p>
-        <app-status [kind]="c.mode === 'none' ? 'muted' : 'neutral'">{{
-          modeNames[c.mode]
-        }}</app-status>
-        @if (c.chosen !== c.mode) {
-          (chosen: {{ modeNames[c.chosen] }})
-        }
-      </p>
       @if (c.withdrawn) {
         <p>
           <app-status kind="caution">{{ c.withdrawn }}</app-status>
         </p>
       }
-      @if (c.accepted; as a) {
-        <p>
-          Accepted by {{ account.who(a.acceptedBy) }} on {{ when(a.acceptedAt) }} for
-          {{ modeNames[a.purpose] ?? a.purpose }}{{ a.endsOn ? '; ends ' + a.endsOn : '' }}.
-        </p>
-        <button type="button" (click)="withdraw()">Withdraw the license</button>
-      }
-      <p role="status" class="hint">{{ said.at('force') }}</p>
-
-      <h2 id="cpt-accept" tabindex="-1">Accept the license</h2>
-      <div class="field">
-        <label for="cpt-mode">Mode</label>
-        <select id="cpt-mode" (change)="mode.set($any($event.target).value)">
-          <option value="download" [selected]="mode() === 'download'">
-            {{ modeNames['download'] }}
-          </option>
-          <option value="upload" [selected]="mode() === 'upload'">{{ modeNames['upload'] }}</option>
-        </select>
-      </div>
-      <p class="hint">
-        {{ modeHints[mode()] }}
-        @if (mode() === 'upload') {
-          {{
-            c.mode === 'upload' || c.chosen === 'upload'
-              ? 'Upload it under Uploaded descriptions below.'
-              : 'Once you accept the license, upload it under Uploaded descriptions on this page.'
-          }}
-          <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
-            >How to convert your AMA file</a
-          >
-        }
-      </p>
-      <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
-      <p role="status" class="hint">{{ said.at('accept') }}</p>
-
-      <h2>Where CPT codes show</h2>
-      <p class="hint">
-        Showing now: {{ serving() || 'nowhere' }}. CPT codes show only while the license holds.
-      </p>
-      <app-channels-form [channels]="channels() ?? c.channels" (changed)="channels.set($event)" />
-      <button type="button" (click)="saveChannels()">Save places</button>
-      <p role="status" class="hint">{{ said.at('channels') }}</p>
-
-      <h2 id="cpt-ai" tabindex="-1">AI use of CPT content</h2>
-      <p class="hint">Off for each destination until you confirm its statement.</p>
-      <p role="status" class="hint">{{ said.at('ai') }}</p>
-      @for (d of destinationsFor(c); track d) {
-        <section class="card" [attr.aria-labelledby]="'ai-' + d">
-          <h3 [id]="'ai-' + d">{{ destinationNames[d] }}</h3>
-          @if (attested(c, d); as line) {
-            <!-- The statement stays, ticked, so Allow and Withdraw are in the same place. -->
-            <div class="check">
-              <input type="checkbox" [id]="'ai-check-' + d" checked disabled />
-              <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
-            </div>
-            <button type="button" [id]="'ai-withdraw-' + d" (click)="withdrawAi(d, $event)">
-              Withdraw
-            </button>
-            <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
-          } @else {
-            <div class="check">
-              <input type="checkbox" [id]="'ai-check-' + d" #check />
-              <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
-            </div>
-            <button type="button" (click)="attest(c, d, check.checked)">Allow</button>
+      <app-fold name="cpt-license" heading="License" [(open)]="open.license">
+        <ng-container answer>
+          <app-status [kind]="c.mode === 'none' ? 'muted' : 'neutral'">{{
+            modeNames[c.mode]
+          }}</app-status>
+          @if (c.chosen !== c.mode) {
+            (chosen: {{ modeNames[c.chosen] }})
           }
-          <p role="status" class="hint">{{ said.at('ai-' + d) }}</p>
-        </section>
-      } @empty {
+          @if (c.accepted; as a) {
+            <span class="line">
+              Accepted by {{ account.who(a.acceptedBy) }} on {{ when(a.acceptedAt) }}
+              @if (a.purpose !== c.mode) {
+                for {{ modeNames[a.purpose] ?? a.purpose }}
+              }
+              {{ a.endsOn ? '; ends ' + a.endsOn : '' }}
+            </span>
+          }
+        </ng-container>
+        @if (c.accepted) {
+          <button type="button" (click)="withdraw()">Withdraw the license</button>
+        }
+        <p role="status" class="hint">{{ said.at('force') }}</p>
+
+        <h3 id="cpt-accept" tabindex="-1">Accept the license</h3>
+        <div class="field">
+          <label for="cpt-mode">Mode</label>
+          <select id="cpt-mode" (change)="mode.set($any($event.target).value)">
+            <option value="download" [selected]="mode() === 'download'">
+              {{ modeNames['download'] }}
+            </option>
+            <option value="upload" [selected]="mode() === 'upload'">
+              {{ modeNames['upload'] }}
+            </option>
+          </select>
+        </div>
         <p class="hint">
-          Nothing here uses AI yet: Microsoft Foundry is not connected, and CPT codes do not show in
-          the MCP server.
+          {{ modeHints[mode()] }}
+          @if (mode() === 'upload') {
+            {{
+              c.mode === 'upload' || c.chosen === 'upload'
+                ? 'Upload it under Uploaded descriptions below.'
+                : 'Once you accept the license, upload it under Uploaded descriptions on this page.'
+            }}
+            <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
+              >How to convert your AMA file</a
+            >
+          }
         </p>
-      }
+        <app-license-form [cpt]="c" [mode]="mode()" (accepted)="accept($event)" />
+        <p role="status" class="hint">{{ said.at('accept') }}</p>
+      </app-fold>
+
+      <app-fold name="cpt-places" heading="Where CPT codes show" [(open)]="open.places">
+        <ng-container answer>Showing now: {{ serving() || 'nowhere' }}.</ng-container>
+        <p class="hint">CPT codes show only while the license holds.</p>
+        <app-channels-form [channels]="channels() ?? c.channels" (changed)="channels.set($event)" />
+        <button type="button" (click)="saveChannels()">Save places</button>
+        <p role="status" class="hint">{{ said.at('channels') }}</p>
+      </app-fold>
+
+      <app-fold name="cpt-ai" heading="AI use of CPT content" [(open)]="open.ai">
+        <ng-container answer>
+          Allowed for: {{ allowed(c) || 'nothing' }}.
+          @if (unanswered(c); as off) {
+            Off for: {{ off }}.
+          }
+        </ng-container>
+        <p class="hint">Off for each destination until you confirm its statement.</p>
+        <p role="status" class="hint">{{ said.at('ai') }}</p>
+        @for (d of destinationsFor(c); track d) {
+          <section class="card" [attr.aria-labelledby]="'ai-' + d">
+            <h3 [id]="'ai-' + d">{{ destinationNames[d] }}</h3>
+            @if (attested(c, d); as line) {
+              <!-- The statement stays, ticked, so Allow and Withdraw are in the same place. -->
+              <div class="check">
+                <input type="checkbox" [id]="'ai-check-' + d" checked disabled />
+                <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
+              </div>
+              <button type="button" [id]="'ai-withdraw-' + d" (click)="withdrawAi(d, $event)">
+                Withdraw
+              </button>
+              <p>Allowed by {{ account.who(line.acceptedBy) }} on {{ when(line.acceptedAt) }}.</p>
+            } @else {
+              <div class="check">
+                <input type="checkbox" [id]="'ai-check-' + d" #check />
+                <label [for]="'ai-check-' + d">{{ c.aiStatements[d] }}</label>
+              </div>
+              <button type="button" (click)="attest(c, d, check.checked)">Allow</button>
+            }
+            <p role="status" class="hint">{{ said.at('ai-' + d) }}</p>
+          </section>
+        } @empty {
+          <p class="hint">
+            Nothing here uses AI yet: Microsoft Foundry is not connected, and CPT codes do not show
+            in the MCP server.
+          </p>
+        }
+      </app-fold>
 
       <app-payment-modifiers />
 
       @if (c.mode === 'upload' || c.chosen === 'upload') {
-        <h2>Uploaded descriptions</h2>
-        <p class="hint">
-          Breaking B does not read the AMA's own file layouts: convert your AMA data file to a
-          comma-separated file whose first line is <code>{{ uploadHeader }}</code>, one description
-          a row, the type long, medium or short. Up to 50 MB and 200,000 descriptions. Nothing from
-          it is logged, and AI gets it only as you allow under AI use of CPT content. For each code
-          in your file, Breaking B shows your descriptions in place of the ones in CMS's files. Add
-          a file for each year you have: the date of service chooses the edition.
-        </p>
-        <p class="actions">
-          <button type="button" (click)="downloadTemplate()">Download a template</button>
-          <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
-            >How to convert your AMA file</a
-          >
-        </p>
-        <div class="field">
-          <label for="cpt-file">File, up to 50 MB</label>
-          <input
-            id="cpt-file"
-            type="file"
-            accept=".csv,text/csv"
-            [attr.aria-invalid]="checks.error('cpt-file') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('cpt-file')"
-            (change)="pick($any($event.target).files?.[0] ?? null)"
-          />
-          @if (checks.error('cpt-file'); as message) {
-            <p class="error" id="cpt-file-error">{{ message }}</p>
-          }
-        </div>
-        <div class="field">
-          <label for="cpt-year"
-            >Edition year, from {{ firstEditionYear }} to {{ lastEditionYear }}</label
-          >
-          <input
-            id="cpt-year"
-            type="number"
-            inputmode="numeric"
-            [value]="year()"
-            [attr.aria-invalid]="checks.error('cpt-year') ? true : null"
-            [attr.aria-describedby]="checks.describedBy('cpt-year')"
-            (input)="year.set(+$any($event.target).value); checks.typed('cpt-year')"
-            (blur)="checks.leave('cpt-year')"
-          />
-          @if (checks.error('cpt-year'); as message) {
-            <p class="error" id="cpt-year-error">{{ message }}</p>
-          }
-        </div>
-        <button type="button" (click)="upload()">Upload</button>
-        <p role="status" class="hint">{{ said.at('upload') }}</p>
-        @if (c.uploads.length > 0) {
-          <ul>
-            @for (u of c.uploads; track u.id) {
-              <li>
-                {{ u.fileName }}, edition {{ u.editionYear }}: {{ u.descriptions }} descriptions, by
-                {{ account.who(u.uploadedBy) }} on {{ when(u.uploadedAt) }}
-              </li>
+        <app-fold name="cpt-uploads" heading="Uploaded descriptions" [(open)]="open.uploads">
+          <ng-container answer>{{ editions(c) }}</ng-container>
+          <p class="hint">
+            Breaking B does not read the AMA's own file layouts: convert your AMA data file to a
+            comma-separated file whose first line is <code>{{ uploadHeader }}</code>, one
+            description a row, the type long, medium or short. Up to 50 MB and 200,000 descriptions.
+            Nothing from it is logged, and AI gets it only as you allow under AI use of CPT content.
+            For each code in your file, Breaking B shows your descriptions in place of the ones in
+            CMS's files. Add a file for each year you have: the date of service chooses the edition.
+          </p>
+          <p class="actions">
+            <button type="button" (click)="downloadTemplate()">Download a template</button>
+            <a [href]="uploadGuide" target="_blank" rel="noopener noreferrer"
+              >How to convert your AMA file</a
+            >
+          </p>
+          <div class="field">
+            <label for="cpt-file">File, up to 50 MB</label>
+            <input
+              id="cpt-file"
+              type="file"
+              accept=".csv,text/csv"
+              [attr.aria-invalid]="checks.error('cpt-file') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('cpt-file')"
+              (change)="pick($any($event.target).files?.[0] ?? null)"
+            />
+            @if (checks.error('cpt-file'); as message) {
+              <p class="error" id="cpt-file-error">{{ message }}</p>
             }
-          </ul>
-        }
+          </div>
+          <div class="field">
+            <label for="cpt-year"
+              >Edition year, from {{ firstEditionYear }} to {{ lastEditionYear }}</label
+            >
+            <input
+              id="cpt-year"
+              type="number"
+              inputmode="numeric"
+              [value]="year()"
+              [attr.aria-invalid]="checks.error('cpt-year') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('cpt-year')"
+              (input)="year.set(+$any($event.target).value); checks.typed('cpt-year')"
+              (blur)="checks.leave('cpt-year')"
+            />
+            @if (checks.error('cpt-year'); as message) {
+              <p class="error" id="cpt-year-error">{{ message }}</p>
+            }
+          </div>
+          <button type="button" (click)="upload()">Upload</button>
+          <p role="status" class="hint">{{ said.at('upload') }}</p>
+          @if (c.uploads.length > 0) {
+            <ul>
+              @for (u of c.uploads; track u.id) {
+                <li>
+                  {{ u.fileName }}, edition {{ u.editionYear }}: {{ u.descriptions }} descriptions,
+                  by {{ account.who(u.uploadedBy) }} on {{ when(u.uploadedAt) }}
+                </li>
+              }
+            </ul>
+          }
+        </app-fold>
       }
 
-      <h2 id="cpt-remove-title" tabindex="-1">Remove all CPT content</h2>
-      @if (c.removalPending) {
-        <p>
-          <app-status kind="info"
-            >Removal asked for on {{ when(c.removalPending) }}; ingestion carries it out when it
-            next runs.</app-status
-          >
-        </p>
-      } @else {
-        <p>
-          Deletes CPT codes, descriptions and modifiers loaded from CMS files, the payment modifiers
-          read from CMS’s manuals, uploaded descriptions, and archived original files, and withdraws
-          the license.
-        </p>
-        <div class="field">
-          <label for="cpt-remove">Type “{{ removalWords }}” to confirm</label>
-          <input
-            id="cpt-remove"
-            type="text"
-            autocomplete="off"
-            (input)="removal.set($any($event.target).value)"
-          />
-        </div>
-        <button type="button" [disabled]="removal() !== removalWords" (click)="remove()">
-          Remove
-        </button>
-      }
-      <p role="status" class="hint">{{ said.at('remove') }}</p>
+      <app-fold name="cpt-remove-title" heading="Remove all CPT content">
+        <ng-container answer>
+          @if (c.removalPending) {
+            <app-status kind="info"
+              >Removal asked for on {{ when(c.removalPending) }}; ingestion carries it out when it
+              next runs.</app-status
+            >
+          } @else {
+            Deletes everything from CPT here and withdraws the license.
+          }
+        </ng-container>
+        @if (!c.removalPending) {
+          <p>
+            Deletes CPT codes, descriptions and modifiers loaded from CMS files, the payment
+            modifiers read from CMS’s manuals, uploaded descriptions, and archived original files,
+            and withdraws the license.
+          </p>
+          <div class="field">
+            <label for="cpt-remove">Type “{{ removalWords }}” to confirm</label>
+            <input
+              id="cpt-remove"
+              type="text"
+              autocomplete="off"
+              (input)="removal.set($any($event.target).value)"
+            />
+          </div>
+          <button type="button" [disabled]="removal() !== removalWords" (click)="remove()">
+            Remove
+          </button>
+        }
+        <p role="status" class="hint">{{ said.at('remove') }}</p>
+      </app-fold>
     } @else if (failed()) {
       <app-read-failed
         text="The CPT content page could not be read."
@@ -284,6 +307,13 @@ export class CptPage {
           headerProblem(this.start()));
   });
   private readonly modifiers = viewChild(PaymentModifiers);
+  /** Which rows are open: as the page is first read, those that wait for the Admin; from then on, as the Admin leaves them. */
+  protected readonly open = {
+    license: signal(false),
+    places: signal(false),
+    ai: signal(false),
+    uploads: signal(false),
+  };
   protected readonly modeNames = modeNames;
   protected readonly modeHints = modeHints;
   protected readonly uploadHeader = uploadHeader;
@@ -334,12 +364,43 @@ export class CptPage {
     return cpt.ai.find((a) => a.destination === destination);
   }
 
+  /** The AI uses that apply and are not allowed, by name; none before the license is accepted. */
+  protected unanswered(cpt: Schemas['CptBody']): string {
+    return cpt.mode === 'none' ? '' : this.names(cpt, false);
+  }
+
+  protected allowed(cpt: Schemas['CptBody']): string {
+    return this.names(cpt, true);
+  }
+
+  private names(cpt: Schemas['CptBody'], attested: boolean): string {
+    return this.destinationsFor(cpt)
+      .filter((d) => (this.attested(cpt, d) !== undefined) === attested)
+      .map((d) => destinationNames[d])
+      .join(', ');
+  }
+
+  /** The editions uploaded, each year once, the newest first. */
+  protected editions(cpt: Schemas['CptBody']): string {
+    const years = [...new Set(cpt.uploads.map((u) => Number(u.editionYear)))].sort((a, b) => b - a);
+    return years.length === 0
+      ? 'No file yet.'
+      : `${years.length === 1 ? 'Edition' : 'Editions'} ${years.join(', ')}.`;
+  }
+
   protected accept(body: Schemas['AcceptanceBody']): void {
     this.change(
       this.api.accept(body),
       (cpt) => {
         const any = (places: Schemas['CptChannels']) =>
           channelNames.some((c) => places[c.key] === true);
+        // The next step is in this row, so it opens; none closes.
+        if (!any(cpt.serving)) {
+          this.open.places.set(true);
+        }
+        if (this.unanswered(cpt)) {
+          this.open.ai.set(true);
+        }
         // Preselected for the Admin to review, as in setup, unless some are saved or ticked already (CPT-10, ADR 0067).
         if (!any(cpt.channels)) {
           this.channels.update((ticked) =>
@@ -388,10 +449,17 @@ export class CptPage {
       this.api.channels(channels),
       (cpt) => {
         this.channels.set(null);
+        if (mcpWaits(cpt) !== '') {
+          this.open.ai.set(true);
+        }
         return 'Places saved.' + mcpWaits(cpt);
       },
       'channels',
     );
+  }
+
+  private nowhere(cpt: Schemas['CptBody']): boolean {
+    return !channelNames.some((c) => cpt.serving[c.key] === true);
   }
 
   /** When an AI use was last allowed here. */
@@ -492,6 +560,11 @@ export class CptPage {
   }
 
   private show(cpt: Schemas['CptBody']): void {
+    if (this.cpt() === null) {
+      this.open.license.set(cpt.mode === 'none');
+      this.open.places.set(cpt.mode !== 'none' && this.nowhere(cpt));
+      this.open.uploads.set(cpt.mode === 'upload' && cpt.uploads.length === 0);
+    }
     this.cpt.set(cpt);
     if (cpt.chosen === 'download' || cpt.chosen === 'upload') {
       this.mode.set(cpt.chosen);

@@ -117,9 +117,34 @@ pre {
   overflow-wrap: anywhere;
 }
 
+// A second fact in a closed row's answer, on a line of its own.
+.line {
+  display: block;
+}
+
 // A link after a sentence, on the same line.
 .follow {
   margin-inline-start: var(--space-2);
+}
+
+// What needs an Admin, a line each: its link follows it, or starts under its words where there is no room.
+.attention {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .follow {
+    --icon-and-gap: calc(16px + var(--space-1));
+
+    margin-inline-start: var(--icon-and-gap);
+  }
 }
 
 // Accept selected and load data at work: a bar and what it is doing, under the button.
@@ -187,6 +212,10 @@ pre {
 }
 
 @media (width < 64rem) {
+  .check-now {
+    padding-inline: var(--space-4);
+  }
+
   .check-now .check-text {
     min-height: 2lh;
   }

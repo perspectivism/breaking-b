@@ -202,6 +202,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     private async Task<byte[]> AdminStatusAsync()
     {
         var page = await OpenAsync(1280, "/admin/status", "Status", "Admin");
+        await page.OpenRowAsync("What you can price");
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" })).ToBeVisibleAsync();
         return await page.Locator("main").ScreenshotAsync(Shot());
     }

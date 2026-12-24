@@ -24,7 +24,7 @@ The alert resolves when the release is no longer held for validation.
 
 ## Critical findings
 
-A notice says a release is published with critical findings: it removed more than half of a table's rows, or moved amounts by more than the extreme ratio. Its prices are in use. On **Releases**, choose **With findings** and compare the release with CMS's announcement.
+A notice says a release is in use, but it changed far more than usual (a critical finding): it removed more than half of a table's rows, or moved amounts by more than the extreme ratio. Its prices are in use. On **Releases**, choose **With findings** and compare the release with CMS's announcement.
 
 - The change is what CMS published: **Keep**.
 - The file was read wrong or CMS withdrew it: **Roll back**. The release before it is in use again at once.

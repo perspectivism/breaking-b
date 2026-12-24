@@ -124,6 +124,19 @@ public static class Pages
 
     private static readonly string[] Standards = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+    /// <summary>Opens a row of a long page (app-fold) by its heading; one already open stays open.</summary>
+    public static async Task OpenRowAsync(this IPage page, string heading)
+    {
+        var row = page.Locator("app-fold > details").Filter(new() { Has = page.GetByRole(AriaRole.Heading, new() { Name = heading, Exact = true, Level = 2 }) });
+        await row.WaitForAsync();
+        if (await row.GetAttributeAsync("open") is null)
+        {
+            await row.Locator("> summary").ClickAsync();
+        }
+
+        await Assertions.Expect(row).ToHaveAttributeAsync("open", "");
+    }
+
     public static async Task<string[]> ViolationsAsync(this IPage page) => await page.EvaluateAsync<string[]>("window.__violations");
 
     /// <summary>

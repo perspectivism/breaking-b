@@ -88,7 +88,7 @@ Each shows what it covers, its text and source folded under **Read the license**
 
 ## CPT content
 
-An Admin chooses one mode on the CPT content page; accepting the CPT license in first-run setup or on the Licenses page chooses CPT codes from CMS files:
+An Admin chooses one mode on the CPT content page, which has a row for each choice below, showing what is in force; open one to change it; accepting the CPT license in first-run setup or on the Licenses page chooses CPT codes from CMS files:
 
 | Mode | What it does |
 | --- | --- |

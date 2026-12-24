@@ -576,7 +576,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "keep" }), "Only a published release");
 
         await connection.ExecuteAsync(
-            "INSERT INTO release.notice (kind, dataset_id, release_id, message) VALUES ('findings', 'ambulance', @published, 'Synthetic published is published with critical findings.')",
+            "INSERT INTO release.notice (kind, dataset_id, release_id, message) VALUES ('findings', 'ambulance', @published, 'Synthetic published is in use, but it changed far more than usual.')",
             new { published });
         var listed = Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?findings=true"))).GetProperty("releases").EnumerateArray());
         Assert.Equal(published, listed.GetProperty("id").GetGuid());

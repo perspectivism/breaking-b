@@ -47,7 +47,7 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
         Assert.Equal(("0 rows added and 3 removed, of 5.", "critical"), await FindingAsync(Cy2027, "rate_ambulance: rows"));
         var notice = Assert.Single(await _bench.NoticesAsync());
-        Assert.StartsWith($"{Cy2027} is published with critical findings: rate_ambulance: rows: 0 rows added and 3 removed, of 5.", notice, StringComparison.Ordinal);
+        Assert.StartsWith($"{Cy2027} is in use, but it changed far more than usual: 0 rows added and 3 removed, of 5.", notice, StringComparison.Ordinal);
 
         // A later check tells no one again.
         await _bench.CheckAsync();

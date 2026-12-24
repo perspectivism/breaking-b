@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  margin-block: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+// The heading, then its answer beside it, or under it where there is no room.
+summary {
+  display: flex;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-5);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  flex: 0 0 22rem;
+  margin: 0;
+  font-size: var(--font-size-large);
+}
+
+.answer {
+  flex: 1;
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.body {
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+@media (width < 48rem) {
+  summary {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    padding-inline: var(--space-4);
+  }
+
+  .answer {
+    grid-column: 2;
+  }
+
+  .body {
+    padding-inline: var(--space-4);
+  }
+}

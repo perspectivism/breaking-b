@@ -6,6 +6,7 @@ import { drawWhole } from '../shell/draw';
 @Component({
   selector: 'app-admin-layout',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  styleUrl: './admin-layout.scss',
   template: `
     <p class="section-intro">
       Administration keeps Medicare’s data up to date and holds the settings for everyone here. Not
@@ -13,16 +14,23 @@ import { drawWhole } from '../shell/draw';
       needs you.
     </p>
     <nav aria-label="Administration">
-      <ul class="tabs">
-        @for (link of links; track link.path) {
+      <ul class="groups">
+        @for (group of groups; track group.id) {
           <li>
-            <a
-              [routerLink]="link.path"
-              routerLinkActive
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: true }"
-              >{{ link.text }}</a
-            >
+            <span class="group" [id]="group.id">{{ group.text }}</span>
+            <ul class="tabs" [attr.aria-labelledby]="group.id">
+              @for (link of group.links; track link.path) {
+                <li>
+                  <a
+                    [routerLink]="link.path"
+                    routerLinkActive
+                    ariaCurrentWhenActive="page"
+                    [routerLinkActiveOptions]="{ exact: true }"
+                    >{{ link.text }}</a
+                  >
+                </li>
+              }
+            </ul>
           </li>
         }
       </ul>
@@ -32,16 +40,38 @@ import { drawWhole } from '../shell/draw';
 })
 export class AdminLayout {
   protected readonly draw = drawWhole();
-  protected readonly links = [
-    { path: '/admin/status', text: 'Status' },
-    { path: '/admin/releases', text: 'Releases' },
-    { path: '/admin/sources', text: 'Sources' },
-    { path: '/admin/documents', text: 'Documents' },
-    { path: '/admin/licenses', text: 'Licenses' },
-    { path: '/admin/cpt', text: 'CPT content' },
-    { path: '/admin/settings', text: 'Settings' },
-    { path: '/admin/webhooks', text: 'Webhooks' },
-    { path: '/admin/roles', text: 'Roles' },
-    { path: '/admin/audit', text: 'Audit log' },
+  protected readonly groups = [
+    {
+      id: 'menu-overview',
+      text: 'Overview',
+      links: [{ path: '/admin/status', text: 'Status' }],
+    },
+    {
+      id: 'menu-data',
+      text: 'Medicare data',
+      links: [
+        { path: '/admin/releases', text: 'Releases' },
+        { path: '/admin/sources', text: 'Sources' },
+        { path: '/admin/documents', text: 'Documents' },
+      ],
+    },
+    {
+      id: 'menu-licenses',
+      text: 'Licenses',
+      links: [
+        { path: '/admin/licenses', text: 'Licenses' },
+        { path: '/admin/cpt', text: 'CPT content' },
+      ],
+    },
+    {
+      id: 'menu-system',
+      text: 'System',
+      links: [
+        { path: '/admin/settings', text: 'Settings' },
+        { path: '/admin/webhooks', text: 'Webhooks' },
+        { path: '/admin/roles', text: 'Roles' },
+        { path: '/admin/audit', text: 'Audit log' },
+      ],
+    },
   ];
 }

@@ -579,17 +579,22 @@ Desktop, with the mapping screen open:
 | Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
 | Sources | Each dataset, those whose pages cannot be read first; where it comes from folded | Search, move pages, edit the definition |
 
+The menu groups the screens: Overview, Medicare data, Licenses and System. On Status and CPT content, what needs an Admin is in view or open, and every other part is a closed row (`>`) that shows its answer and any problem. Opening one closes no other.
+
 Each opens in the same frame as Mappings, beside the menu:
 
 ```text
 Status
-| App <url>   API docs <url>   MCP <url>   Grafana <url>                [Copy] |
-| Dataset    | Version | Age    | Available pricing dates      | Next check    |
-| Equipment  | DME26-D | 2 days | <dates>, gap <dates>         | <time>        |
-| Jobs: 0 queued, 1 running     AI: available, provisional models              |
-| ! 1 release held   [Open]                                                    |
-| Release findings: x Critical  Ambulance: <name>  waits for your decision     |
-|                   ! Warning   Part B drugs: <name>          [Open Releases]  |
+| Needs attention                                                              |
+| ! 1 release held   [Open Releases]                                           |
+| New files from Medicare                                                      |
+| Checked <time>. <n> new files are in use.      [Check for new files now]     |
+| v What you can price    <n> of <n> Medicare price lists have prices today.   |
+|   | Payment system | Dates of service        | Needs               |         |
+|   | Equipment      | <dates>, gap <dates>    | <datasets>          |         |
+| > Medicare files        ! 1 on hold, 1 with large changes. <n> of <n> in use |
+| > AI                    On; web lookup off.                                  |
+| > Addresses and jobs    Links to the API, MCP server and Grafana. Bulk jobs  |
 
 Releases
 | Show [Held | Published | With findings | All v]               [Import a file] |
@@ -600,11 +605,10 @@ Releases
 | <name>  | awaiting acceptance: license text    | [Read and accept]           |
 
 CPT content
-| Mode: (None) (Download) (Upload)     License text version <v>                |
-| Accepted by <name> on <date>                              [Read] [Withdraw]  |
-| Serve in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP            |
-| AI use:   [ ] Foundry [ ] MCP clients [ ] Web search                         |
-| Payment modifiers and code lists (while CPT content is in force)             |
+| > License                <mode>. Accepted by <name> on <date>                |
+| > Where CPT codes show   Showing now: Web app, REST API.                     |
+| > AI use of CPT content  Allowed for: Microsoft Foundry models.              |
+| v Payment modifiers and code lists   ! 2 lists wait for you                  |
 | Medicare changed 2 lists since you saved them ...                            |
 | [Use Medicare's 2 lists and save]                                            |
 | Copies the codes and modifiers from Medicare's documents ... and saves them  |
@@ -614,8 +618,8 @@ CPT content
 |                | You confirmed <revision>    |  list]            | its list  |
 |                | Read it in <document, page> |                   |           |
 |                                                            [Save the lists]  |
-| Upload <file>  edition <year>  ends <date or none>                           |
-|                                                   [Remove all CPT content]   |
+| > Uploaded descriptions  Editions <year>, <year>.                            |
+| > Remove all CPT content Deletes everything from CPT here ...                |
 
 Settings
 | Updates | Data loads | Notices | Retention | AI | Applications               |
