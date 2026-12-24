@@ -776,7 +776,19 @@
               } @empty {
                 <tr role="row">
                   <td role="cell" [attr.colspan]="allColumns() ? 23 : 11" class="hint">
-                    No line matches.
+                    @switch (lines()) {
+                      @case ("reading") {
+                        Reading the lines…
+                      }
+                      @case ("failed") {
+                        <span role="alert"
+                          >The lines could not be read. Refresh the page to try again.</span
+                        >
+                      }
+                      @default {
+                        No line matches.
+                      }
+                    }
                   </td>
                 </tr>
               }

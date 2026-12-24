@@ -118,6 +118,8 @@ export class JobPage implements OnInit {
   protected readonly failed = signal(false);
   protected readonly summary = signal<Schemas['JobSummary'] | null>(null);
   protected readonly rows = signal<readonly ResultRow[]>([]);
+  /** How far reading the lines got: an empty table says that, and "no line matches" only once they were read. */
+  protected readonly lines = signal<'reading' | 'read' | 'failed'>('reading');
   protected readonly filter = signal<ResultFilter>({});
   /** Every column of the CSV download, or only the claim, code, status and amounts (BULK-11). */
   protected readonly allColumns = signal(false);
@@ -260,9 +262,17 @@ export class JobPage implements OnInit {
   }
 
   private async readPage(after: string | null): Promise<void> {
-    const page = await firstValueFrom(this.api.results(this.id(), after, this.filter()));
-    this.rows.set(page.lines.map(resultRow));
-    this.next.set(page.next);
+    try {
+      const page = await firstValueFrom(this.api.results(this.id(), after, this.filter()));
+      this.rows.set(page.lines.map(resultRow));
+      this.next.set(page.next);
+      this.lines.set('read');
+    } catch {
+      // The lines on the screen may belong to another filter, so they go.
+      this.rows.set([]);
+      this.next.set(null);
+      this.lines.set('failed');
+    }
   }
 
   /** Selecting a bar filters the table to its status; selecting it again shows every line (DSN-08). */

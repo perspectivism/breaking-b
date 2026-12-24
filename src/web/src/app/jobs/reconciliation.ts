@@ -49,6 +49,8 @@ export class Reconciliation implements OnInit {
 
   protected readonly summary = signal<Schemas['ReconciliationSummary'] | null>(null);
   protected readonly rows = signal<readonly Schemas['ReconciliationResult'][]>([]);
+  /** How far reading the rows got: an empty table says that, and "no rows" only once they were read. */
+  protected readonly reading = signal<'reading' | 'read' | 'failed'>('reading');
   protected readonly status = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly over = signal(false);
@@ -131,12 +133,16 @@ export class Reconciliation implements OnInit {
       if (error instanceof HttpErrorResponse && error.status === 409) {
         await this.read();
       } else {
-        this.notice.set('The rows could not be read. Try again.');
+        // The rows on the screen may belong to another status, so they go.
+        this.rows.set([]);
+        this.next.set(null);
+        this.reading.set('failed');
       }
       return;
     }
     this.notice.set(null);
     this.rows.set(page.lines);
+    this.reading.set('read');
     this.next.set(page.next === null ? null : Number(page.next));
   }
 
@@ -261,6 +267,7 @@ export class Reconciliation implements OnInit {
       this.stopPolling();
       this.summary.set(null);
       this.rows.set([]);
+      this.reading.set('reading');
     } catch {
       this.notice.set('The reconciliation could not be deleted. Try again.');
     }

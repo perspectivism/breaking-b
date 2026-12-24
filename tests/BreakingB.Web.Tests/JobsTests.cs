@@ -59,10 +59,20 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
+        // While the lines are on their way, or could not be read, the table says that, and not that none matches.
+        var held = new TaskCompletionSource();
+        await page.RouteAsync("**/results?**", async route => { await held.Task; await route.AbortAsync(); });
         await page.ReloadAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Summary" })).ToBeVisibleAsync();
 
         var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
+        await Expect(lines).ToContainTextAsync("Reading the lines…");
+        await Expect(lines.GetByText("No line matches.")).ToHaveCountAsync(0);
+        held.SetResult();
+        await Expect(lines.GetByRole(AriaRole.Alert)).ToHaveTextAsync("The lines could not be read. Refresh the page to try again.");
+        await Expect(lines.GetByText("No line matches.")).ToHaveCountAsync(0);
+        await page.UnrouteAsync("**/results?**");
+        await page.ReloadAsync();
         var row = lines.GetByRole(AriaRole.Row).Filter(new() { HasText = TestWorld.Cane });
         await Expect(row).ToContainTextAsync("Priced");
         await Expect(row).ToContainTextAsync("Priced, edited before pricing");

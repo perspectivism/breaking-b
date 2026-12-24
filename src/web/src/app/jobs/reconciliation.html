@@ -181,7 +181,21 @@
               }
             } @empty {
               <tr>
-                <td colspan="12" class="hint">No rows.</td>
+                <td colspan="12" class="hint">
+                  @switch (reading()) {
+                    @case ("reading") {
+                      Reading the rows…
+                    }
+                    @case ("failed") {
+                      <span role="alert"
+                        >The rows could not be read. Refresh the page to try again.</span
+                      >
+                    }
+                    @default {
+                      No rows.
+                    }
+                  }
+                </td>
               </tr>
             }
           </tbody>

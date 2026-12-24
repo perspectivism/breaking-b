@@ -301,12 +301,17 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         }
 
         var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
+        // The job's own summary and lines stand above and load apart: until both are there, the report still moves down.
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" })).ToContainTextAsync("Open claim 2 in the worksheet");
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Potential underpayment");
 
         // The rows and the provider-level adjustments load after the summary.
         await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" })).ToContainTextAsync("TESTCLAIM2");
         await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Provider-level adjustments" })).ToBeVisibleAsync();
+        // Back to top floats over the page and is no part of the report.
+        await page.EvaluateAsync("() => { document.querySelector('app-to-top').style.display = 'none'; }");
         return await reconciliation.ScreenshotAsync(Shot());
     }
 
