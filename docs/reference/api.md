@@ -2315,7 +2315,7 @@ Response `200`:
 
 ### POST `/api/v1/codes/explain`
 
-Explain a code's description in plain language (people only) Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
+Explain a code's description in plain language (people only) Labeled AI explanation, beside the description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
 
 **Body:** [ExplainCodeBody](#explaincodebody)
 
@@ -2339,6 +2339,7 @@ Response `200`:
   "text": "A synthetic walking cane, made of any material.",
   "original": "Synthetic cane, any material",
   "originalType": "long",
+  "originalPublisher": "CMS",
   "source": {
     "kind": "file",
     "sourceId": "00000000-0000-4000-8000-000000000015",
@@ -6923,7 +6924,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `text` | string | yes |  |
 | `type` | string | yes | long, medium or short. |
-| `source` | string | yes | Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). |
+| `source` | string | yes | Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). |
 
 ### DifferenceBody
 
@@ -7021,8 +7022,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `label` | string | yes | Always "AI explanation". |
 | `code` | string | yes |  |
 | `text` | string | yes |  |
-| `original` | string | yes | The CMS description explained, unchanged. |
-| `originalType` | string | yes | long or short. |
+| `original` | string | yes | The description explained, unchanged. |
+| `originalType` | string | yes | long, medium or short. |
+| `originalPublisher` | string | yes | Who published the original: CMS; AMA for one from a CPT file an Admin uploaded; ADA for a dental code's. |
 | `source` | [SourceBody](#sourcebody) | yes | Where the original came from. |
 | `cached` | boolean | yes | True when the explanation was written earlier for this code, description and release. |
 | `model` | string |  |  |

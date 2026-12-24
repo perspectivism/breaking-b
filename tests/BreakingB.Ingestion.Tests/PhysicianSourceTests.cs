@@ -19,7 +19,7 @@ public sealed class PhysicianSourceTests
     internal static readonly string DentalShaped = "D" + new string('0', 3) + "1";
 
     // The definition's files, in order.
-    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Dental2026 = 4, Dental2027 = 5, Gpci2026 = 6, Gpci = 7, LaterGpci = 8;
+    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Dental2026 = 4, Dental2027 = 5, LevelOne2026 = 6, LevelOne2027 = 7, Gpci2026 = 8, Gpci = 9, LaterGpci = 10;
 
     [Fact]
     [Trait("Req", "ING-04")]
@@ -84,14 +84,36 @@ public sealed class PhysicianSourceTests
     }
 
     [Theory]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-09")]
+    [InlineData(Rates2027, LevelOne2027)]
+    [InlineData(Rates2026, LevelOne2026)]
+    public void Every_Level_I_code_is_read_with_its_description_and_only_under_a_license(int rates, int descriptions)
+    {
+        var zip = rates == Rates2027
+            ? Rvu(Member2027, Rate2027(Files.LevelOneShape), Rate2027(Files.LevelOneShape, "TC"), Rate2027("G0130"), Rate2027(DentalShaped, status: "R"))
+            : Files.Zip((NonQpp2026, Lines(Rate2026(Files.LevelOneShape), Rate2026(Files.LevelOneShape).Remove(5, 2).Insert(5, "TC"), Rate2026("G0130"), Rate2026(DentalShaped))));
+        var definition = Definition();
+        using var archive = new SourceArchive(new MemoryStream(zip));
+        List<string> Read(int file, bool keep) => [.. new MappedFile(archive, definition.Files[file], keepLevelOne: keep, mayHoldLevelOne: true, keepDental: true).Read().Select(Flat)];
+
+        // The Level II and dental rows are described elsewhere; every Level I row with a rate has a description.
+        Assert.Equal([$"{Files.LevelOneShape}||MADE UP", $"{Files.LevelOneShape}|TC|MADE UP"], Read(descriptions, keep: true));
+        Assert.Equal(
+            Read(rates, keep: true).Where(r => char.IsAsciiDigit(r[0])).Select(r => string.Join('|', r.Split('|')[..2])),
+            Read(descriptions, keep: true).Select(r => string.Join('|', r.Split('|')[..2])));
+        Assert.Empty(Read(descriptions, keep: false));
+    }
+
+    [Theory]
     [Trait("Req", "CPT-11")]
     [InlineData(false)]
     [InlineData(true)]
     public void The_filtered_copy_keeps_dental_rows_and_their_descriptions_only_under_the_ADA_license(bool keepDental)
     {
-        using var archive = new SourceArchive(new MemoryStream(Rvu(Member2027, Rate2027(DentalShaped, status: "R"), Rate2027("G0130"))));
+        using var archive = new SourceArchive(new MemoryStream(Rvu(Member2027, Rate2027(DentalShaped, status: "R"), Rate2027("G0130"), Rate2027(Files.LevelOneShape))));
         var definition = Definition();
-        var files = new[] { Rates2027, Qp2027, Dental2027 }.Select(i => new MappedFile(archive, definition.Files[i], keepLevelOne: false, mayHoldLevelOne: true, keepDental)).ToList();
+        var files = new[] { Rates2027, Qp2027, Dental2027, LevelOne2027 }.Select(i => new MappedFile(archive, definition.Files[i], keepLevelOne: false, mayHoldLevelOne: true, keepDental)).ToList();
         using var copy = new MemoryStream();
         MappedFile.WriteFiltered(files, copy);
         var text = Encoding.UTF8.GetString(copy.ToArray());
@@ -100,6 +122,7 @@ public sealed class PhysicianSourceTests
         Assert.Equal(keepDental, text.Contains(DentalShaped, StringComparison.Ordinal));
         Assert.Equal(keepDental ? 1 : 0, text.Split("MADE UP").Length - 1);
         Assert.Contains("G0130", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -28,10 +28,10 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
     // The usual constant of reciprocal rank fusion: a lower rank still counts, without one list dominating.
     private const int FusionK = 60;
 
-    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, CancellationToken cancellationToken, bool byCode = false)
+    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, bool levelOne, CancellationToken cancellationToken, bool byCode = false)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var found = await text.CodesAsync(q, date);
+        var found = await text.CodesAsync(q, date, levelOne);
 
         // A code looked up as one, such as a value read from a file, may hold anything: it never goes to Foundry (WS-05).
         if (byCode || !HasWords(q))
@@ -69,7 +69,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             _vectors[key] = vector;
         }
 
-        var near = (await connection.QueryAsync<Near>(
+        var near = (await connection.QueryAsync<Meant>(
             """
             WITH release AS (
               SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
@@ -85,14 +85,68 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
               FROM codes JOIN search.code_embedding e ON e.index_id = @index AND e.text_sha256 = codes.hash
               WHERE e.embedding <=> @vector::vector <= @Farthest
               ORDER BY codes.code, distance, codes.is_long DESC)
-            SELECT code AS Code, long_description AS Long, short_description AS Short, is_long AS LongMatched
+            SELECT code AS Code, long_description AS Long, short_description AS Short, is_long AS LongMatched, distance AS Distance
             FROM near ORDER BY distance, code
             LIMIT @Most
             """,
-            new { date, index = index.Id, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most })).ToList();
+            new { date, index = index.Id, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most }))
+            .Select(m => new Near(SearchService.Item(m.Code, m.Long, m.Short, "meaning", m.LongMatched), m.Distance));
+        var licensed = await LicensedAsync(connection, index.Id, vector, date, levelOne, cancellationToken);
         SearchMetrics.Record("semantic", started);
-        return found with { Items = Fuse(found.Items, near) };
+        return found with { Items = Fuse(found.Items, [.. near.Concat(licensed).OrderBy(n => n.Distance).ThenBy(n => n.Item.Code, StringComparer.Ordinal)]) };
     }
+
+    /// <summary>
+    /// Level I codes close in meaning, for a caller served them, while the AI use of CPT covers Foundry (CODE-05, CPT-10), and
+    /// dental ones while the ADA license holds (CPT-11). When a permission ends, their vectors count for nothing from then on,
+    /// and the next embedding run deletes them.
+    /// </summary>
+    private static async Task<IReadOnlyList<Near>> LicensedAsync(
+        NpgsqlConnection connection, Guid index, ReadOnlyMemory<float> vector, DateOnly date, bool levelOne, CancellationToken cancellationToken)
+    {
+        var parameters = new { date, index, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most, SearchService.DentalDataset };
+        var near = (await connection.QueryAsync<Meant>(
+            """
+            WITH distances AS MATERIALIZED (
+              SELECT code, text_sha256, embedding <=> @vector::halfvec AS distance FROM search.licensed_code_embedding
+              WHERE index_id = @index AND code LIKE 'D%' AND (SELECT enabled FROM release.dental_content)),
+            dental AS (
+              SELECT DISTINCT ON (d.code) d.code, d.description
+              FROM ref.dental_description d JOIN release.active_releases() r ON r.id = d.release_id AND r.serves @> @date::date
+              WHERE r.dataset_id = @DentalDataset AND d.service_dates @> @date::date AND d.description IS NOT NULL
+              ORDER BY d.code, d.modifier = '' DESC, d.modifier)
+            SELECT d.code AS Code, NULL AS Long, d.description AS Short, false AS LongMatched, n.distance AS Distance
+            FROM dental d JOIN distances n ON n.code = d.code AND n.text_sha256 = encode(sha256(convert_to(d.description, 'UTF8')), 'hex')
+            WHERE n.distance <= @Farthest ORDER BY n.distance, d.code LIMIT @Most
+            """,
+            parameters)).Select(m => new Near(SearchService.DentalItem(m.Code, m.Short, "meaning"), m.Distance)).ToList();
+        if (!levelOne)
+        {
+            return near;
+        }
+
+        // The closest texts through the vector index: enough for 20 codes with several texts each, in several years. The
+        // index covers every embedding index and dental text too, so it is read on until enough of this one's are found.
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await connection.ExecuteAsync("SET LOCAL hnsw.ef_search = 200; SET LOCAL hnsw.iterative_scan = strict_order", transaction: transaction);
+        var closest = (await connection.QueryAsync<(string Code, string Hash, double Distance)>(ClosestSql, parameters, transaction)).ToList();
+        await transaction.CommitAsync(cancellationToken);
+        return closest.Count == 0
+            ? near
+            : [.. near, .. (await SearchService.LevelOneNearAsync(connection, date, closest)).Select(n => new Near(n.Item, n.Distance))];
+    }
+
+    /// <summary>The Level I texts closest to a search, by the vector index (SearchPlanTests).</summary>
+    internal const string ClosestSql =
+        """
+        SELECT code, text_sha256, distance FROM (
+          SELECT code, text_sha256, embedding <=> @vector::halfvec AS distance FROM search.licensed_code_embedding
+          WHERE index_id = @index AND code < 'D' AND EXISTS (
+            SELECT FROM ops.ai_attestation t JOIN ops.license_acceptance a ON a.id = t.acceptance_id
+            WHERE t.destination = 'foundry' AND t.withdrawn_at IS NULL AND a.license = 'ama' AND a.withdrawn_at IS NULL)
+          ORDER BY embedding <=> @vector::halfvec LIMIT 200) closest
+        WHERE distance <= @Farthest
+        """;
 
     /// <summary>Exact and prefix matches keep the lead; the rest are ranked by both lists, each code once.</summary>
     internal static IReadOnlyList<SearchItem> Fuse(IReadOnlyList<SearchItem> text, IReadOnlyList<Near> near)
@@ -107,9 +161,9 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             Add(item, rank);
         }
 
-        foreach (var (row, rank) in near.Where(n => lead.All(l => l.Code != n.Code)).Select((row, rank) => (row, rank)))
+        foreach (var (row, rank) in near.Where(n => lead.All(l => l.Code != n.Item.Code)).Select((row, rank) => (row, rank)))
         {
-            Add(SearchService.Item(row.Code, row.Long, row.Short, "meaning", row.LongMatched), rank);
+            Add(row.Item, rank);
         }
 
         return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Take(SearchService.Most)];
@@ -129,6 +183,9 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex Token();
 
-    /// <summary>A code close in meaning; <see cref="LongMatched"/> says whether its long description was the closer one.</summary>
-    internal sealed record Near(string Code, string? Long, string? Short, bool LongMatched);
+    /// <summary>A code close in meaning, and how far.</summary>
+    internal sealed record Near(SearchItem Item, double Distance);
+
+    // LongMatched says whether the long description was the closer one.
+    private sealed record Meant(string Code, string? Long, string? Short, bool LongMatched, double Distance);
 }

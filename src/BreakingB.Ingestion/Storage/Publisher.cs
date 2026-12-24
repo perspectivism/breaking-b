@@ -44,8 +44,8 @@ internal static class Publisher
         }
 
         await connection.ExecuteAsync(
-            "UPDATE release.artifact SET dental_published = @Dental, level_one_published = @LevelOne, dental_rows = coalesce(@DentalRows, dental_rows) WHERE id = @Id",
-            new { content.Dental, content.LevelOne, content.DentalRows, artifact.Id },
+            "UPDATE release.artifact SET dental_published = @Dental, level_one_published = @LevelOne, level_one_descriptions = @LevelOneDescriptions, dental_rows = coalesce(@DentalRows, dental_rows) WHERE id = @Id",
+            new { content.Dental, content.LevelOne, LevelOneDescriptions = content.LevelOne && files.Any(f => f.Table.Target.Table == "level_one_description"), content.DentalRows, artifact.Id },
             transaction);
         foreach (var (table, file) in files)
         {

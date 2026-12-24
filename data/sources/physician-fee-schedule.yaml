@@ -1,5 +1,5 @@
 dataset: physician-fee-schedule
-version: 7
+version: 8
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
@@ -530,7 +530,7 @@ files:
           type: number,
         }
   # The dental codes' descriptions (CPT-11), read only while the ADA license holds: Description, columns 8 to 57
-  # (RVU26D.pdf and RVU27A.pdf). No other description is read from these files.
+  # (RVU26D.pdf and RVU27A.pdf).
   - table: dental_description
     member: 'PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt'
     absentFrom: 2027-01-01
@@ -574,6 +574,58 @@ files:
           blankIsNone: true,
         }
       description:
+        {
+          column: Description,
+          start: 8,
+          length: 50,
+          type: description,
+          blankIsMissing: true,
+        }
+  # The CPT codes' descriptions (CPT-02), in the same columns, kept only while a CPT license is accepted. The Level II
+  # codes' come from the HCPCS file.
+  - table: level_one_description
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt'
+    absentFrom: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: *records
+    only: levelOne
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      short_description:
+        {
+          column: Description,
+          start: 8,
+          length: 50,
+          type: description,
+          blankIsMissing: true,
+        }
+  - table: level_one_description
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}\.txt'
+    absentBefore: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: *records
+    only: levelOne
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      short_description:
         {
           column: Description,
           start: 8,

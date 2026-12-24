@@ -28,11 +28,14 @@ public sealed record ExplainCodeResponse
 
     public required string Text { get; init; }
 
-    [Description("The CMS description explained, unchanged.")]
+    [Description("The description explained, unchanged.")]
     public required string Original { get; init; }
 
-    [Description("long or short.")]
+    [Description("long, medium or short.")]
     public required string OriginalType { get; init; }
+
+    [Description("Who published the original: CMS; AMA for one from a CPT file an Admin uploaded; ADA for a dental code's.")]
+    public required string OriginalPublisher { get; init; }
 
     [Description("Where the original came from.")]
     public required SourceBody Source { get; init; }
@@ -95,9 +98,12 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             return new ExplainOutcome(null, false, Unavailable.Off);
         }
 
-        var row = await connection.QuerySingleOrDefaultAsync<DescriptionRow>(
-            """
-            SELECT c.code, coalesce(c.long_description, c.short_description) AS Text, c.long_description IS NOT NULL AS IsLong,
+        // The description shown first: that of the uploaded edition for the date when it has the code, else CMS's (DESC-01, ADR 0068).
+        var row = await connection.QueryFirstOrDefaultAsync<DescriptionRow>(
+            $"""
+            WITH edition AS ({BreakingB.Catalog.SearchService.EditionSql})
+            SELECT c.code, coalesce(c.long_description, c.short_description) AS Text, CASE WHEN c.long_description IS NOT NULL THEN 'long' ELSE 'short' END AS Type,
+              'CMS' AS Publisher, NULL::uuid AS UploadId,
               c.release_id AS ReleaseId, rel.name AS ReleaseName, c.artifact_id AS ArtifactId, c.source_member AS Member, c.source_row AS Row,
               'hcpcs' AS Dataset, CASE WHEN c.long_description IS NOT NULL THEN 'long_description' ELSE 'short_description' END AS Field
             FROM ref.hcpcs_code c
@@ -108,7 +114,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             UNION ALL
             -- A dental code's description is the ADA's, read from CMS's relative value file only while an Admin holds
             -- the ADA license (CPT-11); it is not in CMS's HCPCS file.
-            (SELECT d.code, d.description, false, d.release_id, rel.name, d.artifact_id, d.source_member, d.source_row,
+            (SELECT d.code, d.description, 'short', 'ADA', NULL::uuid, d.release_id, rel.name, d.artifact_id, d.source_member, d.source_row,
               'physician-fee-schedule', 'description'
             FROM ref.dental_description d
               JOIN release.active_releases() r ON r.id = d.release_id AND r.serves @> @date::date
@@ -117,8 +123,26 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
               AND d.description IS NOT NULL AND (SELECT enabled FROM release.dental_content)
             ORDER BY rel.name DESC, d.modifier = '' DESC
             LIMIT 1)
+            UNION ALL
+            (SELECT d.code, d.body, d.type, 'AMA', d.upload_id, NULL::uuid, 'edition ' || u.edition_year, NULL::uuid, u.file_name, NULL::int, NULL, 'description'
+            FROM search.cpt_description d JOIN ops.cpt_upload u ON u.id = d.upload_id
+            WHERE d.code = @code AND d.upload_id IN (SELECT id FROM edition)
+            ORDER BY array_position(ARRAY['long', 'medium', 'short'], d.type), d.upload_id DESC
+            LIMIT 1)
+            UNION ALL
+            (SELECT d.code, coalesce(d.long_description, d.short_description), CASE WHEN d.long_description IS NOT NULL THEN 'long' ELSE 'short' END, 'CMS', NULL::uuid,
+              d.release_id, rel.name, d.artifact_id, d.source_member, d.source_row, r.dataset_id,
+              CASE WHEN d.long_description IS NOT NULL THEN 'long_description' ELSE 'short_description' END
+            FROM ref.level_one_description d
+              JOIN release.active_releases() r ON r.id = d.release_id AND r.serves @> @date::date
+              JOIN release.release rel ON rel.id = d.release_id
+            WHERE r.dataset_id = ANY (@levelOne) AND d.code = @code AND d.service_dates @> @date::date
+              AND coalesce(d.long_description, d.short_description) IS NOT NULL
+              AND NOT EXISTS (SELECT FROM search.cpt_description WHERE code = @code AND upload_id IN (SELECT id FROM edition))
+            ORDER BY d.long_description IS NOT NULL DESC, r.dataset_id DESC, d.modifier
+            LIMIT 1)
             """,
-            new { code, date });
+            new { code, date, levelOne = BreakingB.Catalog.SearchService.LevelOneDatasets });
         if (row is null)
         {
             return new ExplainOutcome(null, true, null);
@@ -128,9 +152,9 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         var cached = await connection.QuerySingleOrDefaultAsync<CachedRow>(
             """
             SELECT text, model_version AS Model FROM search.code_explanation
-            WHERE code = @Code AND description_sha256 = @hash AND release_id = @ReleaseId AND prompt_version = @PromptVersion
+            WHERE code = @Code AND description_sha256 = @hash AND release_id IS NOT DISTINCT FROM @ReleaseId AND upload_id IS NOT DISTINCT FROM @UploadId AND prompt_version = @PromptVersion
             """,
-            new { row.Code, hash, row.ReleaseId, PromptVersion });
+            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion });
         if (cached is not null && !fresh)
         {
             return new ExplainOutcome(Response(row, cached.Text, cached.Model, true), false, null);
@@ -160,11 +184,11 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO search.code_explanation (code, description_sha256, release_id, prompt_version, deployment, model_version, text, created_at)
-            VALUES (@Code, @hash, @ReleaseId, @PromptVersion, @deployment, @model, @text, @now)
+            INSERT INTO search.code_explanation (code, description_sha256, release_id, upload_id, prompt_version, deployment, model_version, text, created_at)
+            VALUES (@Code, @hash, @ReleaseId, @UploadId, @PromptVersion, @deployment, @model, @text, @now)
             ON CONFLICT DO NOTHING
             """,
-            new { row.Code, hash, row.ReleaseId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, now = clock.GetUtcNow() });
+            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, now = clock.GetUtcNow() });
         return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false), false, null);
     }
 
@@ -190,12 +214,14 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         Code = row.Code,
         Text = text,
         Original = row.Text,
-        OriginalType = row.IsLong ? "long" : "short",
+        OriginalType = row.Type,
+        OriginalPublisher = row.Publisher,
         Source = new SourceBody
         {
             Kind = "file",
             SourceId = row.ArtifactId,
             Dataset = row.Dataset,
+            Title = row.UploadId is null ? null : "Uploaded CPT data file",
             Release = row.ReleaseName,
             ReleaseId = row.ReleaseId,
             File = row.Member,
@@ -211,7 +237,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
     private static partial Regex Address();
 
     private sealed record DescriptionRow(
-        string Code, string Text, bool IsLong, Guid ReleaseId, string ReleaseName, Guid ArtifactId, string Member, int Row, string Dataset, string Field);
+        string Code, string Text, string Type, string Publisher, Guid? UploadId, Guid? ReleaseId, string ReleaseName, Guid? ArtifactId, string Member, int? Row, string? Dataset, string Field);
 
     private sealed record CachedRow(string Text, string? Model);
 

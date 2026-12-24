@@ -221,7 +221,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         connection.QueryFirstOrDefaultAsync<Artifact>(
             """
             SELECT id AS Id, sha256 AS Sha256, filtered_sha256 AS FilteredSha256, etag AS Etag, last_modified AS LastModified, retrieved_at AS RetrievedAt,
-              dental_rows AS DentalRows, filtered_dental AS FilteredDental, dental_published AS DentalPublished
+              dental_rows AS DentalRows, filtered_dental AS FilteredDental, dental_published AS DentalPublished,
+              level_one_descriptions AS LevelOneDescriptions
             FROM release.artifact WHERE release_id = @release ORDER BY id DESC LIMIT 1
             """,
             new { release });

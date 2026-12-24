@@ -174,6 +174,14 @@ public sealed class LoadTarget
             new("reclassified", ColumnKind.Number, Optional: true),
             new("imputed_floor", ColumnKind.Number, Optional: true),
         ]),
+        // CMS's descriptions of Level I codes (CPT-02): none without a CPT license, so a release may have none.
+        new("level_one_description",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("short_description", ColumnKind.Text, Optional: true),
+            new("long_description", ColumnKind.Text, Optional: true, OnlySome: true),
+        ], isShortList: true),
         new("opps_apc",
         [
             new("apc", ColumnKind.Text, Key: true),
@@ -490,7 +498,7 @@ public sealed class LoadTarget
             throw new InvalidDataException($"{Table} cannot hold spread columns in {spread.Name} and {spread.Value}.");
         }
 
-        if (Columns.FirstOrDefault(c => !mapping.Fields.ContainsKey(c.Name) && c.Name != mapping.Spread?.Name && c.Name != mapping.Spread?.Value) is { } unmapped)
+        if (Columns.FirstOrDefault(c => !c.OnlySome && !mapping.Fields.ContainsKey(c.Name) && c.Name != mapping.Spread?.Name && c.Name != mapping.Spread?.Value) is { } unmapped)
         {
             throw new InvalidDataException($"{Table}.{unmapped.Name} is not mapped.");
         }
@@ -512,7 +520,8 @@ public enum ColumnKind
 /// <param name="Key">Whether the column identifies the row, within a release and a date.</param>
 /// <param name="Optional">Whether the value may be missing.</param>
 /// <param name="Window">Whether every release writes this part of the key anew, as where its range of versions starts, so that it tells nothing about what changed.</param>
-public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false, bool Window = false);
+/// <param name="OnlySome">Whether only some files have the column: a mapping may leave it out, and its rows then lack the value.</param>
+public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false, bool Window = false, bool OnlySome = false);
 
 /// <summary>Values that must exist in another table, of the same release or another dataset, under the same column names.</summary>
 public sealed record Reference(string Dataset, string Table, IReadOnlyList<string> Columns);

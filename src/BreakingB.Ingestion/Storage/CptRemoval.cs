@@ -33,8 +33,12 @@ internal static class CptRemoval
             rows += await connection.ExecuteAsync($"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^[0-9]'", transaction: transaction);
         }
 
+        // AI explanations rewrite the AMA's descriptions, so they go with them.
+        rows += await connection.ExecuteAsync("DELETE FROM search.code_explanation WHERE code ~ '^[0-9]'", transaction: transaction);
+
         await connection.ExecuteAsync(
             """
+            DELETE FROM search.licensed_code_embedding WHERE code ~ '^[0-9]';
             DELETE FROM search.chunk_embedding e USING search.document_chunk c
               WHERE c.version_id = e.version_id AND c.ordinal = e.ordinal AND c.level_one <> 'absent';
             UPDATE search.document_chunk SET heading = NULL, text = NULL WHERE level_one <> 'absent' AND text IS NOT NULL;
@@ -98,6 +102,8 @@ internal static class CptRemoval
 
         // AI explanations rewrite the ADA's descriptions, so they go with them.
         rows += await connection.ExecuteAsync("DELETE FROM search.code_explanation WHERE code ~ '^D[0-9]{4}$'", transaction: transaction);
+
+        await connection.ExecuteAsync("DELETE FROM search.licensed_code_embedding WHERE code LIKE 'D%'", transaction: transaction);
 
         // Embeddings of CMS passages with a dental code were sent to AI under the license; the passages stay, unembedded.
         await connection.ExecuteAsync(

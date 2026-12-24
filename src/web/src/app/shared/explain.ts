@@ -5,7 +5,7 @@ import { Status } from './status';
 
 /**
  * **Explain in plain language** beside a code's description (AI-14): Foundry's explanation, labeled **AI
- * explanation**, shown beside the CMS description it explains, whose source stays visible (EXP-09). It never
+ * explanation**, shown beside the description it explains, whose source stays visible (EXP-09). It never
  * replaces the description.
  */
 @Component({
@@ -19,7 +19,9 @@ import { Status } from './status';
           <app-status kind="info">{{ x.label }}</app-status> {{ x.text }}
         </p>
         <p class="hint">
-          Explains the CMS {{ x.originalType }} description: “{{ x.original }}” ·
+          Explains the {{ x.originalPublisher }} {{ x.originalType }} description: “{{
+            x.original
+          }}” ·
           {{ sourceText(x.source) }}
         </p>
       </div>

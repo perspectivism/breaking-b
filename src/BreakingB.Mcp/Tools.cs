@@ -91,7 +91,7 @@ public sealed class Tools(
         [Description("Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code from a line or a file (WS-05).")] bool? byCode = null,
         CancellationToken cancellationToken = default)
     {
-        var found = await SearchAsync(q, date, async (text, day) => pricing.MarkNotPriced(await semantic.CodesAsync(text, day, cancellationToken, byCode == true), day), cancellationToken);
+        var found = await SearchAsync(q, date, async (text, day) => pricing.MarkNotPriced(await semantic.CodesAsync(text, day, await levelOne(cancellationToken), cancellationToken, byCode == true), day), cancellationToken);
         // While the code set itself is loading, there is nothing to ask for, as over REST.
         return !found.StillLoading && snapshots.Catalog is { } catalog && LoadEligibility.CodeSetToLoad(catalog, date ?? Today, Today, rights(CallerOf(context))) is { } load
             ? found with { Load = load }

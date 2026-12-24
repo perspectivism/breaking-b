@@ -7531,7 +7531,7 @@
           {
             "dataset": "clinical-lab",
             "title": "Clinical laboratory fee schedule",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7801,7 +7801,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 7,
+            "version": 8,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7979,7 +7979,7 @@
           {
             "dataset": "clinical-lab",
             "title": "Clinical laboratory fee schedule",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8249,7 +8249,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 7,
+            "version": 8,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -9456,6 +9456,7 @@
         "text": "A synthetic walking cane, made of any material.",
         "original": "Synthetic cane, any material",
         "originalType": "long",
+        "originalPublisher": "CMS",
         "source": {
           "kind": "file",
           "sourceId": "00000000-0000-4000-8000-000000000015",

@@ -45,7 +45,7 @@ public sealed record SearchItem(
 public sealed record DescriptionItem(
     string Text,
     [property: Description("long, medium or short.")] string Type,
-    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source);
+    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source);
 
 /// <summary>Descriptions shown once each (DESC-02).</summary>
 public static partial class Descriptions
@@ -90,25 +90,26 @@ public sealed class SearchService(NpgsqlDataSource database)
     public const int Most = 20;
 
     /// <summary>
-    /// CMS's codes for the date, the codes of CPT files an Admin uploaded (CPT-03), and the dental codes of the relative
-    /// value file while the ADA license holds (CPT-11), ranked together.
+    /// CMS's codes for the date; with <paramref name="levelOne"/>, Level I codes by the descriptions of the CPT files an
+    /// Admin uploaded (CPT-03) and of CMS's fee schedules (CPT-02); and the dental codes of the relative value file while
+    /// the ADA license holds (CPT-11), ranked together.
     /// </summary>
-    public async Task<SearchResponse> CodesAsync(string q, DateOnly date)
+    /// <param name="levelOne">Whether the caller is served Level I content (CPT-10). Without it, none takes a place in the results.</param>
+    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, bool levelOne)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         q = q.Trim();
         await using var connection = await database.OpenConnectionAsync();
         var cms = await connection.QueryAsync<Found>(Sql("ref.hcpcs_code", "code"), Parameters(q, date));
-        var uploaded = await connection.QueryAsync<Uploaded>(UploadedSql, Parameters(q, date));
+        var licensed = levelOne ? await connection.QueryAsync<LevelOne>(LevelOneSql, Parameters(q, date)) : [];
         var dental = await connection.QueryAsync<Found>(DentalSql, Parameters(q, date));
         SearchMetrics.Record("code", started);
 
-        // An uploaded code is Level I and a dental code the ADA's, neither of which CMS's code file holds (CODE-02), so
-        // each code comes from one list.
+        // CMS's code file holds neither Level I nor dental codes (CODE-02), so each code comes from one list.
         var tiers = new[] { "exact", "prefix", "words", "similar" };
         return new SearchResponse(
             [.. cms.Select(r => (Item: Item(r), r.Matched, r.Score))
-                .Concat(uploaded.Select(r => (Item: Item(r), r.Matched, r.Score)))
+                .Concat(licensed.Select(r => (Item: Item(r), r.Matched, r.Score)))
                 .Concat(dental.Select(r => (Item: DentalItem(r), r.Matched, r.Score)))
                 .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.Code, StringComparer.Ordinal)
                 .Take(Most)
@@ -164,35 +165,122 @@ public sealed class SearchService(NpgsqlDataSource database)
     }
 
     /// <summary>
-    /// The search of uploaded CPT descriptions (CPT-03, CODE-05), with the parameters of <see cref="Sql"/>: each kind of
-    /// match through its own index (SearchPlanTests), then each matched code's descriptions from the newest upload that
-    /// holds it (upload IDs are UUIDv7, so they sort by time). Every type the file has is searched and shown.
+    /// The search of Level I descriptions, uploaded (CPT-03) and CMS's (CPT-02, CODE-05), with the parameters of
+    /// <see cref="Sql"/>: each kind of match through its own index (SearchPlanTests), then the best codes' descriptions,
+    /// from the uploaded edition and the releases for the date (<see cref="EditionSql"/>). Both are searched; a match on an uploaded description is preferred as the one that matched. A kind of
+    /// match is looked for only while the kinds ranked before it left room, as a common word is like thousands of descriptions.
     /// </summary>
-    internal static readonly string UploadedSql =
+    internal static readonly string LevelOneSql =
         $"""
-        WITH candidate AS (
-          SELECT 1 AS tier, code FROM search.cpt_description WHERE code = upper(@q)
-          UNION ALL SELECT 2, code FROM search.cpt_description WHERE code LIKE upper(@prefix) || '%'
-          UNION ALL SELECT 3, code FROM search.cpt_description WHERE to_tsvector('english', body) @@ websearch_to_tsquery('english', @q)
-          UNION ALL SELECT 4, code FROM search.cpt_description WHERE body %> @q),
-        found AS (SELECT code, min(tier) AS tier FROM candidate GROUP BY code),
-        scored AS (
-          SELECT f.code, f.tier,
-            max(d.body) FILTER (WHERE d.type = 'long') AS long,
-            max(d.body) FILTER (WHERE d.type = 'medium') AS medium,
-            max(d.body) FILTER (WHERE d.type = 'short') AS short,
-            max(ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body)) AS score,
-            (array_agg(d.type ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body) DESC, d.type))[1] AS best
-          -- Each found code's newest description of each type, looked up by code, so through its index whatever the
-          -- planner guesses of how many codes were found.
-          FROM found f CROSS JOIN LATERAL (
-            SELECT DISTINCT ON (type) type, body FROM search.cpt_description
-            WHERE code = f.code ORDER BY type, upload_id DESC) d
-          GROUP BY f.code, f.tier)
-        SELECT code AS Code, long AS Long, medium AS Medium, short AS Short,
-          (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score, best AS Best
-        FROM scored ORDER BY tier, score DESC, code LIMIT {Most}
+        WITH {LevelOneOnDate},
+        started AS (
+          SELECT CASE WHEN code = upper(@q) THEN 1 ELSE 2 END AS tier, {UploadedColumns} AND code LIKE upper(@prefix) || '%'
+          UNION ALL SELECT CASE WHEN c.code = upper(@q) THEN 1 ELSE 2 END, {CmsColumns} AND c.code LIKE upper(@prefix) || '%'),
+        worded AS (
+          SELECT * FROM started
+          UNION ALL SELECT 3, {UploadedColumns} AND search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Most}
+          UNION ALL SELECT 3, {CmsColumns} AND c.search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Most}),
+        -- Words such as "with" alone are in too many descriptions to be like one of them.
+        room AS (
+          SELECT count(DISTINCT code) < {Most} AND numnode(websearch_to_tsquery('english', @q)) > 0 AS roomy FROM worded),
+        candidate AS (
+          SELECT * FROM worded
+          UNION ALL SELECT 4, {UploadedColumns} AND body %> @q AND (SELECT roomy FROM room)
+          UNION ALL SELECT 4, {CmsColumns} AND {CmsText} %> @q AND (SELECT roomy FROM room)),
+        best AS (
+          SELECT code, min(tier) AS tier, max(ts_rank(search_words, websearch_to_tsquery('english', @q)) + word_similarity(@q, body)) AS score,
+            bool_or(ama) FILTER (WHERE tier > 2) AS ama
+          FROM candidate GROUP BY code ORDER BY 2, 3 DESC, 1 LIMIT {Most})
+        SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
+          (ARRAY['exact', 'prefix', 'words', 'similar'])[b.tier] AS Matched, b.score::float8 AS Score, m.body AS Best
+        FROM best b {LevelOneDescriptions}
+          -- The description that matched best, an uploaded one where any did.
+          CROSS JOIN LATERAL (
+            SELECT d.body FROM (VALUES (a.long, true), (a.medium, true), (a.short, true), (c.long, false), (c.short, false)) d(body, ama)
+            WHERE d.body IS NOT NULL AND (b.ama IS NULL OR d.ama = b.ama)
+            ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body) DESC, length(d.body) DESC LIMIT 1) m
+        ORDER BY b.tier, b.score DESC, b.code
         """;
+
+    /// <summary>The datasets whose files describe Level I codes (CPT-02).</summary>
+    public static readonly string[] LevelOneDatasets = ["clinical-lab", "physician-fee-schedule"];
+
+    /// <summary>
+    /// The uploaded files that describe codes on <c>@date</c>: those of its year's edition, else of the newest edition before
+    /// it, else of the oldest. A code of another year's edition takes no place, so none shows a wording it did not have (CPT-03).
+    /// </summary>
+    public const string EditionSql =
+        "SELECT id FROM ops.cpt_upload WHERE edition_year = (SELECT coalesce("
+        + "max(edition_year) FILTER (WHERE edition_year <= extract(year FROM @date::date)), min(edition_year)) FROM ops.cpt_upload)";
+
+    private const string LevelOneOnDate =
+        "release AS (SELECT id, dataset_id FROM release.active_releases() WHERE dataset_id = ANY (@levelOne) AND serves @> @date::date), "
+        + "edition AS (" + EditionSql + ")";
+
+    private const string UploadedColumns =
+        "code, body, search_words, true AS ama FROM search.cpt_description WHERE upload_id = ANY (ARRAY(SELECT id FROM edition))";
+
+    // Every description of code b: the edition's newest upload with each type (upload IDs are UUIDv7, so they sort by time),
+    // and CMS's. The same code's rows for its modifiers read the same; the physician file's come first where both have it.
+    private const string LevelOneDescriptions =
+        """
+        CROSS JOIN LATERAL (
+            SELECT max(body) FILTER (WHERE type = 'long') AS long, max(body) FILTER (WHERE type = 'medium') AS medium, max(body) FILTER (WHERE type = 'short') AS short
+            FROM (
+              SELECT DISTINCT ON (type) type, body FROM search.cpt_description
+              WHERE code = b.code AND upload_id = ANY (ARRAY(SELECT id FROM edition)) ORDER BY type, upload_id DESC) newest) a
+          CROSS JOIN LATERAL (
+            SELECT (array_agg(c.long_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.long_description IS NOT NULL))[1] AS long,
+              (array_agg(c.short_description ORDER BY r.dataset_id DESC, c.modifier) FILTER (WHERE c.short_description IS NOT NULL))[1] AS short
+            FROM ref.level_one_description c JOIN release r ON r.id = c.release_id WHERE c.code = b.code AND c.service_dates @> @date::date) c
+        """;
+
+    // Texts found by meaning, as codes and text hashes: only those that describe the code on the date count, so a vector of
+    // another year's text, or of a deleted file's, finds nothing.
+    private const string LevelOneNearSql =
+        $"""
+        WITH {LevelOneOnDate},
+        near AS (SELECT * FROM unnest(@codes, @hashes, @distances) n(code, hash, distance)),
+        held AS (
+          SELECT n.code, n.distance, d.body FROM near n CROSS JOIN LATERAL (
+            SELECT body FROM search.cpt_description WHERE code = n.code AND upload_id = ANY (ARRAY(SELECT id FROM edition))
+            UNION ALL
+            SELECT t.body FROM ref.level_one_description c, LATERAL (VALUES (c.long_description), (c.short_description)) t(body)
+            WHERE c.code = n.code AND c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date) d
+          WHERE encode(sha256(convert_to(d.body, 'UTF8')), 'hex') = n.hash),
+        nearest AS (SELECT DISTINCT ON (code) code, distance, body FROM held ORDER BY code, distance)
+        SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
+          'meaning' AS Matched, b.distance AS Score, b.body AS Best
+        FROM nearest b {LevelOneDescriptions}
+        ORDER BY b.distance, b.code LIMIT @most
+        """;
+
+    /// <summary>
+    /// The Level I codes whose descriptions on the date are among texts found by meaning (CODE-05), each a code, the text's
+    /// hash and its distance; the closest first.
+    /// </summary>
+    public static async Task<IReadOnlyList<(SearchItem Item, double Distance)>> LevelOneNearAsync(
+        NpgsqlConnection connection, DateOnly date, IReadOnlyList<(string Code, string Hash, double Distance)> near)
+    {
+        var rows = await connection.QueryAsync<LevelOne>(
+            LevelOneNearSql,
+            new
+            {
+                date,
+                levelOne = LevelOneDatasets,
+                codes = near.Select(n => n.Code).ToArray(),
+                hashes = near.Select(n => n.Hash).ToArray(),
+                distances = near.Select(n => n.Distance).ToArray(),
+                most = Most,
+            });
+        return [.. rows.Select(r => (Item(r), r.Score))];
+    }
+
+    private const string CmsText = "(coalesce(c.long_description, '') || ' ' || coalesce(c.short_description, ''))";
+
+    private const string CmsColumns =
+        "c.code, " + CmsText + " AS body, c.search_words, false AS ama FROM ref.level_one_description c "
+        + "WHERE c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date";
 
     /// <summary>
     /// The search of dental codes (CPT-11), with the parameters of <see cref="Sql"/>: the descriptions the physician fee
@@ -229,24 +317,32 @@ public sealed class SearchService(NpgsqlDataSource database)
 
     /// <summary>The parameters of <see cref="Sql"/>; a prefix search treats LIKE's wildcards as absent.</summary>
     internal static object Parameters(string q, DateOnly date) =>
-        new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date };
+        new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date, levelOne = LevelOneDatasets };
 
     // CMS publishes a long and a short description; the long one leads (DESC-01).
     private static SearchItem Item(Found row) => Item(row.Code, row.Long, row.Short, row.Matched, row.LongMatched);
 
-    // An uploaded file's descriptions, labeled AMA, the most complete first (DESC-01).
-    private static SearchItem Item(Uploaded row)
+    // An uploaded file's descriptions, labeled AMA, the most complete first (DESC-01); CMS's, which abbreviate the same
+    // descriptions, only for a code no upload has (ADR 0068).
+    private static SearchItem Item(LevelOne row)
     {
-        var descriptions = Descriptions.Distinct(
-            [new(row.Long ?? string.Empty, "long", Ama), new(row.Medium ?? string.Empty, "medium", Ama), new(row.Short ?? string.Empty, "short", Ama)]);
-        var primary = row.Long ?? row.Medium ?? row.Short;
-        var matched = row.Best switch { "long" => row.Long, "medium" => row.Medium, _ => row.Short };
-        return new SearchItem(row.Code, primary, row.Short, row.Matched)
+        var uploaded = row.AmaLong is not null || row.AmaMedium is not null || row.AmaShort is not null;
+        var descriptions = Descriptions.Distinct(uploaded
+            ? [new(row.AmaLong ?? string.Empty, "long", Ama), new(row.AmaMedium ?? string.Empty, "medium", Ama), new(row.AmaShort ?? string.Empty, "short", Ama)]
+            : [new(row.CmsLong ?? string.Empty, "long", Cms), new(row.CmsShort ?? string.Empty, "short", Cms)]);
+        var primary = descriptions.Count > 0 ? descriptions[0].Text : null;
+
+        // The text that matched is named unless the primary says it, even one not listed, so the person sees why (DESC-03).
+        var says = primary is null || row.Best is null || Descriptions.Distinct([new(primary, "long", Ama), new(row.Best, "short", Ama)]).Count == 1;
+        return new SearchItem(row.Code, primary, uploaded ? row.AmaShort : row.CmsShort, row.Matched)
         {
             Descriptions = descriptions,
-            MatchedDescription = row.Matched is "words" or "similar" && matched != primary && descriptions.Any(d => d.Text == matched) ? matched : null,
+            MatchedDescription = row.Matched is "words" or "similar" or "meaning" && !says ? row.Best : null,
         };
     }
+
+    /// <summary>Who published a description from CMS's files. A Level I one is the AMA's content, used under its license.</summary>
+    public const string Cms = "CMS";
 
     /// <summary>Who published an uploaded description.</summary>
     public const string Ama = "AMA";
@@ -255,7 +351,7 @@ public sealed class SearchService(NpgsqlDataSource database)
     public static SearchItem Item(string code, string? longDescription, string? shortDescription, string matched, bool longMatched)
     {
         var row = new Found(code, longDescription, shortDescription, matched, 0, longMatched);
-        var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", "CMS"), new(row.Short ?? string.Empty, "short", "CMS")]);
+        var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", Cms), new(row.Short ?? string.Empty, "short", Cms)]);
         var matchedOther = row.Matched is "words" or "similar" or "meaning" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
         return new SearchItem(row.Code, row.Long ?? row.Short, row.Short, row.Matched)
         {
@@ -265,10 +361,14 @@ public sealed class SearchService(NpgsqlDataSource database)
     }
 
     // A dental code's description from CMS's relative value file: an abbreviation, labeled with the ADA as its holder.
-    private static SearchItem DentalItem(Found row) =>
-        new(row.Code, row.Short, row.Short, row.Matched) { Descriptions = row.Short is { } text ? [new(text, "short", Ada)] : [] };
+    private static SearchItem DentalItem(Found row) => DentalItem(row.Code, row.Short, row.Matched);
+
+    /// <summary>A result from a dental code's description (CPT-11).</summary>
+    public static SearchItem DentalItem(string code, string? description, string matched) =>
+        new(code, description, description, matched) { Descriptions = description is { } text ? [new(text, "short", Ada)] : [] };
 
     private sealed record Found(string Code, string? Long, string? Short, string Matched, double Score, bool LongMatched);
 
-    private sealed record Uploaded(string Code, string? Long, string? Medium, string? Short, string Matched, double Score, string Best);
+    private sealed record LevelOne(
+        string Code, string? AmaLong, string? AmaMedium, string? AmaShort, string? CmsLong, string? CmsShort, string Matched, double Score, string? Best);
 }

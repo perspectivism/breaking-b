@@ -71,9 +71,9 @@ All calls leave through one gate in the `Ai` module. Each feature has its own pa
 
 From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are _provisional_ until they pass the [evaluations](#evaluation) in P4; an override is _compatible_ until it passes them on the instance that uses it. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
 
-Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text. When nothing is missing, `ai embed` sends one fixed text to learn whether the deployment now runs another version. Text and meaning results are fused by reciprocal rank (k = 60) behind exact and prefix matches; a meaning result needs a cosine distance of at most 0.6 (proposed, set by the P4 evaluation). Vectors are scanned exactly until a measured plan justifies an index (DB-03).
+Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text. When nothing is missing, `ai embed` sends one fixed text to learn whether the deployment now runs another version. Text and meaning results are fused by reciprocal rank (k = 60) behind exact and prefix matches; a meaning result needs a cosine distance of at most 0.6 (proposed, set by the P4 evaluation). CMS's Level II vectors are scanned exactly; the licensed ones, tens of thousands for a few editions, use a hierarchical navigable small world (HNSW) index (DB-03, [ADR 0068](../adr/0068-cms-cpt-descriptions.md)).
 
-As built in B10, uploaded Level I descriptions get no embeddings, even while AI use of CPT covers Foundry; they are searched with full-text and fuzzy matching only. CODE-05 allows embedding them under the attestation. Breaking B skips it deliberately: a vector made from licensed text would have to be found and deleted on withdrawal or removal (CPT-06), and the attestation can change after the index is built. Revisit it if text search misses Level I services in the P4 evaluation.
+Level I descriptions, uploaded or CMS's, are embedded only while AI use of CPT covers Foundry (CODE-05, CPT-05), and dental ones only while the American Dental Association (ADA) license holds (CPT-11). Their vectors are kept apart, by code and text hash. When a permission ends, search ignores them at once and the next `ai embed` run, hourly in a deployment, deletes them; removing CPT content deletes them with it (CPT-06). A vector counts only while its text describes the code on the date searched, so another edition's never does.
 
 ## Asking about a price
 
@@ -113,7 +113,7 @@ As built in B10:
 
 **Policy change analysis (AI-06)** sends the passages of a document's newest version whose text is not in the version it replaced, at most 8 without Level I content, and the rule list. Findings must name a passage that was sent and a rule that exists (otherwise none); text with an address is dropped. Analyses are kept in `ops.policy_analysis` for an Admin to review or set aside; nothing is applied.
 
-**Plain-language explanations (AI-14)** send only the CMS description. A reply with a web address or a dollar amount, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
+**Plain-language explanations (AI-14)** send only the description shown. A reply with a web address or a dollar amount, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
 
 ## Web lookup
 

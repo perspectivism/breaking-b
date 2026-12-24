@@ -56,6 +56,22 @@ public sealed class SearchPlanTests : IAsyncLifetime
               FROM upload, generate_series(1, 9999) i, (VALUES ('long'), ('medium'), ('short')) t(type);
             """);
 
+        // CMS's descriptions of the same shape: two releases of 9,999 codes, three rows each for a code's modifiers.
+        await connection.ExecuteAsync("""
+            INSERT INTO release.dataset (id, title) VALUES ('physician-fee-schedule', 'Synthetic physician data');
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+              SELECT 'physician-fee-schedule', 'Synthetic RVU ' || i, 2026, 'https://www.cms.gov/p', 'https://www.cms.gov/p.zip', 'published',
+                daterange('2026-01-01'::date + (i - 1) * 90, '2026-01-01'::date + i * 90), now(), now() FROM generate_series(1, 2) i;
+            INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT id, 'p.zip', 'https://www.cms.gov/p', repeat('0', 64), 1, 'import', '00000000-0000-7000-8000-000000000010', now()
+              FROM release.release WHERE dataset_id = 'physician-fee-schedule';
+            INSERT INTO ref.level_one_description (release_id, service_dates, code, modifier, short_description, not_applicable, artifact_id, source_member, source_row)
+              SELECT r.id, r.service_dates, lpad(i::text, 4, '0') || 'Z', m, CASE WHEN i % 200 = 7 THEN 'Synth fold walker ' || i ELSE 'Synth item ' || left(md5('e' || i), 8) END, '{}', a.id, 'p.txt', i
+              FROM release.release r JOIN release.artifact a ON a.release_id = r.id, generate_series(1, 9999) i, unnest(ARRAY['', 'TC', 'KX']) m
+              WHERE r.dataset_id = 'physician-fee-schedule';
+            """);
+        await connection.ExecuteAsync("VACUUM ANALYZE ref.level_one_description");
+
         // An upload's rows wait in the text indexes' pending lists, which keep a large upload fast, until autovacuum, which
         // an insert of this size starts, merges them; until then a search may read every row. The plans here are those
         // after it.
@@ -78,20 +94,49 @@ public sealed class SearchPlanTests : IAsyncLifetime
         Assert.Contains("hcpcs_code", plan, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "DB-03")]
+    public async Task Level_I_search_by_meaning_reads_the_vector_index()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+
+        // Synthetic vectors, 150 near each of 40 directions.
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'foundry', 'Synthetic statement.', 'admin' FROM ops.license_acceptance;
+            INSERT INTO search.embedding_index (id, deployment, model, model_version, dimensions, state, created_at) VALUES ('00000000-0000-7000-8000-000000000095', 'm', 'm', 'm', 1536, 'active', now());
+            INSERT INTO search.licensed_code_embedding (index_id, code, text_sha256, embedding)
+              SELECT '00000000-0000-7000-8000-000000000095', lpad(i::text, 4, '0') || 'Z', encode(sha256(i::text::bytea), 'hex'),
+                ('{' || i % 40 + 1 || ':1,' || i % 1400 + 100 || ':0.3}/1536')::sparsevec::halfvec
+              FROM generate_series(1, 6000) i;
+            """);
+        await connection.ExecuteAsync("ANALYZE search.licensed_code_embedding");
+        var parameters = new { index = Guid.Parse("00000000-0000-7000-8000-000000000095"), vector = "[1" + string.Concat(Enumerable.Repeat(",0", 1535)) + "]", BreakingB.Ai.SemanticSearch.Farthest };
+
+        var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + BreakingB.Ai.SemanticSearch.ClosestSql, parameters));
+
+        Assert.True(plan.Contains("Index Scan using licensed_code_embedding_embedding_idx", StringComparison.Ordinal), plan);
+        Assert.NotEmpty(await connection.QueryAsync(BreakingB.Ai.SemanticSearch.ClosestSql, parameters));
+    }
+
     [Theory]
+    [Trait("Req", "CPT-02")]
     [Trait("Req", "CPT-03")]
     [InlineData("exact")]
     [InlineData("prefix")]
     [InlineData("folding walker")]
     [InlineData("walkr")]
-    public async Task Uploaded_description_search_reads_indexes(string q)
+    public async Task Level_I_description_search_reads_indexes(string q)
     {
         // A code in the Level I shape, built here: four digits and a letter no AMA format uses (synthetic).
         q = q switch { "exact" => "0123" + "Z", "prefix" => "012", _ => q };
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
         var plan = string.Join('\n', await connection.QueryAsync<string>(
-            "EXPLAIN (ANALYZE) " + SearchService.UploadedSql, SearchService.Parameters(q, new DateOnly(2026, 5, 1))));
+            "EXPLAIN (ANALYZE) " + SearchService.LevelOneSql, SearchService.Parameters(q, new DateOnly(2026, 5, 1))));
         Assert.False(plan.Contains("Seq Scan on cpt_description", StringComparison.Ordinal), plan);
+        Assert.False(plan.Contains("Seq Scan on level_one_description", StringComparison.Ordinal), plan);
         Assert.Contains("cpt_description", plan, StringComparison.Ordinal);
+        Assert.Contains("level_one_description", plan, StringComparison.Ordinal);
     }
 }

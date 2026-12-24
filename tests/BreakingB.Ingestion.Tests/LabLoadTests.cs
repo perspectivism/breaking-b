@@ -55,6 +55,59 @@ public sealed class LabLoadTests : IAsyncLifetime
             await _bench.ListAsync<string>("SELECT concat_ws('|', code, modifier, effective, indicator, rate, service_dates) FROM ref.rate_clfs ORDER BY source_row"));
     }
 
+    [Fact]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-06")]
+    public async Task Level_I_descriptions_load_under_a_license_even_for_a_file_already_loaded_and_go_with_all_CPT_content()
+    {
+        const string InUse = """
+            SELECT concat_ws('|', d.code, d.short_description, d.long_description) FROM ref.level_one_description d
+            JOIN release.active_releases() r ON r.id = d.release_id
+            """;
+        const string Undescribed = """
+            SELECT count(*) FROM ref.rate_clfs c JOIN release.active_releases() r ON r.id = c.release_id
+            WHERE c.code ~ '^[0-9]' AND NOT EXISTS (SELECT FROM ref.level_one_description d WHERE d.release_id = c.release_id AND d.code = c.code AND d.short_description IS NOT NULL)
+            """;
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+        Assert.Equal([$"{Files.LevelOneShape}|MADE UP|MADE UP IN FULL"], await _bench.ListAsync<string>(InUse));
+        Assert.Equal(0, await _bench.QueryAsync<long>(Undescribed));
+
+        // As before migration 0069: the prices loaded, and no description. The next check reads the file again, once.
+        await _bench.ExecuteAsync("DELETE FROM ref.level_one_description; UPDATE release.artifact SET level_one_descriptions = false");
+        await _bench.CheckAsync();
+        Assert.Equal([$"{Files.LevelOneShape}|MADE UP|MADE UP IN FULL"], await _bench.ListAsync<string>(InUse));
+        Assert.Equal(0, await _bench.QueryAsync<long>(Undescribed));
+        Assert.Equal(2, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release"));
+        await _bench.CheckAsync();
+        Assert.Equal(2, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release"));
+
+        // Removing all CPT content takes the descriptions, and what AI wrote from them.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO search.code_explanation (code, description_sha256, release_id, prompt_version, deployment, text, created_at)
+              SELECT @code, repeat('d', 64), id, 'synthetic', 'synthetic', 'Synthetic explanation', now() FROM release.release LIMIT 1;
+            INSERT INTO search.embedding_index (id, deployment, model, dimensions, state, created_at) VALUES ('00000000-0000-7000-8000-000000000092', 'm', 'm', 1536, 'active', now());
+            INSERT INTO search.licensed_code_embedding (index_id, code, text_sha256, embedding)
+              SELECT '00000000-0000-7000-8000-000000000092', c, repeat('d', 64), array_fill(0.1::real, ARRAY[1536])::halfvec FROM unnest(ARRAY[@code, @dental]) c;
+            UPDATE ops.license_acceptance SET withdrawn_at = now();
+            UPDATE ops.setting SET value = jsonb_build_object('mode', 'none') WHERE key = 'cpt';
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'cpt');
+            """,
+            new { code = Files.LevelOneShape, dental = "D" + new string('0', 3) + "1" });
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT (SELECT count(*) FROM ref.level_one_description) + (SELECT count(*) FROM search.code_explanation)"));
+
+        // The vectors made from them go too; a dental one has its own license.
+        Assert.Equal('D', (await _bench.QueryAsync<string>("SELECT string_agg(code, ' ') FROM search.licensed_code_embedding"))[0]);
+    }
+
     // CMS revises a quarter as a new version, such as 25CLABQ3V2. Listed below the original here, it still replaces it.
     [Fact]
     [Trait("Req", "ING-22")]

@@ -69,7 +69,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `db tunnel <host> <port>` | Relays `127.0.0.1:5432` in its pod to PostgreSQL until stopped, for `db-connect.sh` ([database access](deployment/database-access.md#azure)); needs no connection string |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 | `ai check` | Sends one fixed sentence to each role's deployment, also while AI is off, and prints each result, the signed-in object identifier (ID) and `AI: available`, or what failed ([local setup](ai-features.md#local-setup)) |
-| `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing ([search by meaning](search.md#by-meaning)) |
+| `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing and permitted, and deletes what no longer is ([search by meaning](search.md#by-meaning)) |
 | `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
 | `ai evaluate [lookups]` | Runs the evaluation sets against the deployments in use and keeps only the scores; `lookups` adds paid web lookups. Exits 1 when a measure is not met ([evaluation](specification/ai.md#evaluation)) |
 | `ai limits <json>` | Saves first-install AI usage limits, such as `{"dailyRequests": 50}`, unless an Admin has saved AI settings; never turns AI on |
@@ -269,7 +269,7 @@ Some files hold CPT content, which needs a license. The [terms and license](data
 
 A file of CPT rows only, such as the anesthesia base units, leaves no rows in step 3: its release is held as a `file` problem that says so. Once a license covers them, the next check, or **Retry**, downloads the file again and loads it. CMS's older files, under `/medicare/` rather than `/files/`, have the same license page.
 
-**Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I, every archived original that has a filtered copy, and the words and embeddings of document passages that may hold CPT content, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
+**Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I, every archived original that has a filtered copy, the embeddings of CPT descriptions, and the words and embeddings of document passages that may hold CPT content, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
 
 ## CMS documents
 

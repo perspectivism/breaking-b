@@ -21,12 +21,15 @@ public sealed class LicensedSourceTests
         { "rvu26a.zip", "rate_pfs", 15000 },
         { "rvu26a.zip", "rate_pfs_qp", 10000 },
         { "rvu26a.zip", "pfs_gpci", 100 },
+        { "rvu26a.zip", "level_one_description", 11000 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs", 15000 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs_qp", 10000 },
         { "rvu26d-updated-08-26-2026.zip", "pfs_gpci", 100 },
+        { "rvu26d-updated-08-26-2026.zip", "level_one_description", 11000 },
         { "rvu27a-updated-12-17-2026.zip", "rate_pfs", 15000 },
         { "rvu27a-updated-12-17-2026.zip", "rate_pfs_qp", 15000 },
         { "rvu27a-updated-12-17-2026.zip", "pfs_gpci", 100 },
+        { "rvu27a-updated-12-17-2026.zip", "level_one_description", 11000 },
         // Earlier years under other names; 2013's codes lost their leading zeros.
         { "2010anesbase.zip", "anesthesia_base_units", 200 },
         { "2011anesbasefin.zip", "anesthesia_base_units", 200 },
@@ -95,6 +98,7 @@ public sealed class LicensedSourceTests
         { "26clabq2.zip", "rate_clfs", 2000 },
         { "26clabq3.zip", "rate_clfs", 2000 },
         { "26clabq4.zip", "rate_clfs", 2000 },
+        { "26clabq4.zip", "level_one_description|clinical-lab", 2000 },
         { "medicare-ncci-q1-2027-practitioner-services-mue-table.zip", "edit_mue|ncci-mue-practitioner", 10000 },
         { "medicare-ncci-q1-2027-facility-outpatient-hospital-services-mue-table.zip", "edit_mue|ncci-mue-outpatient-hospital", 10000 },
         { "medicare-ncci-q1-2027-dme-supplier-services-mue-table.zip", "edit_mue|ncci-mue-dme-supplier", 2000 },
@@ -138,6 +142,29 @@ public sealed class LicensedSourceTests
         Assert.Equal(licensed, unlicensed + dropped);
         // Each row has a key of its own, as loading requires (DB-02).
         Assert.True(keys == licensed, $"{licensed - keys} rows repeat a key");
+    }
+
+    // Counts only: no code or description is shown.
+    [Theory]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "TST-04")]
+    [InlineData("rvu26d-updated-08-26-2026.zip", "physician-fee-schedule", "rate_pfs", "short_description")]
+    [InlineData("rvu27a-updated-12-17-2026.zip", "physician-fee-schedule", "rate_pfs", "short_description")]
+    [InlineData("26clabq4.zip", "clinical-lab", "rate_clfs", "short_description")]
+    [InlineData("26clabq4.zip", "clinical-lab", "rate_clfs", "long_description")]
+    public void Every_priced_Level_I_code_has_a_description(string file, string dataset, string rates, string description)
+    {
+        var path = Path.Combine(LicensedFiles.Folder, file);
+        LicensedFiles.Require(path);
+        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+        using var archive = new SourceArchive(File.OpenRead(path));
+        IEnumerable<SourceRecord> Rows(string table) =>
+            new MappedFile(archive, definition.Files.Single(m => m.Table == table && archive.Has(m.Member) && Holds(m, file)), keepLevelOne: true, mayHoldLevelOne: true).Read();
+
+        var described = Rows("level_one_description").Where(r => r.Fields[description].Kind == ValueKind.Present).Select(r => (string)r.Fields["code"].Value!).ToHashSet();
+        var priced = Rows(rates).Select(r => (string)r.Fields["code"].Value!).Where(BreakingB.Engine.CodeShape.IsLevelOne).ToHashSet();
+        Assert.True(priced.Count > 2000, $"{priced.Count} Level I codes");
+        Assert.Equal(0, priced.Count(c => !described.Contains(c)));
     }
 
     // Whether the mapping is for the quarter a relative value release names, as rvu27a; any other release has one mapping,

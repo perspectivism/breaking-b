@@ -47,6 +47,7 @@ erDiagram
   "job.remittance_file" ||--o{ "job.remittance_claim" : job_id
   "ops.alert" ||--o{ "ops.alert_delivery" : alert_id
   "ops.cpt_removal" ||--o{ "release.cpt_removal_outcome" : removal_id
+  "ops.cpt_upload" ||--o{ "search.code_explanation" : upload_id
   "ops.cpt_upload" ||--o{ "search.cpt_description" : upload_id
   "ops.definition_version" ||--o{ "ops.release_command" : definition_id
   "ops.license_acceptance" ||--o{ "ops.ai_attestation" : acceptance_id
@@ -76,6 +77,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.ioce_version" : artifact_id
   "release.artifact" ||--o{ "ref.ipps_outmigration" : artifact_id
   "release.artifact" ||--o{ "ref.ipps_wage_index" : artifact_id
+  "release.artifact" ||--o{ "ref.level_one_description" : artifact_id
   "release.artifact" ||--o{ "ref.opps_apc" : artifact_id
   "release.artifact" ||--o{ "ref.opps_complexity" : artifact_id
   "release.artifact" ||--o{ "ref.opps_composite" : artifact_id
@@ -136,6 +138,7 @@ erDiagram
   "release.release" ||--o{ "ref.ioce_version" : release_id
   "release.release" ||--o{ "ref.ipps_outmigration" : release_id
   "release.release" ||--o{ "ref.ipps_wage_index" : release_id
+  "release.release" ||--o{ "ref.level_one_description" : release_id
   "release.release" ||--o{ "ref.opps_apc" : release_id
   "release.release" ||--o{ "ref.opps_complexity" : release_id
   "release.release" ||--o{ "ref.opps_composite" : release_id
@@ -176,6 +179,7 @@ erDiagram
   "search.document_chunk" ||--o{ "search.chunk_embedding" : version_id
   "search.embedding_index" ||--o{ "search.chunk_embedding" : index_id
   "search.embedding_index" ||--o{ "search.code_embedding" : index_id
+  "search.embedding_index" ||--o{ "search.licensed_code_embedding" : index_id
   "search.fetched_page" ||--o{ "search.lookup_finding" : page_id
 ```
 
@@ -215,7 +219,9 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 
 `SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
 
-Uploaded CPT descriptions (CPT-03) are searched in the same four ways, each through its own index on `search.cpt_description`: a B-tree on `code` with `text_pattern_ops`, a GIN index on each description's text-search vector, and the GIN trigram index on the description. `SearchPlanTests` runs that query over two synthetic uploads of 9,999 codes, three descriptions each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
+CPT descriptions, uploaded (CPT-03) in `search.cpt_description` and CMS's (CPT-02) in `ref.level_one_description`, are searched in the same four ways by one query, each table through its own indexes: a B-tree on `code` with `text_pattern_ops`, a GIN index on `search_words`, and a GIN trigram index on the text. A kind of match is looked for only while the kinds ranked before it left room among the 20 results, and similar words not at all for a query of common words only, such as _with_. `SearchPlanTests` runs that query over two synthetic uploads and two synthetic releases of 9,999 codes, three rows a code in each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
+
+Search by meaning finds CPT descriptions through a hierarchical navigable small world (HNSW) index on `search.licensed_code_embedding`: the 200 closest texts, then the codes they describe on the date searched. `SearchPlanTests` fails when the query does not use it. Dental and Level II descriptions are compared one by one.
 
 A payment reconciliation report is paged in row order, filtered by status or by kind (RCN-05). A rare status or kind would otherwise read every row of the job before a page fills, so `job.reconciliation_line` has a B-tree index on `(job_id, status, row_number)` and one on `(job_id, kind, row_number)`. `ReconciliationPlanTests` runs the page query over three synthetic reports of 20,000 rows, filtered by a status and a kind that 1 row in 100 has, and fails unless each reads its index.
 
@@ -230,14 +236,14 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | Role | May |
 | --- | --- |
 | `app_reader` | Read `release`, `ref` and `search`; of the `ops` settings, only whether Current Procedural Terminology (CPT) content is enabled, through the view `release.cpt_content`, and the confirmed payment modifiers while it is, through the view `release.payment_modifier`; never the modifiers read from CMS's manuals |
-| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded CPT descriptions; add source definitions, audit entries and first confirmations of payment lists to `ops`; read and delete the files Admins supply |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded CPT descriptions, which it reads to embed them; add source definitions, audit entries and first confirmations of payment lists to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
 | `ledger_writer` | Record artificial intelligence (AI) usage and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, payment modifier confirmations, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
 | `queue_reader` | Read only the columns that count waiting bulk jobs, payment reconciliations and data requests, for the autoscaler: never an owner, a file name or a result |
-| `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, payment modifiers, webhook addresses or supplied files |
+| `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, CPT descriptions, payment modifiers, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
 

@@ -62,9 +62,9 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 ## Plain-language explanations
 
-On the worksheet, **Explain in plain language** sits beside a line's description while AI features are on and a Foundry resource is connected. Foundry rewrites the loaded Centers for Medicare & Medicaid Services (CMS) description in plain words; the result is labeled **AI explanation** and shown with the description it explains and that description's source. It never replaces a description.
+On the worksheet, **Explain in plain language** sits beside a line's description while AI features are on and a Foundry resource is connected. Foundry rewrites the description shown, usually one the Centers for Medicare & Medicaid Services (CMS) published, in plain words; the result is labeled **AI explanation** and shown with the description it explains and that description's source. It never replaces a description.
 
-A dental code is explained from its description in the physician fee schedule's relative value file while an Admin confirms the American Dental Association (ADA) license; withdrawing it deletes those explanations ([dental content](data-licensing.md#dental-content)). Without it, no passage of a CMS document or web page with a dental code is sent to Foundry.
+A CPT code is explained only while **AI use of CPT content** covers Foundry. A dental code is explained from its description in the physician fee schedule's relative value file while an Admin confirms the American Dental Association (ADA) license; withdrawing it deletes those explanations ([dental content](data-licensing.md#dental-content)). Without it, no passage of a CMS document or web page with a dental code is sent to Foundry.
 
 Each explanation is written once per code, description and release and then reused, with the model and prompt version recorded. A reply that adds a web address or a dollar amount is discarded. When AI is unavailable, the reason is shown instead. The same explanation is available through `POST /api/v1/codes/explain` for people, not API clients ([API reference](reference/api.md)).
 

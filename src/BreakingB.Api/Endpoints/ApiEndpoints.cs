@@ -50,7 +50,7 @@ public static class ApiEndpoints
         v1.MapPost("/codes/explain", ExplainCodeAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Explain a code's description in plain language (people only)")
-            .WithDescription("Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.");
+            .WithDescription("Labeled AI explanation, beside the description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.");
         v1.MapPost("/questions", AskAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Ask about a price (people only)")
@@ -187,10 +187,11 @@ public static class ApiEndpoints
     // Code search also says when the date's code set can be loaded, by the one load rule (ING-23, SRCH-02), and which
     // uploaded CPT codes Medicare does not price (CPT-03).
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> CodesAsync(
-        SearchBody body, BreakingB.Ai.SemanticSearch search, PricingService pricing, Snapshots snapshots, TimeProvider clock, HttpContext context)
+        SearchBody body, BreakingB.Ai.SemanticSearch search, PricingService pricing, Snapshots snapshots, InstanceGates gates, TimeProvider clock, HttpContext context)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, context.RequestAborted, body.ByCode == true), date));
+        var levelOne = await gates.ServesLevelOneAsync(Caller.From(context.User), context.RequestAborted);
+        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, levelOne, context.RequestAborted, body.ByCode == true), date));
         if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
         {
             return found;

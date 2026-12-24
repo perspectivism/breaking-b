@@ -311,7 +311,7 @@ Clinical laboratory fee schedule.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, separated by commas, tabs or `|`, fills `ref.rate_clfs`. Service dates: the quarter that the month its link names starts.
 
@@ -324,6 +324,17 @@ Clinical laboratory fee schedule.
 | `RATE` | `rate` | money |  |
 
 Not used: `EXTENDEDLONGDESC`, `LONGDESC`, `SHORTDESC`, `YEAR`.
+
+`(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, separated by commas, tabs or `|`, fills `ref.level_one_description`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `MOD` | `modifier` | modifier | blank is none |
+| `SHORTDESC` | `short_description` | description | blank is missing |
+| `EXTENDEDLONGDESC` | `long_description` | description | blank is missing |
+
+Not used: `EFF_DATE`, `INDICATOR`, `LONGDESC`, `RATE`, `YEAR`.
 
 ## contractor-fees-first-coast
 
@@ -1051,7 +1062,7 @@ Physician fee schedule relative values.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 7 |
+| Definition | version 8 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
@@ -1150,6 +1161,22 @@ Physician fee schedule relative values.
 | `HCPCS Code`, characters 1 to 5 | `code` | code |  |
 | `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
 | `Description`, characters 8 to 57 | `description` | description | blank is missing |
+
+`PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.level_one_description`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Description`, characters 8 to 57 | `short_description` | description | blank is missing |
+
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.level_one_description`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Description`, characters 8 to 57 | `short_description` | description | blank is missing |
 
 `GPCI\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.pfs_gpci`. Service dates: the quarter that the month its link names starts.
 

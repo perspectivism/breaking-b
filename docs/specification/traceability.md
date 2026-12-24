@@ -94,11 +94,11 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CODE-02 | B3 | Ingestion | ingestion | `docs/data-licensing.md` |
 | CODE-03 | B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | CODE-04 | B3, B4 | Engine, Catalog | engine | `docs/pricing-explanations.md` |
-| CODE-05 | B3, B7, B10, C3 | Catalog | catalog, integration | `docs/search.md` |
+| CODE-05 | B3, B7, B10, C3 | Catalog, Ingestion | catalog, integration | `docs/search.md` |
 | CODE-06 | B3, B7 | Catalog, Engine | engine, browser | `docs/pricing-explanations.md` |
 | CODE-07 | C3 | Engine, Pricing, Web | engine, API, browser | `docs/payment-systems/coding-edits.md` |
 | CPT-01 | B2, B8 | Catalog, Admin | integration, API | `docs/data-licensing.md` |
-| CPT-02 | B8, C1 | Ingestion, Admin | ingestion, licensed tier | `docs/data-licensing.md` |
+| CPT-02 | B8, C1 | Ingestion, Admin, Catalog | ingestion, integration, licensed tier | `docs/data-licensing.md`, `docs/search.md` |
 | CPT-03 | B8, C1, C3 | Admin, Catalog, Ingestion, Pricing, Web | admin, ingestion, integration, browser | `docs/data-licensing.md`, `docs/search.md` |
 | CPT-04 | B8 | Admin | admin, browser | `docs/deployment/first-run.md` |
 | CPT-05 | B8, B10 | Admin, Ai | AI (fakes), admin | `docs/ai-features.md` |

@@ -67,6 +67,34 @@ public static class TestCatalog
     }
 
     /// <summary>
+    /// CMS's descriptions of Level I codes (CPT-02): a published physician fee schedule release for 2026 with a short one of
+    /// each code, and a clinical laboratory release with a short and a long one of the last. The codes come from the
+    /// caller, built from their shape; the descriptions are made up.
+    /// </summary>
+    public static async Task LevelOneAsync(NpgsqlDataSource database, params string[] codes)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+            VALUES ('00000000-0000-7000-8000-000000000050', 'https://www.cms.gov/p', '2026-12-01', 'test', true, true, true, true, true);
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('physician-fee-schedule', 'Synthetic physician data', now()), ('clinical-lab', 'Synthetic lab data', now()) ON CONFLICT DO NOTHING;
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+            SELECT id::uuid, dataset, name, 2026, 'https://www.cms.gov/p', 'https://www.cms.gov/' || name || '.zip', 'published', '[2026-01-01,2027-01-01)', now(), now()
+            FROM (VALUES ('00000000-0000-7000-8000-000000000051', 'physician-fee-schedule', 'Synthetic-RVU'), ('00000000-0000-7000-8000-000000000053', 'clinical-lab', 'Synthetic-lab')) v(id, dataset, name);
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            SELECT id::uuid, release::uuid, 'p.zip', 'https://www.cms.gov/p', 'https://www.cms.gov/p.zip', repeat(digit, 64), 10, 'download', '00000000-0000-7000-8000-000000000050', now()
+            FROM (VALUES ('00000000-0000-7000-8000-000000000052', '00000000-0000-7000-8000-000000000051', '5'), ('00000000-0000-7000-8000-000000000054', '00000000-0000-7000-8000-000000000053', '6')) v(id, release, digit);
+            INSERT INTO ref.level_one_description (release_id, service_dates, code, modifier, short_description, long_description, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000051'::uuid, '[2026-01-01,2027-01-01)'::daterange, c.code, m.modifier, 'Synth abbrev proc ' || c.n, NULL, '{}'::text[], '00000000-0000-7000-8000-000000000052'::uuid, 'p.txt', c.n
+            FROM unnest(@codes) WITH ORDINALITY c(code, n), (VALUES (''), ('TC')) m(modifier)
+            UNION ALL
+            SELECT '00000000-0000-7000-8000-000000000053'::uuid, '[2026-01-01,2027-01-01)', @last, '', 'synth abbrev proc ' || @count, 'Synthetic measurement of a made-up substance', '{}', '00000000-0000-7000-8000-000000000054', 'l.csv', 1;
+            """,
+            new { codes, last = codes[^1], count = codes.Length });
+    }
+
+    /// <summary>
     /// A citation for the files <see cref="TestWorld"/>'s rows cite (artifact <see cref="Guid.Empty"/>), with the
     /// fields' published names and positions and an archived copy with the checksum given that may be served. Synthetic.
     /// </summary>

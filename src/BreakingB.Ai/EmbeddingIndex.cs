@@ -11,7 +11,9 @@ public sealed record EmbedReport(Guid? Index, string? State, int Passages, int D
 
 /// <summary>
 /// Builds the embeddings semantic search reads (AI-02, DOC-01): passages without Level I content (DOC-02) and code
-/// descriptions, short and long each (CODE-05), which are Level II only (Level I descriptions are uploaded apart and never embedded). Each index holds one model version. A new model, or a new version of the same one, builds a new index
+/// descriptions, each text its own (CODE-05). Level I descriptions, uploaded or CMS's, and passages with Level I content are
+/// embedded only while the AI use of CPT covers Foundry (CPT-05), dental descriptions only under the ADA license (CPT-11);
+/// their vectors go when that ends. Each index holds one model version. A new model, or a new version of the same one, builds a new index
 /// beside the active one, and only a complete index replaces it; until then queries keep the active index and the model
 /// that built it (AI-13). A replaced index is kept for <see cref="RollbackWindow"/>.
 /// </summary>
@@ -25,6 +27,19 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
     public static readonly TimeSpan RollbackWindow = TimeSpan.FromDays(7);
 
     private const int Batch = 64;
+
+    // The licensed descriptions that may be sent now, of every edition and release a search can use (CPT-03, CPT-05, CPT-11).
+    private const string Licensed =
+        """
+        SELECT code, body AS text FROM search.cpt_description WHERE @levelOne
+        UNION
+        SELECT d.code, t.text FROM ref.level_one_description d
+          JOIN release.active_releases() r ON r.id = d.release_id, LATERAL (VALUES (d.long_description), (d.short_description)) t(text)
+        WHERE @levelOne AND r.dataset_id = ANY (@levelOneDatasets) AND t.text IS NOT NULL
+        UNION
+        SELECT d.code, d.description FROM ref.dental_description d JOIN release.active_releases() r ON r.id = d.release_id
+        WHERE (SELECT enabled FROM release.dental_content) AND r.dataset_id = @dentalDataset AND d.description IS NOT NULL
+        """;
 
     // Embedded only to learn which model version the deployment runs; nothing is stored from it.
     private const string Probe = "Breaking B embedding version check";
@@ -141,7 +156,7 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
 
     /// <summary>
     /// Embeds one batch of what the target lacks: passages first, those that may hold Level I content only under the AI use
-    /// of CPT for Foundry (DOC-02), then descriptions.
+    /// of CPT for Foundry (DOC-02), then CMS's descriptions, then licensed ones.
     /// </summary>
     private async Task<(Counts Done, Unavailable? Problem, IndexRow? Moved)> StepAsync(NpgsqlConnection connection, IndexRow target, bool levelOne, CancellationToken cancellationToken)
     {
@@ -190,6 +205,29 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
                 "INSERT INTO search.code_embedding (index_id, text_sha256, embedding) SELECT @index, unnest(@hashes), unnest(@vectors::text[])::vector ON CONFLICT DO NOTHING",
                 new { index = (moved ?? target).Id, hashes = descriptions.Select(Hash).ToArray(), vectors = Texts(vectors) });
             return (new Counts(0, descriptions.Count), null, moved);
+        }
+
+        var licensed = (await connection.QueryAsync<LicensedRow>(
+            $"""
+            SELECT d.code, d.text, d.code ~ '^[0-9]' AS LevelOne FROM ({Licensed}) d
+            WHERE NOT EXISTS (
+              SELECT 1 FROM search.licensed_code_embedding e
+              WHERE e.index_id = @Id AND e.code = d.code AND e.text_sha256 = encode(sha256(convert_to(d.text, 'UTF8')), 'hex'))
+            ORDER BY d.code, d.text LIMIT {Gate.MostTexts}
+            """,
+            new { target.Id, levelOne, levelOneDatasets = Catalog.SearchService.LevelOneDatasets, dentalDataset = Catalog.SearchService.DentalDataset })).ToList();
+        if (licensed.Count > 0)
+        {
+            var (vectors, problem, moved) = await EmbedAsync(connection, target, [.. licensed.Select(d => d.Text)], cancellationToken, licensed.Any(d => d.LevelOne));
+            if (vectors is null)
+            {
+                return (new Counts(0, 0), problem, moved);
+            }
+
+            await connection.ExecuteAsync(
+                "INSERT INTO search.licensed_code_embedding (index_id, code, text_sha256, embedding) SELECT @index, unnest(@codes), unnest(@hashes), unnest(@vectors::text[])::halfvec ON CONFLICT DO NOTHING",
+                new { index = (moved ?? target).Id, codes = licensed.Select(d => d.Code).ToArray(), hashes = licensed.Select(d => Hash(d.Text)).ToArray(), vectors = Texts(vectors) });
+            return (new Counts(0, licensed.Count), null, moved);
         }
 
         return (new Counts(0, 0), null, null);
@@ -263,7 +301,8 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
 
     /// <summary>Drops indexes past the rollback window, and vectors of passages whose document was replaced.</summary>
     // A passage that may no longer be sent loses its vectors too: one with Level I content once the AI use of CPT no
-    // longer covers Foundry, one with a dental code once the ADA license is withdrawn (DOC-02, CPT-10, CPT-11).
+    // longer covers Foundry, one with a dental code once the ADA license is withdrawn (DOC-02, CPT-10, CPT-11). So does a
+    // licensed description, and one no upload or release holds any more (CODE-05, CPT-06).
     private async Task CleanAsync(NpgsqlConnection connection, bool levelOne) =>
         await connection.ExecuteAsync(
             $"""
@@ -271,8 +310,10 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
             DELETE FROM search.chunk_embedding e USING release.document_version v WHERE v.id = e.version_id AND v.replaced_at IS NOT NULL;
             DELETE FROM search.chunk_embedding e USING search.document_chunk c
               WHERE c.version_id = e.version_id AND c.ordinal = e.ordinal AND NOT ({DocumentSearch.Sendable});
+            DELETE FROM search.licensed_code_embedding e WHERE NOT EXISTS (
+              SELECT FROM ({Licensed}) d WHERE d.code = e.code AND encode(sha256(convert_to(d.text, 'UTF8')), 'hex') = e.text_sha256);
             """,
-            new { since = clock.GetUtcNow() - RollbackWindow, levelOne });
+            new { since = clock.GetUtcNow() - RollbackWindow, levelOne, levelOneDatasets = Catalog.SearchService.LevelOneDatasets, dentalDataset = Catalog.SearchService.DentalDataset });
 
     /// <summary>The hex SHA-256 of a description, as the database computes it for the lookup.</summary>
     public static string Hash(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -286,6 +327,8 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
     public sealed record IndexRow(Guid Id, string Deployment, string Model, string? ModelVersion, string State);
 
     private sealed record PassageRow(Guid VersionId, int Ordinal, string Text, bool LevelOne);
+
+    private sealed record LicensedRow(string Code, string Text, bool LevelOne);
 
     private sealed record Counts(int Passages, int Descriptions);
 }

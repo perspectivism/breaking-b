@@ -82,7 +82,7 @@ public sealed class FileMapping
     /// </summary>
     public string? Placeholder { get; init; }
 
-    /// <summary>Which rows the table takes: all, or only those with a dental code (CPT-11), for a table of them.</summary>
+    /// <summary>Which rows the table takes: all, or only those with a dental code (CPT-11) or a Level I one (CPT-02), for a table of them.</summary>
     public RowSet Only { get; init; }
 
     internal void Check()
@@ -261,6 +261,9 @@ public enum RowSet
 
     /// <summary>Rows whose code is a dental code (CPT-11), kept only while the ADA license holds.</summary>
     Dental,
+
+    /// <summary>Rows whose code is a Level I code (CPT-02), kept only while a CPT license covers the file.</summary>
+    LevelOne,
 }
 
 public enum MappedFormat

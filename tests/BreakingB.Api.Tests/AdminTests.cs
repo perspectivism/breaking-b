@@ -366,6 +366,60 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         }
     }
 
+    // An uploaded file's descriptions stand in for CMS's, code by code; CMS's words still find the code (ADR 0068).
+    [Fact]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "DESC-01")]
+    [Trait("Req", "DESC-03")]
+    public async Task Cms_descriptions_are_shown_for_the_codes_an_uploaded_file_lacks_and_searched_for_all()
+    {
+        await TestCatalog.LevelOneAsync(api.Database.Source, Code(1), Code(2), Code(3));
+        try
+        {
+            await AcceptUploadAsync();
+            using var user = api.As("searcher");
+            async Task<List<JsonElement>> SearchAsync(string q, string date = "2026-05-01") =>
+                [.. (await Ok(await user.Post("/api/v1/codes/search", new { q, date }))).GetProperty("items").EnumerateArray()];
+            static (string?, string?, string?)[] Descriptions(JsonElement item) =>
+                [.. item.GetProperty("descriptions").EnumerateArray().Select(d => (d.GetProperty("text").GetString(), d.GetProperty("type").GetString(), d.GetProperty("source").GetString()))];
+
+            // Not served on this channel yet: left out (CPT-10).
+            Assert.Empty(await SearchAsync("abbrev"));
+            await Ok(await Put("/cpt/channels", new { web = true }));
+
+            // No upload: CMS's own, the long one first where the laboratory file has one, each once.
+            var found = await SearchAsync("abbrev");
+            Assert.Equal([Code(1), Code(2), Code(3)], found.Select(i => i.GetProperty("code").GetString()).Order(StringComparer.Ordinal));
+            Assert.Equal([("Synth abbrev proc 1", "short", "CMS")], Descriptions(found.Single(i => i.GetProperty("code").GetString() == Code(1))));
+            var lab = Assert.Single(await SearchAsync(Code(3)));
+            Assert.Equal([("Synthetic measurement of a made-up substance", "long", "CMS"), ("Synth abbrev proc 3", "short", "CMS")], Descriptions(lab));
+            Assert.Equal("Synthetic measurement of a made-up substance", lab.GetProperty("description").GetString());
+            Assert.Equal("Synth abbrev proc 3", (await SearchAsync("abbrev")).Single(i => i.GetProperty("code").GetString() == Code(3)).GetProperty("matchedDescription").GetString());
+            Assert.Empty(await SearchAsync(Code(3), "2025-05-01"));
+
+            // An upload with the first two codes: theirs are the AMA's only, and CMS's words still find them.
+            await Ok(await Upload(File(2), 2026));
+            found = await SearchAsync("abbrev");
+            Assert.Equal(3, found.Count);
+            var first = found.Single(i => i.GetProperty("code").GetString() == Code(1));
+            Assert.All(Descriptions(first), d => Assert.Equal("AMA", d.Item3));
+            Assert.Equal("Synthetic long description 1", first.GetProperty("description").GetString());
+            Assert.Equal("Synth abbrev proc 1", first.GetProperty("matchedDescription").GetString());
+            Assert.All(Descriptions(found.Single(i => i.GetProperty("code").GetString() == Code(3))), d => Assert.Equal("CMS", d.Item3));
+        }
+        finally
+        {
+            await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+            await connection.ExecuteAsync(
+                """
+                DELETE FROM ref.level_one_description; DELETE FROM release.artifact WHERE terms_id = '00000000-0000-7000-8000-000000000050';
+                DELETE FROM release.release WHERE link IN ('https://www.cms.gov/Synthetic-RVU.zip', 'https://www.cms.gov/Synthetic-lab.zip');
+                """);
+        }
+    }
+
     [Fact]
     [Trait("Req", "CPT-06")]
     [Trait("Req", "CPT-10")]

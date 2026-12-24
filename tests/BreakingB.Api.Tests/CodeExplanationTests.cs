@@ -1,8 +1,10 @@
 using System.Net;
 using BreakingB.Admin;
 using BreakingB.Ai;
+using BreakingB.Api.Hosting;
 using BreakingB.Identity;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -64,6 +66,55 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         Assert.Equal(("Synthetic care of a tooth.", "Synthetic tooth care"), (explained.GetProperty("text").GetString(), explained.GetProperty("original").GetString()));
         var source = explained.GetProperty("source");
         Assert.Equal(("physician-fee-schedule", "description", 7), (source.GetProperty("dataset").GetString(), source.GetProperty("field").GetString(), source.GetProperty("row").GetInt32()));
+    }
+
+    // The description explained is the one shown (ADR 0068): CMS's, or an uploaded file's where it has the code.
+    [Fact]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-05")]
+    public async Task A_Level_I_code_is_explained_from_the_description_shown_once_its_AI_use_is_allowed()
+    {
+        // Built from the shape: four digits and a letter no AMA format uses. Synthetic.
+        var code = new string('0', 3) + "7Z";
+        await TestCatalog.LevelOneAsync(_api.Database.Source, code);
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await Settings.SaveAsync(connection, CptSettings.Key, new CptSettings { Mode = CptSettings.Upload, Channels = new CptChannels { Web = true } }, "test-admin");
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'upload')");
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+        Foundry.Answer(new { text = "Synthetic measuring of something made up." });
+
+        // Not without the attestation for Foundry (CPT-05).
+        Assert.NotEqual(HttpStatusCode.OK, (await _client.Post(Path, new { code, date = "2026-05-01" })).StatusCode);
+        Assert.Empty(Foundry.Requests);
+
+        await connection.ExecuteAsync("INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'foundry', 'Synthetic statement.', 'admin' FROM ops.license_acceptance");
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+        var cms = await (await _client.Post(Path, new { code, date = "2026-05-01" })).JsonAsync();
+        Assert.Equal(
+            ("Synthetic measurement of a made-up substance", "long", "CMS", "clinical-lab"),
+            (cms.GetProperty("original").GetString(), cms.GetProperty("originalType").GetString(), cms.GetProperty("originalPublisher").GetString(), cms.GetProperty("source").GetProperty("dataset").GetString()));
+
+        await connection.ExecuteAsync(
+            """
+            WITH u AS (
+              INSERT INTO ops.cpt_upload (acceptance_id, file_name, sha256, edition_year, descriptions, uploaded_by)
+              SELECT id, 'synthetic.csv', repeat('7', 64), 2026, 2, 'admin' FROM ops.license_acceptance RETURNING id)
+            INSERT INTO search.cpt_description (upload_id, code, type, body) SELECT u.id, @code, t.type, t.body FROM u, (VALUES ('short', 'Synth up short'), ('medium', 'Synthetic uploaded medium')) t(type, body)
+            """,
+            new { code });
+        Foundry.Answer(new { text = "Synthetic words about an upload." });
+        var ama = await (await _client.Post(Path, new { code, date = "2026-05-01" })).JsonAsync();
+        Assert.Equal(
+            ("Synthetic uploaded medium", "medium", "AMA", "synthetic.csv"),
+            (ama.GetProperty("original").GetString(), ama.GetProperty("originalType").GetString(), ama.GetProperty("originalPublisher").GetString(), ama.GetProperty("source").GetProperty("file").GetString()));
+        Assert.True((await (await _client.Post(Path, new { code, date = "2026-05-01" })).JsonAsync()).GetProperty("cached").GetBoolean());
+        Assert.Equal(2, await CachedAsync());
+
+        // Deleting the upload deletes what was written from it.
+        await connection.ExecuteAsync("DELETE FROM ops.cpt_upload");
+        Assert.Equal(1, await CachedAsync());
     }
 
     [Fact]

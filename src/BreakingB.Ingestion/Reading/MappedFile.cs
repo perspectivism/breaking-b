@@ -120,7 +120,7 @@ public sealed class MappedFile
                 DentalRows++;
             }
 
-            if (!Takes(dental))
+            if (!Takes(cells))
             {
                 continue;
             }
@@ -255,6 +255,9 @@ public sealed class MappedFile
     /// <param name="sameMember">Every mapping of the file, opened.</param>
     public static void WriteFiltered(IReadOnlyList<MappedFile> sameMember, Stream destination)
     {
+        // A table of Level I rows has none here.
+        sameMember = [.. sameMember.Where(f => f._mapping.Only != RowSet.LevelOne)];
+
         // The copy is text.
         if (sameMember.Any(f => f._sheet is not null))
         {
@@ -290,7 +293,7 @@ public sealed class MappedFile
     private List<string> FilteredLines()
     {
         var lines = Rows().Select(_ => string.Empty).ToList();
-        foreach (var (row, cells) in Records().Where(r => IsLevelTwo(r.Cells) && Takes(IsDental(r.Cells))))
+        foreach (var (row, cells) in Records().Where(r => IsLevelTwo(r.Cells) && Takes(r.Cells)))
         {
             var fields = _mapping.Fields.Where(f => !IsWithheld(f.Value, Cell(cells, f.Key))).Select(f => f.Value).ToList();
             for (var i = 0; i < cells.Length; i++)
@@ -318,7 +321,7 @@ public sealed class MappedFile
         IEnumerable<string> Keep(string[] cells, int i) =>
             i == _headerRow - 1 ? cells.Select((c, column) => _withheld.Contains(column) ? string.Empty : c)
             : i < _headerRow ? cells.Select(c => dates?.Match(Clean(c)) is { Success: true } match ? match.Value : string.Empty)
-            : IsLevelTwo(cells) && Takes(IsDental(cells)) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
+            : IsLevelTwo(cells) && Takes(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
             : [];
 
         Csv.Write(writer, Rows().Select(Keep));
@@ -501,8 +504,13 @@ public sealed class MappedFile
 
     private bool IsDental(string[] cells) => Codes(cells).Any(c => c.Type == FieldType.Code && CodeShape.IsDental(c.Text));
 
-    // A dental row is taken only under the ADA license, and a table of dental rows takes nothing else (CPT-11).
-    private bool Takes(bool dental) => dental ? _keepDental : _mapping.Only != RowSet.Dental;
+    // A dental row is taken only under the ADA license (CPT-11), and a table of dental or of Level I rows takes nothing else.
+    private bool Takes(string[] cells) => _mapping.Only switch
+    {
+        RowSet.Dental => IsDental(cells) && _keepDental,
+        RowSet.LevelOne => Codes(cells).Any(c => c.Type == FieldType.Code && CodeShape.IsLevelOne(c.Text)),
+        _ => !IsDental(cells) || _keepDental,
+    };
 
     private bool IsLevelTwo(string[] cells) =>
         _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier)

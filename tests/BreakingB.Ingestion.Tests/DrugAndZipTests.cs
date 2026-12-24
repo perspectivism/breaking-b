@@ -544,6 +544,8 @@ public sealed class DrugAndZipTests : IAsyncLifetime
             INSERT INTO search.chunk_embedding (index_id, version_id, ordinal, embedding)
             SELECT '00000000-0000-7000-8000-000000000092', '00000000-0000-7000-8000-000000000091', o, array_fill(0.1::real, ARRAY[1536])::vector
             FROM generate_series(1, 2) o;
+            INSERT INTO search.licensed_code_embedding (index_id, code, text_sha256, embedding)
+            VALUES ('00000000-0000-7000-8000-000000000092', @Dental, repeat('d', 64), array_fill(0.1::real, ARRAY[1536])::halfvec);
             """,
             new { Dental });
 
@@ -559,6 +561,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(kept.Item4!, StringComparison.Ordinal));
         Assert.Equal((false, false), await _bench.QueryAsync<(bool, bool)>("SELECT bool_or(filtered_dental), bool_or(dental_published) FROM release.artifact"));
         Assert.Equal([2], await _bench.ListAsync<int>("SELECT ordinal FROM search.chunk_embedding"));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM search.licensed_code_embedding"));
         Assert.StartsWith("Deleted 1 dental rows", await _bench.QueryAsync<string>(
             "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'dental'"), StringComparison.Ordinal);
 

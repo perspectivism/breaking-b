@@ -32,6 +32,24 @@ public sealed class LabSourceTests
     }
 
     [Fact]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-09")]
+    public void Level_I_rows_have_a_short_and_a_long_description_and_the_filtered_copy_has_neither()
+    {
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip((Member, Csv(Row("G0480"), Row(Files.LevelOneShape))))));
+        var descriptions = Definition().Files[1];
+        Assert.Equal([$"{Files.LevelOneShape}||MADE UP|MADE UP IN FULL"], new MappedFile(archive, descriptions, keepLevelOne: true, mayHoldLevelOne: true).Read().Select(Flat));
+        Assert.Empty(new MappedFile(archive, descriptions, keepLevelOne: false, mayHoldLevelOne: true).Read());
+
+        using var copy = new MemoryStream();
+        MappedFile.WriteFiltered([.. Definition().Files.Select(f => new MappedFile(archive, f, keepLevelOne: false, mayHoldLevelOne: true))], copy);
+        var text = Encoding.UTF8.GetString(copy.ToArray());
+        Assert.Contains("G0480", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("IN FULL", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "ING-05")]
     public void An_indicator_outside_the_documented_values_is_refused()
     {
@@ -80,7 +98,7 @@ public sealed class LabSourceTests
         ["MADE UP CLINICAL LABORATORY FEE SCHEDULE TITLE,,,,,,,,", ",,,,,,,,", "YEAR,HCPCS,MOD,EFF_DATE,INDICATOR,RATE,SHORTDESC,LONGDESC,EXTENDEDLONGDESC", .. rows]) + "\r\n");
 
     internal static string Row(string code, string modifier = "", string effective = "20261001", string indicator = "N", string rate = "00012.34") =>
-        $"2026,{code},{modifier},{effective},{indicator},{rate},MADE UP,MADE UP,MADE UP";
+        $"2026,{code},{modifier},{effective},{indicator},{rate},MADE UP,MADE UP LONGER,MADE UP IN FULL";
 
     private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("clinical-lab"));
 

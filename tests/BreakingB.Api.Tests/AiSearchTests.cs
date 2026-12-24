@@ -87,6 +87,144 @@ public sealed class AiSearchTests : IAsyncLifetime
         Assert.Equal(0, await ScalarAsync<int>(Vectors));
     }
 
+    // Level I codes in the shape only, built at run time (AGENTS.md): four digits and a letter no AMA format uses.
+    private static string Code(int n) => new string('9', 3) + n + "Z";
+
+    private const string LicensedVectors = "SELECT count(*) FROM search.licensed_code_embedding";
+
+    /// <summary>The CPT license, with uploaded files: each an edition year with its codes' long descriptions.</summary>
+    private async Task UploadsAsync(params (int Year, (string Code, string Text)[] Descriptions)[] uploads)
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync();
+        await Settings.SaveAsync(connection, CptSettings.Key, new CptSettings { Mode = CptSettings.Upload }, "test-admin");
+        var acceptance = await connection.ExecuteScalarAsync<Guid>(
+            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'upload') RETURNING id");
+        foreach (var (year, descriptions) in uploads)
+        {
+            await connection.ExecuteAsync(
+                """
+                WITH u AS (
+                  INSERT INTO ops.cpt_upload (acceptance_id, file_name, sha256, edition_year, descriptions, uploaded_by)
+                  VALUES (@acceptance, 'synthetic-' || @year || '.csv', repeat('7', 64), @year, 1, 'admin') RETURNING id)
+                INSERT INTO search.cpt_description (upload_id, code, type, body) SELECT u.id, unnest(@codes), 'long', unnest(@texts) FROM u
+                """,
+                new { acceptance, year, codes = descriptions.Select(d => d.Code).ToArray(), texts = descriptions.Select(d => d.Text).ToArray() });
+        }
+    }
+
+    private async Task AllowFoundryAsync()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync();
+        await connection.ExecuteAsync("INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'foundry', 'Synthetic statement.', 'admin' FROM ops.license_acceptance");
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "CPT-05")]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "DESC-03")]
+    public async Task Level_I_descriptions_are_found_by_meaning_only_under_the_AI_use_of_CPT()
+    {
+        await TestCatalog.LevelOneAsync(_database.Source, Code(1), Code(2), Code(3));
+        await UploadsAsync((2026, [(Code(1), "Synthetic fitting for a cane")]));
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>(LicensedVectors));
+        Assert.DoesNotContain(_foundry.Requests, r => r.Body.Contains("fitting", StringComparison.Ordinal) || r.Body.Contains("abbrev", StringComparison.Ordinal));
+
+        await AllowFoundryAsync();
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        // The upload's one, and CMS's: three abbreviations, one of them written two ways, and one long description.
+        Assert.Equal(6, await ScalarAsync<int>(LicensedVectors));
+        async Task<IReadOnlyList<SearchItem>> FindAsync(string q, bool levelOne = true) =>
+            [.. (await Search().CodesAsync(q, Date, levelOne, TestContext.Current.CancellationToken)).Items.Where(i => i.Code[0] == '9')];
+        var found = Assert.Single(await FindAsync("stick"));
+        Assert.Equal((Code(1), "meaning", "Synthetic fitting for a cane", "AMA"), (found.Code, found.Matched, found.Description, Assert.Single(found.Descriptions).Source));
+
+        // A caller who is not served Level I content gets none (CPT-10).
+        Assert.Empty(await FindAsync("stick", levelOne: false));
+
+        // CMS's words find a code the upload has: the upload's description is shown, and the words that matched with it.
+        Assert.Contains(await FindAsync("abbrev proc one"), i => i.Code == Code(1) && i.MatchedDescription == "Synth abbrev proc 1");
+
+        // Withdrawn: they count for nothing at once, and the next run deletes them.
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("UPDATE ops.ai_attestation SET withdrawn_at = now(), withdrawn_by = 'admin'");
+        Assert.Empty(await FindAsync("stick"));
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>(LicensedVectors));
+
+        // Allowed again: embedded again; a deleted upload's go with the next run.
+        await AllowFoundryAsync();
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(6, await ScalarAsync<int>(LicensedVectors));
+        await connection.ExecuteAsync("DELETE FROM ops.cpt_upload");
+        Assert.Empty(await FindAsync("stick"));
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(5, await ScalarAsync<int>(LicensedVectors));
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "CPT-03")]
+    [Trait("Req", "DESC-02")]
+    public async Task The_date_of_service_chooses_the_edition_of_an_uploaded_file()
+    {
+        await UploadsAsync(
+            (2026, [(Code(1), "Synthetic fitting for a new cane"), (Code(3), "Synthetic added cane service")]),
+            (2025, [(Code(1), "Synthetic fitting for an old cane"), (Code(2), "Synthetic ended cane service")]));
+        await AllowFoundryAsync();
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        // By words and by meaning alike: the year's edition, the newest before it, or the oldest; each code once.
+        foreach (var q in new[] { "cane", "stick" })
+        {
+            async Task<(string, string?)[]> FindAsync(int year) =>
+                [.. (await Search().CodesAsync(q, new DateOnly(year, 5, 1), levelOne: true, TestContext.Current.CancellationToken)).Items
+                    .Where(i => i.Code[0] == '9').Select(i => (i.Code, i.Description)).OrderBy(i => i.Code, StringComparer.Ordinal)];
+            (string, string?)[] old = [(Code(1), "Synthetic fitting for an old cane"), (Code(2), "Synthetic ended cane service")];
+            (string, string?)[] current = [(Code(1), "Synthetic fitting for a new cane"), (Code(3), "Synthetic added cane service")];
+            Assert.Equal(old, await FindAsync(2024));
+            Assert.Equal(old, await FindAsync(2025));
+            Assert.Equal(current, await FindAsync(2026));
+            Assert.Equal(current, await FindAsync(2027));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "CPT-11")]
+    public async Task Dental_descriptions_are_found_by_meaning_only_under_the_ADA_license()
+    {
+        // Built at run time, so no file holds a dental code.
+        var dental = "D" + new string('0', 3) + "1";
+        await TestCatalog.LevelOneAsync(_database.Source, Code(1));
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.dental_description (release_id, service_dates, code, modifier, description, not_applicable, artifact_id, source_member, source_row)
+            VALUES ('00000000-0000-7000-8000-000000000051', '[2026-01-01,2027-01-01)', @dental, '', 'Synth dental cane', '{}', '00000000-0000-7000-8000-000000000052', 'p.txt', 1)
+            """,
+            new { dental });
+        async Task<bool> FoundAsync() => (await Search().CodesAsync("stick", Date, levelOne: false, TestContext.Current.CancellationToken)).Items
+            .Any(i => i.Code == dental && i.Matched == "meaning" && i.Descriptions.Single().Source == "ADA");
+
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>(LicensedVectors));
+
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
+            new { BreakingB.Admin.DentalNotice.Sha256 });
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await ScalarAsync<int>(LicensedVectors));
+        Assert.True(await FoundAsync());
+
+        await connection.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin'");
+        Assert.False(await FoundAsync());
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>(LicensedVectors));
+    }
+
     [Fact]
     [Trait("Req", "AI-03")]
     [Trait("Req", "CPT-11")]
@@ -157,8 +295,8 @@ public sealed class AiSearchTests : IAsyncLifetime
     {
         await Index().RunAsync(TestContext.Current.CancellationToken);
 
-        var textOnly = await new SearchService(_database.Source).CodesAsync("stick", Date);
-        var found = await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken);
+        var textOnly = await new SearchService(_database.Source).CodesAsync("stick", Date, levelOne: false);
+        var found = await Search().CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken);
 
         Assert.Empty(textOnly.Items);
         var cane = Assert.Single(found.Items);
@@ -173,7 +311,7 @@ public sealed class AiSearchTests : IAsyncLifetime
         await Index().RunAsync(TestContext.Current.CancellationToken);
         var embedded = _foundry.Embeddings;
 
-        var found = await Search().CodesAsync("E0100", Date, TestContext.Current.CancellationToken);
+        var found = await Search().CodesAsync("E0100", Date, levelOne: true, TestContext.Current.CancellationToken);
 
         Assert.Equal(("E0100", "exact"), (found.Items[0].Code, found.Items[0].Matched));
         Assert.Equal(embedded, _foundry.Embeddings);
@@ -189,7 +327,7 @@ public sealed class AiSearchTests : IAsyncLifetime
         await Index().RunAsync(TestContext.Current.CancellationToken);
         var embedded = _foundry.Embeddings;
 
-        var found = await Search().CodesAsync("TESTX", Date, TestContext.Current.CancellationToken, byCode: true);
+        var found = await Search().CodesAsync("TESTX", Date, levelOne: true, TestContext.Current.CancellationToken, byCode: true);
 
         Assert.Empty(found.Items);
         Assert.Equal(embedded, _foundry.Embeddings);
@@ -200,13 +338,13 @@ public sealed class AiSearchTests : IAsyncLifetime
     [Trait("Req", "SRCH-05")]
     public async Task Search_falls_back_to_text_without_AI_without_an_index_or_when_the_model_version_changes()
     {
-        Assert.Empty((await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+        Assert.Empty((await Search().CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken)).Items);
 
         await Index().RunAsync(TestContext.Current.CancellationToken);
-        Assert.Empty((await Search(_foundry.Connect(signedIn: false)).CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+        Assert.Empty((await Search(_foundry.Connect(signedIn: false)).CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken)).Items);
 
         _foundry.EmbeddingModel = "text-embedding-3-small-2";
-        Assert.Empty((await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+        Assert.Empty((await Search().CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken)).Items);
     }
 
     [Fact]
@@ -219,7 +357,7 @@ public sealed class AiSearchTests : IAsyncLifetime
 
         // Built at runtime, so no file holds a CPT-shaped string (AGENTS.md).
         var shaped = new string('7', 5) + " stick";
-        var found = await Search().CodesAsync(shaped, Date, TestContext.Current.CancellationToken);
+        var found = await Search().CodesAsync(shaped, Date, levelOne: true, TestContext.Current.CancellationToken);
 
         Assert.Empty(found.Items);
         Assert.Equal(embedded, _foundry.Embeddings);
@@ -237,7 +375,7 @@ public sealed class AiSearchTests : IAsyncLifetime
         Assert.NotEqual(old.Index, next.Index);
         Assert.Equal(("active", 2, 6), (next.State, next.Passages, next.Descriptions));
         Assert.Equal("text-embedding-3-small-2", await ScalarAsync<string>("SELECT model_version FROM search.embedding_index WHERE state = 'active'"));
-        Assert.Equal("meaning", (await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items.Single().Matched);
+        Assert.Equal("meaning", (await Search().CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken)).Items.Single().Matched);
 
         Assert.True(await Index().RollBackAsync());
         Assert.Equal(old.Index, await ScalarAsync<Guid>("SELECT id FROM search.embedding_index WHERE state = 'active'"));
@@ -279,7 +417,11 @@ public sealed class AiSearchTests : IAsyncLifetime
         SearchItem Item(string code, string matched) => SearchService.Item(code, $"Synthetic {code}", null, matched, true);
         var fused = SemanticSearch.Fuse(
             [Item("E0100", "prefix"), Item("E0135", "similar")],
-            [new("E0135", "Synthetic E0135", null, true), new("A0428", "Synthetic long text", "Synthetic other words", false), new("E0100", "Synthetic E0100", null, true)]);
+            [
+                new(Item("E0135", "meaning"), 0.1),
+                new(SearchService.Item("A0428", "Synthetic long text", "Synthetic other words", "meaning", longMatched: false), 0.2),
+                new(Item("E0100", "meaning"), 0.3),
+            ]);
 
         Assert.Equal(["E0100", "E0135", "A0428"], fused.Select(i => i.Code));
         Assert.Equal(["prefix", "similar", "meaning"], fused.Select(i => i.Matched));
@@ -291,7 +433,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     // The deployments the active index's queries go to: the model that built it.
     private async Task<IReadOnlyList<string>> DeploymentsQueriedAsync()
     {
-        await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken);
+        await Search().CodesAsync("stick", Date, levelOne: true, TestContext.Current.CancellationToken);
         await using var connection = await _database.Source.OpenConnectionAsync();
         return [.. await connection.QueryAsync<string>("SELECT DISTINCT deployment FROM ops.ai_usage WHERE feature = 'search'")];
     }

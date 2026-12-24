@@ -720,7 +720,7 @@
           "ApiEndpoints"
         ],
         "summary": "Explain a code\u0027s description in plain language (people only)",
-        "description": "Labeled AI explanation, beside the CMS description it explains and that description\u0027s source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.",
+        "description": "Labeled AI explanation, beside the description it explains and that description\u0027s source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9726,7 +9726,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11)."
+            "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11)."
           }
         }
       },
@@ -10077,6 +10077,7 @@
           "text",
           "original",
           "originalType",
+          "originalPublisher",
           "source",
           "cached",
           "promptVersion"
@@ -10095,11 +10096,15 @@
           },
           "original": {
             "type": "string",
-            "description": "The CMS description explained, unchanged."
+            "description": "The description explained, unchanged."
           },
           "originalType": {
             "type": "string",
-            "description": "long or short."
+            "description": "long, medium or short."
+          },
+          "originalPublisher": {
+            "type": "string",
+            "description": "Who published the original: CMS; AMA for one from a CPT file an Admin uploaded; ADA for a dental code\u0027s."
           },
           "source": {
             "description": "Where the original came from.",

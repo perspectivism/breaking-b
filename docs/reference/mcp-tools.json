@@ -5184,7 +5184,7 @@
                           "type": "string"
                         },
                         "source": {
-                          "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11).",
+                          "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11).",
                           "type": "string"
                         }
                       },
@@ -5318,7 +5318,7 @@
                           "type": "string"
                         },
                         "source": {
-                          "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11).",
+                          "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11).",
                           "type": "string"
                         }
                       },

@@ -68,6 +68,9 @@ public sealed class Artifact
     /// <summary>Whether the rows published from the file include its dental rows (CPT-11).</summary>
     public bool DentalPublished { get; init; }
 
+    /// <summary>Whether the rows published from the file include its descriptions of Level I codes (CPT-02).</summary>
+    public bool LevelOneDescriptions { get; init; }
+
     /// <summary>The archived copy.</summary>
     public string ArchivedSha256 => FilteredSha256 ?? Sha256;
 }

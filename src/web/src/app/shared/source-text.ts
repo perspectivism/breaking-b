@@ -30,7 +30,7 @@ export function sourceText(
     case 'file':
       return [
         releaseText(source.title, source.dataset, source.release, source.effective),
-        source.file && `${source.file} row ${String(source.row ?? '')}`,
+        source.file && (source.row ? `${source.file} row ${String(source.row)}` : source.file),
       ]
         .filter(Boolean)
         .join(', ');

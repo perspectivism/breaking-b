@@ -1077,6 +1077,30 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((reclassified > (0)::numeric))`
 - `CHECK ((wage_index > (0)::numeric))`
 
+### ref.level_one_description
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `short_description` | text |  |  |
+| `long_description` | text |  |  |
+| `search_words` | tsvector |  | `generated: to_tsvector('english'::regconfig, ((COALESCE(long_description, ''::text) \|\| ' '::text) \|\| COALESCE(short_description, ''::text)))` |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((code ~ '^[0-9]{4}[0-9A-Z]$'::text))`
+- `INDEX btree (code text_pattern_ops)`
+- `INDEX gin ((((COALESCE(long_description, ''::text) || ' '::text) || COALESCE(short_description, ''::text))) gin_trgm_ops)`
+- `INDEX btree (release_id)`
+- `INDEX gin (search_words)`
+
 ### ref.opps_apc
 
 | Column | Type | Required | Default |
@@ -1729,6 +1753,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `dental_published` | boolean | yes | `false` |
 | `unfiltered_licensed` | boolean | yes | `false` |
 | `level_one_published` | boolean | yes | `false` |
+| `level_one_descriptions` | boolean | yes | `false` |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (release_id, sha256)`
@@ -2057,16 +2082,19 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | --- | --- | --- | --- |
 | `code` | text | yes |  |
 | `description_sha256` | text | yes |  |
-| `release_id` | uuid | yes |  |
+| `release_id` | uuid |  |  |
 | `prompt_version` | text | yes |  |
 | `deployment` | text | yes |  |
 | `model_version` | text |  |  |
 | `text` | text | yes |  |
 | `created_at` | timestamp with time zone | yes |  |
+| `upload_id` | uuid |  |  |
 
-- `PRIMARY KEY (code, description_sha256, release_id, prompt_version)`
+- `UNIQUE NULLS NOT DISTINCT (code, description_sha256, release_id, upload_id, prompt_version)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id) ON DELETE CASCADE`
+- `FOREIGN KEY (upload_id) REFERENCES ops.cpt_upload(id) ON DELETE CASCADE`
 - `CHECK (((length(text) >= 1) AND (length(text) <= 1000)))`
+- `CHECK (((release_id IS NULL) <> (upload_id IS NULL)))`
 - `CHECK ((description_sha256 ~ '^[0-9a-f]{64}$'::text))`
 
 ### search.cpt_description
@@ -2077,6 +2105,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `code` | text | yes |  |
 | `type` | text | yes |  |
 | `body` | text | yes |  |
+| `search_words` | tsvector |  | `generated: to_tsvector('english'::regconfig, body)` |
 
 - `PRIMARY KEY (upload_id, code, type)`
 - `FOREIGN KEY (upload_id) REFERENCES ops.cpt_upload(id) ON DELETE CASCADE`
@@ -2085,7 +2114,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((type = ANY (ARRAY['long'::text, 'medium'::text, 'short'::text])))`
 - `INDEX gin (body gin_trgm_ops)`
 - `INDEX btree (code text_pattern_ops)`
-- `INDEX gin (to_tsvector('english'::regconfig, body))`
+- `INDEX gin (search_words)`
 
 ### search.document_chunk
 
@@ -2151,6 +2180,21 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((publisher_kind = ANY (ARRAY['cms'::text, 'contractor'::text, 'other'::text])))`
 - `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
 - `INDEX btree (url, retrieved_at DESC)`
+
+### search.licensed_code_embedding
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `index_id` | uuid | yes |  |
+| `code` | text | yes |  |
+| `text_sha256` | text | yes |  |
+| `embedding` | halfvec(1536) | yes |  |
+
+- `PRIMARY KEY (index_id, code, text_sha256)`
+- `FOREIGN KEY (index_id) REFERENCES search.embedding_index(id) ON DELETE CASCADE`
+- `CHECK ((code ~ '^([0-9]{4}[0-9A-Z]|D[0-9]{4})$'::text))`
+- `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `INDEX hnsw (embedding halfvec_cosine_ops)`
 
 ### search.lookup_finding
 

@@ -89,12 +89,12 @@ Full text: [Spec 2, section 6](../../specs/02-application/spec.md#6-code-sets-an
 | CODE-02 | Level I content only from the licensed sources | Synthetic Level I-shaped rows in a Level II file are dropped and reported |
 | CODE-03 | The HCPCS file parsed from its published layout by a declarative mapping | A layout fixture parses; a layout mismatch holds the release |
 | CODE-04 | Codes validated on the date of service | A code is refused before its add date and after its end date, with the versions recorded |
-| CODE-05 | Descriptions stored separately and all searchable | One result per code whichever description matched; none is overwritten |
+| CODE-05 | Descriptions stored separately and all searchable | One result per code whichever description matched, by words or by meaning; none is overwritten; Level I descriptions are embedded only while AI use of CPT covers Foundry |
 | CODE-06 | Coverage indicator shown as general information | Quoted label with source and date; absent from search; changes no amount |
 | CODE-07 | A code's own coding edits shown on the worksheet line | MUE and add-on facts by setting and date with release and row, or why none; no PTP list; absent from search; Level I only with CPT content; changes no amount |
 | CPT-01 | None mode is the default | A new instance serves no Level I content in any channel |
-| CPT-02 | Download mode uses CMS pricing files | After acceptance, covered files load with Level I rows |
-| CPT-03 | Upload mode adds licensed descriptions | Uploads add and never replace descriptions; a passing year never disables one; unknown codes show "not priced by Medicare" |
+| CPT-02 | Download mode takes codes and descriptions from CMS pricing files | After acceptance, covered files load with Level I rows, and every code the physician and laboratory schedules price has a description |
+| CPT-03 | Upload mode adds licensed descriptions | Uploads add and never replace descriptions; a passing year never disables one; the date of service chooses among several editions; unknown codes show "not priced by Medicare" |
 | CPT-04 | Licensed modes need recorded attestations | Neither mode enables with a box unticked; who, when and the text version are stored; changed text asks again |
 | CPT-05 | AI use of CPT is separate and off, per destination | Each destination is refused without its own line; on, only the attested ones receive content |
 | CPT-06 | One action removes CPT content and everything derived | No Level I row, embedding, cache entry or original remains; checksums do |

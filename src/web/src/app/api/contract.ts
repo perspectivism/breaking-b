@@ -3838,7 +3838,7 @@ export interface paths {
     put?: never;
     /**
      * Explain a code's description in plain language (people only)
-     * @description Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
+     * @description Labeled AI explanation, beside the description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
      */
     post: {
       parameters: {
@@ -8362,7 +8362,7 @@ export interface components {
       status?: string;
     };
     DescriptionItem: {
-      /** @description Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). */
+      /** @description Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). */
       source: string;
       text: string;
       /** @description long, medium or short. */
@@ -8461,9 +8461,11 @@ export interface components {
       /** @description Always "AI explanation". */
       label: string;
       model?: null | string;
-      /** @description The CMS description explained, unchanged. */
+      /** @description The description explained, unchanged. */
       original: string;
-      /** @description long or short. */
+      /** @description Who published the original: CMS; AMA for one from a CPT file an Admin uploaded; ADA for a dental code's. */
+      originalPublisher: string;
+      /** @description long, medium or short. */
       originalType: string;
       promptVersion: string;
       /** @description Where the original came from. */

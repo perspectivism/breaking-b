@@ -127,7 +127,7 @@ An 835 remittance advice attached to an 837P or 837I job is compared with the jo
 - When the answer needed other inputs, `priceAgain` holds the change and the engine's `result`, a full price result, or a `problem` saying why it could not be priced.
 - When AI cannot answer, `503` with type `/problems/ai-unavailable` and `reason`: `off`, `not_connected`, `signed_out`, `cpt`, `blocked` (Foundry's safety checks took the input for a prompt attack), `busy` or `failed`; only `busy` and `failed` carry `Retry-After`. Pricing never depends on AI.
 
-`POST /api/v1/codes/explain` with `code` and `date` (today when left out) rewrites the CMS description in effect on that date in plain language, also for people only. The answer, labeled `AI explanation`, carries the `original` description unchanged with its `source`; an explanation is written once per code, description, release and prompt version, and `cached` says it was. A code with no loaded description is `404` with `reason` `no_description`. A reply that adds a web address or a dollar amount is not shown: `503` with `reason` `failed`.
+`POST /api/v1/codes/explain` with `code` and `date` (today when left out) rewrites the description shown for that date in plain language, also for people only. The answer, labeled `AI explanation`, carries the `original` description unchanged with its `source`; an explanation is written once per code, description, release and prompt version, and `cached` says it was. A code with no loaded description is `404` with `reason` `no_description`. A reply that adds a web address or a dollar amount is not shown: `503` with `reason` `failed`.
 
 What is sent, and the safeguards: [AI design](specification/ai.md#asking-about-a-price).
 

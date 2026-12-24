@@ -60,7 +60,7 @@ internal sealed class StagingTable
                 await copy.WriteAsync(range, NpgsqlDbType.DateRange, cancellationToken);
                 foreach (var column in Target.Columns)
                 {
-                    switch (record.Fields[column.Name].Value)
+                    switch (record.Fields.GetValueOrDefault(column.Name).Value)
                     {
                         case DateOnly date:
                             await copy.WriteAsync(date, NpgsqlDbType.Date, cancellationToken);
@@ -77,7 +77,7 @@ internal sealed class StagingTable
                     }
                 }
 
-                var notApplicable = Target.Columns.Select(c => c.Name).Where(c => record.Fields[c].Kind == ValueKind.NotApplicable).ToArray();
+                var notApplicable = Target.Columns.Select(c => c.Name).Where(c => record.Fields.TryGetValue(c, out var value) && value.Kind == ValueKind.NotApplicable).ToArray();
                 await copy.WriteAsync(notApplicable, NpgsqlDbType.Array | NpgsqlDbType.Text, cancellationToken);
                 await copy.WriteAsync(artifact, NpgsqlDbType.Uuid, cancellationToken);
                 await copy.WriteAsync(file.Member, NpgsqlDbType.Text, cancellationToken);

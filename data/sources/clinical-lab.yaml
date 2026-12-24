@@ -1,5 +1,5 @@
 dataset: clinical-lab
-version: 2
+version: 3
 title: Clinical laboratory fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files
@@ -40,3 +40,18 @@ files:
         { column: INDICATOR, type: choice, values: { "L": "L", "N": "N" } }
       rate: { column: RATE, type: money }
     ignore: [EXTENDEDLONGDESC, LONGDESC, SHORTDESC, YEAR]
+  # The CPT codes' descriptions (CPT-02), kept only while a CPT license is accepted. The extended long description tells
+  # apart codes whose long one, at most 80 characters, reads the same. The Level II codes' come from the HCPCS file.
+  - table: level_one_description
+    member: '(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    only: levelOne
+    fields:
+      code: { column: HCPCS, type: code }
+      modifier: { column: MOD, type: modifier, blankIsNone: true }
+      short_description:
+        { column: SHORTDESC, type: description, blankIsMissing: true }
+      long_description:
+        { column: EXTENDEDLONGDESC, type: description, blankIsMissing: true }
+    ignore: [EFF_DATE, INDICATOR, LONGDESC, RATE, YEAR]
