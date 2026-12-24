@@ -114,7 +114,7 @@ screenshots:
     state: An Admin on an instance not yet set up, on its first page, with the CPT license's synthetic text open.
     viewport: 1280
     theme: light
-    alt: "First-run setup's first page: each of the five licenses by name, the CPT license's coverage, statements and synthetic text open under Read the license and what you confirm, then the Accept all and start pricing button and, under it, how far the load of Medicare's prices is, with the time left and the step it is on."
+    alt: "First-run setup's first page: each of the five licenses by name, the CPT license's coverage, statements and synthetic text open under Read the license and what you confirm, then the Accept all and start pricing button, a short list of what it turns on, and how many of Medicare's price lists are ready, with what happens to the others."
     usedIn:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png
