@@ -116,8 +116,14 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(0);
         Assert.Equal(0, requests());
 
+        // A new line starts afresh: the estimate is gone, not only out of sight.
         await page.WaitForTimeoutAsync(600);
         await AddLineAsync(page);
+        await Expect(page.Locator(".line")).ToHaveCountAsync(1);
+        await Expect(panel).Not.ToContainTextAsync("$");
+        await Expect(panel).Not.ToContainTextAsync("Changes pending");
+        await Expect(page.Locator("#price")).ToHaveTextAsync("Price claim");
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(0);
         await FillLineAsync(page, 1, Cane, "NU");
         await page.Locator("#price").ClickAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
@@ -447,11 +453,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         // Removing the last line moves focus to Add a line, where the second press adds nothing and a later one acts.
         await page.WaitForTimeoutAsync(600);
         await page.Keyboard.PressAsync("Enter");
-        await page.WaitForTimeoutAsync(200);
-        await Expect(page.Locator("#add-line")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
         await page.WaitForTimeoutAsync(300);
         await Expect(page.Locator(".line")).ToHaveCountAsync(0);
+        await Expect(page.Locator("#add-line")).ToBeFocusedAsync();
         await page.WaitForTimeoutAsync(600);
         await page.Keyboard.PressAsync("Enter");
         await Expect(page.Locator(".line")).ToHaveCountAsync(1);
@@ -1545,7 +1550,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     {
         var page = await OpenAsync(width);
         var where = page.Locator(".zip-where");
+        var below = page.Locator(".advanced");
         var heights = new List<double> { (await where.BoundingBoxAsync())!.Height };
+        var tops = new List<double> { (await below.BoundingBoxAsync())!.Y };
         var release = new TaskCompletionSource();
         var fail = false;
         object? located = null;
@@ -1568,16 +1575,19 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         await Expect(page.GetByText("Looking up this ZIP code")).ToBeVisibleAsync();
         heights.Add((await where.BoundingBoxAsync())!.Height);
+        tops.Add((await below.BoundingBoxAsync())!.Y);
         release.SetResult();
         await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
         heights.Add((await where.BoundingBoxAsync())!.Height);
+        tops.Add((await below.BoundingBoxAsync())!.Y);
         // A real ZIP code: who the contractor is comes with its number, the longest name included.
         foreach (var (zip, state, number, name) in new[] { ("53140", "WI", "06302", "National Government Services"), ("50309", "IA", "05102", "WPS Government Health Administrators") })
         {
             located = new { status = "found", zip, state, contractor = number, contractorName = name, locality = "00", area = "urban", reason = (object?)null, nearby = Array.Empty<object>() };
             await page.GetByLabel("ZIP code").FillAsync(zip);
-            await Expect(where).ToContainTextAsync($"State {state} · locality 00 · Medicare contractor: {name} ({number})");
+            await Expect(where).ToContainTextAsync($"State {state} · locality 00 · Part A/B contractor: {name} ({number})");
             heights.Add((await where.BoundingBoxAsync())!.Height);
+            tops.Add((await below.BoundingBoxAsync())!.Y);
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)
             {
                 await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"contractor-{state}-{width}.png") });
@@ -1590,6 +1600,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByText("The ZIP code lookup failed.")).ToBeVisibleAsync();
         heights.Add((await where.BoundingBoxAsync())!.Height);
         Assert.True(heights.All(h => Math.Abs(h - heights[0]) < 1), $"Heights at {width} px: {string.Join(", ", heights)}");
+        Assert.True(tops.All(y => Math.Abs(y - tops[0]) < 1), $"What stands below moved at {width} px: {string.Join(", ", tops)}");
     }
 
     // Search chosen while pricing adds nothing and says so in its field (SRCH-01).

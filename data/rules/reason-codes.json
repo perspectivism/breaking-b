@@ -211,6 +211,12 @@
       "nextSteps": []
     },
     {
+      "code": "claim_repeated",
+      "text": "More than one of your claims could match this payment, so no comparison is shown. If you sent a claim again, leave out the one Medicare did not answer.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "claims_not_linked",
       "text": "Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably.",
       "appliesTo": ["check"],

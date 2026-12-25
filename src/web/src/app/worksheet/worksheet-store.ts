@@ -212,10 +212,8 @@ export class WorksheetStore {
           },
         ];
   });
-  /** The estimate to show: none once every line is removed, since it is then of nothing (WS-07). */
-  readonly shown = computed(() => (this.worksheet().lines.length > 0 ? this.priced() : null));
   /** Price claim before the first result, Reprice claim after (WS-07). */
-  readonly action = computed(() => (this.shown() ? 'Reprice claim' : 'Price claim'));
+  readonly action = computed(() => (this.priced() ? 'Reprice claim' : 'Price claim'));
   readonly current = computed(() => !!this.priced() && !this.markers().pending);
   /** Whether leaving the page loses edits nothing else keeps: upload-marked or unsaved input (WS-07). */
   readonly leaveWarning = computed(
@@ -290,6 +288,11 @@ export class WorksheetStore {
     if (after.lines.length > 0) {
       this.clearedFrom = null;
       this.cleared.set(false);
+    } else {
+      // An estimate is of the lines it priced: with the last one removed it is of nothing, and a new line starts afresh.
+      this.priced.set(null);
+      this.accepted.set([]);
+      this.changedAmounts.set(new Set());
     }
   }
 

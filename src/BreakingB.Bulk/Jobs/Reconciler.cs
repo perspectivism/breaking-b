@@ -18,7 +18,14 @@ namespace BreakingB.Bulk.Jobs;
 public sealed record ReportedAdjustment(string Group, string Reason, string Amount, string? Quantity, string? Meaning);
 
 /// <summary>The priced line a report row names: its place in the job and the inputs it was priced from.</summary>
-public sealed record PricedSide(int Claim, int Line, string Code, IReadOnlyList<string> Modifiers, DateOnly? DateOfService, string? Charge, string? Units);
+public sealed record PricedSide(int Claim, int Line, string Code, IReadOnlyList<string> Modifiers, DateOnly? DateOfService, string? Charge, string? Units)
+{
+    [System.ComponentModel.Description("The claim file the claim is in, in the order they were added; null when the job has one.")]
+    public int? File { get; init; }
+
+    [System.ComponentModel.Description("The claim's number in that file; null when the job has one.")]
+    public int? FileClaim { get; init; }
+}
 
 /// <summary>The remittance line a report row names, with its claim's status, adjustments and remarks, all as reported.</summary>
 public sealed record RemittanceSide
@@ -177,6 +184,9 @@ internal sealed class ClaimNumbers
 
     /// <summary>How many of the job's claims a remittance claim with this number could answer.</summary>
     public int Claims(string remittance) => _claims.GetValueOrDefault(remittance) + _shortened.GetValueOrDefault(remittance).Count;
+
+    /// <summary>Whether a remittance claim that answers a claim with this number could answer another of the job's too.</summary>
+    public bool Repeated(string claim) => Claims(_remittances.ContainsKey(claim) ? claim : Shorten(claim)) > 1;
 
     /// <summary>The number of the one remittance claim that answers a claim with this one, when neither could match another; else null.</summary>
     public string? Answer(string claim)
@@ -375,7 +385,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         if (numbers.Answer(number) is not { } answer || !remittances.TryGetValue(answer, out var stored))
         {
-            return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "remittance claim")), lease))];
+            return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, Uncertain(numbers.Repeated(number)), lease))];
         }
 
         var claim = stored.Fields!;
@@ -483,7 +493,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             Kind = "matched",
             Status = Body(ReasonCodes.NeedsReview),
             ControlNumber = line.ControlNumber,
-            Priced = Side(line),
+            Priced = Side(line, lease),
             Remittance = Side(stored, claim, remittance),
             PublishedAsOf = lease.PublishedAsOf,
             BundleId = priced.BundleId,
@@ -715,12 +725,16 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         var (status, why) = numbers.Claims(number) == 0
             ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceClaimUnmatched))
-            : (ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "claim")));
+            : (ReasonCodes.NeedsReview, Uncertain(numbers.Claims(number) > 1));
         foreach (var line in stored.Fields!.Lines)
         {
             yield return Remitted(stored, stored.Fields, line, status, why, lease);
         }
     }
+
+    /// <summary>Why a claim is matched to none: the job has it more than once, as when it was sent again, or the remittances do.</summary>
+    private static ReasonBody Uncertain(bool repeated) =>
+        repeated ? Body(ReasonCodes.ClaimRepeated) : Body(ReasonCodes.MatchUncertain, ("what", "remittance claim"));
 
     private static ReconciliationResult Alone(InputRow line, string status, ReasonBody why, ReconciliationLease lease) => new()
     {
@@ -728,7 +742,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         Status = Body(status),
         Reasons = [why],
         ControlNumber = line.ControlNumber,
-        Priced = Side(line),
+        Priced = Side(line, lease),
         PublishedAsOf = lease.PublishedAsOf,
     };
 
@@ -742,8 +756,17 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         PublishedAsOf = lease.PublishedAsOf,
     };
 
-    private static PricedSide Side(InputRow line) =>
-        new(line.Claim, line.Line, line.Fields.Code, line.Fields.Modifiers, line.Fields.DateOfService, line.Fields.Charge, line.Fields.Units);
+    private static PricedSide Side(InputRow line, ReconciliationLease lease)
+    {
+        var side = new PricedSide(line.Claim, line.Line, line.Fields.Code, line.Fields.Modifiers, line.Fields.DateOfService, line.Fields.Charge, line.Fields.Units);
+        if (lease.ClaimFiles is not { Length: > 0 } starts)
+        {
+            return side;
+        }
+
+        var before = starts.Count(s => s <= line.Claim);
+        return side with { File = before + 1, FileClaim = line.Claim - (before == 0 ? 1 : starts[before - 1]) + 1 };
+    }
 
     private static RemittanceSide Side(StoredRemittance stored, RemittanceClaim claim, RemittanceLine line) => new()
     {

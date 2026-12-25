@@ -16,9 +16,10 @@ namespace BreakingB.Admin;
 /// <param name="EarlierYears">The years before this one whose files are still to come: they load after everything for this year.</param>
 /// <param name="EarlierPercent">The part of those years' files that is in, from 0 to 100.</param>
 /// <param name="NextYear">Next year, once Medicare has published prices for it; null before.</param>
+/// <param name="Year">This year, in UTC as every date here, whose prices load first.</param>
 /// <param name="Left">The datasets not done yet, with about how many minutes until each is; null while that is not known.</param>
 public sealed record LoadProgress(
-    int Files, int Done, int Total, int Percent, int? MinutesLeft, (string Id, string Title)? Current, bool Saving, bool Checking, IReadOnlyList<int> EarlierYears, int EarlierPercent, int? NextYear, IReadOnlyDictionary<string, int?> Left)
+    int Files, int Done, int Total, int Percent, int? MinutesLeft, (string Id, string Title)? Current, bool Saving, bool Checking, IReadOnlyList<int> EarlierYears, int EarlierPercent, int? NextYear, int Year, IReadOnlyDictionary<string, int?> Left)
 {
     // What payment systems price from (ENG-11), that of most claims first, which every other dataset is checked against: a
     // first load makes each system ready as early as it can.
@@ -103,7 +104,7 @@ public sealed record LoadProgress(
         var (earlier, earlierPercent) = await EarlierYearsAsync(connection, now.Year);
         return new LoadProgress(
             files, datasets.Count(d => d.Done), datasets.Count, percent, left.Count == 0 ? null : left.Values.Max(), current.Id is null ? null : (current.Id, current.Title), saving,
-            datasets.Any(d => d.Checked || d.Listed is not null), earlier, earlierPercent, await NextYearAsync(connection, now.Year + 1), left);
+            datasets.Any(d => d.Checked || d.Listed is not null), earlier, earlierPercent, await NextYearAsync(connection, now.Year + 1), now.Year, left);
     }
 
     // Only what prices are read from says so: a fiscal year's wage index comes out months before.

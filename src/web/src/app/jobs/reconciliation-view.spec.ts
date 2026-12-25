@@ -31,6 +31,8 @@ const row: Schemas['ReconciliationResult'] = {
     dateOfService: '2026-08-01',
     charge: '45',
     units: '3',
+    file: null,
+    fileClaim: null,
   },
   remittance: {
     file: 1,
@@ -226,6 +228,12 @@ describe('reconciliation view', () => {
     expect(rowPlace({ ...row, remittance: null })).toEqual([
       '2026-08-01',
       'Claim 1 of the job, line 2',
+    ]);
+    // A job of several claim files says which one, so a claim sent twice is found in both.
+    const priced = row.priced && { ...row.priced, claim: 4, file: 2, fileClaim: 1 };
+    expect(rowPlace({ ...row, remittance: null, priced })).toEqual([
+      '2026-08-01',
+      'Claim file 2, claim 1, line 2',
     ]);
     expect(rowPlace({ ...row, priced: null })).toEqual(['835 file 1, claim 4, line 1']);
     expect(rowCode(row)).toBe('J0739 JW');

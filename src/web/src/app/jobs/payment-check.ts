@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
@@ -7,7 +7,7 @@ import { bringIntoView } from '../shared/bring-into-view';
 import { jobMostBytes, mostPayments } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
-import { type FileKind, fileKind, namedProblem, sameBytes } from './claim-files';
+import { type FileKind, distinctNames, fileKind, namedProblem, sameBytes } from './claim-files';
 import { JobsApi } from './jobs-api';
 
 /** A file chosen, with what it is. */
@@ -50,9 +50,9 @@ interface Chosen {
                 <ul class="chosen" [attr.aria-labelledby]="part.id">
                   @for (c of list; track c.file) {
                     <li>
-                      <span>{{ c.file.name }}</span>
+                      <span>{{ name(c) }}</span>
                       <button type="button" class="link" [disabled]="sending()" (click)="remove(c)">
-                        Remove<span class="visually-hidden"> {{ c.file.name }}</span>
+                        Remove<span class="visually-hidden"> {{ name(c) }}</span>
                       </button>
                     </li>
                   }
@@ -128,6 +128,31 @@ export class PaymentCheck {
   // replaced without adding the claims twice.
   private key = crypto.randomUUID();
   private job: string | null = null;
+  private left = false;
+
+  constructor() {
+    // Left without a comparison, the job made from the claims is of no use to anyone. While files are still being sent
+    // it goes on: the payment check is then in the list of jobs, or, if a file is refused, deleted there.
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+      if (this.sending() === null) {
+        this.discard();
+      }
+    });
+  }
+
+  private discard(): void {
+    if (this.job !== null) {
+      this.api.delete(this.job).subscribe({ error: () => undefined });
+      this.job = null;
+    }
+  }
+
+  /** A file's name, with a number where another file has the same one. */
+  protected name(chosen: Chosen): string {
+    const all = this.chosen();
+    return distinctNames(all.map((c) => c.file.name))[all.indexOf(chosen)] ?? chosen.file.name;
+  }
 
   protected files(payments: boolean): readonly Chosen[] {
     return this.chosen().filter((c) => (c.kind === '835') === payments);
@@ -200,10 +225,7 @@ export class PaymentCheck {
     const [was, now] = [claims(this.chosen()), claims(list)];
     if (was.length !== now.length || was.some((c, i) => c !== now[i])) {
       this.key = crypto.randomUUID();
-      if (this.job !== null) {
-        this.api.delete(this.job).subscribe({ error: () => undefined });
-        this.job = null;
-      }
+      this.discard();
     }
     this.chosen.set(list);
   }
@@ -229,7 +251,7 @@ export class PaymentCheck {
       return 'The claim files come to more than 100 MB. Compare them in smaller groups.';
     }
     if (large) {
-      return `${large.file.name} is larger than 100 MB, the most a payment file can be.`;
+      return `${this.name(large)} is larger than 100 MB, the most a payment file can be.`;
     }
     return payments.length > mostPayments
       ? `Compare at most ${String(mostPayments)} payment files at a time.`
@@ -247,7 +269,7 @@ export class PaymentCheck {
       return;
     }
     const claims = this.files(false).map((c) => c.file);
-    const names = claims.map((f) => f.name);
+    const names = this.files(false).map((c) => this.name(c));
     let job: Schemas['JobBody'];
     this.sending.set('Reading the claims…');
     try {
@@ -272,16 +294,16 @@ export class PaymentCheck {
       );
       return;
     }
-    for (const { file } of this.files(true)) {
+    for (const payment of this.files(true)) {
       this.sending.set('Reading the payment…');
       try {
-        await firstValueFrom(this.api.attach(job.id, file));
+        await firstValueFrom(this.api.attach(job.id, payment.file));
       } catch (error) {
         const said = detail(error);
         this.fail(
           said === null
-            ? `${file.name} could not be added. Check your connection, then choose Compare payments again.`
-            : `${file.name}: ${said}`,
+            ? `${this.name(payment)} could not be added. Check your connection, then choose Compare payments again.`
+            : `${this.name(payment)}: ${said}`,
         );
         return;
       }
@@ -298,11 +320,18 @@ export class PaymentCheck {
         // The job's own page offers it again.
       }
     }
-    await this.router.navigate(['/jobs', job.id]);
+    this.job = null;
+    if (!this.left) {
+      await this.router.navigate(['/jobs', job.id]);
+    }
   }
 
   private fail(text: string): void {
     this.sending.set(null);
+    if (this.left) {
+      this.discard();
+      return;
+    }
     this.problem.set(text);
     this.toProblem();
   }

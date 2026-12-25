@@ -218,6 +218,10 @@ public static class JobStore
     public static async Task SetFormatAsync(NpgsqlConnection connection, Guid job, string format) =>
         await connection.ExecuteAsync("UPDATE job.job SET format = @format WHERE id = @job", new { format, job });
 
+    /// <summary>Keeps where each claim file after the first begins, for a job of several (RCN-01).</summary>
+    public static async Task SetFilesAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<int> starts) =>
+        await connection.ExecuteAsync("UPDATE job.job SET claim_files = @starts WHERE id = @job", new { starts = starts.ToArray(), job });
+
     /// <summary>
     /// The file was read: the job waits for review, or is queued at once with the data then in use pinned. False when
     /// the job is no longer being read, as when it was deleted meanwhile.

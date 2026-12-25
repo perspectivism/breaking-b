@@ -292,7 +292,13 @@ export function rowPlace(row: Schemas['ReconciliationResult']): string[] {
   }
   return [
     day ?? '',
-    priced ? `Claim ${String(priced.claim)} of the job, line ${String(priced.line)}` : '',
+    priced
+      ? `${
+          priced.file === null
+            ? `Claim ${String(priced.claim)} of the job`
+            : `Claim file ${String(priced.file)}, claim ${String(priced.fileClaim)}`
+        }, line ${String(priced.line)}`
+      : '',
     paid
       ? `835 file ${String(paid.file)}, claim ${String(paid.claim)}` +
         (paid.line === null || paid.line === undefined ? '' : `, line ${String(paid.line)}`)

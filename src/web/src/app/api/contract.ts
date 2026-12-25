@@ -7953,6 +7953,8 @@ export interface components {
       /** @description Batch jobs queued and running. */
       jobs: components['schemas']['JobCounts'];
       nextChecks: components['schemas']['NextCheck'][];
+      /** @description Releases on hold that need an Admin, by dataset: the ones the warnings count. */
+      onHold: components['schemas']['HeldRelease'][];
       warnings: components['schemas']['Warning'][];
     };
     AiLine: {
@@ -8663,6 +8665,12 @@ export interface components {
       sources: components['schemas']['GlossarySource'][];
       term: string;
     };
+    HeldRelease: {
+      dataset: string;
+      release: string;
+      /** @description Whether it waits only for a license nobody has accepted. */
+      waitsForLicense: boolean;
+    };
     HospitalItem: {
       cbsa: string;
       ccn: string;
@@ -9121,9 +9129,9 @@ export interface components {
     LocationResponse: {
       /** @description For ambulances: urban, rural or super_rural. */
       area: null | string;
-      /** @description The Medicare contractor's number. */
+      /** @description The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC. */
       contractor: null | string;
-      /** @description The company that is the Medicare contractor, from CMS's list of them; null for a number the list does not explain. */
+      /** @description The company that is that contractor, from CMS's list of them; null for a number the list does not explain. */
       contractorName: null | string;
       /** @description The Medicare locality's number. */
       locality: null | string;
@@ -9460,6 +9468,16 @@ export interface components {
       code: string;
       /** Format: date */
       dateOfService: null | string;
+      /**
+       * Format: int32
+       * @description The claim file the claim is in, in the order they were added; null when the job has one.
+       */
+      file?: null | number | string;
+      /**
+       * Format: int32
+       * @description The claim's number in that file; null when the job has one.
+       */
+      fileClaim?: null | number | string;
       /** Format: int32 */
       line: number | string;
       modifiers: string[];
@@ -9986,6 +10004,11 @@ export interface components {
        * @description Datasets in all, without paused ones; 0 until Breaking B has begun.
        */
       total: number | string;
+      /**
+       * Format: int32
+       * @description The year whose prices load first: this one, in Coordinated Universal Time (UTC).
+       */
+      year: number | string;
     };
     SetupResponse: {
       ai: components['schemas']['AiSettings'];

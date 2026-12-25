@@ -557,7 +557,7 @@ It opens on one page with one main button (ADM-10):
 | - <that Medicare's own payment lists are used>                               |
 | To decide each of these yourself, choose licenses and settings. You can      |
 | also change them later under Administration.                                 |
-| Loading Medicare's prices: 2026 now, 2025 next       About <n> minutes left  |
+| Loading 2026 prices, then 2025                       About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
 | <that you can start right away>                                              |
@@ -568,7 +568,7 @@ The button waits until every license's text has been read, which comes before an
 
 ```text
 +------------------------------------------------------------------------------+
-| Loading Medicare's prices: 2026 now, 2025 next       About <n> minutes left  |
+| Loading 2026 prices, then 2025                       About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
 | > <n> of <n> Medicare price lists are ready to use.                          |

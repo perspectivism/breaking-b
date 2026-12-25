@@ -11,7 +11,14 @@ import { Late } from './late';
 import { when } from '../shared/when';
 import { today } from '../worksheet/model';
 import { gaps, spansText } from './spans';
-import { aiAnswer, filesAnswer, pricingAnswer, problemsFirst, undecided } from './status-answers';
+import {
+  aiAnswer,
+  filesAnswer,
+  heldText,
+  pricingAnswer,
+  problemsFirst,
+  undecided,
+} from './status-answers';
 
 /** How often a check someone asked for is followed, in milliseconds. */
 const followEvery = 5000;
@@ -128,7 +135,7 @@ const followEvery = 5000;
             <thead>
               <tr>
                 <th scope="col">Dataset</th>
-                <th scope="col">Releases</th>
+                <th scope="col">In use</th>
                 <th scope="col">Last checked</th>
                 <th scope="col">Next check</th>
               </tr>
@@ -138,8 +145,11 @@ const followEvery = 5000;
                 <tr>
                   <th scope="row">
                     {{ d.title }}
-                    @if (d.heldSince) {
-                      <app-status kind="caution">Held since {{ d.heldSince }}</app-status>
+                    @if (held(s, d.dataset); as text) {
+                      <div>
+                        <app-status kind="caution">{{ text }}</app-status>
+                        <a class="follow" routerLink="/admin/releases">See why</a>
+                      </div>
                     }
                     @for (f of findings(s, d.dataset); track f.release) {
                       <div>
@@ -396,6 +406,7 @@ export class StatusPage {
 
   protected readonly problemsFirst = problemsFirst;
   protected readonly files = filesAnswer;
+  protected readonly held = heldText;
   protected readonly pricing = (status: Schemas['AdminStatus']) =>
     pricingAnswer(status, today(), systemName);
   protected readonly aiState = (status: Schemas['AdminStatus']) => aiAnswer(status.ai);

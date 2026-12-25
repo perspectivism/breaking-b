@@ -272,6 +272,11 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
                 """);
             var said = Assert.Single(await OnHoldAsync());
             Assert.Matches("^[0-9]+ of Medicare's files are on hold and may need you\\.$", said);
+
+            // Each is named, so the Medicare files row counts the same ones.
+            var held = (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("onHold").EnumerateArray().Where(h => h.GetProperty("dataset").GetString() == "on-hold").ToList();
+            Assert.Equal(["Synthetic hold approval", "Synthetic hold layout", "Synthetic hold validation"], held.Select(h => h.GetProperty("release").GetString()));
+            Assert.All(held, h => Assert.False(h.GetProperty("waitsForLicense").GetBoolean()));
         }
         finally
         {
@@ -695,7 +700,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         BreakingB.Engine.SystemDates[] systems = [new("dmepos", ["dmepos"], []), new("opps", ["opps"], []), new("asc", ["asc"], [])];
         var reads = new Dictionary<string, IReadOnlyList<string>> { ["dmepos"] = ["dmepos"], ["opps"] = ["opps", "ioce", "opsf"], ["asc"] = ["asc", "ioce"] };
         var load = new LoadProgress(
-            2, 2, 5, 40, 9, ("asc", "Synthetic"), false, true, [2025], 0, null, new Dictionary<string, int?> { ["asc"] = 2, ["ioce"] = 5, ["opsf"] = 9 });
+            2, 2, 5, 40, 9, ("asc", "Synthetic"), false, true, [2025], 0, null, 2026, new Dictionary<string, int?> { ["asc"] = 2, ["ioce"] = 5, ["opsf"] = 9 });
 
         var bar = Endpoints.SetupProgress.Of(load, systems, new HashSet<string> { "dmepos", "opps" }, reads, _ => "retrying");
 

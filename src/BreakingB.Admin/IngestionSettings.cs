@@ -111,7 +111,7 @@ public sealed record DatasetSettings
     [Description("As above, for this dataset.")]
     public int? YearsBack { get; init; }
 
-    [Description("As above, for this dataset. Part B drugs default to an extreme share of 4 and a large-change share of 15.")]
+    [Description("As above, for this dataset. Some have limits of their own, measured on past releases: an extreme share of 2 for hospital outpatient and surgical center rates, 5 for the hospital outpatient rule, and 4 for Part B drugs, whose large-change share is 15.")]
     public PublicationBounds? Bounds { get; init; }
 }
 

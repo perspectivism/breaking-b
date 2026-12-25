@@ -34,14 +34,26 @@ export function undecided(status: AdminStatus): readonly Schemas['ReleaseFinding
   return status.findings.filter((f) => f.waitsForDecision);
 }
 
+/** What a dataset has on hold: its one file by name, or how many. */
+export function heldText(status: AdminStatus, dataset: string): string | null {
+  const held = status.onHold.filter((h) => h.dataset === dataset);
+  return held.length === 0
+    ? null
+    : held.length === 1
+      ? `${held[0].waitsForLicense ? 'Waiting for a license' : 'On hold'}: ${held[0].release}`
+      : `${String(held.length)} files on hold`;
+}
+
 /** How many sets of files are in use, and what is wrong with any. */
 export function filesAnswer(status: AdminStatus): Answer {
   const items = status.datasets.items;
   const used = items.filter((d) => d.releases.length > 0).length;
-  const held = items.filter((d) => d.heldSince).length;
+  const license = status.onHold.filter((h) => h.waitsForLicense).length;
+  const held = status.onHold.length - license;
   const changed = undecided(status).length;
   const problem = [
     held > 0 && `${String(held)} on hold`,
+    license > 0 && `${String(license)} waiting for a license`,
     changed > 0 && `${String(changed)} with large changes to decide on`,
   ]
     .filter((p) => p !== false)
@@ -69,7 +81,10 @@ export function aiAnswer(ai: AdminStatus['ai']): Answer {
 /** Sets of files with a problem first, then by title, so what needs a look is not at the end of a long table. */
 export function problemsFirst(status: AdminStatus): readonly Schemas['DatasetItem'][] {
   const problem = (d: Schemas['DatasetItem']) =>
-    d.heldSince || undecided(status).some((f) => f.dataset === d.dataset) ? 0 : 1;
+    status.onHold.some((h) => h.dataset === d.dataset) ||
+    undecided(status).some((f) => f.dataset === d.dataset)
+      ? 0
+      : 1;
   return [...status.datasets.items].sort(
     (a, b) => problem(a) - problem(b) || a.title.localeCompare(b.title, 'en'),
   );

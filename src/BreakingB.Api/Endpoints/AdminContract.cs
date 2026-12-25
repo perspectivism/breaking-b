@@ -122,6 +122,12 @@ public sealed record ReleaseFinding(
     [property: Description("critical or warning: the worst finding.")] string Severity,
     [property: Description("Whether a critical finding waits for an Admin to keep the release or roll it back.")] bool WaitsForDecision);
 
+/// <summary>A release on hold that needs an Admin (ING-07).</summary>
+public sealed record HeldRelease(
+    string Dataset,
+    string Release,
+    [property: Description("Whether it waits only for a license nobody has accepted.")] bool WaitsForLicense);
+
 /// <summary>The Status page (ADM-06).</summary>
 public sealed record AdminStatus(
     Addresses Addresses,
@@ -134,6 +140,9 @@ public sealed record AdminStatus(
     IReadOnlyList<Warning> Warnings,
     [property: Description("Releases in use with critical or warning findings, worst first.")] IReadOnlyList<ReleaseFinding> Findings)
 {
+    [Description("Releases on hold that need an Admin, by dataset: the ones the warnings count.")]
+    public required IReadOnlyList<HeldRelease> OnHold { get; init; }
+
     [Description("The last check for new files an Admin asked for (ADM-06); null when nobody has.")]
     public FileCheck? FileCheck { get; init; }
 
@@ -149,7 +158,7 @@ public sealed record AdminStatus(
             .Select(d => settings.For(d.Id).Paused
                 ? new NextCheck(d.Id, null, true)
                 : new NextCheck(d.Id, d.CheckedAt is { } at ? at + settings.CheckEvery : clock.GetUtcNow(), false));
-        var held = await StatusQueries.HeldAsync(connection);
+        var held = await StatusQueries.HeldReleasesAsync(connection);
         var notices = await StatusQueries.OpenNoticesAsync(connection);
         var alerts = await StatusQueries.OpenAlertsAsync(connection);
         var findings = await StatusQueries.FindingsAsync(connection);
@@ -165,13 +174,13 @@ public sealed record AdminStatus(
             warnings.Add(new("no_admin", "No one holds the Admin role. Assign one in Entra to keep this instance managed.", "roles"));
         }
 
-        if (held.Where(h => h.Reason == "license").Sum(h => h.Count) is > 0 and var unlicensed)
+        if (held.Count(h => h.Reason == "license") is > 0 and var unlicensed)
         {
             warnings.Add(new("license", $"{Files(unlicensed, "waits", "wait")} for a license nobody has accepted.", "licenses"));
         }
 
         // Each other held release's own notice below says which and why; without one, they are counted here, once.
-        if (notices.All(n => n.Kind != "held") && held.Where(h => h.Reason != "license").Sum(h => h.Count) is > 0 and var onHold)
+        if (notices.All(n => n.Kind != "held") && held.Count(h => h.Reason != "license") is > 0 and var onHold)
         {
             warnings.Add(new("held", $"{Files(onHold, "is", "are")} on hold and may need you.", "releases"));
         }
@@ -202,7 +211,10 @@ public sealed record AdminStatus(
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
             [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))])
-        { FileCheck = await FileChecks.ReadAsync(connection) };
+        {
+            FileCheck = await FileChecks.ReadAsync(connection),
+            OnHold = [.. held.Select(h => new HeldRelease(h.Dataset, h.Name, h.Reason == "license"))],
+        };
     }
 
     private static string Files(int count, string one, string many) => count == 1 ? $"1 of Medicare's files {one}" : $"{count} of Medicare's files {many}";
@@ -227,7 +239,8 @@ public sealed record SetupProgress(
     [property: Description("Each payment system, with whether it can price today yet.")] IReadOnlyList<SystemLoad> Systems,
     [property: Description("Years before this one whose files are still being loaded in the background, after everything for this year.")] IReadOnlyList<int> EarlierYears,
     [property: Description("The part of those earlier years' files that is in, from 0 to 100.")] int EarlierPercent,
-    [property: Description("Next calendar year, once Medicare has published prices for it, which load by themselves; null before.")] int? NextYear)
+    [property: Description("Next calendar year, once Medicare has published prices for it, which load by themselves; null before.")] int? NextYear,
+    [property: Description("The year whose prices load first: this one, in Coordinated Universal Time (UTC).")] int Year)
 {
     public const string Ready = "ready";
     public const string Loading = "loading";
@@ -257,7 +270,7 @@ public sealed record SetupProgress(
                     ended && !ready.Contains(s.System) ? why(s.System) : null,
                     ready.Contains(s.System) && left.Count > 0);
             })],
-            load.EarlierYears, load.EarlierPercent, load.NextYear);
+            load.EarlierYears, load.EarlierPercent, load.NextYear, load.Year);
     }
 }
 

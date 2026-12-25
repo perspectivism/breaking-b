@@ -323,6 +323,34 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Equal(["matches_estimate", "matches_estimate"], (await RowsAsync(client, location)).Select(Status));
     }
 
+    // A claim sent again is in two of the files: which one Medicare answered is not known, so neither is compared, and each
+    // says which file it is in. A payment that answers one claim twice is told apart from it (RCN-02).
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-02")]
+    public async Task A_claim_in_two_files_is_not_matched_and_each_says_its_file()
+    {
+        var client = api.As("owner-reconcile-resent");
+        static string File(params string[] numbers) => Synthetic837.File([.. Synthetic837.Parties(), .. numbers.SelectMany(n => new[] { Synthetic837.Claim(n) }.Concat(Synthetic837.Line(1, TestWorld.Drug)))]);
+        var location = (await UploadAsync(client, File("TESTCLAIM1", "TESTCLAIM2") + File("TESTCLAIM3", "TESTCLAIM1"))).Headers.Location!.ToString();
+        string[] answered = ["TESTCLAIM1", "TESTCLAIM2", "TESTCLAIM3", "TESTCLAIM3"];
+        await AttachAsync(client, location, Synthetic835.File(
+            94.08m,
+            [.. answered.SelectMany(n => Synthetic835.Claim(n, 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)))]));
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+
+        var rows = await RowsAsync(client, location);
+        Assert.Equal(
+            [(1, 1, 1, "TESTCLAIM1", "claim_repeated"), (2, 1, 2, "TESTCLAIM2", ""), (3, 2, 1, "TESTCLAIM3", "match_uncertain"), (4, 2, 2, "TESTCLAIM1", "claim_repeated")],
+            rows.Where(r => r.GetProperty("kind").GetString() != "remittance")
+                .Select(r => (Claim: r.GetProperty("priced").GetProperty("claim").GetInt32(), r.GetProperty("priced").GetProperty("file").GetInt32(), r.GetProperty("priced").GetProperty("fileClaim").GetInt32(), r.GetProperty("controlNumber").GetString()!, string.Join(',', Reasons(r))))
+                .OrderBy(r => r.Claim));
+        Assert.Equal(
+            ["claim_repeated", "match_uncertain", "match_uncertain"],
+            rows.Where(r => r.GetProperty("kind").GetString() == "remittance").Select(r => Assert.Single(Reasons(r))).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     [Trait("Req", "RCN-01")]
     [Trait("Req", "RCN-05")]
@@ -415,12 +443,12 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.All(rows, r =>
         {
             Assert.Equal("needs_review", Status(r));
-            Assert.Equal(["match_uncertain"], Reasons(r));
+            Assert.Equal([r.GetProperty("controlNumber").GetString() == "TESTCLAIM1" ? "claim_repeated" : "match_uncertain"], Reasons(r));
             Assert.Empty(r.GetProperty("comparisons").EnumerateArray());
         });
         Assert.Equal(
-            ["claim", "priced line", "remittance claim", "remittance claim", "remittance line", "remittance line"],
-            rows.Select(r => r.GetProperty("reasons")[0].GetProperty("text").GetString()!.Split("More than one ")[1].Split(" could")[0]).Order(StringComparer.Ordinal));
+            ["priced line", "remittance line", "remittance line"],
+            rows.Where(r => Reasons(r)[0] == "match_uncertain").Select(r => r.GetProperty("reasons")[0].GetProperty("text").GetString()!.Split("More than one ")[1].Split(" could")[0]).Order(StringComparer.Ordinal));
     }
 
     // Medicare keeps and returns the first 20 characters of a claim control number (CMS 837P companion guide, CLM01). A
@@ -571,11 +599,11 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var rows = await RowsAsync(client, location);
         Assert.Equal(
             [
-                (shared, "remittance", "needs_review", "match_uncertain"), (shared + "-A", "priced", "needs_review", "match_uncertain"),
+                (shared, "remittance", "needs_review", "claim_repeated"), (shared + "-A", "priced", "needs_review", "claim_repeated"),
                 (longSkipped[..20], "remittance", "unmatched", "remittance_answers_skipped_claim"),
-                ("TESTCLAIM1", "priced", "needs_review", "match_uncertain"), ("TESTCLAIM1", "remittance", "needs_review", "match_uncertain"),
+                ("TESTCLAIM1", "priced", "needs_review", "claim_repeated"), ("TESTCLAIM1", "remittance", "needs_review", "claim_repeated"),
                 ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"), ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"),
-                ("TESTCLAIM3", "remittance", "needs_review", "match_uncertain"),
+                ("TESTCLAIM3", "remittance", "needs_review", "claim_repeated"),
             ],
             rows.Select(r => (r.GetProperty("controlNumber").GetString()!, r.GetProperty("kind").GetString()!, Status(r)!, Assert.Single(Reasons(r))))
                 .OrderBy(r => r.Item1, StringComparer.Ordinal).ThenBy(r => r.Item2, StringComparer.Ordinal));

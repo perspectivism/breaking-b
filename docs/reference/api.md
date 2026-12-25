@@ -3420,6 +3420,13 @@ Response `200`:
     }
   ],
   "findings": [],
+  "onHold": [
+    {
+      "dataset": "ambulance",
+      "release": "Synthetic ambulance 2026 correction",
+      "waitsForLicense": false
+    }
+  ],
   "fileCheck": null
 }
 ```
@@ -6530,6 +6537,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `hasAdmin` | boolean | yes | Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). |
 | `warnings` | [Warning](#warning)[] | yes |  |
 | `findings` | [ReleaseFinding](#releasefinding)[] | yes | Releases in use with critical or warning findings, worst first. |
+| `onHold` | [HeldRelease](#heldrelease)[] | yes | Releases on hold that need an Admin, by dataset: the ones the warnings count. |
 | `fileCheck` | [FileCheck](#filecheck) |  |  |
 
 ### AiLine
@@ -7175,6 +7183,14 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `explanation` | string | yes |  |
 | `sources` | [GlossarySource](#glossarysource)[] | yes |  |
 
+### HeldRelease
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataset` | string | yes |  |
+| `release` | string | yes |  |
+| `waitsForLicense` | boolean | yes | Whether it waits only for a license nobody has accepted. |
+
 ### HospitalItem
 
 | Field | Type | Required | Description |
@@ -7615,8 +7631,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `status` | string | yes | found, notFound or noData. |
 | `zip` | string | yes | The five digits looked up. |
 | `state` | string | yes | The postal abbreviation of the state. |
-| `contractor` | string | yes | The Medicare contractor's number. |
-| `contractorName` | string | yes | The company that is the Medicare contractor, from CMS's list of them; null for a number the list does not explain. |
+| `contractor` | string | yes | The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC. |
+| `contractorName` | string | yes | The company that is that contractor, from CMS's list of them; null for a number the list does not explain. |
 | `locality` | string | yes | The Medicare locality's number. |
 | `area` | string | yes | For ambulances: urban, rural or super_rural. |
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
@@ -7924,6 +7940,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `dateOfService` | string (date) | yes |  |
 | `charge` | string | yes |  |
 | `units` | string | yes |  |
+| `file` | integer |  | The claim file the claim is in, in the order they were added; null when the job has one. |
+| `fileClaim` | integer |  | The claim's number in that file; null when the job has one. |
 
 ### PriceRequestBody
 
@@ -8375,6 +8393,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `earlierYears` | integer[] | yes | Years before this one whose files are still being loaded in the background, after everything for this year. |
 | `earlierPercent` | integer | yes | The part of those earlier years' files that is in, from 0 to 100. |
 | `nextYear` | integer | yes | Next calendar year, once Medicare has published prices for it, which load by themselves; null before. |
+| `year` | integer | yes | The year whose prices load first: this one, in Coordinated Universal Time (UTC). |
 
 ### SetupResponse
 

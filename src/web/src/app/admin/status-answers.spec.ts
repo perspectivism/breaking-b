@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/api';
-import { aiAnswer, filesAnswer, pricingAnswer, problemsFirst } from './status-answers';
+import { aiAnswer, filesAnswer, heldText, pricingAnswer, problemsFirst } from './status-answers';
 
 // Synthetic: only what each answer reads.
 const system = (name: string, from: string, to: string) => ({
@@ -8,7 +8,12 @@ const system = (name: string, from: string, to: string) => ({
   spans: from ? [{ from, to }] : [],
 });
 const status = (part: object) =>
-  ({ findings: [], datasets: { items: [] }, ...part }) as unknown as Schemas['AdminStatus'];
+  ({
+    findings: [],
+    onHold: [],
+    datasets: { items: [] },
+    ...part,
+  }) as unknown as Schemas['AdminStatus'];
 
 describe('the closed rows of the Status page', () => {
   it('count the price lists with prices for today and name the few without [ADM-06]', () => {
@@ -26,13 +31,12 @@ describe('the closed rows of the Status page', () => {
   });
 
   it('say how many files are in use, and put those with a problem first [ADM-06]', () => {
-    const item = (title: string, heldSince: string | null, releases: number) => ({
+    const item = (title: string, releases: number) => ({
       dataset: title,
       title,
-      heldSince,
       releases: Array(releases).fill({}),
     });
-    const items = [item('b', null, 1), item('a', null, 1), item('z', '2026-01-01', 0)];
+    const items = [item('b', 1), item('a', 1), item('z', 1)];
     expect(filesAnswer(status({ datasets: { items: items.slice(0, 2) } }))).toEqual({
       text: '2 of 2 sets of files are in use.',
     });
@@ -40,14 +44,26 @@ describe('the closed rows of the Status page', () => {
     const smaller = { dataset: 'a', waitsForDecision: false };
     const calm = status({ datasets: { items: items.slice(0, 2) }, findings: [smaller] });
     expect(filesAnswer(calm).problem).toBeUndefined();
+    // A file on hold counts even where a newer one of its set is in use, as the warning above it does.
+    const onHold = [
+      { dataset: 'z', release: '2025 z', waitsForLicense: false },
+      { dataset: 'b', release: 'b1', waitsForLicense: false },
+      { dataset: 'b', release: 'b2', waitsForLicense: true },
+    ];
     const troubled = status({
       datasets: { items },
+      onHold,
       findings: [smaller, { dataset: 'b', waitsForDecision: true }],
     });
     expect(filesAnswer(troubled)).toEqual({
-      text: '2 of 3 sets of files are in use.',
-      problem: '1 on hold, 1 with large changes to decide on',
+      text: '3 of 3 sets of files are in use.',
+      problem: '2 on hold, 1 waiting for a license, 1 with large changes to decide on',
     });
+    expect(['a', 'b', 'z'].map((d) => heldText(troubled, d))).toEqual([
+      null,
+      '2 files on hold',
+      'On hold: 2025 z',
+    ]);
     expect(problemsFirst(troubled).map((d) => d.title)).toEqual(['b', 'z', 'a']);
   });
 

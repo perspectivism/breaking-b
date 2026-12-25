@@ -154,6 +154,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // Opening one row leaves the others as they were.
         await Expect(tools).ToContainTextAsync("/api/v1");
         await Expect(page.GetByText("1 of Medicare's files is on hold and may need you.", new() { Exact = false })).ToBeVisibleAsync();
+
+        // The files row counts the file the warning does, and its table names it.
+        await Expect(page.Locator("details", new() { HasText = "sets of files are in use" }).First).ToContainTextAsync("1 on hold");
+        await page.OpenRowAsync("Medicare files");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Data in use" })).ToContainTextAsync("On hold: ");
     }
 
     // Documents download after every price file, so a new instance has none for a while: the page says so, shows them as
@@ -1917,6 +1922,34 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
             ContentType = "application/json",
             Body = $$"""{"files":9,"done":2,"total":2,"percent":100,"minutesLeft":null,"current":null,"saving":false,"checking":true,"earlierYears":{{earlier}},"earlierPercent":40,"nextYear":null,"systems":[{"system":"dmepos","state":"ready","minutesLeft":null,"reason":null,"rulesLoading":false}]}""",
         }));
+        // While this year loads the bar keeps one height on a phone, whatever it says, so nothing below it moves (DSN-09).
+        var said = string.Empty;
+        Func<IRoute, Task> loading = route => route.FulfillAsync(new() { ContentType = "application/json", Body = said });
+        await admin.RouteAsync("**/api/v1/admin/setup/progress", loading);
+        foreach (var width in new[] { 320, 360, 375 })
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            var heights = new List<string>();
+            foreach (var (years, state, rules, minutes, line) in new[]
+            {
+                ("[]", "waiting", "false", 9, "No prices are ready yet. The first are ready in about 9 minutes."),
+                ("[2025]", "waiting", "false", 9, "No prices are ready yet. The first are ready in about 9 minutes."),
+                ("[2025]", "ready", "true", 5, "All rates are in. Some claim rules are still loading."),
+                ("[2025]", "ready", "false", 0, "All Medicare price lists are ready to use."),
+            })
+            {
+                said = $$"""{"files":1,"done":1,"total":3,"percent":40,"minutesLeft":12,"current":"Synthetic codes","saving":false,"checking":true,"earlierYears":{{years}},"earlierPercent":0,"nextYear":null,"year":2026,"systems":[{"system":"dmepos","state":"{{state}}","minutesLeft":{{(minutes == 0 ? "null" : minutes)}},"reason":null,"rulesLoading":{{rules}}}]}""";
+                await admin.ReloadAsync();
+                await Expect(admin.Locator("app-load-bar summary")).ToHaveTextAsync(line, new() { Timeout = 15_000 });
+                await Expect(admin.Locator("app-load-bar h2")).ToHaveTextAsync(years == "[]" ? "Loading Medicare’s 2026 prices" : "Loading 2026 prices, then 2025");
+                heights.Add(await admin.EvaluateAsync<string>("() => document.querySelector('app-load-bar').getBoundingClientRect().height.toFixed(0)"));
+            }
+
+            Assert.True(heights.Distinct().Count() == 1, $"The bar's heights at {width} px: {string.Join(", ", heights)}");
+        }
+
+        await admin.UnrouteAsync("**/api/v1/admin/setup/progress", loading);
+        await admin.SetViewportSizeAsync(1280, 800);
         foreach (var years in new[] { "[2025]", "[]" })
         {
             earlier = years;

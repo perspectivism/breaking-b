@@ -55,6 +55,12 @@ summary {
   }
 }
 
+@media (width < 22.5rem) {
+  summary {
+    min-height: 3lh;
+  }
+}
+
 // A file's title can be long: it takes one line, or two on a phone, and never moves what is below.
 .doing {
   overflow: hidden;

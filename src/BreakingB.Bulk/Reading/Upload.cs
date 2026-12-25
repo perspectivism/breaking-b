@@ -98,7 +98,11 @@ public sealed record ClaimPlaces(string? PatientState, string? PatientZip, strin
 public sealed record LinePlaces(string? ServiceZip, string? PickupZip);
 
 /// <summary>Something read from an upload, in file order: a usable claim, or one skipped with its position.</summary>
-public abstract record ReadItem(int Claim, string Position);
+public abstract record ReadItem(int Claim, string Position)
+{
+    /// <summary>Which of the files added together it is in, from 1 (RCN-01).</summary>
+    public int File { get; init; } = 1;
+}
 
 /// <summary>
 /// A claim with its lines. The control number only matches results to claims and is treated as PHI (BULK-05).

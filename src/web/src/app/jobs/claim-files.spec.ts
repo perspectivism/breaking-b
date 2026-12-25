@@ -1,8 +1,17 @@
-import { fileKind, namedProblem, sameBytes } from './claim-files';
+import { distinctNames, fileKind, namedProblem, sameBytes } from './claim-files';
 
 const header = (version: string) => `ISA*00*~GS*HC*A*B*20261210*1200*1*X*${version}~`;
 
 describe('claim files', () => {
+  it('of one name are told apart by a number [RCN-01]', () => {
+    expect(distinctNames(['a.837', 'b.837', 'a.837', 'a.837'])).toEqual([
+      'a.837',
+      'b.837',
+      'a.837 (2)',
+      'a.837 (3)',
+    ]);
+  });
+
   it('are told apart by their header, not their name [RCN-01]', async () => {
     expect(await fileKind(new Blob([header('005010X222A1')]))).toBe('837p');
     expect(await fileKind(new Blob([header('005010X223A2')]))).toBe('837i');

@@ -38,7 +38,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `datasets.<id>.paused` | true or false | `false` | Whether scheduled checks skip the dataset. |
 | `datasets.<id>.autoPublish` | true or false, optional | empty | As above, for this dataset. |
 | `datasets.<id>.yearsBack` | whole number, optional | empty | As above, for this dataset. |
-| `datasets.<id>.bounds` | fields, optional | see below | As above, for this dataset. Part B drugs default to an extreme share of 4 and a large-change share of 15. |
+| `datasets.<id>.bounds` | fields, optional | see below | As above, for this dataset. Some have limits of their own, measured on past releases: an extreme share of 2 for hospital outpatient and surgical center rates, 5 for the hospital outpatient rule, and 4 for Part B drugs, whose large-change share is 15. |
 | `datasets.<id>.bounds.rowChangePercent` | number | `10` | The percentage of rows that may be removed before it is a warning. Added rows are only reported. |
 | `datasets.<id>.bounds.extremeRatio` | number | `2` | How many times larger or smaller an amount must become to count as extreme; above 1. |
 | `datasets.<id>.bounds.extremeShare` | number | `0` | The percentage of amounts that may change by more than the extreme ratio before it is critical. |

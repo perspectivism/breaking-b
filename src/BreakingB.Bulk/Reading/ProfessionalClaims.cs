@@ -172,7 +172,7 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException(x12.Interchange > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = x12.Interchange > 1 };
                     }
 
-                    draft = new ClaimDraft(claim, x12.Interchange > 1 ? $"file {x12.Interchange}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional);
+                    draft = new ClaimDraft(claim, x12.Interchange > 1 ? $"file {x12.Interchange}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, x12.Interchange);
                     entity = null;
                     break;
                 case "LX":
@@ -220,16 +220,17 @@ public static partial class ProfessionalClaims
         private readonly string? billingZip;
         private readonly ClaimParties parties;
         private readonly bool institutional;
+        private readonly int file;
         private string? _skip;
         private bool _serviceGiven;
         private string? _serviceZip;
         private string? _pickupZip;
         private string? _taxonomy;
 
-        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional)
+        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional, int file)
         {
-            (this.number, this.place, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional) =
-                (number, place, clm, residenceState, patientZip, billingZip, parties, institutional);
+            (this.number, this.place, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional, this.file) =
+                (number, place, clm, residenceState, patientZip, billingZip, parties, institutional, file);
 
             // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
             // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02), and only an original
@@ -594,7 +595,7 @@ public static partial class ProfessionalClaims
             var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
             if (_skip is { } why)
             {
-                return new SkippedClaim(number, Position, why) { Institutional = institutional, ControlNumber = controlNumber };
+                return new SkippedClaim(number, Position, why) { Institutional = institutional, ControlNumber = controlNumber, File = file };
             }
 
             // The service facility address is sent where the service was performed somewhere other than the billing
@@ -610,6 +611,7 @@ public static partial class ProfessionalClaims
             return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number, _taxonomy))], places, parties)
             {
                 Institutional = institutional,
+                File = file,
             };
         }
 

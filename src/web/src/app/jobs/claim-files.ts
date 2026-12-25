@@ -32,6 +32,14 @@ export async function sameBytes(one: Blob, other: Blob): Promise<boolean> {
   return true;
 }
 
+/** Each file's name, those after the first of the same name with a number, so files of one name are told apart. */
+export function distinctNames(names: readonly string[]): string[] {
+  return names.map((name, i) => {
+    const before = names.slice(0, i).filter((n) => n === name).length;
+    return before === 0 ? name : `${name} (${String(before + 1)})`;
+  });
+}
+
 /**
  * Why the server refused claim files sent together, by the name of the file at fault: it names the second and later by
  * number (ProfessionalClaims.ReadAsync), and the first not at all. Too much in all of them together is no one file's fault.

@@ -20,6 +20,9 @@ public sealed record RemittanceFileRow(int File, DateTime AttachedAt, int Claims
 /// </summary>
 public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? BundleId, DateOnly? PublishedAsOf, DateTime Expires)
 {
+    /// <summary>The number of the first claim of each claim file after the first; null for a job of one file.</summary>
+    public int[]? ClaimFiles { get; init; }
+
     /// <summary>The job lease shape the claim pricer takes; a reconciliation never prices provisional estimates.</summary>
     public Lease AsJobLease() => new(Job, Number, BundleId, false, Expires);
 }
@@ -267,6 +270,7 @@ public static class ReconciliationStore
         if (lease is not null)
         {
             await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @Job", new { lease.Job }, transaction);
+            lease = lease with { ClaimFiles = await connection.ExecuteScalarAsync<int[]?>("SELECT claim_files FROM job.job WHERE id = @Job", new { lease.Job }, transaction) };
         }
 
         await transaction.CommitAsync();

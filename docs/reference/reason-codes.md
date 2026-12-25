@@ -40,6 +40,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
+| `claim_repeated` | More than one of your claims could match this payment, so no comparison is shown. If you sent a claim again, leave out the one Medicare did not answer. |  | reconciliation |  |
 | `claims_not_linked` | Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably. |  | check |  |
 | `co_surgery_documentation` | Medicare pays two surgeons for this procedure only with documentation that both were medically necessary. |  | label |  |
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |

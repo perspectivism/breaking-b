@@ -7,17 +7,15 @@
   (drop)="dropped($event)"
 >
   <h2 id="job-reconciliation">Payment reconciliation</h2>
-  @if (summary()?.state !== "complete") {
+  @if (!summary()) {
     <p class="hint">
       Attach Medicare's payment file (835) to compare what it paid with each estimate: up to 10
       files of at most 100 MB, never stored, only the amounts and codes the comparison uses.
     </p>
-    @if (!summary()) {
-      <p class="hint">
-        No payment yet? This job is deleted on {{ expires() }}. When the payment arrives, choose
-        Check what Medicare paid under Bulk jobs, with these claim files and the 835.
-      </p>
-    }
+    <p class="hint">
+      No payment yet? This job is deleted on {{ expires() }}. When the payment arrives, choose Check
+      what Medicare paid under Bulk jobs, with these claim files and the 835.
+    </p>
   }
   <div class="actions">
     <input
@@ -260,7 +258,11 @@
                       <span class="visually-hidden">{{ r.controlNumber }}</span>
                     }
                   </th>
-                  <td role="cell" class="service" data-label="Code">
+                  <td
+                    role="cell"
+                    class="service"
+                    [attr.data-label]="first ? 'Code' : 'Estimated as'"
+                  >
                     @if (first) {
                       <span class="mono">{{ code(r) || "—" }}</span>
                       @if (r.description) {

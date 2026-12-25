@@ -41,10 +41,10 @@ public static class StatusQueries
             """,
             new { loading = await Releases.LoadingAsync(connection), setup = SetupState.Key });
 
-    /// <summary>Held releases that need an Admin, by the reason they are held.</summary>
-    public static async Task<IReadOnlyList<(string? Reason, int Count)>> HeldAsync(NpgsqlConnection connection) =>
-        [.. await connection.QueryAsync<(string? Reason, int Count)>(
-            $"SELECT held_reason, count(*)::int FROM release.release WHERE {Held} GROUP BY held_reason ORDER BY held_reason",
+    /// <summary>Held releases that need an Admin: each one's dataset, name and why it is held.</summary>
+    public static async Task<IReadOnlyList<(string Dataset, string Name, string? Reason)>> HeldReleasesAsync(NpgsqlConnection connection) =>
+        [.. await connection.QueryAsync<(string, string, string?)>(
+            $"SELECT dataset_id, name, held_reason FROM release.release WHERE {Held} ORDER BY dataset_id, name",
             new { loading = await Releases.LoadingAsync(connection) })];
 
     public static async Task<IReadOnlyList<(string Kind, string Message)>> OpenNoticesAsync(NpgsqlConnection connection) =>

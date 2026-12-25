@@ -43,6 +43,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `upload_key` | bytea | yes |  |
 | `upload_digest` | bytea |  |  |
 | `remittance_files_started` | integer | yes | `0` |
+| `claim_files` | integer[] |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`

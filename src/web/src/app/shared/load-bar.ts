@@ -211,7 +211,7 @@ export function timeLeft(minutes: number | null): string {
 export class LoadBar {
   readonly progress = input<LoadProgress | null>(null);
   /** This year, whose prices load first. */
-  private readonly year = today().slice(0, 4);
+  private readonly year = computed(() => String(this.progress()?.year ?? today().slice(0, 4)));
   /** The years before this one still to load, as said; empty when there are none. */
   protected readonly earlier = computed(() =>
     new Intl.ListFormat('en-US').format((this.progress()?.earlierYears ?? []).map(String).sort()),
@@ -221,11 +221,11 @@ export class LoadBar {
     () => this.ended() && this.missing().length === 0 && this.earlier() !== '',
   );
   protected readonly loads = computed(
-    () => `${this.after() ? this.earlier() : this.year} prices loaded`,
+    () => `${this.after() ? this.earlier() : this.year()} prices loaded`,
   );
   protected readonly why = computed(
     () =>
-      `Breaking B is downloading Medicare’s official prices, checking each file and saving it for you. This happens once; later updates download automatically.${this.earlier() ? ` After ${this.year} it loads ${this.earlier()}, because ${lateClaims}.` : ''}`,
+      `Breaking B is downloading Medicare’s official prices, checking each file and saving it for you. This happens once; later updates download automatically.${this.earlier() ? ` After ${this.year()} it loads ${this.earlier()}, because ${lateClaims}.` : ''}`,
   );
   /**
    * During setup, what to do on that page. It comes first once the load has ended, since nobody needs to wait for the
@@ -254,12 +254,12 @@ export class LoadBar {
   protected readonly heading = computed(() => {
     if (!this.ended()) {
       return this.earlier()
-        ? `Loading Medicare’s prices: ${this.year} now, ${this.earlier()} next`
-        : `Loading Medicare’s ${this.year} prices`;
+        ? `Loading ${this.year()} prices, then ${this.earlier()}`
+        : `Loading Medicare’s ${this.year()} prices`;
     }
     const ready = this.ready().length;
     return this.after()
-      ? `${this.year} prices are ready. Now loading ${this.earlier()}`
+      ? `${this.year()} prices are ready. Now loading ${this.earlier()}`
       : this.missing().length === 0
         ? 'Medicare’s prices are ready to use'
         : ready === 0
@@ -274,7 +274,7 @@ export class LoadBar {
       : ready < all
         ? `${this.count()}.`
         : this.rated().length > 0
-          ? 'All rates are in. Some claims wait for rules still loading.'
+          ? 'All rates are in. Some claim rules are still loading.'
           : 'All Medicare price lists are ready to use.';
   });
   /** One price list for each kind of service, named as what a person sees downloading. */
@@ -388,7 +388,7 @@ export class LoadBar {
       return [
         {
           text: years
-            ? `You can price ${this.year} claims now. Breaking B loads ${years} too, because ${lateClaims}; you can price those claims when this reaches 100%.${Number(this.progress()?.earlierYears[0]) < allFrom ? ` ${pricedEarlier}` : ''}`
+            ? `You can price ${this.year()} claims now. Breaking B loads ${years} too, because ${lateClaims}; you can price those claims when this reaches 100%.${Number(this.progress()?.earlierYears[0]) < allFrom ? ` ${pricedEarlier}` : ''}`
             : 'You can price claims now. New files from Medicare download automatically.',
         },
       ];

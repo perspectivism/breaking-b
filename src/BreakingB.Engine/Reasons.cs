@@ -106,6 +106,7 @@ public static class ReasonCodes
     public const string ChargeEqual = "charge_equal";
     public const string ChargeZero = "charge_zero";
     public const string ClaimAdjustmentsNotAllocated = "claim_adjustments_not_allocated";
+    public const string ClaimRepeated = "claim_repeated";
     public const string ClaimsNotLinked = "claims_not_linked";
     public const string CoSurgeryDocumentation = "co_surgery_documentation";
     public const string CodeEnded = "code_ended";

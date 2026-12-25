@@ -8103,7 +8103,8 @@
           "ai",
           "hasAdmin",
           "warnings",
-          "findings"
+          "findings",
+          "onHold"
         ],
         "type": "object",
         "properties": {
@@ -8152,6 +8153,13 @@
               "$ref": "#/components/schemas/ReleaseFinding"
             },
             "description": "Releases in use with critical or warning findings, worst first."
+          },
+          "onHold": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldRelease"
+            },
+            "description": "Releases on hold that need an Admin, by dataset: the ones the warnings count."
           },
           "fileCheck": {
             "oneOf": [
@@ -9688,7 +9696,7 @@
                 "type": "null"
               },
               {
-                "description": "As above, for this dataset. Part B drugs default to an extreme share of 4 and a large-change share of 15.",
+                "description": "As above, for this dataset. Some have limits of their own, measured on past releases: an extreme share of 2 for hospital outpatient and surgical center rates, 5 for the hospital outpatient rule, and 4 for Part B drugs, whose large-change share is 15.",
                 "$ref": "#/components/schemas/PublicationBounds"
               }
             ]
@@ -10612,6 +10620,26 @@
             "items": {
               "$ref": "#/components/schemas/GlossarySource"
             }
+          }
+        }
+      },
+      "HeldRelease": {
+        "required": [
+          "dataset",
+          "release",
+          "waitsForLicense"
+        ],
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "waitsForLicense": {
+            "type": "boolean",
+            "description": "Whether it waits only for a license nobody has accepted."
           }
         }
       },
@@ -12362,14 +12390,14 @@
               "null",
               "string"
             ],
-            "description": "The Medicare contractor\u0027s number."
+            "description": "The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC."
           },
           "contractorName": {
             "type": [
               "null",
               "string"
             ],
-            "description": "The company that is the Medicare contractor, from CMS\u0027s list of them; null for a number the list does not explain."
+            "description": "The company that is that contractor, from CMS\u0027s list of them; null for a number the list does not explain."
           },
           "locality": {
             "type": [
@@ -13768,6 +13796,26 @@
               "null",
               "string"
             ]
+          },
+          "file": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "The claim file the claim is in, in the order they were added; null when the job has one.",
+            "format": "int32"
+          },
+          "fileClaim": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "The claim\u0027s number in that file; null when the job has one.",
+            "format": "int32"
           }
         }
       },
@@ -15329,7 +15377,8 @@
           "systems",
           "earlierYears",
           "earlierPercent",
-          "nextYear"
+          "nextYear",
+          "year"
         ],
         "type": "object",
         "properties": {
@@ -15430,6 +15479,15 @@
               "string"
             ],
             "description": "Next calendar year, once Medicare has published prices for it, which load by themselves; null before.",
+            "format": "int32"
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "The year whose prices load first: this one, in Coordinated Universal Time (UTC).",
             "format": "int32"
           }
         }

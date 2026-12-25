@@ -241,9 +241,15 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var firstSkips = new List<SkippedToStore>();
         int claims = 0, lines = 0, skipped = 0, flagged = 0;
         var suggested = false;
+        var starts = new List<int>();
         await foreach (var item in items)
         {
             claims++;
+            while (starts.Count < item.File - 1)
+            {
+                starts.Add(item.Claim);
+            }
+
             switch (item)
             {
                 case SkippedClaim skip:
@@ -286,6 +292,10 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         {
             await using var connection = await database.OpenConnectionAsync(cancellationToken);
             await JobStore.SettleLinksAsync(connection, job, linker.Uncertain, claims - skipped > 1);
+            if (starts.Count > 0)
+            {
+                await JobStore.SetFilesAsync(connection, job, starts);
+            }
         }
 
         if (claims == skipped)

@@ -57,7 +57,7 @@ import { WorksheetStore } from './worksheet-store';
              second press never lands on Cancel. -->
         <div class="state">
           <p role="status">
-            @if (store.shown() && store.markers().pending && !store.inFlight()) {
+            @if (store.priced() && store.markers().pending && !store.inFlight()) {
               Changes pending
             }
           </p>
@@ -96,7 +96,7 @@ export class PricePanel {
 
   /** The allowed amount of each payment system, or its range where the setting or the clinician decides: never one sum (ENG-09). */
   protected readonly totals = computed(() => {
-    const outcome = this.store.shown()?.outcome;
+    const outcome = this.store.priced()?.outcome;
     if (outcome?.kind !== 'priced') {
       return [];
     }
@@ -132,7 +132,7 @@ export class PricePanel {
 
   /** Newer data came into use after the estimate shown: it stays as it was priced until the person asks (WS-10). */
   protected readonly newer = computed(() => {
-    const outcome = this.store.shown()?.outcome;
+    const outcome = this.store.priced()?.outcome;
     const [now, then] = [
       this.watch.bundle(),
       outcome?.kind === 'priced' && !this.store.worksheet().publishedAsOf
@@ -146,7 +146,7 @@ export class PricePanel {
 
   /** Whether the estimate with earlier rates came to an amount, which stands below, not here (ENG-12). */
   private readonly earlier = computed(() => {
-    const outcome = this.store.shown()?.outcome;
+    const outcome = this.store.priced()?.outcome;
     const found = outcome?.kind === 'priced' ? outcome.result.provisional : null;
     return groups(found?.lines ?? [], found?.totals ?? []).some((g) => {
       const total = g.totals.get('allowed');
@@ -156,7 +156,7 @@ export class PricePanel {
 
   protected readonly heading = computed(() => {
     const lines = this.store.worksheet().lines.length;
-    if (this.store.shown()) {
+    if (this.store.priced()) {
       return this.earlier() ? 'Estimate with earlier rates' : 'No estimate yet';
     }
     return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
@@ -167,7 +167,7 @@ export class PricePanel {
     if (lines === 0) {
       return 'Add a code to see its Medicare rate.';
     }
-    if (this.store.shown()) {
+    if (this.store.priced()) {
       return this.earlier()
         ? 'As of another date. See below.'
         : 'See below for why, and what to do.';

@@ -109,11 +109,11 @@
                             · locality {{ l.location.locality }}
                           }
                           @if (l.location.contractorName) {
-                            · Medicare contractor: {{ l.location.contractorName }} ({{
+                            · Part A/B contractor: {{ l.location.contractorName }} ({{
                               l.location.contractor
                             }})
                           } @else if (l.location.contractor) {
-                            · Medicare contractor {{ l.location.contractor }}
+                            · Part A/B contractor {{ l.location.contractor }}
                           }
                         </span>
                       } @else if (l.location.reason?.reason === "still_loading") {
@@ -1083,7 +1083,7 @@
 
 <!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
 @defer (on idle) {
-  <app-results [priced]="store.shown()" [current]="store.current()" (next)="clear($event)" />
+  <app-results [priced]="store.priced()" [current]="store.current()" (next)="clear($event)" />
 } @placeholder {
   <section class="estimate" aria-labelledby="estimate-heading">
     <h2 id="estimate-heading">Estimate</h2>

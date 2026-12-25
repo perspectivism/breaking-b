@@ -695,6 +695,22 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(paid).ToContainTextAsync("broken.835");
         await compare.ClickAsync();
         await Expect(alert).ToContainTextAsync("broken.835: A transaction trailer (SE)");
+
+        // Left without a comparison, the job made from the claims goes with the page.
+        var gone = page.WaitForResponseAsync(r => r.Request.Method == "DELETE" && r.Url.Contains("/api/v1/jobs/", StringComparison.Ordinal));
+        await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).First.ClickAsync();
+        Assert.True((await gone).Ok);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Bulk jobs" }).First.ClickAsync();
+        await Expect(compare).ToBeVisibleAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" })).ToHaveCountAsync(0);
+
+        // Two files of one name are told apart: on the list, on their buttons and in what is said of them.
+        await check.Locator("input[type=file]").First.SetInputFilesAsync([Text("monday.837", Claims("TESTCLAIM1")), Text("monday.837", Claims("TESTCLAIM2"))]);
+        await Expect(sent.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Remove monday.837", "Remove monday.837 (2)"]);
+        await check.Locator("input[type=file]").Last.SetInputFilesAsync(Text("broken.835", Paid("TESTCLAIM1").Replace("SE*", "SE*9", StringComparison.Ordinal)));
+        await compare.ClickAsync();
+        await Expect(alert).ToContainTextAsync("broken.835: A transaction trailer (SE)");
         await paid.GetByRole(AriaRole.Button, new() { Name = "Remove broken.835" }).ClickAsync();
         await check.Locator("input[type=file]").Last.SetInputFilesAsync(Text("payment.835", Paid("TESTCLAIM1", "TESTCLAIM2")));
         await Expect(paid).ToContainTextAsync("payment.835");

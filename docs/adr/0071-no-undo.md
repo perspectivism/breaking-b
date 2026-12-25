@@ -21,7 +21,7 @@ Option 3, decided by the maintainer.
 - **Add a line** is the only button under the lines.
 - **What changed stays visible:** an edited field shows **Changed** and a new line **Added** until the claim is repriced, and changing a value back makes the estimate current again with no request.
 - **New claim keeps its Undo,** because one press there clears a whole claim.
-- **With every line removed no estimate shows,** since it would be of nothing on screen.
+- **Removing the last line ends the estimate,** since it would be of nothing on screen; a line added then starts afresh.
 
 ### Consequences
 

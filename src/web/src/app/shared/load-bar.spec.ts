@@ -63,9 +63,7 @@ describe('the load bar', () => {
   it('says from the start that the year before comes next, and why [ADM-10] [ING-22]', async () => {
     const page = await shown({ total: 35, checking: true, percent: 10, earlierYears: [2025] });
     const year = String(new Date().getFullYear());
-    expect(page.querySelector('h2')?.textContent).toBe(
-      `Loading Medicare’s prices: ${year} now, 2025 next`,
-    );
+    expect(page.querySelector('h2')?.textContent).toBe(`Loading ${year} prices, then 2025`);
     expect(page.querySelector('progress')?.getAttribute('aria-label')).toBe(
       `${year} prices loaded`,
     );
@@ -78,7 +76,7 @@ describe('the load bar', () => {
     ];
     const page = await shown({ total: 35, checking: true, percent: 68, systems });
     expect(page.querySelector('summary')?.textContent.trim()).toBe(
-      'All rates are in. Some claims wait for rules still loading.',
+      'All rates are in. Some claim rules are still loading.',
     );
     expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'You can price these now',
