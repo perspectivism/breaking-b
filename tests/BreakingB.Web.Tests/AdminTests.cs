@@ -1921,9 +1921,9 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         await Expect(admin.GetByText("AI programs you connect through MCP can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
         await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
+        await admin.StillAsync();
         if (Environment.GetEnvironmentVariable("LOOK") is { } look)
         {
-            await admin.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().endTime === Infinity)");
             await admin.ScreenshotAsync(new() { Path = Path.Combine(look, "start.png"), FullPage = true });
         }
 

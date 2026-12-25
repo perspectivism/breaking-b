@@ -20,6 +20,10 @@ public class WebApp : ApiFactory
 
     public WebApp() => UseKestrel(0);
 
+    // The test projects run at once and share the machine, so an answer may take longer than Playwright's five seconds.
+    // Speed is measured by make budgets, with nothing else running (DSN-04).
+    static WebApp() => Assertions.SetDefaultExpectTimeout(15_000);
+
     public Uri Address { get; private set; } = null!;
 
     public static string Root { get; } = FindRoot();
@@ -123,6 +127,10 @@ public static class Pages
     public static readonly int[] Widths = [320, 375, 768, 1280];
 
     private static readonly string[] Standards = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+    /// <summary>Waits until nothing slides or fades, such as a fold that pushes down what is below it.</summary>
+    public static Task StillAsync(this IPage page) => page.EvaluateAsync(
+        "() => Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished)).then(() => null)");
 
     /// <summary>Opens a row of a long page (app-fold) by its heading; one already open stays open.</summary>
     public static async Task OpenRowAsync(this IPage page, string heading)
