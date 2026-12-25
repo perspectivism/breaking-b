@@ -76,8 +76,9 @@
           </p>
         }
         <p>
-          Price all now, or first edit the flagged claims. Lines still flagged are listed with their
-          reason in the results, and nothing that depends on them is estimated.
+          Flagged claims are missing something, or have something Breaking B can’t price. Edit them
+          first, or choose Price all: a line that is still flagged gets no estimate, and the results
+          say why.
         </p>
         <div class="actions">
           <button
@@ -94,8 +95,8 @@
         @if (j.format === "837i") {
           <h3>Claims</h3>
           <p>
-            Each line shows the hospital CCN found for the claim's billing provider's NPI. Confirm
-            it with Price all, or edit the claim to change it.
+            Breaking B looked up each hospital’s CCN from the billing provider’s NPI. Check them and
+            edit any that are wrong, then choose Price all.
           </p>
         } @else {
           <h3>Flagged claims</h3>
@@ -506,8 +507,8 @@
 
         <h2>Downloads</h2>
         <p class="hint">
-          Downloads leave the job as it is. In a spreadsheet, import the code, modifier and ZIP code
-          columns as text to keep leading zeros.
+          Downloading doesn’t change the job. In a spreadsheet, import the code, modifier and ZIP
+          code columns as text to keep leading zeros.
         </p>
         <div class="actions">
           <button type="button" (click)="download('results.csv')">Lines (CSV)</button>

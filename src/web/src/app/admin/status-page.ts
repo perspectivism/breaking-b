@@ -72,14 +72,13 @@ const followEvery = 5000;
         <div>
           <p class="check-text" [class.clamp]="checking(s)">{{ checkText(s) }}</p>
           <p class="hint">
-            Breaking B checks for new files automatically. Check now when Medicare has just
-            published one, or when its website was down. It asks Medicare’s website about each file
-            in turn, which takes several minutes, and downloads only what changed. You can leave
-            this page meanwhile.
+            Breaking B checks Medicare’s website for new files automatically, so you don’t need to
+            do anything here. To check right away instead of waiting, use the button. It takes
+            several minutes, and you can leave this page while it runs.
           </p>
         </div>
         <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">
-          <span [class.away]="checking(s)" [attr.aria-hidden]="checking(s) ? true : null"
+          <span [class.unshown]="checking(s)" [attr.aria-hidden]="checking(s) ? true : null"
             >Check for new files now</span
           >
           @if (checking(s)) {
@@ -289,7 +288,8 @@ const followEvery = 5000;
 
       <app-fold name="status-tools" heading="Tools and addresses">
         <ng-container answer>
-          Connect your own program or an AI assistant, or see how the system is running.
+          Connect your own program or an AI assistant, see how the system is running, or query the
+          data.
         </ng-container>
         <app-status-tools [addresses]="s.addresses" />
       </app-fold>

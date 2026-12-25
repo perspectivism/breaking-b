@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Net;
 using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Identity;
@@ -95,13 +96,15 @@ public sealed record Addresses(
     [property: Description("The OpenAPI file, for developer tools.")] Uri ApiDocs,
     Uri Mcp,
     [property: Description("Null when this instance has none, or its address is neither https nor on this computer.")] Uri? Grafana,
-    [property: Description("Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in.")] bool SignIn)
+    [property: Description("Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in.")] bool SignIn,
+    [property: Description("Where a SQL tool on this computer reaches PostgreSQL, as address:port, on a Docker Compose instance; null elsewhere, where the database accepts no connection from outside.")] string? Database)
 {
     public static Addresses Of(HttpContext context, IConfiguration configuration)
     {
         var origin = BreakingB.Mcp.PublicAddress.Origin(context, configuration);
         var grafana = Uri.TryCreate(configuration["Status:GrafanaUrl"], UriKind.Absolute, out var g) && (g.Scheme == Uri.UriSchemeHttps || (g.Scheme == Uri.UriSchemeHttp && g.IsLoopback)) ? g : null;
-        return new Addresses(new Uri(origin + "/"), new Uri(origin + "/api/v1"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana, configuration["Authentication:Mode"] == EntraSignIn.Name);
+        var database = IPEndPoint.TryParse(configuration["Status:Database"] ?? string.Empty, out var d) && IPAddress.IsLoopback(d.Address) && d.Port > 0 ? d.ToString() : null;
+        return new Addresses(new Uri(origin + "/"), new Uri(origin + "/api/v1"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana, configuration["Authentication:Mode"] == EntraSignIn.Name, database);
     }
 }
 
@@ -125,9 +128,17 @@ public sealed record ReleaseFinding(
 /// <summary>What a published release changed the most (ADM-04, ADR 0072).</summary>
 public sealed record ReleaseChangesResponse(
     [property: Description("The release it is compared with; null when there is none to compare with.")] string? ComparedWith,
+    [property: Description("Whether that release starts later, as when none in use starts before this one: before is then the later release's amount.")] bool ComparedWithLater,
     [property: Description("The amounts that moved the most dollars first, one for each code or group.")] IReadOnlyList<AmountChangeBody> Largest,
+    [property: Description("What the release no longer has, when its checks warn that much is gone; null otherwise.")] RemovedBody? Removed,
     [property: Description("Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10).")] bool WithoutCpt,
     [property: Description("The publisher's page that lists the release.")] Uri? Page);
+
+/// <summary>What a release no longer has.</summary>
+public sealed record RemovedBody(
+    [property: Description("How many rows of the release it is compared with are gone.")] long Count,
+    [property: Description("How many rows that release has.")] long Of,
+    [property: Description("At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10).")] IReadOnlyList<string> Items);
 
 public sealed record AmountChangeBody(
     [property: Description("The code with its modifiers and place, or the payment group.")] string Item,

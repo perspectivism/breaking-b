@@ -39,6 +39,8 @@ const waiting: Readonly<Partial<Record<string, string>>> = {
   roll_back: 'Rollback',
 };
 
+const whole = new Intl.NumberFormat('en-US');
+
 /** "Rejection waits for the next data check." */
 export function waitingText(action: string): string {
   return `${waiting[action] ?? action} waits for the next data check`;
@@ -315,8 +317,19 @@ export function heldNext(release: Held): string {
               @if (r.pending) {
                 · {{ waitingText(r.pending) }}
               }
-              @if (r.findingsOpen && !r.pending) {
-                <app-status kind="info">Changed far more than usual</app-status>
+              @if (noted(r) && !r.pending) {
+                <!-- A note dismissed here keeps its place, so nothing below moves from under the pointer. -->
+                <span class="steady">
+                  <app-status
+                    kind="info"
+                    [class.unshown]="!r.findingsOpen"
+                    [attr.aria-hidden]="r.findingsOpen ? null : true"
+                    >Changed far more than usual</app-status
+                  >
+                  @if (!r.findingsOpen) {
+                    <app-status kind="neutral">Note dismissed</app-status>
+                  }
+                </span>
               }
             </ng-container>
             <!-- What went wrong, in its own words, and what happens next: never only the kind of problem (ING-14). -->
@@ -338,8 +351,8 @@ export function heldNext(release: Held): string {
             @if (r.status === 'published' && warned(r)) {
               <h3>What changed</h3>
               <p>
-                {{ r.findingsOpen ? 'Far more' : 'More' }} of this file changed than usual. Breaking
-                B prices with it, and nothing is on hold. If a change below is not what Medicare
+                {{ noted(r) ? 'Far more' : 'More' }} of this file changed than usual. Breaking B
+                prices with it, and nothing is on hold. If a change below is not what Medicare
                 published, roll it back.
               </p>
               @if (changes().get(r.id); as c) {
@@ -351,6 +364,11 @@ export function heldNext(release: Held): string {
                     </button>
                   </p>
                 } @else {
+                  @if (c.removed; as gone) {
+                    <p>
+                      {{ goneText(gone, c.comparedWith ?? '') }}
+                    </p>
+                  }
                   @if (c.largest.length > 0) {
                     <div
                       class="scroll changes"
@@ -360,16 +378,24 @@ export function heldNext(release: Held): string {
                     >
                       <table>
                         <caption>
-                          Biggest changes since
-                          {{
-                            c.comparedWith
-                          }}
+                          @if (c.comparedWithLater) {
+                            Biggest differences from {{ c.comparedWith }}, a later file: Breaking B
+                            has no earlier one
+                          } @else {
+                            Biggest changes since
+                            {{ c.comparedWith }}
+                          }
                         </caption>
                         <thead>
                           <tr>
                             <th scope="col">Item</th>
-                            <th scope="col" class="amount">Before</th>
-                            <th scope="col" class="amount">Now</th>
+                            <!-- In the order of their dates, so a rate that rose reads as one that rose. -->
+                            <th scope="col" class="amount">
+                              {{ c.comparedWithLater ? 'This file' : 'Before' }}
+                            </th>
+                            <th scope="col" class="amount">
+                              {{ c.comparedWithLater ? 'Later file' : 'Now' }}
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -381,8 +407,12 @@ export function heldNext(release: Held): string {
                                   {{ a.amount }}{{ a.description ? ': ' + a.description : '' }}
                                 </div>
                               </th>
-                              <td class="amount">{{ dollars(a.before) }}</td>
-                              <td class="amount">{{ dollars(a.now) }}</td>
+                              <td class="amount">
+                                {{ dollars(c.comparedWithLater ? a.now : a.before) }}
+                              </td>
+                              <td class="amount">
+                                {{ dollars(c.comparedWithLater ? a.before : a.now) }}
+                              </td>
                             </tr>
                           }
                         </tbody>
@@ -392,8 +422,12 @@ export function heldNext(release: Held): string {
                     <p>There is no earlier file to compare its amounts with.</p>
                   } @else if (!c.withoutCpt) {
                     <p>
-                      No single amount moved far since {{ c.comparedWith }}. Technical details lists
-                      what else changed.
+                      No single amount
+                      {{ c.comparedWithLater ? 'is far from the one in' : 'moved far since' }}
+                      {{ c.comparedWith }}.
+                      @if (!c.removed) {
+                        Technical details lists what else changed.
+                      }
                     </p>
                   }
                   @if (c.withoutCpt) {
@@ -538,9 +572,21 @@ export function heldNext(release: Held): string {
                 </button>
               }
               @if (r.status === 'published') {
-                @if (r.findingsOpen) {
-                  <button type="button" [attr.aria-disabled]="busy(r)" (click)="act(r, 'keep')">
-                    Dismiss this note
+                @if (noted(r)) {
+                  <button
+                    type="button"
+                    class="steady"
+                    [attr.aria-disabled]="busy(r) || !r.findingsOpen"
+                    (click)="act(r, 'keep')"
+                  >
+                    <span
+                      [class.unshown]="!r.findingsOpen"
+                      [attr.aria-hidden]="r.findingsOpen ? null : true"
+                      >Dismiss this note</span
+                    >
+                    @if (!r.findingsOpen) {
+                      <span>Dismissed</span>
+                    }
                   </button>
                 }
                 <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'roll_back')">
@@ -549,7 +595,9 @@ export function heldNext(release: Held): string {
               }
             </div>
             <!-- What happened to this release's last action, beside its buttons. -->
-            <p role="status" class="hint" [id]="'sent-' + r.id">{{ sent().get(r.id) ?? '' }}</p>
+            <p role="status" class="hint" [class.said]="noted(r)" [id]="'sent-' + r.id">
+              {{ sent().get(r.id) ?? '' }}
+            </p>
           </app-fold>
         </section>
       } @empty {
@@ -624,6 +672,26 @@ export class ReleasesPage {
     return check.severity === 'critical' || check.severity === 'warning'
       ? `${name} (${check.severity})`
       : name;
+  }
+
+  /** Releases whose note was dismissed on this page: the note's places stay, saying so, until the page is left. */
+  private readonly dismissed = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether the note that far more changed than usual is open, or was until it was dismissed here. */
+  protected noted(release: Release): boolean {
+    return release.findingsOpen || this.dismissed().has(release.id);
+  }
+
+  /** What is no longer in the file, by its first ten (ADM-04). */
+  protected goneText(gone: Schemas['RemovedBody'], from: string): string {
+    const [count, all, named] = [Number(gone.count), Number(gone.of), gone.items.length];
+    const more = count - named;
+    // An item has commas of its own: "A0428, contractor 01112, locality 05".
+    const names = gone.items.join('; ');
+    return (
+      `${whole.format(count)} of the ${whole.format(all)} items in ${from} ${count === 1 ? 'is' : 'are'} not in this file` +
+      (named === 0 ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`)
+    );
   }
 
   protected warned(release: Release): boolean {
@@ -892,7 +960,8 @@ export class ReleasesPage {
             : (outcomes[this.actions.get(id) ?? ''] ??
                 `Done: ${(statusNames[now.status] ?? now.status).toLowerCase()}.`),
         );
-        if (focused(id)) {
+        // Dismissing leaves its button, and the focus on it.
+        if (focused(id) && this.actions.get(id) !== 'keep') {
           focusLater(`release-${id}`);
         }
       }
@@ -1015,7 +1084,7 @@ export class ReleasesPage {
   }
 
   protected act(release: Release, action: Action): void {
-    if (this.busy(release)) {
+    if (this.busy(release) || (action === 'keep' && !release.findingsOpen)) {
       return;
     }
     const body: Schemas['CommandBody'] =
@@ -1027,9 +1096,14 @@ export class ReleasesPage {
     this.api.command(release.id, body).subscribe({
       next: (response) => {
         // Dismissing is done at once; ingestion carries out the others.
-        sent(action === 'keep' ? response.detail : `${response.detail} ${updates}`);
+        if (action === 'keep') {
+          this.dismissed.update((d) => new Set(d).add(release.id));
+        }
+        sent(action === 'keep' ? (outcomes['keep'] ?? '') : `${response.detail} ${updates}`);
         this.showAnswer(answer);
         this.read();
+        // The banner on the other pages counts it no more.
+        this.account.refresh();
       },
       error: (error: unknown) => {
         sent(refusal(error));

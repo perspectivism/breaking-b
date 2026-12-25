@@ -290,3 +290,9 @@ input.code {
     grid-column: 1 / -1;
   }
 }
+
+// A choice with a long name gives way to a narrow line instead of widening it (RESP-01).
+.line .field > select {
+  width: 100%;
+  max-width: 24rem;
+}

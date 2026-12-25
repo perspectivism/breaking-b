@@ -3324,7 +3324,8 @@ Response `200`:
     "apiDocs": "http://localhost/openapi/v1.json",
     "mcp": "http://localhost/mcp",
     "grafana": null,
-    "signIn": false
+    "signIn": false,
+    "database": null
   },
   "datasets": {
     "bundleId": "1",
@@ -6515,6 +6516,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `mcp` | string (uri) | yes |  |
 | `grafana` | string (uri) | yes | Null when this instance has none, or its address is neither https nor on this computer. |
 | `signIn` | boolean | yes | Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in. |
+| `database` | string | yes | Where a SQL tool on this computer reaches PostgreSQL, as address:port, on a Docker Compose instance; null elsewhere, where the database accepts no connection from outside. |
 
 ### AdminRelease
 
@@ -8189,7 +8191,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `comparedWith` | string | yes | The release it is compared with; null when there is none to compare with. |
+| `comparedWithLater` | boolean | yes | Whether that release starts later, as when none in use starts before this one: before is then the later release's amount. |
 | `largest` | [AmountChangeBody](#amountchangebody)[] | yes | The amounts that moved the most dollars first, one for each code or group. |
+| `removed` | [RemovedBody](#removedbody) | yes |  |
 | `withoutCpt` | boolean | yes | Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). |
 | `page` | string (uri) | yes | The publisher's page that lists the release. |
 
@@ -8261,6 +8265,14 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `confirmation` | string | yes | The words "remove all CPT content". |
+
+### RemovedBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer | yes | How many rows of the release it is compared with are gone. |
+| `of` | integer | yes | How many rows that release has. |
+| `items` | string[] | yes | At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). |
 
 ### ReportedAdjustment
 

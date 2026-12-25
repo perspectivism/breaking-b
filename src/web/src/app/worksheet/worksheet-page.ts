@@ -207,10 +207,25 @@ export class WorksheetPage {
         : [];
     }),
   );
-  /** Whether any line's code depends on who provided it, or a setting is already set. */
+  private readonly lineKeys = computed(() =>
+    this.worksheet()
+      .lines.map((l) => l.key)
+      .join(),
+  );
+  private readonly answered = signal<{ lines: string; fields: readonly ClinicianField[] } | null>(
+    null,
+  );
+  /** Settings changed here since the claim's lines last changed: they stay, so none goes from under the person changing it (DSN-09). */
+  private readonly keptFields = computed(() => {
+    const answered = this.answered();
+    return answered?.lines === this.lineKeys() ? answered.fields : [];
+  });
+  /** Whether any line's code depends on who provided it, or a setting is already set or was just changed. */
   protected readonly asksClinician = computed(
     () =>
-      this.clinicianLines().length > 0 || clinicianFields.some((f) => this.worksheet()[f] !== ''),
+      this.clinicianLines().length > 0 ||
+      this.keptFields().length > 0 ||
+      clinicianFields.some((f) => this.worksheet()[f] !== ''),
   );
   /** That the card is the claim's, not the line's above it, and which lines it matters to. */
   protected readonly clinicianNote = computed(() => {
@@ -228,6 +243,7 @@ export class WorksheetPage {
   protected asks(field: ClinicianField): boolean {
     return (
       this.worksheet()[field] !== '' ||
+      this.keptFields().includes(field) ||
       [...this.store.needs().values()].some(
         (n) => typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === field),
       )
@@ -238,11 +254,18 @@ export class WorksheetPage {
   protected readonly asksQualifying = computed(
     () =>
       this.worksheet().qpStatus !== '' ||
+      this.keptFields().includes('qpStatus') ||
       [...this.store.needs().values()].some(
         (n) =>
           typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'qpStatus'),
       ),
   );
+  /** The whole claim's answer, which a line has until it gets its own (ADJ-10). */
+  protected readonly claimQualifying = computed(() => {
+    const status = this.worksheet().qpStatus;
+    return status === 'qp' ? 'Yes' : status === 'notQp' ? 'No' : 'not known';
+  });
+
   /** What the place of service does for the claim as it stands (WS-03, PS-04). */
   protected readonly settingHint = computed(() => {
     const [setting, choices] = [this.worksheet().setting, this.settingChoices()];
@@ -604,6 +627,7 @@ export class WorksheetPage {
   }
 
   protected setClinician(field: ClinicianField, value: string): void {
+    this.answered.set({ lines: this.lineKeys(), fields: [...this.keptFields(), field] });
     this.typing(field, null);
     this.store.edit((ws) => ({ ...ws, [field]: value }));
   }
@@ -809,16 +833,6 @@ export class WorksheetPage {
   }
 
   // Display.
-
-  /** Reads a chosen CSV file in the browser and shows its preview; the file is never uploaded (WS-05). */
-  protected importFile(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (file) {
-      void this.paste().import(file);
-    }
-  }
 
   protected id(field: string, line: string | null): string {
     return line ? `${field}-${line}` : `worksheet-${field}`;

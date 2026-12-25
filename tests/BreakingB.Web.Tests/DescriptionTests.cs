@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BreakingB.Api.Tests;
 using Dapper;
 using Microsoft.Playwright;
@@ -54,6 +55,68 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await box.PressAsync("ArrowDown");
         await box.PressAsync("Enter");
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync("G2212");
+    }
+
+    // The arrow keys keep the code Enter would add in view, in the list and in the window, both ways round.
+    [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(768, 800)]
+    [InlineData(375, 700)]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "DSN-09")]
+    public async Task The_arrow_keys_keep_the_chosen_code_in_view(int width, int height)
+    {
+        var page = await web.OpenAsync(width, identity: $"arrows-{Guid.NewGuid():N}");
+        await page.SetViewportSizeAsync(width, height);
+        await page.RouteAsync("**/api/v1/codes/search", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new
+            {
+                items = Enumerable.Range(1, 20).Select(i => new
+                {
+                    code = $"V9{i:000}",
+                    description = "Synthetic item with a description that takes more than one line on a phone",
+                    shortDescription = (string?)null,
+                    matched = "group",
+                    descriptions = Array.Empty<object>(),
+                    matchedDescription = (string?)null,
+                    medicareGroup = "Synthetic Group",
+                    notPricedByMedicare = false,
+                }),
+                next = (string?)null,
+                more = true,
+                load = (string?)null,
+                stillLoading = false,
+            }),
+        }));
+        await page.GotoAsync("/");
+        var box = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        await box.FillAsync("synthetic");
+        await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option)).ToHaveCountAsync(20);
+        var at = -1;
+        foreach (var (key, times) in new[] { ("ArrowDown", 20), ("ArrowUp", 20) })
+        {
+            for (var i = 0; i < times; i++)
+            {
+                await box.PressAsync(key);
+                at = (at + (key == "ArrowDown" ? 1 : 19)) % 20;
+                await Expect(box).ToHaveAttributeAsync("aria-activedescendant", $"code-option-{at}");
+                var seen = await page.EvaluateAsync<string>(
+                    """
+                    () => {
+                      const o = document.querySelector('[role=option][aria-selected=true]'), b = o.getBoundingClientRect();
+                      const at = y => o.contains(document.elementFromPoint(b.x + b.width / 2, y));
+                      return at(b.top + 3) && at(b.bottom - 3) ? '' : o.textContent;
+                    }
+                    """);
+                Assert.True(seen.Length == 0, $"Out of view at {width} px after {key} {i + 1}: {seen}");
+            }
+        }
+
+        // Back at the first code, its group's name is in view above it.
+        await box.PressAsync("ArrowDown");
+        await Expect(page.GetByText("Medicare group: Synthetic Group").First).ToBeInViewportAsync();
     }
 
     [Theory]

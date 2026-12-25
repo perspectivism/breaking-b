@@ -59,6 +59,61 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         Assert.False(await page.OverflowsAsync());
     }
 
+    // What rows should look like shows before any are chosen or pasted, and can be downloaded, on the worksheet and for a job.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "BULK-01")]
+    public async Task An_example_of_the_rows_shows_before_importing_and_imports_as_it_is(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
+        var paste = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+        await Expect(paste.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToContainTextAsync("E0143");
+        await LookAsync(page, $"example-paste-{width}");
+        await paste.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Import CSV", Exact = true }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
+        await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToContainTextAsync("NU KX");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await LookAsync(page, $"example-import-{width}");
+
+        var example = await page.RunAndWaitForDownloadAsync(() => dialog.GetByRole(AriaRole.Button, new() { Name = "Download this example" }).ClickAsync());
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.csv");
+        await example.SaveAsAsync(file);
+        try
+        {
+            var chooser = await page.RunAndWaitForFileChooserAsync(() => dialog.GetByRole(AriaRole.Button, new() { Name = "Choose CSV file" }).ClickAsync());
+            await chooser.SetFilesAsync(file);
+            await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToHaveCountAsync(0);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 2 of 2 lines" }).ClickAsync();
+            await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync("A4253");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        await page.GotoAsync("/jobs");
+        await page.GetByText("See an example CSV file").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToContainTextAsync("claim number");
+        Assert.False(await page.OverflowsAsync(), $"Bulk jobs scrolls sideways at {width} px.");
+        await LookAsync(page, $"example-jobs-{width}", whole: true);
+    }
+
+    private static async Task LookAsync(IPage page, string name, bool whole = false)
+    {
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await page.WaitForTimeoutAsync(600);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"{name}.png"), FullPage = whole, Animations = ScreenshotAnimations.Disabled });
+        }
+    }
+
     [Fact]
     [Trait("Req", "WS-05")]
     [Trait("Req", "RES-04")]
@@ -68,8 +123,10 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
     public async Task An_imported_CSV_file_prices_and_exports_with_leading_zeros_and_the_last_priced_label()
     {
         var page = await OpenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Import CSV" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
         var chooser = await page.RunAndWaitForFileChooserAsync(() =>
-            page.GetByRole(AriaRole.Button, new() { Name = "Import CSV" }).ClickAsync());
+            dialog.GetByRole(AriaRole.Button, new() { Name = "Choose CSV file" }).ClickAsync());
         await chooser.SetFilesAsync(new FilePayload
         {
             Name = "lines.csv",
@@ -78,7 +135,6 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
                 $"﻿code,modifier 1,date of service,zip code,charge,notes\r\n{Cane},NU,5/1/2026,{Zip},$120.00,\"=1+1\"\r\n"),
         });
 
-        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
         await Expect(dialog.GetByText("lines.csv")).ToBeVisibleAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);

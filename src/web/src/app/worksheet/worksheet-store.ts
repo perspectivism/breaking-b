@@ -85,6 +85,8 @@ export class WorksheetStore {
   private readonly sheet = signal<Worksheet>(emptyWorksheet);
   /** Reference dates accepted from an offer (ENG-12), sent with each price until the user stops them. */
   private readonly accepted = signal<readonly Accepted[]>([]);
+  /** The questions answered beside the estimate, which stay there so an answer can be changed (RES-06). */
+  readonly decided = signal<ReadonlySet<'setting' | 'qpStatus'>>(new Set());
   private request: { id: number; subscription: Subscription } | null = null;
   private requests = 0;
   private restoredFor: string | null = null;
@@ -129,6 +131,7 @@ export class WorksheetStore {
     priced: Priced | null;
     accepted: readonly Accepted[];
     changedAmounts: ReadonlySet<string>;
+    decided: ReadonlySet<'setting' | 'qpStatus'>;
     national: boolean;
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
@@ -481,6 +484,7 @@ export class WorksheetStore {
       worksheet: this.worksheet(),
       priced: this.priced(),
       accepted: this.accepted(),
+      decided: this.decided(),
       changedAmounts: this.changedAmounts(),
       national: this.national(),
     };
@@ -510,6 +514,7 @@ export class WorksheetStore {
     this.undone.set(true);
     this.priced.set(before.priced);
     this.accepted.set(before.accepted);
+    this.decided.set(before.decided);
     this.changedAmounts.set(before.changedAmounts);
     this.national.set(before.national);
   }
@@ -584,9 +589,12 @@ export class WorksheetStore {
     return true;
   }
 
-  /** Answers what the estimate could not know, so only the amount that applies stays, and prices again (RES-06). */
+  /**
+   * Answers what the estimate could not know, so only the amount that applies stays, or with nothing asks for them all
+   * again, and prices (RES-06). The buttons stay where they are, so nothing is brought into view.
+   */
   decide(field: 'setting' | 'qpStatus', value: string): void {
-    if (this.inFlight()) {
+    if (this.inFlight() || this.worksheet()[field] === value) {
       return;
     }
     // A field that is wrong comes first: the question stays until its answer can be priced.
@@ -594,8 +602,9 @@ export class WorksheetStore {
       this.blocked.update((n) => n + 1);
       return;
     }
+    this.decided.update((d) => new Set([...d, field]));
     this.edit((ws) => ({ ...ws, [field]: value }));
-    this.price(true);
+    this.price();
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
@@ -654,6 +663,7 @@ export class WorksheetStore {
     this.sheet.set(worksheet);
     this.priced.set(null);
     this.accepted.set([]);
+    this.decided.set(new Set());
     this.national.set(false);
     this.changedAmounts.set(new Set());
     this.failure.set(null);

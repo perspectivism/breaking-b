@@ -24,8 +24,9 @@
   </div>
   @if (!summary()) {
     <p class="hint">
-      Attach Medicare's payment file (835) to compare what it paid with each estimate: up to 10
-      files of at most 100 MB, never stored, only the amounts and codes the comparison uses.
+      Attach Medicare's payment file (835) to compare what it paid with each estimate. You can
+      attach up to 10 files of up to 100 MB each. Breaking B doesn’t keep the files, only the
+      amounts and codes it needs to compare.
     </p>
     <p class="hint">
       No payment yet? This job is deleted on {{ expires() }}. When the payment arrives, choose Check
@@ -391,7 +392,10 @@
       <summary>
         <h3>{{ filesText() }}</h3>
       </summary>
-      <p class="hint">As reported; provider-level adjustments are never allocated to claims.</p>
+      <p class="hint">
+        As Medicare reported them. Provider-level adjustments apply to the whole payment, so
+        Breaking B doesn’t split them across claims.
+      </p>
       <div class="scroll" tabindex="0" role="region" aria-label="Attached 835 files">
         <table>
           <caption>
@@ -485,10 +489,12 @@
             }
           </div>
           <button type="button" (click)="compare(cutoff())">
-            Compare with data published by this day
+            Compare with the rates of this day
           </button>
           @if (s.publishedAsOf) {
-            <button type="button" (click)="compare(null)">Compare with the job's data</button>
+            <button type="button" (click)="compare(null)">
+              Compare with the rates the job used
+            </button>
           }
         </div>
       </details>

@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { catchError, filter, map, of, switchMap, take } from 'rxjs';
 import { type SetupDone, SetupWizard } from './admin/setup-wizard';
@@ -154,6 +154,20 @@ export class App {
   private readonly watch = inject(DataWatch);
 
   constructor() {
+    // What needs an Admin is done on Administration's pages, partly by ingestion after they are left: counted again on
+    // the way out, so no other page asks for what is done (ING-07).
+    let before = '';
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((e) => {
+        if (before.startsWith('/admin') && !e.urlAfterRedirects.startsWith('/admin')) {
+          this.account.refresh();
+        }
+        before = e.urlAfterRedirects;
+      });
     effect(() => {
       const { kind } = this.account.state();
       if (kind === 'signedIn') {

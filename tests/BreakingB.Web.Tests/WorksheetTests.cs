@@ -1358,6 +1358,33 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.GetByLabel("Line 2 units").FillAsync("1");
             await which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" }).ClickAsync();
             await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
+
+            // A line's own answer is the whole claim's until it is given one, and says which that is (ADJ-10).
+            var own = page.GetByLabel("Is this line’s clinician a Qualifying Alternative Payment Model participant?").First;
+            await Expect(own.Locator("option").First).ToHaveTextAsync("Same as whole claim (not known)");
+
+            // The question stays with its answer marked, so the answer can be changed or taken back where it was given.
+            var office = which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" });
+            var facility = which.GetByRole(AriaRole.Button, new() { Name = "Facility, such as a hospital" });
+            await Expect(office).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(office).ToBeFocusedAsync();
+            await which.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true }).ClickAsync();
+            await Expect(which).ToContainTextAsync("Only the amount for your answers is shown. Choose another answer to change it.");
+            await Expect(page.Locator("app-estimate-set").First).Not.ToContainTextAsync("$45.00");
+            await facility.ClickAsync();
+            await Expect(facility).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(office).ToHaveAttributeAsync("aria-pressed", "false");
+            await Expect(page.Locator("#setting")).ToHaveValueAsync("facility");
+            await Expect(page.Locator("app-estimate-set").First).ToContainTextAsync("$45.00");
+            Assert.Empty(await page.ViolationsAsync());
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await which.ScreenshotAsync(new() { Path = Path.Combine(look, "which.png") });
+            }
+
+            await which.GetByRole(AriaRole.Button, new() { Name = "Not sure: show both" }).First.ClickAsync();
+            await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
+            await Expect(page.Locator("#setting")).ToHaveValueAsync("");
         }
         finally
         {
@@ -1834,6 +1861,46 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByLabel("ZIP code")).ToHaveAccessibleDescriptionAsync("Where the service is given.");
     }
 
+    // An answer put back to what is assumed stays under the person changing it, though no line depends on it any more: the
+    // card goes when the claim's lines change (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-03")]
+    public async Task Who_provided_the_services_stays_while_it_is_being_answered()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(1280);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await Code(page, 1).FillAsync(PhysicianService);
+            var provided = page.GetByRole(AriaRole.Group, new() { Name = "Who provided the services (whole claim)", Exact = true });
+            var participation = page.GetByLabel("Medicare participation");
+            await participation.SelectOptionAsync("nonParticipating");
+            var mips = page.GetByLabel("Merit-based Incentive Payment System (MIPS) adjustment, percent");
+            await mips.FillAsync("5");
+            await Code(page, 1).FillAsync(Cane);
+            await Expect(provided).ToHaveAccessibleDescriptionAsync("No line on this claim depends on these answers now.");
+
+            await participation.SelectOptionAsync("");
+            await Expect(participation).ToBeVisibleAsync();
+            await mips.FocusAsync();
+            await mips.PressAsync("Backspace");
+            await Expect(mips).ToHaveValueAsync("");
+            await Expect(mips).ToBeFocusedAsync();
+            await page.WaitForTimeoutAsync(500);
+            await Expect(mips).ToBeFocusedAsync();
+
+            await AddLineAsync(page);
+            await Expect(provided).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
     // A physician's service has the most rates and totals: the setting and the clinician's status each split them.
     [Theory]
     [InlineData(320, 640)]
@@ -1988,7 +2055,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var page = await OpenAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Search for a code", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" })).ToBeFocusedAsync();
-        await page.RunAndWaitForFileChooserAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Import a CSV file" }).ClickAsync());
+        // Importing shows what the rows should look like before it asks for the file.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Import a CSV file" }).ClickAsync();
+        var import = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
+        await Expect(import.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToBeVisibleAsync();
+        await import.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "paste rows from a spreadsheet" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" })).ToBeVisibleAsync();
     }

@@ -226,20 +226,28 @@ pre {
     }
   }
 
-  // As wide as its longest label, which stays in place unseen while the other shows.
   .steady {
-    display: inline-grid;
     flex: none;
-    place-items: center;
-
-    > span {
-      grid-area: 1 / 1;
-    }
-
-    .away {
-      visibility: hidden;
-    }
   }
+}
+
+// As wide as its longest label, which stays in place unseen while the other shows.
+.steady {
+  display: inline-grid;
+  place-items: center start;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+button.steady {
+  place-items: center;
+}
+
+// The room its answer takes, before there is one.
+.said {
+  min-height: 1lh;
 }
 
 @media (width < 64rem) {
@@ -253,6 +261,16 @@ pre {
 
   .check-now .clamp {
     -webkit-line-clamp: 2;
+  }
+}
+
+@media (width < 30rem) {
+  .check-now .check-text {
+    min-height: 3lh;
+  }
+
+  .said {
+    min-height: 2lh;
   }
 }
 

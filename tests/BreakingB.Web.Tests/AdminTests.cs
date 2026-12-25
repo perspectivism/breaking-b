@@ -140,7 +140,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         // What each address is for comes first, with a request ready to run; an AI assistant has a page of its own.
         await page.OpenRowAsync("Tools and addresses");
         var tools = page.Locator("app-status-tools");
-        await Expect(tools.GetByRole(AriaRole.Heading)).ToHaveTextAsync(["Connect your own program (REST API)", "Connect an AI assistant (MCP server)", "See how the system is running (Grafana)"]);
+        await Expect(tools.GetByRole(AriaRole.Heading)).ToHaveTextAsync(["Connect your own program (REST API)", "Connect an AI assistant (MCP server)", "See how the system is running (Grafana)", "Look at the data with SQL (PostgreSQL)"]);
+        await Expect(tools).ToContainTextAsync("docker compose exec postgres psql -U breakingb_reader -d breakingb");
+        await Expect(tools.Locator(".database")).ToContainTextAsync("5432");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await tools.Page.WaitForTimeoutAsync(600);
+            await tools.ScreenshotAsync(new() { Path = Path.Combine(folder, "tools.png"), Animations = ScreenshotAnimations.Disabled });
+        }
+
         await Expect(tools).ToContainTextAsync("/api/v1");
         await Expect(tools).ToContainTextAsync("Sign-in: none needed on this local instance.");
         await Expect(tools).ToContainTextAsync("\"code\":\"E0100\"");
@@ -576,13 +584,35 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         Assert.False(await page.OverflowsAsync(), "The question scrolls sideways at 320 px.");
         await page.Keyboard.PressAsync("Escape");
         await page.SetViewportSizeAsync(1280, 800);
+        // At once, though ingestion closes the notice later: the note and its button say so, and nothing moves.
+        var back = release.GetByRole(AriaRole.Button, new() { Name = "Roll back" });
+        async Task<string> PlacesAsync() => await release.EvaluateAsync<string>(
+            "r => [r, ...r.querySelectorAll('.actions button')].map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round).join(' '); }).join(' | ')");
+        await release.GetByText("Technical details").ScrollIntoViewIfNeededAsync();
+        var places = await PlacesAsync();
         await release.GetByRole(AriaRole.Button, new() { Name = "Dismiss this note" }).ClickAsync();
-        // At once, though ingestion closes the notice later: the note and its button go, and focus is on the row.
         await Expect(release).ToContainTextAsync("Dismissed. You can still roll it back.");
+        await Expect(release).ToContainTextAsync("Note dismissed");
+        Assert.Equal(places, await PlacesAsync());
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Dismiss this note" })).ToHaveCountAsync(0);
-        await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
+        var done = release.GetByRole(AriaRole.Button, new() { Name = "Dismissed", Exact = true });
+        await Expect(done).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(done).ToBeFocusedAsync();
+        await Expect(back).ToBeVisibleAsync();
 
-        await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 }).SummaryOf()).ToBeFocusedAsync();
+        // Nor does another page ask for it, without a reload. (Other tests' notices may be open.)
+        async Task<string> WorksheetAsync()
+        {
+            await page.RunAndWaitForResponseAsync(
+                () => page.GetByRole(AriaRole.Navigation).First.GetByRole(AriaRole.Link, new() { Name = "Worksheet" }).ClickAsync(),
+                "**/api/v1/account");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
+            return string.Join(' ', await page.Locator(".banner").AllInnerTextsAsync());
+        }
+
+        var here = await WorksheetAsync();
+        await page.GotoAsync("/admin/status");
+        Assert.Equal(await WorksheetAsync(), here);
         await page.GotoAsync("/admin/status");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Needs attention" })).ToBeVisibleAsync();
         await Expect(page.Locator(".attention")).Not.ToContainTextAsync("2028 Synthetic");
@@ -607,7 +637,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         {
             ContentType = "application/json",
             Body = """
-                {"comparedWith":"2027 Synthetic","largest":[
+                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"]},"largest":[
                   {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
                   {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
                  "withoutCpt":true,"page":"https://www.cms.gov/a"}
@@ -629,6 +659,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(row).ToContainTextAsync("Rural: Synthetic air transport");
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
         await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
+        await Expect(release).ToContainTextAsync("12 of the 40 items in 2027 Synthetic are not in this file: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more.");
         Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
@@ -1567,6 +1598,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
     public sealed class App : WebApp
     {
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?> { ["Status:Database"] = "127.0.0.1:5432" };
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();

@@ -1,6 +1,8 @@
 import {
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -135,6 +137,7 @@ type Found =
 })
 export class CodeSearch {
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
   protected readonly descriptions = inject(DescriptionPreference);
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
   private readonly queries = new Subject<string>();
@@ -283,11 +286,13 @@ export class CodeSearch {
         event.preventDefault();
         this.open.set(count > 0);
         this.active.set(count === 0 ? -1 : (this.active() + 1) % count);
+        this.showActive();
         break;
       case 'ArrowUp':
         event.preventDefault();
         this.open.set(count > 0);
         this.active.set(count === 0 ? -1 : (this.active() - 1 + count) % count);
+        this.showActive();
         break;
       case 'Enter':
         if (this.open() && this.active() >= 0) {
@@ -310,6 +315,14 @@ export class CodeSearch {
         }
         break;
     }
+  }
+
+  /** Scrolls the list, and the page where the list runs past it, so what Enter would choose is in view. */
+  private showActive(): void {
+    const option = `code-option-${String(this.active())}`;
+    afterNextRender(() => document.getElementById(option)?.scrollIntoView({ block: 'nearest' }), {
+      injector: this.injector,
+    });
   }
 
   protected lookUp(): void {

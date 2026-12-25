@@ -37,9 +37,9 @@ interface Chosen {
     >
       <h2 id="check-payments" tabindex="-1">Check what Medicare paid</h2>
       <p>
-        Use this when a payment arrives. It compares what Medicare paid for each line with the
-        estimate, then lists what was denied, paid less than estimated or paid more, the largest
-        amounts first.
+        Use this when a payment arrives. Add both kinds of file below to compare what Medicare paid
+        with the estimate, line by line. Lines that were denied, or paid less or more than
+        estimated, are listed with the largest differences first.
       </p>
       <ol class="needs">
         @for (part of parts; track part.id) {
@@ -86,7 +86,7 @@ interface Chosen {
         @if (sending(); as text) {
           <span role="status">{{ text }}</span>
         } @else if (chosen().length === 0) {
-          <span class="hint">or drop all the files here first</span>
+          <span class="hint">or drop all the files here</span>
         }
       </div>
       @if (problem(); as text) {
@@ -106,7 +106,7 @@ export class PaymentCheck {
       id: 'claims-sent',
       payments: false,
       title: 'The claims you sent (837)',
-      hint: 'Every claim file the payment covers. The payment file alone does not say enough to estimate from.',
+      hint: 'Add every claim file that has claims in this payment. Breaking B prices those claims, then compares the result with what Medicare paid.',
       add: 'Add claim files',
       more: 'Add another claim file',
     },

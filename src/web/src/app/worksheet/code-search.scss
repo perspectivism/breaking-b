@@ -56,6 +56,11 @@ li {
   padding: var(--space-2) var(--space-3);
 }
 
+// Going back up to a group's first code shows the group's name above it too.
+li[role="option"] {
+  scroll-margin-block: 2.5rem var(--space-1);
+}
+
 li[aria-selected="true"] {
   background: var(--color-highlight);
 }

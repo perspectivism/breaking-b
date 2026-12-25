@@ -3,6 +3,7 @@ import { Component, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { CsvExample } from '../shared/csv-example';
 import { jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
 import { ReadFailed } from '../shared/read-failed';
@@ -12,6 +13,7 @@ import { fileKind } from './claim-files';
 import { JobsApi } from './jobs-api';
 import { jobName, stateKind, stateName } from './job-view';
 import { PaymentCheck } from './payment-check';
+import { today } from '../worksheet/model';
 
 const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.';
 
@@ -22,13 +24,12 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
  */
 @Component({
   selector: 'app-jobs-page',
-  imports: [PaymentCheck, ReadFailed, RouterLink, Status],
+  imports: [CsvExample, PaymentCheck, ReadFailed, RouterLink, Status],
   styleUrl: './jobs.scss',
   template: `
     <h1>Bulk jobs</h1>
     <p class="intro">
-      Work through a whole file of claims at once: before you bill, to see what Medicare should pay;
-      or after a payment arrives, to see where it differs from what was estimated.
+      Price a whole file of claims at once, or check a Medicare payment against the claims it paid.
     </p>
 
     <div class="choices">
@@ -42,13 +43,18 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       >
         <h2 id="add-file" tabindex="-1">Estimate what Medicare should pay</h2>
         <p>
-          Add a claim file. For every line you get the allowed amount, Medicare's payment and the
-          patient's share. Claims with something missing are listed first, so you can fix them.
+          Use this before you bill. Add a claim file to see each line’s allowed amount, what
+          Medicare should pay and what the patient owes. If a claim is missing something, you can
+          fix it before it is priced.
         </p>
         <p class="hint">
-          A CSV, 837P (professional) or 837I (hospital outpatient) file, up to 100 MB and 50,000
-          claims.
+          Accepts one CSV, 837P (professional) or 837I (hospital outpatient) file, up to 100 MB and
+          50,000 claims.
         </p>
+        <details class="csv-example">
+          <summary>See an example CSV file</summary>
+          <app-csv-example [bulk]="true" [date]="today" />
+        </details>
         <label class="check">
           <input
             type="checkbox"
@@ -56,11 +62,11 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             [checked]="provisional()"
             (change)="toggleProvisional($event)"
           />
-          Use earlier rates for dates that have none yet
+          Use earlier rates when Medicare hasn’t published new ones yet
         </label>
         <p class="hint under-check" id="earlier-hint">
-          Medicare may not have published rates for recent dates yet. Checked: those lines are
-          estimated with the latest earlier rates, and say so. Not checked: they get no estimate.
+          Checked: a line whose date has no rates yet is priced with the latest earlier ones, and
+          marked so you can tell. Not checked: that line gets no estimate.
         </p>
         <div class="actions">
           <input
@@ -96,8 +102,8 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
 
     <h2 id="your-jobs" tabindex="-1">Your jobs</h2>
     <p class="hint">
-      Your files are never stored, only what pricing needs from them. A job and its results are
-      deleted when it expires, so download what you want to keep.
+      Breaking B doesn’t keep the files you add, only the details it needs to price them. Each job
+      and its results are deleted on the date under Expires, so download anything you want to keep.
     </p>
     @if (listFailed()) {
       <app-read-failed text="Your jobs could not be read." heading="your-jobs" (again)="read()" />
@@ -110,8 +116,8 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             <thead>
               <tr>
                 <th scope="col">Added</th>
-                <th scope="col">What it is</th>
-                <th scope="col">State</th>
+                <th scope="col">Type</th>
+                <th scope="col">Status</th>
                 <th scope="col" class="amount">Claims</th>
                 <th scope="col" class="amount">Lines</th>
                 <th scope="col">Expires</th>
@@ -144,6 +150,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
   `,
 })
 export class JobsPage {
+  protected readonly today = today();
   private readonly api = inject(JobsApi);
   private readonly router = inject(Router);
 

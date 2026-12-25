@@ -7981,6 +7981,8 @@ export interface components {
       apiDocs: string;
       /** Format: uri */
       app: string;
+      /** @description Where a SQL tool on this computer reaches PostgreSQL, as address:port, on a Docker Compose instance; null elsewhere, where the database accepts no connection from outside. */
+      database: null | string;
       /**
        * Format: uri
        * @description Null when this instance has none, or its address is neither https nor on this computer.
@@ -9860,6 +9862,8 @@ export interface components {
     ReleaseChangesResponse: {
       /** @description The release it is compared with; null when there is none to compare with. */
       comparedWith: null | string;
+      /** @description Whether that release starts later, as when none in use starts before this one: before is then the later release's amount. */
+      comparedWithLater: boolean;
       /** @description The amounts that moved the most dollars first, one for each code or group. */
       largest: components['schemas']['AmountChangeBody'][];
       /**
@@ -9867,6 +9871,7 @@ export interface components {
        * @description The publisher's page that lists the release.
        */
       page: null | string;
+      removed: null | components['schemas']['RemovedBody'];
       /** @description Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). */
       withoutCpt: boolean;
     };
@@ -9933,6 +9938,20 @@ export interface components {
     RemovalBody: {
       /** @description The words "remove all CPT content". */
       confirmation: string;
+    };
+    RemovedBody: {
+      /**
+       * Format: int64
+       * @description How many rows of the release it is compared with are gone.
+       */
+      count: number | string;
+      /** @description At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). */
+      items: string[];
+      /**
+       * Format: int64
+       * @description How many rows that release has.
+       */
+      of: number | string;
     };
     ReportedAdjustment: {
       amount: string;

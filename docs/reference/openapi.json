@@ -8007,7 +8007,8 @@
           "apiDocs",
           "mcp",
           "grafana",
-          "signIn"
+          "signIn",
+          "database"
         ],
         "type": "object",
         "properties": {
@@ -8040,6 +8041,13 @@
           "signIn": {
             "type": "boolean",
             "description": "Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in."
+          },
+          "database": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where a SQL tool on this computer reaches PostgreSQL, as address:port, on a Docker Compose instance; null elsewhere, where the database accepts no connection from outside."
           }
         }
       },
@@ -14709,7 +14717,9 @@
       "ReleaseChangesResponse": {
         "required": [
           "comparedWith",
+          "comparedWithLater",
           "largest",
+          "removed",
           "withoutCpt",
           "page"
         ],
@@ -14722,12 +14732,27 @@
             ],
             "description": "The release it is compared with; null when there is none to compare with."
           },
+          "comparedWithLater": {
+            "type": "boolean",
+            "description": "Whether that release starts later, as when none in use starts before this one: before is then the later release\u0027s amount."
+          },
           "largest": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AmountChangeBody"
             },
             "description": "The amounts that moved the most dollars first, one for each code or group."
+          },
+          "removed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What the release no longer has, when its checks warn that much is gone; null otherwise.",
+                "$ref": "#/components/schemas/RemovedBody"
+              }
+            ]
           },
           "withoutCpt": {
             "type": "boolean",
@@ -15024,6 +15049,41 @@
           "confirmation": {
             "type": "string",
             "description": "The words \u0022remove all CPT content\u0022."
+          }
+        }
+      },
+      "RemovedBody": {
+        "required": [
+          "count",
+          "of",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many rows of the release it is compared with are gone.",
+            "format": "int64"
+          },
+          "of": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many rows that release has.",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10)."
           }
         }
       },

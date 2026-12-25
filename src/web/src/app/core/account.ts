@@ -97,6 +97,12 @@ export class AccountService {
         this.signedOut();
       }
     });
+    // Back to this tab: what needed an Admin may have been done in another one (ING-07).
+    view?.document.addEventListener('visibilitychange', () => {
+      if (view.document.visibilityState === 'visible' && this.isAdmin()) {
+        this.refresh();
+      }
+    });
     // Shown again from the back/forward cache: check before showing anything.
     view?.addEventListener('pageshow', (event) => {
       if (event.persisted) {
@@ -106,10 +112,13 @@ export class AccountService {
     this.check();
   }
 
-  /** Reads the account again behind what is shown, such as what needs an Admin once files have loaded. */
+  /**
+   * Reads the account again behind what is shown, such as what needs an Admin once files have loaded or a note is
+   * dismissed. When it cannot be read, what is shown stays.
+   */
   refresh(): void {
     if (this.state().kind === 'signedIn') {
-      this.ask();
+      this.ask(true);
     }
   }
 
@@ -160,9 +169,13 @@ export class AccountService {
     }
   }
 
-  private ask(): void {
+  private ask(behind = false): void {
     this.api.account().subscribe({
       next: (account) => {
+        // Signed out meanwhile, here or in another tab: it stays so.
+        if (behind && this.state().kind !== 'signedIn') {
+          return;
+        }
         this.state.set({
           kind: 'signedIn',
           id: account.id,
@@ -176,7 +189,9 @@ export class AccountService {
         });
       },
       error: () => {
-        this.state.set({ kind: 'failed' });
+        if (!behind) {
+          this.state.set({ kind: 'failed' });
+        }
       },
     });
   }

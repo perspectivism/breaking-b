@@ -52,6 +52,12 @@
       font-weight: 600;
     }
   }
+
+  button[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-highlight);
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
 }
 
 details.group {

@@ -696,6 +696,8 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
         var changes = await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"));
         Assert.Equal("Synthetic July 2031", changes.GetProperty("comparedWith").GetString());
+        Assert.False(changes.GetProperty("comparedWithLater").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, changes.GetProperty("removed").ValueKind);
         Assert.Equal("https://www.cms.gov/drugs", changes.GetProperty("page").GetString());
         var largest = changes.GetProperty("largest").EnumerateArray().ToList();
         Assert.Equal(Enumerable.Range(3, 10).Reverse().Select(i => $"J90{i:00}"), largest.Select(c => c.GetProperty("item").GetString()));
@@ -709,6 +711,18 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(Code(1), changes.GetProperty("largest")[0].GetProperty("item").GetString());
         Assert.DoesNotContain(changes.GetProperty("largest").EnumerateArray(), c => c.GetProperty("item").GetString() == dental);
         Assert.False(changes.GetProperty("withoutCpt").GetBoolean());
+
+        // Rows gone, where the checks warn of it, are counted and named; a dental one never is, and the first file is compared
+        // with the later one, which is said.
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity) VALUES (@second, 'rate_drug: rows', true, 'Synthetic.', 'critical');
+            DELETE FROM ref.rate_drug WHERE release_id = @second AND (code IN ('J9001', 'J9002') OR code = @dental);
+            """,
+            new { second, dental });
+        var removed = (await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"))).GetProperty("removed");
+        Assert.Equal((2, 14, "J9001,J9002"), (removed.GetProperty("count").GetInt32(), removed.GetProperty("of").GetInt32(), string.Join(',', removed.GetProperty("items").EnumerateArray().Select(i => i.GetString()))));
+        Assert.True((await Ok(await _admin.Get($"{Admin}/releases/{first}/changes"))).GetProperty("comparedWithLater").GetBoolean());
 
         // One that is not in use has none to show, and only an Admin may ask.
         Assert.Equal(HttpStatusCode.NotFound, (await _admin.Get($"{Admin}/releases/{held}/changes")).StatusCode);
@@ -799,6 +813,23 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(linked ? address : null, addresses.Grafana?.AbsoluteUri);
         Assert.Equal("http://localhost:8080/api/v1", addresses.Api.AbsoluteUri);
         Assert.False(addresses.SignIn);
+    }
+
+    // PostgreSQL's address is shown only where a tool on this computer can reach it (ADM-06).
+    [Theory]
+    [Trait("Req", "ADM-06")]
+    [InlineData("127.0.0.1:5432", true)]
+    [InlineData("127.0.0.1:15433", true)]
+    [InlineData("192.0.2.1:5432", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("postgres", false)]
+    [InlineData(null, false)]
+    public void The_database_address_is_given_only_on_this_computer(string? address, bool given)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        (context.Request.Scheme, context.Request.Host) = ("http", new Microsoft.AspNetCore.Http.HostString("localhost", 8080));
+        var settings = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection([new("Status:Database", address)]).Build();
+        Assert.Equal(given ? address : null, Endpoints.Addresses.Of(context, settings).Database);
     }
 
     // What the bar says once the load has ended: why each file is missing, and so whether anyone must do something (ADM-10).

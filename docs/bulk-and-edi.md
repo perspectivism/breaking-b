@@ -27,8 +27,8 @@ HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for M
 
 In the web app, open **Bulk jobs** in the header. The page does two things:
 
-- **Estimate what Medicare should pay:** drop one claim file there or use **Choose claim file**. Breaking B tells a CSV file from an 837 file, and an 837P file from an 837I file, by its content. **Use earlier rates for dates that have none yet** (off by default) estimates a line whose date of service has no rates with the latest rates before that date, and marks it; with it off, that line gets no estimate.
-- **Check what Medicare paid:** once a payment arrives, add the claim files it covers and its 835 file ([payment reconciliation](#payment-reconciliation)).
+- **Estimate what Medicare should pay:** drop one claim file there or use **Choose claim file**. Breaking B tells a CSV file from an 837 file, and an 837P file from an 837I file, by its content. **See an example CSV file** opens an example to download and fill in ([CSV files](#csv-files)). **Use earlier rates when Medicare hasn’t published new ones yet** (off by default) estimates a line whose date of service has no rates with the latest rates before that date, and marks it; with it off, that line gets no estimate.
+- **Check what Medicare paid:** once a payment arrives, add the claim files whose claims it pays and its 835 file ([payment reconciliation](#payment-reconciliation)).
 
 ![The two choices on the Bulk jobs page: Estimate what Medicare should pay, with the earlier-rates checkbox and what it does, and Choose claim file; and Check what Medicare paid, with two claim files and a payment file added, and Compare payments.](screenshots/bulk-jobs.png)
 
@@ -307,7 +307,7 @@ Skipped claims are listed with their position and reason, a page at a time, in r
 
 Payment reconciliation compares what Medicare reported paying in an 835 remittance advice with the job's estimates, line by line, for a person to review ([ADR 0042](adr/0042-payment-reconciliation.md)). It never concludes that a payment was wrong.
 
-**Checking a payment.** When a payment arrives, open **Bulk jobs** and use **Check what Medicare paid**: add every claim file the payment covers (837) and the payment file (835), then **Compare payments**. The claim files become one job, titled **Payment check**, so an 835 that covers several files gives one report. With no claim flagged it is priced and compared at once; otherwise, and always for 837I claims, whose CCNs need confirming, it waits for **Price all and compare**. A file that cannot be read is named and the others stay, so only that one needs replacing.
+**Checking a payment.** When a payment arrives, open **Bulk jobs** and use **Check what Medicare paid**: add every claim file that has claims in the payment (837) and the payment file (835), then **Compare payments**. The claim files become one job, titled **Payment check**, so an 835 that covers several files gives one report. With no claim flagged it is priced and compared at once; otherwise, and always for 837I claims, whose CCNs need confirming, it waits for **Price all and compare**. A file that cannot be read is named and the others stay, so only that one needs replacing.
 
 **Attaching.** On an 837P or 837I job's page, **Attach 835** adds a remittance file while the job is ready for review, waiting, pricing or complete. A payment often arrives after the job is deleted; it is then checked as above, with the claim files again. Over the REST API, `POST /api/v1/jobs/{id}/remittances` takes the file as the request body, with the same media types and limits as an upload. A job takes up to 10 files; attaching the same bytes again keeps one copy. The reconciliation runs once the job is complete, and again after each file; if pricing fails, a reconciliation waiting for it fails too, with the reason, and so does comparing again. A CSV job has no claim control numbers to match, so it takes no 835.
 

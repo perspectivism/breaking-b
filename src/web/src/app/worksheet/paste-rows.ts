@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { CsvExample } from '../shared/csv-example';
 import { focusLater } from '../shared/focus-later';
 import { linesOf } from '../results/view';
 import { Status } from '../shared/status';
@@ -23,7 +24,7 @@ import type * as Rows from './rows';
  */
 @Component({
   selector: 'app-paste-rows',
-  imports: [Status],
+  imports: [CsvExample, Status],
   styleUrl: './paste-rows.scss',
   template: `
     <dialog #dialog aria-labelledby="paste-heading" (close)="closed()">
@@ -42,7 +43,26 @@ import type * as Rows from './rows';
             (input)="text.set($any($event.target).value)"
           ></textarea>
         } @else {
-          <p>{{ fileName() }}</p>
+          <input
+            #file
+            id="import-file"
+            type="file"
+            accept=".csv,text/csv"
+            class="visually-hidden"
+            tabindex="-1"
+            aria-hidden="true"
+            (change)="picked($event)"
+          />
+          <p class="chosen">
+            <button type="button" [class.primary]="!parsed()" (click)="file.click()">
+              {{ fileName() ? 'Choose another file' : 'Choose CSV file' }}
+            </button>
+            {{ fileName() }}
+          </p>
+        }
+        <!-- What the rows should look like, until there are some to show. -->
+        @if (!parsed() || parsed()?.problem) {
+          <app-csv-example [date]="date()" />
         }
         @if (parsed(); as p) {
           @if (p.problem) {
@@ -107,14 +127,16 @@ import type * as Rows from './rows';
         }
         <div class="actions">
           <button type="button" (click)="dialog.close()">Cancel</button>
-          <button
-            type="button"
-            class="primary"
-            [attr.aria-disabled]="adding().length === 0"
-            (click)="add()"
-          >
-            Add {{ linesOf(adding().length, parsed()?.rows?.length ?? 0) }}
-          </button>
+          @if (source() === 'paste' || parsed()) {
+            <button
+              type="button"
+              class="primary"
+              [attr.aria-disabled]="adding().length === 0"
+              (click)="add()"
+            >
+              Add {{ linesOf(adding().length, parsed()?.rows?.length ?? 0) }}
+            </button>
+          }
         </div>
       }
     </dialog>
@@ -168,13 +190,26 @@ export class PasteRows {
     this.show();
   }
 
-  /** Opens the dialog with a file's rows; the file is read here and never uploaded. */
-  async import(file: File): Promise<void> {
+  /** Opens the dialog to choose a CSV file, which first shows what one looks like. */
+  import(): void {
     this.source.set('file');
-    this.fileName.set(file.name);
-    await this.read();
-    this.text.set(await file.text());
+    this.text.set('');
+    this.fileName.set('');
+    void this.read();
     this.show();
+  }
+
+  /** Shows the chosen file's rows; the file is read here and never uploaded. */
+  protected async picked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      await this.read();
+      const text = await file.text();
+      this.fileName.set(file.name);
+      this.text.set(text);
+    }
   }
 
   private show(): void {

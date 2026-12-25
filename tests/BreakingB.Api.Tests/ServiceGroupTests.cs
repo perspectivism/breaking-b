@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BreakingB.Ai;
 using BreakingB.Catalog;
+using Dapper;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -52,6 +53,59 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
         Assert.Equal(("E0100", "exact", null), Assert.Single(await SearchAsync("E0100")));
     }
 
+    // Another word beside the name chooses among its codes, also half typed; one no description has takes none away.
+    [Theory]
+    [Trait("Req", "SRCH-01")]
+    [Trait("Req", "SRCH-02")]
+    [InlineData("office visit prolonged", new[] { "G2212" })]
+    [InlineData("office visit prol", new[] { "G2212" })]
+    [InlineData("supervised drug office visits", new[] { "G2082" })]
+    [InlineData("er visit level 1", new[] { "G0380" })]
+    [InlineData("er visit level 10", new[] { "G0380" })]
+    [InlineData("office visit with the", new[] { "G2082", "G2212" })]
+    [InlineData("office visit quixotic", new[] { "G2082", "G2212" })]
+    [InlineData("flu shot giving", new[] { "G0008" })]
+    [InlineData("flu shot high dose", new[] { "G0008", "Q2039" })]
+    [InlineData("tablet er", new string[0])]
+    public async Task A_word_beside_an_everyday_name_narrows_its_codes_and_never_to_none(string q, string[] codes) =>
+        Assert.Equal(codes, (await SearchAsync(q)).Where(i => i.Matched == "group").Select(i => i.Code));
+
+    // "Per visit" is spelled like "er visit" and is no emergency visit; the word CMS writes as one is found written as two.
+    [Fact]
+    [Trait("Req", "SRCH-01")]
+    [Trait("Req", "SRCH-02")]
+    public async Task Near_spellings_stay_out_of_an_everyday_name_and_wheel_chair_finds_wheelchairs()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, v.code, NULL, v.long, c.added, '{}', c.artifact_id, 'h.txt', v.n
+            FROM ref.hcpcs_code c, (VALUES ('V9001', 'Synthetic infusion, per visit', 9001), ('V9002', 'Synthetic standard wheelchair', 9002),
+              ('V9003', 'Synthetic chair with a wheel', 9003)) v(code, long, n) WHERE c.code = 'E0100'
+            """);
+        try
+        {
+            Assert.Equal(("G0380", "group", Emergency), Assert.Single(await SearchAsync("er visit")));
+            Assert.Contains(("V9001", "words", null), await SearchAsync("per visit"));
+            Assert.Equal([("V9002", "words", null), ("V9003", "words", null)], await SearchAsync("wheel chair"));
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.hcpcs_code WHERE code LIKE 'V900_'");
+        }
+    }
+
+    [Theory]
+    [Trait("Req", "SRCH-02")]
+    [InlineData("wheel chair", "wheel chair or wheelchair")]
+    [InlineData("power wheel  chair", "power wheel  chair or powerwheel chair or power wheelchair")]
+    [InlineData("wheelchair", "wheelchair")]
+    [InlineData("wheel or chair", "wheel or chair")]
+    [InlineData("\"wheel chair\"", "\"wheel chair\"")]
+    [InlineData("level 3 care", "level 3 care")]
+    public void Two_plain_words_are_also_looked_for_as_one(string q, string looked) => Assert.Equal(looked, SearchService.OrJoined(q));
+
     // CMS groups every vaccine together, so a shot is the codes of those groups that name it: giving it, then the vaccines.
     [Theory]
     [Trait("Req", "SRCH-01")]
@@ -78,6 +132,12 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
         Assert.Equal([New, Established], served.Items.Take(2).Select(i => i.MedicareGroup));
         Assert.All(served.Items.Take(2).SelectMany(i => i.Descriptions), d => Assert.Equal("CMS", d.Source));
 
+        // A word only a Level II description has leaves the Level I codes listed: their descriptions abbreviate.
+        Assert.Equal(
+            [Factory.Code(1), Factory.Code(2), "G2212"],
+            (await search.CodesAsync("office visit prolonged", day, levelOne: true)).Items.Select(i => i.Code).Order(StringComparer.Ordinal));
+        Assert.Equal("level & 3", ServiceGroups.Besides("er visit level 3"));
+
         // The third is in a group and has no description on the date, so it is not in effect.
         Assert.DoesNotContain(served.Items, i => i.Code == Factory.Code(3));
     }
@@ -100,8 +160,8 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
     {
         Assert.Empty(ServiceGroups.Of("wheelchair"));
         Assert.Empty(ServiceGroups.Of("the"));
-        Assert.Equal("MRI MRA", ServiceGroups.Words("MRI/MRA"));
-        Assert.Equal("\"Knee Orthosis\"", ServiceGroups.Words("knee brace"));
+        Assert.Equal("MRI MRA", ServiceGroups.Asked("MRI/MRA"));
+        Assert.Equal("\"Knee Orthosis\"", ServiceGroups.Asked("knee brace"));
         Assert.Equal(New, ServiceGroups.Of("new patient visit")[0]);
     }
 

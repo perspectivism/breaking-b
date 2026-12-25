@@ -61,6 +61,13 @@ p {
   color: var(--color-text-secondary);
 }
 
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

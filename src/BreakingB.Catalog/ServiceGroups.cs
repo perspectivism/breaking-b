@@ -54,16 +54,41 @@ internal static partial class ServiceGroups
         (["pneumococcal shot", "pneumococcal vaccine", "pneumonia shot", "pneumonia vaccine"], @"\m(pneumo|pcv|ppsv)"),
     ];
 
+    // Names of one word that mean something else beside other words: "tablet er" is extended release.
+    private static readonly string[] OnlyAlone = ["em", "er", "visit"];
+
     private static readonly FrozenDictionary<string, (string[] Groups, string? About)> ByName =
         Everyday.SelectMany(e => e.Names.Select(n => (Key: Key(n), e.Groups, About: (string?)null)))
             .Concat(Shots.SelectMany(s => s.Names.Select(n => (Key: Key(n), Groups: Vaccines, About: (string?)s.About))))
             .ToFrozenDictionary(e => e.Key, e => (e.Groups, e.About), StringComparer.Ordinal);
 
-    /// <summary>The groups the search is an everyday name of, the likeliest first; none when it is not one.</summary>
-    internal static IReadOnlyList<string> Of(string q) => ByName.TryGetValue(Key(q), out var meant) ? meant.Groups : [];
+    // The names with their words, for a search that says more than a name: the one with the most words is meant.
+    private static readonly (string[] Words, string Key)[] Longer =
+        [.. ByName.Keys.Except(OnlyAlone).Select(k => (Words: k.Split(' '), Key: k)).OrderByDescending(n => n.Words.Length).ThenBy(n => n.Key, StringComparer.Ordinal)];
+
+    /// <summary>The groups the search is an everyday name of, or holds one of, the likeliest first; none when it does not.</summary>
+    internal static IReadOnlyList<string> Of(string q) => Name(q) is { } name ? ByName[name].Groups : [];
 
     /// <summary>What a description must say besides, when the everyday name is only part of its groups; null when it is all of them.</summary>
-    internal static string? About(string q) => ByName.GetValueOrDefault(Key(q)).About;
+    internal static string? About(string q) => Name(q) is { } name ? ByName[name].About : null;
+
+    /// <summary>
+    /// The words of the search beside the everyday name, as in "knee brace hinged", which narrow its groups to the
+    /// descriptions that have them: a PostgreSQL text query, the last word, unless a number, taken as still being typed.
+    /// Null when there are none.
+    /// </summary>
+    internal static string? Besides(string q) =>
+        Name(q)?.Split(' ') is { } named && Tokens(q).Where(t => !named.Contains(t)).ToList() is { Count: > 0 } others
+            ? string.Join(" & ", others) + (others[^1].All(char.IsAsciiDigit) ? string.Empty : ":*")
+            : null;
+
+    // The everyday name the search is, or else the longest one it holds.
+    private static string? Name(string q)
+    {
+        var words = Tokens(q);
+        var key = string.Join(' ', words.Order(StringComparer.Ordinal));
+        return ByName.ContainsKey(key) ? key : Longer.FirstOrDefault(n => n.Words.All(words.Contains)).Key;
+    }
 
     /// <summary>Whether the search asks for this group by an everyday name: such a match leads, as only the code itself does.</summary>
     internal static bool Leads(SearchItem item, string q) => item.Matched == "group" && Of(q).Count > 0;
@@ -77,16 +102,18 @@ internal static partial class ServiceGroups
     }
 
     /// <summary>The words to look for in the groups' names: the groups an everyday name means, else the search itself.</summary>
-    internal static string Words(string q) =>
+    internal static string Asked(string q) =>
         Of(q) is { Count: > 0 } groups ? string.Join(" or ", groups.Select(g => $"\"{g}\"")) : q.Replace('/', ' ');
 
     // The same words in any order, whatever the case, the punctuation and a plural s: "E&M code", "evaluation and
     // management" and "Office visits" are listed names.
-    private static string Key(string text) =>
-        string.Join(' ', Word().Matches(EvaluationAndManagement().Replace(text.ToLowerInvariant(), " em "))
+    private static string Key(string text) => string.Join(' ', Tokens(text).Order(StringComparer.Ordinal));
+
+    private static List<string> Tokens(string text) =>
+        [.. Word().Matches(EvaluationAndManagement().Replace(text.ToLowerInvariant(), " em "))
             .Select(m => m.Value.Length > 3 && m.Value.EndsWith('s') && !m.Value.EndsWith("ss", StringComparison.Ordinal) ? m.Value[..^1] : m.Value)
             .Where(w => w is not ("a" or "an" or "and" or "code" or "for" or "of" or "s" or "service" or "the"))
-            .Distinct().Order(StringComparer.Ordinal));
+            .Distinct()];
 
     [GeneratedRegex(@"\be\s*(/|&|\+|and)\s*m\b")]
     private static partial Regex EvaluationAndManagement();

@@ -1,3 +1,4 @@
+using BreakingB.Ingestion.Releases;
 using BreakingB.Ingestion.Storage;
 using Xunit;
 
@@ -58,6 +59,42 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Empty(await _bench.NoticesAsync());
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
     }
+
+    // What is gone is said and named, and a file with only a later one to compare with says that it is later (ADM-04).
+    [Fact]
+    public async Task What_a_release_no_longer_has_is_named_and_a_later_release_compared_with_is_said_to_be_later()
+    {
+        Publish(2026, "$1,000.00", Ground);
+        Publish(2027, "$9,000.00", ["A0428", "A0429"]);
+        await _bench.CheckAsync();
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        async Task<ReleaseChanges> ChangesAsync(string name) =>
+            (await ReleaseChanges.ReadAsync(connection, await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @name", new { name }), levelOne: false))!;
+
+        var after = await ChangesAsync(Cy2027);
+        Assert.Equal((Cy2026, false), (after.ComparedWith, after.ComparedWithLater));
+        Assert.Equal((3, 5), (after.Removed!.Count, after.Removed.Of));
+        Assert.Equal(["A0426", "A0427", "A0432"], after.Removed.Items.Select(i => i[..5]));
+        Assert.Equal("A0426, contractor CONTR, locality 01", after.Removed.Items[0]);
+
+        // Before is the later file's amount: the page puts this file's first.
+        var before = await ChangesAsync(Cy2026);
+        Assert.Equal((Cy2027, true), (before.ComparedWith, before.ComparedWithLater));
+        Assert.Null(before.Removed);
+    }
+
+    [Theory]
+    [Trait("Req", "ADM-06")]
+    [InlineData(0, 0, 0, "No new files.")]
+    [InlineData(0, 0, 1, "No new files. 1 set could not be checked.")]
+    [InlineData(1, 0, 0, "1 new file is in use.")]
+    [InlineData(2, 0, 2, "2 new files are in use. 2 sets could not be checked.")]
+    [InlineData(0, 1, 0, "1 new file is on hold.")]
+    [InlineData(-1, 3, 0, "3 new files are on hold.")]
+    [InlineData(1, 1, 0, "1 new file is in use and 1 is on hold.")]
+    [InlineData(4, 2, 1, "4 new files are in use and 2 are on hold. 1 set could not be checked.")]
+    [InlineData(0, -2, 0, "No new files.")]
+    public void A_check_says_in_few_words_what_it_came_to(long added, long held, long failed, string said) => Assert.Equal(said, Ingestor.Outcome(added, held, failed));
 
     [Fact]
     public async Task Rolling_back_a_release_with_critical_findings_answers_its_notice()

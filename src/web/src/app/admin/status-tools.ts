@@ -6,13 +6,31 @@ import { docsLink } from '../shared/docs';
 import { today } from '../worksheet/model';
 
 /**
- * What else works with this instance, and how to start with each (ADM-06): the REST API, an AI assistant and Grafana. An
+ * What else works with this instance, and how to start with each (ADM-06): the REST API, an AI assistant, Grafana and the database. An
  * address alone says none of that, so each says what it is for first, and the API comes with a command that prices a line.
  */
 @Component({
   selector: 'app-status-tools',
   imports: [CopyText, RouterLink],
   styleUrl: './admin.scss',
+  styles: `
+    // How to reach the database: each name beside its value, on a phone too.
+    dl.database {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: var(--space-1) var(--space-4);
+      margin: 0;
+
+      dt {
+        color: var(--color-text-secondary);
+      }
+
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+    }
+  `,
   template: `
     @let a = addresses();
     <h3>Connect your own program (REST API)</h3>
@@ -65,6 +83,37 @@ import { today } from '../worksheet/model';
         <a [href]="settingDocs" target="_blank" rel="noopener noreferrer">How to set it</a>
       </p>
     }
+
+    <h3>Look at the data with SQL (PostgreSQL)</h3>
+    <p>
+      For reports Breaking B does not have. This sign-in can only read, so nothing can be changed by
+      mistake.
+    </p>
+    @if (database(); as d) {
+      <p>The quickest way: run this in the folder you start Breaking B from. No password needed.</p>
+      <app-copy-text name="the database command" [text]="queryCommand" />
+      <p>For a SQL tool such as pgAdmin or DBeaver, on the computer that runs Breaking B:</p>
+      <dl class="database">
+        <dt>Server</dt>
+        <dd>{{ d.server }}</dd>
+        <dt>Port</dt>
+        <dd>{{ d.port }}</dd>
+        <dt>Database</dt>
+        <dd>breakingb</dd>
+        <dt>User</dt>
+        <dd>breakingb_reader</dd>
+        <dt>Password</dt>
+        <dd>
+          <a [href]="databaseDocs + '#local'" target="_blank" rel="noopener noreferrer"
+            >How to get it</a
+          >
+        </dd>
+      </dl>
+    } @else {
+      <p>
+        <a [href]="databaseDocs" target="_blank" rel="noopener noreferrer">How to connect</a>
+      </p>
+    }
   `,
 })
 export class StatusTools {
@@ -73,6 +122,14 @@ export class StatusTools {
   protected readonly guideDocs = docsLink('api.md');
   protected readonly referenceDocs = docsLink('reference/api.md');
   protected readonly settingDocs = docsLink('development.md#development-sign-in');
+  protected readonly databaseDocs = docsLink('deployment/database-access.md');
+  protected readonly queryCommand =
+    'docker compose exec postgres psql -U breakingb_reader -d breakingb';
+  protected readonly database = computed(() => {
+    const at = this.addresses().database;
+    const colon = at?.lastIndexOf(':') ?? -1;
+    return at && colon > 0 ? { server: at.slice(0, colon), port: at.slice(colon + 1) } : null;
+  });
   /** One line, ready to run: New York, since a ZIP code is needed for a local rate. */
   protected readonly example = computed(() => {
     const { api, signIn } = this.addresses();

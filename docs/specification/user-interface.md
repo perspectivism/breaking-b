@@ -153,7 +153,24 @@ Every screen says under its title what it is for and when to come to it; Adminis
 
 Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table. **Add a line** is the only button under the lines: a line or value is entered again rather than undone. With every line removed, no estimate shows. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
-Paste preview, both widths (the table scrolls in its own box on a phone):
+Paste rows and Import CSV first show what the rows should look like, both widths (Import CSV has **Choose CSV file** in place of the text box):
+
+```text
++-- Paste rows ------------------------------------------+
+| Rows copied from a spreadsheet, with the column names  |
+| in the first row                                       |
+| [                                                    ] |
+| The first row names the columns. Then add one row ...  |
+| | code  | modifiers | units | date of service | ...  | |
+| | E0143 | NU        | 1     | 11/3/2026       | ...  | |
+| - Each row needs a code. The rest can be empty.        |
+| - <what empty cells, two modifiers and others mean>    |
+| [Download this example]                                |
+|                          [Cancel] [Add 0 of 0 lines]   |
++--------------------------------------------------------+
+```
+
+Then the preview (the table scrolls in its own box on a phone):
 
 ```text
 +-- Paste rows ------------------------------------------+
@@ -240,9 +257,11 @@ A physician's service with no place of service and no clinician status entered:
 
 ```text
 +-- Which one applies? --------------------------------------------------------+
-| Medicare pays 4 different amounts here. Answer below ...                     |
+| Medicare pays 4 different amounts for this claim. Choose the one ...         |
 | Where was the service given?  [Office (11)] [Facility, such as a hospital]   |
-| Is the clinician a qualifying participant (QP) ...?  [No] [Yes]              |
+|                               [(x) Not sure: show both]                      |
+| Is the clinician a qualifying participant (QP) ...?                          |
+|                               [No] [Yes] [(x) Not sure: show both]           |
 +------------------------------------------------------------------------------+
 v Physician fee schedule  Office rate, other clinician              <amt>
 > Physician fee schedule  Office rate, qualifying APM participant   <amt>
@@ -374,8 +393,8 @@ Desktop:
 | +- Estimate what Medicare should ----+ +- Check what Medicare paid --------+ |
 | |  pay                               | | <when to use it, what it shows>   | |
 | | <what you get>                     | | 1. The claims you sent (837)      | |
-| | [ ] Use earlier rates for dates    | |    <file>  Remove                 | |
-| |     that have none yet             | |    [Add another claim file]       | |
+| | > See an example CSV file          | |    <file>  Remove                 | |
+| | [ ] Use earlier rates when ...     | |    [Add another claim file]       | |
 | |     <what on and off do>           | | 2. What Medicare paid (835)       | |
 | | [Choose claim file]                | |    [Add payment file]             | |
 | |  or drop it here                   | | [Compare payments]                | |
@@ -647,7 +666,7 @@ Each opens in the same frame as Mappings, beside the menu:
 |   | Equipment      | <dates>, gap <dates>    | <datasets>          |         |
 | > Medicare files        ! 1 on hold. <n> of <n> sets of files are in use.    |
 | > AI                    On; web lookup off.                                  |
-| > Tools and addresses   REST API, AI assistants and Grafana.                 |
+| > Tools and addresses   REST API, AI assistants, Grafana and the database.   |
 | > Bulk jobs and Admin role  <jobs waiting and running>; <who holds it>       |
 +------------------------------------------------------------------------------+
 

@@ -160,7 +160,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GotoAsync("/jobs");
 
         // Estimates as of a reference date only when asked for (ENG-12).
-        await Expect(page.GetByLabel("Use earlier rates for dates that have none yet")).Not.ToBeCheckedAsync();
+        await Expect(page.GetByLabel("Use earlier rates when Medicare hasn’t published new ones yet")).Not.ToBeCheckedAsync();
         await AddAsync(page, "not,a,claim,file\n1,2,3,4\n");
         await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(page.GetByText("Refused")).ToBeVisibleAsync();
@@ -337,7 +337,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
         // The test world's drug rates end on September 30.
-        await page.GetByLabel("Use earlier rates for dates that have none yet").CheckAsync();
+        await page.GetByLabel("Use earlier rates when Medicare hasn’t published new ones yet").CheckAsync();
         await AddAsync(page, "claim,code,units,date,charge\n" + string.Concat(Enumerable.Range(1, 12).Select(n => $"{n},{TestWorld.Drug},300,2026-11-02,9000\n")));
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
@@ -596,6 +596,28 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     }
 
     // ENG-09, BULK-11: priced without its CCN, the hospital's estimate is withheld, so its total has no amount, never $0.00.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task The_example_file_is_read_whole_as_one_claim()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await page.GetByText("See an example CSV file").ClickAsync();
+        // On a desktop the whole example is in view, the charge included.
+        var table = page.GetByRole(AriaRole.Region, new() { Name = "Example rows" });
+        Assert.True(await table.EvaluateAsync<bool>("t => t.scrollWidth <= t.clientWidth"), "The example's columns are cut off.");
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Download this example" }).ClickAsync());
+        await using var stream = await download.CreateReadStreamAsync();
+        using var reader = new StreamReader(stream);
+        await AddAsync(page, await reader.ReadToEndAsync(TestContext.Current.CancellationToken), download.SuggestedFilename);
+
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        static string Count(string text) => $"dt:text-is('{text}') + dd";
+        await Expect(page.Locator(Count("Lines read"))).ToHaveTextAsync("2");
+        await Expect(page.Locator(Count("Claims skipped"))).ToHaveTextAsync("0");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Claim 2" })).ToHaveCountAsync(0);
+    }
+
     [Fact]
     [Trait("Req", "BULK-11")]
     [Trait("Req", "ENG-09")]

@@ -62,18 +62,15 @@ public sealed record AdminRelease(
     [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
     [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false);
 
-/// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
+/// <summary>A held release whose file layout is not one Breaking B reads, with what differs.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
 
+/// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
 public static class Releases
 {
     /// <summary>The commands an Admin may give; ingestion checks each against the release's state when it runs it.</summary>
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal) { "approve", "keep", "reject", "retry", "roll_back" };
 
-    /// <summary>
-    /// The datasets still to be checked under the licenses accepted now. What their held releases say was true before
-    /// that check, which reads each again by itself, so until then they ask nothing of an Admin (ING-14).
-    /// </summary>
     /// <summary>
     /// Whether a findings notice <c>n</c> still shows: open, and not dismissed by an Admin, which counts from the press
     /// though ingestion closes the notice at its next run (ADR 0072).
@@ -81,6 +78,10 @@ public static class Releases
     internal const string Undismissed =
         "n.kind = 'findings' AND n.resolved_at IS NULL AND NOT EXISTS (SELECT FROM ops.release_command k WHERE k.release_id = n.release_id AND k.action = 'keep' AND k.requested_at >= n.at)";
 
+    /// <summary>
+    /// The datasets still to be checked under the licenses accepted now. What their held releases say was true before
+    /// that check, which reads each again by itself, so until then they ask nothing of an Admin (ING-14).
+    /// </summary>
     internal static async Task<string[]> LoadingAsync(NpgsqlConnection connection) =>
         [.. (await LoadProgress.DatasetsAsync(connection)).Where(d => !d.Done).Select(d => d.Id)];
 

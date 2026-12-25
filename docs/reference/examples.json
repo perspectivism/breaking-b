@@ -6449,7 +6449,8 @@
           "apiDocs": "http://localhost/openapi/v1.json",
           "mcp": "http://localhost/mcp",
           "grafana": null,
-          "signIn": false
+          "signIn": false,
+          "database": null
         },
         "datasets": {
           "bundleId": "1",

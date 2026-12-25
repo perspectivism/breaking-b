@@ -94,18 +94,24 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     }
     <!-- Several amounts for want of a fact the claim does not say: asked once, above them, rather than left to the
       reader to compare (RES-06). -->
-    @if (open().place || open().status) {
+    @if (asked().place || asked().status) {
       <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
         <h3 [id]="prefix() + 'which'">Which one applies?</h3>
         <p>
-          Medicare pays {{ choices().count }} different amounts for {{ choices().systems }}. Answer
-          below and only the one that applies stays.
+          @if (open().place || open().status) {
+            Medicare pays {{ choices().count }} different amounts for {{ choices().systems }}.
+            Choose the one that applies.
+          } @else {
+            Only the amount for your {{ asked().place && asked().status ? 'answers' : 'answer' }} is
+            shown. Choose another answer to change it.
+          }
         </p>
-        @if (open().place) {
+        @if (asked().place) {
           <div role="group" [attr.aria-labelledby]="prefix() + 'which-place'">
             <p [id]="prefix() + 'which-place'">Where was the service given?</p>
             <button
               type="button"
+              [attr.aria-pressed]="store.worksheet().setting === 'nonFacility'"
               [attr.aria-disabled]="store.inFlight()"
               (click)="store.decide('setting', 'nonFacility')"
             >
@@ -113,14 +119,23 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </button>
             <button
               type="button"
+              [attr.aria-pressed]="store.worksheet().setting === 'facility'"
               [attr.aria-disabled]="store.inFlight()"
               (click)="store.decide('setting', 'facility')"
             >
               Facility, such as a hospital
             </button>
+            <button
+              type="button"
+              [attr.aria-pressed]="store.worksheet().setting === ''"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('setting', '')"
+            >
+              Not sure: show both
+            </button>
           </div>
         }
-        @if (open().status) {
+        @if (asked().status) {
           <div role="group" [attr.aria-labelledby]="prefix() + 'which-status'">
             <p [id]="prefix() + 'which-status'">
               Is the clinician a qualifying participant (QP) in an Advanced Alternative Payment
@@ -128,6 +143,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </p>
             <button
               type="button"
+              [attr.aria-pressed]="store.worksheet().qpStatus === 'notQp'"
               [attr.aria-disabled]="store.inFlight()"
               (click)="store.decide('qpStatus', 'notQp')"
             >
@@ -135,10 +151,19 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </button>
             <button
               type="button"
+              [attr.aria-pressed]="store.worksheet().qpStatus === 'qp'"
               [attr.aria-disabled]="store.inFlight()"
               (click)="store.decide('qpStatus', 'qp')"
             >
               Yes
+            </button>
+            <button
+              type="button"
+              [attr.aria-pressed]="store.worksheet().qpStatus === ''"
+              [attr.aria-disabled]="store.inFlight()"
+              (click)="store.decide('qpStatus', '')"
+            >
+              Not sure: show both
             </button>
           </div>
         }
@@ -489,6 +514,21 @@ export class EstimateSet {
         has((g) => g.setting === 'nonFacility'),
       status:
         ws.qpStatus === '' && has((g) => g.qpStatus === 'qp') && has((g) => g.qpStatus === 'notQp'),
+    };
+  });
+
+  /** The questions shown: the open ones, and those answered here, which stay so that the answer can be changed (RES-06). */
+  protected readonly asked = computed(() => {
+    const [ws, decided] = [this.store.worksheet(), this.store.decided()];
+    const stays = (field: 'setting' | 'qpStatus', answers: readonly string[]) =>
+      decided.has(field) &&
+      (this.store.inFlight() || answers.includes(ws[field])) &&
+      [...this.store.needs().values()].some(
+        (n) => typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === field),
+      );
+    return {
+      place: this.open().place || stays('setting', ['facility', 'nonFacility']),
+      status: this.open().status || stays('qpStatus', ['qp', 'notQp']),
     };
   });
 

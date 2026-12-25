@@ -396,8 +396,10 @@ public static class AdminEndpoints
         var described = await SearchService.PrimaryAsync(connection, [.. changes.Largest.Select(c => c.Code).OfType<string>().Distinct().Select(c => (c, day))], levelOne);
         return TypedResults.Ok(new ReleaseChangesResponse(
             changes.ComparedWith,
+            changes.ComparedWithLater,
             [.. changes.Largest.Select(c => new AmountChangeBody(
                 c.Item, c.Title ?? (c.Code is { } code ? described.GetValueOrDefault((code, day))?.Text : null), c.Amount, Dollars(c.Before), Dollars(c.Now)))],
+            changes.Removed is { } removed ? new RemovedBody(removed.Count, removed.Of, removed.Items) : null,
             changes.WithoutLevelOne,
             Uri.TryCreate(changes.Page, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps ? page : null));
 

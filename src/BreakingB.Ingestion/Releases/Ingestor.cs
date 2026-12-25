@@ -189,6 +189,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         List<Guid> pending;
         DateTimeOffset asked;
         long before;
+        int heldBefore;
         const string InUse = "SELECT count(*) FROM release.release WHERE status = 'published'";
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
         {
@@ -200,6 +201,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
             asked = time.GetUtcNow();
             before = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, InUse);
+            heldBefore = (await StatusQueries.AttentionAsync(connection)).Held;
         }
 
         await ReadLicensesAsync(cancellationToken);
@@ -218,16 +220,32 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         {
             var added = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, InUse) - before;
             var failed = await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, "SELECT count(*) FROM release.dataset WHERE failed_runs > 0");
-            var found = added switch { <= 0 => "No new files", 1 => "1 new file is in use", _ => $"{added} new files are in use" };
-            await CptRemoval.CloseChecksAsync(
-                connection, pending,
-                failed == 0 ? $"{found}." : $"{found}. {(failed == 1 ? "1 set of files" : $"{failed} sets of files")} could not be checked; Breaking B tries again every hour.", cancellationToken);
+            var held = (await StatusQueries.AttentionAsync(connection)).Held - heldBefore;
+            await CptRemoval.CloseChecksAsync(connection, pending, Outcome(added, held, failed), cancellationToken);
         }
 
         if (failure is not null)
         {
             ExceptionDispatchInfo.Throw(failure);
         }
+    }
+
+    /// <summary>
+    /// What a check came to, in few words, so the card that shows it keeps its height: the warnings above it say which files
+    /// and what happens next (ADM-06).
+    /// </summary>
+    internal static string Outcome(long added, long held, long failed)
+    {
+        var found = (added, held) switch
+        {
+            ( <= 0, <= 0) => "No new files.",
+            ( <= 0, 1) => "1 new file is on hold.",
+            ( <= 0, _) => $"{held} new files are on hold.",
+            (1, <= 0) => "1 new file is in use.",
+            (_, <= 0) => $"{added} new files are in use.",
+            _ => $"{added} new {(added == 1 ? "file is" : "files are")} in use and {held} {(held == 1 ? "is" : "are")} on hold.",
+        };
+        return failed switch { <= 0 => found, 1 => $"{found} 1 set could not be checked.", _ => $"{found} {failed} sets could not be checked." };
     }
 
     /// <summary>
