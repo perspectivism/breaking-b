@@ -263,6 +263,45 @@ pre {
 }
 
 // What a release changed the most: an amount never breaks, whatever the width.
+// Medicare files on a phone or a tablet: each set of files as a block, its own words saying what each part is, since four columns there
+// would break words apart.
+.files {
+  .narrow {
+    display: none;
+  }
+
+  thead th {
+    white-space: nowrap;
+  }
+
+  @media (width < 50rem) {
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: block;
+      padding-block: var(--space-1);
+      border-block-end: 1px solid var(--color-line);
+    }
+
+    th,
+    td {
+      display: block;
+      padding-block: 0;
+      border-block-end: 0;
+    }
+
+    th {
+      font-weight: 600;
+    }
+
+    .narrow {
+      display: inline;
+    }
+  }
+}
+
 .changes {
   caption {
     padding-block-end: var(--space-1);

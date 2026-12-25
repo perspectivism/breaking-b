@@ -164,7 +164,7 @@ internal sealed class ClaimNumbers
     private readonly IReadOnlyDictionary<string, int> _claims;
     private readonly IReadOnlyDictionary<string, SkippedNumber> _skipped;
     private readonly IReadOnlyDictionary<string, int> _remittances;
-    private readonly Dictionary<string, (int Count, string Claim)> _shortened;
+    private readonly Dictionary<string, (int Count, int Numbers, string Claim)> _shortened;
 
     /// <param name="counts">How many claims have each number: priced and skipped in the job, and in the remittances.</param>
     public ClaimNumbers(ControlNumberCounts counts)
@@ -176,7 +176,7 @@ internal sealed class ClaimNumbers
         }
 
         (_claims, _skipped, _remittances) = (claims, counts.Skipped, counts.Remittance);
-        _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.First().Key), StringComparer.Ordinal);
+        _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.Count(), g.First().Key), StringComparer.Ordinal);
     }
 
     /// <summary>How many remittance claims could answer a claim with this number.</summary>
@@ -185,23 +185,51 @@ internal sealed class ClaimNumbers
     /// <summary>How many of the job's claims a remittance claim with this number could answer.</summary>
     public int Claims(string remittance) => _claims.GetValueOrDefault(remittance) + _shortened.GetValueOrDefault(remittance).Count;
 
-    /// <summary>Whether a remittance claim that answers a claim with this number could answer another of the job's too.</summary>
-    public bool Repeated(string claim) => Claims(_remittances.ContainsKey(claim) ? claim : Shorten(claim)) > 1;
+    /// <summary>How many different numbers those claims have: more than one only when they share the 20 characters Medicare keeps.</summary>
+    private int Numbers(string remittance) => (_claims.ContainsKey(remittance) ? 1 : 0) + _shortened.GetValueOrDefault(remittance).Numbers;
+
+    /// <summary>The number of the job's claims that a remittance claim with this number answers, when they have one.</summary>
+    private string Whole(string remittance) => _claims.ContainsKey(remittance) ? remittance : _shortened[remittance].Claim;
+
+    /// <summary>The number a remittance claim that answers a claim with this one has.</summary>
+    public string Returned(string claim) => _remittances.ContainsKey(claim) ? claim : Shorten(claim);
+
+    /// <summary>
+    /// Why a remittance claim with this number is matched to none: claims whose numbers Medicare cut to the same 20
+    /// characters, a claim the job has more than once, as when it was sent again, or a claim answered more than once.
+    /// </summary>
+    public Reason Uncertain(string remittance)
+    {
+        if (Claims(remittance) <= 1)
+        {
+            return new Reason(ReasonCodes.MatchUncertain, [("what", "remittance claim")]);
+        }
+
+        if (Numbers(remittance) > 1)
+        {
+            return new Reason(ReasonCodes.ClaimNumbersShortened, []);
+        }
+
+        // With one of them skipped, the report shows only the other, so it says where the skipped one is.
+        return Claims(remittance) == 2 && _skipped.GetValueOrDefault(Whole(remittance)) is { Count: 1 } skipped
+            ? new Reason(ReasonCodes.ClaimRepeatedSkipped, [("why", $"{skipped.Position}: {skipped.Reason}")])
+            : new Reason(ReasonCodes.ClaimRepeated, []);
+    }
 
     /// <summary>The number of the one remittance claim that answers a claim with this one, when neither could match another; else null.</summary>
     public string? Answer(string claim)
     {
-        var number = _remittances.ContainsKey(claim) ? claim : Shorten(claim);
+        var number = Returned(claim);
         return Remittances(claim) == 1 && Claims(number) == 1 ? number : null;
     }
 
-    /// <summary>The skipped claim a remittance claim with this number answers, when no other claim of the job could; else null.</summary>
+    /// <summary>The skipped claim, or the first of them, that a remittance claim with this number answers, when no claim read could be meant; else null.</summary>
     public SkippedNumber? Skipped(string remittance) =>
-        Claims(remittance) == 1 ? _skipped.GetValueOrDefault(_claims.ContainsKey(remittance) ? remittance : _shortened[remittance].Claim) : null;
+        Numbers(remittance) == 1 && _skipped.GetValueOrDefault(Whole(remittance)) is { } skipped && skipped.Count == Claims(remittance) ? skipped : null;
 
     /// <summary>Whether a remittance claim with this number answers one claim that no other could.</summary>
     public bool Answers(string remittance) =>
-        Claims(remittance) == 1 && Remittances(_claims.ContainsKey(remittance) ? remittance : _shortened[remittance].Claim) == 1;
+        Claims(remittance) == 1 && Remittances(Whole(remittance)) == 1;
 
     private static string Shorten(string number) => number.Length > Kept ? number[..Kept].TrimEnd() : number;
 }
@@ -385,7 +413,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         if (numbers.Answer(number) is not { } answer || !remittances.TryGetValue(answer, out var stored))
         {
-            return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, Uncertain(numbers.Repeated(number)), lease))];
+            return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, ResultWriter.Reason(numbers.Uncertain(numbers.Returned(number))), lease))];
         }
 
         var claim = stored.Fields!;
@@ -725,16 +753,12 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         var (status, why) = numbers.Claims(number) == 0
             ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceClaimUnmatched))
-            : (ReasonCodes.NeedsReview, Uncertain(numbers.Claims(number) > 1));
+            : (ReasonCodes.NeedsReview, ResultWriter.Reason(numbers.Uncertain(number)));
         foreach (var line in stored.Fields!.Lines)
         {
             yield return Remitted(stored, stored.Fields, line, status, why, lease);
         }
     }
-
-    /// <summary>Why a claim is matched to none: the job has it more than once, as when it was sent again, or the remittances do.</summary>
-    private static ReasonBody Uncertain(bool repeated) =>
-        repeated ? Body(ReasonCodes.ClaimRepeated) : Body(ReasonCodes.MatchUncertain, ("what", "remittance claim"));
 
     private static ReconciliationResult Alone(InputRow line, string status, ReasonBody why, ReconciliationLease lease) => new()
     {

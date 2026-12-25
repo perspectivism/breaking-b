@@ -16,7 +16,7 @@ public sealed record LocationResponse(
     [property: Description("found, notFound or noData.")] string Status,
     [property: Description("The five digits looked up.")] string Zip,
     [property: Description("The postal abbreviation of the state.")] string? State,
-    [property: Description("The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC.")] string? Contractor,
+    [property: Description("The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC.")] string? Contractor,
     [property: Description("The company that is that contractor, from CMS's list of them; null for a number the list does not explain.")] string? ContractorName,
     [property: Description("The Medicare locality's number.")] string? Locality,
     [property: Description("For ambulances: urban, rural or super_rural.")] string? Area,

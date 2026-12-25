@@ -124,6 +124,7 @@ public static class JobEndpoints
         HttpContext context, Intake intake, IdempotencyKeys keys, InstanceGates gates, NpgsqlDataSource database, Snapshots snapshots, TimeProvider clock,
         [FromQuery][Description("Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them.")] bool? priceAll,
         [FromQuery][Description("Price a line as of a reference date when its own date cannot be priced (ENG-12).")] bool? provisional,
+        [FromQuery][Description("When the body holds several 837 files one after another, the size of each in bytes, in order, so positions, refusals and results name the right file. Without them, each interchange counts as a file.")] long[]? fileSize,
         [FromHeader(Name = "Idempotency-Key")][Description("1 to 255 characters. Send the same key only to retry the same upload.")] string? key)
     {
         // A compressed body is never expanded, so no small upload can grow past the limits (SEC-04).
@@ -136,7 +137,12 @@ public static class JobEndpoints
 
         snapshots.RequireLoaded();
         var caller = Caller.From(context.User);
-        var options = new UploadOptions(priceAll == true, provisional == true);
+        if (fileSize?.Any(s => s < 1) == true)
+        {
+            return Problems.Invalid([new FieldError("fileSize", "Give the size of each file in bytes, 1 or more.")]);
+        }
+
+        var options = new UploadOptions(priceAll == true, provisional == true, fileSize);
         if (key is { Length: > 255 } or { Length: 0 })
         {
             return Problems.Invalid([new FieldError("Idempotency-Key", "Use a key of 1 to 255 characters.")]);
@@ -147,7 +153,7 @@ public static class JobEndpoints
         {
             // The key's fingerprint covers the options only: the bytes are compared with the job's own keyed digest,
             // so nothing derived from an upload is kept outside its job (ADR 0009).
-            var fingerprint = IdempotencyKeys.Fingerprint("POST", Path, Encoding.UTF8.GetBytes($"priceAll={options.PriceAll};provisional={options.Provisional}"));
+            var fingerprint = IdempotencyKeys.Fingerprint("POST", Path, Encoding.UTF8.GetBytes($"priceAll={options.PriceAll};provisional={options.Provisional};fileSize={string.Join(',', fileSize ?? [])}"));
             var claim = await keys.ClaimAsync(caller.Id, key, fingerprint, await RetentionAsync(database), context.RequestAborted);
             switch (claim.State)
             {

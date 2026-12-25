@@ -62,13 +62,16 @@ public sealed class X12Segments
     /// <summary>The header of the interchange being read, already checked.</summary>
     public Segment Header { get; private set; } = null!;
 
-    /// <summary>Which interchange is being read, from 1.</summary>
-    public int Interchange { get; private set; }
+    /// <summary>
+    /// Which file the interchange being read starts in, from 1. One file can hold several interchanges, which only the
+    /// files' sizes tell (<see cref="FilesReader"/>); without them each interchange counts as a file.
+    /// </summary>
+    public int File { get; private set; }
 
     /// <summary>Segments read so far, every interchange's and its header included.</summary>
     public long Read { get; private set; }
 
-    /// <summary>The place of the interchange's header among them, so a segment's place is told within its own interchange.</summary>
+    /// <summary>The segments read before the file being read, so a segment's place is told within its own file.</summary>
     private long _start;
 
     /// <summary>Reads and checks the interchange header, which sets the delimiters for the rest.</summary>
@@ -101,6 +104,8 @@ public sealed class X12Segments
 
             if (_buffer[_bufferAt] != 'I')
             {
+                // At the start of another file, that file is the one at fault.
+                Enter(_reader is FilesReader files ? files.File : File);
                 throw new UploadRejectedException($"Segment {Read - _start + 1} follows the interchange trailer (IEA), where only another interchange (ISA) may.");
             }
 
@@ -109,9 +114,18 @@ public sealed class X12Segments
         }
     }
 
+    private void Enter(int file)
+    {
+        if (file != File)
+        {
+            (File, _start) = (file, Read);
+        }
+    }
+
     private async Task HeaderAsync(CancellationToken cancellationToken)
     {
-        Interchange++;
+        await FillAsync(cancellationToken);
+        Enter(_reader is FilesReader files ? files.File : File + 1);
         var header = new char[HeaderLength + 1];
         var read = 0;
         while (read < header.Length && await FillAsync(cancellationToken))
@@ -145,9 +159,8 @@ public sealed class X12Segments
         }
 
         Delimiters = new Delimiters(element, repetition, component, terminator);
-        Header = new Segment(parts, 1, component);
-        _start = Read;
         CountSegment();
+        Header = new Segment(parts, Read - _start, component);
     }
 
     /// <summary>Whether a character waits in the buffer, reading more when it is used up; false at the end of the file.</summary>
@@ -166,7 +179,7 @@ public sealed class X12Segments
     {
         if (++Read > _limits.MostSegments)
         {
-            throw new UploadRejectedException(Interchange > 1 ? $"The files together have more than {_limits.MostSegments} segments." : $"The file has more than {_limits.MostSegments} segments.") { Together = Interchange > 1 };
+            throw new UploadRejectedException(File > 1 ? $"The files together have more than {_limits.MostSegments} segments." : $"The file has more than {_limits.MostSegments} segments.") { Together = File > 1 };
         }
     }
 

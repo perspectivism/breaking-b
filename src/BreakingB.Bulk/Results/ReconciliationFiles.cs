@@ -164,7 +164,7 @@ public static class ReconciliationFiles
 {
     public static readonly IReadOnlyList<string> Columns =
     [
-        "Kind", "Status", "Status text", "Reasons", "Claim", "Line", "Claim control number", "Code", "Description", "Modifiers", "Date of service", "Charge",
+        "Kind", "Status", "Status text", "Reasons", "Claim", "Claim file", "Claim in file", "Line", "Claim control number", "Code", "Description", "Modifiers", "Date of service", "Charge",
         "Remittance file", "Remittance claim", "Remittance line", "Claim status code", "Paid code", "Paid modifiers", "Submitted code", "Submitted modifiers",
         "Service from", "Service through", "Units paid", "Units submitted", "Reported charge",
         "Payment system", "Setting", "Qualifying Alternative Payment Model participant",
@@ -233,6 +233,8 @@ public static class ReconciliationFiles
             row.Status.Text,
             string.Join(" ", row.Reasons.Select(r => r.Text)),
             Number(priced?.Claim),
+            Number(priced?.File),
+            Number(priced?.FileClaim),
             Number(priced?.Line),
             row.ControlNumber,
             priced?.Code,

@@ -251,7 +251,7 @@ export class JobsPage {
     this.retry.set(false);
     try {
       const job = await firstValueFrom(
-        this.api.upload(pending.file, pending.provisional, pending.key),
+        this.api.upload([pending.file], pending.provisional, pending.key),
       );
       this.pending = null;
       await this.router.navigate(['/jobs', job.id]);

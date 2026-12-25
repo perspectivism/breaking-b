@@ -38,6 +38,19 @@ summary {
   font-weight: 600;
 }
 
+// Where the heading and the time left may not fit on one line, each has its own, whatever the time left says.
+@media (width < 50rem) {
+  .top:not(.ended) {
+    flex-flow: column nowrap;
+    align-items: flex-start;
+  }
+
+  // Two lines, whether it says what is ready or when the first is, so nothing below moves.
+  summary {
+    min-height: 2lh;
+  }
+}
+
 // Above every screen, so on a phone it takes little of the first one.
 @media (width < 40rem) {
   h2 {
@@ -48,14 +61,13 @@ summary {
   summary {
     font-size: var(--font-size-small);
   }
-
-  // Two lines, whether it says what is ready or when the first is, so nothing below moves.
-  summary {
-    min-height: 2lh;
-  }
 }
 
-@media (width < 22.5rem) {
+@media (width < 22.75rem) {
+  .left {
+    font-size: var(--font-size-small);
+  }
+
   summary {
     min-height: 3lh;
   }

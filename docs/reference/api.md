@@ -5109,6 +5109,7 @@ Upload a CSV batch, an 837P file or an 837I outpatient file as a job. The body i
 | --- | --- | --- | --- | --- |
 | `priceAll` | query | no | boolean | Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them. |
 | `provisional` | query | no | boolean | Price a line as of a reference date when its own date cannot be priced (ENG-12). |
+| `fileSize` | query | no | integer[] | When the body holds several 837 files one after another, the size of each in bytes, in order, so positions, refusals and results name the right file. Without them, each interchange counts as a file. |
 | `Idempotency-Key` | header | no | string | 1 to 255 characters. Send the same key only to retry the same upload. |
 
 **Responses:** 200 [JobBody](#jobbody) · 202 [JobBody](#jobbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 413 [ProblemDetails](#problemdetails) · 415 [ProblemDetails](#problemdetails) · 422 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
@@ -7666,7 +7667,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `status` | string | yes | found, notFound or noData. |
 | `zip` | string | yes | The five digits looked up. |
 | `state` | string | yes | The postal abbreviation of the state. |
-| `contractor` | string | yes | The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC. |
+| `contractor` | string | yes | The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC. |
 | `contractorName` | string | yes | The company that is that contractor, from CMS's list of them; null for a number the list does not explain. |
 | `locality` | string | yes | The Medicare locality's number. |
 | `area` | string | yes | For ambulances: urban, rural or super_rural. |

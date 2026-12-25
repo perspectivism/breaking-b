@@ -23,6 +23,7 @@ interface Chosen {
  */
 @Component({
   selector: 'app-payment-check',
+  host: { '(window:pagehide)': 'closing()' },
   imports: [Status],
   styleUrl: './jobs.scss',
   template: `
@@ -141,11 +142,20 @@ export class PaymentCheck {
     });
   }
 
-  private discard(): void {
+  private discard(closing = false): void {
     if (this.job !== null) {
-      this.api.delete(this.job).subscribe({ error: () => undefined });
+      this.api.delete(this.job, closing).subscribe({ error: () => undefined });
       this.job = null;
     }
+  }
+
+  /**
+   * The tab is closed or reloaded: whatever is still being sent stops with it, so a job left would be half a check. A
+   * page the browser brings back starts a job of its own.
+   */
+  protected closing(): void {
+    this.key = crypto.randomUUID();
+    this.discard(true);
   }
 
   /** A file's name, with a number where another file has the same one. */
@@ -273,9 +283,7 @@ export class PaymentCheck {
     let job: Schemas['JobBody'];
     this.sending.set('Reading the claims…');
     try {
-      job = await firstValueFrom(
-        this.api.upload(claims.length === 1 ? claims[0] : new Blob(claims), false, this.key),
-      );
+      job = await firstValueFrom(this.api.upload(claims, false, this.key));
       this.job = job.id;
     } catch (error) {
       const said = detail(error);

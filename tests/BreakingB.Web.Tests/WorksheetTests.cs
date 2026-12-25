@@ -86,6 +86,36 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.Equal(1, requests());
     }
 
+    // What belongs to the last patient outlives the last line, so New claim still clears it; what was said of the estimate
+    // does not outlive it (WS-07).
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task With_every_line_removed_new_claim_still_clears_the_patients_settings()
+    {
+        var page = await PricedAsync(lines: 1);
+        var panel = page.Locator("app-price-panel");
+        var deductible = page.Locator(".deductible select").First;
+        var next = page.Locator("#clear-worksheet");
+        await deductible.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        var met = await deductible.InputValueAsync();
+        await page.RouteAsync("**/api/v1/price", route => route.AbortAsync());
+        await page.Locator("#price").ClickAsync();
+        await Expect(panel.GetByRole(AriaRole.Alert)).ToContainTextAsync("Breaking B could not be reached.");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await Expect(panel).ToContainTextAsync("Nothing to price yet");
+        await Expect(panel).Not.ToContainTextAsync("could not be reached");
+
+        await Expect(deductible).ToHaveValueAsync(met);
+        await Expect(next).ToHaveAttributeAsync("aria-disabled", "false");
+        await page.WaitForTimeoutAsync(600);
+        await next.ClickAsync();
+        await Expect(deductible).Not.ToHaveValueAsync(met);
+        await Expect(next).ToHaveAttributeAsync("aria-disabled", "true");
+        await page.WaitForTimeoutAsync(600);
+        await page.Locator("#undo-clear").ClickAsync();
+        await Expect(deductible).ToHaveValueAsync(met);
+    }
+
     // An estimate is of the lines it priced: with every line removed, no amount and no Reprice stand anywhere, and the next
     // claim typed starts afresh (WS-07).
     [Theory]
@@ -444,7 +474,6 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(600);
         var scrolled = await ScrollAsync(page);
         await page.Keyboard.PressAsync("Enter");
-        await page.WaitForTimeoutAsync(200);
         await page.Keyboard.PressAsync("Enter");
         await page.WaitForTimeoutAsync(300);
         await Expect(page.Locator(".line")).ToHaveCountAsync(1);
@@ -1585,7 +1614,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         {
             located = new { status = "found", zip, state, contractor = number, contractorName = name, locality = "00", area = "urban", reason = (object?)null, nearby = Array.Empty<object>() };
             await page.GetByLabel("ZIP code").FillAsync(zip);
-            await Expect(where).ToContainTextAsync($"State {state} · locality 00 · Part A/B contractor: {name} ({number})");
+            await Expect(where).ToContainTextAsync($"State {state} · locality 00 · A/B MAC: {name} (Part B {number})");
             heights.Add((await where.BoundingBoxAsync())!.Height);
             tops.Add((await below.BoundingBoxAsync())!.Y);
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)

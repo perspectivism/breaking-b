@@ -152,7 +152,7 @@ const followEvery = 5000;
         </ng-container>
         @if (s.datasets.items.length > 0) {
           <div class="scroll" tabindex="0" role="region" aria-label="Data in use">
-            <table>
+            <table class="files">
               <thead>
                 <tr>
                   <th scope="col">Dataset</th>
@@ -190,11 +190,18 @@ const followEvery = 5000;
                       @for (r of d.releases; track r.releaseId) {
                         <div>{{ r.name }}: {{ spansText(r.pricingDates) }}</div>
                       } @empty {
-                        <span class="hint">None</span>
+                        <span class="narrow hint">In use </span><span class="hint">None</span>
                       }
                     </td>
-                    <td>{{ d.checkedAt ? when(d.checkedAt) : 'Never' }}</td>
-                    <td>{{ nextCheck(s, d.dataset) }}</td>
+                    <td>
+                      <span class="narrow hint">Last checked </span
+                      >{{ d.checkedAt ? when(d.checkedAt) : 'Never' }}
+                    </td>
+                    <td>
+                      @if (nextCheck(s, d.dataset); as next) {
+                        <span class="narrow hint">Next check </span>{{ next }}
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>

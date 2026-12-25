@@ -7,6 +7,21 @@
   (drop)="dropped($event)"
 >
   <h2 id="job-reconciliation">Payment reconciliation</h2>
+  <div class="actions">
+    <input
+      #remittance
+      hidden
+      type="file"
+      accept=".835,.txt,.x12,.edi,text/plain"
+      (change)="picked($event)"
+    />
+    <button type="button" id="attach-835" [disabled]="sending()" (click)="remittance.click()">
+      {{ summary()?.files?.length ? "Attach another 835" : "Attach 835" }}
+    </button>
+    @if (sending()) {
+      <span role="status">Reading the 835 file…</span>
+    }
+  </div>
   @if (!summary()) {
     <p class="hint">
       Attach Medicare's payment file (835) to compare what it paid with each estimate: up to 10
@@ -17,21 +32,6 @@
       what Medicare paid under Bulk jobs, with these claim files and the 835.
     </p>
   }
-  <div class="actions">
-    <input
-      #remittance
-      hidden
-      type="file"
-      accept=".835,.txt,.x12,.edi,text/plain"
-      (change)="picked($event)"
-    />
-    <button type="button" [disabled]="sending()" (click)="remittance.click()">
-      {{ summary()?.files?.length ? "Attach another 835" : "Attach 835" }}
-    </button>
-    @if (sending()) {
-      <span role="status">Reading the 835 file…</span>
-    }
-  </div>
   @if (notice(); as text) {
     <p role="alert">
       <app-status kind="critical">{{ text }}</app-status>

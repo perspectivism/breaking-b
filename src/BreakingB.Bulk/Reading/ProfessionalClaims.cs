@@ -29,8 +29,8 @@ public static partial class ProfessionalClaims
     /// <summary>
     /// Reads the file and yields each claim as soon as it ends, so no more than one claim is held. Envelope problems
     /// throw <see cref="UploadRejectedException"/>; a claim with an unusable value is yielded as skipped. Claim files sent
-    /// one after another are read as one upload, so one 835 can answer them all (RCN-01): each is an interchange with its
-    /// own envelope, claims are numbered through all of them, and a problem names its file from the second on.
+    /// one after another are read as one upload, so one 835 can answer them all (RCN-01): each interchange has its own
+    /// envelope, claims are numbered through all of them, and a problem names its file from the second on.
     /// </summary>
     public static async IAsyncEnumerable<ReadItem> ReadAsync(TextReader reader, UploadLimits limits, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -45,9 +45,9 @@ public static partial class ProfessionalClaims
                     yield break;
                 }
             }
-            catch (UploadRejectedException e) when (x12.Interchange > 1 && !e.Together)
+            catch (UploadRejectedException e) when (x12.File > 1 && !e.Together)
             {
-                throw new UploadRejectedException($"File {x12.Interchange}: {e.Message}");
+                throw new UploadRejectedException($"File {x12.File}: {e.Message}");
             }
 
             yield return items.Current;
@@ -61,6 +61,7 @@ public static partial class ProfessionalClaims
         string? kind = null;
         var claim = 0;
         var before = 0;
+        var file = 1;
         string? residenceState = null;
         string? patientZip = null;
         string? billingZip = null;
@@ -102,9 +103,10 @@ public static partial class ProfessionalClaims
 
                     if (envelope.Ended && await x12.NextInterchangeAsync(cancellationToken))
                     {
-                        // Another claim file: nothing said in the one before holds for it.
+                        // Another interchange: nothing said in the one before holds for it. In another file, its claims are
+                        // counted from 1 again.
                         envelope = Envelope();
-                        before = claim;
+                        (file, before) = x12.File == file ? (file, before) : (x12.File, claim);
                         (residenceState, patientZip, billingZip, entity, patient, birthDate, provider) = (null, null, null, null, null, null, null);
                     }
 
@@ -169,10 +171,10 @@ public static partial class ProfessionalClaims
 
                     if (++claim > limits.MostClaims)
                     {
-                        throw new UploadRejectedException(x12.Interchange > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = x12.Interchange > 1 };
+                        throw new UploadRejectedException(file > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = file > 1 };
                     }
 
-                    draft = new ClaimDraft(claim, x12.Interchange > 1 ? $"file {x12.Interchange}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, x12.Interchange);
+                    draft = new ClaimDraft(claim, file > 1 ? $"file {file}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, file);
                     entity = null;
                     break;
                 case "LX":

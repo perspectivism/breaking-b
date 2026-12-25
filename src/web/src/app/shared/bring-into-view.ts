@@ -17,14 +17,17 @@ function control(target: EventTarget | null): EventTarget | null {
     : target;
 }
 
+function atSpot(event: MouseEvent, spot: { x: number; y: number }): boolean {
+  return Math.abs(event.clientX - spot.x) < near && Math.abs(event.clientY - spot.y) < near;
+}
+
 function stale(event: MouseEvent): boolean {
   // A click from a key or a script has no pointer behind it (detail 0) and is never stale.
   return (
     !(event.type.endsWith('click') && event.detail === 0) &&
     !!moved &&
     performance.now() - moved.at < moved.hold &&
-    Math.abs(event.clientX - moved.x) < near &&
-    Math.abs(event.clientY - moved.y) < near &&
+    atSpot(event, moved) &&
     control(event.target) !== moved.on
   );
 }
@@ -41,6 +44,10 @@ if (typeof document !== 'undefined') {
     'pointerdown',
     (event) => {
       if (!stale(event)) {
+        // A press elsewhere is a new one, not the end of a double click: whatever comes after it acts.
+        if (moved && !atSpot(event, moved)) {
+          moved = null;
+        }
         lastPress = {
           x: event.clientX,
           y: event.clientY,

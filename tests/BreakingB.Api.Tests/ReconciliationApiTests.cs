@@ -323,6 +323,47 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Equal(["matches_estimate", "matches_estimate"], (await RowsAsync(client, location)).Select(Status));
     }
 
+    // RCN-01: one file can hold several interchanges. With each file's size said, a claim, a refusal and the CSV name the
+    // file it is in; without, each interchange counts as a file.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-05")]
+    public async Task A_claim_says_the_file_it_is_in_when_a_file_holds_several_interchanges()
+    {
+        var client = api.As("owner-reconcile-interchanges");
+        static string File(params string[] numbers) => Synthetic837.File([.. Synthetic837.Parties(), .. numbers.SelectMany(n => new[] { Synthetic837.Claim(n) }.Concat(Synthetic837.Line(1, TestWorld.Drug)))]);
+        var first = File("TESTCLAIM1") + File("TESTCLAIM2");
+        var second = File("TESTCLAIM3");
+        string[] numbers = ["TESTCLAIM1", "TESTCLAIM2", "TESTCLAIM3"];
+        async Task<IReadOnlyList<(int, int?, int?)>> PlacesAsync(string query)
+        {
+            var location = (await UploadAsync(client, first + second, "?priceAll=true" + query)).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+            await AttachAsync(client, location, Synthetic835.File(
+                70.56m,
+                [.. numbers.SelectMany(n => Synthetic835.Claim(n, 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)))]));
+            await api.RunJobsAsync();
+            var csv = (await (await client.Get(location + "/reconciliation.csv")).Content.ReadAsStringAsync(Cancel)).Split("\r\n");
+            var columns = csv[0].TrimStart('\uFEFF').Split(',');
+            var places = (await RowsAsync(client, location)).Select(r => r.GetProperty("priced"))
+                .Select(p => (p.GetProperty("claim").GetInt32(), p.GetProperty("file").Deserialize<int?>(), p.GetProperty("fileClaim").Deserialize<int?>())).OrderBy(p => p.Item1).ToList();
+            Assert.All(places, p => Assert.Contains(csv, row => row.Split(',') is { Length: > 6 } cells
+                && cells[Array.IndexOf(columns, "Claim")] == p.Item1.ToString(CultureInfo.InvariantCulture)
+                && cells[Array.IndexOf(columns, "Claim file")] == p.Item2?.ToString(CultureInfo.InvariantCulture)
+                && cells[Array.IndexOf(columns, "Claim in file")] == p.Item3?.ToString(CultureInfo.InvariantCulture)));
+            return places;
+        }
+
+        Assert.Equal([(1, 1, 1), (2, 1, 2), (3, 2, 1)], await PlacesAsync($"&fileSize={first.Length}&fileSize={second.Length}"));
+        Assert.Equal([(1, 1, 1), (2, 2, 1), (3, 3, 1)], await PlacesAsync(string.Empty));
+
+        // The broken file is named, not the one its interchange would count as.
+        var broken = second.Replace("SE*", "SE*9", StringComparison.Ordinal);
+        var refused = await UploadAsync(client, first + broken + second, $"?fileSize={first.Length}&fileSize={broken.Length}&fileSize={second.Length}");
+        Assert.StartsWith("File 2: A transaction trailer (SE)", (await refused.JsonAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadAsync(client, first, "?fileSize=0")).StatusCode);
+    }
+
     // A claim sent again is in two of the files: which one Medicare answered is not known, so neither is compared, and each
     // says which file it is in. A payment that answers one claim twice is told apart from it (RCN-02).
     [Fact]
@@ -599,11 +640,11 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var rows = await RowsAsync(client, location);
         Assert.Equal(
             [
-                (shared, "remittance", "needs_review", "claim_repeated"), (shared + "-A", "priced", "needs_review", "claim_repeated"),
+                (shared, "remittance", "needs_review", "claim_numbers_shortened"), (shared + "-A", "priced", "needs_review", "claim_numbers_shortened"),
                 (longSkipped[..20], "remittance", "unmatched", "remittance_answers_skipped_claim"),
-                ("TESTCLAIM1", "priced", "needs_review", "claim_repeated"), ("TESTCLAIM1", "remittance", "needs_review", "claim_repeated"),
+                ("TESTCLAIM1", "priced", "needs_review", "claim_repeated_skipped"), ("TESTCLAIM1", "remittance", "needs_review", "claim_repeated_skipped"),
                 ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"), ("TESTCLAIM2", "remittance", "unmatched", "remittance_answers_skipped_claim"),
-                ("TESTCLAIM3", "remittance", "needs_review", "claim_repeated"),
+                ("TESTCLAIM3", "remittance", "unmatched", "remittance_answers_skipped_claim"),
             ],
             rows.Select(r => (r.GetProperty("controlNumber").GetString()!, r.GetProperty("kind").GetString()!, Status(r)!, Assert.Single(Reasons(r))))
                 .OrderBy(r => r.Item1, StringComparer.Ordinal).ThenBy(r => r.Item2, StringComparer.Ordinal));
@@ -612,6 +653,10 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var answered = rows.First(r => r.GetProperty("controlNumber").GetString() == "TESTCLAIM2").GetProperty("reasons")[0].GetProperty("text").GetString()!;
         Assert.Contains("claim 3, segment ", answered, StringComparison.Ordinal);
         Assert.Contains("claim frequency code 7", answered, StringComparison.Ordinal);
+
+        // The report lists the priced original alone, so it says where the skipped claim with its number is.
+        var repeated = rows.First(r => r.GetProperty("controlNumber").GetString() == "TESTCLAIM1").GetProperty("reasons")[0].GetProperty("text").GetString()!;
+        Assert.Contains("The skipped one is at claim 2, segment ", repeated, StringComparison.Ordinal);
 
         // The skipped-claims list and its download show positions and reasons, never the numbers kept for matching.
         var listed = (await (await client.Get(location + "/skipped")).Content.ReadAsStringAsync(Cancel)) + await (await client.Get(location + "/skipped.csv")).Content.ReadAsStringAsync(Cancel);

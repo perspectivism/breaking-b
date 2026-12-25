@@ -11,7 +11,8 @@ using Npgsql;
 namespace BreakingB.Bulk.Jobs;
 
 /// <summary>What the caller chose when uploading (BULK-01, ENG-12).</summary>
-public sealed record UploadOptions(bool PriceAll, bool Provisional);
+/// <param name="FileSizes">The size in bytes of each file the body holds, in order, when the caller said (RCN-01).</param>
+public sealed record UploadOptions(bool PriceAll, bool Provisional, IReadOnlyList<long>? FileSizes = null);
 
 /// <summary>
 /// How an upload ended: its job's state (review, queued or rejected), superseded when its job was dropped, or deleted
@@ -75,7 +76,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, heartbeat, clock);
         try
         {
-            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, levelOneServed, limits, cancellationToken);
+            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, options.FileSizes ?? [], levelOneServed, limits, cancellationToken);
 
             // The user confirms a CCN suggested from the billing provider's NPI (EDI-02), so such a job waits in review.
             var queue = options.PriceAll && !suggested;
@@ -223,10 +224,12 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
     }
 
     private async Task<(int Claims, int Lines, int Skipped, int Flagged, bool Suggested)> ReadIntoAsync(
-        Guid job, Stream bytes, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
+        Guid job, Stream bytes, IReadOnlyList<long> sizes, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
     {
         var (format, all) = await FormatAsync(bytes, cancellationToken);
-        using var reader = new StreamReader(all, new UTF8Encoding(false, false), detectEncodingFromByteOrderMarks: true, bufferSize: 16_384, leaveOpen: true);
+        using TextReader reader = format != "csv" && sizes.Count > 0
+            ? new FilesReader(all, sizes)
+            : new StreamReader(all, new UTF8Encoding(false, false), detectEncodingFromByteOrderMarks: true, bufferSize: 16_384, leaveOpen: true);
         if (format != "csv")
         {
             await using var connection = await database.OpenConnectionAsync(cancellationToken);

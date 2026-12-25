@@ -453,7 +453,7 @@ main.drawing > * {
 .zip-where {
   // Its own box, so the space above a hint stays inside it rather than moving it.
   display: flow-root;
-  min-height: 4.25rem;
+  min-height: 4.75rem;
 
   // As lines of their own, they are spaced like the hints beside them.
   > div > .hint {
@@ -462,10 +462,6 @@ main.drawing > * {
 }
 
 @media (width < 48rem) {
-  .zip-where {
-    min-height: 4.75rem;
-  }
-
   #setting-hint {
     min-height: 2lh;
   }

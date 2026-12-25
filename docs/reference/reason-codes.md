@@ -40,7 +40,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
-| `claim_repeated` | More than one of your claims could match this payment, so no comparison is shown. If you sent a claim again, leave out the one Medicare did not answer. |  | reconciliation |  |
+| `claim_numbers_shortened` | Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand. |  | reconciliation |  |
+| `claim_repeated` | More than one of your claims has this number, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. |  | reconciliation |  |
+| `claim_repeated_skipped` | Another claim with this number was skipped, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. The skipped one is at {why} | Another claim with this number was skipped, so which one this payment is for is not known. | reconciliation |  |
 | `claims_not_linked` | Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably. |  | check |  |
 | `co_surgery_documentation` | Medicare pays two surgeons for this procedure only with documentation that both were medically necessary. |  | label |  |
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |

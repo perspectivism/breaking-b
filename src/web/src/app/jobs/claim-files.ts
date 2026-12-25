@@ -42,7 +42,7 @@ export function distinctNames(names: readonly string[]): string[] {
 
 /**
  * Why the server refused claim files sent together, by the name of the file at fault: it names the second and later by
- * number (ProfessionalClaims.ReadAsync), and the first not at all. Too much in all of them together is no one file's fault.
+ * number, told from the sizes sent with them (ProfessionalClaims.ReadAsync), and the first not at all. Too much in all of them together is no one file's fault.
  */
 export function namedProblem(detail: string, names: readonly string[]): string {
   if (detail.startsWith('The files together ')) {

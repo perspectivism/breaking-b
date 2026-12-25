@@ -159,6 +159,36 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.Locator("details", new() { HasText = "sets of files are in use" }).First).ToContainTextAsync("1 on hold");
         await page.OpenRowAsync("Medicare files");
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Data in use" })).ToContainTextAsync("On hold: ");
+
+        // On a phone or a tablet each set of files is a block that says what its dates are, and no word is broken apart.
+        foreach (var width in Pages.Widths)
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            Assert.False(await page.OverflowsAsync(), $"Status scrolls sideways at {width} px.");
+            Assert.Equal(width < 800, await page.Locator(".files .narrow").First.IsVisibleAsync());
+            var broken = await page.EvaluateAsync<string[]>(
+                """
+                () => {
+                  const cut = [];
+                  const walk = document.createTreeWalker(document.querySelector('.files'), NodeFilter.SHOW_TEXT);
+                  while (walk.nextNode()) {
+                    const node = walk.currentNode;
+                    for (const m of node.data.matchAll(/[A-Za-z]+/g)) {
+                      const range = document.createRange();
+                      range.setStart(node, m.index);
+                      range.setEnd(node, m.index + m[0].length);
+                      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) cut.push(m[0]);
+                    }
+                  }
+                  return cut;
+                }
+                """);
+            Assert.True(broken.Length == 0, $"Words are broken at {width} px: {string.Join(", ", broken)}");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.Locator(".files").ScreenshotAsync(new() { Path = Path.Combine(look, $"status-files-{width}.png") });
+            }
+        }
     }
 
     // In its first moments the server has not read what it prices with. The page says so, and shows the data once it is
@@ -2016,27 +2046,31 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         var said = string.Empty;
         Func<IRoute, Task> loading = route => route.FulfillAsync(new() { ContentType = "application/json", Body = said });
         await admin.RouteAsync("**/api/v1/admin/setup/progress", loading);
-        foreach (var width in new[] { 320, 360, 375 })
+        int[] widths = [320, 326, 360, 363, 375, 560, 600, 640, 660, 685, 710, 768, 775, 790, 810, 1280];
+        var heights = widths.ToDictionary(w => w, _ => new List<string>());
+        foreach (var (years, state, rules, left, minutes, line) in new[]
         {
-            await admin.SetViewportSizeAsync(width, 800);
-            var heights = new List<string>();
-            foreach (var (years, state, rules, minutes, line) in new[]
+            ("[]", "waiting", "false", "null", 0, "No prices are ready yet."),
+            ("[]", "waiting", "false", "17", 12, "No prices are ready yet. The first are ready in about 12 minutes."),
+            ("[]", "waiting", "false", "9", 9, "No prices are ready yet. The first are ready in about 9 minutes."),
+            ("[2025]", "waiting", "false", "17", 12, "No prices are ready yet. The first are ready in about 12 minutes."),
+            ("[2025]", "ready", "true", "5", 5, "All rates are in. Some claim rules are still loading."),
+            ("[2025]", "ready", "false", "1", 0, "All Medicare price lists are ready to use."),
+        })
+        {
+            said = $$"""{"files":1,"done":1,"total":3,"percent":40,"minutesLeft":{{left}},"current":"Synthetic codes","saving":false,"checking":true,"earlierYears":{{years}},"earlierPercent":0,"nextYear":null,"year":2026,"systems":[{"system":"dmepos","state":"{{state}}","minutesLeft":{{(minutes == 0 ? "null" : minutes)}},"reason":null,"rulesLoading":{{rules}}}]}""";
+            await admin.ReloadAsync();
+            await Expect(admin.Locator("app-load-bar summary")).ToContainTextAsync(line, new() { Timeout = 15_000 });
+            await Expect(admin.Locator("app-load-bar h2")).ToHaveTextAsync(years == "[]" ? "Loading Medicare’s 2026 prices" : "Loading 2026 prices, then 2025");
+            foreach (var (width, seen) in heights)
             {
-                ("[]", "waiting", "false", 9, "No prices are ready yet. The first are ready in about 9 minutes."),
-                ("[2025]", "waiting", "false", 9, "No prices are ready yet. The first are ready in about 9 minutes."),
-                ("[2025]", "ready", "true", 5, "All rates are in. Some claim rules are still loading."),
-                ("[2025]", "ready", "false", 0, "All Medicare price lists are ready to use."),
-            })
-            {
-                said = $$"""{"files":1,"done":1,"total":3,"percent":40,"minutesLeft":12,"current":"Synthetic codes","saving":false,"checking":true,"earlierYears":{{years}},"earlierPercent":0,"nextYear":null,"year":2026,"systems":[{"system":"dmepos","state":"{{state}}","minutesLeft":{{(minutes == 0 ? "null" : minutes)}},"reason":null,"rulesLoading":{{rules}}}]}""";
-                await admin.ReloadAsync();
-                await Expect(admin.Locator("app-load-bar summary")).ToHaveTextAsync(line, new() { Timeout = 15_000 });
-                await Expect(admin.Locator("app-load-bar h2")).ToHaveTextAsync(years == "[]" ? "Loading Medicare’s 2026 prices" : "Loading 2026 prices, then 2025");
-                heights.Add(await admin.EvaluateAsync<string>("() => document.querySelector('app-load-bar').getBoundingClientRect().height.toFixed(0)"));
+                await admin.SetViewportSizeAsync(width, 800);
+                seen.Add(await admin.EvaluateAsync<string>("() => document.querySelector('app-load-bar').getBoundingClientRect().height.toFixed(0)"));
             }
-
-            Assert.True(heights.Distinct().Count() == 1, $"The bar's heights at {width} px: {string.Join(", ", heights)}");
         }
+
+        var moved = heights.Where(h => h.Value.Distinct().Count() > 1).Select(h => $"{h.Key} px: {string.Join(", ", h.Value)}").ToList();
+        Assert.True(moved.Count == 0, "The bar changes height at " + string.Join("; ", moved));
 
         await admin.UnrouteAsync("**/api/v1/admin/setup/progress", loading);
         await admin.SetViewportSizeAsync(1280, 800);

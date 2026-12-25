@@ -46,10 +46,19 @@ export class JobsApi {
    * Streams the file as the body; it is never stored (BULK-05). The key makes a retry of the same file return the same
    * job (API-03).
    */
-  upload(file: Blob, provisional: boolean, key: string): Observable<Schemas['JobBody']> {
+  /** Adds files as one job, one after another in the body; their sizes let the server say which file it means (RCN-01). */
+  upload(
+    files: readonly Blob[],
+    provisional: boolean,
+    key: string,
+  ): Observable<Schemas['JobBody']> {
+    const query = [
+      ...(provisional ? ['provisional=true'] : []),
+      ...files.map((f) => `fileSize=${String(f.size)}`),
+    ];
     return this.http.post<Schemas['JobBody']>(
-      `${jobs}${provisional ? '?provisional=true' : ''}`,
-      file,
+      `${jobs}?${query.join('&')}`,
+      files.length === 1 ? files[0] : new Blob([...files]),
       {
         headers: {
           // The server reads the format from the bytes; browsers name the same file differently.
@@ -64,8 +73,9 @@ export class JobsApi {
     return this.http.patch<Schemas['JobBody']>(`${jobs}/${encodeURIComponent(id)}`, body);
   }
 
-  delete(id: string): Observable<unknown> {
-    return this.http.delete(`${jobs}/${encodeURIComponent(id)}`);
+  /** Deletes a job. When the page itself is closing, the request is told to outlive it. */
+  delete(id: string, closing = false): Observable<unknown> {
+    return this.http.delete(`${jobs}/${encodeURIComponent(id)}`, { keepalive: closing });
   }
 
   claims(

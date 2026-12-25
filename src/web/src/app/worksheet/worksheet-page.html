@@ -109,11 +109,10 @@
                             · locality {{ l.location.locality }}
                           }
                           @if (l.location.contractorName) {
-                            · Part A/B contractor: {{ l.location.contractorName }} ({{
-                              l.location.contractor
-                            }})
+                            · A/B MAC: {{ l.location.contractorName }} (Part B
+                            {{ l.location.contractor }})
                           } @else if (l.location.contractor) {
-                            · Part A/B contractor {{ l.location.contractor }}
+                            · A/B MAC, Part B {{ l.location.contractor }}
                           }
                         </span>
                       } @else if (l.location.reason?.reason === "still_loading") {
@@ -424,8 +423,8 @@
               [attr.aria-disabled]="locked()"
               (click)="!locked() && paste.paste()"
             >
-              paste rows from a spreadsheet</button
-            >.
+              paste rows from a spreadsheet
+            </button>
           </p>
         </div>
       } @else {

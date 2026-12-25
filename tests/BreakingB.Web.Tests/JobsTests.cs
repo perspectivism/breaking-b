@@ -642,7 +642,16 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             numbers.Length * 23.52m,
             [.. numbers.SelectMany(n => Synthetic835.Claim(n, 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)])))]);
 
-        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        var owner = $"user-{Guid.NewGuid():N}";
+        var page = await OpenAsync(owner);
+
+        // The browser sends a closing page's request without the headers these tests add, so the page adds the account to it.
+        await page.AddInitScriptAsync(
+            $$"""
+            const send = window.fetch;
+            const account = { '{{Identity.DevelopmentSignIn.IdentityHeader}}': '{{owner}}', '{{Identity.DevelopmentSignIn.RolesHeader}}': 'User' };
+            window.fetch = (url, init) => send(url, init?.keepalive ? { ...init, headers: { ...init.headers, ...account } } : init);
+            """);
         await page.GotoAsync("/jobs");
         var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
         var estimate = page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" });
@@ -705,6 +714,32 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" })).ToHaveCountAsync(0);
 
+        // So it does when the page is reloaded, or its tab closed.
+        await check.Locator("input[type=file]").First.SetInputFilesAsync([Text("monday.837", Claims("TESTCLAIM1")), Text("broken.835", Paid("TESTCLAIM1").Replace("SE*", "SE*9", StringComparison.Ordinal))]);
+        await Expect(paid).ToContainTextAsync("broken.835");
+        await compare.ClickAsync();
+        await Expect(alert).ToContainTextAsync("broken.835: A transaction trailer (SE)");
+        await page.ReloadAsync();
+        await Expect(compare).ToBeVisibleAsync();
+
+        // The deletion may end after the new page asked for the list; the one after it has it.
+        await page.WaitForTimeoutAsync(500);
+        await page.ReloadAsync();
+        await Expect(compare).ToBeVisibleAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" })).ToHaveCountAsync(0);
+
+        // A file can hold several interchanges: the file at fault is still the one named.
+        await check.Locator("input[type=file]").First.SetInputFilesAsync(
+            [Text("two.837", Claims("TESTCLAIM1") + Claims("TESTCLAIM2")), Text("bad.837", Claims("TESTCLAIM3").Replace("SE*", "SE*9", StringComparison.Ordinal)), Text("good.837", Claims("TESTCLAIM4")), Text("payment.835", Paid("TESTCLAIM1"))]);
+        await Expect(paid).ToContainTextAsync("payment.835");
+        await compare.ClickAsync();
+        await Expect(alert).ToContainTextAsync("bad.837: A transaction trailer (SE)");
+        foreach (var name in new[] { "two.837", "bad.837", "good.837", "payment.835" })
+        {
+            await check.GetByRole(AriaRole.Button, new() { Name = $"Remove {name}" }).ClickAsync();
+        }
+
         // Two files of one name are told apart: on the list, on their buttons and in what is said of them.
         await check.Locator("input[type=file]").First.SetInputFilesAsync([Text("monday.837", Claims("TESTCLAIM1")), Text("monday.837", Claims("TESTCLAIM2"))]);
         await Expect(sent.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Remove monday.837", "Remove monday.837 (2)"]);
@@ -723,6 +758,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.ReloadAsync();
         var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("2 of 2 lines compared.");
+        await Expect(page.Locator("#job-summary")).ToBeVisibleAsync();
         Assert.True(await page.EvaluateAsync<bool>("() => document.getElementById('job-reconciliation').getBoundingClientRect().top < document.getElementById('job-summary').getBoundingClientRect().top"));
         await page.GetByRole(AriaRole.Link, new() { Name = "All jobs" }).ClickAsync();
         var list = page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" }).GetByRole(AriaRole.Row);
@@ -807,8 +843,14 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Contains("potential_underpayment", csv, StringComparison.Ordinal);
 
         page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
-        await reconciliation.GetByRole(AriaRole.Button, new() { Name = "Delete reconciliation" }).ClickAsync();
+        const string Attach = "() => document.getElementById('attach-835').getBoundingClientRect().top - document.getElementById('job-reconciliation').getBoundingClientRect().top";
+        var attachAt = await page.EvaluateAsync<double>(Attach);
+        await reconciliation.GetByRole(AriaRole.Button, new() { Name = "Delete reconciliation" }).PressAsync("Enter");
         await Expect(rows).ToHaveCountAsync(0);
+
+        // The button stays where it was, and the keyboard goes on from it (DSN-09).
+        await Expect(reconciliation.GetByRole(AriaRole.Button, new() { Name = "Attach 835" })).ToBeFocusedAsync();
+        Assert.Equal(attachAt, await page.EvaluateAsync<double>(Attach));
         await page.ReloadAsync();
         await Expect(reconciliation).ToBeVisibleAsync();
         await Expect(files).ToHaveCountAsync(0);

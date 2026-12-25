@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
@@ -726,6 +727,53 @@ public sealed class BulkReaderTests
         Assert.StartsWith("File 2: The file does not start with an interchange header", await Refused(good + "ISA*00"), StringComparison.Ordinal);
         Assert.StartsWith("File 2: This is an 835", await Refused(good + Synthetic835.File(1m, Synthetic835.Claim("TESTCLAIM1", 45m, 1m))), StringComparison.Ordinal);
         Assert.StartsWith("File 2: Professional (837P) and institutional (837I)", await Refused(good + Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional)), StringComparison.Ordinal);
+    }
+
+    // RCN-01: with the size of each file said, positions and refusals follow the files, not the interchanges in them, and
+    // no size said wrongly keeps the files from being read.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "EDI-07")]
+    public async Task Files_of_several_interchanges_are_numbered_by_their_sizes()
+    {
+        static string One(string number, string frequency = "1") => Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim(number, frequency: frequency), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        static async Task<List<ReadItem>> SizedAsync(string[] files, params long[] sizes)
+        {
+            var items = new List<ReadItem>();
+            using var reader = new FilesReader(new MemoryStream(Encoding.UTF8.GetBytes(string.Concat(files))), sizes);
+            await foreach (var item in ProfessionalClaims.ReadAsync(reader, UploadLimits.Standard, Cancel))
+            {
+                items.Add(item);
+            }
+
+            return items;
+        }
+
+        static long[] Sizes(string[] files) => [.. files.Select(f => (long)Encoding.UTF8.GetByteCount(f))];
+        static async Task<string> RefusedAsync(params string[] files) => (await Assert.ThrowsAsync<UploadRejectedException>(() => SizedAsync(files, Sizes(files)))).Message;
+
+        string[] files = [One("TESTCLAIM1") + "\r\n" + One("TESTCLAIM2", "8"), "\uFEFF" + One("TESTCLAIM3") + One("TESTCLAIM4", "8") + "\r\n", One("TESTCLAIM5", "8")];
+        var items = await SizedAsync(files, Sizes(files));
+        Assert.Equal([1, 1, 2, 2, 3], items.Select(i => i.File));
+        Assert.StartsWith("claim 2, segment ", items[1].Position, StringComparison.Ordinal);
+        Assert.StartsWith("file 2, claim 1, segment ", items[2].Position, StringComparison.Ordinal);
+        Assert.StartsWith("file 2, claim 2, segment ", items[3].Position, StringComparison.Ordinal);
+        Assert.StartsWith("file 3, claim 1, segment ", items[4].Position, StringComparison.Ordinal);
+
+        // A segment is counted from the start of its file, through every interchange in it.
+        int Segment(ReadItem item) => int.Parse(item.Position.Split(' ')[^1], CultureInfo.InvariantCulture);
+        Assert.Equal(Segment(items[2]) + One("TESTCLAIM3").Count(c => c == '~'), Segment(items[3]));
+        Assert.Equal(Segment(items[2]), Segment(items[4]));
+
+        var broken = One("TESTCLAIM6").Replace("SE*", "SE*9", StringComparison.Ordinal);
+        Assert.StartsWith("File 2: A transaction trailer (SE)", await RefusedAsync(files[0], broken, files[2]), StringComparison.Ordinal);
+        Assert.StartsWith("A transaction trailer (SE)", await RefusedAsync(files[0] + broken, files[2]), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: Segment 1 follows", await RefusedAsync(files[0], "TEST", files[2]), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file ends before", await RefusedAsync(files[0], files[2][..files[2].IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
+
+        // Sizes that come to more or less than what was sent: the last file takes the rest.
+        Assert.Equal([1, 1, 1, 1, 1], (await SizedAsync(files, 9_000_000, 5)).Select(i => i.File));
+        Assert.Equal([1, 1, 2, 2, 2], (await SizedAsync(files, Sizes(files)[0], 1)).Select(i => i.File));
     }
 
     // SEC-04: several claim files share the limits of one upload, and no single file is blamed for going over them.

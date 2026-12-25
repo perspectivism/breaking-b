@@ -211,8 +211,21 @@
       "nextSteps": []
     },
     {
+      "code": "claim_numbers_shortened",
+      "text": "Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "claim_repeated",
-      "text": "More than one of your claims could match this payment, so no comparison is shown. If you sent a claim again, leave out the one Medicare did not answer.",
+      "text": "More than one of your claims has this number, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "claim_repeated_skipped",
+      "text": "Another claim with this number was skipped, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. The skipped one is at {why}",
+      "summary": "Another claim with this number was skipped, so which one this payment is for is not known.",
       "appliesTo": ["reconciliation"],
       "nextSteps": []
     },

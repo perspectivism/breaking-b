@@ -41,6 +41,8 @@ export interface DataLoad {
   readonly text: string;
   readonly busy: boolean;
   readonly reasons: readonly string[];
+  /** What the load alone came to, once the text says what became of the estimate too. */
+  readonly loaded?: string;
 }
 
 export interface Priced {
@@ -293,6 +295,9 @@ export class WorksheetStore {
       this.priced.set(null);
       this.accepted.set([]);
       this.changedAmounts.set(new Set());
+      // Nor does what was said of it stay: why it failed, or that it was repriced.
+      this.failure.set(null);
+      this.dataLoad.update((d) => (d?.loaded ? { ...d, text: d.loaded } : d));
     }
   }
 
@@ -377,6 +382,7 @@ export class WorksheetStore {
       (d) =>
         d && {
           ...d,
+          loaded,
           text: `${loaded} ${done ? 'Repriced with it.' : 'Choose Reprice to use it.'}`,
         },
     );
@@ -464,7 +470,7 @@ export class WorksheetStore {
   /**
    * Empties the worksheet and deletes the draft, keeping where services are given, which is the same for an office's next
    * claim; the lines, the deductible and the rest are the patient's, and national rates are chosen again. Undo brings back the
-   * worksheet and its estimate until a line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
+   * worksheet and its estimate until a line is added; a second press keeps what Undo brings back.
    */
   clear(): void {
     if (!this.clearable()) {
@@ -481,13 +487,17 @@ export class WorksheetStore {
     this.reset(nextClaim(this.worksheet()));
     this.drafts.clear();
     this.undone.set(false);
-    this.clearedFrom = before;
+    // A claim cleared before is still what Undo brings back when only settings were typed since.
+    if (before.worksheet.lines.length > 0 || before.priced || !this.clearedFrom) {
+      this.clearedFrom = before;
+    }
     this.cleared.set(true);
   }
 
-  /** Whether Clear worksheet has anything to clear. */
+  /** Whether New claim has anything to clear: a line, an estimate, or a setting that belongs to the last patient. */
   clearable(): boolean {
-    return this.worksheet().lines.length > 0 || !!this.priced();
+    const now = this.worksheet();
+    return now.lines.length > 0 || !!this.priced() || this.national() || !same(now, nextClaim(now));
   }
 
   /** Brings back the worksheet as it was before Clear worksheet. */

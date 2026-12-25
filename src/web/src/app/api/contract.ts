@@ -4722,6 +4722,8 @@ export interface paths {
     post: {
       parameters: {
         query?: {
+          /** @description When the body holds several 837 files one after another, the size of each in bytes, in order, so positions, refusals and results name the right file. Without them, each interchange counts as a file. */
+          fileSize?: (number | string)[];
           /** @description Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them. */
           priceAll?: boolean;
           /** @description Price a line as of a reference date when its own date cannot be priced (ENG-12). */
@@ -9239,7 +9241,7 @@ export interface components {
     LocationResponse: {
       /** @description For ambulances: urban, rural or super_rural. */
       area: null | string;
-      /** @description The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC. */
+      /** @description The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC. */
       contractor: null | string;
       /** @description The company that is that contractor, from CMS's list of them; null for a number the list does not explain. */
       contractorName: null | string;

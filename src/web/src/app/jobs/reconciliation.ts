@@ -16,6 +16,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { bringIntoView, startsInView } from '../shared/bring-into-view';
 import { FieldChecks, cutoffProblem, jobMostBytes, sizeProblem } from '../shared/field-checks';
+import { focusLater } from '../shared/focus-later';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
@@ -383,6 +384,7 @@ export class Reconciliation implements OnInit {
       this.rows.set([]);
       this.showAll();
       this.reading.set('reading');
+      focusLater('attach-835');
     } catch {
       this.notice.set('The reconciliation could not be deleted. Try again.');
     }

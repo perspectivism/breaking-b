@@ -5413,6 +5413,22 @@
             }
           },
           {
+            "name": "fileSize",
+            "in": "query",
+            "description": "When the body holds several 837 files one after another, the size of each in bytes, in order, so positions, refusals and results name the right file. Without them, each interchange counts as a file.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int64"
+              }
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "description": "1 to 255 characters. Send the same key only to retry the same upload.",
@@ -12556,7 +12572,7 @@
               "null",
               "string"
             ],
-            "description": "The number of the Medicare contractor for Part A and Part B claims (the A/B MAC). Most equipment and supplies are billed to another, a DME MAC."
+            "description": "The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC."
           },
           "contractorName": {
             "type": [
