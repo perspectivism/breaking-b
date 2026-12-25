@@ -101,21 +101,22 @@ Desktop:
 
 ```text
 +------------------------------------------------------------------------------+
-| Breaking B  Worksheet  Bulk jobs  Medicare data  Administration Help Sign out|
+| Breaking B                                          [Theme]  Help  Sign out  |
+| Worksheet  Bulk jobs  Medicare data  AI assistants  Administration           |
 +------------------------------------------------------------------------------+
-| Price a claim                              [Import CSV] [Paste rows]         |
+| Price a claim                                      [Import CSV] [Paste rows] |
 | +--------------------------------------------------+ +---------------------+ |
-| | ZIP [   ] Place of service [v] Deductible, 2026 [v]| Medicare allows     | |
-| | <state, locality>     > Advanced pricing         | | $<amount>           | |
+| | ZIP [    ] Place of service [v] Deductible [v]   | | Medicare allows     | |
+| | <state, locality>            > Advanced pricing  | | $<amount>           | |
 | +--------------------------------------------------+ |                     | |
-| [ Search for a code or a service                   ] | [   Price claim   ] | |
+| [ Search for a code or a service                   ] | [  Price claim  ]   | |
 | +--------------------------------------------------+ | Changes pending     | |
-| | Line 1                    Medicare rate  [copy]  | | [  + New claim    ] | |
-| | <description>             $<amount>      [bin]   | | <what to do ...>    | |
+| | Line 1                    Medicare rate   [copy] | | [  + New claim  ]   | |
+| | <description>             $<amount>       [bin]  | | <what to do ...>    | |
 | | Code   Modifiers  Date         Units  Charge     | +---------------------+ |
-| | E0143  [NU x] +   2026-11-03   1      [      ]   |   stays in view        |
-| | > About this code                                |                        |
-| +--------------------------------------------------+                        |
+| | E0143  [NU x] +   2026-11-03   1      [      ]   |   stays in view         |
+| | > About this code                                |                         |
+| +--------------------------------------------------+                         |
 | [Undo] Line 3 removed: E0100 NU, 2026-05-01, 1 unit.                         |
 | [Add a line] [Undo] [Redo] [Restore last priced inputs]                      |
 +------------------------------------------------------------------------------+
@@ -128,7 +129,7 @@ Phone:
 | Breaking B          [menu] |
 | ZIP code [      ]          |
 | Place of service [      v] |
-| Part B deductible, 2026 [v]|
+| Part B deductible [     v] |
 | [ Search code or service ] |
 | +------------------------+ |
 | | Line 1    [copy] [bin] | |
@@ -139,10 +140,10 @@ Phone:
 | | Charge [  ]            | |
 | +------------------------+ |
 | [Add a line] [Undo][Redo]  |
-|+--------------------------+|
-|| Medicare allows          ||
-|| $<amt>     [Price claim] ||
-|+--------------------------+|
+| +------------------------+ |
+| | Medicare allows        | |
+| | $<amt>   [Price claim] | |
+| +------------------------+ |
 +----------------------------+
 ```
 
@@ -186,8 +187,10 @@ Desktop, below the worksheet:
 | ! Changes pending - amounts below are the Last priced estimate     [Reprice] |
 +------------------------------------------------------------------------------+
 | Equipment                                                                    |
-| | Part B deductible not entered. Medicare starts paying only after the  |    |
-| | patient's yearly deductible is met ...         [Enter the deductible] |    |
+| +--------------------------------------------------------------------------+ |
+| | Part B deductible not entered. Medicare starts paying only after the     | |
+| | patient's yearly deductible is met ...            [Enter the deductible] | |
+| +--------------------------------------------------------------------------+ |
 | Allowed amount  Estimated Medicare payment    Estimated patient              |
 |                                               responsibility                 |
 | $<amount>       If the deductible is met <$>  If the deductible is met <$>   |
@@ -195,7 +198,7 @@ Desktop, below the worksheet:
 | 2 of 2 lines    2 of 2 lines                  2 of 2 lines                   |
 | Who pays the allowed amount                                                  |
 | If the deductible is met          [ Medicare pays | reduction | patient ]    |
-| If none of the deductible is paid [ patient pays                      ]      |
+| If none of the deductible is paid [ patient pays                        ]    |
 | Federal cut: the across-the-board cut (sequestration) ...                    |
 | Calculated for 2026-11-03 - Priced for the location entered                  |
 +--------------------------------------+---------------------------------------+
@@ -221,7 +224,8 @@ The math, opened, with the source of one number shown:
 |   Wage-adjusted rate    <rate> x 60% x [<index>] + <rate> x 40%  = <amt>     |
 |                         rate x labor share x wage index + ...                |
 |   | Hospital wage index <index>                                              |
-|   | <release>, effective <dates>. Field "<name>" (column F), row <n> of <file>|
+|   | <release>, effective <dates>. Field "<name>" (column F), row <n>         |
+|   | of <file>                                                                |
 |   | Open the file at its publisher   > File details and archived copy        |
 | If the deductible is met, the patient pays <amt> and Medicare pays <amt>     |
 |   Coinsurance           <amt> x 20%                              = <amt>     |
@@ -258,7 +262,7 @@ Phone:
 | responsibility             |
 | $<amount>     2 of 2 lines |
 | Deductible (Met)(Not met)  |
-| [ Medicare |red.| patient ]|
+| [Medicare |red.| patient ] |
 | ! Attention (2)          v |
 | Line 1 E0143             v |
 | Show the math            v |
@@ -377,8 +381,8 @@ Desktop:
 | unavailable # 20                                                             |
 | Totals: Equipment, 2026-11  $<amount>  Incomplete: 20 lines excluded         |
 | Claim | Line | Code  | Allowed   | Medicare  | Patient   | Status            |
-| 17    | 1    | E0143 |           |           |           | ! Invalid modifier|
-| 18    | 1    | E0143 | $<amount> | $<amount> | $<amount> | Priced   [Open]   |
+| 17    | 1    | E0143 |           |           |           | ! Not valid: <xx> |
+| 18    | 1    | E0143 | $<amount> | $<amount> | $<amount> | Priced  [Open]    |
 |                                                         < 1 2 3 ... >        |
 +------------------------------------------------------------------------------+
 ```
@@ -387,10 +391,10 @@ Counts are illustrative. Reviewing, and running:
 
 ```text
 +------------------------------------------------------------------------------+
-| Job <id>   review      12 claims flagged of 190                 [ Price all ]|
-| Claim | Line | Problem                                  |                    |
-| 17    | 1    | ! Modifier <xx> is not valid on <date>   | [Edit as worksheet]|
-| 23    |      | ! Skipped: no date of service            | position <n>       |
+| Job <id>   review      12 claims flagged of 190                [ Price all ] |
+| Claim | Line | Problem                                 |                     |
+| 17    | 1    | ! Modifier <xx> is not valid on <date>  | [Edit as worksheet] |
+| 23    |      | ! Skipped: no date of service           | position <n>        |
 +------------------------------------------------------------------------------+
 | Job <id>   running     Read 400   Priced 120   Flagged 12       [Delete job] |
 | [############----------------------------]                                   |
@@ -480,8 +484,8 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 
 ```text
 +------------------------------------------------------------------------------+
-| Load a year of rates                       Year [2026 v] [Load all 2026 rates]|
-| Equipment           Dates you can price: <dates>    > 2026 files: 3 of 4      |
+| Load a year of rates                    Year [2026 v] [Load all 2026 rates]  |
+| Equipment           Dates you can price: <dates>    > 2026 files: 3 of 4     |
 | Release  | Effective | Published | Status                         |          |
 | DME26-D  | <dates>   | <date>    | Ready to price                 |          |
 | DME26-C  | <dates>   | <date>    | Available to load              | [Load]   |
@@ -556,10 +560,12 @@ It opens on one page with one main button (ADM-10):
 The button waits until every license's text has been read, which comes before any file. In the browser that finished setup, the same bar then stands above every screen until the load ends, with one line more, which opens to what can be priced now and what is available soon, the soonest first (ENG-14):
 
 ```text
++------------------------------------------------------------------------------+
 | Getting Medicare's prices ready                      About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
 | > <n> of <n> Medicare price lists are ready to use.                          |
++------------------------------------------------------------------------------+
 ```
 
 The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading counts those that can, and a line for each reason accounts for the others: those that need a license, wait on a held file or are paused, each with a link to what an Admin must do; those that could not be loaded or checked, which are tried again every hour, with a link to where the reason is; and those being saved or not published yet, for which nothing needs doing. On the setup page the next step of setup comes first. **Which ones, and why** is folded under it. The message updates automatically. The bar stays while anything is still on its way, an earlier year's files included, which it names; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
@@ -567,13 +573,15 @@ The bar keeps its height while the load runs, whatever it says. If a service can
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
 ```text
++------------------------------------------------------------------------------+
 | (1) Licenses - (2) Options                                                   |
 | 1 Licenses  [ ] Accept all <n> licenses                                      |
 |             <license>  > Read the license   [ ] I accept: <license>          |
 |             Accepting it confirms: <statements>                              |
 | 2 Options   <the defaults, in a list>                                        |
-|             > Change defaults   (CPT codes, Medicare data, notifications, AI)|
+|             > Change defaults  (CPT codes, Medicare data, notifications, AI) |
 |                                           [Back] [Next] or [Finish setup]    |
++------------------------------------------------------------------------------+
 ```
 
 ## Administration
@@ -611,7 +619,7 @@ Leaving Settings, Sources or CPT content with a change that is typed and not sav
 Each opens in the same frame as Mappings, beside the menu:
 
 ```text
-Status
++-- Status --------------------------------------------------------------------+
 | Needs attention                                                              |
 | ! 1 release held   [Open Releases]                                           |
 | New files from Medicare                                                      |
@@ -622,16 +630,18 @@ Status
 | > Medicare files        ! 1 on hold, 1 with large changes. <n> of <n> in use |
 | > AI                    On; web lookup off.                                  |
 | > Addresses and jobs    Links to the API, MCP server and Grafana. Bulk jobs  |
++------------------------------------------------------------------------------+
 
-Releases
-| Show [Held | Published | With findings | All v]               [Import a file] |
++-- Releases ------------------------------------------------------------------+
+| Show [Held | Published | With findings | All v]              [Import a file] |
 | Release | State     | Rows   | Amounts changed |                             |
 | <name>  | staged    | <n>    | <n>, most <n> % | [Approve] [Reject]          |
 | <name>  | published | x <n> of <n> removed (critical) | [Keep] [Roll back]   |
 | <name>  | published | <n>    |                 | [Roll back]                 |
 | <name>  | awaiting acceptance: license text    | [Read and accept]           |
++------------------------------------------------------------------------------+
 
-CPT content
++-- CPT content ---------------------------------------------------------------+
 | > License                <mode>. Accepted by <name> on <date>                |
 | > Where CPT codes show   Showing now: Web app, REST API.                     |
 | > AI use of CPT content  Allowed for 1 of 2 AI uses.                         |
@@ -647,22 +657,26 @@ CPT content
 |                                                            [Save the lists]  |
 | > Uploaded descriptions  Editions <year>, <year>.                            |
 | > Remove all CPT content Deletes everything from CPT here ...                |
++------------------------------------------------------------------------------+
 
-Settings
++-- Settings ------------------------------------------------------------------+
 | > Data updates           Checks Medicare every 24 hours. Earlier years: ...  |
 | v Bulk jobs              Kept for 24 hours, with their results.              |
 |   Keep bulk jobs and their results, in hours (1 to 720) [24]                 |
 | > AI features            Off. Pricing and search work without them.          |
 | > Export and import      Copies the settings to a file, or takes them ...    |
 | [Save changes]  Not saved yet                                                |
++------------------------------------------------------------------------------+
 
-Roles
++-- Roles ---------------------------------------------------------------------+
 | Name       | Role  | Assigned as |                                           |
 | <name>     | Admin | user        |                  [Change in Entra]        |
++------------------------------------------------------------------------------+
 
-Audit
++-- Audit ---------------------------------------------------------------------+
 | From [date] To [date]  Who [any v]  What [any v]                             |
 | <time> | <object id> | <setting> | <old> -> <new>                            |
++------------------------------------------------------------------------------+
 ```
 
 On a tablet the menu collapses. On a phone it becomes a list, each table row becomes a card, and only the layout diff scrolls sideways, inside its box:
