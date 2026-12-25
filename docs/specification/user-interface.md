@@ -59,7 +59,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | --- | --- | --- |
 | Neutral | none or check | Priced, Checked |
 | Good | check | Matches estimate |
-| Info | i | Provisional estimate, Default used |
+| Info | i | Priced with earlier rates, Default used |
 | Caution | triangle | Before edits, Needs review, Potential overpayment |
 | Critical | octagon | Not covered, Invalid, Denied, Potential underpayment |
 | Muted | dash | Unavailable, Skipped, Not compared |
@@ -281,7 +281,7 @@ Estimate unavailable, both widths:
 | [Load data and reprice]                                |
 | Loads all <n> Medicare releases this line's payment    |
 | rules read for its date, in one step.                  |
-| [Estimate with the latest rates loaded (<date>)]       |
+| [Estimate with earlier rates (<date>)]                 |
 | [Choose another date]                                  |
 +--------------------------------------------------------+
 +-- Ask about this price --------------------------------+

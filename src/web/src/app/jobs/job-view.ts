@@ -96,7 +96,7 @@ export function withoutAmount(summary: Schemas['JobSummary']): string | null {
 }
 
 /**
- * A results row's status in plain words: its date basis when priced as of a reference date (ENG-12), and an input
+ * A results row's status in plain words: its date basis when priced with earlier rates (ENG-12), and an input
  * edited in review (EXP-09). The date is apart, so that it never breaks.
  */
 export function rowStatus(row: ResultRow): { name: string; asOf: string; marks: string } {

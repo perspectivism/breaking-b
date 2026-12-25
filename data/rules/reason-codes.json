@@ -972,8 +972,8 @@
     },
     {
       "code": "provisional",
-      "text": "Provisional estimate as of {reference}, not your date of service {date}.",
-      "summary": "Provisional estimate as of a reference date, not the date of service.",
+      "text": "Estimate with earlier rates, as of {reference}, not your date of service {date}.",
+      "summary": "Estimate with earlier rates, not those of the date of service.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

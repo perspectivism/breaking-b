@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
-import { bringIntoView } from '../shared/bring-into-view';
+import { afterLayout, bringIntoView, showUnder, startsInView } from '../shared/bring-into-view';
 import { FieldChecks, cutoffProblem, jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
@@ -60,6 +60,7 @@ export class Reconciliation implements OnInit {
   readonly id = input.required<string>();
 
   private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
+  private readonly linesBox = viewChild<ElementRef<HTMLElement>>('linesBox');
 
   private readonly api = inject(JobsApi);
   private readonly document = inject(DOCUMENT);
@@ -206,6 +207,8 @@ export class Reconciliation implements OnInit {
     this.rows.set(page.lines);
     this.mathOpen.set(new Set());
     this.reading.set('read');
+    // Where the table scrolls in a box, other lines start at their first.
+    this.linesBox()?.nativeElement.scrollTo({ top: 0, behavior: 'instant' });
     this.next.set(page.next === null ? null : Number(page.next));
   }
 
@@ -234,10 +237,9 @@ export class Reconciliation implements OnInit {
     await this.readPage(0);
   }
 
-  /** What a result or a code selects shows in the lines: brought into view where they are out of sight or nearly so. */
+  /** What a result or a code selects shows in the lines: brought into view where they are out of sight. */
   private toLines(): void {
-    const top = this.linesHeading()?.nativeElement.getBoundingClientRect().top ?? 0;
-    if (top > window.innerHeight / 2) {
+    if (!startsInView(this.linesHeading()?.nativeElement, this.linesBox()?.nativeElement)) {
       this.toFirstLine();
     }
   }
@@ -268,10 +270,14 @@ export class Reconciliation implements OnInit {
   }
 
   /** Shows or hides how a line's estimate was worked out, under it (EXP-01). */
-  protected toggleMath(key: string): void {
+  protected toggleMath(key: string, event: Event): void {
     const open = new Set(this.mathOpen());
     if (!open.delete(key)) {
       open.add(key);
+      const row = (event.currentTarget as HTMLElement).closest('tr');
+      afterLayout(() => {
+        showUnder(row, document.getElementById(key)?.closest('tr') ?? null);
+      });
     }
     this.mathOpen.set(open);
   }

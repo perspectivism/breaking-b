@@ -39,7 +39,13 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
         await Expect(claim).ToContainTextAsync("Needs");
-        await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        // By keyboard, Edit goes to the first field it opens, and Cancel back to Edit.
+        var edit = claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" });
+        await edit.PressAsync("Enter");
+        await Expect(claim.GetByLabel("Line 1 code")).ToBeFocusedAsync();
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).PressAsync("Enter");
+        await Expect(edit).ToBeFocusedAsync();
+        await edit.ClickAsync();
 
         // A cell breaking the server's rule says so on Save, with the server's message, and nothing is sent (DSN-09).
         var zip = claim.GetByLabel("Line 1 ZIP code");
@@ -56,8 +62,11 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Claim 1 saved." })).ToBeVisibleAsync();
         await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();
 
+        // Nothing is left to edit, so the keyboard is at Price all; the word about the edit goes with the pricing.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Price all" })).ToBeFocusedAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(page.GetByText("Claim 1 saved.")).ToHaveCountAsync(0);
         await web.RunJobsAsync();
         // While the lines are on their way, or could not be read, the table says that, and not that none matches.
         var held = new TaskCompletionSource();
@@ -254,6 +263,27 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(heading).ToBeFocusedAsync();
         await Expect(heading).ToBeInViewportAsync();
         await Expect(amounts.First).ToBeInViewportAsync();
+
+        // In view already, choosing a bar moves nothing.
+        await page.SetViewportSizeAsync(1280, 2400);
+        var still = await page.EvaluateAsync<double>("() => window.scrollY");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Priced with earlier rates", Exact = false }).ClickAsync();
+        await Expect(amounts).ToHaveCountAsync(10);
+        Assert.Equal(still, await page.EvaluateAsync<double>("() => window.scrollY"));
+
+        // On a tablet the table scrolls in its box: another page starts at its first line there too.
+        await page.SetViewportSizeAsync(768, 800);
+        await lines.EvaluateAsync("r => r.scrollTo(0, r.scrollHeight)");
+        Assert.True(await lines.EvaluateAsync<double>("r => r.scrollTop") > 100);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
+        await Expect(amounts).ToHaveCountAsync(2);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Previous page" }).PressAsync("Enter");
+        await Expect(amounts).ToHaveCountAsync(10);
+        await lines.EvaluateAsync("r => r.scrollTo(0, r.scrollHeight)");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Status" }).SelectOptionAsync("provisional");
+        await page.WaitForFunctionAsync("r => r.scrollTop === 0", await lines.ElementHandleAsync());
+        await Expect(amounts.First).ToBeInViewportAsync();
+        await page.SetViewportSizeAsync(1280, 800);
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
         await Expect(amounts).ToHaveCountAsync(2);
@@ -635,6 +665,35 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         }
 
         await FitsEveryWidthAsync(page, "Bulk job");
+        await page.SetViewportSizeAsync(1280, 800);
+
+        // Where the table scrolls in a box, the math opens in view under its line, as wide as the box and never cut off.
+        foreach (var width in new[] { 641, 768, 1024 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var link = rows.GetByRole(AriaRole.Button, new() { Name = $"the math of {Number(7)}, line 1", Exact = false });
+            await link.ScrollIntoViewIfNeededAsync();
+            await link.PressAsync("Enter");
+            var opened = rows.GetByRole(AriaRole.Group, new() { Name = $"The math, {Number(7)}, line 1" });
+            await Expect(opened).ToBeInViewportAsync(new() { Ratio = 0.3f });
+            await page.WaitForFunctionAsync(
+                """
+                r => {
+                  const box = r.getBoundingClientRect(), math = r.querySelector('.math-panel').getBoundingClientRect();
+                  const names = r.querySelector('thead').getBoundingClientRect().height, line = r.querySelector('.math-row').previousElementSibling.getBoundingClientRect();
+                  return math.left >= box.left && math.right <= box.right && line.top >= box.top + names - 1 && math.top < box.top + box.height / 2 + names;
+                }
+                """,
+                await rows.ElementHandleAsync());
+            if (Environment.GetEnvironmentVariable("LOOK") is { } seen)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(seen, $"recon-math-{width}.png") });
+            }
+
+            await link.PressAsync("Enter");
+            await Expect(opened).ToHaveCountAsync(0);
+        }
+
         await page.SetViewportSizeAsync(1280, 800);
 
         // By keyboard, the next page starts at its first line, and its focus.

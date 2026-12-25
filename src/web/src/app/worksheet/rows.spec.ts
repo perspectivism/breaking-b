@@ -185,7 +185,10 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
     const provisional = {
       ...line,
       estimates: [
-        { ...base, facts: { dateBasis: { text: 'Provisional estimate as of 2026-06-30' } } },
+        {
+          ...base,
+          facts: { dateBasis: { text: 'Estimate with earlier rates, as of 2026-06-30' } },
+        },
       ],
     } as unknown as Schemas['LineBodyResult'];
     const text = exportCsv(
@@ -215,6 +218,6 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
       'nonFacility',
     ]);
     expect(cells('qp_status').slice(0, 4)).toEqual(['qp', 'notQp', 'qp', 'notQp']);
-    expect(cells('date_basis')[4]).toBe('Provisional estimate as of 2026-06-30');
+    expect(cells('date_basis')[4]).toBe('Estimate with earlier rates, as of 2026-06-30');
   });
 });

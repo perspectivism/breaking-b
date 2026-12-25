@@ -917,7 +917,7 @@ Response `200`:
           "kind": "referenceDate",
           "date": "2026-09-30",
           "reason": "provisional",
-          "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+          "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
         },
         "coverage": {
           "label": "Special coverage instructions apply",
@@ -1030,13 +1030,13 @@ Response `200`:
                 "kind": "referenceDate",
                 "date": "2026-09-30",
                 "reason": "provisional",
-                "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
               },
               "geographicBasis": "uniform",
               "defaults": [
                 {
                   "reason": "provisional",
-                  "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                  "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
                 },
                 {
                   "reason": "default_charge",
@@ -1071,7 +1071,7 @@ Response `200`:
             "attention": [
               {
                 "reason": "provisional",
-                "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.",
+                "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10.",
                 "affects": [
                   "feeSchedule",
                   "allowed",
@@ -1156,7 +1156,7 @@ Response `200`:
     "labels": [
       {
         "reason": "provisional",
-        "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+        "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
       }
     ]
   },

@@ -45,7 +45,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                   if (innerWidth >= 375 && Math.abs(middle(name) - middle(tools)) > 2) wrong.push('the tools are on another row than the name');
                   if (bar.right - tools.right > 40) wrong.push('the tools are not at the right');
                   if (innerWidth >= 1168 && Math.abs(middle(name) - middle(screens)) > 2) wrong.push('the screens are on a row of their own');
-                  if (innerWidth >= 768 && bar.height > 125) wrong.push('the header has more than two rows, ' + bar.height + ' px');
+                  if (innerWidth >= 375 && bar.height > (innerWidth < 768 ? 145 : 125)) wrong.push('the header has too many rows, ' + bar.height + ' px');
                   return wrong.join('; ') + (wrong.length ? '' : 'ok ' + bar.height);
                 }
                 """);

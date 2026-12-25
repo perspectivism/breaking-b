@@ -16,7 +16,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
 import { inputShapes } from '../core/input-shapes';
-import { bringIntoView } from '../shared/bring-into-view';
+import { afterLayout, bringIntoView, startsInView } from '../shared/bring-into-view';
 import { FieldChecks } from '../shared/field-checks';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
@@ -92,8 +92,8 @@ export function cellProblem(field: CellField, text: string): string | null {
 }
 
 const dateBasisNames: Readonly<Record<string, string>> = {
-  provisional: 'as of a reference date',
-  referenceDate: 'as of a reference date',
+  provisional: 'with earlier rates',
+  referenceDate: 'with earlier rates',
   requestedDate: 'on the date of service',
 };
 
@@ -159,6 +159,8 @@ export class JobPage implements OnInit {
   protected readonly withoutAmount = withoutAmount;
   protected readonly dollars = dollars;
   private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
+  private readonly linesBox = viewChild<ElementRef<HTMLElement>>('linesBox');
+  private readonly priceAllButton = viewChild<ElementRef<HTMLElement>>('priceAllButton');
   protected readonly partial = partial;
   protected readonly statusKind = statusKind;
   protected readonly systemName = systemName;
@@ -271,6 +273,8 @@ export class JobPage implements OnInit {
       this.rows.set(page.lines.map(resultRow));
       this.next.set(page.next);
       this.lines.set('read');
+      // Where the table scrolls in a box, other lines start at their first.
+      this.linesBox()?.nativeElement.scrollTo({ top: 0, behavior: 'instant' });
     } catch {
       // The lines on the screen may belong to another filter, so they go.
       this.rows.set([]);
@@ -287,9 +291,8 @@ export class JobPage implements OnInit {
         ? current.flagged === true
         : current.status === status && current.flagged === undefined;
     await this.setFilter(chosen ? {} : status === 'flagged' ? { flagged: true } : { status });
-    // What it chose is in the lines: brought into view where they are out of sight or nearly so.
-    const top = this.linesHeading()?.nativeElement.getBoundingClientRect().top ?? 0;
-    if (top > window.innerHeight / 2) {
+    // What it chose is in the lines: brought into view where they are out of sight.
+    if (!startsInView(this.linesHeading()?.nativeElement, this.linesBox()?.nativeElement)) {
       this.toFirstLine();
     }
   }
@@ -365,6 +368,30 @@ export class JobPage implements OnInit {
       })),
       choices: choices(claim),
     });
+    // The button is gone, so the keyboard goes on in the first field.
+    const first = claim.lines[0];
+    this.focusOn(() => document.getElementById(`edit-${String(first.line)}-code`));
+  }
+
+  protected cancel(): void {
+    const claim = this.editing()?.claim;
+    this.editing.set(null);
+    this.backTo(claim);
+  }
+
+  /** Back from an edit: at the claim's button, or, once nothing in it needs review, at Price all. */
+  private backTo(claim: number | undefined): void {
+    this.focusOn(
+      () =>
+        document.getElementById(`edit-claim-${String(claim)}`) ??
+        this.priceAllButton()?.nativeElement,
+    );
+  }
+
+  private focusOn(target: () => HTMLElement | null | undefined): void {
+    afterLayout(() => {
+      bringIntoView(target(), 'nearest');
+    });
   }
 
   protected type(line: EditLine, field: keyof Omit<EditLine, 'line'>, event: Event): void {
@@ -428,10 +455,12 @@ export class JobPage implements OnInit {
     if (await this.send(body, 'The edits could not be saved.')) {
       this.editing.set(null);
       this.notice.set(`Claim ${String(editing.claim)} saved.`);
+      this.backTo(editing.claim);
     }
   }
 
   protected async priceAll(): Promise<void> {
+    this.notice.set(null);
     await this.send({ claims: null, priceAll: true }, 'The job could not be queued.');
   }
 
@@ -522,6 +551,8 @@ export class JobPage implements OnInit {
   }
 
   protected dateBasis(basis: string, referenceDate?: string | null): string {
-    return referenceDate ? `as of ${referenceDate}` : (dateBasisNames[basis] ?? basis);
+    return referenceDate
+      ? `with earlier rates, as of ${referenceDate}`
+      : (dateBasisNames[basis] ?? basis);
   }
 }

@@ -141,12 +141,19 @@ public sealed class DiscoveryTests
     [InlineData("- dataset: ambulance", "A source definition is fields and their values")]
     [InlineData("title: No dataset", "The source definition is not valid: it needs dataset, ")]
     [InlineData("title: Synthetic\nlinks: hello", "The source definition is not valid at line 2: the value there is not the kind its field takes.")]
+    [InlineData("title: Synthetic\ndownload: { minimumBytes: 10000, maximumBytes: 20000000\nversion: 1", "The source definition is not valid")]
+    [InlineData("title: Synthetic\ndownload:\n\tminimumBytes: 1", "The source definition is not valid at line 3: it is indented with a tab. Use spaces.")]
+    [InlineData("title: Synthetic\n  dataset: ambulance", "The source definition is not valid at line 2: the text there is not a field and its value.")]
+    [InlineData("title: Synthetic\nlinks:\n  - a\n b: 1", "The source definition is not valid at line 4: the text there is not a field and its value.")]
     public void A_text_that_is_no_definition_says_what_is_wrong_in_plain_words(string yaml, string said)
     {
         var message = Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message;
         Assert.StartsWith(said, message, StringComparison.Ordinal);
         Assert.DoesNotContain("BreakingB.", message, StringComparison.Ordinal);
         Assert.DoesNotContain("source yaml", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Operation is not valid", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("While ", message, StringComparison.Ordinal);
+        TestContext.Current.TestOutputHelper?.WriteLine(message);
     }
 
     // Lists in lists without end are refused like any other text, not an error of the server's.
@@ -156,7 +163,7 @@ public sealed class DiscoveryTests
     public void A_text_nested_too_deep_is_refused(int levels)
     {
         var message = Assert.Throws<InvalidDataException>(() => SourceDefinition.Read("dataset: " + new string('[', levels))).Message;
-        Assert.StartsWith("The source definition is not valid", message, StringComparison.Ordinal);
+        Assert.EndsWith("it has lists or fields nested too deep.", message, StringComparison.Ordinal);
         TestContext.Current.TestOutputHelper?.WriteLine(message);
     }
 

@@ -398,10 +398,27 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Choose another date" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 date of service")).ToBeFocusedAsync();
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Estimate with the latest rates loaded (2026-09-30)" }).ClickAsync();
-        var provisional = page.GetByRole(AriaRole.Region, new() { Name = "Provisional estimate" });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Estimate with earlier rates (2026-09-30)" }).ClickAsync();
+        var provisional = page.GetByRole(AriaRole.Region, new() { Name = "Estimate with earlier rates" });
         await Expect(provisional).ToContainTextAsync("$10.00");
-        await Expect(provisional).ToContainTextAsync("Provisional estimate as of 2026-09-30");
+        await Expect(provisional).ToContainTextAsync("Estimate with earlier rates, as of 2026-09-30");
+        await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Estimate with earlier rates");
+
+        // Earlier rates that come to no amount either are no estimate, and the panel does not say so.
+        await page.RouteAsync("**/api/v1/price", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await answer.TextAsync())!;
+            if (body["provisional"] is { } earlier)
+            {
+                earlier["totals"] = new System.Text.Json.Nodes.JsonArray();
+            }
+
+            await route.FulfillAsync(new() { Response = answer, Body = body.ToJsonString() });
+        });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice claim" }).PressAsync("Enter");
+        await Expect(page.Locator("app-price-panel")).ToContainTextAsync("No estimate yet");
+        await page.UnrouteAsync("**/api/v1/price");
         await page.GetByRole(AriaRole.Button, new() { Name = "Show only the requested date" }).ClickAsync();
         await Expect(provisional).ToBeHiddenAsync();
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");

@@ -13,6 +13,9 @@ namespace BreakingB.Api.Tests;
 [Trait("Req", "SCL-10")]
 public sealed class SearchPlanTests : IAsyncLifetime
 {
+    /// <summary>Seconds for a statement that writes thousands of rows on a busy machine: only the plans are tested here.</summary>
+    private const int Patient = 300;
+
     private TestDatabase _database = null!;
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -54,7 +57,7 @@ public sealed class SearchPlanTests : IAsyncLifetime
                 CASE WHEN i % 200 = 7 THEN 'Synthetic folding walker ' || i ELSE 'Synthetic item ' || left(md5('c' || i), 8) END
                   || CASE t.type WHEN 'long' THEN ' with ' || left(md5('d' || i), 7) || ', model ' || i WHEN 'medium' THEN ' model ' || i ELSE '' END
               FROM upload, generate_series(1, 9999) i, (VALUES ('long'), ('medium'), ('short')) t(type);
-            """);
+            """, commandTimeout: Patient);
 
         // CMS's descriptions of the same shape: two releases of 9,999 codes, three rows each for a code's modifiers.
         await connection.ExecuteAsync("""
@@ -69,13 +72,13 @@ public sealed class SearchPlanTests : IAsyncLifetime
               SELECT r.id, r.service_dates, lpad(i::text, 4, '0') || 'Z', m, CASE WHEN i % 200 = 7 THEN 'Synth fold walker ' || i ELSE 'Synth item ' || left(md5('e' || i), 8) END, '{}', a.id, 'p.txt', i
               FROM release.release r JOIN release.artifact a ON a.release_id = r.id, generate_series(1, 9999) i, unnest(ARRAY['', 'TC', 'KX']) m
               WHERE r.dataset_id = 'physician-fee-schedule';
-            """);
-        await connection.ExecuteAsync("VACUUM ANALYZE ref.level_one_description");
+            """, commandTimeout: Patient);
+        await connection.ExecuteAsync("VACUUM ANALYZE ref.level_one_description", commandTimeout: Patient);
 
         // An upload's rows wait in the text indexes' pending lists, which keep a large upload fast, until autovacuum, which
         // an insert of this size starts, merges them; until then a search may read every row. The plans here are those
         // after it.
-        await connection.ExecuteAsync("VACUUM ANALYZE search.cpt_description");
+        await connection.ExecuteAsync("VACUUM ANALYZE search.cpt_description", commandTimeout: Patient);
     }
 
     public ValueTask DisposeAsync() => _database.DisposeAsync();
@@ -112,7 +115,7 @@ public sealed class SearchPlanTests : IAsyncLifetime
                 (SELECT '{' || string_agg(d || ':' || round((hashtext(i % 2000 || 'code' || d) / 2147483648.0 + hashtext(i || 'text' || d) / 21474836480.0)::numeric, 4), ',') || '}/1536'
                  FROM generate_series(1, 16) d)::sparsevec::halfvec
               FROM generate_series(1, 6000) i;
-            """);
+            """, commandTimeout: Patient);
         await connection.ExecuteAsync("ANALYZE search.licensed_code_embedding");
         var parameters = new { index = Guid.Parse("00000000-0000-7000-8000-000000000095"), vector = "[1" + string.Concat(Enumerable.Repeat(",0", 1535)) + "]", BreakingB.Ai.SemanticSearch.Farthest };
 

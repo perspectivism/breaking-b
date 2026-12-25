@@ -29,7 +29,7 @@ public sealed class ReferenceDateTests
         Assert.Equal(["100.00", "100.00", "met 78.40, not met 0.00", "met 20.00, not met 100.00"], estimate.Show());
         Assert.Equal(new DateBasis(On("2026-06-30"), true), estimate.Facts.DateBasis);
         Assert.Equal(Day, estimate.Facts.DateOfService);
-        Assert.Equal("Provisional estimate as of 2026-06-30, not your date of service 2026-08-10.", Assert.Single(estimate.Attention).Reason.Text);
+        Assert.Equal("Estimate with earlier rates, as of 2026-06-30, not your date of service 2026-08-10.", Assert.Single(estimate.Attention).Reason.Text);
         Assert.Contains(ReasonCodes.Provisional, priced.Provisional!.Labels.Codes());
         Assert.Equal("Synthetic release", estimate.Facts.RateSource!.Release);
         var check = Assert.Single(estimate.Checks, c => c.Rule == "common.validity");

@@ -156,7 +156,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
 | `priced_lines_only` | For priced lines only. Not included: {lines}. | For priced lines only. | label |  |
-| `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
+| `provisional` | Estimate with earlier rates, as of {reference}, not your date of service {date}. | Estimate with earlier rates, not those of the date of service. | label |  |
 | `psf_wage_index` | CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out. | The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
 | `ptp_denied` | Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}, and no modifier bypasses this edit. The patient cannot be billed for it ({release}). | Denied by a procedure-to-procedure edit. | charge, finding, label |  |

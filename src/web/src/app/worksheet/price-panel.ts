@@ -144,10 +144,20 @@ export class PricePanel {
   /** Files that can change this claim are still loading, so it is not priced yet (ENG-14). */
   protected readonly waiting = computed(() => this.rates.waitsFor() !== '');
 
+  /** Whether the estimate with earlier rates came to an amount, which stands below, not here (ENG-12). */
+  private readonly earlier = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    const found = outcome?.kind === 'priced' ? outcome.result.provisional : null;
+    return groups(found?.lines ?? [], found?.totals ?? []).some((g) => {
+      const total = g.totals.get('allowed');
+      return !!total && shownValue(total).status === 'available';
+    });
+  });
+
   protected readonly heading = computed(() => {
     const lines = this.store.worksheet().lines.length;
     if (this.store.priced() && lines > 0) {
-      return this.store.provisional() ? 'Provisional estimate' : 'No estimate yet';
+      return this.earlier() ? 'Estimate with earlier rates' : 'No estimate yet';
     }
     return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
   });
@@ -158,7 +168,7 @@ export class PricePanel {
       return 'Add a code to see its Medicare rate.';
     }
     if (this.store.priced()) {
-      return this.store.provisional()
+      return this.earlier()
         ? 'As of another date. See below.'
         : 'See below for why, and what to do.';
     }

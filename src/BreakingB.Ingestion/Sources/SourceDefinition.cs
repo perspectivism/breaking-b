@@ -55,7 +55,7 @@ public sealed partial class SourceDefinition
     public string Yaml { get; private set; } = string.Empty;
 
     // The parser's own words name classes of this program; an Admin needs the line and the field (ADM-05).
-    private static string Explain(Exception e)
+    private static string Explain(Exception e, string yaml)
     {
         var inner = e;
         while (inner.InnerException is { } next)
@@ -69,12 +69,24 @@ public sealed partial class SourceDefinition
             return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal).Replace(",", ", ", StringComparison.Ordinal)}.";
         }
 
+        if (TabIndent().Match(yaml) is { Success: true } tab)
+        {
+            return $"The source definition is not valid at line {yaml.AsSpan(0, tab.Index).Count('\n') + 1}: it is indented with a tab. Use spaces.";
+        }
+
         var line = e is YamlException { Start.Line: > 0 } at ? $" at line {at.Start.Line}" : string.Empty;
         var said = UnknownField().Match(inner.Message) is { Success: true } unknown ? $"a definition has no field named {unknown.Groups[1].Value}."
+            : inner is FormatException && inner.Message.Contains(nameof(DateOnly), StringComparison.Ordinal) ? "a date there is not written as in 2026-12-01."
+            : inner.Message.Contains("maximum depth", StringComparison.OrdinalIgnoreCase) || inner is MaximumRecursionLevelReachedException ? "it has lists or fields nested too deep."
+            : inner is InvalidOperationException ? "a bracket, a brace or a quotation mark is not closed."
+            : inner is SyntaxErrorException or SemanticErrorException ? "the text there is not a field and its value. Check the indentation, the colon after the field's name, and that every bracket, brace and quotation mark is closed."
             : inner.Message.Contains("BreakingB.", StringComparison.Ordinal) || inner.Message.Contains("System.", StringComparison.Ordinal) ? "the value there is not the kind its field takes."
             : inner.Message;
         return $"The source definition is not valid{line}: {said}";
     }
+
+    [GeneratedRegex(@"^ *\t", RegexOptions.Multiline)]
+    private static partial Regex TabIndent();
 
     [GeneratedRegex("^Property '(.+)' not found on type ")]
     private static partial Regex UnknownField();
@@ -110,7 +122,7 @@ public sealed partial class SourceDefinition
         }
         catch (Exception e) when (e is YamlException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            throw new InvalidDataException(Explain(e), e);
+            throw new InvalidDataException(Explain(e, yaml), e);
         }
 
         definition.Yaml = yaml;

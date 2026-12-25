@@ -67,7 +67,13 @@
           reason in the results, and nothing that depends on them is estimated.
         </p>
         <div class="actions">
-          <button type="button" class="primary" [disabled]="busy()" (click)="priceAll()">
+          <button
+            #priceAllButton
+            type="button"
+            class="primary"
+            [disabled]="busy()"
+            (click)="priceAll()"
+          >
             Price all
           </button>
         </div>
@@ -265,7 +271,7 @@
                 <button type="button" class="primary" [disabled]="busy()" (click)="save()">
                   Save edits
                 </button>
-                <button type="button" (click)="editing.set(null)">Cancel</button>
+                <button type="button" (click)="cancel()">Cancel</button>
               </div>
             } @else {
               <ul>
@@ -285,7 +291,9 @@
                 }
               </ul>
               <div class="actions">
-                <button type="button" (click)="edit(c)">Edit claim</button>
+                <button type="button" [id]="'edit-claim-' + c.claim" (click)="edit(c)">
+                  Edit claim
+                </button>
               </div>
             }
           </section>
@@ -527,6 +535,7 @@
         </label>
         <!-- Explicit roles keep the table a table to screen readers when a phone shows its rows as cards. -->
         <div
+          #linesBox
           class="scroll results cards"
           [class.wide]="allColumns()"
           tabindex="0"
@@ -742,7 +751,7 @@
                     </td>
                     <td
                       role="cell"
-                      class="reason"
+                      class="long"
                       data-label="Coverage indicator"
                       [class.empty]="!r.coverage"
                     >
@@ -750,7 +759,7 @@
                     </td>
                     <td
                       role="cell"
-                      class="reason"
+                      class="long"
                       data-label="Attention"
                       [class.empty]="!r.attention"
                     >

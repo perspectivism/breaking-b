@@ -1149,7 +1149,7 @@
                 "kind": "referenceDate",
                 "date": "2026-09-30",
                 "reason": "provisional",
-                "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
               },
               "coverage": {
                 "label": "Special coverage instructions apply",
@@ -1262,13 +1262,13 @@
                       "kind": "referenceDate",
                       "date": "2026-09-30",
                       "reason": "provisional",
-                      "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                      "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
                     },
                     "geographicBasis": "uniform",
                     "defaults": [
                       {
                         "reason": "provisional",
-                        "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                        "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
                       },
                       {
                         "reason": "default_charge",
@@ -1306,7 +1306,7 @@
                   "attention": [
                     {
                       "reason": "provisional",
-                      "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.",
+                      "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10.",
                       "affects": [
                         "feeSchedule",
                         "allowed",
@@ -1510,7 +1510,7 @@
           "labels": [
             {
               "reason": "provisional",
-              "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+              "text": "Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10."
             }
           ]
         },

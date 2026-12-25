@@ -197,7 +197,7 @@ import { bringIntoView } from '../shared/bring-into-view';
           </div>
           @if (r.provisional; as prov) {
             <section class="other" aria-labelledby="provisional-heading">
-              <h3 id="provisional-heading">Provisional estimate</h3>
+              <h3 id="provisional-heading">Estimate with earlier rates</h3>
               @for (label of others(prov); track label.reason) {
                 <p>
                   <app-status kind="caution">{{ label.text }}</app-status>

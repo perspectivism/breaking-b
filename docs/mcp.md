@@ -151,7 +151,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | CPT content, Showing now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
 | **AI assistants**: the commands, the address, CPT codes | `GET /api/v1/mcp-connection`, `address`, `signIn`, `clientId`, `cptCodes` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
-| **Estimate with the latest rates loaded** | `offer`, `referenceDates` | `offer`, `referenceDates` |
+| **Estimate with earlier rates** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
 | **Explain in plain language** | `POST /api/v1/codes/explain` | none: agents read the descriptions themselves |
 | **Ask about this price** | `POST /api/v1/questions` | none: agents ask their own model |

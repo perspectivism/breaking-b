@@ -67,7 +67,7 @@ import { PriceSteps } from './price-steps';
           <h3>Statuses</h3>
           <ul class="legend">
             <li><app-status kind="neutral">Priced, Checked</app-status></li>
-            <li><app-status kind="info">Provisional estimate, Default used</app-status></li>
+            <li><app-status kind="info">Priced with earlier rates, Default used</app-status></li>
             <li>
               <app-status kind="caution">Before edits, Needs review, Partially checked</app-status>
             </li>

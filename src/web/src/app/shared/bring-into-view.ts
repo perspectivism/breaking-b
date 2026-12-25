@@ -133,6 +133,37 @@ export function uncover(target: HTMLElement | null | undefined): void {
   }
 }
 
+/** Whether a table is in view already, its heading and its first line at least, so nothing needs to move to show it. */
+export function startsInView(
+  heading: HTMLElement | undefined,
+  box: HTMLElement | undefined,
+): boolean {
+  const first = (box?.querySelector('tbody tr') ?? box)?.getBoundingClientRect();
+  return (
+    !heading ||
+    !first ||
+    (heading.getBoundingClientRect().top >= 0 && first.bottom <= visibleBottom())
+  );
+}
+
+/**
+ * Shows what just opened under a row where the table scrolls in a box: the row goes to the box's top, under its column
+ * names. Where the window scrolls instead, nothing moves.
+ */
+export function showUnder(row: HTMLElement | null, opened: HTMLElement | null): void {
+  const box = row?.closest<HTMLElement>('.scroll');
+  if (!row || !opened || !box || box.scrollHeight <= box.clientHeight + 1) {
+    return;
+  }
+  const edge = box.getBoundingClientRect();
+  if (opened.getBoundingClientRect().bottom > edge.bottom) {
+    const names = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    box.scrollTop += row.getBoundingClientRect().top - edge.top - names;
+    box.scrollIntoView({ block: 'nearest' });
+    pageMoved();
+  }
+}
+
 /** Moves focus to an element and brings it into view, as a step or a result asks. */
 export function bringIntoView(
   target: HTMLElement | null | undefined,

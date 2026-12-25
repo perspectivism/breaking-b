@@ -300,7 +300,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("30.00", provisional.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
         var basis = provisional.GetProperty("facts").GetProperty("dateBasis");
         Assert.Equal(["referenceDate", "2026-09-30", "provisional"], BasisFields.Select(f => basis.GetProperty(f).GetString()));
-        Assert.Equal("Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.", basis.GetProperty("text").GetString());
+        Assert.Equal("Estimate with earlier rates, as of 2026-09-30, not your date of service 2026-12-10.", basis.GetProperty("text").GetString());
         Assert.Equal("no_data_for_date", Estimate(result.GetProperty("lines")).GetProperty("amounts").GetProperty("allowed").GetProperty("reason").GetProperty("reason").GetString());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("offer").ValueKind);
     }

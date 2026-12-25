@@ -198,6 +198,24 @@ button.box {
   padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
+// Where the table scrolls in a box: the math is as wide as the box and stays at its edge while the columns move.
+@media (40rem < width < 80rem) {
+  .results {
+    container-type: inline-size;
+  }
+
+  .math-panel {
+    position: sticky;
+    inset-inline-start: var(--space-2);
+    width: calc(100cqi - 2 * var(--space-2));
+  }
+
+  // A description in a few lines rather than eight.
+  .service:has(.what) {
+    min-width: 16rem;
+  }
+}
+
 .show-math {
   display: block;
   font-size: var(--font-size-small);

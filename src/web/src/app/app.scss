@@ -91,7 +91,13 @@ main:focus {
   }
 }
 
+// On a phone the screens take two rows, not three or four.
 @media (width < 48rem) {
+  .sections {
+    gap: 0;
+    font-size: var(--font-size-small);
+  }
+
   header.bar {
     padding: var(--space-2) var(--space-4);
     gap: var(--space-1);

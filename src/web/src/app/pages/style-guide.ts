@@ -31,7 +31,7 @@ export class StyleGuide {
   protected readonly statuses: { kind: StatusKind; label: string }[] = [
     { kind: 'neutral', label: 'Priced' },
     { kind: 'good', label: 'Matches estimate' },
-    { kind: 'info', label: 'Provisional estimate' },
+    { kind: 'info', label: 'Priced with earlier rates' },
     { kind: 'caution', label: 'Before edits' },
     { kind: 'critical', label: 'Not covered' },
     { kind: 'muted', label: 'Unavailable' },
