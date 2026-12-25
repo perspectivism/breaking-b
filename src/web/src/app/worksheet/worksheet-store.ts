@@ -6,7 +6,6 @@ import { AccountService } from '../core/account';
 import { inputShapes } from '../core/input-shapes';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Drafts } from './drafts';
-import { type History, record, redo, start, undo } from './history';
 import {
   type Accepted,
   blankLine,
@@ -58,12 +57,6 @@ export interface LineNeeds {
   readonly inputs: Schemas['LineInputs'] | 'loading' | 'failed';
 }
 
-/** A line removed since the last price, offered back under the lines until pricing succeeds (WS-07). */
-export interface Removed {
-  readonly line: LineDraft;
-  readonly index: number;
-}
-
 interface FieldError {
   readonly field: string;
   readonly message: string;
@@ -77,7 +70,7 @@ interface Problem {
 }
 
 /**
- * The worksheet (WS-01..07): edits as whole values with undo, the last priced inputs and their estimate,
+ * The worksheet (WS-01..07): edits as whole values, the last priced inputs and their estimate,
  * one request at a time, and the tab's draft. Lives as long as the page.
  */
 @Injectable({ providedIn: 'root' })
@@ -87,17 +80,14 @@ export class WorksheetStore {
   private readonly account = inject(AccountService);
   private readonly drafts = inject(Drafts);
 
-  private readonly history = signal<History<Worksheet>>(start(emptyWorksheet));
-  private readonly removedLines = signal<readonly Removed[]>([]);
+  private readonly sheet = signal<Worksheet>(emptyWorksheet);
   /** Reference dates accepted from an offer (ENG-12), sent with each price until the user stops them. */
   private readonly accepted = signal<readonly Accepted[]>([]);
   private request: { id: number; subscription: Subscription } | null = null;
   private requests = 0;
   private restoredFor: string | null = null;
-  /** The field being typed in: keystrokes in one field make one undo step. */
-  private typing: string | null = null;
 
-  readonly worksheet = computed(() => this.history().present);
+  readonly worksheet = this.sheet.asReadonly();
   readonly priced = signal<Priced | null>(null);
   /** Lines a result offered a typed rate for, by key, with its payment system (ENG-13). Page memory only. */
   readonly rateOffers = signal<ReadonlyMap<string, string>>(new Map());
@@ -118,7 +108,7 @@ export class WorksheetStore {
     return refused;
   });
   readonly inFlight = signal(false);
-  /** Why the last request failed; the draft and history are kept. */
+  /** Why the last request failed; the draft is kept. */
   readonly failure = signal<string | null>(null);
   /** Errors the server named, by line key (or null) and field. */
   readonly serverProblems = signal<readonly FieldProblem[]>([]);
@@ -133,12 +123,10 @@ export class WorksheetStore {
   /** Whether Undo just brought the worksheet back, said in its place until the next edit, price, clear or leaving the page. */
   readonly undone = signal(false);
   private clearedFrom: {
-    history: History<Worksheet>;
+    worksheet: Worksheet;
     priced: Priced | null;
     accepted: readonly Accepted[];
     changedAmounts: ReadonlySet<string>;
-    removedLines: readonly Removed[];
-    sequence: string[];
     national: boolean;
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
@@ -224,15 +212,11 @@ export class WorksheetStore {
           },
         ];
   });
-  readonly canUndo = computed(() => this.history().past.length > 0);
-  readonly canRedo = computed(() => this.history().future.length > 0);
+  /** The estimate to show: none once every line is removed, since it is then of nothing (WS-07). */
+  readonly shown = computed(() => (this.worksheet().lines.length > 0 ? this.priced() : null));
   /** Price claim before the first result, Reprice claim after (WS-07). */
-  readonly action = computed(() => (this.priced() ? 'Reprice claim' : 'Price claim'));
+  readonly action = computed(() => (this.shown() ? 'Reprice claim' : 'Price claim'));
   readonly current = computed(() => !!this.priced() && !this.markers().pending);
-  readonly removed = computed(() => {
-    const present = new Set(this.worksheet().lines.map((l) => l.key));
-    return this.removedLines().filter((r) => !present.has(r.line.key));
-  });
   /** Whether leaving the page loses edits nothing else keeps: upload-marked or unsaved input (WS-07). */
   readonly leaveWarning = computed(
     () =>
@@ -288,99 +272,25 @@ export class WorksheetStore {
     });
   }
 
-  /**
-   * Records an edit. Ignored while a request is in flight: inputs are locked. Edits with the same typing key
-   * in a row, such as keystrokes in one field, make one undo step.
-   */
-  edit(change: (worksheet: Worksheet) => Worksheet, typing: string | null = null): void {
+  /** Makes an edit. Ignored while a request is in flight: inputs are locked. An edit that changes nothing is none. */
+  edit(change: (worksheet: Worksheet) => Worksheet): void {
     if (this.inFlight()) {
       return;
     }
-    const merge = typing !== null && typing === this.typing && this.history().past.length > 0;
     const before = this.worksheet();
     const after = change(before);
-    // An edit that changes nothing, such as a date filled again with the same value, makes no undo step, and what is
-    // typed after it starts a step of its own rather than joining an earlier one.
-    if (!merge && same(after, before)) {
-      this.typing = null;
+    if (same(after, before)) {
       return;
     }
-    this.typing = typing;
-    for (const line of before.lines) {
-      // A blank line, such as one a paste fills in place of, is not offered back.
-      if (!blankLine(line) && !after.lines.some((l) => l.key === line.key)) {
-        const index = before.lines.indexOf(line);
-        this.removedLines.update((r) => [
-          ...r.filter((x) => x.line.key !== line.key),
-          { line, index },
-        ]);
-      }
-    }
-    // Typing that ends where its step began, such as text typed then deleted, leaves no step; the next key starts one.
-    const h = this.history();
-    const back = h.past.at(-1);
-    if (merge && after !== h.present && back !== undefined && same(after, back)) {
-      this.history.set({ past: h.past.slice(0, -1), present: back, future: [] });
-      this.typing = null;
-    } else {
-      this.history.set(
-        merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
-      );
-    }
-    this.follow();
+    this.sheet.set(after);
     this.restored.set(false);
     this.serverProblems.set([]);
     this.undone.set(false);
-    // A ZIP code or setting typed after Clear worksheet keeps its Undo; a line added ends it.
+    // A ZIP code or setting typed after New claim keeps its Undo; a line added ends it.
     if (after.lines.length > 0) {
       this.clearedFrom = null;
       this.cleared.set(false);
     }
-  }
-
-  undo(): void {
-    if (!this.inFlight()) {
-      this.typing = null;
-      this.undone.set(false);
-      this.step(undo, (_, priced) => priced);
-    }
-  }
-
-  redo(): void {
-    if (!this.inFlight()) {
-      this.typing = null;
-      this.undone.set(false);
-      this.step(redo, (line) => line);
-    }
-  }
-
-  /**
-   * Moves through history. A priced line it takes away is offered back in a note, as a removal is, in place of an older
-   * note for it: an Undo walked back past its adding, so as it was priced; a Redo removes it again, so as it stood.
-   */
-  private step(
-    move: (h: History<Worksheet>) => History<Worksheet>,
-    offer: (line: LineDraft, priced: LineDraft) => LineDraft,
-  ): void {
-    const before = this.worksheet();
-    this.history.update(move);
-    const after = this.worksheet();
-    const priced = this.priced()?.worksheet.lines ?? [];
-    before.lines.forEach((line, index) => {
-      const was = priced.find((l) => l.key === line.key);
-      if (was && !after.lines.some((l) => l.key === line.key)) {
-        this.removedLines.update((r) => [
-          ...r.filter((x) => x.line.key !== line.key),
-          { line: offer(line, was), index },
-        ]);
-      }
-    });
-    this.follow();
-  }
-
-  /** Ends a typing step, so the next keystroke starts a new one. */
-  settle(): void {
-    this.typing = null;
   }
 
   /** Adds a code chosen in search: into an empty line if there is one, else as a new line. */
@@ -478,10 +388,7 @@ export class WorksheetStore {
   setRate(key: string, amount: string): void {
     const line = this.worksheet().lines.find((l) => l.key === key);
     const system = this.rateOffers().get(key) || line?.rateSystem || '';
-    this.edit(
-      (ws) => setLine(ws, key, { suppliedRate: amount, rateSystem: system }),
-      `suppliedRate:${key}`,
-    );
+    this.edit((ws) => setLine(ws, key, { suppliedRate: amount, rateSystem: system }));
   }
 
   /** Sets the payment system a line's rate is for, when the result could not name one. */
@@ -543,60 +450,6 @@ export class WorksheetStore {
   }
 
   /**
-   * Every line key in worksheet order, lines removed included, so a line brought back goes before the first line still
-   * there that followed it, whatever was removed or brought back in between.
-   */
-  private sequence: string[] = [];
-
-  /** Places keys new to the worksheet in the sequence: one added at the end goes last, one inserted after the line before it. */
-  private follow(): void {
-    const lines = this.worksheet().lines;
-    let previous: string | null = null;
-    lines.forEach(({ key }, i) => {
-      if (!this.sequence.includes(key)) {
-        const last = lines.slice(i + 1).every((l) => !this.sequence.includes(l.key));
-        this.sequence.splice(
-          last ? this.sequence.length : previous === null ? 0 : this.sequence.indexOf(previous) + 1,
-          0,
-          key,
-        );
-      }
-      previous = key;
-    });
-  }
-
-  /** Puts a removed line back between the lines it was between, in whatever order the notes are undone (WS-07). */
-  bringBack(key: string): void {
-    const removed = this.removedLines().find((r) => r.line.key === key);
-    if (removed) {
-      this.edit((ws) => {
-        const lines = [...ws.lines];
-        const keys = lines.map((l) => l.key);
-        const at = this.sequence.indexOf(key);
-        const next = at < 0 ? undefined : this.sequence.slice(at + 1).find((k) => keys.includes(k));
-        const index =
-          next !== undefined
-            ? keys.indexOf(next)
-            : at < 0
-              ? Math.min(removed.index, lines.length)
-              : lines.length;
-        lines.splice(index, 0, removed.line);
-        return { ...ws, lines };
-      });
-    }
-  }
-
-  /** Discards pending edits: the displayed estimate is current again, with no request, and no removal is offered back (WS-07). */
-  restore(): void {
-    const priced = this.priced();
-    if (priced && !this.inFlight()) {
-      this.edit(() => priced.worksheet);
-      this.removedLines.set([]);
-      this.sequence = priced.worksheet.lines.map((l) => l.key);
-    }
-  }
-
-  /**
    * Opens a claim from a bulk job in place of the worksheet: a separate estimate, upload-marked, so it stays in page
    * memory and is never saved in the browser (BULK-01, WS-05).
    */
@@ -608,7 +461,7 @@ export class WorksheetStore {
   /**
    * Empties the worksheet and deletes the draft, keeping where services are given, which is the same for an office's next
    * claim; the lines, the deductible and the rest are the patient's, and national rates are chosen again. Undo brings back the
-   * worksheet, its estimate and its history until a line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
+   * worksheet and its estimate until a line is added; an empty worksheet is not cleared again, so a second press keeps what Undo brings back.
    */
   clear(): void {
     if (!this.clearable()) {
@@ -616,12 +469,10 @@ export class WorksheetStore {
     }
     this.cancel();
     const before = {
-      history: this.history(),
+      worksheet: this.worksheet(),
       priced: this.priced(),
       accepted: this.accepted(),
       changedAmounts: this.changedAmounts(),
-      removedLines: this.removedLines(),
-      sequence: this.sequence,
       national: this.national(),
     };
     this.reset(nextClaim(this.worksheet()));
@@ -642,14 +493,11 @@ export class WorksheetStore {
     if (!before || this.inFlight()) {
       return;
     }
-    this.reset(before.history.present);
+    this.reset(before.worksheet);
     this.undone.set(true);
-    this.history.set(before.history);
     this.priced.set(before.priced);
     this.accepted.set(before.accepted);
     this.changedAmounts.set(before.changedAmounts);
-    this.removedLines.set(before.removedLines);
-    this.sequence = before.sequence;
     this.national.set(before.national);
   }
 
@@ -699,8 +547,6 @@ export class WorksheetStore {
             : new Set(),
         );
         this.priced.set({ worksheet, outcome, ids });
-        this.removedLines.set([]);
-        this.sequence = this.worksheet().lines.map((l) => l.key);
         this.restored.set(false);
       }
       this.failure.set(failure);
@@ -792,13 +638,11 @@ export class WorksheetStore {
     this.undone.set(false);
     this.clearedFrom = null;
     this.cleared.set(false);
-    this.history.set(start(worksheet));
+    this.sheet.set(worksheet);
     this.priced.set(null);
     this.accepted.set([]);
     this.national.set(false);
     this.changedAmounts.set(new Set());
-    this.removedLines.set([]);
-    this.sequence = worksheet.lines.map((l) => l.key);
     this.failure.set(null);
     this.serverProblems.set([]);
     this.restored.set(false);
@@ -808,8 +652,8 @@ export class WorksheetStore {
   // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
   // hides, and in it, for what that setting's payment systems need, such as an ASC's area. Only whole modifiers count,
   // and the last answer stands until the next arrives, so the fields it shows do not come and go while someone types.
-  // Answers are kept by what was asked until data is loaded on any page, so a line that comes back, by a note's Undo, the Edits Undo
-  // or Redo, or a copy, shows whole at once rather than growing when the answer comes. A line already on the worksheet
+  // Answers are kept by what was asked until data is loaded on any page, so a line that comes back, by New claim's Undo
+  // or a copy, shows whole at once rather than growing when the answer comes. A line already on the worksheet
   // asks again whenever its code, modifiers or date change.
   private readonly answered = new Map<string, LineNeeds>();
   /** Set when data was loaded: every line asks again. */

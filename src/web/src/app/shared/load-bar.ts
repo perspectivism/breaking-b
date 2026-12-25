@@ -2,6 +2,8 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { type LoadProgress, loadEnded, stillLoading } from '../core/setup-load';
 import { systemName } from '../results/view';
+import { today } from '../worksheet/model';
+import { allFrom, pricedEarlier } from './price-years';
 import { Status, type StatusKind } from './status';
 
 const states: Readonly<Record<string, { readonly kind: StatusKind; readonly text: string }>> = {
@@ -64,6 +66,9 @@ const reasons: Readonly<Record<string, Reason>> = {
 /** Those only an Admin can end. */
 const waits = ['license', 'review', 'paused'];
 
+/** Why the year before loads too (42 CFR 424.44(a)(1)). */
+const lateClaims = 'Medicare accepts a claim for up to one year after the service';
+
 /** The time left in whole minutes: seconds would jump as files of very different sizes come in. */
 export function timeLeft(minutes: number | null): string {
   if (minutes === null) {
@@ -91,11 +96,20 @@ export function timeLeft(minutes: number | null): string {
     </div>
     @if (busy()) {
       <div class="track">
-        <progress [value]="part()" max="100" aria-label="Medicare’s prices loaded"></progress>
+        <progress [value]="part()" max="100" [attr.aria-label]="loads()"></progress>
         <div class="part" [style.width.%]="part()"></div>
       </div>
     }
     @if (ended()) {
+      @if (after()) {
+        <p class="step">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+          </svg>
+          <span class="doing">Downloading and saving Medicare’s {{ earlier() }} files</span>
+          <span class="count">{{ part() }}%</span>
+        </p>
+      }
       <div class="outcome">
         @for (line of outcome(); track $index) {
           <p>
@@ -134,7 +148,7 @@ export function timeLeft(minutes: number | null): string {
         <span class="count">{{ percent() }}%</span>
       </p>
       @if (compact()) {
-        <p class="why">{{ why }}</p>
+        <p class="why">{{ why() }}</p>
       }
     }
     <!-- Folded, on one line of its own: above every screen, so it neither pushes the work down nor moves it as more is ready. -->
@@ -142,18 +156,34 @@ export function timeLeft(minutes: number | null): string {
       <details>
         <summary>{{ sum() }}</summary>
         <div class="services">
-          <p class="why">{{ why }}</p>
-          @if (ready().length > 0) {
+          <p class="why">{{ why() }}</p>
+          @if (whole().length > 0) {
             <h3>You can price these now</h3>
             <ul>
-              @for (s of ready(); track s.system) {
+              @for (s of whole(); track s.system) {
                 <li class="ready">
                   <span>{{ s.name }}</span>
                   <app-status [kind]="s.kind">{{ s.when }}</app-status>
                 </li>
               }
             </ul>
-          } @else {
+          }
+          @if (rated().length > 0) {
+            <h3>Rates are in; Medicare’s claim rules are still loading</h3>
+            <p class="why">
+              Every line shows its rate now. The rules say which codes can be billed together and
+              how a hospital is paid, so a claim that needs them is priced once they are in.
+            </p>
+            <ul>
+              @for (s of rated(); track s.system) {
+                <li>
+                  <span>{{ s.name }}</span>
+                  <app-status [kind]="s.kind">{{ s.when }}</app-status>
+                </li>
+              }
+            </ul>
+          }
+          @if (ready().length === 0) {
             <h3>Nothing can be priced yet</h3>
             <p>{{ first() }}</p>
           }
@@ -180,8 +210,23 @@ export function timeLeft(minutes: number | null): string {
 })
 export class LoadBar {
   readonly progress = input<LoadProgress | null>(null);
-  protected readonly why =
-    'Breaking B is downloading Medicare’s official prices, checking each file and saving it for you. This happens once; later updates download automatically.';
+  /** This year, whose prices load first. */
+  private readonly year = today().slice(0, 4);
+  /** The years before this one still to load, as said; empty when there are none. */
+  protected readonly earlier = computed(() =>
+    new Intl.ListFormat('en-US').format((this.progress()?.earlierYears ?? []).map(String).sort()),
+  );
+  /** Whether everything for this year is in and only the years before it still load. */
+  protected readonly after = computed(
+    () => this.ended() && this.missing().length === 0 && this.earlier() !== '',
+  );
+  protected readonly loads = computed(
+    () => `${this.after() ? this.earlier() : this.year} prices loaded`,
+  );
+  protected readonly why = computed(
+    () =>
+      `Breaking B is downloading Medicare’s official prices, checking each file and saving it for you. This happens once; later updates download automatically.${this.earlier() ? ` After ${this.year} it loads ${this.earlier()}, because ${lateClaims}.` : ''}`,
+  );
   /**
    * During setup, what to do on that page. It comes first once the load has ended, since nobody needs to wait for the
    * rest, and the list of services is left out.
@@ -208,23 +253,29 @@ export class LoadBar {
   });
   protected readonly heading = computed(() => {
     if (!this.ended()) {
-      return 'Getting Medicare’s prices ready';
+      return this.earlier()
+        ? `Loading Medicare’s prices: ${this.year} now, ${this.earlier()} next`
+        : `Loading Medicare’s ${this.year} prices`;
     }
     const ready = this.ready().length;
-    return this.missing().length === 0
-      ? 'Medicare’s prices are ready to use'
-      : ready === 0
-        ? 'No prices are ready to use yet'
-        : this.count();
+    return this.after()
+      ? `${this.year} prices are ready. Now loading ${this.earlier()}`
+      : this.missing().length === 0
+        ? 'Medicare’s prices are ready to use'
+        : ready === 0
+          ? 'No prices are ready to use yet'
+          : this.count();
   });
   /** What can be priced, in the one line that is always seen. */
   protected readonly sum = computed(() => {
     const [ready, all] = [this.ready().length, this.systems().length];
     return ready === 0
       ? `No prices are ready yet. ${this.first(true)}`
-      : ready === all
-        ? 'All Medicare price lists are ready to use.'
-        : `${this.count()}.`;
+      : ready < all
+        ? `${this.count()}.`
+        : this.rated().length > 0
+          ? 'All rates are in. Some claims wait for rules still loading.'
+          : 'All Medicare price lists are ready to use.';
   });
   /** One price list for each kind of service, named as what a person sees downloading. */
   private count(): string {
@@ -256,7 +307,12 @@ export class LoadBar {
           ...state,
           name: systemName(s.system),
           minutes,
-          when: minutes > 0 ? `Ready in about ${String(minutes)} min` : state.text,
+          kind: s.rulesLoading ? 'info' : state.kind,
+          when: s.rulesLoading
+            ? `Rates ready; rules ${minutes > 0 ? `in about ${String(minutes)} min` : 'still loading'}`
+            : minutes > 0
+              ? `Ready in about ${String(minutes)} min`
+              : state.text,
         };
       })
       .sort(
@@ -312,11 +368,9 @@ export class LoadBar {
       };
     });
     const alone = missing.every((s) => !waits.includes(s.reason));
-    const years = new Intl.ListFormat('en-US').format(
-      (this.progress()?.earlierYears ?? []).map(String).sort(),
-    );
+    const years = this.earlier();
     const earlier = years
-      ? `Medicare’s files for ${years} are still loading in the background.`
+      ? `Medicare’s ${years} prices are loading now: ${String(Number(this.progress()?.earlierPercent ?? 0))}% are in.`
       : '';
     if (this.compact()) {
       const tells =
@@ -333,7 +387,9 @@ export class LoadBar {
     if (missing.length === 0) {
       return [
         {
-          text: `You can price claims now. ${earlier || 'New files from Medicare download automatically.'}`,
+          text: years
+            ? `You can price ${this.year} claims now. Breaking B loads ${years} too, because ${lateClaims}; you can price those claims when this reaches 100%.${Number(this.progress()?.earlierYears[0]) < allFrom ? ` ${pricedEarlier}` : ''}`
+            : 'You can price claims now. New files from Medicare download automatically.',
         },
       ];
     }
@@ -350,6 +406,9 @@ export class LoadBar {
     ];
   });
   protected readonly ready = computed(() => this.systems().filter((s) => s.state === 'ready'));
+  /** Those whose claims have every rule and edit too, and those with only their rates in: a claim may wait (ENG-14). */
+  protected readonly whole = computed(() => this.ready().filter((s) => !s.rulesLoading));
+  protected readonly rated = computed(() => this.ready().filter((s) => s.rulesLoading));
   protected readonly later = computed(() => this.systems().filter((s) => s.state !== 'ready'));
   /** When the first of them opens. */
   protected first(short = false): string {
@@ -366,7 +425,10 @@ export class LoadBar {
     if (this.ended()) {
       return `${this.heading()}.`;
     }
-    const ready = this.ready();
-    return ready.length > 0 ? `Ready to price: ${ready.map((s) => s.name).join(', ')}.` : '';
+    const say = (what: string, systems: readonly { name: string }[]) =>
+      systems.length > 0 ? `${what}: ${systems.map((s) => s.name).join(', ')}.` : '';
+    return [say('Ready to price', this.whole()), say('Rates ready', this.rated())]
+      .filter(Boolean)
+      .join(' ');
   });
 }

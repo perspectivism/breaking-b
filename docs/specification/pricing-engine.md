@@ -124,7 +124,7 @@ A scenario is one complete, consistent answer. Dimensions stay separate and are 
 | Deductible | Met, not met | Both, when unknown |
 | QP status, from 2026 | QP, not QP | Both, when unknown; each with its own deductible scenarios |
 | Setting | Facility, non-facility | Both, when unknown; never summed |
-| Date basis | Requested date, provisional | Side by side, when asked |
+| Date basis | Requested date, earlier rates | Side by side, when asked |
 | Rate source | Breaking B's data, supplied rate | Side by side, when supplied |
 
 A total adds amounts of one kind, system, setting, date basis and geographic basis. If a line is missing, it becomes a subtotal that says how many lines it includes and names the rest with their reasons.

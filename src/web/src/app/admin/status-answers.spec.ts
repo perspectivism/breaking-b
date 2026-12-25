@@ -36,10 +36,17 @@ describe('the closed rows of the Status page', () => {
     expect(filesAnswer(status({ datasets: { items: items.slice(0, 2) } }))).toEqual({
       text: '2 of 2 sets of files are in use.',
     });
-    const troubled = status({ datasets: { items }, findings: [{ dataset: 'b' }] });
+    // A change too small to need a decision is no warning (ADR 0060).
+    const smaller = { dataset: 'a', waitsForDecision: false };
+    const calm = status({ datasets: { items: items.slice(0, 2) }, findings: [smaller] });
+    expect(filesAnswer(calm).problem).toBeUndefined();
+    const troubled = status({
+      datasets: { items },
+      findings: [smaller, { dataset: 'b', waitsForDecision: true }],
+    });
     expect(filesAnswer(troubled)).toEqual({
       text: '2 of 3 sets of files are in use.',
-      problem: '1 on hold, 1 with large changes',
+      problem: '1 on hold, 1 with large changes to decide on',
     });
     expect(problemsFirst(troubled).map((d) => d.title)).toEqual(['b', 'z', 'a']);
   });

@@ -74,7 +74,7 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
 2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
 3. **First data load:** in progress; watch it on the **Status** page.
 
-   ![The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, and addresses and jobs, closed with their answers.](../screenshots/admin-status.png)
+   ![The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, tools and addresses, and bulk jobs and the Admin role, closed with their answers.](../screenshots/admin-status.png)
 
 4. **Next step:** [first-run setup](first-run.md).
 5. **Deployment details:** subscription, resource group, region, size, the release with what Flux reports for it, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.

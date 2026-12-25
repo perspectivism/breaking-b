@@ -194,7 +194,7 @@ With `Authentication:Mode` set to `Entra`, the API checks Microsoft Entra ID tok
 | `Authentication:Entra:WebScope` | The scope the web app asks for, `api://<ClientId>/app.access` by default |
 | `Mcp:ClientId` | The client ID people's AI assistants sign in with, shown on the **AI assistants** page; without it the page says people cannot connect one |
 | `Mcp:Resource` | The public `https` address MCP sign-in metadata names; required in Production |
-| `Status:GrafanaUrl` | The Grafana `https` address the Admin status page links to; optional |
+| `Status:GrafanaUrl` | The Grafana address the Admin status page links to: `https`, or `http` on this computer; optional |
 
 Reading role holders for the Roles page and the no-Admin warning uses the pod's workload identity, so it works only in AKS. The worker's `Notifications__AppUrl` environment variable, an `https` address, is where webhook notices link.
 

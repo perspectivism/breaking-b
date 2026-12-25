@@ -11,6 +11,7 @@ using BreakingB.Identity;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Dapper;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -683,6 +684,45 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
         async Task<bool> QueuedAsync() =>
             Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?dataset=synthetic-queued"))).GetProperty("releases").EnumerateArray()).GetProperty("queued").GetBoolean();
+    }
+
+    // The bar tells a price list whose claims may still wait for edits or rules from one that can be priced (ADM-10, ENG-14).
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    [Trait("Req", "ENG-14")]
+    public void A_price_list_whose_rules_are_still_loading_says_so()
+    {
+        BreakingB.Engine.SystemDates[] systems = [new("dmepos", ["dmepos"], []), new("opps", ["opps"], []), new("asc", ["asc"], [])];
+        var reads = new Dictionary<string, IReadOnlyList<string>> { ["dmepos"] = ["dmepos"], ["opps"] = ["opps", "ioce", "opsf"], ["asc"] = ["asc", "ioce"] };
+        var load = new LoadProgress(
+            2, 2, 5, 40, 9, ("asc", "Synthetic"), false, true, [2025], 0, null, new Dictionary<string, int?> { ["asc"] = 2, ["ioce"] = 5, ["opsf"] = 9 });
+
+        var bar = Endpoints.SetupProgress.Of(load, systems, new HashSet<string> { "dmepos", "opps" }, reads, _ => "retrying");
+
+        Assert.Equal(
+            [new("dmepos", "ready", null, null, false), new("opps", "ready", 9, null, true), new("asc", "loading", 2, null, false)],
+            bar.Systems);
+    }
+
+    // Grafana's address is linked only over https, or on this computer, where Docker Compose publishes it (ADM-06).
+    [Theory]
+    [Trait("Req", "ADM-06")]
+    [InlineData("https://grafana.example.com/", true)]
+    [InlineData("http://127.0.0.1:3000/grafana/", true)]
+    [InlineData("http://grafana.example.com/", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData(null, false)]
+    public void Grafana_is_linked_over_https_or_on_this_computer(string? address, bool linked)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        (context.Request.Scheme, context.Request.Host) = ("http", new Microsoft.AspNetCore.Http.HostString("localhost", 8080));
+        var settings = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection([new("Status:GrafanaUrl", address), new("Authentication:Mode", "Development")]).Build();
+
+        var addresses = Endpoints.Addresses.Of(context, settings);
+
+        Assert.Equal(linked ? address : null, addresses.Grafana?.AbsoluteUri);
+        Assert.Equal("http://localhost:8080/api/v1", addresses.Api.AbsoluteUri);
+        Assert.False(addresses.SignIn);
     }
 
     // What the bar says once the load has ended: why each file is missing, and so whether anyone must do something (ADM-10).

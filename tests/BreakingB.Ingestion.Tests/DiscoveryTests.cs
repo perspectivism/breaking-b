@@ -144,6 +144,8 @@ public sealed class DiscoveryTests
     [InlineData("title: Synthetic\ndownload: { minimumBytes: 10000, maximumBytes: 20000000\nversion: 1", "The source definition is not valid")]
     [InlineData("title: Synthetic\ndownload:\n\tminimumBytes: 1", "The source definition is not valid at line 3: it is indented with a tab. Use spaces.")]
     [InlineData("title: Synthetic\nversion: two\ndescription: |\n  a\n  \tb", "The source definition is not valid at line 2: the value there is not a number the field takes.")]
+    [InlineData("title: Synthetic\ndescription: |\n  a\n  \tb\n\tc\ndownload:\n\tminimumBytes: 1", "The source definition is not valid at line 5: it is indented with a tab. Use spaces.")]
+    [InlineData("title: Synthetic\nterms:\n  mayRetrieve: maybe", "The source definition is not valid at line 3: the field there takes true or false.")]
     [InlineData("title:\ndataset: ambulance", "The source definition is not valid at line 1: the field there is empty.")]
     [InlineData("title: Synthetic\ntitle: Again", "The source definition is not valid at line 2: the field title is there twice.")]
     [InlineData("title: Synthetic\nterms: { levelOne: maybe }", "The source definition is not valid at line 2: the field there does not take the word maybe.")]

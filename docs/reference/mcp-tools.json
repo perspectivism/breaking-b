@@ -2737,7 +2737,7 @@
                     "type": "object",
                     "properties": {
                       "kind": {
-                        "description": "requestedDate, or referenceDate for a provisional estimate.",
+                        "description": "requestedDate, or referenceDate for an estimate with earlier rates.",
                         "type": "string"
                       },
                       "date": {
@@ -3308,7 +3308,7 @@
                               "type": "object",
                               "properties": {
                                 "kind": {
-                                  "description": "requestedDate, or referenceDate for a provisional estimate.",
+                                  "description": "requestedDate, or referenceDate for an estimate with earlier rates.",
                                   "type": "string"
                                 },
                                 "date": {

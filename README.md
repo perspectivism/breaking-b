@@ -108,7 +108,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Contractor-priced services from Medicare contractor fee schedules | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
 | CMS coverage and payment status indicators, shown as reference information | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Reference amounts and published prices for services Medicare doesn't pay | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Worksheet with pasted rows, undo and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Worksheet with pasted rows and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Optional AI on your own Microsoft Foundry resource: plain-language explanations, everyday-language search, and help adapting to CMS file changes | Available | [docs/ai-features.md](docs/ai-features.md) |
 | _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md) |
 | Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |

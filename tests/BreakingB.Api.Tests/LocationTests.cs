@@ -61,6 +61,22 @@ public sealed class LocationTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal("Enter five digits, or nine.", error.GetProperty("message").GetString());
     }
 
+    // Every contractor number in CMS's 2027 locality file, with the states it serves there, against the company CMS's
+    // "MACs by State" (March 28, 2023) and jurisdiction pages (modified July 8 and August 17, 2026) name for those states;
+    // both read December 25, 2026. A number outside them has no name.
+    [Theory]
+    [Trait("Req", "GEO-04")]
+    [InlineData("Noridian Healthcare Solutions", "01112 01182 01212 01312 02102 02202 02302 02402 03102 03202 03302 03402 03502 03602")]
+    [InlineData("Novitas Solutions", "04112 04212 04312 04412 07102 07202 07302 12102 12202 12302 12402 12502")]
+    [InlineData("WPS Government Health Administrators", "05102 05202 05302 05402 08102 08202")]
+    [InlineData("National Government Services", "06102 06202 06302 13102 13202 13282 13292 14112 14212 14312 14412 14512")]
+    [InlineData("First Coast Service Options", "09102 09202")]
+    [InlineData("Palmetto GBA", "10112 10212 10312 11202 11302 11402 11502")]
+    [InlineData("CGS Administrators", "15102 15202")]
+    [InlineData(null, "00000 16102 0630 063020 0")]
+    public void A_contractor_number_has_the_name_CMS_lists_for_its_states(string? name, string numbers) =>
+        Assert.All(numbers.Split(' '), number => Assert.Equal(name, BreakingB.Pricing.Contract.MedicareContractors.NameOf(number)));
+
     private async Task<JsonElement> ResolveAsync(string zip, string date)
     {
         var response = await api.As("locator").Post("/api/v1/locations/resolve", new { zip, date });

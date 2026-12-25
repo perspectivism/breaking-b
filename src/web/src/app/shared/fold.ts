@@ -9,8 +9,10 @@ import { Component, input, model } from '@angular/core';
   styleUrl: './fold.scss',
   host: { '[class.compact]': 'compact()' },
   template: `
-    <details [open]="open()" (toggle)="open.set($any($event.target).open)">
-      <summary>
+    <!-- The browser tells of a row it opens or closes only later, and by then a changed list may have taken the row away
+         with its last word unsaid: a press says so at once. The later word stays for a row that Find in page opens. -->
+    <details #row [open]="open()" (toggle)="open.set(row.open)">
+      <summary (click)="press($event, row)">
         <span class="heading" role="heading" [attr.aria-level]="level()" [id]="name()">{{
           heading()
         }}</span>
@@ -29,4 +31,12 @@ export class Fold {
   /** One of a long list: closer together, with room for a long name on one line. */
   readonly compact = input(false);
   readonly open = model(false);
+
+  protected press(event: Event, row: HTMLDetailsElement): void {
+    if (!event.defaultPrevented) {
+      event.preventDefault();
+      row.open = !row.open;
+      this.open.set(row.open);
+    }
+  }
 }

@@ -107,7 +107,8 @@ Desktop:
 | Price a claim                                      [Import CSV] [Paste rows] |
 | +--------------------------------------------------+ +---------------------+ |
 | | ZIP [    ] Place of service [v] Deductible [v]   | | Medicare allows     | |
-| | <state, locality>            > Advanced pricing  | | $<amount>           | |
+| | <state, locality, contractor>                    | | $<amount>           | |
+| | > Advanced pricing                               | |                     | |
 | +--------------------------------------------------+ |                     | |
 | [ Search for a code or a service                   ] | [  Price claim  ]   | |
 | +--------------------------------------------------+ | Changes pending     | |
@@ -117,8 +118,7 @@ Desktop:
 | | E0143  [NU x] +   2026-11-03   1      [      ]   |   stays in view         |
 | | > About this code                                |                         |
 | +--------------------------------------------------+                         |
-| [Undo] Line 3 removed: E0100 NU, 2026-05-01, 1 unit.                         |
-| [Add a line] [Undo] [Redo] [Restore last priced inputs]                      |
+| [Add a line]                                                                 |
 +------------------------------------------------------------------------------+
 ```
 
@@ -139,7 +139,7 @@ Phone:
 | | Date [    ] Units [  ] | |
 | | Charge [  ]            | |
 | +------------------------+ |
-| [Add a line] [Undo][Redo]  |
+| [Add a line]               |
 | +------------------------+ |
 | | Medicare allows        | |
 | | $<amt>   [Price claim] | |
@@ -151,7 +151,7 @@ Phone:
 
 Every screen says under its title what it is for and when to come to it; Administration says so once above its tabs, too.
 
-Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table, with a note (**Undo** Line 3 removed: E0100 NU, 2026-05-01, 1 unit) under the lines until the next price. **Add a line**, **Undo** and **Redo** are always under the lines, and **Restore last priced inputs** once there is an estimate, each dimmed while it has nothing to do, so none moves. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves the table. **Add a line** is the only button under the lines: a line or value is entered again rather than undone. With every line removed, no estimate shows. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
 
 Paste preview, both widths (the table scrolls in its own box on a phone):
 
@@ -492,7 +492,7 @@ Reconciliation (R4), from **Check what Medicare paid**, where it comes before th
 ```text
 +------------------------------------------------------------------------------+
 | Load a year of rates                    Year [2026 v] [Load all 2026 rates]  |
-| Equipment           Dates you can price: <dates>    > 2026 files: 3 of 4     |
+| Equipment         Loaded for dates of service: <dates>  > 2026 files: 3 of 4 |
 | Release  | Effective | Published | Status                         |          |
 | DME26-D  | <dates>   | <date>    | Ready to price                 |          |
 | DME26-C  | <dates>   | <date>    | Available to load              | [Load]   |
@@ -557,7 +557,7 @@ It opens on one page with one main button (ADM-10):
 | - <that Medicare's own payment lists are used>                               |
 | To decide each of these yourself, choose licenses and settings. You can      |
 | also change them later under Administration.                                 |
-| Getting Medicare's prices ready                      About <n> minutes left  |
+| Loading Medicare's prices: 2026 now, 2025 next       About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
 | <that you can start right away>                                              |
@@ -568,14 +568,25 @@ The button waits until every license's text has been read, which comes before an
 
 ```text
 +------------------------------------------------------------------------------+
-| Getting Medicare's prices ready                      About <n> minutes left  |
+| Loading Medicare's prices: 2026 now, 2025 next       About <n> minutes left  |
 | [=========>                    ]                                             |
 | Downloading or Saving to the database: <set of files>                   <n>% |
 | > <n> of <n> Medicare price lists are ready to use.                          |
 +------------------------------------------------------------------------------+
 ```
 
-The bar keeps its height while the load runs, whatever it says. If a service cannot be priced once the load has ended, the heading counts those that can, and a line for each reason accounts for the others: those that need a license, wait on a held file or are paused, each with a link to what an Admin must do; those that could not be loaded or checked, which are tried again every hour, with a link to where the reason is; and those being saved or not published yet, for which nothing needs doing. On the setup page the next step of setup comes first. **Which ones, and why** is folded under it. The message updates automatically. The bar stays while anything is still on its way, an earlier year's files included, which it names; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
+The bar keeps its height while this year loads, whatever it says. A price list whose rates are in while rules that some of its claims need still load is listed apart from those that can be priced. Once this year is in, the same bar goes on for the year before, and says so:
+
+```text
++------------------------------------------------------------------------------+
+| 2026 prices are ready. Now loading 2025                                      |
+| [======>                       ]                                             |
+| Downloading and saving Medicare's 2025 files                            <n>% |
+| You can price 2026 claims now. <why 2025 loads, and what it covers>          |
++------------------------------------------------------------------------------+
+```
+
+If a service cannot be priced once the load has ended, the heading counts those that can, and a line for each reason accounts for the others: those that need a license, wait on a held file or are paused, each with a link to what an Admin must do; those that could not be loaded or checked, which are tried again every hour, with a link to where the reason is; and those being saved or not published yet, for which nothing needs doing. On the setup page the next step of setup comes first. **Which ones, and why** is folded under it. The message updates automatically. The bar stays while anything is still on its way; once nothing is, **Dismiss** takes the corner where the time left stood. If a license's text changes while setup is open, **Finish setup** and the main button refuse, show the new text and clear a tick given to the old one.
 
 **Choose licenses and settings** takes two steps, each numbered in a circle; a done step shows a check, and the current one is filled:
 
@@ -610,7 +621,7 @@ Desktop, with the mapping screen open:
 
 | Screen | Content | Actions |
 | --- | --- | --- |
-| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings, releases in use with critical or warning findings | Check for new files now, copy an address |
+| Status | What waits for an Admin, dataset versions, available pricing dates, last and next check, AI state, how to connect a program (REST API) or an AI assistant and open Grafana, job queue | Check for new files now, copy an address |
 | Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
@@ -621,7 +632,7 @@ Desktop, with the mapping screen open:
 
 The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other. A release acted on stays in its place, with what became of it, until the filter changes. Rules without a list, most of the payment modifiers at first, are folded under those with one.
 
-Leaving Settings, Sources or CPT content with a change that is typed and not saved asks first, by a link, Back, **Sign out** or closing the tab, naming what would be dropped; staying is the first choice, and a save that lands meanwhile answers it. Where a page keeps itself up to date (Status and Releases), a reading that fails keeps what is shown, says so along the bottom of the window and is tried again every few seconds.
+Leaving Settings, Sources, CPT content or a bulk job's review with a change that is typed and not saved asks first, by a link, Back, **Sign out** or closing the tab, naming what would be dropped; staying is the first choice, and a save that lands meanwhile answers it. In a review, **Price all** and **Edit claim** on another claim ask too, each saying what it would do. Where a page keeps itself up to date (Status and Releases), a reading that fails keeps what is shown, says so along the bottom of the window and is tried again every few seconds.
 
 Each opens in the same frame as Mappings, beside the menu:
 
@@ -636,7 +647,8 @@ Each opens in the same frame as Mappings, beside the menu:
 |   | Equipment      | <dates>, gap <dates>    | <datasets>          |         |
 | > Medicare files        ! 1 on hold, 1 with large changes. <n> of <n> in use |
 | > AI                    On; web lookup off.                                  |
-| > Addresses and jobs    Links to the API, MCP server and Grafana. Bulk jobs  |
+| > Tools and addresses   REST API, AI assistants and Grafana.                 |
+| > Bulk jobs and Admin role  <jobs waiting and running>; <who holds it>       |
 +------------------------------------------------------------------------------+
 
 +-- Releases ------------------------------------------------------------------+
@@ -731,7 +743,7 @@ stateDiagram-v2
   Pricing --> Current : result
   Pricing --> Editing : cancel or error, draft kept
   Current --> Pending : any edit
-  Pending --> Current : undo to the priced state
+  Pending --> Current : edited back to what was priced
   Pending --> Pricing : Reprice
   Editing --> Cleared : New claim
   Current --> Cleared : New claim
@@ -758,7 +770,7 @@ flowchart TD
   r -->|no| x[Reason and next steps]
   a --> m[Math and evidence]
   a --> q[Ask about this price]
-  x --> d[Load data, provisional estimate, other date, lookup]
+  x --> d[Load data, estimate with earlier rates, other date, lookup]
   d --> p
 ```
 

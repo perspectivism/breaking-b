@@ -32,6 +32,18 @@ Every path under `/api` needs sign-in, and every path but `/api/about` and the l
 | A program | The API client or Batch client application role, with no scope |
 | Administration, `/api/v1/admin` | The web app's own token and the Admin role; nothing else |
 
+### Get a token
+
+A local instance needs none. On a deployment, for a program:
+
+1. Register an application for it in the Entra tenant, or use a managed identity.
+2. Give it a certificate or a federated credential, for example a workload identity. A token obtained with a client secret is refused.
+3. A tenant administrator assigns its service principal the API client role of the Breaking B application, or Batch client for bulk jobs.
+4. The program asks Entra for a token by [client credentials](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-client-creds-grant-flow), best through a Microsoft Authentication Library (MSAL), with the scope `<Application ID URI>/.default`. The Breaking B application's registration shows its Application ID URI under **Expose an API**.
+5. It sends the token as `Authorization: Bearer <token>` with each request, and asks for a new one before `expires_in` passes.
+
+A person's own program signs the person in instead, with the scope `<Application ID URI>/app.access` and a client ID the operator lists in `Authentication:Entra:RestClientIds`.
+
 A token for the Model Context Protocol (MCP) server is refused here ([ADR 0011](adr/0011-sign-in.md)). A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
 
 Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1/account` and administration answers `503` with type `/problems/setup-required`. `GET /api/v1/account` names the signed-in account and its roles, says whether setup is finished, and sets `noAdmin` when Entra shows no one holding the Admin role.
@@ -43,7 +55,7 @@ Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1
 - A code is five letters or digits and a modifier two; surrounding spaces are trimmed and both are read in uppercase. Each field's rule and message are in `data/rules/input-shapes.json`, which the web app shares.
 - One request prices up to 50 lines of one patient. Price more as a [bulk job](#bulk-jobs).
 - `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
-- `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, contractor and locality; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
+- `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, locality and Medicare contractor, by number and name; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
 - A hospital outpatient line (`setting` `outpatientHospital`) takes the hospital's CMS Certification Number (CCN) in `location.ccn`. `POST /api/v1/hospitals/search` with `{"q": "<name, CCN or National Provider Identifier (NPI)>", "date": "<date>"}` finds it among the hospitals in CMS's outpatient impact file for the year, and those it leaves out that the outpatient Provider Specific File lists and CMS's Hospital Enrollments name, at most 20 ([Hospital outpatient](payment-systems/opps.md#how-breaking-b-prices-it)).
 - Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
 - `compareDates` (two dates) or `dateRange` (`{"from": "<date>", "to": "<date>"}`, at most ten years) adds `comparison` to a priced result: the lines priced on each date, or over each span of days where the estimate stays the same ([Other dates](pricing-explanations.md#other-dates)).

@@ -1,6 +1,6 @@
 # 0023: Worksheet state, drafts and accounts in the browser
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by [ADR 0071](0071-no-undo.md)
 - **Date:** 2026-12-09
 - **Affected scope:** WS-04, WS-05, WS-07, DSN-09; B7, B8
 
@@ -33,4 +33,5 @@ The worksheet keeps edits, undo history, the last priced inputs and a draft that
 
 - [ADR 0011: sign-in](0011-sign-in.md)
 - [ADR 0013: user interface](0013-user-interface.md)
+- [ADR 0071: no undo on the worksheet](0071-no-undo.md)
 - [Threat model](../security/threat-model.md)

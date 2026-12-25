@@ -64,7 +64,7 @@ Every call needs sign-in and the User, Admin or application programming interfac
 1. Register an application for the program in the tenant, or use a managed identity.
 2. Give it a federated credential (for example a workload identity or GitHub OpenID Connect) or a certificate. A token obtained with a client secret is refused.
 3. A tenant administrator assigns its service principal the API client role of the Breaking B application.
-4. The program requests a token for the scope `api://<ClientId>/.default`, where `<ClientId>` is the Breaking B application's.
+4. The program requests a token for the scope `<Application ID URI>/.default`. The Breaking B application's registration shows its Application ID URI under **Expose an API**: `https://<your-host>/mcp` when the domain is verified in the tenant, else one that starts with `api://`.
 5. It sends the token as `Authorization: Bearer <token>` with each call to `https://<your-host>/mcp`.
 
 Until an Admin finishes first-run setup, every call answers `503`. Current Procedural Terminology (CPT) codes and modifiers work here only while an Admin has CPT content served on the MCP channel and allowed for MCP's AI use; otherwise `price`, `explain_price` and `get_required_inputs` refuse such a line and search leaves them out ([CPT content](data-licensing.md#cpt-content)).

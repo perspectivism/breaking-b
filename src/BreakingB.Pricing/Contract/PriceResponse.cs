@@ -92,7 +92,7 @@ public sealed record LineBodyResult
 }
 
 public sealed record DateBasisBody(
-    [property: Description("requestedDate, or referenceDate for a provisional estimate.")] string Kind,
+    [property: Description("requestedDate, or referenceDate for an estimate with earlier rates.")] string Kind,
     [property: Description("The day whose data the line is priced with.")] DateOnly Date,
     [property: Description("requested_date or provisional, from the reason-code catalog.")] string Reason,
     string Text);

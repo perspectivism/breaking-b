@@ -89,13 +89,19 @@ public sealed record CptBody(
 }
 
 /// <summary>Where this instance's parts are (ADM-06).</summary>
-public sealed record Addresses(Uri App, Uri ApiDocs, Uri Mcp, Uri? Grafana)
+public sealed record Addresses(
+    Uri App,
+    [property: Description("What every REST API path starts with.")] Uri Api,
+    [property: Description("The OpenAPI file, for developer tools.")] Uri ApiDocs,
+    Uri Mcp,
+    [property: Description("Null when this instance has none, or its address is neither https nor on this computer.")] Uri? Grafana,
+    [property: Description("Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in.")] bool SignIn)
 {
     public static Addresses Of(HttpContext context, IConfiguration configuration)
     {
         var origin = BreakingB.Mcp.PublicAddress.Origin(context, configuration);
-        var grafana = Uri.TryCreate(configuration["Status:GrafanaUrl"], UriKind.Absolute, out var g) && g.Scheme == Uri.UriSchemeHttps ? g : null;
-        return new Addresses(new Uri(origin + "/"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana);
+        var grafana = Uri.TryCreate(configuration["Status:GrafanaUrl"], UriKind.Absolute, out var g) && (g.Scheme == Uri.UriSchemeHttps || (g.Scheme == Uri.UriSchemeHttp && g.IsLoopback)) ? g : null;
+        return new Addresses(new Uri(origin + "/"), new Uri(origin + "/api/v1"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana, configuration["Authentication:Mode"] == EntraSignIn.Name);
     }
 }
 
@@ -229,15 +235,17 @@ public sealed record SetupProgress(
     public const string Missing = "missing";
 
     /// <param name="ready">The payment systems whose prices for today are in.</param>
+    /// <param name="reads">Every dataset each payment system reads, the rules and edits included.</param>
     /// <param name="why">Why a payment system has none, once the load has ended.</param>
-    public static SetupProgress Of(LoadProgress load, IReadOnlyList<BreakingB.Engine.SystemDates> systems, IReadOnlySet<string> ready, Func<string, string> why)
+    public static SetupProgress Of(
+        LoadProgress load, IReadOnlyList<BreakingB.Engine.SystemDates> systems, IReadOnlySet<string> ready, IReadOnlyDictionary<string, IReadOnlyList<string>> reads, Func<string, string> why)
     {
         var ended = load.Total > 0 && load.Done == load.Total;
         return new SetupProgress(
             load.Files, load.Done, load.Total, load.Percent, load.MinutesLeft, load.Current?.Title, load.Saving, load.Checking,
             [.. systems.Select(s =>
             {
-                var left = s.Datasets.Where(load.Left.ContainsKey).ToList();
+                var left = (ready.Contains(s.System) ? reads[s.System] : s.Datasets).Where(load.Left.ContainsKey).ToList();
                 return new SystemLoad(
                     s.System,
                     ready.Contains(s.System) ? Ready
@@ -245,8 +253,9 @@ public sealed record SetupProgress(
                     // Its files may be in and not in use yet, which takes moments.
                     : load.Current is { } current && s.Datasets.Contains(current.Id) || (load.Total > 0 && left.Count == 0) ? Loading
                     : Waiting,
-                    ready.Contains(s.System) ? null : left.Max(d => load.Left[d]),
-                    ended && !ready.Contains(s.System) ? why(s.System) : null);
+                    left.Max(d => load.Left[d]),
+                    ended && !ready.Contains(s.System) ? why(s.System) : null,
+                    ready.Contains(s.System) && left.Count > 0);
             })],
             load.EarlierYears, load.EarlierPercent, load.NextYear);
     }
@@ -255,8 +264,9 @@ public sealed record SetupProgress(
 public sealed record SystemLoad(
     string System,
     [property: Description("ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today.")] string State,
-    [property: Description("About how many minutes until its files are in; null when they are, or while that is not known.")] int? MinutesLeft,
-    [property: Description("For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise.")] string? Reason);
+    [property: Description("About how many minutes until its files are in, those of rulesLoading included once it is ready; null when they are, or while that is not known.")] int? MinutesLeft,
+    [property: Description("For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise.")] string? Reason,
+    [property: Description("For ready, whether files that some of its claims need, such as coding edits or a hospital's wage index, are still loading: its rates show, and such a claim waits for them.")] bool RulesLoading);
 
 public sealed record JobCounts(int Queued, int Running);
 

@@ -113,7 +113,7 @@
             </h4>
             @if (editing()?.claim === Number(c.claim)) {
               <div
-                class="scroll"
+                class="scroll edit-box"
                 tabindex="0"
                 role="region"
                 [attr.aria-label]="'Edit claim ' + c.claim"
@@ -281,7 +281,9 @@
                         <tr>
                           <td></td>
                           <td [colSpan]="columns()">
-                            <app-status kind="caution">{{ flag.text }}</app-status>
+                            <div class="line-needs">
+                              <app-status kind="caution">{{ flag.text }}</app-status>
+                            </div>
                           </td>
                         </tr>
                       }

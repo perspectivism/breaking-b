@@ -39,10 +39,10 @@ Option 2. Option 3 was rejected: each held release is held for its own reason, a
 - **The screens are in the header**, with the current one marked. About, Glossary and the theme switch are in the footer (DSN-01).
 - **Search is on the worksheet**, above the lines it adds to (SRCH-01).
 - **How to price** heads the worksheet in four steps. It is open when the worksheet opens empty, and Help repeats it (WS-01).
-- **The buttons under the lines never move.** **Add a line**, **Undo** and **Redo** are always there, and **Restore last priced inputs** once there is an estimate, each dimmed while it has nothing to do. Showing them only when they applied moved the others under the pointer, so a steady press landed on the wrong one (WS-07).
+- **The buttons under the lines never move.** **Add a line**, **Undo** and **Redo** are always there, and **Restore last priced inputs** once there is an estimate, each dimmed while it has nothing to do. Showing them only when they applied moved the others under the pointer, so a steady press landed on the wrong one (WS-07). [ADR 0071](0071-no-undo.md) removes all but **Add a line**.
 - **Lines are quiet while typing**: no error and no field moves until the person leaves the field or prices (DSN-09).
 - **The deductible shows once a line has a date**, so it does not appear only after the first price.
-- **A removed line leaves the table.** A note under the lines offers it back until the next price; a blank line leaves none (WS-07).
+- **A removed line leaves the table.** A note under the lines offers it back until the next price; a blank line leaves none (WS-07). [ADR 0071](0071-no-undo.md) removes the note.
 - **Each line folds its coverage and coding edits.** **Not covered**, the available pricing dates and what the modifiers and units mean stay in view.
 - **Releases offer Approve only for holds that approval releases** (ADM-04). A license hold links to the Licenses page, and each action reports in its own card.
 

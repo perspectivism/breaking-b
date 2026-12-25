@@ -46,12 +46,14 @@ groups:
           runbook: docs/runbooks/publication-failed.md
 
       - alert: PodsDisagree
-        expr: count(count by (bundle) (breakingb_snapshot_info)) > 1
+        # Each pod's bundle now, as a value: one pod taking up a new bundle every few minutes, as a first load
+        # makes it do, never disagrees with itself.
+        expr: max(breakingb_snapshot_bundle) > min(breakingb_snapshot_bundle)
         for: 15m
         labels:
           severity: critical
         annotations:
-          summary: Pods have served different bundles for 15 minutes.
+          summary: Copies of Breaking B have priced from different data for 15 minutes, so the same claim can get two prices.
           runbook: docs/runbooks/pods-disagree.md
 
       - alert: ErrorRate

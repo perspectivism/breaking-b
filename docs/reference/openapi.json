@@ -7912,9 +7912,11 @@
       "Addresses": {
         "required": [
           "app",
+          "api",
           "apiDocs",
           "mcp",
-          "grafana"
+          "grafana",
+          "signIn"
         ],
         "type": "object",
         "properties": {
@@ -7922,8 +7924,14 @@
             "type": "string",
             "format": "uri"
           },
+          "api": {
+            "type": "string",
+            "description": "What every REST API path starts with.",
+            "format": "uri"
+          },
           "apiDocs": {
             "type": "string",
+            "description": "The OpenAPI file, for developer tools.",
             "format": "uri"
           },
           "mcp": {
@@ -7935,7 +7943,12 @@
               "null",
               "string"
             ],
+            "description": "Null when this instance has none, or its address is neither https nor on this computer.",
             "format": "uri"
+          },
+          "signIn": {
+            "type": "boolean",
+            "description": "Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in."
           }
         }
       },
@@ -9715,7 +9728,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "requestedDate, or referenceDate for a provisional estimate."
+            "description": "requestedDate, or referenceDate for an estimate with earlier rates."
           },
           "date": {
             "type": "string",
@@ -9918,7 +9931,8 @@
       },
       "DocumentsResponse": {
         "required": [
-          "documents"
+          "documents",
+          "autoDownload"
         ],
         "type": "object",
         "properties": {
@@ -9927,6 +9941,10 @@
             "items": {
               "$ref": "#/components/schemas/DocumentBody"
             }
+          },
+          "autoDownload": {
+            "type": "boolean",
+            "description": "Whether Breaking B downloads documents: each check does so last, after the price files, unless an Admin turned automatic downloads off."
           }
         }
       },
@@ -12316,6 +12334,7 @@
           "zip",
           "state",
           "contractor",
+          "contractorName",
           "locality",
           "area",
           "reason",
@@ -12344,6 +12363,13 @@
               "string"
             ],
             "description": "The Medicare contractor\u0027s number."
+          },
+          "contractorName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The company that is the Medicare contractor, from CMS\u0027s list of them; null for a number the list does not explain."
           },
           "locality": {
             "type": [
@@ -16110,7 +16136,8 @@
           "system",
           "state",
           "minutesLeft",
-          "reason"
+          "reason",
+          "rulesLoading"
         ],
         "type": "object",
         "properties": {
@@ -16128,7 +16155,7 @@
               "integer",
               "string"
             ],
-            "description": "About how many minutes until its files are in; null when they are, or while that is not known.",
+            "description": "About how many minutes until its files are in, those of rulesLoading included once it is ready; null when they are, or while that is not known.",
             "format": "int32"
           },
           "reason": {
@@ -16137,6 +16164,10 @@
               "string"
             ],
             "description": "For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise."
+          },
+          "rulesLoading": {
+            "type": "boolean",
+            "description": "For ready, whether files that some of its claims need, such as coding edits or a hospital\u0027s wage index, are still loading: its rates show, and such a claim waits for them."
           }
         }
       },

@@ -7883,14 +7883,27 @@ export interface components {
       setupComplete: boolean;
     };
     Addresses: {
-      /** Format: uri */
+      /**
+       * Format: uri
+       * @description What every REST API path starts with.
+       */
+      api: string;
+      /**
+       * Format: uri
+       * @description The OpenAPI file, for developer tools.
+       */
       apiDocs: string;
       /** Format: uri */
       app: string;
-      /** Format: uri */
+      /**
+       * Format: uri
+       * @description Null when this instance has none, or its address is neither https nor on this computer.
+       */
       grafana: null | string;
       /** Format: uri */
       mcp: string;
+      /** @description Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in. */
+      signIn: boolean;
     };
     AdminRelease: {
       checks: components['schemas']['ReleaseCheck'][];
@@ -8401,7 +8414,7 @@ export interface components {
        * @description The day whose data the line is priced with.
        */
       date: string;
-      /** @description requestedDate, or referenceDate for a provisional estimate. */
+      /** @description requestedDate, or referenceDate for an estimate with earlier rates. */
       kind: string;
       /** @description requested_date or provisional, from the reason-code catalog. */
       reason: string;
@@ -8476,6 +8489,8 @@ export interface components {
       versionId: null | string;
     };
     DocumentsResponse: {
+      /** @description Whether Breaking B downloads documents: each check does so last, after the price files, unless an Admin turned automatic downloads off. */
+      autoDownload: boolean;
       documents: components['schemas']['DocumentBody'][];
     };
     EditFactBody: {
@@ -9108,6 +9123,8 @@ export interface components {
       area: null | string;
       /** @description The Medicare contractor's number. */
       contractor: null | string;
+      /** @description The company that is the Medicare contractor, from CMS's list of them; null for a number the list does not explain. */
+      contractorName: null | string;
       /** @description The Medicare locality's number. */
       locality: null | string;
       /** @description Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. */
@@ -10175,11 +10192,13 @@ export interface components {
     SystemLoad: {
       /**
        * Format: int32
-       * @description About how many minutes until its files are in; null when they are, or while that is not known.
+       * @description About how many minutes until its files are in, those of rulesLoading included once it is ready; null when they are, or while that is not known.
        */
       minutesLeft: null | number | string;
       /** @description For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. */
       reason: null | string;
+      /** @description For ready, whether files that some of its claims need, such as coding edits or a hospital's wage index, are still loading: its rates show, and such a claim waits for them. */
+      rulesLoading: boolean;
       /** @description ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. */
       state: string;
       system: string;

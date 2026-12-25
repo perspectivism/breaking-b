@@ -235,6 +235,28 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(Claim(5)).ToContainTextAsync("NU");
 
         await EditAsync(5);
+
+        // What the line needs is read whole beside its fields, also where those scroll sideways in their box.
+        foreach (var width in new[] { 320, 375, 768, 1280 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var box = page.GetByRole(AriaRole.Region, new() { Name = "Edit claim 5" });
+            var outside = await box.EvaluateAsync<string>(
+                """
+                b => [0, b.scrollWidth].map(left => {
+                  b.scrollLeft = left;
+                  const [at, text] = [b.getBoundingClientRect(), b.querySelector('td app-status').getBoundingClientRect()];
+                  return text.width > 0 && text.left >= at.left - 1 && text.right <= at.right + 1 ? '' : `${text.left} to ${text.right} in ${at.left} to ${at.right}`;
+                }).filter(Boolean).join('; ')
+                """);
+            Assert.True(outside.Length == 0, $"At {width} px what the line needs is cut off: {outside}.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await box.EvaluateAsync("b => b.scrollLeft = 0");
+                await Claim(5).ScreenshotAsync(new() { Path = Path.Combine(folder, $"review-edit-{width}.png") });
+            }
+        }
+
         await Claim(5).GetByLabel("Line 1 modifiers").FillAsync("NU");
         await Claim(5).GetByRole(AriaRole.Button, new() { Name = "Save edits" }).PressAsync("Enter");
         await Expect(Claim(5)).ToHaveCountAsync(0);
@@ -248,17 +270,22 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(Edit(7)).ToBeFocusedAsync();
 
         // Typed and not saved: another claim, Price all and a link ask first; nothing typed, nothing asked.
-        var leave = page.GetByRole(AriaRole.Dialog, new() { Name = "Leave without saving?" });
+        ILocator Question(string heading) => page.GetByRole(AriaRole.Dialog, new() { Name = heading });
         await EditAsync(1);
         await EditAsync(2);
         var modifiers = Claim(2).GetByLabel("Line 1 modifiers");
         await modifiers.FillAsync("NU");
-        foreach (var way in new[] { Edit(3), page.GetByRole(AriaRole.Button, new() { Name = "Price all" }), page.GetByRole(AriaRole.Link, new() { Name = "All jobs" }) })
+        foreach (var (way, heading, text, stay) in new[]
+        {
+            (Edit(3), "Close claim 2 without saving?", "What you typed in claim 2 is not saved.", "Keep editing"),
+            (page.GetByRole(AriaRole.Button, new() { Name = "Price all" }), "Price all without saving claim 2?", "so it is priced as it was", "Keep editing"),
+            (page.GetByRole(AriaRole.Link, new() { Name = "All jobs" }), "Leave without saving?", "Not saved yet: Claim 2.", "Stay on this page"),
+        })
         {
             await way.PressAsync("Enter");
-            await Expect(leave).ToContainTextAsync("Not saved yet: Claim 2.");
-            await leave.GetByRole(AriaRole.Button, new() { Name = "Stay on this page" }).PressAsync("Enter");
-            await Expect(leave).ToBeHiddenAsync();
+            await Expect(Question(heading)).ToContainTextAsync(text);
+            await Question(heading).GetByRole(AriaRole.Button, new() { Name = stay }).PressAsync("Enter");
+            await Expect(Question(heading)).ToBeHiddenAsync();
             await Expect(modifiers).ToHaveValueAsync("NU");
         }
 
@@ -266,14 +293,37 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await EditAsync(3);
         await Claim(3).GetByLabel("Line 1 modifiers").FillAsync("NU");
         await Edit(4).PressAsync("Enter");
-        await leave.GetByRole(AriaRole.Button, new() { Name = "Leave without saving" }).PressAsync("Enter");
+        await Question("Close claim 3 without saving?").GetByRole(AriaRole.Button, new() { Name = "Close without saving" }).PressAsync("Enter");
         await Expect(Claim(4).GetByLabel("Line 1 code")).ToBeFocusedAsync();
         Assert.Empty(await page.ViolationsAsync());
 
         // Priced: the review is gone, and the keyboard is at the job's own heading.
+        await Claim(4).GetByLabel("Line 1 modifiers").FillAsync("NU");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).PressAsync("Enter");
+        await Question("Price all without saving claim 4?").GetByRole(AriaRole.Button, new() { Name = "Price without saving" }).PressAsync("Enter");
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeFocusedAsync();
+    }
+
+    // DSN-09: past the first page of flagged claims, a save never shows a shorter list on the way, which would move the page.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_save_past_the_first_page_of_flagged_claims_keeps_every_claim_shown()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await AddAsync(page, "claim,code,units,date,charge,zip\n" + string.Concat(Enumerable.Range(1, 130).Select(n => $"{n},{TestWorld.Cane},1,2026-05-01,45,{TestWorld.Zip}\n")));
+        ILocator Claim(int n) => page.GetByRole(AriaRole.Region, new() { NameRegex = new Regex($"^Claim {n}\\b") });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show more flagged claims" }).ClickAsync(new() { Timeout = 15_000 });
+        await Claim(120).GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).PressAsync("Enter");
+        await Expect(Claim(120).GetByLabel("Line 1 code")).ToBeFocusedAsync();
+        await Claim(120).GetByLabel("Line 1 modifiers").FillAsync("NU");
+        await page.EvaluateAsync("() => { const count = () => document.querySelectorAll('section.claim').length; window.fewest = count(); new MutationObserver(() => window.fewest = Math.min(window.fewest, count())).observe(document.body, { childList: true, subtree: true }); }");
+        await Claim(120).GetByRole(AriaRole.Button, new() { Name = "Save edits" }).PressAsync("Enter");
+        await Expect(Claim(121).GetByRole(AriaRole.Button, new() { Name = "Edit claim" })).ToBeFocusedAsync();
+        await Expect(Claim(120)).ToHaveCountAsync(0);
+        Assert.Equal(129, await page.EvaluateAsync<int>("() => window.fewest"));
     }
 
     // A page of lines is ten: where its columns fit the window scrolls, never a box inside it; where they do not, or every
@@ -898,6 +948,67 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await FitsEveryWidthAsync(page, "Payment check");
         await math.PressAsync("Enter");
         await Expect(shown).ToHaveCountAsync(0);
+    }
+
+    // RCN-05, RESP-01: a line with several estimates, here by setting and qualifying status, stays one card on a tablet and a
+    // phone: its further estimates join it, with no label that has nothing under it, and each math button names its own.
+    [Fact]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RCN-05")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_reconciled_line_with_several_estimates_is_one_card()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            // Place of service 18 is listed for neither rate, so the line has four estimates (chapter 12, section 20.4.2).
+            // Allowed 60: (60 - 12) x 0.98 = 47.04.
+            var claims = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "18"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100")]);
+            var remittance = Synthetic835.File(47.04m, [.. Synthetic835.Claim("TESTCLAIM1", 100m, 47.04m, 12m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 47.04m, 60m, [new("CO", "45", 40m), new("PR", "2", 12m), new("CO", "253", 0.96m)])]);
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            await CheckPaymentAsync(
+                page,
+                new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
+                new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) });
+            await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+
+            var rows = page.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
+            await Expect(rows.Locator("tbody tr")).ToHaveCountAsync(4);
+            var names = await rows.GetByRole(AriaRole.Button, new() { Name = "Show the math", Exact = false }).AllTextContentsAsync();
+            Assert.Equal(4, names.Select(n => n.Trim()).Distinct().Count());
+            foreach (var width in new[] { 320, 375, 641, 768, 1279 })
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                var wrong = await rows.EvaluateAsync<string>(
+                    """
+                    r => {
+                      const wrong = [], cards = [...r.querySelectorAll('tbody tr')];
+                      for (const e of r.querySelectorAll('tbody [data-label]')) {
+                        if (e.getClientRects().length > 0 && !e.innerText.trim()) wrong.push('nothing under ' + e.dataset.label);
+                      }
+                      cards.slice(1).forEach((c, i) => {
+                        const gap = c.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom;
+                        if (Math.abs(gap) > 1) wrong.push(gap + ' px between estimates');
+                      });
+                      return [...new Set(wrong)].join(', ');
+                    }
+                    """);
+                Assert.True(wrong.Length == 0, $"At {width} px: {wrong}.");
+                if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+                {
+                    await rows.ScreenshotAsync(new() { Path = Path.Combine(folder, $"recon-estimates-{width}.png") });
+                }
+            }
+
+            await FitsEveryWidthAsync(page, "Payment check");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     // RCN-05, DSN-08, A11Y-01, RESP-01: the codes to check add up the report by code, the most money first, and a code shows its lines.

@@ -2918,6 +2918,7 @@ Response `200`:
   "zip": "00010",
   "state": "XX",
   "contractor": "0",
+  "contractorName": null,
   "locality": "0",
   "area": "",
   "reason": null,
@@ -2942,6 +2943,7 @@ Response `200`:
   "zip": "00020",
   "state": null,
   "contractor": null,
+  "contractorName": null,
   "locality": null,
   "area": null,
   "reason": {
@@ -3314,9 +3316,11 @@ Response `200`:
 {
   "addresses": {
     "app": "http://localhost/",
+    "api": "http://localhost/api/v1",
     "apiDocs": "http://localhost/openapi/v1.json",
     "mcp": "http://localhost/mcp",
-    "grafana": null
+    "grafana": null,
+    "signIn": false
   },
   "datasets": {
     "bundleId": "1",
@@ -3973,7 +3977,8 @@ Response `200`:
       "hasPrevious": true,
       "changedPassages": 1
     }
-  ]
+  ],
+  "autoDownload": true
 }
 ```
 
@@ -6481,9 +6486,11 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `app` | string (uri) | yes |  |
-| `apiDocs` | string (uri) | yes |  |
+| `api` | string (uri) | yes | What every REST API path starts with. |
+| `apiDocs` | string (uri) | yes | The OpenAPI file, for developer tools. |
 | `mcp` | string (uri) | yes |  |
-| `grafana` | string (uri) | yes |  |
+| `grafana` | string (uri) | yes | Null when this instance has none, or its address is neither https nor on this computer. |
+| `signIn` | boolean | yes | Whether a caller of the REST API needs a Microsoft Entra access token; false on an instance with development sign-in. |
 
 ### AdminRelease
 
@@ -6929,7 +6936,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | string | yes | requestedDate, or referenceDate for a provisional estimate. |
+| `kind` | string | yes | requestedDate, or referenceDate for an estimate with earlier rates. |
 | `date` | string (date) | yes | The day whose data the line is priced with. |
 | `reason` | string | yes | requested_date or provisional, from the reason-code catalog. |
 | `text` | string | yes |  |
@@ -6994,6 +7001,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `documents` | [DocumentBody](#documentbody)[] | yes |  |
+| `autoDownload` | boolean | yes | Whether Breaking B downloads documents: each check does so last, after the price files, unless an Admin turned automatic downloads off. |
 
 ### EditFactBody
 
@@ -7608,6 +7616,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `zip` | string | yes | The five digits looked up. |
 | `state` | string | yes | The postal abbreviation of the state. |
 | `contractor` | string | yes | The Medicare contractor's number. |
+| `contractorName` | string | yes | The company that is the Medicare contractor, from CMS's list of them; null for a number the list does not explain. |
 | `locality` | string | yes | The Medicare locality's number. |
 | `area` | string | yes | For ambulances: urban, rural or super_rural. |
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
@@ -8540,8 +8549,9 @@ string (binary)
 | --- | --- | --- | --- |
 | `system` | string | yes |  |
 | `state` | string | yes | ready: its prices for today can be used. loading: its files are being loaded. waiting: its files come later. missing: the load ended without prices for today. |
-| `minutesLeft` | integer | yes | About how many minutes until its files are in; null when they are, or while that is not known. |
+| `minutesLeft` | integer | yes | About how many minutes until its files are in, those of rulesLoading included once it is ready; null when they are, or while that is not known. |
 | `reason` | string | yes | For missing, why, and so what happens next. license: a license must be accepted first. review: a file is on hold until an Admin looks at it. paused: an Admin paused its loading. retrying: a file could not be loaded, and Breaking B tries again by itself. unchecked: the check for its files failed, and Breaking B tries again by itself. saving: its file is in and being saved. unpublished: Medicare has published no file for today. Null otherwise. |
+| `rulesLoading` | boolean | yes | For ready, whether files that some of its claims need, such as coding edits or a hospital's wage index, are still loading: its rates show, and such a claim waits for them. |
 
 ### SystemPricingDates
 

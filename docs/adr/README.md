@@ -28,7 +28,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0020: No table partitioning yet](0020-partitioning.md) | Accepted | SCL-14, DB-03; B2, B9, B12 |
 | [0021: CPT payment modifiers from CMS's manual, confirmed by an Admin](0021-payment-modifiers.md) | Accepted | MOD-01, MOD-03, CPT-01, CPT-06, CPT-07, CPT-10, ING-07, ING-20, ADM-10, EXP-09; B8, C1, C3, E1, E2 |
 | [0022: Stateless MCP transport](0022-stateless-mcp.md) | Accepted | MCP-01, MCP-03, SCL-01, AI-04; B6, B10 |
-| [0023: Worksheet state, drafts and accounts in the browser](0023-worksheet-state.md) | Accepted | WS-04, WS-05, WS-07, DSN-09; B7, B8 |
+| [0023: Worksheet state, drafts and accounts in the browser](0023-worksheet-state.md) | Accepted; partly superseded by [ADR 0071](0071-no-undo.md) | WS-04, WS-05, WS-07, DSN-09; B7, B8 |
 | [0024: Charts drawn by the web app's own templates](0024-charts.md) | Accepted | DSN-08, EXP-07, SEC-07, RESP-01; B7, B9 |
 | [0025: A nonce for each page load in the Content Security Policy](0025-csp-nonce.md) | Accepted | SEC-07, DSN-01; B7 |
 | [0026: Administration: setup gate, CPT permissions and uploads](0026-administration.md) | Accepted | ADM-01 to ADM-10, CPT-01 to CPT-06, CPT-09, CPT-10, IAM-06, ING-07, ING-17, ING-21, SEC-06; B8, B9, B10, B11, C1, C3 |
@@ -76,6 +76,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0068: CMS's CPT descriptions, where the operator's own file has none](0068-cms-cpt-descriptions.md) | Accepted | AI-02, AI-14, CODE-05, CPT-02, CPT-03, CPT-05, CPT-06, CPT-11, DB-03, DESC-01, DESC-02, DESC-03 |
 | [0069: A payment reconciliation leads with what to work on](0069-reconciliation-totals.md) | Accepted | RCN-02, RCN-05, RES-03, DSN-06, DSN-08 |
 | [0070: A payment is checked with every claim file it answers, in one job](0070-payment-check.md) | Accepted | RCN-01, BULK-01, EDI-06, EDI-07, DSN-09 |
+| [0071: The worksheet has no undo](0071-no-undo.md) | Accepted | WS-04, WS-07; replaces the undo and redo of [ADR 0023](0023-worksheet-state.md) and the buttons under the lines of [ADR 0063](0063-simple-first-use.md) |
 
 ## Related
 

@@ -44,8 +44,10 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Medicare data", Level = 1 })).ToBeVisibleAsync();
 
         var codes = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data", Exact = true });
-        await Expect(codes.GetByText("Dates you can price: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
+        await Expect(codes.GetByText("Loaded for dates of service: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
         await Expect(page.GetByLabel("Year", new() { Exact = true })).ToHaveValueAsync("2026");
+        // Years before 2025 have no prices here, so none is offered (ADR 0066).
+        Assert.All(await page.GetByLabel("Year", new() { Exact = true }).Locator("option").AllInnerTextsAsync(), y => Assert.True(int.Parse(y, System.Globalization.CultureInfo.InvariantCulture) >= 2025, y));
         // The files behind each dataset are folded, with how many are loaded (ING-23).
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToHaveCountAsync(0);
         await codes.GetByText(new System.Text.RegularExpressions.Regex(@"^2026 files: \d of \d loaded$")).ClickAsync();

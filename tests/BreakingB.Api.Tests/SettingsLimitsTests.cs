@@ -41,6 +41,7 @@ public sealed class SettingsLimitsTests
     [Trait("Req", "ADM-03")]
     [InlineData("ambulance", 0, 5)]
     [InlineData("opps", 2, 5)]
+    [InlineData("opps-rule", 5, 5)]
     [InlineData("part-b-drugs", 4, 15)]
     public void The_limits_on_the_Settings_page_apply_to_every_dataset(string dataset, int extremeShare, int largeChangeShare)
     {

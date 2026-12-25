@@ -218,13 +218,6 @@ input.code {
   color: var(--color-text-secondary);
 }
 
-// Removed lines, each with Undo, under the lines until the next price.
-.removed-notes {
-  margin: var(--space-3) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
 .empty {
   padding-block: var(--space-6);
   text-align: center;

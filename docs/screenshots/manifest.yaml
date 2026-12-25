@@ -8,7 +8,7 @@ screenshots:
     state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-09-01T06:00:00Z and one held release, with What you can price open.
     viewport: 1280
     theme: light
-    alt: "The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, and addresses and jobs, closed with their answers."
+    alt: "The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, tools and addresses, and bulk jobs and the Admin role, closed with their answers."
     usedIn:
       - docs/deployment/azure.md
       - docs/deployment/first-run.md

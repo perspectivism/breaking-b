@@ -17,6 +17,7 @@ public sealed record LocationResponse(
     [property: Description("The five digits looked up.")] string Zip,
     [property: Description("The postal abbreviation of the state.")] string? State,
     [property: Description("The Medicare contractor's number.")] string? Contractor,
+    [property: Description("The company that is the Medicare contractor, from CMS's list of them; null for a number the list does not explain.")] string? ContractorName,
     [property: Description("The Medicare locality's number.")] string? Locality,
     [property: Description("For ambulances: urban, rural or super_rural.")] string? Area,
     [property: Description("Why it was not found, from the reason-code catalog.")] ReasonBody? Reason,
@@ -41,7 +42,7 @@ public sealed class LocationService(Snapshots snapshots)
         var five = zip[..5];
         var (place, reason) = snapshots.Require().Locate(five, body.Date ?? today);
         return (place is not null
-            ? new LocationResponse("found", five, place.State, place.Contractor, place.Locality, place.Area, null, [])
-            : new LocationResponse(reason!.Code == ReasonCodes.ZipUnknown ? "notFound" : "noData", five, null, null, null, null, new ReasonBody(reason.Code, reason.Text), []), []);
+            ? new LocationResponse("found", five, place.State, place.Contractor, MedicareContractors.NameOf(place.Contractor), place.Locality, place.Area, null, [])
+            : new LocationResponse(reason!.Code == ReasonCodes.ZipUnknown ? "notFound" : "noData", five, null, null, null, null, null, new ReasonBody(reason.Code, reason.Text), []), []);
     }
 }

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Api, type LoadWhat, type Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
+import { allFrom, firstOffered, pricedEarlier } from '../shared/price-years';
 import { Said } from '../shared/said';
 import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
@@ -24,6 +25,19 @@ const stages: Readonly<Partial<Record<string, string>>> = {
   staged: 'ready to publish',
   validated: 'checked',
 };
+
+/** The first day of the years offered: what a file says of days before it helps no claim. */
+const firstDay = `${String(firstOffered)}-01-01`;
+
+/** Dates of service from the first year offered; a file in use until the next one has no last day. */
+function spanText(span: Schemas['ReadySpan']): string {
+  const from = span.from < firstDay ? firstDay : span.from;
+  return span.to >= '9999'
+    ? `${from} and later`
+    : from === span.to
+      ? from
+      : `${from} to ${span.to}`;
+}
 
 /** Said of a dataset with no dates to price. */
 const none = 'no dates yet';
@@ -85,6 +99,9 @@ interface Dataset {
         } @else {
           <p class="hint">Every {{ year() }} rate Medicare has published is loaded or waiting.</p>
         }
+        @if (year() < allFrom) {
+          <p class="hint">{{ pricedEarlier }}</p>
+        }
         <ng-container *ngTemplateOutlet="feedback; context: { $implicit: 'all' }" />
       </section>
     }
@@ -123,7 +140,7 @@ interface Dataset {
         <h2 [id]="'data-' + d.dataset">{{ d.title }}</h2>
         <p>
           <app-status [kind]="d.ready === none ? 'muted' : 'neutral'">{{
-            d.ready === none ? 'No dates loaded yet' : 'Dates you can price: ' + d.ready
+            d.ready === none ? 'No dates loaded yet' : 'Loaded for dates of service: ' + d.ready
           }}</app-status>
         </p>
         <!-- The files behind it, folded: most people only need the dates above and the year's one button. -->
@@ -268,9 +285,14 @@ export class MedicareData {
   protected readonly reason = loadReason;
   protected readonly chosenYear = signal<number | null>(null);
 
-  /** Every year listed, newest first. */
+  protected readonly allFrom = allFrom;
+  protected readonly pricedEarlier = pricedEarlier;
+
+  /** The years worth loading, newest first: Medicare still lists files of years no claim can be priced for (ADR 0066). */
   protected readonly years = computed(() =>
-    [...new Set((this.catalog()?.items ?? []).map((i) => Number(i.year)))].sort((a, b) => b - a),
+    [...new Set((this.catalog()?.items ?? []).map((i) => Number(i.year)))]
+      .filter((y) => y >= firstOffered)
+      .sort((a, b) => b - a),
   );
 
   /** What Load all asks for in the year shown: every release still to load, each once (ING-23, ADR 0045). */
@@ -297,14 +319,11 @@ export class MedicareData {
     return [...byDataset]
       .map(([dataset, items]) => {
         const years = [...new Set(items.map((i) => Number(i.year)))].sort((a, b) => b - a);
-        const spans = catalog.ready.filter((s) => s.dataset === dataset);
+        const spans = catalog.ready.filter((s) => s.dataset === dataset && s.to >= firstDay);
         return {
           dataset,
           title: items[0].title,
-          ready:
-            spans.length > 0
-              ? spans.map((s) => (s.from === s.to ? s.from : `${s.from} to ${s.to}`)).join(', ')
-              : none,
+          ready: spans.length > 0 ? spans.map(spanText).join(', ') : none,
           years: years.map((year) => {
             const inYear = items.filter((i) => Number(i.year) === year);
             return { year, items: inYear, load: [...new Set(inYear.flatMap((i) => i.load))] };

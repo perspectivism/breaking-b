@@ -86,7 +86,8 @@ Nothing can check this part automatically. For each payment system in [`docs/pay
 2. Compare them with the system's document, its rules in [`data/rules/rules.json`](../../data/rules/rules.json) and its code. List each difference in `progress.md`: what changed, from when, its source, and whether it changes a price.
 3. Build each change that alters a price, effective from its date, as a step in the math. Check how it combines with the other adjustments, and what it does to the patient's share.
 4. If a change cannot be built in time, or its source is unclear, add it to the system's `MethodChanges` as not implemented, so dates from then on are not priced by the old method, and record it in open items and [known limitations](../../docs/known-limitations.md).
-5. Record decisions in an architecture decision record (ADR), as [0053](../../docs/adr/0053-opps-2027.md) and [0054](../../docs/adr/0054-asc-2027.md) do for 2027.
+5. Check CMS's [list of Medicare contractors](https://www.cms.gov/medicare/medicare-contracting/medicare-administrative-contractors/who-are-the-macs). If a jurisdiction changed hands, update the names in [`MedicareContractors.cs`](../../src/BreakingB.Pricing/Contract/MedicareContractors.cs) with the date you read it.
+6. Record decisions in an architecture decision record (ADR), as [0053](../../docs/adr/0053-opps-2027.md) and [0054](../../docs/adr/0054-asc-2027.md) do for 2027.
 
 ## Y5. Tests, docs and gate
 

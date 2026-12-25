@@ -38,7 +38,7 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_validation_findings_total` | Dataset, check, severity: critical or warning ([decision 0060](../adr/0060-change-checks-report.md)) |
 | `breakingb_ref_rows` | Table |
 | `breakingb_bundle_published` |  |
-| `breakingb_snapshot_info` | Bundle |
+| `breakingb_snapshot_bundle` |  |
 | `breakingb_ai_requests_total`, `breakingb_ai_duration_seconds` | Role, outcome |
 | `breakingb_ai_tokens_total` | Role, type |
 | `breakingb_ai_searches_total` | Role |
@@ -71,7 +71,7 @@ Each links a runbook in `docs/runbooks/`.
 | Validation failure | A release fails its checks and is held | Warning |
 | Release held | Held for over an hour | Warning |
 | Publication failed | Any publish transaction fails | Critical |
-| Pods disagree | Pods serve different bundles for 15 minutes | Critical |
+| Pods disagree | Two pods serve different bundles for 15 minutes | Critical |
 | Error rate | Over 2 percent server errors for 10 minutes | Critical |
 | Latency | Pricing over twice its [target](non-functional-requirements.md#design-values) for 15 minutes | Warning |
 | Crash loop | Over 3 restarts in 15 minutes in the release's namespace | Critical |

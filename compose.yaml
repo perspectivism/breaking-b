@@ -144,6 +144,7 @@ services:
       Authentication__Development__Roles__1: User
       ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=breakingb_api;SSL Mode=Disable;Maximum Pool Size=15
       Prometheus__Url: http://prometheus:9090
+      Status__GrafanaUrl: http://127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}/grafana/
     networks: [data, outside, telemetry]
     ports:
       - "127.0.0.1:${BREAKINGB_APP_PORT:-8080}:8080"

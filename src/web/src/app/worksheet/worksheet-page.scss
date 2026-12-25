@@ -42,8 +42,7 @@ h2 {
   font-size: var(--font-size-large);
 }
 
-.buttons,
-.edits {
+.buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -248,7 +247,7 @@ h2 {
   margin-block-end: var(--space-4);
 }
 
-// Add a line, and the edits.
+// Add a line keeps its own width.
 .bar {
   display: flex;
   flex-wrap: wrap;

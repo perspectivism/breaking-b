@@ -10,6 +10,8 @@ public sealed record IngestionSettings
 
     // Hospital and surgical center rates move a little every quarter: from April to October 2026, up to 0.9 percent of
     // them more than doubled or halved, mostly drugs and new services.
+    // The payment rule's addenda change once a year, so they move more than a quarter's file: from the 2026 final rule to
+    // the 2027 one, up to 3.5 percent of a table's amounts more than doubled or halved.
     // Drug prices move more than the rest. From April 2023 to October 2026, up to 2.8 percent of the
     // limits in a quarter more than doubled or halved, and up to 11 percent moved over 25 percent.
     // Only the shares are measured; the limits an Admin sets on the Settings page apply to these datasets too.
@@ -18,6 +20,7 @@ public sealed record IngestionSettings
         ["asc"] = new PublicationBounds { ExtremeShare = 2 },
         ["opps"] = new PublicationBounds { ExtremeShare = 2 },
         ["opps-apc"] = new PublicationBounds { ExtremeShare = 2 },
+        ["opps-rule"] = new PublicationBounds { ExtremeShare = 5 },
         ["part-b-drugs"] = new PublicationBounds { ExtremeShare = 4, LargeChangeShare = 15 },
     };
 

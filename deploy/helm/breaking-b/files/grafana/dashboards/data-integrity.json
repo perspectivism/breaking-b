@@ -434,7 +434,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (service_instance_id, bundle) (breakingb_snapshot_info)",
+          "expr": "max by (service_instance_id) (breakingb_snapshot_bundle)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,

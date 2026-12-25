@@ -29,14 +29,20 @@ export function pricingAnswer(
   };
 }
 
+/** Releases in use whose changes an Admin must keep or roll back: a smaller change needs nobody, so it warns nowhere here. */
+export function undecided(status: AdminStatus): readonly Schemas['ReleaseFinding'][] {
+  return status.findings.filter((f) => f.waitsForDecision);
+}
+
 /** How many sets of files are in use, and what is wrong with any. */
 export function filesAnswer(status: AdminStatus): Answer {
   const items = status.datasets.items;
   const used = items.filter((d) => d.releases.length > 0).length;
   const held = items.filter((d) => d.heldSince).length;
+  const changed = undecided(status).length;
   const problem = [
     held > 0 && `${String(held)} on hold`,
-    status.findings.length > 0 && `${String(status.findings.length)} with large changes`,
+    changed > 0 && `${String(changed)} with large changes to decide on`,
   ]
     .filter((p) => p !== false)
     .join(', ');
@@ -63,7 +69,7 @@ export function aiAnswer(ai: AdminStatus['ai']): Answer {
 /** Sets of files with a problem first, then by title, so what needs a look is not at the end of a long table. */
 export function problemsFirst(status: AdminStatus): readonly Schemas['DatasetItem'][] {
   const problem = (d: Schemas['DatasetItem']) =>
-    d.heldSince || status.findings.some((f) => f.dataset === d.dataset) ? 0 : 1;
+    d.heldSince || undecided(status).some((f) => f.dataset === d.dataset) ? 0 : 1;
   return [...status.datasets.items].sort(
     (a, b) => problem(a) - problem(b) || a.title.localeCompare(b.title, 'en'),
   );

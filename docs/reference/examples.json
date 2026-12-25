@@ -4587,6 +4587,7 @@
         "zip": "00010",
         "state": "XX",
         "contractor": "0",
+        "contractorName": null,
         "locality": "0",
         "area": "",
         "reason": null,
@@ -4671,6 +4672,7 @@
         "zip": "00020",
         "state": null,
         "contractor": null,
+        "contractorName": null,
         "locality": null,
         "area": null,
         "reason": {
@@ -6439,9 +6441,11 @@
       "body": {
         "addresses": {
           "app": "http://localhost/",
+          "api": "http://localhost/api/v1",
           "apiDocs": "http://localhost/openapi/v1.json",
           "mcp": "http://localhost/mcp",
-          "grafana": null
+          "grafana": null,
+          "signIn": false
         },
         "datasets": {
           "bundleId": "1",
@@ -9538,7 +9542,8 @@
             "hasPrevious": true,
             "changedPassages": 1
           }
-        ]
+        ],
+        "autoDownload": true
       }
     }
   },

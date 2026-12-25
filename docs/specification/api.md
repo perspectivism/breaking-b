@@ -206,7 +206,7 @@ Optional request members:
 | --- | --- |
 | `compareDates`, `dateRange` | Historical comparison (EXP-07) |
 | `publishedAsOf` | Price as published on a day no later than today anywhere on Earth, the date at Coordinated Universal Time (UTC) plus 14 hours (ING-19) |
-| `referenceDates` | Accept an offered provisional date for each set (ENG-12) |
+| `referenceDates` | Accept the earlier rates offered for each set, by their date (ENG-12) |
 | `suppliedRate` on a line | Amount, what it represents, and source `user`, or `web_lookup` with a finding ID and no amount (ENG-13) |
 | `session` on a line | A label; lines sharing one were in the same session. Required where a [session rule](pricing-engine.md#scope-of-cross-line-rules) applies |
 | `bundleId` | Replay an earlier result exactly |

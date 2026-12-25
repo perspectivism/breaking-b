@@ -426,6 +426,12 @@ export function heldNext(release: Held): string {
                 choose Keep: it closes this warning, and you can still roll the release back later.
               </p>
             }
+            @if (r.status === 'published' && !r.findingsOpen && warned(r)) {
+              <p class="hint">
+                More of its prices or rows changed than usual. Prices use it, and nothing needs your
+                decision.
+              </p>
+            }
             @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
               <p class="hint">
                 It loads once its license is accepted: accept it on the
@@ -534,6 +540,10 @@ export class ReleasesPage {
     return check.severity === 'critical' || check.severity === 'warning'
       ? `${name} (${check.severity})`
       : name;
+  }
+
+  protected warned(release: Release): boolean {
+    return release.checks.some((c) => c.severity === 'warning' || c.severity === 'critical');
   }
 
   /** A failed check holds the release; a finding is critical, a warning, or for information only. */

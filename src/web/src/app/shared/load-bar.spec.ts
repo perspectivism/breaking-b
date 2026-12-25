@@ -60,6 +60,45 @@ describe('the load bar', () => {
     ]);
   });
 
+  it('says from the start that the year before comes next, and why [ADM-10] [ING-22]', async () => {
+    const page = await shown({ total: 35, checking: true, percent: 10, earlierYears: [2025] });
+    const year = String(new Date().getFullYear());
+    expect(page.querySelector('h2')?.textContent).toBe(
+      `Loading Medicare’s prices: ${year} now, 2025 next`,
+    );
+    expect(page.querySelector('progress')?.getAttribute('aria-label')).toBe(
+      `${year} prices loaded`,
+    );
+  });
+
+  it('tells price lists whose claims may still wait for rules from those that can be priced [ADM-10] [ENG-14]', async () => {
+    const systems = [
+      { system: 'dmepos', state: 'ready', minutesLeft: null, rulesLoading: false },
+      { system: 'opps', state: 'ready', minutesLeft: 5, rulesLoading: true },
+    ];
+    const page = await shown({ total: 35, checking: true, percent: 68, systems });
+    expect(page.querySelector('summary')?.textContent.trim()).toBe(
+      'All rates are in. Some claims wait for rules still loading.',
+    );
+    expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+      'You can price these now',
+      'Rates are in; Medicare’s claim rules are still loading',
+    ]);
+    expect([...page.querySelectorAll('li app-status')].map((l) => l.textContent.trim())).toEqual([
+      'Ready to price',
+      'Rates ready; rules in about 5 min',
+    ]);
+    TestBed.resetTestingModule();
+    const whole = await shown({
+      total: 35,
+      checking: true,
+      systems: [{ ...systems[1], minutesLeft: null, rulesLoading: false }],
+    });
+    expect(whole.querySelector('summary')?.textContent.trim()).toBe(
+      'All Medicare price lists are ready to use.',
+    );
+  });
+
   it('says that nothing can be priced yet, and when the first prices come [ADM-10] [ENG-14]', async () => {
     const page = await shown({
       total: 35,
@@ -159,7 +198,7 @@ describe('the load bar', () => {
     const earlier = { earlierYears: [2025], earlierPercent: 40 };
     const page = await shown({ ...over({ opps: 'license' }), ...earlier });
     expect(page.querySelector('progress')).not.toBeNull();
-    expect(line(page)).toContain('Medicare’s files for 2025 are still loading in the background.');
+    expect(line(page)).toContain('Medicare’s 2025 prices are loading now: 40% are in.');
   });
 
   it('puts the next step first during setup, and says what happens to the rest [ADM-10]', async () => {
@@ -202,7 +241,7 @@ describe('the load bar', () => {
       `${next} | Prices for Ambulatory surgical center load once their license is accepted.`,
     );
     expect((await during({}, true, { earlierYears: [2025], earlierPercent: 40 })).line).toBe(
-      `${next} | Medicare’s files for 2025 are still loading in the background.`,
+      `${next} | Medicare’s 2025 prices are loading now: 40% are in.`,
     );
     // Nothing can be priced before setup is finished, so it does not say so.
     expect((await during({})).line).toBe(next);
@@ -223,10 +262,16 @@ describe('the load bar', () => {
       earlierYears: [2025],
       earlierPercent: 40,
     });
-    // The bar goes on for them.
+    // The bar starts again for them, and says what is ready, what loads now and why.
+    const year = String(new Date().getFullYear());
+    expect(later.querySelector('h2')?.textContent).toBe(
+      `${year} prices are ready. Now loading 2025`,
+    );
     expect(later.querySelector('progress')?.value).toBe(40);
-    expect(later.textContent).toContain(
-      'Medicare’s files for 2025 are still loading in the background.',
+    expect(later.querySelector('progress')?.getAttribute('aria-label')).toBe('2025 prices loaded');
+    expect(later.querySelector('.step')?.textContent).toMatch(/Medicare’s 2025 files\s*40%/);
+    expect(line(later)).toBe(
+      `You can price ${year} claims now. Breaking B loads 2025 too, because Medicare accepts a claim for up to one year after the service; you can price those claims when this reaches 100%. Before 2026, only ambulance, equipment and supplies, and Part B drugs have prices here.`,
     );
     TestBed.resetTestingModule();
     const three = await shown({
@@ -235,7 +280,7 @@ describe('the load bar', () => {
       percent: 100,
       earlierYears: [2025, 2024, 2023],
     });
-    expect(three.textContent).toContain('Medicare’s files for 2023, 2024, and 2025 are still');
+    expect(three.textContent).toContain('Now loading 2023, 2024, and 2025');
   });
 
   it('gives the time left in whole minutes [ADM-10]', () => {

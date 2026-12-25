@@ -53,7 +53,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 **US-05 Price several lines together (EP-02).** As a biller, I price an encounter.
 
 - When one line cannot be priced, then the others are, and the total becomes a subtotal naming the missing line. (ENG-09)
-- When I remove a line and undo, then the earlier estimate is current again with no new request. (WS-07)
+- When I change a value and change it back, then the earlier estimate is current again with no new request. (WS-07)
 
 **US-06 Compare with my charge (EP-02).** As a biller, I enter a charge below the fee schedule amount. Then the result shows the cap where a lesser-of rule applies, and never says underpaid. (CHG-01, ADJ-09)
 

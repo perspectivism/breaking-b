@@ -136,7 +136,7 @@ export function nextClaim(ws: Worksheet): Worksheet {
   };
 }
 
-/** The fields tied to a code: a new code clears them in the same edit, so one undo restores them (WS-04). */
+/** The fields tied to a code: a new code clears them in the same edit (WS-04). */
 export const codeFields: readonly LineField[] = [
   'modifiers',
   'units',
@@ -182,7 +182,7 @@ export function today(now = new Date()): string {
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-// Edits. Each returns a new worksheet; the caller records it in the history.
+// Edits. Each returns a new worksheet.
 
 /** What a web rate was looked up for, besides the code: changing one stops using it (ENG-13). */
 const rateQualifiers = ['modifiers', 'dateOfService', 'zip'] as const;
@@ -255,10 +255,6 @@ export function nextLine(ws: Worksheet, fields: Partial<LineDraft> = {}): LineDr
     uploadMarked: last?.uploadMarked.includes('dateOfService') ? ['dateOfService'] : [],
     ...fields,
   });
-}
-
-export function addLine(ws: Worksheet, line: LineDraft): Worksheet {
-  return { ...ws, lines: [...ws.lines, line] };
 }
 
 export function insertLine(ws: Worksheet, line: LineDraft, index: number): Worksheet {

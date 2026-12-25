@@ -137,14 +137,53 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     public async Task Status_shows_the_addresses_and_the_dates_each_payment_system_can_price()
     {
         var page = await OpenAsync("/admin/status");
-        await page.OpenRowAsync("Addresses and jobs");
-        await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
+        // What each address is for comes first, with a request ready to run; an AI assistant has a page of its own.
+        await page.OpenRowAsync("Tools and addresses");
+        var tools = page.Locator("app-status-tools");
+        await Expect(tools.GetByRole(AriaRole.Heading)).ToHaveTextAsync(["Connect your own program (REST API)", "Connect an AI assistant (MCP server)", "See how the system is running (Grafana)"]);
+        await Expect(tools).ToContainTextAsync("/api/v1");
+        await Expect(tools).ToContainTextAsync("Sign-in: none needed on this local instance.");
+        await Expect(tools).ToContainTextAsync("\"code\":\"E0100\"");
+        await Expect(tools).Not.ToContainTextAsync("YOUR_TOKEN");
+        await Expect(tools.GetByRole(AriaRole.Link, new() { Name = "How to connect one" })).ToHaveAttributeAsync("href", "/connect-ai");
+        await Expect(tools).ToContainTextAsync("This instance has no Grafana address set.");
+        await page.OpenRowAsync("Bulk jobs and Admin role");
         await page.OpenRowAsync("What you can price");
         var dates = page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" });
         await Expect(dates.GetByRole(AriaRole.Row)).Not.ToHaveCountAsync(1);
         // Opening one row leaves the others as they were.
-        await Expect(page.GetByText("/mcp", new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(tools).ToContainTextAsync("/api/v1");
         await Expect(page.GetByText("1 of Medicare's files is on hold and may need you.", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    // Documents download after every price file, so a new instance has none for a while: the page says so, shows them as
+    // they come in, and leaves out AI analyses while AI is off (AI-06).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "AI-06")]
+    public async Task Documents_that_have_not_come_yet_are_explained(int width)
+    {
+        var page = await OpenAsync("/admin/status");
+        await page.SetViewportSizeAsync(width, 800);
+        var auto = true;
+        await page.RouteAsync("**/api/v1/admin/documents", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = $$"""{"documents":[],"autoDownload":{{(auto ? "true" : "false")}}}""",
+        }));
+        await page.GotoAsync("/admin/documents");
+        await Expect(page.GetByText("They download last, after all of Medicare’s price files", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Analyses" })).ToHaveCountAsync(0);
+        Assert.False(await page.OverflowsAsync());
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"documents-none-{width}.png") });
+        }
+
+        auto = false;
+        await page.ReloadAsync();
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Turn them on in Settings, under Data updates" })).ToHaveAttributeAsync("href", "/admin/settings");
     }
 
     // A long page is a list of rows, each with its answer: every row opens from the keyboard, none closes another, and
@@ -1229,6 +1268,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                 await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(0);
             }
 
+            // Also when the filter changes in the same moment as a row closes, before the browser has told the page of it.
+            await page.OpenRowAsync("Ambulance fee schedule: Synthetic place 10");
+            await page.GetByLabel("Show").EvaluateAsync("s => { document.querySelector('app-fold > details[open] > summary').click(); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); }");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Ambulance fee schedule: Synthetic place 10", Exact = true })).ToBeVisibleAsync();
+            await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(0);
+            await page.GetByLabel("Show").SelectOptionAsync("held");
+
             await Expect(release).ToHaveCountAsync(0);
         }
         finally
@@ -1558,7 +1604,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Finish setup" }).ClickAsync();
         await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
         await Expect(admin).ToHaveURLAsync(new Regex("/$"));
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Getting Medicare’s prices ready|Medicare’s prices are ready to use|No prices are ready to use yet|\\d+ of \\d+ Medicare price lists (is|are) ready to use)$") })).ToBeVisibleAsync();
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^(Loading Medicare’s .*|\\d+ prices are ready\\. Now loading .*|Medicare’s prices are ready to use|No prices are ready to use yet|\\d+ of \\d+ Medicare price lists (is|are) ready to use)$") })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
 
         // Every license ticked was accepted.
@@ -1763,7 +1809,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
 
         await web.Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(TestContext.Current.CancellationToken);
         await start.ClickAsync();
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Loading Medicare’s \\d{4} prices$") })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.Locator("#main")).ToBeFocusedAsync();
         Assert.Equal(0, await admin.EvaluateAsync<double>("scrollY"));
         // One line says what can be priced, and the services are folded under it, so the bar leaves the first screen to the claim.
@@ -1831,7 +1877,7 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
 
         // The bar follows the load after a reload too, until it ends.
         await admin.ReloadAsync();
-        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Getting Medicare’s prices ready" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Loading Medicare’s \\d{4} prices$") })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…", new() { Timeout = 15_000 });
         await admin.Locator("#price").ClickAsync(new() { Force = true });
         var waits = admin.Locator("app-price-panel").GetByRole(AriaRole.Alert);
@@ -1869,13 +1915,13 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await admin.RouteAsync("**/api/v1/admin/setup/progress", route => route.FulfillAsync(new()
         {
             ContentType = "application/json",
-            Body = $$"""{"files":9,"done":2,"total":2,"percent":100,"minutesLeft":null,"current":null,"saving":false,"checking":true,"earlierYears":{{earlier}},"earlierPercent":40,"nextYear":null,"systems":[{"system":"dmepos","state":"ready","minutesLeft":null,"reason":null}]}""",
+            Body = $$"""{"files":9,"done":2,"total":2,"percent":100,"minutesLeft":null,"current":null,"saving":false,"checking":true,"earlierYears":{{earlier}},"earlierPercent":40,"nextYear":null,"systems":[{"system":"dmepos","state":"ready","minutesLeft":null,"reason":null,"rulesLoading":false}]}""",
         }));
         foreach (var years in new[] { "[2025]", "[]" })
         {
             earlier = years;
             await admin.ReloadAsync();
-            await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Medicare’s prices are ready to use" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(admin.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex(years == "[]" ? "^Medicare’s prices are ready to use$" : @"^\d{4} prices are ready\. Now loading 2025$") })).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(bar).ToHaveCountAsync(years == "[]" ? 0 : 1);
             await Expect(dismiss).ToHaveCountAsync(years == "[]" ? 1 : 0);
             if (Environment.GetEnvironmentVariable("LOOK") is { } ready)

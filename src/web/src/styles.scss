@@ -451,7 +451,12 @@ main.drawing > * {
 
 // What the ZIP code lookup says keeps room for its longest text, so nothing below it moves when the answer comes.
 .zip-where {
-  min-height: 3.25rem;
+  min-height: 4.25rem;
+
+  // As lines of their own, they are spaced like the hints beside them.
+  > div > .hint {
+    display: block;
+  }
 }
 
 @media (width < 48rem) {

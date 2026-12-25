@@ -266,24 +266,28 @@ export class JobPage implements OnInit {
   }
 
   // An 837I job lists every claim, so the reviewer can confirm each CCN found from the billing provider's NPI (EDI-02).
-  private async readReview(after: number): Promise<void> {
+  private async reviewPage(
+    after: number,
+  ): Promise<{ claims: readonly Schemas['JobClaimBody'][]; next: number | null }> {
     const flaggedOnly = this.job()?.format !== '837i';
     const page = await firstValueFrom(this.api.claims(this.id(), after, flaggedOnly));
-    this.flagged.set(after === 0 ? page.claims : [...this.flagged(), ...page.claims]);
-    this.moreFlagged.set(page.next === null ? null : Number(page.next));
+    return { claims: page.claims, next: page.next === null ? null : Number(page.next) };
   }
 
-  /** The claims shown so far, read again: past the first page too, so that none moves away from the person at it. */
+  /**
+   * The claims shown so far, read again: past the first page too, and shown only once all are read, so that none moves
+   * away from the person at it.
+   */
   private async readReviewAgain(): Promise<void> {
     const last = this.flagged().at(-1)?.claim;
-    await this.readReview(0);
-    for (
-      let more = this.moreFlagged();
-      last !== undefined && more !== null && more < Number(last);
-      more = this.moreFlagged()
-    ) {
-      await this.readReview(more);
+    let { claims, next } = await this.reviewPage(0);
+    while (last !== undefined && next !== null && next < Number(last)) {
+      const page = await this.reviewPage(next);
+      claims = [...claims, ...page.claims];
+      next = page.next;
     }
+    this.flagged.set(claims);
+    this.moreFlagged.set(next);
   }
 
   /** Skipped claims, a page at a time (BULK-02). */
@@ -296,7 +300,9 @@ export class JobPage implements OnInit {
   protected async moreClaims(): Promise<void> {
     const after = this.moreFlagged();
     if (after !== null) {
-      await this.readReview(after);
+      const page = await this.reviewPage(after);
+      this.flagged.set([...this.flagged(), ...page.claims]);
+      this.moreFlagged.set(page.next);
     }
   }
 
@@ -387,13 +393,20 @@ export class JobPage implements OnInit {
     bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
-  /** Whether what was typed may be dropped: asked before the page, or the open claim, is left (DSN-09). */
+  /** Whether what was typed may be dropped: asked before the page is left (DSN-09). */
   mayLeave(): boolean | Promise<boolean> {
     return this.leave().ask();
   }
 
   protected async edit(claim: Schemas['JobClaimBody']): Promise<void> {
-    if (!(await this.mayLeave())) {
+    const open = `claim ${String(this.editing()?.claim)}`;
+    const close = await this.leave().ask({
+      heading: `Close ${open} without saving?`,
+      text: `What you typed in ${open} is not saved. Closing it drops that.`,
+      stay: 'Keep editing',
+      go: 'Close without saving',
+    });
+    if (!close) {
       return;
     }
     this.notice.set(null);
@@ -515,7 +528,14 @@ export class JobPage implements OnInit {
   }
 
   protected async priceAll(): Promise<void> {
-    if (!(await this.mayLeave())) {
+    const open = `claim ${String(this.editing()?.claim)}`;
+    const price = await this.leave().ask({
+      heading: `Price all without saving ${open}?`,
+      text: `What you typed in ${open} is not saved, so it is priced as it was. Once pricing starts, no claim in this job can be edited.`,
+      stay: 'Keep editing',
+      go: 'Price without saving',
+    });
+    if (!price) {
       return;
     }
     this.editing.set(null);

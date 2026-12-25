@@ -108,8 +108,12 @@
                           @if (l.location.locality) {
                             · locality {{ l.location.locality }}
                           }
-                          @if (l.location.contractor) {
-                            · contractor {{ l.location.contractor }}
+                          @if (l.location.contractorName) {
+                            · Medicare contractor: {{ l.location.contractorName }} ({{
+                              l.location.contractor
+                            }})
+                          } @else if (l.location.contractor) {
+                            · Medicare contractor {{ l.location.contractor }}
                           }
                         </span>
                       } @else if (l.location.reason?.reason === "still_loading") {
@@ -388,10 +392,7 @@
         (lookupRequested)="lookUp($event.phrase, $event.items)"
         (loadRequested)="store.loadData($event)"
       />
-      <p class="visually-hidden" role="status" aria-atomic="false">
-        <span>{{ appeared() }}</span>
-        <span>{{ appendix() ? " " + appendix() : "" }}</span>
-      </p>
+      <p class="visually-hidden" role="status">{{ appeared() }}</p>
       @if (worksheet().lines.length === 0) {
         <div class="empty fade">
           <svg viewBox="0 0 120 92" aria-hidden="true">
@@ -1059,61 +1060,17 @@
           </fieldset>
         }
       }
-      <!-- A removed line leaves the table at once; until the next price, the note offers it back (WS-07). -->
-      @if (store.removed().length > 0) {
-        <ul class="removed-notes note" aria-label="Removed lines">
-          @for (r of store.removed(); track r.line.key) {
-            <!-- Undo comes first, so each note's Undo is in the same place whatever the note says. -->
-            <li>
-              <button
-                type="button"
-                class="link"
-                [attr.aria-disabled]="locked()"
-                [id]="'undo-remove-' + r.line.key"
-                [attr.aria-label]="'Undo removing line ' + (r.index + 1) + ', ' + summary(r.line)"
-                (click)="bringBack(r.line.key, $event)"
-              >
-                Undo
-              </button>
-              Line {{ r.index + 1 }} removed: {{ summary(r.line) }}.
-            </li>
-          }
-        </ul>
-      }
     </section>
 
-    <!-- Every button keeps its place, dimmed while it has nothing to do, so steady presses stay on one button and typing moves
-     nothing (WS-07). Restore joins them with the first estimate. -->
     <div class="bar">
-      <button id="add-line" type="button" [attr.aria-disabled]="locked()" (click)="addBlank()">
+      <button
+        id="add-line"
+        type="button"
+        [attr.aria-disabled]="locked()"
+        (click)="addBlank($event)"
+      >
         Add a line
       </button>
-      <div class="edits" role="group" aria-label="Edits">
-        <button
-          id="edits-undo"
-          type="button"
-          [attr.aria-disabled]="!store.canUndo() || locked()"
-          (click)="undoEdit($event)"
-        >
-          Undo
-        </button>
-        <button
-          type="button"
-          [attr.aria-disabled]="!store.canRedo() || locked()"
-          (click)="redoEdit($event)"
-        >
-          Redo
-        </button>
-        @if (store.priced()) {
-          <button
-            type="button"
-            [attr.aria-disabled]="!store.markers().pending || locked()"
-            (click)="restoreInputs($event)"
-          >
-            Restore last priced inputs
-          </button>
-        }
-      </div>
     </div>
   </div>
   <!-- The panel stays in view, so the way to the next claim does too (WS-07, WS-09). -->
@@ -1126,7 +1083,7 @@
 
 <!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
 @defer (on idle) {
-  <app-results [priced]="store.priced()" [current]="store.current()" (next)="clear($event)" />
+  <app-results [priced]="store.shown()" [current]="store.current()" (next)="clear($event)" />
 } @placeholder {
   <section class="estimate" aria-labelledby="estimate-heading">
     <h2 id="estimate-heading">Estimate</h2>

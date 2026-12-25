@@ -239,13 +239,18 @@
                     >
                       {{ mathOpen().has(key) ? "Hide the math" : "Show the math"
                       }}<span class="visually-hidden">
-                        of {{ r.controlNumber }}, line {{ r.priced?.line }}</span
+                        of {{ r.controlNumber }}, line {{ r.priced?.line
+                        }}{{ c && comparisons(r).length > 1 ? ", " + comparisonName(c) : "" }}</span
                       >
                     </button>
                   }
                 </ng-template>
-                <tr role="row" [class.striped]="odd">
-                  <th role="rowheader" scope="row" data-label="Claim and date of service">
+                <tr role="row" [class.striped]="odd" [class.further]="!first">
+                  <th
+                    role="rowheader"
+                    scope="row"
+                    [attr.data-label]="first ? 'Claim and date of service' : null"
+                  >
                     @if (first) {
                       {{ r.controlNumber ?? "—" }}
                       @for (part of place(r); track part) {
@@ -267,7 +272,9 @@
                     }
                   </td>
                   <td role="cell" class="amount" data-label="Billed">
-                    {{ first ? money(r.remittance?.charge ?? r.priced?.charge) : "" }}
+                    @if (first) {
+                      {{ money(r.remittance?.charge ?? r.priced?.charge) }}
+                    }
                   </td>
                   @let paid = payment(r, c);
                   <td role="cell" class="amount" data-label="Estimated payment">

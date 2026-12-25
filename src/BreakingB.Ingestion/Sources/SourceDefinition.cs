@@ -69,9 +69,10 @@ public sealed partial class SourceDefinition
             return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal).Replace(",", ", ", StringComparison.Ordinal)}.";
         }
 
-        if (inner is SyntaxErrorException && inner.Message.Contains(" tab ", StringComparison.Ordinal) && TabIndent().Match(yaml) is { Success: true } tab)
+        // The parser gives the line its block starts, not the tab's.
+        if (inner is SyntaxErrorException && inner.Message.Contains(" tab ", StringComparison.Ordinal) && TabLine(yaml) is { } tab)
         {
-            return $"The source definition is not valid at line {yaml.AsSpan(0, tab.Index).Count('\n') + 1}: it is indented with a tab. Use spaces.";
+            return $"The source definition is not valid at line {tab}: it is indented with a tab. Use spaces.";
         }
 
         // The parser puts a name set nowhere at the line its block starts.
@@ -85,6 +86,7 @@ public sealed partial class SourceDefinition
             : DuplicateField().Match(inner.Message) is { Success: true } twice ? $"the field {twice.Groups[1].Value} is there twice."
             : inner is NullReferenceException ? "the field there is empty."
             : UnknownWord().Match(inner.Message) is { Success: true } word ? $"the field there does not take the word {word.Groups[1].Value}."
+            : NotTrueOrFalse().IsMatch(inner.Message) ? "the field there takes true or false."
             : inner is OverflowException || NotANumber().IsMatch(inner.Message) ? "the value there is not a number the field takes."
             : inner is FormatException && inner.Message.Contains(nameof(DateOnly), StringComparison.Ordinal) ? "a date there is not written as in 2026-12-01."
             : inner.Message.Contains("maximum depth", StringComparison.OrdinalIgnoreCase) || inner is MaximumRecursionLevelReachedException ? "it has lists or fields nested too deep."
@@ -95,8 +97,34 @@ public sealed partial class SourceDefinition
         return $"The source definition is not valid{line}: {said}";
     }
 
-    [GeneratedRegex(@"^ *\t", RegexOptions.Multiline)]
-    private static partial Regex TabIndent();
+    // The first line indented with a tab. One in the text of a value written over several lines belongs to that text.
+    private static int? TabLine(string yaml)
+    {
+        int? text = null;
+        foreach (var (index, line) in yaml.Split('\n').Index())
+        {
+            var indent = line.Length - line.TrimStart(' ').Length;
+            if (string.IsNullOrWhiteSpace(line) || indent > text)
+            {
+                continue;
+            }
+
+            if (line[indent] == '\t')
+            {
+                return index + 1;
+            }
+
+            text = TextFollows().IsMatch(line) ? indent : null;
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"[:-] +[|>][-+0-9]*\s*(#.*)?$")]
+    private static partial Regex TextFollows();
+
+    [GeneratedRegex("^The value \".*\" is not a valid YAML Boolean")]
+    private static partial Regex NotTrueOrFalse();
 
     [GeneratedRegex("^Duplicate key (.+)$")]
     private static partial Regex DuplicateField();

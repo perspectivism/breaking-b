@@ -50,7 +50,7 @@ public sealed partial class OperationsGauges : BackgroundService
         meter.CreateObservableGauge("breakingb.ai.daily_limit", () => Read(s => s.AiLimit), "{request}", "Today's web lookup request and search limits.");
         meter.CreateObservableGauge("breakingb.ai.evaluation", () => Read(s => s.Evaluations), "1", "Share of cases the latest evaluation run of each set, metric and role passed.");
         meter.CreateObservableGauge("breakingb.admin.assignments", () => Read(s => s.Admins), "{assignment}", "Admin role assignments in Entra; none when they cannot be read.");
-        meter.CreateObservableGauge("breakingb.snapshot.info", Snapshot, "{bundle}", "The bundle this pod prices with, as a label; always 1.");
+        meter.CreateObservableGauge("breakingb.snapshot.bundle", Snapshot, "{bundle}", "The bundle this pod prices with.");
         meter.CreateObservableGauge("breakingb.certificate.expiry", Certificate, "s", "Time until the web app's certificate expires, as its address serves it.");
     }
 
@@ -61,7 +61,7 @@ public sealed partial class OperationsGauges : BackgroundService
     {
         if (_snapshots.Current is { Bundle: { } bundle })
         {
-            yield return new Measurement<long>(1, new KeyValuePair<string, object?>("bundle", bundle.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            yield return new Measurement<long>(bundle);
         }
     }
 

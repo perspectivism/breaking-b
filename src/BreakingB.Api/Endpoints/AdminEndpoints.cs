@@ -59,7 +59,7 @@ public static class AdminEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Ask Foundry to propose a mapping for a release held by a layout change (AI-05)")
             .WithDescription("The proposal changes only how files are read. It is saved as a waiting source definition and tried on the release at once; an Admin approves or rejects it as any edit. 503 with reason when AI is unavailable.");
-        admin.MapGet("/documents", async (BreakingB.Ai.PolicyAnalyses analyses) => TypedResults.Ok(new DocumentsResponse(await analyses.DocumentsAsync())))
+        admin.MapGet("/documents", DocumentsAsync)
             .WithSummary("CMS documents Breaking B keeps, and how many passages of each newest version changed (AI-06)");
         admin.MapPost("/documents/{id}/analysis", AnalyzeAsync)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
@@ -122,7 +122,7 @@ public static class AdminEndpoints
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var reasons = await MissingPrices.ReadAsync(connection, today);
         return TypedResults.Ok(SetupProgress.Of(
-            load, engine.PricingDates(data), engine.Ready(data, today),
+            load, engine.PricingDates(data), engine.Ready(data, today), engine.Datasets,
             system => MissingPrices.Of(engine.Missing(data, today, system).Select(d => reasons.GetValueOrDefault(d, MissingPrices.Unpublished)))));
     }
 
@@ -223,6 +223,13 @@ public static class AdminEndpoints
         return TypedResults.Ok(await AdminStatus.ReadAsync(
             connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
             await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), await foundry.SignedInAsync(context.RequestAborted), clock));
+    }
+
+    private static async Task<Ok<DocumentsResponse>> DocumentsAsync(BreakingB.Ai.PolicyAnalyses analyses, NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+        return TypedResults.Ok(new DocumentsResponse(await analyses.DocumentsAsync(), settings.AutoDownload));
     }
 
     private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database, IConfiguration configuration)
@@ -905,7 +912,9 @@ public sealed record LandingPagesBody([property: Description("The new landing pa
 
 public sealed record MappingsResponse(IReadOnlyList<WaitingDefinition> Waiting);
 
-public sealed record DocumentsResponse(IReadOnlyList<BreakingB.Ai.DocumentBody> Documents);
+public sealed record DocumentsResponse(
+    IReadOnlyList<BreakingB.Ai.DocumentBody> Documents,
+    [property: System.ComponentModel.Description("Whether Breaking B downloads documents: each check does so last, after the price files, unless an Admin turned automatic downloads off.")] bool AutoDownload);
 
 public sealed record PolicyAnalysesResponse(IReadOnlyList<BreakingB.Ai.PolicyAnalysisBody> Analyses);
 

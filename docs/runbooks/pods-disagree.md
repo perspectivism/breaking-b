@@ -1,6 +1,6 @@
 # Pods disagree
 
-**Alert** `PodsDisagree`, critical: for 15 minutes, `api` pods have priced with different bundles.
+**Alert** `PodsDisagree`, critical: for 15 minutes, `api` pods have priced with different bundles. It needs two pods: an instance with one never raises it.
 
 Abbreviations: architecture decision record (ADR).
 

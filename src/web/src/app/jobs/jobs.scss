@@ -103,6 +103,17 @@
   margin-block: var(--space-1);
 }
 
+// The fields may scroll sideways in their box; what a line needs wraps to the box and stays in view.
+.edit-box {
+  container-type: inline-size;
+}
+
+.line-needs {
+  position: sticky;
+  inset-inline-start: 0;
+  max-inline-size: calc(100cqi - 4rem);
+}
+
 .edit input {
   width: 100%;
   min-width: 6rem;

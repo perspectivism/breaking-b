@@ -5,23 +5,24 @@ import { systemName } from '../results/view';
 import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
+import { StatusTools } from './status-tools';
 import { AdminApi, refusal } from './admin-api';
 import { Late } from './late';
 import { when } from '../shared/when';
 import { today } from '../worksheet/model';
 import { gaps, spansText } from './spans';
-import { aiAnswer, filesAnswer, pricingAnswer, problemsFirst } from './status-answers';
+import { aiAnswer, filesAnswer, pricingAnswer, problemsFirst, undecided } from './status-answers';
 
 /** How often a check someone asked for is followed, in milliseconds. */
 const followEvery = 5000;
 
 /**
  * The Status page (ADM-06): what to act on and the check for new files, then one row each for the dates of service that can
- * be priced, the files in use with their findings (ADR 0060), AI, and where the instance's parts are.
+ * be priced, the files in use with those that wait for a decision (ADR 0060), AI, what else works with this instance, and jobs.
  */
 @Component({
   selector: 'app-status-page',
-  imports: [Fold, Late, ReadFailed, RouterLink, Status],
+  imports: [Fold, Late, ReadFailed, RouterLink, Status, StatusTools],
   styleUrl: './admin.scss',
   template: `
     <h1 id="status-title" tabindex="-1">Status</h1>
@@ -142,18 +143,15 @@ const followEvery = 5000;
                     }
                     @for (f of findings(s, d.dataset); track f.release) {
                       <div>
-                        <app-status [kind]="f.severity === 'critical' ? 'critical' : 'caution'"
-                          >{{ f.severity === 'critical' ? 'Critical' : 'Warning' }}: large changes
-                          in {{ f.release }}</app-status
+                        <app-status kind="critical"
+                          >Critical: large changes in {{ f.release }}</app-status
                         >
-                        @if (f.waitsForDecision) {
-                          <a
-                            class="follow"
-                            routerLink="/admin/releases"
-                            [queryParams]="{ show: 'findings' }"
-                            >Keep it or roll it back</a
-                          >
-                        }
+                        <a
+                          class="follow"
+                          routerLink="/admin/releases"
+                          [queryParams]="{ show: 'findings' }"
+                          >Keep it or roll it back</a
+                        >
                       </div>
                     }
                   </th>
@@ -248,45 +246,35 @@ const followEvery = 5000;
         }
       </app-fold>
 
-      <app-fold name="status-addresses" heading="Addresses and jobs">
+      <app-fold name="status-tools" heading="Tools and addresses">
         <ng-container answer>
-          Links to the API, MCP server and Grafana. Bulk jobs: {{ s.jobs.queued }} queued,
-          {{ s.jobs.running }} running.
+          Connect your own program or an AI assistant, or see how the system is running.
         </ng-container>
-        <dl>
-          <dt>Web app</dt>
-          <dd class="mono">{{ s.addresses.app }}</dd>
-          <dt>API description</dt>
-          <dd class="mono">
-            <a [href]="s.addresses.apiDocs">{{ s.addresses.apiDocs }}</a>
-          </dd>
-          <dt>Model Context Protocol (MCP) server</dt>
-          <dd class="mono">{{ s.addresses.mcp }}</dd>
-          <dt>Grafana</dt>
-          <dd class="mono">
-            @if (s.addresses.grafana) {
-              <a [href]="s.addresses.grafana">{{ s.addresses.grafana }}</a>
-            } @else {
-              <span class="hint">Not set</span>
-            }
-          </dd>
-        </dl>
-        <ul>
-          <li>
-            Bulk jobs:
-            {{ s.jobs.queued }} queued, {{ s.jobs.running }} running.
-          </li>
-          <li>
-            Admin role:
-            {{
-              s.hasAdmin === null
-                ? 'Entra cannot be read'
-                : s.hasAdmin
-                  ? 'assigned'
-                  : 'no one holds it'
-            }}.
-          </li>
-        </ul>
+        <app-status-tools [addresses]="s.addresses" />
+      </app-fold>
+
+      <app-fold name="status-jobs" heading="Bulk jobs and Admin role">
+        <ng-container answer>
+          @let running = jobs(s);
+          {{ running }} {{ s.hasAdmin === null ? 'Who is an Admin cannot be read.' : '' }}
+          @if (s.hasAdmin === false) {
+            <app-status kind="caution">No one is an Admin.</app-status>
+          }
+        </ng-container>
+        <p>
+          {{ running }} Bulk jobs price whole claim files, in the order they come.
+          <a routerLink="/jobs">Open Bulk jobs</a>
+        </p>
+        <p>
+          {{
+            s.hasAdmin === null
+              ? 'Breaking B cannot read from Microsoft Entra who holds the Admin role.'
+              : s.hasAdmin
+                ? 'Someone holds the Admin role, which these pages need.'
+                : 'No one holds the Admin role, which these pages need.'
+          }}
+          <a routerLink="/admin/roles">Open Roles</a>
+        </p>
       </app-fold>
       <!-- What was read stays, with its open rows: one failed reading says so and is tried again. -->
       <app-late [late]="failed()" />
@@ -412,9 +400,16 @@ export class StatusPage {
     pricingAnswer(status, today(), systemName);
   protected readonly aiState = (status: Schemas['AdminStatus']) => aiAnswer(status.ai);
 
-  /** What the checks of a dataset's releases in use found: each is published; critical ones wait for a decision. */
+  /** A dataset's releases in use that wait for an Admin's decision; smaller changes are on the Releases page (ADR 0060). */
   protected findings(status: Schemas['AdminStatus'], dataset: string): Schemas['ReleaseFinding'][] {
-    return status.findings.filter((f) => f.dataset === dataset);
+    return undecided(status).filter((f) => f.dataset === dataset);
+  }
+
+  protected jobs(status: Schemas['AdminStatus']): string {
+    const [queued, running] = [Number(status.jobs.queued), Number(status.jobs.running)];
+    return queued + running === 0
+      ? 'No bulk job is running.'
+      : `Bulk jobs: ${String(running)} running, ${String(queued)} waiting.`;
   }
 
   /** Datasets by the titles the Data in use table shows. */

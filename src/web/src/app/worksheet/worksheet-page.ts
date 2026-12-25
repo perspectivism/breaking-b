@@ -60,7 +60,7 @@ import {
   type WorksheetField,
   years,
 } from './model';
-import { andList, fieldChanges, fieldNames, orList, sameLines } from './edit-words';
+import { andList, fieldNames, orList } from './edit-words';
 import { WorksheetStore } from './worksheet-store';
 
 /** Fields a line shows only when its code needs them (WS-02). */
@@ -73,8 +73,6 @@ const labels: Record<Conditional, string> = {
   patients: 'Patients on the trip',
 };
 
-/** How long steady presses on a note's Undo, put under the pointer on purpose, are held back: double-click speed. */
-const noteHold = 300;
 /** How much of a copy shows below the window's edge after Duplicate, in pixels. */
 const copyShown = 80;
 /** How much of a copy showing already counts as a sign of it, in pixels. */
@@ -348,9 +346,7 @@ export class WorksheetPage {
           }, 1000);
         }
         const number = (key: string) => String(lines.findIndex((l) => l.key === key) + 1);
-        const leading = this.leading;
-        const said = leading ? [leading] : [];
-        this.leading = '';
+        const said: string[] = [];
         for (const [key, item] of news) {
           const names = added.filter((f) => f.key === key).map((f) => f.name);
           said.push(
@@ -378,10 +374,7 @@ export class WorksheetPage {
           );
         }
         if (said.length > 0) {
-          this.say(said.join(' '), news.size === 0 && !leading);
-          if (leading) {
-            this.joinable = true;
-          }
+          this.say(said.join(' '));
         }
       });
     });
@@ -545,7 +538,11 @@ export class WorksheetPage {
 
   // Adding and changing lines.
 
-  protected addBlank(): void {
+  protected addBlank(event: Event): void {
+    // Focus can have come here from a button just pressed, whose second press adds nothing.
+    if (this.justPressed(event)) {
+      return;
+    }
     const line = nextLine(this.worksheet());
     this.store.edit((ws) => ({ ...ws, lines: [...ws.lines, line] }));
     setTimeout(() => document.getElementById(this.id('code', line.key))?.focus());
@@ -553,7 +550,7 @@ export class WorksheetPage {
 
   protected setCode(key: string, value: string): void {
     this.typing('code', key);
-    this.store.edit((ws) => setCode(ws, key, value.trim().toUpperCase()), `code:${key}`);
+    this.store.edit((ws) => setCode(ws, key, value.trim().toUpperCase()));
   }
 
   protected set(key: string, field: LineField, value: string): void {
@@ -567,7 +564,7 @@ export class WorksheetPage {
               .map((m) => m.toUpperCase()),
           }
         : { [field]: value };
-    this.store.edit((ws) => setLine(ws, key, change), `${field}:${key}`);
+    this.store.edit((ws) => setLine(ws, key, change));
   }
 
   protected setWorksheet(
@@ -575,14 +572,12 @@ export class WorksheetPage {
     value: string,
   ): void {
     this.typing(field, null);
-    this.store.edit(
-      (ws) =>
-        field === 'zip'
-          ? setPlace(ws, { zip: value, state: '' })
-          : field === 'state'
-            ? setPlace(ws, { state: value.toUpperCase() })
-            : { ...ws, [field]: value },
-      field === 'setting' ? null : `ws:${field}`,
+    this.store.edit((ws) =>
+      field === 'zip'
+        ? setPlace(ws, { zip: value, state: '' })
+        : field === 'state'
+          ? setPlace(ws, { state: value.toUpperCase() })
+          : { ...ws, [field]: value },
     );
   }
 
@@ -593,23 +588,17 @@ export class WorksheetPage {
 
   protected setClinician(field: ClinicianField, value: string): void {
     this.typing(field, null);
-    this.store.edit(
-      (ws) => ({ ...ws, [field]: value }),
-      field === 'mipsPercent' ? 'ws:mipsPercent' : null,
-    );
+    this.store.edit((ws) => ({ ...ws, [field]: value }));
   }
 
   protected setDeductible(year: string, change: Partial<Deductible>): void {
     if (change.remaining !== undefined) {
       this.typing(`remaining-${year}`, null);
     }
-    this.store.edit(
-      (ws) => {
-        const before = ws.deductible[year] ?? { status: 'unknown', remaining: '' };
-        return { ...ws, deductible: { ...ws.deductible, [year]: { ...before, ...change } } };
-      },
-      change.remaining !== undefined ? `remaining:${year}` : null,
-    );
+    this.store.edit((ws) => {
+      const before = ws.deductible[year] ?? { status: 'unknown', remaining: '' };
+      return { ...ws, deductible: { ...ws.deductible, [year]: { ...before, ...change } } };
+    });
   }
 
   /** The field a year's amount left to pay is checked and refused as. */
@@ -641,11 +630,7 @@ export class WorksheetPage {
     const left = lines.length - 1;
     this.say(
       `Line ${String(at + 1)} removed${line ? `: ${this.summary(line)}` : ''}. ` +
-        `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left.` +
-        // A blank line leaves no note.
-        (this.store.removed().some((r) => r.line.key === key)
-          ? ' Undo is in the note under the lines.'
-          : ''),
+        `${left === 0 ? 'No lines' : left === 1 ? '1 line' : `${String(left)} lines`} left.`,
     );
     this.afterRender(() => {
       const now = this.worksheet().lines;
@@ -654,106 +639,7 @@ export class WorksheetPage {
     });
   }
 
-  /**
-   * Brings a removed line back, said for screen readers. While other notes remain, focus goes to the Undo that takes this
-   * one's place, put where the pressed one was, so several lines come back without moving the finger or the eye; after the
-   * last, focus goes to the line's code.
-   */
-  protected bringBack(key: string, event: Event): void {
-    // The next Undo is put under the pointer on purpose: steady presses there act at double-click speed.
-    if (this.locked() || this.justPressed(event, noteHold)) {
-      return;
-    }
-    const notes = this.store.removed();
-    const at = notes.findIndex((r) => r.line.key === key);
-    const note = at < 0 ? undefined : notes[at];
-    const pressedAt =
-      event.currentTarget instanceof Element
-        ? event.currentTarget.getBoundingClientRect().top
-        : null;
-    if (note) {
-      this.addNews(key, (n) => `Line ${n} restored: ${this.summary(note.line)}`);
-    }
-    this.holdNotes();
-    this.store.bringBack(key);
-    this.pressed(event);
-    this.afterRender(() => {
-      const rest = this.store.removed();
-      const next = rest.at(Math.min(at, rest.length - 1));
-      const undo = next && document.getElementById('undo-remove-' + next.line.key);
-      if (undo && pressedAt !== null) {
-        this.last.to = undo;
-        undo.focus({ preventScroll: true });
-        window.scrollBy(0, undo.getBoundingClientRect().top - pressedAt);
-        const box = undo.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > visibleBottom()) {
-          bringIntoView(undo);
-        }
-        pageMoved(noteHold);
-      } else {
-        this.moveTo(undo ?? document.getElementById('code-' + key));
-      }
-    });
-  }
-
-  /**
-   * Keeps the notes as tall as they were while the person works in them, so the page can always scroll the next Undo to
-   * where the pressed one was, even at the page's end. A pointer press elsewhere acts on what it pressed first: the notes
-   * give back their height only after its click. Focus moved elsewhere by a key gives it back at once.
-   */
-  private holdNotes(): void {
-    const list = document.querySelector<HTMLElement>('.removed-notes');
-    if (!list || list.style.minHeight) {
-      return;
-    }
-    list.style.minHeight = `${String(list.offsetHeight)}px`;
-    const outside = (target: EventTarget | null): boolean =>
-      !(target instanceof Node) || !list.contains(target);
-    const release = (): void => {
-      document.removeEventListener('pointerdown', down, true);
-      document.removeEventListener('focusin', focused);
-      const height = list.offsetHeight;
-      list.style.minHeight = '';
-      if (list.isConnected && list.offsetHeight !== height) {
-        pageMoved();
-      }
-    };
-    // A click comes after its pointer-up, on touch in a later task: the notes wait for it, or a moment, so the press
-    // acts on what was under it. A press that turns into scrolling has no click.
-    let timer = 0;
-    const clicked = (): void => {
-      document.removeEventListener('click', clicked, true);
-      clearTimeout(timer);
-      setTimeout(release);
-    };
-    const up = (event: PointerEvent): void => {
-      document.removeEventListener('pointerup', up, true);
-      document.removeEventListener('pointercancel', up, true);
-      if (event.type === 'pointercancel') {
-        setTimeout(release);
-      } else {
-        document.addEventListener('click', clicked, true);
-        timer = window.setTimeout(clicked, 400);
-      }
-    };
-    const down = (event: PointerEvent): void => {
-      if (outside(event.target)) {
-        document.removeEventListener('pointerdown', down, true);
-        document.removeEventListener('focusin', focused);
-        document.addEventListener('pointerup', up, true);
-        document.addEventListener('pointercancel', up, true);
-      }
-    };
-    const focused = (event: FocusEvent): void => {
-      if (outside(event.target)) {
-        release();
-      }
-    };
-    document.addEventListener('pointerdown', down, true);
-    document.addEventListener('focusin', focused);
-  }
-
-  /** A line as the notes and announcements name it: its code, modifiers, date of service and units. */
+  /** A line as announcements name it: its code, modifiers, date of service and units. */
   protected summary(line: LineDraft): string {
     const units = line.units.trim();
     return [
@@ -773,83 +659,17 @@ export class WorksheetPage {
   }
 
   /** Says something for screen readers, heard again even when it repeats (WS-06). */
-  private say(text: string, after = false): void {
-    // Fields that appear just after an Undo, Redo or Restore was said are added after it, once, so neither replaces the
-    // other. What is said is set in a later task, so the addition waits its turn behind it.
-    const now = Date.now();
-    if (after && this.joinable && now - this.saidAt < 1000) {
-      this.joinable = false;
-      const joined = this.turn;
-      setTimeout(() => {
-        if (joined === this.turn) {
-          this.appendix.set(text);
-        }
-      });
-      return;
-    }
-    this.joinable = false;
-    this.turn += 1;
-    this.saidAt = now;
-    this.appendix.set('');
+  private say(text: string): void {
     this.appeared.set('');
     setTimeout(() => {
       this.appeared.set(text);
     });
   }
 
-  /** When something was last said, and whether fields that appear next are added to it. */
-  private saidAt = 0;
-  private joinable = false;
-  /** Counts what was said, so an addition never joins a later message. */
-  private turn = 0;
-  /** Added to what was said, in a node of its own: the region is not atomic, so only the new text is read. */
-  protected readonly appendix = signal('');
-
-  /**
-   * Says what an edit that is not typing did: the lines it took away at once, then a line it brought back with its
-   * fields, once they are known.
-   */
-  private sayLines(
-    before: readonly LineDraft[],
-    came: 'restored' | ((key: string) => 'restored' | 'added'),
-    first: string,
-  ): void {
-    const after = this.worksheet().lines;
-    // A line a note offers back is named as the note names it.
-    const offered = new Map(this.store.removed().map((r) => [r.line.key, r.line]));
-    const gone = before
-      .map((line, i) => ({ line, n: i + 1 }))
-      .filter(({ line }) => !after.some((l) => l.key === line.key))
-      .map(
-        ({ line, n }) =>
-          `Line ${String(n)} removed: ${this.summary(offered.get(line.key) ?? line)}.`,
-      );
-    const coming = after.filter((line) => !before.some((l) => l.key === line.key));
-    for (const line of coming) {
-      const how = typeof came === 'string' ? came : came(line.key);
-      this.addNews(line.key, (n) => `Line ${n} ${how}: ${this.summary(line)}`);
-    }
-    // A priced line taken away is offered back in a note, as after Remove.
-    const noted = before.some(
-      (line) => offered.has(line.key) && !after.some((l) => l.key === line.key),
-    );
-    const now = [first, ...gone, noted ? 'Undo is in the note under the lines.' : '']
-      .filter((s) => s !== '')
-      .join(' ');
-    if (coming.length > 0) {
-      this.leading = now;
-    } else if (now) {
-      this.say(now);
-      this.joinable = true;
-    }
-  }
-
-  /** What to say for a line restored, copied or added, by key, once its fields are known; given its number. */
+  /** What to say for a line copied or added, by key, once its fields are known; given its number. */
   private news = new Map<string, News>();
   /** Raised a second after news is held, so it is said even while the server is slow. */
   private readonly newsDue = signal(0);
-  /** Said before the next news: lines the Edits Undo or Redo took away. */
-  private leading = '';
   /** Raised when a field is left. */
   private readonly left = signal(0);
   /** The ZIP code and date last looked up. */
@@ -885,61 +705,6 @@ export class WorksheetPage {
       const box = search?.getBoundingClientRect();
       if (box && (box.top < 0 || box.bottom > visibleBottom())) {
         search?.scrollIntoView({ block: 'nearest' });
-      }
-    });
-  }
-
-  /** Undoes or redoes an edit. Lines that come or go are said, and the button stays where it was when lines above it change. */
-  protected undoEdit(event: Event): void {
-    this.step(event, 'undo');
-  }
-
-  protected redoEdit(event: Event): void {
-    this.step(event, 'redo');
-  }
-
-  private step(event: Event, way: 'undo' | 'redo'): void {
-    if (
-      this.locked() ||
-      this.justPressed(event) ||
-      !(way === 'undo' ? this.store.canUndo() : this.store.canRedo())
-    ) {
-      return;
-    }
-    const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-    const top = button?.getBoundingClientRect().top;
-    const before = this.worksheet();
-    // A line Redo brings back that a note offered was restored; one it adds again was added.
-    const offered = new Set(this.store.removed().map((r) => r.line.key));
-    if (way === 'undo') {
-      this.store.undo();
-    } else {
-      this.store.redo();
-    }
-    const done = way === 'undo' ? 'Undone' : 'Redone';
-    const changed = fieldChanges(before, this.worksheet());
-    this.sayLines(
-      before.lines,
-      (key) => (way === 'undo' || offered.has(key) ? 'restored' : 'added'),
-      changed.length > 0
-        ? `${done}: ${changed.join(', ')}.`
-        : sameLines(before.lines, this.worksheet().lines)
-          ? `${done}.`
-          : '',
-    );
-    this.afterRender(() => {
-      if (button && top !== undefined) {
-        const moved = button.getBoundingClientRect().top - top;
-        if (moved !== 0) {
-          window.scrollBy(0, moved);
-        }
-        const box = button.getBoundingClientRect();
-        if (box.top < 0 || box.bottom > visibleBottom()) {
-          button.scrollIntoView({ block: 'nearest' });
-        }
-        if (moved !== 0) {
-          pageMoved();
-        }
       }
     });
   }
@@ -998,20 +763,6 @@ export class WorksheetPage {
     }
   }
 
-  /** Discards pending edits; what came back or went is said, and focus goes to the Edits Undo, which can take it back. */
-  protected restoreInputs(event: Event): void {
-    if (this.locked() || this.justPressed(event) || !this.store.markers().pending) {
-      return;
-    }
-    const before = this.worksheet().lines;
-    this.store.restore();
-    this.pressed(event);
-    this.sayLines(before, 'restored', 'Last priced inputs restored.');
-    this.afterRender(() => {
-      this.moveTo(document.getElementById('edits-undo'));
-    });
-  }
-
   /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */
   protected insert(event: ClipboardEvent | DragEvent, key: string): void {
     const text =
@@ -1037,7 +788,6 @@ export class WorksheetPage {
       map.delete(id);
       return map;
     });
-    this.store.settle();
     this.setCode(key, next);
   }
 
@@ -1062,7 +812,6 @@ export class WorksheetPage {
   }
 
   protected leave(field: string, line: string | null): void {
-    this.store.settle();
     const id = this.id(field, line);
     afterPress(() => {
       this.touched.update((t) => new Set(t).add(id));

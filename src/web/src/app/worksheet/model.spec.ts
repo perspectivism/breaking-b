@@ -1,7 +1,5 @@
-import { record, redo, start, undo } from './history';
 import {
   type Worksheet,
-  addLine,
   duplicateLine,
   emptyWorksheet,
   inSetting,
@@ -10,7 +8,6 @@ import {
   newLine,
   nextLine,
   problems,
-  removeLine,
   request,
   setCode,
   setLine,
@@ -26,11 +23,9 @@ function sheet(...lines: Worksheet['lines']): Worksheet {
 }
 
 describe('Worksheet edits (WS-04)', () => {
-  it('clears the inputs tied to the old code in the same edit, so one undo restores them', () => {
+  it('clears the inputs tied to the old code in the same edit', () => {
     const first = sheet({ ...cane, charge: '80.00' });
-    let history = start(first);
-    history = record(history, setCode(history.present, cane.key, 'E0105'));
-    const changed = history.present.lines[0];
+    const changed = setCode(first, cane.key, 'E0105').lines[0];
     expect([changed.code, changed.modifiers, changed.units, changed.charge]).toEqual([
       'E0105',
       [],
@@ -38,7 +33,6 @@ describe('Worksheet edits (WS-04)', () => {
       '',
     ]);
     expect(changed.dateOfService).toBe('2026-05-01');
-    expect(undo(history).present).toBe(first);
   });
 
   it('keeps the inputs when the code is unchanged', () => {
@@ -97,24 +91,6 @@ describe('A web rate chosen with Use this rate [ENG-13]', () => {
   });
 });
 
-describe('Undo and redo (WS-07)', () => {
-  it('returns a removed line to its position, and redoes the removal', () => {
-    const other = newLine({ code: 'E0105' });
-    let history = start(sheet(cane, other));
-    history = record(history, removeLine(history.present, cane.key));
-    history = undo(history);
-    expect(history.present.lines.map((l) => l.key)).toEqual([cane.key, other.key]);
-    expect(redo(history).present.lines.map((l) => l.key)).toEqual([other.key]);
-  });
-
-  it('drops redo after a new edit', () => {
-    let history = start(sheet());
-    history = record(history, addLine(history.present, cane));
-    history = record(undo(history), addLine(sheet(), newLine()));
-    expect(history.future).toEqual([]);
-  });
-});
-
 describe('Markers (WS-07)', () => {
   it('marks a changed field and clears it when the value returns to its priced value', () => {
     const priced = sheet(cane);
@@ -129,7 +105,7 @@ describe('Markers (WS-07)', () => {
 
   it('marks an added line, and none before the first price', () => {
     const line = newLine();
-    expect([...markers(addLine(sheet(cane), line), sheet(cane)).added]).toEqual([line.key]);
+    expect([...markers(sheet(cane, line), sheet(cane)).added]).toEqual([line.key]);
     expect(markers(sheet(cane), null).pending).toBe(false);
   });
 
