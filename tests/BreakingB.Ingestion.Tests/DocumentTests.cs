@@ -474,7 +474,7 @@ public sealed class DocumentTests : IAsyncLifetime
 
     private static string ArticleList(string review) => $"  - id: article\n    title: Article\n    url: https://www.cms.gov{Article}\n    {review}\n";
 
-    private static DocumentList Parse(int version, params string[] documents) => DocumentList.Parse($$"""
+    private static DocumentList Parse(int version, params string[] documents) => DocumentList.Read($$"""
         version: {{version}}
         terms: { source: {{FakeCms.Terms}}, quote: It is a public domain web site., verifiedOn: 2026-12-08, mayRetrieve: true, mayStore: true, mayUse: true }
         documents:

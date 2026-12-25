@@ -363,7 +363,7 @@ export function allowedText(
       : `Medicare allowed nothing for this service; the estimate is ${moneyText(estimate)}.`;
   }
   if (allowed === null || allowed === undefined) {
-    return null;
+    return estimate === null ? null : `The estimated allowed amount is ${moneyText(estimate)}.`;
   }
   const by = comparison?.allowedDifference ?? null;
   if (estimate === null || by === null) {

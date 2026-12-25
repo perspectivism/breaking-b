@@ -6358,7 +6358,7 @@ Delete the attached 835 files and the report at once; the job stays.
 
 ### GET `/api/v1/jobs/{id}/reconciliation/lines`
 
-Report rows, the most money to check first, a page at a time, filtered by status, kind or code. Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
+Report rows, the most money to check first, a page at a time, filtered by status, kind or code. Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Where a line has several estimates, the one closest to what was reported comes first, and the totals count it. With trace=true each estimate comes with its steps.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |

@@ -213,6 +213,12 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             Assert.Empty(Reasons(Row(rows, number)));
         }
 
+        // Paid nothing, with no deductible or coinsurance reported: that does not say the patient owes nothing, so no payment is estimated.
+        var unexplained = Row(rows, "TESTCLAIM9").GetProperty("comparisons")[0];
+        Assert.Equal((30m, JsonValueKind.Null), (unexplained.GetProperty("estimatedAllowed").GetMoney(), unexplained.GetProperty("estimatedPayment").ValueKind));
+        // With a deductible reported, it is.
+        Assert.Equal(0m, Row(rows, "TESTCLAIM8").GetProperty("comparisons")[0].GetProperty("estimatedPayment").GetMoney());
+
         Assert.Empty(Row(rows, "TESTCLAIM5").GetProperty("comparisons").EnumerateArray());
         Assert.Equal(("0.00", JsonValueKind.Null), (
             Row(rows, "TESTCLAIM3").GetProperty("comparisons")[0].GetProperty("reportedAllowed").GetString(),
@@ -497,7 +503,9 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
 
             var over = Row(rows, "TESTCLAIM2");
             Assert.Equal("potential_overpayment", Status(over));
-            Assert.Equal([30.38m, 31.85m, 45.08m, 47.04m], over.GetProperty("comparisons").EnumerateArray().Select(c => c.GetProperty("estimatedPayment").GetMoney()).Order());
+            // The estimate closest to what was reported comes first, and is the one the totals count: 54.88 - 47.04 = 7.84.
+            Assert.Equal([47.04m, 45.08m, 31.85m, 30.38m], over.GetProperty("comparisons").EnumerateArray().Select(c => c.GetProperty("estimatedPayment").GetMoney()));
+            Assert.Equal(7.84m, (await (await client.Get(location + "/reconciliation")).JsonAsync()).GetProperty("totals").GetProperty("overpaid").GetProperty("payment").GetMoney());
 
             // The CSV has a row for each comparison, each naming its QP status.
             var csv = (await (await client.Get(location + "/reconciliation.csv")).Content.ReadAsStringAsync(Cancel)).Split('\n', StringSplitOptions.RemoveEmptyEntries);

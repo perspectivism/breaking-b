@@ -134,7 +134,7 @@ public sealed class PhysicianSourceTests
         Assert.Equal(["G0130"], Read(zip, Rates2027).Select(r => (string)r.Fields["code"].Value!));
 
         // A pattern wide enough to match a Level II code still keeps it.
-        var wide = SourceDefinition.Parse(Repository.Source("physician-fee-schedule").Replace(@"'G[A-Z]{3}\d'", @"'G.{4}'", StringComparison.Ordinal));
+        var wide = SourceDefinition.Read(Repository.Source("physician-fee-schedule").Replace(@"'G[A-Z]{3}\d'", @"'G.{4}'", StringComparison.Ordinal));
         Assert.Equal(["G0130"], Read(zip, Rates2027, wide).Select(r => (string)r.Fields["code"].Value!));
     }
 
@@ -186,7 +186,7 @@ public sealed class PhysicianSourceTests
     [Trait("Req", "ADJ-10")]
     public void Anesthesia_factors_are_read_from_either_year_layout()
     {
-        var definition = SourceDefinition.Parse(Repository.Source("anesthesia"));
+        var definition = SourceDefinition.Read(Repository.Source("anesthesia"));
         var factors2026 = Files.Zip(
             ("Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2026, "(with 2.5% Statutory increase)  "))),
             ("__MACOSX/._Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", [0]),
@@ -224,7 +224,7 @@ public sealed class PhysicianSourceTests
     public void An_end_of_dates_without_the_year_it_is_in_is_refused(string from, string to, string reason)
     {
         var yaml = Repository.Source("anesthesia").Replace(from, to, StringComparison.Ordinal);
-        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -234,7 +234,7 @@ public sealed class PhysicianSourceTests
     [InlineData(false, 0)]
     public void Base_units_under_three_header_rows_cover_their_year_and_later_ones(bool licensed, int rows)
     {
-        var definition = SourceDefinition.Parse(Repository.Source("anesthesia-base-units"));
+        var definition = SourceDefinition.Read(Repository.Source("anesthesia-base-units"));
         var zip = Files.Zip(("Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt", Encoding.UTF8.GetBytes($"CODE\t2022\n\tBASE\n\tUNIT\n{Files.LevelOneShape}\t5\n")));
         using var archive = new SourceArchive(new MemoryStream(zip));
         var file = new MappedFile(archive, definition.Files[2], licensed, mayHoldLevelOne: true);
@@ -252,7 +252,7 @@ public sealed class PhysicianSourceTests
     {
         var yaml = Repository.Source("physician-fee-schedule");
         Assert.Contains(from, yaml, StringComparison.Ordinal);
-        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A release with the 2027 relative value file and the practice cost indices.</summary>
@@ -328,7 +328,7 @@ public sealed class PhysicianSourceTests
         var written = member.StartsWith("2013", StringComparison.Ordinal) ? code.TrimStart('0').Insert(0, "1")[..4] : code;
         var expected = member.StartsWith("2013", StringComparison.Ordinal) ? written.PadLeft(5, '0') : code;
         var text = string.Join("\n", $"CODE{separator}2013", $"{separator}BASE", $"{separator}UNIT", $"{written}{separator}5") + "\n";
-        var definition = SourceDefinition.Parse(Repository.Source("anesthesia-base-units"));
+        var definition = SourceDefinition.Read(Repository.Source("anesthesia-base-units"));
         using var archive = new SourceArchive(new MemoryStream(Files.Zip((member, Encoding.UTF8.GetBytes(text)), ("x.xlsx", [1]))));
         Assert.Equal(mapping, definition.Files.FindIndex(m => archive.Has(m.Member)));
         Assert.Single(definition.Files, m => archive.Has(m.Member));
@@ -368,10 +368,10 @@ public sealed class PhysicianSourceTests
         Assert.Equal(("https://www.cms.gov/files/zip/rvu27a-updated-02-16-2027.zip", (DateOnly?)null), (original.File?.AbsoluteUri, original.StartsOn));
 
         var yaml = Repository.Source("physician-fee-schedule");
-        Assert.Contains("startsOn", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("(?<date>[A-Z][a-z]+ \\d{1,2}, \\d{4})", "[A-Z][a-z]+", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("startsOn", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace("(?<date>[A-Z][a-z]+ \\d{1,2}, \\d{4})", "[A-Z][a-z]+", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
     }
 
-    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("physician-fee-schedule"));
+    private static SourceDefinition Definition() => SourceDefinition.Read(Repository.Source("physician-fee-schedule"));
 
     private static List<SourceRecord> Read(byte[] zip, int file, SourceDefinition? definition = null)
     {

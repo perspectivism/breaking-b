@@ -674,7 +674,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         SourceDefinition definition;
         try
         {
-            definition = SourceDefinition.Parse(yaml);
+            definition = SourceDefinition.Read(yaml);
         }
         catch (InvalidDataException e)
         {

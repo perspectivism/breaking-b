@@ -528,7 +528,7 @@ public static class AdminEndpoints
         try
         {
             yaml = active.WithFiles(proposal!.FilesYaml);
-            SourceDefinition.Parse(yaml);
+            SourceDefinition.Read(yaml);
         }
         catch (InvalidDataException e)
         {

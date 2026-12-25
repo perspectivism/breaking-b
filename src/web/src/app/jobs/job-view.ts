@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/api';
-import { qpStatusName, settingName, systemName } from '../results/view';
+import { dollars as amountText, qpStatusName, settingName, systemName } from '../results/view';
 import type { StatusKind } from '../shared/status';
 import {
   type LineDraft,
@@ -117,7 +117,7 @@ export function partial(excluded: number): string {
 
 /** A decimal string as dollars, or nothing when there is no amount. */
 export function dollars(value: string): string {
-  return value === '' ? '' : `$${value}`;
+  return value === '' ? '' : amountText(value);
 }
 
 export function statusKind(status: string): StatusKind {
@@ -201,7 +201,8 @@ export function shownEstimate(
 export function resultRow(line: Schemas['JobLineResult']): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
   const reason = line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '';
-  const estimate = shownEstimate(used?.estimates);
+  // A line without any amount shows no estimate, as in the CSV: its reason says why.
+  const estimate = line.status === 'unavailable' ? undefined : shownEstimate(used?.estimates);
   // An amount for one deductible case, or the amount itself when it does not depend on the deductible, as the CSV.
   const amount = (kind: string, deductible?: 'met' | 'notMet'): string => {
     const found = estimate?.amounts[kind];

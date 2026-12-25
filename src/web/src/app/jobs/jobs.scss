@@ -149,12 +149,19 @@ button.bar[aria-pressed="true"] {
   margin-block-start: var(--space-4);
 }
 
-// The results table scrolls inside its region, its header in view.
+// The column names stay at the top of the window, or of the box where the table scrolls in one.
 .results thead th {
   position: sticky;
   top: 0;
   vertical-align: bottom;
   background: var(--color-background);
+}
+
+// Every column is in view on a desktop.
+@media (width >= 80rem) {
+  .results:not(.wide) {
+    overflow: visible;
+  }
 }
 
 @media (width <= 40rem) {

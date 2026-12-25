@@ -874,6 +874,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await LookAsync(page, "leave.png");
         await leaving.GetByRole(AriaRole.Button, new() { Name = "Stay on this page" }).ClickAsync();
         await Expect(hours).ToHaveValueAsync("49");
+
+        // Signing out is a way out, too: it asks, and staying keeps the change and the account.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
+        await Expect(leaving).ToContainTextAsync("Not saved yet: Bulk jobs.");
+        await leaving.GetByRole(AriaRole.Button, new() { Name = "Stay on this page" }).ClickAsync();
+        await Expect(hours).ToHaveValueAsync("49");
         await hours.FillAsync("48");
         await Expect(said).ToHaveTextAsync("Saved.");
 
@@ -885,6 +891,73 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await row.GetByText("Full record").ClickAsync();
         await Expect(row).ToContainTextAsync("\"bulkJobHours\": 48");
         await Expect(row).ToContainTextAsync("Account ID");
+    }
+
+    // Staying after Back leaves the browser's history as it was, so the next Back goes where it would have; and a save
+    // that lands while the question shows answers it (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    public async Task Staying_keeps_the_way_back_and_a_save_that_lands_answers_the_question()
+    {
+        var page = await OpenAsync("/admin/status");
+        var heading = page.GetByRole(AriaRole.Heading, new() { Level = 1 });
+        foreach (var name in new[] { "Releases", "Licenses", "Settings" })
+        {
+            await page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = name, Exact = true }).ClickAsync();
+            await Expect(heading).ToHaveTextAsync(name);
+        }
+
+        await page.OpenRowAsync("Bulk jobs");
+        var hours = page.GetByLabel("Keep bulk jobs and their results, in hours", new() { Exact = false });
+        var was = await hours.InputValueAsync();
+        await hours.FillAsync(was == "50" ? "51" : "50");
+        var leaving = page.GetByRole(AriaRole.Dialog, new() { Name = "Leave without saving?" });
+        await page.EvaluateAsync("() => history.back()");
+        await leaving.GetByRole(AriaRole.Button, new() { Name = "Stay on this page" }).ClickAsync();
+        await Expect(heading).ToHaveTextAsync("Settings");
+        await Expect(page).ToHaveURLAsync(new Regex("/admin/settings$"));
+
+        var held = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/admin/settings/retention", async route =>
+        {
+            if (route.Request.Method == "PUT")
+            {
+                await held.Task;
+            }
+
+            await route.ContinueAsync();
+        });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await page.EvaluateAsync("() => history.back()");
+        await Expect(leaving).ToContainTextAsync("Not saved yet: Bulk jobs.");
+        held.SetResult();
+        await Expect(leaving).ToBeHiddenAsync();
+        await Expect(heading).ToHaveTextAsync("Licenses");
+        await page.UnrouteAsync("**/api/v1/admin/settings/retention");
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'retention'");
+    }
+
+    // The last page takes its button with it, so the keyboard goes on from the first entry it brought (A11Y-01).
+    [Fact]
+    [Trait("Req", "ADM-08")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Older_entries_keep_the_keyboards_place()
+    {
+        var page = await OpenAsync("/admin/status");
+        static string Entries(int from, int count, string next) =>
+            $$"""{"entries":[{{string.Join(',', Enumerable.Range(from, count).Select(n => $$"""{"id":{{n}},"at":"2026-05-01T06:00:00Z","actor":"synthetic","action":"setting.change","subject":"synthetic {{n}}","oldValue":null,"newValue":null}"""))}}],"actions":[],"next":{{next}}}""";
+        await page.RouteAsync("**/api/v1/admin/audit*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = route.Request.Url.Contains("before=", StringComparison.Ordinal) ? Entries(31, 2, "null") : Entries(1, 30, "30"),
+        }));
+        await page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Audit log", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Older" }).PressAsync("Enter");
+        var names = page.GetByRole(AriaRole.Rowheader);
+        await Expect(names).ToHaveCountAsync(32);
+        await Expect(names.Nth(30)).ToBeFocusedAsync();
+        await Expect(names.Nth(30)).ToBeInViewportAsync();
     }
 
     // A save refused for a field in a closed row opens the row and shows the field, however far down it is (DSN-09).
@@ -1071,6 +1144,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await Expect(late).ToBeInViewportAsync(new() { Timeout = 15_000 });
             await LookAsync(page, "late.png");
             Assert.Equal(place, (await release.BoundingBoxAsync())!.Y, 1.0);
+
             await page.UnrouteAsync("**/api/v1/admin/releases*");
             await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
             var before = await page.Locator("app-fold .heading").AllInnerTextsAsync();
@@ -1084,6 +1158,29 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await Expect(release).ToBeInViewportAsync();
             await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 }).SummaryOf()).ToBeFocusedAsync();
             Assert.Equal(before, await page.Locator("app-fold .heading").AllInnerTextsAsync());
+
+            // Neither what a command answers nor what has the keyboard lies under that notice, which shows while one waits.
+            await page.OpenRowAsync("Ambulance fee schedule: Synthetic place 10");
+            var waiting = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: Synthetic place 10", Exact = true });
+            await waiting.GetByRole(AriaRole.Button, new() { Name = "Retry" }).PressAsync("Enter");
+            await Expect(waiting).ToContainTextAsync("Another try waits for the next data check");
+            await page.RouteAsync("**/api/v1/admin/releases*", route => route.AbortAsync());
+            await Expect(late).ToBeInViewportAsync(new() { Timeout = 15_000 });
+            foreach (var width in new[] { 320, 1280 })
+            {
+                await page.SetViewportSizeAsync(width, 700);
+                await page.OpenRowAsync($"Ambulance fee schedule: Synthetic place {(width == 320 ? 8 : 9)}");
+                var other = page.GetByRole(AriaRole.Region, new() { Name = $"Ambulance fee schedule: Synthetic place {(width == 320 ? 8 : 9)}", Exact = true });
+                var retry = other.GetByRole(AriaRole.Button, new() { Name = "Retry" });
+                await retry.EvaluateAsync("(b, late) => window.scrollBy(0, b.getBoundingClientRect().bottom - document.querySelector('.late > p').getBoundingClientRect().top + 4)");
+                await retry.PressAsync("Enter");
+                var answer = other.GetByText("This takes effect at the next data check", new() { Exact = false });
+                await Expect(answer).ToBeVisibleAsync();
+                await page.WaitForFunctionAsync("([id, text]) => { const at = [...document.querySelectorAll('app-fold, section')].find(s => s.textContent.includes(id) && s.textContent.includes(text)); const said = document.createTreeWalker(at, 4); let n; while ((n = said.nextNode())) { if (n.data.includes(text)) { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().bottom <= document.querySelector('.late > p').getBoundingClientRect().top; } } return false; }", new[] { $"Synthetic place {(width == 320 ? 8 : 9)}", "This takes effect at the next data check" });
+            }
+
+            await page.UnrouteAsync("**/api/v1/admin/releases*");
+            await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
 
             // Only the first list opens a row; what the Admin closes stays closed as the filter changes, and the row goes.
             foreach (var open in await page.Locator("app-fold > details[open] > summary").AllAsync())
@@ -1120,10 +1217,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.OpenRowAsync("What you can price");
         var row = page.Locator("app-fold > details").Filter(new() { HasText = "What you can price" });
         await page.RouteAsync("**/api/v1/admin/status", route => route.AbortAsync());
-        await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{}" }));
+        await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{\"requestedAt\":\"2026-05-01T06:00:00Z\",\"finishedAt\":null,\"detail\":null}" }));
         await page.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).PressAsync("Enter");
         var late = page.GetByText("This page could not be refreshed just now", new() { Exact = false });
         await Expect(late).ToBeInViewportAsync();
+        // The server took the request, so the card says the check runs though the page could not be read again.
+        await Expect(page.GetByText("Checking now. This page says when it is done.")).ToBeVisibleAsync();
         await Expect(row).ToHaveAttributeAsync("open", "");
         await page.UnrouteAsync("**/api/v1/admin/status");
         await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });

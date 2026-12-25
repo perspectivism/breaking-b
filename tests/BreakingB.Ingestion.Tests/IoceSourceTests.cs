@@ -87,11 +87,11 @@ public sealed class IoceSourceTests
     {
         Assert.True(Definition().Terms.OwnLicense);
         var yaml = Repository.Source("ioce").Replace("  licenseRequired: true\n", "", StringComparison.Ordinal);
-        Assert.Contains("terms.ownLicense is for files", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
+        Assert.Contains("terms.ownLicense is for files", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message, StringComparison.Ordinal);
 
         // An edit cannot drop it, or the license would be taken for the AMA's.
         var dropped = Repository.Source("ioce").Replace("  ownLicense: true\n", "", StringComparison.Ordinal);
-        Assert.Contains("ioce needs terms.ownLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(dropped)).Message, StringComparison.Ordinal);
+        Assert.Contains("ioce needs terms.ownLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(dropped)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A data files archive with the version table, as the October 2026 release has it, and the two tables.</summary>
@@ -119,7 +119,7 @@ public sealed class IoceSourceTests
     private static string[] Read(SourceArchive archive, FileMapping mapping) =>
         [.. new MappedFile(archive, mapping, keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat)];
 
-    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("ioce"));
+    private static SourceDefinition Definition() => SourceDefinition.Read(Repository.Source("ioce"));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? v.Value is DateOnly day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : Convert.ToString(v.Value, CultureInfo.InvariantCulture)

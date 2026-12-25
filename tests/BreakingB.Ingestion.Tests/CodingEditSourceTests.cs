@@ -194,7 +194,7 @@ public sealed class CodingEditSourceTests
             yaml = yaml.Replace("(?<year>202[6-9]|20[3-9]\\d)", "(202[6-9]|20[3-9]\\d)", StringComparison.Ordinal);
         }
 
-        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
+        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class CodingEditSourceTests
     public void A_license_needed_for_a_direct_link_needs_a_license_page_form()
     {
         var yaml = Repository.Source("ncci-add-on").Replace("licensePages:\n  - /license/ama?file=<path>\n", "", StringComparison.Ordinal);
-        Assert.Contains("terms.licenseRequired needs a license page", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
+        Assert.Contains("terms.licenseRequired needs a license page", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>The comma-separated copy: CMS's copyright notice in one quoted cell, then the column names, the first on two lines.</summary>
@@ -234,7 +234,7 @@ public sealed class CodingEditSourceTests
     internal static string AddOnRow(char type, string addOn, string addOnDeletion, string primary, string primaryDeletion, string effective, string deletion, string notes) =>
         string.Create(CultureInfo.InvariantCulture, $"{type}{addOn,-5}{addOnDeletion,-7}{primary,-5}{primaryDeletion,-7}{effective,-7}{deletion,-7}{notes,-58}");
 
-    private static SourceDefinition Definition(string dataset) => SourceDefinition.Parse(Repository.Source(dataset));
+    private static SourceDefinition Definition(string dataset) => SourceDefinition.Read(Repository.Source(dataset));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? v.Value is DateOnly d ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : Convert.ToString(v.Value, CultureInfo.InvariantCulture)

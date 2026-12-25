@@ -6,6 +6,9 @@ import type { Schemas } from '../api/api';
 /** How many reconciliation lines a page shows: a screen or two, the most money to check on the first (RCN-05). */
 export const reconciliationPage = 10;
 
+/** Lines of a job on a page: a page of the table fits in a screen or two. */
+export const resultsPage = 10;
+
 const jobs = '/api/v1/jobs';
 
 /** Which results a page shows (BULK-11). */
@@ -95,7 +98,7 @@ export class JobsApi {
     id: string,
     after: string | null,
     filter: ResultFilter,
-    count = 50,
+    count = resultsPage,
   ): Observable<Schemas['JobResultsBody']> {
     const query = new URLSearchParams({ count: String(count) });
     if (after) {

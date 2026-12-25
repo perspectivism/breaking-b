@@ -131,13 +131,13 @@ public sealed class MappingProposalTests : IAsyncLifetime
         var original = await before.Content.ReadAsStringAsync(Http.Cancel);
         static string Sources(string yaml)
         {
-            var d = BreakingB.Ingestion.Sources.SourceDefinition.Parse(yaml);
+            var d = BreakingB.Ingestion.Sources.SourceDefinition.Read(yaml);
             return System.Text.Json.JsonSerializer.Serialize(new { d.Dataset, d.Title, d.LandingPages, d.ReleasePage, d.Links, d.LicensePages, d.DependsOn, d.Download, d.Terms });
         }
 
         Assert.Equal(Sources(original), Sources(saved));
         Assert.Equal(
-            BreakingB.Ingestion.Sources.SourceDefinition.Parse(original).Version + 1, BreakingB.Ingestion.Sources.SourceDefinition.Parse(saved).Version);
+            BreakingB.Ingestion.Sources.SourceDefinition.Read(original).Version + 1, BreakingB.Ingestion.Sources.SourceDefinition.Read(saved).Version);
     }
 
     [Fact]

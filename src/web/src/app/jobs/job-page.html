@@ -36,7 +36,7 @@
       <dd class="amount">{{ j.progress.claimsFlagged }}</dd>
     </div>
     <div>
-      <dt>Lines priced</dt>
+      <dt>Lines done</dt>
       <dd class="amount">{{ j.progress.linesPriced }}</dd>
     </div>
   </dl>
@@ -395,7 +395,7 @@
                         @if (t.allowed === null) {
                           <span class="hint">No amount</span>
                         } @else {
-                          {{ "$" + t.allowed }}
+                          {{ dollars(t.allowed) }}
                         }
                       </td>
                       <td role="cell" data-label="Lines included">
@@ -486,7 +486,7 @@
           </label>
         </div>
 
-        <h2>Lines</h2>
+        <h2 #linesHeading tabindex="-1">Lines</h2>
         <div class="filters">
           <label class="field"
             >Status
@@ -526,6 +526,7 @@
         <!-- Explicit roles keep the table a table to screen readers when a phone shows its rows as cards. -->
         <div
           class="scroll results cards"
+          [class.wide]="allColumns()"
           tabindex="0"
           role="region"
           aria-label="Lines, flagged claims first"

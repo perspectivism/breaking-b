@@ -317,8 +317,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
     /// <summary>
     /// A row as it is stored: with its code, and its differences and charge when it was paid less or more than estimated, or denied,
-    /// so the report can add them up and put the largest first (RCN-05). Where the line has several estimates, the one
-    /// closest to what was reported counts, so a total never says more than the least that differs.
+    /// so the report can add them up and put the largest first (RCN-05). Where the line has several estimates, the first,
+    /// closest to what was reported, counts, so a total never says more than the least that differs.
     /// </summary>
     private static ReconciliationRowToStore ToStore(ReconciliationResult row)
     {
@@ -328,9 +328,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             return stored;
         }
 
-        static decimal? Amount(string? text) => text is null ? null : decimal.Parse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        static decimal Size(string? text) => Math.Abs(Amount(text) ?? decimal.MaxValue);
-        var closest = row.Comparisons.OrderBy(c => Size(c.PaymentDifference)).ThenBy(c => Size(c.AllowedDifference)).FirstOrDefault();
+        var closest = row.Comparisons is [var first, ..] ? first : null;
         return stored with
         {
             PaymentDifference = Amount(closest?.PaymentDifference),
@@ -338,6 +336,16 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             Charge = Amount(row.Remittance?.Charge),
         };
     }
+
+    /// <summary>A line's estimates with the one closest to what was reported first, which is the one the totals count.</summary>
+    private static IReadOnlyList<Comparison> ClosestFirst(IReadOnlyList<Comparison> comparisons)
+    {
+        static decimal Size(string? text) => Math.Abs(Amount(text) ?? decimal.MaxValue);
+        return [.. comparisons.OrderBy(c => Size(c.PaymentDifference)).ThenBy(c => Size(c.AllowedDifference))];
+    }
+
+    private static decimal? Amount(string? text) =>
+        text is null ? null : decimal.Parse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
     private async Task<bool> RenewAsync(ReconciliationLease lease, DateTimeOffset renewed, CancellationToken cancellationToken)
     {
@@ -373,10 +381,10 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         var claim = stored.Fields!;
         var (pairs, uncertainLines, uncertainRemittances) = Match(lines, claim.Lines);
 
-        // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2). A denied
-        // line reports neither, which does not mean its estimate would have none.
+        // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2). A line paid
+        // nothing that reports neither, denied or not, does not say that the patient owes nothing.
         var reported = pairs
-            .Where(p => !Negative(claim, p.Value) && !IsDenied(p.Value))
+            .Where(p => !Negative(claim, p.Value) && !IsDenied(p.Value) && (p.Value.Payment != 0 || Sum(p.Value, "PR", "1") != 0 || Sum(p.Value, "PR", "2") != 0))
             .ToDictionary(
                 p => p.Key.Line.ToString(CultureInfo.InvariantCulture),
                 p => new ReportedShare(Sum(p.Value, "PR", "1"), Sum(p.Value, "PR", "2")),
@@ -389,7 +397,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         {
             if (pairs.TryGetValue(line, out var remittance))
             {
-                rows.Add(Compare(line, priced[line.Line], claim, stored, remittance, lease));
+                var row = Compare(line, priced[line.Line], claim, stored, remittance, lease);
+                rows.Add(row with { Comparisons = ClosestFirst(row.Comparisons) });
             }
             else if (uncertainLines.Contains(line))
             {

@@ -132,7 +132,22 @@ public sealed class DiscoveryTests
     [InlineData("surprise: true")]
     [InlineData("not yaml: [")]
     public void Malformed_definition_is_refused(string yaml) =>
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml));
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml));
+
+    // One word once called this program's own reader again without end, which stopped the process for everyone.
+    [Theory]
+    [InlineData("hello", "A source definition is fields and their values")]
+    [InlineData("https://www.cms.gov/medicare", "A source definition is fields and their values")]
+    [InlineData("- dataset: ambulance", "A source definition is fields and their values")]
+    [InlineData("title: No dataset", "The source definition is not valid: it needs dataset")]
+    [InlineData("title: Synthetic\nlinks: hello", "The source definition is not valid at line 2: the value there is not the kind its field takes.")]
+    public void A_text_that_is_no_definition_says_what_is_wrong_in_plain_words(string yaml, string said)
+    {
+        var message = Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message;
+        Assert.StartsWith(said, message, StringComparison.Ordinal);
+        Assert.DoesNotContain("BreakingB.", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("source yaml", message, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("(?<year>\\d{4})", "(?<year>\\d{4}")]
@@ -167,7 +182,7 @@ public sealed class DiscoveryTests
     {
         var yaml = Repository.Source("ambulance");
         Assert.Contains(right, yaml, StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(right, wrong, StringComparison.Ordinal)));
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace(right, wrong, StringComparison.Ordinal)));
     }
 
     private static IReadOnlyList<ListedRelease> Read(string dataset, string html)
@@ -177,5 +192,5 @@ public sealed class DiscoveryTests
     }
 
     private static SourceDefinition Load(string dataset) =>
-        SourceDefinition.Parse(Repository.Source(dataset));
+        SourceDefinition.Read(Repository.Source(dataset));
 }

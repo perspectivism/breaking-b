@@ -3,17 +3,20 @@ import {
   Component,
   DOCUMENT,
   DestroyRef,
+  ElementRef,
   type OnInit,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
 import { inputShapes } from '../core/input-shapes';
+import { bringIntoView } from '../shared/bring-into-view';
 import { FieldChecks } from '../shared/field-checks';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
@@ -155,6 +158,7 @@ export class JobPage implements OnInit {
   protected readonly rowStatus = rowStatus;
   protected readonly withoutAmount = withoutAmount;
   protected readonly dollars = dollars;
+  private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
   protected readonly partial = partial;
   protected readonly statusKind = statusKind;
   protected readonly systemName = systemName;
@@ -318,6 +322,7 @@ export class JobPage implements OnInit {
     if (next) {
       this.cursors.set([...this.cursors(), next]);
       await this.readPage(next);
+      this.toFirstLine();
     }
   }
 
@@ -326,7 +331,13 @@ export class JobPage implements OnInit {
     if (cursors.length > 0) {
       this.cursors.set(cursors);
       await this.readPage(cursors[cursors.length - 1] ?? null);
+      this.toFirstLine();
     }
+  }
+
+  /** Another page starts at its first line, for the eye and for the keyboard. */
+  private toFirstLine(): void {
+    bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
   protected edit(claim: Schemas['JobClaimBody']): void {

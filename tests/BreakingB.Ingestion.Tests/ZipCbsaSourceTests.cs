@@ -161,7 +161,7 @@ public sealed class ZipCbsaSourceTests
     /// <summary>The relationship file as the Census Bureau writes it: a byte order mark, and "|" between values.</summary>
     internal static byte[] Census(params string[] rows) => Encoding.UTF8.GetBytes("﻿" + string.Join("\r\n", [CensusHeader, .. rows]) + "\r\n");
 
-    private static SourceDefinition Definition(string dataset) => SourceDefinition.Parse(Repository.Source(dataset));
+    private static SourceDefinition Definition(string dataset) => SourceDefinition.Read(Repository.Source(dataset));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? Convert.ToString(v.Value, CultureInfo.InvariantCulture)

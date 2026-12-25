@@ -367,8 +367,10 @@ export class StatusPage {
     this.checkFailed.set('');
     this.sending.set(true);
     this.api.checkFiles().subscribe({
-      next: () => {
+      next: (fileCheck) => {
         this.sending.set(false);
+        // The answer is the check itself, so the card says it runs even when the next reading fails.
+        this.status.update((s) => (s === null ? s : { ...s, fileCheck }));
         this.read();
       },
       error: (error: unknown) => {

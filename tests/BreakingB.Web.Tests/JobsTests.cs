@@ -197,10 +197,56 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // A page of lines is ten, as long as it is: the window scrolls, never a box inside it, unless every column shows; and
+    // the next page starts at its first line, for the eye and the keyboard, on the last page too.
+    [Fact]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "A11Y-01")]
+    public async Task A_page_of_lines_scrolls_with_the_window_and_the_next_one_starts_at_its_first_line()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await AddAsync(page, "claim,code,units,date,charge\n" + string.Concat(Enumerable.Range(1, 12).Select(n => $"{n},{TestWorld.Drug},300,2026-08-01,9000\n")));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        await Expect(page.GetByText("$36,000.00", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(page.Locator("dl > div").Filter(new() { HasText = "Lines done" })).ToContainTextAsync("12");
+
+        var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
+        var amounts = lines.Locator("td[data-label='Allowed']");
+        await Expect(amounts).ToHaveCountAsync(10);
+        await Expect(amounts.First).ToHaveTextAsync("$3,000.00");
+        const string Box = "r => r.scrollHeight - r.clientHeight";
+        foreach (var width in new[] { 768, 1280, 1920 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            Assert.True(await lines.EvaluateAsync<int>(Box) <= 1, $"A box scrolls inside the page at {width} px.");
+            Assert.True(await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - innerWidth") <= 0, $"The page scrolls sideways at {width} px.");
+        }
+
+        await page.SetViewportSizeAsync(1280, 800);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await lines.ScreenshotAsync(new() { Path = Path.Combine(folder, "job-lines-1280.png") });
+        }
+
+        await page.GetByLabel("Show every column").CheckAsync();
+        Assert.True((await lines.BoundingBoxAsync())!.Height <= 0.7 * 800 + 2);
+        await page.GetByLabel("Show every column").UncheckAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
+        await Expect(amounts).ToHaveCountAsync(2);
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Next page" })).ToBeDisabledAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true })).ToBeFocusedAsync();
+        await Expect(amounts.First).ToBeInViewportAsync();
+    }
+
     // BULK-11, RESP-01: the lines table leads with each line's code, status and amounts, the same values and column names
     // as the CSV download, in view at 1280 px without scrolling sideways; codes never break; Show every column adds the
-    // rest; on a phone each line is a card with every value under its column name. A line priced without an allowed
-    // amount (the cane rented, which this world publishes no amount for) says No amount there, as the totals do.
+    // rest; on a phone each line is a card with every value under its column name. A line without an estimate (the
+    // cane rented, which this world publishes no amount for) has no amount there, as in the CSV, and its status says so.
     [Fact]
     [Trait("Req", "BULK-11")]
     [Trait("Req", "ENG-09")]
@@ -224,18 +270,17 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         string Csv(string column) => CsvRow("NU")[Array.IndexOf(csv[0], column)];
 
         // The code not in the code set has no estimate: it is counted once above the totals, never in a total's lines (ENG-09).
-        await Expect(page.GetByText("1 line has no estimate, so the totals leave it out.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("2 lines have no estimate, so the totals leave them out.")).ToBeVisibleAsync();
         var totals = page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" });
-        await Expect(totals.Locator("td[data-label='Lines included']")).ToHaveTextAsync("1 of 2 lines");
-        await Expect(totals.Locator("td[data-label='Complete']")).ToHaveTextAsync("Partial: 1 line has no amount");
+        await Expect(totals.Locator("td[data-label='Lines included']")).ToHaveTextAsync("1 of 1 line");
 
         var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
         ILocator Line(string modifier) => lines.GetByRole(AriaRole.Row).Filter(new() { Has = page.Locator("td[data-label='Modifiers']", new() { HasTextRegex = new Regex($"^\\s*{modifier}\\s*$") }) });
         var sold = Line("NU");
         var rented = Line("RR");
-        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("No allowed amount");
-        await Expect(page.GetByText("The lines counted as priced include 1 line with no allowed amount. The Reason column says why.")).ToBeVisibleAsync();
-        await Expect(rented.Locator("td[data-label='Allowed']")).ToHaveTextAsync("No amount");
+        // A rental with no rate has no amount at all, so it is not called priced beside the purchase that is (RES-04).
+        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Estimate unavailable");
+        await Expect(rented.Locator("td[data-label='Allowed']")).ToHaveTextAsync(string.Empty);
         Assert.Equal(string.Empty, CsvRow("RR")[Array.IndexOf(csv[0], "Allowed")]);
         var headers = await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync();
         string[] shown = ["Claim", "Line", "Code", "Modifiers", "Date of service", "Status", "Allowed", "Medicare payment, deductible met", "Patient responsibility, deductible met", "Reason", "Worksheet"];

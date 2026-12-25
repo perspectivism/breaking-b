@@ -1,5 +1,6 @@
 using System.Globalization;
 using BreakingB.Bulk.Data;
+using BreakingB.Bulk.Jobs;
 using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
@@ -43,6 +44,21 @@ public static class JobLines
     public static EstimateBody? Shown(IReadOnlyList<EstimateBody>? estimates) =>
         estimates is null or [] ? null
         : estimates.FirstOrDefault(e => e.Setting is null or "nonFacility" && e.QpStatus is null or "notQp") ?? estimates[0];
+
+    /// <summary>
+    /// Whether the result has any amount: without one the line is not priced, as a line priced alone is not (RES-04), so
+    /// what a claim's other lines come to never changes what a line is called.
+    /// </summary>
+    public static bool HasAmount(LineBodyResult? result) =>
+        result is { Unavailable: null } && result.Estimates.Any(e => e.Amounts.Values.Any(a => a.Status != "unavailable"));
+
+    /// <summary>The estimate a stored line shows: the one its status is about, and none for a line that is not priced.</summary>
+    public static EstimateBody? Shown(JobLineResult line) => line.Status switch
+    {
+        "priced" => Shown(line.Requested?.Estimates),
+        "provisional" => Shown(line.Provisional?.Estimates),
+        _ => null,
+    };
 
     /// <summary>Reasons that mean a line's code or modifiers are not in the date-effective catalogs, or conflict (EDI-07).</summary>
     public static readonly IReadOnlySet<string> ReviewReasons = new HashSet<string>(StringComparer.Ordinal)

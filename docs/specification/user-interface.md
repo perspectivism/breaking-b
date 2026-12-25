@@ -614,7 +614,7 @@ Desktop, with the mapping screen open:
 
 The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other. A release acted on stays in its place, with what became of it, until the filter changes. Rules without a list, most of the payment modifiers at first, are folded under those with one.
 
-Leaving Settings, Sources or CPT content with a change that is typed and not saved asks first, naming what would be dropped; staying is the first choice. Where a page keeps itself up to date (Status and Releases), a reading that fails keeps what is shown, says so along the bottom of the window and is tried again every few seconds.
+Leaving Settings, Sources or CPT content with a change that is typed and not saved asks first, by a link, Back, **Sign out** or closing the tab, naming what would be dropped; staying is the first choice, and a save that lands meanwhile answers it. Where a page keeps itself up to date (Status and Releases), a reading that fails keeps what is shown, says so along the bottom of the window and is tried again every few seconds.
 
 Each opens in the same frame as Mappings, beside the menu:
 

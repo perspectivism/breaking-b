@@ -191,7 +191,7 @@
           <button type="button" (click)="showEvery()">Show every line</button>
         } @else {
           The most money to check first, then the lines not compared, then those that match. Select
-          a result or a code above to see only its lines.
+          {{ codes().length > 0 ? "a result or a code" : "a result" }} above to see only its lines.
         }
         @if (pageNumber() > 1 || next() !== null) {
           <span class="position">{{ position() }}</span>

@@ -17,7 +17,7 @@ public static class DefinitionStore
         {
             try
             {
-                candidates.Add(new ActiveDefinition(SourceDefinition.Parse(content), source, detail, approvedBy));
+                candidates.Add(new ActiveDefinition(SourceDefinition.Read(content), source, detail, approvedBy));
             }
             catch (InvalidDataException)
             {
@@ -39,7 +39,7 @@ public static class DefinitionStore
     public static async Task<Guid> SaveEditAsync(
         NpgsqlConnection connection, string yaml, string actor, NpgsqlTransaction? transaction = null, string source = "manual", string? detail = null)
     {
-        var definition = SourceDefinition.Parse(yaml);
+        var definition = SourceDefinition.Read(yaml);
         var active = (await ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == definition.Dataset)
             ?? throw new InvalidDataException($"There is no dataset {definition.Dataset}.");
         if (definition.Version <= active.Definition.Version)

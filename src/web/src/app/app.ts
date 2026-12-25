@@ -6,6 +6,7 @@ import { type SetupDone, SetupWizard } from './admin/setup-wizard';
 import { Api } from './api/api';
 import { AccountService } from './core/account';
 import { DataWatch } from './core/data-watch';
+import { Leaving } from './core/leaving';
 import { SetupLoad, stillLoading } from './core/setup-load';
 import { LoadBar } from './shared/load-bar';
 import { Status } from './shared/status';
@@ -60,6 +61,7 @@ export class App {
   protected readonly draw = drawWhole();
   protected readonly account = inject(AccountService);
   protected readonly setupLoad = inject(SetupLoad);
+  private readonly leaving = inject(Leaving);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
   /** The screens this account can open, in the header (ADM-10, BULK-01). */
@@ -177,6 +179,13 @@ export class App {
   /** After a button that goes away with what it closed: a keyboard goes on from the page, not from the top of the window. */
   protected focusMain(): void {
     focusLater('main');
+  }
+
+  /** Typed changes the open page holds are asked about first, as on any other way out (DSN-09). */
+  protected async signOut(): Promise<void> {
+    if (await this.leaving.may()) {
+      this.account.signOut();
+    }
   }
 
   protected openHelp(): void {

@@ -369,7 +369,7 @@ public sealed class OppsSourceTests
     {
         var yaml = Repository.Source("opps").Replace("releasePage: \"quarterly-addenda-updates/[a-z0-9-]+$\"\n", "", StringComparison.Ordinal);
         Assert.DoesNotContain("releasePage", yaml, StringComparison.Ordinal);
-        Assert.Contains("needs releasePage", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml)).Message, StringComparison.Ordinal);
+        Assert.Contains("needs releasePage", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>Addendum B as the October 2026 text copy: tab-separated, with title and note lines above the column names.</summary>
@@ -427,7 +427,7 @@ public sealed class OppsSourceTests
         return stream.ToArray();
     }
 
-    private static SourceDefinition Definition(string dataset) => SourceDefinition.Parse(Repository.Source(dataset));
+    private static SourceDefinition Definition(string dataset) => SourceDefinition.Read(Repository.Source(dataset));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? v.Value is DateOnly day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : Convert.ToString(v.Value, CultureInfo.InvariantCulture)

@@ -40,7 +40,7 @@
       </svg>
     </button>
     @if (account.state().kind === "signedIn") {
-      <button type="button" (click)="account.signOut()">Sign out</button>
+      <button type="button" (click)="signOut()">Sign out</button>
     } @else if (checking()) {
       <button type="button" class="reserve" disabled>Sign out</button>
     }

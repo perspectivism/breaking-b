@@ -1,8 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi } from './admin-api';
 import { AccountService } from '../core/account';
+import { afterLayout, bringIntoView } from '../shared/bring-into-view';
 import { when } from '../shared/when';
 import { changesOf, named, subjectOf } from './audit-words';
 
@@ -53,7 +54,7 @@ import { changesOf, named, subjectOf } from './audit-words';
           @for (e of entries(); track e.id) {
             @let list = changesOf(e.oldValue, e.newValue);
             <tr role="row">
-              <th role="rowheader" scope="row" data-label="What">
+              <th #name role="rowheader" scope="row" data-label="What" tabindex="-1">
                 {{ named(e.action) }}
                 @if (subjectOf(e.subject); as subject) {
                   <div class="hint">{{ subject }}</div>
@@ -122,6 +123,7 @@ export class AuditPage {
   protected readonly action = signal('');
   protected readonly next = signal<string | null>(null);
   protected readonly failed = signal(false);
+  private readonly names = viewChildren<ElementRef<HTMLElement>>('name');
 
   constructor() {
     this.read(undefined);
@@ -148,6 +150,13 @@ export class AuditPage {
         this.entries.update((e) => [...e, ...r.entries]);
         this.actions.set(r.actions);
         this.next.set(r.next === null ? null : String(r.next));
+        // Older goes away with the last page, so the keyboard goes on from the first entry it brought.
+        if (before !== undefined && r.next === null) {
+          const first = this.entries().length - r.entries.length;
+          afterLayout(() => {
+            bringIntoView(this.names()[first]?.nativeElement);
+          });
+        }
       },
       error: () => {
         this.failed.set(true);

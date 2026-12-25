@@ -143,8 +143,7 @@ button.box {
   white-space: nowrap;
 }
 
-// Wide enough to read. The table is as long as its page of lines: the window scrolls, never a box inside it. On a desktop
-// every column is in view too, and the column names stay at the top of the window.
+// Wide enough to read.
 @media (width > 40rem) {
   .amount .show-math {
     margin-inline-start: auto;
@@ -153,10 +152,6 @@ button.box {
   // Every other line, with all its estimates, on a light band that leads the eye across.
   .striped {
     background: var(--color-surface);
-  }
-
-  .results {
-    max-height: none;
   }
 
   .service {
@@ -175,12 +170,6 @@ button.box {
   // A code and a large amount on one line; what it means goes under them where the table is tight.
   .adjustments {
     min-width: 10rem;
-  }
-}
-
-@media (width >= 80rem) {
-  .results {
-    overflow: visible;
   }
 }
 

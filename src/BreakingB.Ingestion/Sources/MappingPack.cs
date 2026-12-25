@@ -66,7 +66,7 @@ public sealed class MappingPack
         foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("sources/", StringComparison.Ordinal) && e.Name.EndsWith(".yaml", StringComparison.Ordinal)))
         {
             var yaml = ReadEntry(entry);
-            pack._sources.Add((SourceDefinition.Parse(yaml), yaml));
+            pack._sources.Add((SourceDefinition.Read(yaml), yaml));
         }
 
         return pack._sources.Count > 0 ? pack : throw new InvalidDataException("The mapping pack has no source definitions.");

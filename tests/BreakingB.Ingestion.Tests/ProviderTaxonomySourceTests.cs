@@ -104,7 +104,7 @@ public sealed class ProviderTaxonomySourceTests
     public void A_catalog_lists_only_plain_files()
     {
         var zipped = Repository.Source("provider-taxonomy").Replace("format: text", "format: zip", StringComparison.Ordinal);
-        Assert.Contains("dcat", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(zipped)).Message, StringComparison.Ordinal);
+        Assert.Contains("dcat", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(zipped)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,9 +113,9 @@ public sealed class ProviderTaxonomySourceTests
     {
         var yaml = Repository.Source("provider-taxonomy");
         Assert.Equal(BreakingB.Admin.LicenseIds.Nucc, Definition().RequiresLicense);
-        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc\n", "", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
-        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc", "requiresLicense: ada", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
-        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(Repository.Source("ambulance") + "requiresLicense: nucc\n")).Message, StringComparison.Ordinal);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace("requiresLicense: nucc\n", "", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace("requiresLicense: nucc", "requiresLicense: ada", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(Repository.Source("ambulance") + "requiresLicense: nucc\n")).Message, StringComparison.Ordinal);
     }
 
     // On 2026-12-17 the www. host of NUCC's site redirected to an unrelated site that loads a third-party script, while
@@ -136,7 +136,7 @@ public sealed class ProviderTaxonomySourceTests
             && File.ReadAllText(Path.Combine(Repository.Root, f)).Contains(redirected, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("provider-taxonomy"));
+    private static SourceDefinition Definition() => SourceDefinition.Read(Repository.Source("provider-taxonomy"));
 
     internal static byte[] CatalogOf(params string[] entries) =>
         Encoding.UTF8.GetBytes($$"""{"conformsTo": {"title": "DCAT-US 3.0"}, "dataset": [{{string.Join(", ", entries)}}]}""");

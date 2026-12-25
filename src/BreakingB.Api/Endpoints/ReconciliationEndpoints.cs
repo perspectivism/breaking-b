@@ -48,7 +48,7 @@ public static class ReconciliationEndpoints
         jobs.MapGet("/{id:guid}/reconciliation/lines", LinesAsync).Produces<ReconciliationLinesBody>()
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Report rows, the most money to check first, a page at a time, filtered by status, kind or code")
-            .WithDescription("Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.");
+            .WithDescription("Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Where a line has several estimates, the one closest to what was reported comes first, and the totals count it. With trace=true each estimate comes with its steps.");
         jobs.MapGet("/{id:guid}/reconciliation.csv", (Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock) =>
                 DownloadAsync(id, context, database, clock, "reconciliation.csv", "text/csv; charset=utf-8", (rows, _, output, ct) => ReconciliationFiles.WriteCsvAsync(rows, output, ct)))
             .Produces<string>(StatusCodes.Status200OK, "text/csv").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)

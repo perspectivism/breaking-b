@@ -1369,6 +1369,36 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Contains($"as of {day}", await (await client.Get(asked + "/summary.csv")).Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
     }
 
+    // A line's status is what it came to, whatever else its claim holds: asked for, earlier rates price every line of a
+    // claim, and a line with no amount at all is not priced beside one that has one (RES-04).
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "BULK-11")]
+    public async Task A_line_is_called_the_same_alone_and_beside_other_lines()
+    {
+        var client = api.As("owner-claims-of-two");
+        // The test world's rates end in 2026, the drug's on September 30.
+        var late = $"claim,code,modifier,units,date,zip,charge\n1,{TestWorld.Drug},,3,2026-11-02,,45\n2,{TestWorld.Drug},,3,2026-11-02,,45\n2,{TestWorld.Drug},,1,2026-11-02,,45\n";
+        var asked = (await UploadAsync(client, late, "?priceAll=true&provisional=true")).Headers.Location!.ToString();
+        var rented = $"claim,code,modifier,units,date,zip,charge\n1,{TestWorld.Cane},RR,1,2026-05-01,{TestWorld.Zip},45\n2,{TestWorld.Cane},NU,1,2026-05-01,{TestWorld.Zip},45\n2,{TestWorld.Cane},RR,1,2026-05-01,{TestWorld.Zip},45\n";
+        var mixed = (await UploadAsync(client, rented, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+
+        var csv = (await (await client.Get(asked + "/results.csv")).Content.ReadAsStringAsync(Cancel)).Split("\r\n");
+        Assert.Equal(3, csv.Count(r => r.Contains(",provisional,", StringComparison.Ordinal)));
+        Assert.Equal(2, csv.Count(r => r.Contains(",30.00,", StringComparison.Ordinal)));
+        Assert.Single(csv, r => r.Contains(",10.00,", StringComparison.Ordinal));
+        var total = Assert.Single((await (await client.Get(asked + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+        Assert.Equal(("referenceDate", 70m, 3, 0), (total.GetProperty("dateBasis").GetString(), total.GetProperty("allowed").GetMoney(), total.GetProperty("included").GetInt32(), total.GetProperty("excluded").GetInt32()));
+
+        var lines = (await (await client.Get(mixed + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal(["unavailable", "priced", "unavailable"], lines.Select(l => l.GetProperty("status").GetString()));
+        Assert.Equal(lines[0].GetProperty("reason").GetProperty("reason").GetString(), lines[2].GetProperty("reason").GetProperty("reason").GetString());
+        var summary = await (await client.Get(mixed + "/summary")).JsonAsync();
+        Assert.Equal((1, 0), (Assert.Single(summary.GetProperty("totals").EnumerateArray()).GetProperty("included").GetInt32(), summary.GetProperty("totals")[0].GetProperty("excluded").GetInt32()));
+    }
+
     [Fact]
     [Trait("Req", "API-03")]
     public async Task A_retry_after_the_response_is_lost_gets_the_job_the_first_upload_made()

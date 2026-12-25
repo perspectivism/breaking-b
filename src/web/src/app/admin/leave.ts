@@ -1,5 +1,6 @@
-import { Component, ElementRef, input, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
+import { Leaving } from '../core/leaving';
 
 /** Asks before a page that holds changes not saved is left, which would drop them (DSN-09). */
 @Component({
@@ -30,6 +31,16 @@ export class Leave {
   readonly unsaved = input.required<readonly string[]>();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private waiting: ((leave: boolean) => void) | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(inject(Leaving).opened(() => this.ask()));
+    // A save that lands while the question shows answers it: nothing would be lost any more.
+    effect(() => {
+      if (this.unsaved().length === 0 && this.waiting) {
+        this.answer(true);
+      }
+    });
+  }
 
   /** Whether the page may be left: at once when nothing would be lost, otherwise as the person answers. */
   ask(): boolean | Promise<boolean> {

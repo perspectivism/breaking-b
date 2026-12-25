@@ -176,7 +176,7 @@ public sealed class HcpcsTests : IAsyncLifetime
     {
         var yaml = Repository.Source("hcpcs");
         Assert.Contains(from, yaml, StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(from, to, StringComparison.Ordinal)));
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace(from, to, StringComparison.Ordinal)));
     }
 
     /// <summary>A line in the published layout.</summary>
@@ -191,7 +191,7 @@ public sealed class HcpcsTests : IAsyncLifetime
         ("HCPC2027_recordlayout.txt", Encoding.UTF8.GetBytes(layout)));
 
     private static MappedFile Open(string table, byte[] zip) =>
-        new(new SourceArchive(new MemoryStream(zip)), SourceDefinition.Parse(Repository.Source("hcpcs")).Files.Single(f => f.Table == table), false, true);
+        new(new SourceArchive(new MemoryStream(zip)), SourceDefinition.Read(Repository.Source("hcpcs")).Files.Single(f => f.Table == table), false, true);
 
     private static List<string> Records(string table, byte[] zip) =>
         [.. Open(table, zip).Read().Select(r => $"{r.Row}: {string.Join(", ", r.Fields.OrderBy(f => f.Key).Select(f => $"{f.Key} {f.Value}"))}")];

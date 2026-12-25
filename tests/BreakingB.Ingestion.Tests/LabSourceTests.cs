@@ -100,7 +100,7 @@ public sealed class LabSourceTests
     internal static string Row(string code, string modifier = "", string effective = "20261001", string indicator = "N", string rate = "00012.34") =>
         $"2026,{code},{modifier},{effective},{indicator},{rate},MADE UP,MADE UP LONGER,MADE UP IN FULL";
 
-    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("clinical-lab"));
+    private static SourceDefinition Definition() => SourceDefinition.Read(Repository.Source("clinical-lab"));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? v.Value is DateOnly d ? d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : Convert.ToString(v.Value, System.Globalization.CultureInfo.InvariantCulture)

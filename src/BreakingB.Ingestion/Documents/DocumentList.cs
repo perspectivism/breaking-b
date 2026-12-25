@@ -19,7 +19,7 @@ public sealed class DocumentList
 
     public required List<DocumentDefinition> Documents { get; init; }
 
-    public static DocumentList Parse(string yaml)
+    public static DocumentList Read(string yaml)
     {
         var list = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
@@ -53,7 +53,7 @@ public sealed class DocumentList
     private static DocumentList Load()
     {
         using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("documents.yaml")!);
-        return Parse(reader.ReadToEnd());
+        return Read(reader.ReadToEnd());
     }
 }
 

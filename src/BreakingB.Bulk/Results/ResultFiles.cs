@@ -45,7 +45,7 @@ public static class ResultFiles
     public static string LineRow(JobLineResult line)
     {
         var used = line.Status == "provisional" ? line.Provisional : line.Requested;
-        var estimate = JobLines.Shown(used?.Estimates);
+        var estimate = JobLines.Shown(line);
         string? Amount(string kind, string? deductible = null)
         {
             if (estimate?.Amounts.TryGetValue(kind, out var amount) != true)

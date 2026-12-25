@@ -132,7 +132,7 @@ public sealed class LicensedSourceTests
             "rate_contractor" => "contractor-fees-first-coast",
             _ => "physician-fee-schedule",
         };
-        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+        var definition = SourceDefinition.Read(Repository.Source(dataset));
 
         var (licensed, levelOne, keys) = Read(path, definition, table, keepLevelOne: true);
         var (unlicensed, dropped, _) = Read(path, definition, table, keepLevelOne: false);
@@ -156,7 +156,7 @@ public sealed class LicensedSourceTests
     {
         var path = Path.Combine(LicensedFiles.Folder, file);
         LicensedFiles.Require(path);
-        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+        var definition = SourceDefinition.Read(Repository.Source(dataset));
         using var archive = new SourceArchive(File.OpenRead(path));
         IEnumerable<SourceRecord> Rows(string table) =>
             new MappedFile(archive, definition.Files.Single(m => m.Table == table && archive.Has(m.Member) && Holds(m, file)), keepLevelOne: true, mayHoldLevelOne: true).Read();

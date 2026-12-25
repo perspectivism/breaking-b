@@ -90,7 +90,14 @@ export function visibleBottom(): number {
   // So does a bar that keeps Save in view.
   const save = document.querySelector('.save-bar')?.getBoundingClientRect();
   const saves = save && save.top < window.innerHeight && save.bottom > window.innerHeight - 24;
-  return along ? box.top : saves ? save.top : window.innerHeight;
+  // And the notice that a reading failed.
+  const late = document.querySelector('.late > p')?.getBoundingClientRect();
+  const says = late && late.top < window.innerHeight && late.bottom > window.innerHeight - 24;
+  return Math.min(
+    along ? box.top : window.innerHeight,
+    saves ? save.top : window.innerHeight,
+    says ? late.top : window.innerHeight,
+  );
 }
 
 /**

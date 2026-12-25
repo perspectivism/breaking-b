@@ -272,17 +272,14 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             var flag = held.TryGetValue(line.Line, out var h) ? h.Flag ?? (JobLines.IsLevelOne(h.Fields) ? JobLines.LevelOneOff : null) : line.Flag;
             requested.TryGetValue(id, out var asked);
             provisional.TryGetValue(id, out var asOf);
-            var estimate = JobLines.Shown(asked?.Estimates) ?? JobLines.Shown(asOf?.Estimates);
+            var status = JobLines.HasAmount(asked) ? "priced" : JobLines.HasAmount(asOf) ? "provisional" : "unavailable";
 
             // A row whose estimate has no allowed amount, such as a withheld hospital estimate beside the practitioner's,
             // gives that amount's reason, so the reason counts find the lines a total leaves out.
-            var missing = estimate?.Amounts.GetValueOrDefault("allowed") is { Status: "unavailable", Reason: { } unshown } ? unshown : null;
+            var missing = JobLines.Shown(asked?.Estimates)?.Amounts.GetValueOrDefault("allowed") is { Status: "unavailable", Reason: { } unshown } ? unshown : null;
             var reason = held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
                 : unpriced.TryGetValue(id, out var why) ? why
                 : asked?.Unavailable ?? missing;
-            var status = asked is { Unavailable: null } && asked.Estimates.Count > 0 ? "priced"
-                : asOf is { Estimates.Count: > 0 } ? "provisional"
-                : "unavailable";
             return new JobLineResult
             {
                 Claim = line.Claim,
@@ -303,7 +300,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     /// <summary>A line's result as the job stores it, with the columns its summary and filters read.</summary>
     private static ResultRow Row(JobLineResult stored)
     {
-        var estimate = JobLines.Shown(stored.Requested?.Estimates) ?? JobLines.Shown(stored.Provisional?.Estimates);
+        var estimate = JobLines.Shown(stored);
         return new ResultRow(
             stored.Claim,
             stored.Line,

@@ -108,7 +108,7 @@ public sealed class ContractorSourceTests
     {
         var yaml = Repository.Source("contractor-fees-first-coast");
         Assert.Contains(from, yaml, StringComparison.Ordinal);
-        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>The tab-separated copy: no column names, lines ending in a carriage return and a line feed.</summary>
@@ -117,7 +117,7 @@ public sealed class ContractorSourceTests
     internal static string Row(string note, string code, string modifier, string par, string nonpar = "11.72", string limitingCharge = "13.48") =>
         $"{note}\t{code}\t{modifier}\t{par}\t{nonpar}\t{limitingCharge}";
 
-    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("contractor-fees-first-coast"));
+    private static SourceDefinition Definition() => SourceDefinition.Read(Repository.Source("contractor-fees-first-coast"));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? Convert.ToString(v.Value, CultureInfo.InvariantCulture)

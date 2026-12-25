@@ -169,7 +169,7 @@ public sealed class IppsSourceTests
     /// <summary>An enrollments file in the layout of November 2026, with the rows given.</summary>
     internal static byte[] Enrollments(params string[] rows) => Encoding.UTF8.GetBytes(string.Join("\r\n", [EnrollmentHeader, .. rows]) + "\r\n");
 
-    private static SourceDefinition Definition(string dataset) => SourceDefinition.Parse(Repository.Source(dataset));
+    private static SourceDefinition Definition(string dataset) => SourceDefinition.Read(Repository.Source(dataset));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? Convert.ToString(v.Value, CultureInfo.InvariantCulture)

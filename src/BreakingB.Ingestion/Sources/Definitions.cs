@@ -55,7 +55,7 @@ public static class Definitions
         foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("sources/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
-            definitions.Add(SourceDefinition.Parse(reader.ReadToEnd()));
+            definitions.Add(SourceDefinition.Read(reader.ReadToEnd()));
         }
 
         return definitions;

@@ -127,6 +127,7 @@ describe('job view', () => {
     ]);
     expect(rowKind(row)).toBe('neutral');
     expect(dollars('8.00')).toBe('$8.00');
+    expect(dollars('1035.00')).toBe('$1,035.00');
     expect(dollars('')).toBe('');
     expect([partial(0), partial(1), partial(2)]).toEqual([
       'Partial',

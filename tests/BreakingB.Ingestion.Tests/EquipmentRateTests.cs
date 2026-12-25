@@ -112,7 +112,7 @@ public sealed class EquipmentRateTests : IAsyncLifetime
     [InlineData("state: { column: State, start: 28, length: 7, type: text }", "state: { column: State, start: 28, length: 7, type: text, blankIsNone: true }")]
     [InlineData("dates: { quarter: true }", "dates: { otherFiles: true }")]
     public void Definition_that_makes_no_sense_is_refused(string part, string replacement) =>
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(Repository.Source("dmepos").Replace(part, replacement, StringComparison.Ordinal)));
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(Repository.Source("dmepos").Replace(part, replacement, StringComparison.Ordinal)));
 
     /// <summary>One line of the fee schedule's text file.</summary>
     internal static string Rate(
@@ -131,7 +131,7 @@ public sealed class EquipmentRateTests : IAsyncLifetime
         yaml = blankIsNone ? yaml : yaml.Replace("none: \".\", blankIsNone: true }", "none: \".\" }", StringComparison.Ordinal);
         return new(
             new SourceArchive(new MemoryStream(Files.Zip("Former CBA Fee Schedule File - OCT2026.csv", content))),
-            SourceDefinition.Parse(yaml).Files.Single(f => f.Table == "rate_dme_area"),
+            SourceDefinition.Read(yaml).Files.Single(f => f.Table == "rate_dme_area"),
             keepLevelOne: false,
             mayHoldLevelOne: false);
     }

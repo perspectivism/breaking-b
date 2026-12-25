@@ -135,7 +135,7 @@ public sealed class LocationTests : IAsyncLifetime
     [InlineData("/medicare/medicare-fee-for-service-payment/dmeposfeesched/dmepos-fee-schedule-items/dme19-a")]
     public void Page_of_an_equipment_release_is_not_taken_for_its_file(string path)
     {
-        var release = Assert.Single(Discovery.Read(SourceDefinition.Parse(Repository.Source("dmepos")), new Uri(EquipmentPage), $"<a href='{path}'>DME22-A</a>"));
+        var release = Assert.Single(Discovery.Read(SourceDefinition.Read(Repository.Source("dmepos")), new Uri(EquipmentPage), $"<a href='{path}'>DME22-A</a>"));
         Assert.Null(release.File);
     }
 
@@ -160,12 +160,12 @@ public sealed class LocationTests : IAsyncLifetime
     [Fact]
     [Trait("Req", "CPT-09")]
     public void Workbook_that_may_hold_licensed_content_is_refused() =>
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(
             Repository.Source("hpsa-primary-care").Replace("levelOne: absent", "levelOne: unknown", StringComparison.Ordinal)));
 
     private static MappedFile Open(byte[] workbook) => new(
         new SourceArchive(new MemoryStream(Files.Zip(("FullyPriCare_HPSA_2026.xlsx", workbook)))),
-        SourceDefinition.Parse(Repository.Source("hpsa-primary-care")).Files[0],
+        SourceDefinition.Read(Repository.Source("hpsa-primary-care")).Files[0],
         keepLevelOne: false,
         mayHoldLevelOne: false);
 

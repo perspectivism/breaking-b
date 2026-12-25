@@ -276,7 +276,9 @@ describe('reconciliation view', () => {
       'Medicare allowed nothing for this service; the estimate is $30.00.',
     );
     expect(as('matches_estimate')).toBeNull();
-    expect(as('needs_review', { reportedAllowed: null })).toBeNull();
+    expect(as('needs_review', { reportedAllowed: null })).toBe(
+      'The estimated allowed amount is $30.00.',
+    );
     expect(
       allowedText({ ...row, remittance: { ...row.remittance, allowed: '25.00' } as never }, null),
     ).toBe('Medicare allowed $25.00 for this service.');

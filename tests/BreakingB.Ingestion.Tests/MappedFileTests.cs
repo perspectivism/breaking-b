@@ -257,7 +257,7 @@ public sealed class MappedFileTests
 
     private static MappedFile Open(string dataset, byte[] zip)
     {
-        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+        var definition = SourceDefinition.Read(Repository.Source(dataset));
         return new MappedFile(
             new SourceArchive(new MemoryStream(zip)), definition.Files[0], keepLevelOne: false, definition.Terms.LevelOne != LevelOneContent.Absent);
     }

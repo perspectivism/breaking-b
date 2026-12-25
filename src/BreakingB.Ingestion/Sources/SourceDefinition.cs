@@ -63,20 +63,42 @@ public sealed partial class SourceDefinition
             inner = next;
         }
 
+        // A missing field is at no line.
+        if (MissingFields().Match(inner.Message) is { Success: true } missing)
+        {
+            return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal)}.";
+        }
+
         var line = e is YamlException { Start.Line: > 0 } at ? $" at line {at.Start.Line}" : string.Empty;
-        var said = UnknownField().Match(inner.Message) is { Success: true } unknown ? $"a definition has no field named {unknown.Groups[1].Value}." : inner.Message;
+        var said = UnknownField().Match(inner.Message) is { Success: true } unknown ? $"a definition has no field named {unknown.Groups[1].Value}."
+            : inner.Message.Contains("BreakingB.", StringComparison.Ordinal) || inner.Message.Contains("System.", StringComparison.Ordinal) ? "the value there is not the kind its field takes."
+            : inner.Message;
         return $"The source definition is not valid{line}: {said}";
     }
 
     [GeneratedRegex("^Property '(.+)' not found on type ")]
     private static partial Regex UnknownField();
 
-    /// <summary>Reads a definition; an unknown, missing or malformed field throws <see cref="InvalidDataException"/>.</summary>
-    public static SourceDefinition Parse(string yaml)
+    [GeneratedRegex("^Missing properties, (.+) in source yaml")]
+    private static partial Regex MissingFields();
+
+    /// <summary>
+    /// Reads a definition; an unknown, missing or malformed field throws <see cref="InvalidDataException"/>. Never name it
+    /// Parse: the YAML library calls a type's own Parse for a text that is one word, which would call the library again
+    /// without end and stop the process.
+    /// </summary>
+    public static SourceDefinition Read(string yaml)
     {
         SourceDefinition definition;
         try
         {
+            var text = new YamlDotNet.RepresentationModel.YamlStream();
+            text.Load(new StringReader(yaml));
+            if (text.Documents is [{ RootNode: not YamlDotNet.RepresentationModel.YamlMappingNode }, ..])
+            {
+                throw new InvalidDataException("A source definition is fields and their values, a line each, such as \"dataset: ambulance\".");
+            }
+
             definition = new DeserializerBuilder()
                 .WithNamingConvention(CamelCaseNamingConvention.Instance)
                 .WithTypeConverter(new DateOnlyConverter(CultureInfo.InvariantCulture, false, "yyyy-MM-dd"))

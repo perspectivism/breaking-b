@@ -90,7 +90,7 @@ public sealed class AscSourceTests
     {
         var yaml = Repository.Source("asc");
         Assert.Contains(from, yaml, StringComparison.Ordinal);
-        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class AscSourceTests
 
     internal static byte[] WageIndex(string year) => Encoding.UTF8.GetBytes($"CBSA,CBSA Name,WI{year}\r\n01,ALABAMA,0.6\r\n{Area},\"Somewhere, XX\",1.2\r\n");
 
-    private static SourceDefinition Definition(string dataset) => SourceDefinition.Parse(Repository.Source(dataset));
+    private static SourceDefinition Definition(string dataset) => SourceDefinition.Read(Repository.Source(dataset));
 
     private static string Flat(SourceRecord record) => string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present
         ? Convert.ToString(v.Value, CultureInfo.InvariantCulture)
