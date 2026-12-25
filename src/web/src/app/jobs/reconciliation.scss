@@ -6,7 +6,7 @@
 // Parts differ by pattern and order as well as color (DSN-06), and the boxes under them say the same in words.
 .shares {
   display: flex;
-  gap: 2px;
+  gap: var(--space-1);
   height: var(--space-3);
   margin-block-end: var(--space-3);
   overflow: hidden;
@@ -18,8 +18,8 @@
     background: var(--tone);
   }
 
-  .denied {
-    background: repeating-linear-gradient(
+  [data-result="denied"] {
+    background-image: repeating-linear-gradient(
       45deg,
       var(--tone) 0 4px,
       var(--color-background) 4px 7px
@@ -27,19 +27,19 @@
   }
 }
 
-.matches_estimate {
+[data-result="matches_estimate"] {
   --tone: var(--color-good);
 }
 
-:is(.potential_underpayment, .denied) {
+:is([data-result="potential_underpayment"], [data-result="denied"]) {
   --tone: var(--color-critical);
 }
 
-.potential_overpayment {
+[data-result="potential_overpayment"] {
   --tone: var(--color-caution);
 }
 
-:is(.not_compared, .none) {
+:is([data-result="not_compared"], .none) {
   --tone: var(--color-control);
 }
 
@@ -94,7 +94,7 @@ button.box {
   font-weight: normal;
 }
 
-.not_compared button[aria-pressed="true"] {
+[data-result="not_compared"] button[aria-pressed="true"] {
   border-color: var(--color-accent);
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }

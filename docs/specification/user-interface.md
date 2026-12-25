@@ -55,14 +55,14 @@ _Neutral_ uses text color and _muted_ secondary text.
 
 **Status**, always icon plus word:
 
-| Status   | Icon          | Examples                                      |
-| -------- | ------------- | --------------------------------------------- |
-| Neutral  | none or check | Priced, Checked                               |
-| Good     | check         | Matches estimate                              |
-| Info     | i             | Provisional estimate, Default used            |
-| Caution  | triangle      | Before edits, Needs review, Potential overpayment |
-| Critical | octagon       | Not covered, Invalid, Denied, Potential underpayment |
-| Muted    | dash          | Unavailable, Skipped, Not compared            |
+| Status | Icon | Examples |
+| --- | --- | --- |
+| Neutral | none or check | Priced, Checked |
+| Good | check | Matches estimate |
+| Info | i | Provisional estimate, Default used |
+| Caution | triangle | Before edits, Needs review, Potential overpayment |
+| Critical | octagon | Not covered, Invalid, Denied, Potential underpayment |
+| Muted | dash | Unavailable, Skipped, Not compared |
 
 **Source badges** (EXP-09), a word in a bordered label, never color alone:
 

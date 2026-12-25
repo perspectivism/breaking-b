@@ -55,7 +55,7 @@
       <div class="outcomes">
         <div class="shares" aria-hidden="true">
           @for (part of shares(); track part.status) {
-            <span [class]="part.status" [style.flex-grow]="part.percent"></span>
+            <span [attr.data-result]="part.status" [style.flex-grow]="part.percent"></span>
           }
         </div>
         <div
@@ -68,7 +68,7 @@
               <button
                 type="button"
                 class="box"
-                [class]="o.status"
+                [attr.data-result]="o.status"
                 [attr.aria-pressed]="status() === o.status"
                 (click)="chooseStatus(o.status)"
               >
@@ -89,7 +89,7 @@
             }
           }
           @if (left().length > 0) {
-            <div class="box not_compared">
+            <div class="box" data-result="not_compared">
               <app-status kind="muted">Not compared</app-status>
               <strong class="figure">{{ lines(s.totals.notCompared) }}</strong>
               @for (n of left(); track n.status) {
