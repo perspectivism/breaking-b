@@ -5238,6 +5238,10 @@
             ]
           }
         },
+        "more": {
+          "description": "Whether more matched than the 20 listed, which are the best matches: another word narrows the search.",
+          "type": "boolean"
+        },
         "stillLoading": {
           "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).",
           "type": "boolean"
@@ -5255,7 +5259,8 @@
         }
       },
       "required": [
-        "items"
+        "items",
+        "more"
       ]
     },
     "annotations": {
@@ -5386,6 +5391,10 @@
             ]
           }
         },
+        "more": {
+          "description": "Whether more matched than the 20 listed, which are the best matches: another word narrows the search.",
+          "type": "boolean"
+        },
         "stillLoading": {
           "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).",
           "type": "boolean"
@@ -5403,7 +5412,8 @@
         }
       },
       "required": [
-        "items"
+        "items",
+        "more"
       ]
     },
     "annotations": {

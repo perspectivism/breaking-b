@@ -1,3 +1,4 @@
+using BreakingB.Ingestion.Storage;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -38,7 +39,7 @@ public sealed class FindingsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Removing_more_than_half_the_rows_is_critical_and_waits_for_an_Admin_to_keep_it()
+    public async Task Removing_more_than_half_the_rows_is_critical_and_noted_until_an_Admin_dismisses_it()
     {
         Publish(2026, "$1,000.00", Ground);
         Publish(2027, "$1,000.00", ["A0428", "A0429"]);
@@ -47,7 +48,7 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
         Assert.Equal(("0 rows added and 3 removed, of 5.", "critical"), await FindingAsync(Cy2027, "rate_ambulance: rows"));
         var notice = Assert.Single(await _bench.NoticesAsync());
-        Assert.StartsWith($"{Cy2027} is in use, but it changed far more than usual: 0 rows added and 3 removed, of 5.", notice, StringComparison.Ordinal);
+        Assert.StartsWith($"{Cy2027} is in use, and far more of it changed than usual. Nothing is on hold: ", notice, StringComparison.Ordinal);
 
         // A later check tells no one again.
         await _bench.CheckAsync();
@@ -67,6 +68,17 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
         Assert.Equal("critical", (await FindingAsync(Cy2027, "rate_ambulance: extreme amounts")).Severity);
         Assert.Single(await _bench.NoticesAsync());
+
+        // What to compare with the publisher's file: each row once, with the amount that moved the most.
+        await using (var connection = await _bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            var id = await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @Cy2027", new { Cy2027 });
+            var changes = (await ReleaseChanges.ReadAsync(connection, id, levelOne: false))!;
+            Assert.Equal(Cy2026, changes.ComparedWith);
+            Assert.Equal(["A0428", "A0429"], changes.Largest.Select(c => c.Code).Order());
+            Assert.All(changes.Largest, c => Assert.Equal(("Rural", 1009.80m, 9088.24m), (c.Amount, c.Before, c.Now)));
+            Assert.All(changes.Largest, c => Assert.Equal($"{c.Code}, contractor CONTR, locality 01", c.Item));
+        }
 
         Assert.Equal("Done.", await _bench.CommandAsync("roll_back", Cy2027));
         Assert.Equal("rolled_back", await _bench.StatusAsync(Cy2027));

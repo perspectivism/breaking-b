@@ -58,7 +58,7 @@ public sealed record AdminRelease(
     IReadOnlyList<ReleaseCheck> Checks,
     JsonElement? LayoutDiff,
     string? Pending,
-    [property: Description("Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060).")] bool FindingsOpen,
+    [property: Description("Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072).")] bool FindingsOpen,
     [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
     [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false);
 
@@ -74,6 +74,13 @@ public static class Releases
     /// The datasets still to be checked under the licenses accepted now. What their held releases say was true before
     /// that check, which reads each again by itself, so until then they ask nothing of an Admin (ING-14).
     /// </summary>
+    /// <summary>
+    /// Whether a findings notice <c>n</c> still shows: open, and not dismissed by an Admin, which counts from the press
+    /// though ingestion closes the notice at its next run (ADR 0072).
+    /// </summary>
+    internal const string Undismissed =
+        "n.kind = 'findings' AND n.resolved_at IS NULL AND NOT EXISTS (SELECT FROM ops.release_command k WHERE k.release_id = n.release_id AND k.action = 'keep' AND k.requested_at >= n.at)";
+
     internal static async Task<string[]> LoadingAsync(NpgsqlConnection connection) =>
         [.. (await LoadProgress.DatasetsAsync(connection)).Where(d => !d.Done).Select(d => d.Id)];
 
@@ -82,7 +89,7 @@ public static class Releases
     {
         var loading = await LoadingAsync(connection);
         var rows = await connection.QueryAsync<Row>(
-            """
+            $"""
             SELECT r.id, r.dataset_id AS Dataset, d.title AS DatasetTitle, r.name, r.revision, r.status, r.held_stage AS HeldStage,
               r.held_reason AS HeldReason, lower(r.service_dates) AS FromDay, upper(r.service_dates) - 1 AS ToDay, r.published_at AS PublishedAt,
               (SELECT max(e.id) FROM release.release_event e WHERE e.release_id = r.id) AS LastEvent,
@@ -92,9 +99,9 @@ public static class Releases
                  FROM (SELECT DISTINCT ON (check_name) check_name, passed, detail, severity FROM release.validation_result
                        WHERE release_id = r.id ORDER BY check_name, id DESC) v) AS Checks,
               (SELECT x.diff::text FROM release.layout_diff x WHERE x.release_id = r.id ORDER BY x.id DESC LIMIT 1) AS LayoutDiff,
-              (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id
+              (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id AND c.action <> 'keep'
                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending,
-              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL) AS FindingsOpen,
+              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND {Undismissed}) AS FindingsOpen,
               CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
             WHERE (@dataset::text IS NULL OR r.dataset_id = @dataset) AND (@status::text IS NULL OR r.status = @status)
@@ -159,11 +166,11 @@ public static class Releases
             throw new AdminException($"{r.Name} is {r.Status.Replace('_', ' ')}. Only a {(published ? "published" : "held")} release can be {done}.");
         }
 
-        // Keeping answers the notice of critical findings (ADR 0060); without one there is nothing to answer.
+        // Keeping a release dismisses the note that far more of it changed than usual (ADR 0072); without one there is nothing to dismiss.
         if (action == "keep" && !await connection.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT FROM release.notice WHERE release_id = @release AND kind = 'findings' AND resolved_at IS NULL)", new { release }))
+            $"SELECT EXISTS (SELECT FROM release.notice n WHERE n.release_id = @release AND {Undismissed})", new { release }))
         {
-            throw new AdminException($"{r.Name} has no critical findings waiting for a decision.");
+            throw new AdminException($"{r.Name} has no note about large changes to dismiss.");
         }
 
         await using var transaction = await connection.BeginTransactionAsync();

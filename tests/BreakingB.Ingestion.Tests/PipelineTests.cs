@@ -649,7 +649,7 @@ public sealed class PipelineTests : IAsyncLifetime
             WHERE r.name = @Cy2027 AND v.check_name = @name
             """,
             new { Cy2027, name = $"rate_ambulance: {check}" }));
-        Assert.Equal(severity == "critical", (await _bench.NoticesAsync()).Any(n => n.StartsWith($"{Cy2027} is in use, but it changed far more than usual: ", StringComparison.Ordinal)));
+        Assert.Equal(severity == "critical", (await _bench.NoticesAsync()).Any(n => n.StartsWith($"{Cy2027} is in use, and far more of it changed than usual. ", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -676,7 +676,7 @@ public sealed class PipelineTests : IAsyncLifetime
         List("CY 2028 File (ZIP)");
         await _bench.CheckAsync();
         Assert.Equal([Cy2026, Cy2027, "CY 2028 File (ZIP)"], await _bench.InUseAsync());
-        Assert.Contains(await _bench.NoticesAsync(), n => n.StartsWith($"{Cy2027} is in use, but it changed far more than usual: ", StringComparison.Ordinal));
+        Assert.Contains(await _bench.NoticesAsync(), n => n.StartsWith($"{Cy2027} is in use, and far more of it changed than usual. ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -716,7 +716,8 @@ public sealed class PipelineTests : IAsyncLifetime
         Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0430", "$99,999.00"), Files.AmbulanceRow("A0431", "$0.01"))));
         await _bench.CheckAsync();
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
-        Assert.Contains("2 rows added and 2 removed, of 2.", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Contains("far more of it changed than usual", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Contains("2 rows added and 2 removed, of 2.", await _bench.ListAsync<string>("SELECT detail FROM release.validation_result WHERE severity = 'critical'"));
     }
 
     [Fact]

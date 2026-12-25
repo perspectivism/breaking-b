@@ -34,7 +34,7 @@ public static class StatusQueries
         await connection.QuerySingleAsync<(int, int, int)>(
             $"""
             SELECT (SELECT count(*)::int FROM release.release WHERE {Held}),
-              (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL AND kind <> 'held') + (SELECT count(*)::int FROM ops.alert WHERE resolved_at IS NULL),
+              (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL AND kind NOT IN ('findings', 'held')) + (SELECT count(*)::int FROM release.notice n WHERE {Releases.Undismissed}) + (SELECT count(*)::int FROM ops.alert WHERE resolved_at IS NULL),
               (SELECT count(*)::int FROM (SELECT license FROM release.license_text GROUP BY license
                  HAVING min(first_read_at) > (SELECT updated_at FROM ops.setting WHERE key = @setup)) late
                WHERE NOT EXISTS (SELECT FROM ops.license_acceptance a WHERE a.license = late.license))
@@ -50,7 +50,7 @@ public static class StatusQueries
     public static async Task<IReadOnlyList<(string Kind, string Message)>> OpenNoticesAsync(NpgsqlConnection connection) =>
         [.. await connection.QueryAsync<(string, string)>(
             $"""
-            SELECT kind, message FROM release.notice n WHERE resolved_at IS NULL
+            SELECT kind, message FROM release.notice n WHERE resolved_at IS NULL AND (kind <> 'findings' OR ({Releases.Undismissed}))
               AND (kind <> 'held' OR release_id IS NULL OR EXISTS (SELECT FROM release.release r WHERE r.id = n.release_id AND {Held.Replace("dataset_id", "r.dataset_id", StringComparison.Ordinal)}))
             ORDER BY at
             """,
@@ -58,13 +58,13 @@ public static class StatusQueries
 
     /// <summary>
     /// The releases in use whose last checks found something critical or worth a warning (ADR 0060), worst first, with
-    /// whether a critical finding still waits for an Admin to keep the release or roll it back.
+    /// whether the note about a critical finding still shows (ADR 0072).
     /// </summary>
     public static async Task<IReadOnlyList<(string Dataset, string Title, string Name, string Severity, bool Open)>> FindingsAsync(NpgsqlConnection connection) =>
         [.. await connection.QueryAsync<(string, string, string, string, bool)>(
-            """
+            $"""
             SELECT r.dataset_id, d.title, r.name, min(v.severity),
-              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND n.kind = 'findings' AND n.resolved_at IS NULL)
+              EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND {Releases.Undismissed})
             FROM release.active_releases() a JOIN release.release r USING (id) JOIN release.dataset d ON d.id = r.dataset_id
             JOIN LATERAL (SELECT DISTINCT ON (check_name) severity FROM release.validation_result
                           WHERE release_id = r.id ORDER BY check_name, id DESC) v ON v.severity IN ('critical', 'warning')

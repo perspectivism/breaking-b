@@ -32,6 +32,9 @@ public sealed record McpSearchItem(
 
 public sealed record McpSearchResult(IReadOnlyList<McpSearchItem> Items)
 {
+    [Description("Whether more matched than the 20 listed, which are the best matches: another word narrows the search.")]
+    public required bool More { get; init; }
+
     [Description("True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).")]
     public bool StillLoading { get; init; }
 
@@ -318,7 +321,7 @@ public sealed class Tools(
             found = LevelOneGate.Without(found);
         }
 
-        return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription) { Descriptions = i.Descriptions, MatchedDescription = i.MatchedDescription }, i.Matched) { NotPricedByMedicare = i.NotPricedByMedicare })]) { StillLoading = found.StillLoading };
+        return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription) { Descriptions = i.Descriptions, MatchedDescription = i.MatchedDescription }, i.Matched) { NotPricedByMedicare = i.NotPricedByMedicare })]) { More = found.More, StillLoading = found.StillLoading };
     }
 
     /// <summary>Field errors, as a tool error the agent can correct. Messages repeat no free text from the request.</summary>

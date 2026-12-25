@@ -256,7 +256,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Setup: **I accept**, **Accept all and start pricing**, **Accept all**, **Finish setup** | `GET /api/v1/admin/setup`, `GET /api/v1/admin/licenses`, `POST /api/v1/admin/setup` with the CPT license, `POST /api/v1/admin/licenses/acceptances` for the others, `POST /api/v1/catalog/loads` with `year` | none |
 | Settings: **Save changes**, once for each section changed | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
-| Releases: **Approve**, **Reject**, **Retry**, **Keep**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `keep`, `roll_back` | none |
+| Releases: **Approve**, **Reject**, **Retry**, **Dismiss this note** (`keep`), **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `keep`, `roll_back` | none |
 | Releases: **Supply the file** | `POST /api/v1/admin/releases/{id}/import` | none |
 | Sources: **Move landing pages** | `PUT /api/v1/admin/sources/{dataset}/landing-pages` | none |
 | Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |

@@ -1,5 +1,12 @@
 import type { Schemas } from '../api/api';
-import { aiAnswer, filesAnswer, heldText, pricingAnswer, problemsFirst } from './status-answers';
+import {
+  aiAnswer,
+  filesAnswer,
+  heldText,
+  pricingAnswer,
+  problemsFirst,
+  starting,
+} from './status-answers';
 
 // Synthetic: only what each answer reads.
 const system = (name: string, from: string, to: string) => ({
@@ -9,6 +16,7 @@ const system = (name: string, from: string, to: string) => ({
 });
 const status = (part: object) =>
   ({
+    dataRead: true,
     findings: [],
     onHold: [],
     datasets: { items: [] },
@@ -28,6 +36,13 @@ describe('the closed rows of the Status page', () => {
     expect(answer(ready, ...['b', 'c', 'd', 'e'].map((s) => system(s, '', '')))).toBe(
       '1 of 5 Medicare price lists has prices for today.',
     );
+  });
+
+  it('say that the server is starting, never that it has none [ADM-06]', () => {
+    const read = status({ dataRead: false, availablePricingDates: [], findings: [{}] });
+    expect(pricingAnswer(read, '2026-05-01', String)).toEqual({ text: starting });
+    expect(filesAnswer(read)).toEqual({ text: starting });
+    expect(filesAnswer(status({})).text).toBe('None are in use yet.');
   });
 
   it('say how many files are in use, and put those with a problem first [ADM-06]', () => {
@@ -57,7 +72,7 @@ describe('the closed rows of the Status page', () => {
     });
     expect(filesAnswer(troubled)).toEqual({
       text: '3 of 3 sets of files are in use.',
-      problem: '2 on hold, 1 waiting for a license, 1 with large changes to decide on',
+      problem: '2 on hold, 1 waiting for a license',
     });
     expect(['a', 'b', 'z'].map((d) => heldText(troubled, d))).toEqual([
       null,

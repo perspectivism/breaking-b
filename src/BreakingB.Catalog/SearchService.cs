@@ -17,8 +17,13 @@ public sealed record SearchBody
     public bool? ByCode { get; init; }
 }
 
-public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next)
+public sealed record SearchResponse(
+    [property: Description("At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first.")] IReadOnlyList<SearchItem> Items,
+    [property: Description("Always null in this version: more says whether anything was left out.")] string? Next)
 {
+    [Description("Whether more matched than the items listed: another word narrows the search.")]
+    public required bool More { get; init; }
+
     [Description("For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise.")]
     public IReadOnlyList<Guid>? Load { get; init; }
 
@@ -76,6 +81,11 @@ public static partial class Descriptions
         return [.. kept.Select(k => k.Item)];
     }
 
+    /// <summary>Whether a description of the code starts with these words, whatever the case and punctuation.</summary>
+    internal static bool Starts(SearchItem item, string q) =>
+        Key(q) is { Length: > 0 } words
+        && item.Descriptions.Select(d => d.Text).Append(item.MatchedDescription ?? string.Empty).Any(d => Key(d).StartsWith(words, StringComparison.Ordinal));
+
     private static string Key(string text) => Separators().Replace(text.ToLowerInvariant(), " ").Trim();
 
     [GeneratedRegex(@"[^\p{L}\p{N}]+")]
@@ -96,6 +106,30 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// <summary>The most results one search returns.</summary>
     public const int Most = 20;
 
+    // One more than is returned, so a search can say that there are more.
+    private const int Read = Most + 1;
+
+    /// <summary>
+    /// The matches in the order a person reads them (SRCH-02): the exact code, codes that start with the text, descriptions
+    /// that start with it, as CMS's name the item first ("Walker, folding"), those that only have its words, near
+    /// spellings, then matches by meaning alone. Codes run in order within each group, so a family stays together; the ones
+    /// by meaning stay closest first. Which matches are listed is decided before, by how well they match.
+    /// </summary>
+    public static IReadOnlyList<SearchItem> InReadingOrder(IReadOnlyList<SearchItem> items, string q)
+    {
+        var meant = items.Where(i => i.Matched == "meaning").ToList();
+        return [.. items.Except(meant).OrderBy(Group).ThenBy(i => i.Code, StringComparer.Ordinal), .. meant];
+
+        int Group(SearchItem item) => item.Matched switch
+        {
+            "exact" => 0,
+            "prefix" => 1,
+            _ when Descriptions.Starts(item, q) => 2,
+            "words" => 3,
+            _ => 4,
+        };
+    }
+
     /// <summary>
     /// CMS's codes for the date; with <paramref name="levelOne"/>, Level I codes by the descriptions of the CPT files an
     /// Admin uploaded (CPT-03) and of CMS's fee schedules (CPT-02); and the dental codes of the relative value file while
@@ -114,14 +148,28 @@ public sealed class SearchService(NpgsqlDataSource database)
 
         // CMS's code file holds neither Level I nor dental codes (CODE-02), so each code comes from one list.
         var tiers = new[] { "exact", "prefix", "words", "similar" };
-        return new SearchResponse(
-            [.. cms.Select(r => (Item: Item(r), r.Matched, r.Score))
-                .Concat(licensed.Select(r => (Item: Item(r), r.Matched, r.Score)))
-                .Concat(dental.Select(r => (Item: DentalItem(r), r.Matched, r.Score)))
+        return Response(
+            Close([
+                .. cms.Select(r => (Item: Item(r), r.Matched, r.Score)),
+                .. licensed.Select(r => (Item: Item(r), r.Matched, r.Score)),
+                .. dental.Select(r => (Item: DentalItem(r), r.Matched, r.Score)),
+            ])
                 .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.Code, StringComparer.Ordinal)
-                .Take(Most)
-                .Select(r => r.Item)],
-            null);
+                .Select(r => r.Item));
+    }
+
+    // How alike a near spelling must be beside real matches: "wheel chair" and "wheelchair" are (0.75), "cane" and
+    // "cannula" are not (0.6, the least PostgreSQL calls similar).
+    private const double Alike = 0.7;
+
+    /// <summary>Without the near spellings that are only somewhat alike, unless nothing matched better.</summary>
+    private static IEnumerable<(SearchItem Item, string Matched, double Score)> Close(IReadOnlyList<(SearchItem Item, string Matched, double Score)> matches) =>
+        matches.All(m => m.Matched == "similar") ? matches : matches.Where(m => m.Matched != "similar" || m.Score >= Alike);
+
+    private static SearchResponse Response(IEnumerable<SearchItem> best)
+    {
+        var read = best.Take(Read).ToList();
+        return new SearchResponse([.. read.Take(Most)], null) { More = read.Count > Most };
     }
 
     /// <summary>
@@ -179,7 +227,15 @@ public sealed class SearchService(NpgsqlDataSource database)
           {DescriptionsOf("day.edition", "(SELECT id, dataset_id FROM active WHERE serves @> b.date)", "b.date")}
         """;
 
-    public Task<SearchResponse> ModifiersAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
+    // A description that starts with the words is about them, so it outranks any that only has them (a rank and a
+    // similarity are each at most 1).
+    private static string Starts(string column) => $"{column} ILIKE @prefix || '%'";
+
+    public async Task<SearchResponse> ModifiersAsync(string q, DateOnly date)
+    {
+        var found = await SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
+        return found with { Items = InReadingOrder(found.Items, q) };
+    }
 
     private async Task<SearchResponse> SearchAsync(string table, string key, string q, DateOnly date)
     {
@@ -191,7 +247,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             Sql(table, key),
             Parameters(q, date));
         SearchMetrics.Record(key, started);
-        return new SearchResponse([.. rows.Select(Item)], null);
+        return Response(Close([.. rows.Select(r => (Item(r), r.Matched, r.Score))]).Select(r => r.Item));
     }
 
     /// <summary>The search query for one table; its plan is tested in SearchPlanTests.</summary>
@@ -216,8 +272,9 @@ public sealed class SearchService(NpgsqlDataSource database)
             best AS (
               SELECT code, long_description, short_description, tier,
                 ts_rank(search_words, websearch_to_tsquery('english', @q))
-                  + word_similarity(@q, coalesce(long_description, short_description, '')) AS score
-              FROM found ORDER BY tier, score DESC, code LIMIT {Most})
+                  + word_similarity(@q, coalesce(long_description, short_description, ''))
+                  + CASE WHEN {Starts("long_description")} OR {Starts("short_description")} THEN 2 ELSE 0 END AS score
+              FROM found ORDER BY tier, score DESC, code LIMIT {Read})
             SELECT code AS Code, long_description AS Long, short_description AS Short,
               (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score,
               to_tsvector('english', coalesce(long_description, '')) @@ websearch_to_tsquery('english', @q)
@@ -240,19 +297,19 @@ public sealed class SearchService(NpgsqlDataSource database)
           UNION ALL SELECT CASE WHEN c.code = upper(@q) THEN 1 ELSE 2 END, {CmsColumns} AND c.code LIKE upper(@prefix) || '%'),
         worded AS (
           SELECT * FROM started
-          UNION ALL SELECT 3, {UploadedColumns} AND search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Most}
-          UNION ALL SELECT 3, {CmsColumns} AND c.search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Most}),
+          UNION ALL SELECT 3, {UploadedColumns} AND search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Read}
+          UNION ALL SELECT 3, {CmsColumns} AND c.search_words @@ websearch_to_tsquery('english', @q) AND (SELECT count(DISTINCT code) FROM started) < {Read}),
         -- Words such as "with" alone are in too many descriptions to be like one of them.
         room AS (
-          SELECT count(DISTINCT code) < {Most} AND numnode(websearch_to_tsquery('english', @q)) > 0 AS roomy FROM worded),
+          SELECT count(DISTINCT code) < {Read} AND numnode(websearch_to_tsquery('english', @q)) > 0 AS roomy FROM worded),
         candidate AS (
           SELECT * FROM worded
           UNION ALL SELECT 4, {UploadedColumns} AND body %> @q AND (SELECT roomy FROM room)
           UNION ALL SELECT 4, {CmsColumns} AND {CmsText} %> @q AND (SELECT roomy FROM room)),
         best AS (
-          SELECT code, min(tier) AS tier, max(ts_rank(search_words, websearch_to_tsquery('english', @q)) + word_similarity(@q, body)) AS score,
+          SELECT code, min(tier) AS tier, max(ts_rank(search_words, websearch_to_tsquery('english', @q)) + word_similarity(@q, body) + CASE WHEN {Starts("body")} THEN 2 ELSE 0 END) AS score,
             bool_or(ama) FILTER (WHERE tier > 2) AS ama
-          FROM candidate GROUP BY code ORDER BY 2, 3 DESC, 1 LIMIT {Most})
+          FROM candidate GROUP BY code ORDER BY 2, 3 DESC, 1 LIMIT {Read})
         SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
           (ARRAY['exact', 'prefix', 'words', 'similar'])[b.tier] AS Matched, b.score::float8 AS Score, m.body AS Best, {Files}
         FROM best b {LevelOneDescriptions}
@@ -373,11 +430,12 @@ public sealed class SearchService(NpgsqlDataSource database)
               WHEN code LIKE upper(@prefix) || '%' THEN 2
               WHEN to_tsvector('english', description) @@ websearch_to_tsquery('english', @q) THEN 3
               WHEN description %> @q THEN 4 END AS tier,
-            ts_rank(to_tsvector('english', description), websearch_to_tsquery('english', @q)) + word_similarity(@q, description) AS score
+            ts_rank(to_tsvector('english', description), websearch_to_tsquery('english', @q)) + word_similarity(@q, description)
+              + CASE WHEN {Starts("description")} THEN 2 ELSE 0 END AS score
           FROM dental)
         SELECT code AS Code, NULL AS Long, description AS Short, (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
           score::float8 AS Score, false AS LongMatched
-        FROM candidate WHERE tier IS NOT NULL ORDER BY tier, score DESC, code LIMIT {Most}
+        FROM candidate WHERE tier IS NOT NULL ORDER BY tier, score DESC, code LIMIT {Read}
         """;
 
     /// <summary>The dataset whose relative value file gives the dental descriptions (CPT-11).</summary>

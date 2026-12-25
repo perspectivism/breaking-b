@@ -34,6 +34,7 @@
           }
         ],
         "next": null,
+        "more": false,
         "load": null,
         "stillLoading": false
       }
@@ -74,6 +75,7 @@
           }
         ],
         "next": null,
+        "more": false,
         "load": null,
         "stillLoading": false
       }
@@ -7018,6 +7020,8 @@
           }
         ],
         "findings": [],
+        "dataRead": true,
+        "lastCheckedAt": "2026-12-09T12:00:00Z",
         "onHold": [
           {
             "dataset": "ambulance",
@@ -9859,6 +9863,7 @@
             "notPricedByMedicare": false
           }
         ],
+        "more": false,
         "stillLoading": false,
         "load": null
       }
@@ -9897,6 +9902,7 @@
             "notPricedByMedicare": false
           }
         ],
+        "more": false,
         "stillLoading": false,
         "load": null
       }

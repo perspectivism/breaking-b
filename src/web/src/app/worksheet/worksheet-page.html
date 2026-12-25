@@ -932,133 +932,6 @@
             </li>
           }
         </ol>
-        <!-- Asked for by a code, so under the lines: nothing above the field being typed in ever moves (DSN-09). -->
-        @if (asksClinician()) {
-          <fieldset class="clinician">
-            <legend>Who provided the services</legend>
-            @if (asks("providerType")) {
-              <div class="field">
-                <label for="provider-type">
-                  Practitioner
-                  <app-status
-                    kind="info"
-                    class="marker"
-                    [class.unshown]="!changedWorksheet('providerType')"
-                    >Changed</app-status
-                  >
-                </label>
-                <div class="control">
-                  <select
-                    id="provider-type"
-                    [disabled]="locked()"
-                    [value]="worksheet().providerType"
-                    (change)="setClinician('providerType', $any($event.target).value)"
-                  >
-                    <option value="">Physician (assumed)</option>
-                    <option value="physician">Physician</option>
-                    <option value="physicianAssistant">Physician assistant</option>
-                    <option value="nursePractitioner">Nurse practitioner</option>
-                    <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
-                    <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
-                    <option value="clinicalSocialWorker">Clinical social worker</option>
-                    <option value="clinicalPsychologist">Clinical psychologist</option>
-                    <option value="marriageAndFamilyTherapist">
-                      Marriage and family therapist
-                    </option>
-                    <option value="mentalHealthCounselor">Mental health counselor</option>
-                  </select>
-                </div>
-              </div>
-            }
-            @if (asks("participation")) {
-              <div class="field">
-                <label for="participation">
-                  Medicare participation
-                  <app-status
-                    kind="info"
-                    class="marker"
-                    [class.unshown]="!changedWorksheet('participation')"
-                    >Changed</app-status
-                  >
-                </label>
-                <div class="control">
-                  <select
-                    id="participation"
-                    [disabled]="locked()"
-                    [value]="worksheet().participation"
-                    (change)="setClinician('participation', $any($event.target).value)"
-                  >
-                    <option value="">Participating (assumed)</option>
-                    <option value="participating">Participating</option>
-                    <option value="nonParticipating">Not participating, claim assigned</option>
-                    <option value="nonAssigned">Not participating, claim not assigned</option>
-                  </select>
-                </div>
-              </div>
-            }
-            @if (asksQualifying()) {
-              <div class="field">
-                <label for="qp-status">
-                  Qualifying Alternative Payment Model participant
-                  <app-status
-                    kind="info"
-                    class="marker"
-                    [class.unshown]="!changedWorksheet('qpStatus')"
-                    >Changed</app-status
-                  >
-                </label>
-                <div class="control">
-                  <select
-                    id="qp-status"
-                    [disabled]="locked()"
-                    [value]="worksheet().qpStatus"
-                    aria-describedby="qp-hint"
-                    (change)="setClinician('qpStatus', $any($event.target).value)"
-                  >
-                    <option value="">Not known: show both</option>
-                    <option value="qp">Yes</option>
-                    <option value="notQp">No</option>
-                  </select>
-                  <p id="qp-hint" class="hint">
-                    From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who
-                    qualify for the year with a different conversion factor.
-                  </p>
-                </div>
-              </div>
-            }
-            <div class="field">
-              <label [for]="id('mipsPercent', null)">
-                Merit-based Incentive Payment System (MIPS) adjustment, percent
-                <span class="need">optional, not verified</span>
-                <app-status
-                  kind="info"
-                  class="marker"
-                  [class.unshown]="!changedWorksheet('mipsPercent')"
-                  >Changed</app-status
-                >
-              </label>
-              <div class="control">
-                <input
-                  [id]="id('mipsPercent', null)"
-                  type="text"
-                  inputmode="decimal"
-                  [value]="worksheet().mipsPercent"
-                  [readOnly]="locked()"
-                  [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
-                  [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
-                  (input)="setClinician('mipsPercent', $any($event.target).value)"
-                  (blur)="leave('mipsPercent', null)"
-                />
-                <p id="mips-hint" class="hint">
-                  The percent on the clinician's payments this year, such as -2.25.
-                </p>
-                @if (problem("mipsPercent", null); as message) {
-                  <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
-                }
-              </div>
-            </div>
-          </fieldset>
-        }
       }
     </section>
 
@@ -1072,6 +945,129 @@
         Add a line
       </button>
     </div>
+    <!-- Asked for by a code, so under the lines and the button that adds one: nothing above the field being typed in ever moves (DSN-09). -->
+    @if (asksClinician() && worksheet().lines.length > 0) {
+      <fieldset class="clinician" aria-describedby="clinician-note">
+        <legend>Who provided the services (whole claim)</legend>
+        <p id="clinician-note" class="note">{{ clinicianNote() }}</p>
+        @if (asks("providerType")) {
+          <div class="field">
+            <label for="provider-type">
+              Practitioner
+              <app-status
+                kind="info"
+                class="marker"
+                [class.unshown]="!changedWorksheet('providerType')"
+                >Changed</app-status
+              >
+            </label>
+            <div class="control">
+              <select
+                id="provider-type"
+                [disabled]="locked()"
+                [value]="worksheet().providerType"
+                (change)="setClinician('providerType', $any($event.target).value)"
+              >
+                <option value="">Physician (assumed)</option>
+                <option value="physician">Physician</option>
+                <option value="physicianAssistant">Physician assistant</option>
+                <option value="nursePractitioner">Nurse practitioner</option>
+                <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
+                <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
+                <option value="clinicalSocialWorker">Clinical social worker</option>
+                <option value="clinicalPsychologist">Clinical psychologist</option>
+                <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
+                <option value="mentalHealthCounselor">Mental health counselor</option>
+              </select>
+            </div>
+          </div>
+        }
+        @if (asks("participation")) {
+          <div class="field">
+            <label for="participation">
+              Medicare participation
+              <app-status
+                kind="info"
+                class="marker"
+                [class.unshown]="!changedWorksheet('participation')"
+                >Changed</app-status
+              >
+            </label>
+            <div class="control">
+              <select
+                id="participation"
+                [disabled]="locked()"
+                [value]="worksheet().participation"
+                (change)="setClinician('participation', $any($event.target).value)"
+              >
+                <option value="">Participating (assumed)</option>
+                <option value="participating">Participating</option>
+                <option value="nonParticipating">Not participating, claim assigned</option>
+                <option value="nonAssigned">Not participating, claim not assigned</option>
+              </select>
+            </div>
+          </div>
+        }
+        @if (asksQualifying()) {
+          <div class="field">
+            <label for="qp-status">
+              Qualifying Alternative Payment Model participant
+              <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('qpStatus')"
+                >Changed</app-status
+              >
+            </label>
+            <div class="control">
+              <select
+                id="qp-status"
+                [disabled]="locked()"
+                [value]="worksheet().qpStatus"
+                aria-describedby="qp-hint"
+                (change)="setClinician('qpStatus', $any($event.target).value)"
+              >
+                <option value="">Not known: show both</option>
+                <option value="qp">Yes</option>
+                <option value="notQp">No</option>
+              </select>
+              <p id="qp-hint" class="hint">
+                From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who
+                qualify for the year with a different conversion factor.
+              </p>
+            </div>
+          </div>
+        }
+        <div class="field">
+          <label [for]="id('mipsPercent', null)">
+            Merit-based Incentive Payment System (MIPS) adjustment, percent
+            <span class="need">optional, not verified</span>
+            <app-status
+              kind="info"
+              class="marker"
+              [class.unshown]="!changedWorksheet('mipsPercent')"
+              >Changed</app-status
+            >
+          </label>
+          <div class="control">
+            <input
+              [id]="id('mipsPercent', null)"
+              type="text"
+              inputmode="decimal"
+              [value]="worksheet().mipsPercent"
+              [readOnly]="locked()"
+              [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
+              [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
+              (input)="setClinician('mipsPercent', $any($event.target).value)"
+              (blur)="leave('mipsPercent', null)"
+            />
+            <p id="mips-hint" class="hint">
+              The percent on the clinician's payments this year, such as -2.25.
+            </p>
+            @if (problem("mipsPercent", null); as message) {
+              <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+            }
+          </div>
+        </div>
+      </fieldset>
+    }
   </div>
   <!-- The panel stays in view, so the way to the next claim does too (WS-07, WS-09). -->
   <app-price-panel [notice]="notice()" (price)="price()" (canceled)="cancel()">

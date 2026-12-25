@@ -92,6 +92,13 @@ export class AdminApi {
     return this.http.get<Schemas['ReleasesResponse']>(`${admin}/releases`, { params });
   }
 
+  /** What a published release changed the most (ADR 0072). */
+  changes(id: string): Observable<Schemas['ReleaseChangesResponse']> {
+    return this.http.get<Schemas['ReleaseChangesResponse']>(
+      `${admin}/releases/${encodeURIComponent(id)}/changes`,
+    );
+  }
+
   command(id: string, body: Schemas['CommandBody']): Observable<Schemas['CommandResponse']> {
     return this.http.post<Schemas['CommandResponse']>(
       `${admin}/releases/${encodeURIComponent(id)}/commands`,

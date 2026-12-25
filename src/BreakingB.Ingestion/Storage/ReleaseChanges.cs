@@ -1,0 +1,142 @@
+using System.Globalization;
+using BreakingB.Admin;
+using BreakingB.Ingestion.Reading;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Ingestion.Storage;
+
+/// <summary>One amount that moved a lot between two releases.</summary>
+/// <param name="Code">The code, where the table is by code.</param>
+/// <param name="Item">What the amount is for: the code with its modifiers and place, or a payment group.</param>
+/// <param name="Title">The publisher's own name for it, where its table has one.</param>
+public sealed record AmountChange(string? Code, string Item, string? Title, string Amount, decimal Before, decimal Now);
+
+/// <summary>What a release in use changed, for the person deciding whether it looks right (ADM-04, ADR 0072).</summary>
+/// <param name="ComparedWith">The release it is compared with; null when there is none.</param>
+/// <param name="WithoutLevelOne">Whether CPT codes changed as much and are left out, since they are not shown to the caller.</param>
+public sealed record ReleaseChanges(string? ComparedWith, IReadOnlyList<AmountChange> Largest, bool WithoutLevelOne, DateOnly? From, string Page)
+{
+    /// <summary>The most amounts listed: enough to check against the publisher's file.</summary>
+    public const int Most = 10;
+
+    /// <summary>
+    /// The amounts that moved by more than the extreme ratio since the release before, those that moved the most dollars
+    /// first and one for each row, as the change checks compare them (ING-13). Null when the release is not published.
+    /// </summary>
+    /// <param name="levelOne">Whether the caller is shown Level I codes (CPT-10). Dental codes are never listed (CPT-11).</param>
+    public static async Task<ReleaseChanges?> ReadAsync(NpgsqlConnection connection, Guid release, bool levelOne)
+    {
+        var known = await connection.QuerySingleOrDefaultAsync<(string Dataset, DateOnly? From, string Page)?>(
+            "SELECT dataset_id, lower(service_dates), landing_url FROM release.release WHERE id = @release AND status = 'published'", new { release });
+        if (known is not { } r)
+        {
+            return null;
+        }
+
+        var before = (await connection.QueryAsync<(Guid Id, string Name)>(BeforeSql, new { release })).ToList();
+        if (before.Count == 0)
+        {
+            return new ReleaseChanges(null, [], false, r.From, r.Page);
+        }
+
+        var ratio = (await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key)).For(r.Dataset).Bounds!.ExtremeRatio;
+        // Its checks name the tables it filled.
+        var tables = await connection.QueryAsync<string>(
+            "SELECT DISTINCT split_part(check_name, ':', 1) FROM release.validation_result WHERE release_id = @release AND check_name LIKE '%: extreme amounts' ORDER BY 1",
+            new { release });
+        var moved = new List<(AmountChange Change, bool LevelOne)>();
+        foreach (var target in tables.Select(LoadTarget.Find))
+        {
+            moved.AddRange((await connection.QueryAsync<Row>(Sql(target), new { release, before = before.Select(b => b.Id).ToArray(), ratio, most = Most }, commandTimeout: 0))
+                .Select(row => (Change(target, row), row.LevelOne)));
+        }
+
+        return new ReleaseChanges(
+            before[0].Name,
+            [.. moved.Where(m => levelOne || !m.LevelOne).Select(m => m.Change).OrderByDescending(c => Math.Abs(c.Now - c.Before)).ThenBy(c => c.Item, StringComparer.Ordinal).Take(Most)],
+            !levelOne && moved.Any(m => m.LevelOne),
+            r.From,
+            r.Page);
+    }
+
+    // The revision of the same release before it; else the other release in use that starts last by then, or else first
+    // after, with the other parts of its whole.
+    private const string BeforeSql =
+        """
+        WITH this AS (SELECT * FROM release.release WHERE id = @release),
+        revision AS (
+          SELECT e.id FROM release.release e JOIN this t ON (e.dataset_id, e.name) = (t.dataset_id, t.name) AND e.revision < t.revision
+          WHERE e.published_at IS NOT NULL ORDER BY e.revision DESC LIMIT 1),
+        nearest AS (
+          SELECT a.id FROM release.active_releases() a JOIN release.release o USING (id) JOIN this t ON o.dataset_id = t.dataset_id
+          WHERE o.name <> t.name AND (t.part_of IS NULL OR o.part_of IS DISTINCT FROM t.part_of)
+          ORDER BY (lower(a.service_dates) <= lower(t.service_dates)) DESC, abs(lower(a.service_dates) - lower(t.service_dates)), a.id DESC LIMIT 1),
+        chosen AS (SELECT id FROM revision UNION ALL SELECT id FROM nearest WHERE NOT EXISTS (SELECT FROM revision))
+        SELECT o.id, coalesce(o.part_of, o.name) FROM release.release o JOIN chosen ON o.id = chosen.id
+        UNION SELECT a.id, o.part_of FROM release.active_releases() a JOIN release.release o USING (id)
+          JOIN release.release c ON (c.dataset_id, c.part_of) = (o.dataset_id, o.part_of) JOIN chosen ON chosen.id = c.id
+          WHERE NOT EXISTS (SELECT FROM revision)
+        """;
+
+    /// <summary>Its tables and columns come from <see cref="LoadTarget"/>, never from a file or a request (SEC-03).</summary>
+    private static string Sql(LoadTarget target)
+    {
+        var keys = Keys(target);
+        var levelOne = target.Columns.Where(c => c.Key && c.Kind is ColumnKind.Code or ColumnKind.Modifier).Select(c => $"coalesce(n.{c.Name}, '') ~ '^[0-9]'").DefaultIfEmpty("false");
+        var dental = target.Keys.Contains("code") ? "AND n.code !~ '^D[0-9]{4}$'" : "";
+        return
+            $"""
+            WITH moved AS (
+              SELECT DISTINCT ON (keys) ARRAY[{string.Join(", ", keys.Select(k => $"coalesce(n.{k.Name}::text, '')"))}] AS keys,
+                {(target.Columns.Any(c => c.Name == "title") ? "n.title" : "NULL::text")} AS title, a.amount, a.old, a.new, {string.Join(" OR ", levelOne)} AS level_one
+              FROM ref.{target.Table} n JOIN ref.{target.Table} o ON o.release_id = ANY (@before) AND {Validation.Same(target)}
+                CROSS JOIN LATERAL (VALUES {string.Join(", ", target.Amounts.Select(a => $"('{a}', o.{a}, n.{a})"))}) a(amount, old, new)
+              WHERE n.release_id = @release AND a.old > 0 AND a.new > 0 AND (a.new > a.old * @ratio OR a.new * @ratio < a.old) {dental}
+              ORDER BY keys, abs(a.new - a.old) DESC),
+            ranked AS (SELECT *, row_number() OVER (PARTITION BY level_one ORDER BY abs(new - old) DESC, keys) AS place FROM moved)
+            SELECT keys AS Keys, title AS Title, amount AS Amount, old AS Before, new AS Now, level_one AS LevelOne FROM ranked WHERE place <= @most
+            """;
+    }
+
+    private static List<TargetColumn> Keys(LoadTarget target) => [.. target.Columns.Where(c => c is { Key: true, Window: false })];
+
+    private static AmountChange Change(LoadTarget target, Row row)
+    {
+        // The code first, as a biller reads it, then its modifiers and where it applies.
+        var keys = Keys(target).Zip(row.Keys).Where(k => k.Second.Length > 0)
+            .OrderBy(k => k.First.Kind switch { ColumnKind.Code => 0, ColumnKind.Modifier => 1, _ => 2 }).ToList();
+        return new AmountChange(
+            keys.FirstOrDefault(k => k.First.Name == "code").Second,
+            string.Join(", ", keys.Select(k => k.First.Kind switch
+            {
+                ColumnKind.Code => k.Second,
+                ColumnKind.Modifier => $"modifier {k.Second}",
+                _ when k.First.Name == "apc" => $"APC {k.Second}",
+                _ when k.First.Name is "note" or "state" => k.Second,
+                _ => $"{Words(k.First.Name)} {k.Second}",
+            })),
+            row.Title,
+            row.Amount switch { "par" => "Participating rate", "nonpar" => "Nonparticipating rate", var name => string.Create(CultureInfo.InvariantCulture, $"{char.ToUpperInvariant(name[0])}{Words(name[1..])}") },
+            row.Before,
+            row.Now);
+    }
+
+    private static string Words(string column) => column.Replace('_', ' ');
+
+    // Set by property: Dapper cannot match an array to a constructor's parameter.
+    private sealed record Row
+    {
+        public string[] Keys { get; init; } = [];
+
+        public string? Title { get; init; }
+
+        public string Amount { get; init; } = "";
+
+        public decimal Before { get; init; }
+
+        public decimal Now { get; init; }
+
+        public bool LevelOne { get; init; }
+    }
+}

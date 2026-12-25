@@ -204,7 +204,6 @@ h2 {
 
   // A fieldset is otherwise as wide as its widest field, past the edge of a phone (RESP-01).
   min-inline-size: 0;
-  margin-top: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   align-items: start;
   padding: var(--space-4) var(--space-5);
@@ -219,6 +218,11 @@ h2 {
     margin-bottom: var(--space-1);
     padding: 0;
     font-weight: 600;
+  }
+
+  .note {
+    grid-column: 1 / -1;
+    margin: 0;
   }
 }
 

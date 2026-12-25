@@ -66,6 +66,12 @@ li[aria-selected="true"] {
   font-weight: 600;
 }
 
+.more {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
 .code {
   font-family: var(--font-mono);
   font-weight: 600;

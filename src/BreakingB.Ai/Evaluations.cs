@@ -291,7 +291,7 @@ public sealed partial class Evaluations(
         var date = DateOnly.Parse(set.Date!, CultureInfo.InvariantCulture);
         foreach (var c in set.Cases)
         {
-            var found = await search.CodesAsync(Text(c, "query")!, date, levelOne: false, cancellationToken);
+            var found = await search.BestAsync(Text(c, "query")!, date, levelOne: false, cancellationToken);
             var first = found.Items.Take(set.Within ?? 5).Select(i => i.Code).ToList();
             var passed = first.Contains(Text(c, "expect")!, StringComparer.Ordinal);
             tally.Add(passed ? 1 : 0, 1);

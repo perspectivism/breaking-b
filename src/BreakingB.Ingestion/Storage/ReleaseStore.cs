@@ -293,8 +293,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             "INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity) VALUES (@release, @Name, @Passed, @Detail, @Severity)",
             results.Select(r => new { release, r.Name, r.Passed, r.Detail, r.Severity }));
 
-    /// <summary>Tells the Admins a published release has critical findings, until one keeps it or rolls it back (ADR 0060).</summary>
-    public Task NoticeFindingsAsync(Release release, IEnumerable<CheckResult> critical, NpgsqlTransaction? transaction = null) =>
+    /// <summary>Tells the Admins that far more of a release in use changed than usual, until one dismisses it or rolls the release back (ADR 0072).</summary>
+    public Task NoticeFindingsAsync(Release release, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(
             """
             INSERT INTO release.notice (kind, dataset_id, release_id, message) SELECT 'findings', @DatasetId, @Id, @message
@@ -304,7 +304,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             {
                 release.Id,
                 release.DatasetId,
-                message = $"{release.Name} is in use, but it changed far more than usual: {string.Join(" ", critical.Select(c => c.Detail))} Keep it or roll it back on the Releases page.",
+                message = $"{release.Name} is in use, and far more of it changed than usual. Nothing is on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.",
             },
             transaction);
 
@@ -318,7 +318,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             new { release.DatasetId, release.Name, release.Revision },
             transaction);
 
-    /// <summary>An Admin kept the release: its critical findings need no more attention.</summary>
+    /// <summary>An Admin dismissed the note: its critical findings need no more attention.</summary>
     public Task ResolveFindingsAsync(Guid release) =>
         connection.ExecuteAsync(
             "UPDATE release.notice SET resolved_at = now() WHERE release_id = @release AND kind = 'findings' AND resolved_at IS NULL", new { release });

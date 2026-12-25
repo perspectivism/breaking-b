@@ -28,7 +28,15 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
     // The usual constant of reciprocal rank fusion: a lower rank still counts, without one list dominating.
     private const int FusionK = 60;
 
+    /// <summary>The best matches, in the order a person reads them (<see cref="SearchService.InReadingOrder"/>).</summary>
     public async Task<SearchResponse> CodesAsync(string q, DateOnly date, bool levelOne, CancellationToken cancellationToken, bool byCode = false)
+    {
+        var best = await BestAsync(q, date, levelOne, cancellationToken, byCode);
+        return best with { Items = SearchService.InReadingOrder(best.Items, q) };
+    }
+
+    /// <summary>The best matches, the best first: what the evaluation measures (AI-12).</summary>
+    public async Task<SearchResponse> BestAsync(string q, DateOnly date, bool levelOne, CancellationToken cancellationToken, bool byCode = false)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var found = await text.CodesAsync(q, date, levelOne);
@@ -93,7 +101,12 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             .Select(m => new Near(SearchService.Item(m.Code, m.Long, m.Short, "meaning", m.LongMatched), m.Distance));
         var licensed = await LicensedAsync(connection, index.Id, vector, date, levelOne, cancellationToken);
         SearchMetrics.Record("semantic", started);
-        return found with { Items = Fuse(found.Items, [.. near.Concat(licensed).OrderBy(n => n.Distance).ThenBy(n => n.Item.Code, StringComparer.Ordinal)]) };
+        var closest = near.Concat(licensed).OrderBy(n => n.Distance).ThenBy(n => n.Item.Code, StringComparer.Ordinal).ToList();
+        return found with
+        {
+            Items = Fuse(found.Items, closest),
+            More = found.More || found.Items.Select(i => i.Code).Union(closest.Select(n => n.Item.Code)).Count() > SearchService.Most,
+        };
     }
 
     /// <summary>

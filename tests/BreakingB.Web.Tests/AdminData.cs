@@ -56,10 +56,10 @@ public static class AdminData
               SELECT id, c.name, true, c.detail, c.severity FROM published, (VALUES
                 ('rate_ambulance: rows', '0 rows added and 3 removed, of 5.', 'critical'),
                 ('rate_ambulance: amounts', '1 of 8 amounts moved more than 25 percent.', 'warning'),
-                ('rate_ambulance: extreme amounts', '0 of 8 amounts moved by more than a factor of 2.', 'info')) AS c (name, detail, severity))
+                ('rate_ambulance: extreme amounts', '0 of 8 amounts more than doubled or halved.', 'info')) AS c (name, detail, severity))
             INSERT INTO release.notice (kind, dataset_id, release_id, message, sent_at)
             SELECT 'findings', 'ambulance', id,
-              '2028 Synthetic is in use, but it changed far more than usual: 0 rows added and 3 removed, of 5. Keep it or roll it back on the Releases page.', now()
+              '2028 Synthetic is in use, and far more of it changed than usual. Nothing is on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.', now()
             FROM published;
             """);
         await connection.ExecuteAsync(

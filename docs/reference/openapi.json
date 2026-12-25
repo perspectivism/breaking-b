@@ -2997,6 +2997,81 @@
         }
       }
     },
+    "/api/v1/admin/releases/{id}/changes": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "The amounts a published release changed the most, against the release before it (ADM-04)",
+        "description": "At most 10, those that moved the most dollars first, of the amounts that moved by more than the extreme ratio in the settings: by default, more than doubled or halved. CPT codes are listed only where the web app shows them.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseChangesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/admin/releases/{id}/import": {
       "post": {
         "tags": [
@@ -3091,7 +3166,7 @@
         "tags": [
           "Administration"
         ],
-        "summary": "Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)",
+        "summary": "Approve, reject, retry or roll back a release, or dismiss the note about its large changes (keep); ingestion carries it out (ADM-04)",
         "parameters": [
           {
             "name": "id",
@@ -8077,7 +8152,7 @@
           },
           "findingsOpen": {
             "type": "boolean",
-            "description": "Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060)."
+            "description": "Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072)."
           },
           "heldDetail": {
             "type": [
@@ -8104,6 +8179,8 @@
           "hasAdmin",
           "warnings",
           "findings",
+          "dataRead",
+          "lastCheckedAt",
           "onHold"
         ],
         "type": "object",
@@ -8153,6 +8230,18 @@
               "$ref": "#/components/schemas/ReleaseFinding"
             },
             "description": "Releases in use with critical or warning findings, worst first."
+          },
+          "dataRead": {
+            "type": "boolean",
+            "description": "Whether this server has read the data it prices with. False for the first moments after it starts: until then datasets and availablePricingDates are empty, whatever is loaded."
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When a dataset was last checked for new files; null before the first check.",
+            "format": "date-time"
           },
           "onHold": {
             "type": "array",
@@ -8421,6 +8510,40 @@
               "type": "string"
             },
             "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022)."
+          }
+        }
+      },
+      "AmountChangeBody": {
+        "required": [
+          "item",
+          "description",
+          "amount",
+          "before",
+          "now"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The code with its modifiers and place, or the payment group."
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "Which amount, such as Rate or Copayment."
+          },
+          "before": {
+            "type": "string",
+            "description": "In dollars, as a decimal string."
+          },
+          "now": {
+            "type": "string",
+            "description": "In dollars, as a decimal string."
           }
         }
       },
@@ -10344,7 +10467,8 @@
         "required": [
           "requestedAt",
           "finishedAt",
-          "detail"
+          "detail",
+          "progress"
         ],
         "type": "object",
         "properties": {
@@ -10360,6 +10484,48 @@
             "format": "date-time"
           },
           "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileCheckProgress"
+              }
+            ]
+          }
+        }
+      },
+      "FileCheckProgress": {
+        "required": [
+          "done",
+          "total",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "done": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "current": {
             "type": [
               "null",
               "string"
@@ -14524,6 +14690,43 @@
           }
         }
       },
+      "ReleaseChangesResponse": {
+        "required": [
+          "comparedWith",
+          "largest",
+          "withoutCpt",
+          "page"
+        ],
+        "type": "object",
+        "properties": {
+          "comparedWith": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The release it is compared with; null when there is none to compare with."
+          },
+          "largest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AmountChangeBody"
+            },
+            "description": "The amounts that moved the most dollars first, one for each code or group."
+          },
+          "withoutCpt": {
+            "type": "boolean",
+            "description": "Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10)."
+          },
+          "page": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The publisher\u0027s page that lists the release.",
+            "format": "uri"
+          }
+        }
+      },
       "ReleaseCheck": {
         "required": [
           "name",
@@ -14575,7 +14778,7 @@
           },
           "waitsForDecision": {
             "type": "boolean",
-            "description": "Whether a critical finding waits for an Admin to keep the release or roll it back."
+            "description": "Whether the note that far more of it changed than usual still shows: no Admin has dismissed it or rolled the release back. The release is in use either way."
           }
         }
       },
@@ -15178,7 +15381,8 @@
       "SearchResponse": {
         "required": [
           "items",
-          "next"
+          "next",
+          "more"
         ],
         "type": "object",
         "properties": {
@@ -15186,14 +15390,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SearchItem"
-            }
+            },
+            "description": "At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first."
           },
           "next": {
             "type": [
               "null",
               "string"
             ],
-            "description": "Always null in this version: the first 20 are all there is."
+            "description": "Always null in this version: more says whether anything was left out."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether more matched than the items listed: another word narrows the search."
           },
           "load": {
             "type": [

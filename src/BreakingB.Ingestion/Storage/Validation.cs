@@ -218,8 +218,8 @@ internal static class Validation
                 $"{target.Table}: rows",
                 true,
                 later
-                    ? $"Compared with the later release in use: {removed} of its {before} rows are not in this one, and {added} are only in this one."
-                    : $"{added} rows added and {removed} removed, of {before}.",
+                    ? string.Create(CultureInfo.InvariantCulture, $"Compared with the later release in use: {removed:N0} of its {before:N0} rows are not in this one, and {added:N0} are only in this one.")
+                    : string.Create(CultureInfo.InvariantCulture, $"{added:N0} rows added and {removed:N0} removed, of {before:N0}."),
                 Findings.ForRows(removed, before, bounds.RowChangePercent, later));
         if (!target.Amounts.Any())
         {
@@ -243,18 +243,18 @@ internal static class Validation
             new CheckResult(
                 $"{target.Table}: extreme amounts",
                 true,
-                $"{extreme} of {total} amounts moved by more than a factor of {bounds.ExtremeRatio:0.##}.",
+                string.Create(CultureInfo.InvariantCulture, $"{extreme:N0} of {total:N0} amounts {(bounds.ExtremeRatio == 2 ? "more than doubled or halved" : $"became more than {bounds.ExtremeRatio:0.##} times larger or smaller")}."),
                 Findings.ForShare(extreme, total, bounds.ExtremeShare, Findings.Critical)),
             new CheckResult(
                 $"{target.Table}: amounts",
                 true,
-                $"{large} of {total} amounts moved more than {bounds.LargeChangePercent:0.##} percent.",
+                string.Create(CultureInfo.InvariantCulture, $"{large:N0} of {total:N0} amounts moved more than {bounds.LargeChangePercent:0.##} percent."),
                 Findings.ForShare(large, total, bounds.LargeChangeShare, Findings.Warning)),
         ];
     }
 
     // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;
     // as text, so the join stays one PostgreSQL can hash or merge.
-    private static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
+    internal static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
         c.Optional ? $"coalesce(n.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"n.{c.Name} = o.{c.Name}"));
 }

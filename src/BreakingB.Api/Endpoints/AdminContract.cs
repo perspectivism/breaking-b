@@ -120,7 +120,21 @@ public sealed record ReleaseFinding(
     string DatasetTitle,
     string Release,
     [property: Description("critical or warning: the worst finding.")] string Severity,
-    [property: Description("Whether a critical finding waits for an Admin to keep the release or roll it back.")] bool WaitsForDecision);
+    [property: Description("Whether the note that far more of it changed than usual still shows: no Admin has dismissed it or rolled the release back. The release is in use either way.")] bool WaitsForDecision);
+
+/// <summary>What a published release changed the most (ADM-04, ADR 0072).</summary>
+public sealed record ReleaseChangesResponse(
+    [property: Description("The release it is compared with; null when there is none to compare with.")] string? ComparedWith,
+    [property: Description("The amounts that moved the most dollars first, one for each code or group.")] IReadOnlyList<AmountChangeBody> Largest,
+    [property: Description("Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10).")] bool WithoutCpt,
+    [property: Description("The publisher's page that lists the release.")] Uri? Page);
+
+public sealed record AmountChangeBody(
+    [property: Description("The code with its modifiers and place, or the payment group.")] string Item,
+    string? Description,
+    [property: Description("Which amount, such as Rate or Copayment.")] string Amount,
+    [property: Description("In dollars, as a decimal string.")] string Before,
+    [property: Description("In dollars, as a decimal string.")] string Now);
 
 /// <summary>A release on hold that needs an Admin (ING-07).</summary>
 public sealed record HeldRelease(
@@ -140,6 +154,12 @@ public sealed record AdminStatus(
     IReadOnlyList<Warning> Warnings,
     [property: Description("Releases in use with critical or warning findings, worst first.")] IReadOnlyList<ReleaseFinding> Findings)
 {
+    [Description("Whether this server has read the data it prices with. False for the first moments after it starts: until then datasets and availablePricingDates are empty, whatever is loaded.")]
+    public required bool DataRead { get; init; }
+
+    [Description("When a dataset was last checked for new files; null before the first check.")]
+    public required DateTimeOffset? LastCheckedAt { get; init; }
+
     [Description("Releases on hold that need an Admin, by dataset: the ones the warnings count.")]
     public required IReadOnlyList<HeldRelease> OnHold { get; init; }
 
@@ -147,14 +167,15 @@ public sealed record AdminStatus(
     public FileCheck? FileCheck { get; init; }
 
     public static async Task<AdminStatus> ReadAsync(
-        NpgsqlConnection connection, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
+        NpgsqlConnection connection, bool dataRead, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
         IReadOnlyList<BreakingB.Ai.ModelLine> models, BreakingB.Ai.SignedIn signedIn, TimeProvider clock)
     {
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
         var setup = await Settings.ReadAsync<SetupState>(connection, SetupState.Key);
         var cpt = await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-        var checks = (await StatusQueries.CheckedAsync(connection))
+        var checkedAt = await StatusQueries.CheckedAsync(connection);
+        var checks = checkedAt
             .Select(d => settings.For(d.Id).Paused
                 ? new NextCheck(d.Id, null, true)
                 : new NextCheck(d.Id, d.CheckedAt is { } at ? at + settings.CheckEvery : clock.GetUtcNow(), false));
@@ -212,7 +233,9 @@ public sealed record AdminStatus(
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
             [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))])
         {
+            DataRead = dataRead,
             FileCheck = await FileChecks.ReadAsync(connection),
+            LastCheckedAt = checkedAt.Max(d => d.CheckedAt),
             OnHold = [.. held.Select(h => new HeldRelease(h.Dataset, h.Name, h.Reason == "license"))],
         };
     }

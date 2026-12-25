@@ -161,6 +161,41 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Data in use" })).ToContainTextAsync("On hold: ");
     }
 
+    // In its first moments the server has not read what it prices with. The page says so, and shows the data once it is
+    // read, without a reload: it never says that nothing is loaded (ADM-06).
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "ADM-06")]
+    public async Task Status_says_the_server_is_starting_and_then_shows_its_data(int width)
+    {
+        var page = await OpenAsync("/admin/documents");
+        await page.SetViewportSizeAsync(width, 900);
+        await page.RouteAsync("**/api/v1/admin/status", async route =>
+        {
+            var response = await route.FetchAsync();
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            body["dataRead"] = false;
+            body["datasets"] = new System.Text.Json.Nodes.JsonObject { ["bundleId"] = null, ["items"] = new System.Text.Json.Nodes.JsonArray() };
+            body["availablePricingDates"] = new System.Text.Json.Nodes.JsonArray();
+            await route.FulfillAsync(new() { Response = response, Body = body.ToJsonString() });
+        });
+        await page.GotoAsync("/admin/status");
+        await Expect(page.GetByText("Breaking B just started and is still reading its data.", new() { Exact = false })).ToHaveCountAsync(2);
+        await page.OpenRowAsync("Medicare files");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Data in use" })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Main)).Not.ToContainTextAsync("0 of 0");
+        Assert.False(await page.OverflowsAsync());
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"status-starting-{width}.png") });
+        }
+
+        await page.UnrouteAsync("**/api/v1/admin/status");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Data in use" })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Breaking B just started", new() { Exact = false })).ToHaveCountAsync(0);
+    }
+
     // Documents download after every price file, so a new instance has none for a while: the page says so, shows them as
     // they come in, and leaves out AI analyses while AI is off (AI-06).
     [Theory]
@@ -478,28 +513,31 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
     [Fact]
     [Trait("Req", "ING-13")]
-    public async Task A_release_published_with_critical_findings_waits_for_an_admin_to_keep_it_or_roll_it_back()
+    public async Task A_release_that_changed_far_more_than_usual_is_in_use_and_shows_what_changed_until_an_admin_dismisses_the_note()
     {
         var page = await OpenAsync("/admin/status");
-        // The closed row says that something is wrong; opened, the file that needs a decision comes first.
-        var row = page.Locator("summary").Filter(new() { HasText = "Medicare files" });
-        await Expect(row).ToContainTextAsync("large changes");
+        // It is in use, so no closed row calls it a problem; opened, its file comes first.
+        await Expect(page.Locator("summary").Filter(new() { HasText = "Medicare files" })).Not.ToContainTextAsync("large changes");
         await page.OpenRowAsync("Medicare files");
         var finding = page.GetByRole(AriaRole.Region, new() { Name = "Data in use" }).GetByRole(AriaRole.Row).Nth(1);
-        await Expect(finding).ToContainTextAsync("Critical: large changes in 2028 Synthetic");
-        await Expect(finding.GetByRole(AriaRole.Link, new() { Name = "Keep it or roll it back" })).ToBeVisibleAsync();
+        await Expect(finding).ToContainTextAsync("In use, and changed far more than usual: 2028 Synthetic");
+        await Expect(finding.GetByRole(AriaRole.Link, new() { Name = "See what changed" })).ToBeVisibleAsync();
         await page.Locator("a[href*=\"show=findings\"]").First.ClickAsync();
 
         await Expect(page.GetByLabel("Show")).ToHaveValueAsync("findings");
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
         await page.OpenRowAsync("Ambulance fee schedule: 2028 Synthetic");
+        // What changed and where to check it come first; how it was checked is folded away.
+        await Expect(release).ToContainTextAsync("Far more of this file changed than usual. Breaking B prices with it, and nothing is on hold.");
+        await Expect(release.GetByRole(AriaRole.Link, new() { Name = "Medicare’s page for this file" })).ToHaveAttributeAsync("href", "https://www.cms.gov/a");
+        await Expect(release.GetByText("0 rows added and 3 removed, of 5.")).ToBeHiddenAsync();
+        await release.GetByText("Technical details").ClickAsync();
         await Expect(release).ToContainTextAsync("Rows added and removed, rate ambulance (critical): 0 rows added and 3 removed, of 5.");
         await Expect(release).ToContainTextAsync("Amounts changed, rate ambulance (warning):");
-        await Expect(release).ToContainTextAsync("Critical findings wait for your decision.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
 
-        // Rolling back says which dates it changes, and fits a phone; Keep, which can be followed by a rollback, asks nothing.
+        // Rolling back says which dates it changes, and fits a phone; dismissing the note, which can be followed by a rollback, asks nothing.
         await page.SetViewportSizeAsync(320, 800);
         await release.GetByRole(AriaRole.Button, new() { Name = "Roll back" }).ClickAsync();
         var confirm = page.GetByRole(AriaRole.Dialog, new() { Name = "Roll back Ambulance fee schedule: 2028 Synthetic?" });
@@ -508,24 +546,63 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         Assert.False(await page.OverflowsAsync(), "The question scrolls sideways at 320 px.");
         await page.Keyboard.PressAsync("Escape");
         await page.SetViewportSizeAsync(1280, 800);
-        await release.GetByRole(AriaRole.Button, new() { Name = "Keep" }).ClickAsync();
-        await Expect(release).ToContainTextAsync("Keep waits for the next data check");
+        await release.GetByRole(AriaRole.Button, new() { Name = "Dismiss this note" }).ClickAsync();
+        // At once, though ingestion closes the notice later: the note and its button go, and focus is on the row.
+        await Expect(release).ToContainTextAsync("Dismissed. You can still roll it back.");
+        await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Dismiss this note" })).ToHaveCountAsync(0);
         await Expect(release.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
 
-        // Carried out: the card says what it came to, and focus is on it, since Keep is gone. The audit log says who, not
-        // that the status became nothing.
-        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await connection.ExecuteAsync(
-            """
-            UPDATE release.notice SET resolved_at = now() WHERE kind = 'findings' AND release_id IN (SELECT release_id FROM ops.release_command WHERE action = 'keep');
-            INSERT INTO release.command_outcome (command_id, succeeded, detail) SELECT id, true, 'Kept.' FROM ops.release_command WHERE action = 'keep';
-            """);
-        await Expect(release).ToContainTextAsync("Kept: the warning is closed. You can still roll it back.", new() { Timeout = 20_000 });
         await Expect(release.GetByRole(AriaRole.Heading, new() { Level = 2 }).SummaryOf()).ToBeFocusedAsync();
+        await page.GotoAsync("/admin/status");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Needs attention" })).ToBeVisibleAsync();
+        await Expect(page.Locator(".attention")).Not.ToContainTextAsync("2028 Synthetic");
+        // The audit log says who, not that the status became nothing.
         await page.GotoAsync("/admin/audit");
         var kept = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Keep" }).Filter(new() { HasText = "2028 Synthetic" }).First;
         await Expect(kept).ToBeVisibleAsync();
         await Expect(kept).Not.ToContainTextAsync("nothing");
+    }
+
+    // What a release changed the most, as the API gives it (AdminTests of the API cover that): synthetic amounts.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "RESP-01")]
+    public async Task The_biggest_changes_of_a_release_show_before_and_now_and_what_is_left_out(int width)
+    {
+        var page = await OpenAsync("/admin/releases?show=findings", width);
+        var failing = true;
+        await page.RouteAsync("**/api/v1/admin/releases/*/changes", route => failing ? route.AbortAsync() : route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = """
+                {"comparedWith":"2027 Synthetic","largest":[
+                  {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
+                  {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
+                 "withoutCpt":true,"page":"https://www.cms.gov/a"}
+                """,
+        }));
+        await page.ReloadAsync();
+        var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
+        // Whichever row the page opened by itself, this one is open now.
+        if (await release.Locator("app-fold > details").First.GetAttributeAsync("open") is null)
+        {
+            await page.OpenRowAsync("Ambulance fee schedule: 2028 Synthetic");
+        }
+
+        // One that could not be read says so and is read again on request.
+        await Expect(release).ToContainTextAsync("The biggest changes could not be read.");
+        failing = false;
+        await release.GetByRole(AriaRole.Button, new() { Name = "Try again" }).ClickAsync();
+        var row = release.GetByRole(AriaRole.Row).Filter(new() { HasText = "A0430" });
+        await Expect(row).ToContainTextAsync("Rural: Synthetic air transport");
+        await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
+        await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
+        Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await LookAsync(page, $"changes-{width}.png");
     }
 
     [Fact]
@@ -1302,12 +1379,12 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.OpenRowAsync("What you can price");
         var row = page.Locator("app-fold > details").Filter(new() { HasText = "What you can price" });
         await page.RouteAsync("**/api/v1/admin/status", route => route.AbortAsync());
-        await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{\"requestedAt\":\"2026-05-01T06:00:00Z\",\"finishedAt\":null,\"detail\":null}" }));
+        await page.RouteAsync("**/api/v1/admin/checks", route => route.FulfillAsync(new() { Status = 202, ContentType = "application/json", Body = "{\"requestedAt\":\"2026-05-01T06:00:00Z\",\"finishedAt\":null,\"detail\":null,\"progress\":{\"done\":4,\"total\":35,\"current\":\"Part B drug payment limits\"}}" }));
         await page.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).PressAsync("Enter");
         var late = page.GetByText("This page could not be refreshed just now", new() { Exact = false });
         await Expect(late).ToBeInViewportAsync();
         // The server took the request, so the card says the check runs though the page could not be read again.
-        await Expect(page.GetByText("Checking now. This page says when it is done.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Checking 5 of 35: Part B drug payment limits")).ToBeVisibleAsync();
         await Expect(row).ToHaveAttributeAsync("open", "");
         await page.UnrouteAsync("**/api/v1/admin/status");
         await Expect(late).ToHaveCountAsync(0, new() { Timeout = 15_000 });
@@ -1422,7 +1499,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await admin.RunAndWaitForResponseAsync(
             () => admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" }).ClickAsync(new() { Timeout = 15_000 }),
             r => r.Request.Method == "POST" && r.Url.EndsWith("/admin/checks", StringComparison.Ordinal));
-        await Expect(admin.GetByText("Checking now. This page says when it is done.")).ToBeVisibleAsync();
+        await Expect(admin.GetByText("Starting: ", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Checking…" })).ToBeVisibleAsync();
         // Neither the button nor what is below it moves as the check begins, at any width.
         foreach (var width in Pages.Widths)
@@ -1431,6 +1508,19 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             var now = (Below: await admin.EvaluateAsync<double>(Below), Button: await admin.EvaluateAsync<double>(Button));
             Assert.True(Math.Abs(now.Below - before[width].Below) <= 1 && Math.Abs(now.Button - before[width].Button) <= 1, $"At {width} px: {before[width]} became {now}.");
         }
+
+        // It says how far it is, so a check of several minutes never looks stuck.
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('synthetic-a', 'Synthetic set A', false, false), ('synthetic-b', 'Synthetic set B', false, false);
+            UPDATE release.dataset SET checked_at = now() WHERE id = 'synthetic-a';
+            """);
+        var following = admin.Locator(".check-text");
+        await Expect(following).ToContainTextAsync(": Synthetic set B", new() { Timeout = 10_000 });
+        await Expect(following).ToContainTextAsync("Checking ");
+        await Expect(admin.GetByRole(AriaRole.Progressbar, new() { Name = "Sets of files checked" })).ToHaveAttributeAsync("value", new System.Text.RegularExpressions.Regex("^[1-9]"));
+        await LookAsync(admin, "status-checking.png");
+        await connection.ExecuteAsync("DELETE FROM release.dataset WHERE id IN ('synthetic-a', 'synthetic-b')");
 
         await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
         await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });

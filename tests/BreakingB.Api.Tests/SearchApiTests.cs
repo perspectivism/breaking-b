@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BreakingB.Catalog;
+using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -24,6 +25,55 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
         var found = await (await api.As("searcher").Post("/api/v1/codes/search", new { q, date = "2026-05-01" })).JsonAsync();
         var first = found.GetProperty("items")[0];
         Assert.Equal([code, matched], ItemFields.Select(p => first.GetProperty(p).GetString()));
+    }
+
+    // Synthetic matches, each kind out of place: a person reads the closest kind first, and a family of codes together.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    public void Matches_read_by_kind_then_by_code()
+    {
+        static SearchItem Match(string code, string text, string matched) =>
+            new(code, text, null, matched) { Descriptions = [new(text, "long", "CMS")] };
+        SearchItem[] best =
+        [
+            Match("E0149", "Rolling walker", "words"), Match("E0100", "Cane", "meaning"), Match("E0143", "Folding walker", "words"),
+            Match("E0135", "Walker, folding", "words"), Match("E0130", "WALKER rigid", "words"), Match("E0105", "Walkers", "similar"),
+            Match("A0001", "Crutches", "meaning"), Match("WALKER1", "Synthetic", "prefix"), Match("WALKER", "Synthetic", "exact"),
+        ];
+
+        Assert.Equal(
+            ["WALKER", "WALKER1", "E0105", "E0130", "E0135", "E0143", "E0149", "E0100", "A0001"],
+            SearchService.InReadingOrder(best, "walker").Select(i => i.Code));
+    }
+
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    public async Task A_search_says_whether_more_matched_than_it_lists()
+    {
+        async Task<JsonElement> SearchAsync(string q) => await (await api.As("searcher").Post("/api/v1/codes/search", new { q, date = "2026-05-01" })).JsonAsync();
+        Assert.False((await SearchAsync("E0100")).GetProperty("more").GetBoolean());
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, 'V' || lpad(i::text, 4, '0'), 'Synthetic', 'Quixotic item ' || i, c.added, '{}', c.artifact_id, 'h.txt', 9000 + i
+            FROM ref.hcpcs_code c, generate_series(1, 21) i WHERE c.code = 'E0100';
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, 'V9999', 'Synthetic', 'Quixotic cannula', c.added, '{}', c.artifact_id, 'h.txt', 9999 FROM ref.hcpcs_code c WHERE c.code = 'E0100'
+            """);
+        try
+        {
+            var found = await SearchAsync("quixotic");
+            Assert.True(found.GetProperty("more").GetBoolean());
+            Assert.Equal(20, found.GetProperty("items").GetArrayLength());
+
+            // Beside real matches a spelling must be near: a cannula is no cane.
+            Assert.DoesNotContain((await SearchAsync("cane")).GetProperty("items").EnumerateArray(), i => i.GetProperty("code").GetString() == "V9999");
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.hcpcs_code WHERE long_description LIKE 'Quixotic%'");
+        }
     }
 
     [Fact]

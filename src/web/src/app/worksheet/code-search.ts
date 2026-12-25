@@ -28,6 +28,8 @@ type Found =
       readonly items: readonly Schemas['SearchItem'][];
       /** The releases that would load the date's codes, when this caller may load them (SRCH-02). */
       readonly load: readonly string[];
+      /** Whether more matched than the list holds. */
+      readonly more: boolean;
       /** Files that list codes are still loading, so one not found may only not be in yet (ENG-14). */
       readonly early: boolean;
     }
@@ -86,6 +88,9 @@ type Found =
               <span class="not-priced">Not priced by Medicare</span>
             }
           </li>
+        }
+        @if (more()) {
+          <li role="presentation" class="more">{{ moreText() }}</li>
         }
         @if (load().length > 0) {
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
@@ -157,6 +162,15 @@ export class CodeSearch {
     const found = this.found();
     return found.kind === 'done' ? found.items : [];
   });
+  protected readonly more = computed(() => {
+    const found = this.found();
+    return found.kind === 'done' && found.more;
+  });
+  /** Says that the list was cut, and what brings the rest (SRCH-02). */
+  protected readonly moreText = computed(
+    () =>
+      `These are the ${String(this.items().length)} best matches. Add a word to narrow the search.`,
+  );
   protected readonly load = computed(() => {
     const found = this.found();
     return found.kind === 'done' ? found.load : [];
@@ -202,7 +216,9 @@ export class CodeSearch {
         }
         return found.items.length === 0
           ? noMatch(found.early)
-          : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
+          : found.more
+            ? this.moreText()
+            : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
       default:
         return '';
     }
@@ -220,6 +236,7 @@ export class CodeSearch {
                   kind: 'done',
                   items: r.items,
                   load: r.load ?? [],
+                  more: r.more,
                   early: r.stillLoading === true,
                 })),
                 catchError(() => of<Found>({ kind: 'failed' })),

@@ -622,7 +622,7 @@ Desktop, with the mapping screen open:
 | Screen | Content | Actions |
 | --- | --- | --- |
 | Status | What waits for an Admin, dataset versions, available pricing dates, last and next check, AI state, how to connect a program (REST API) or an AI assistant and open Grafana, job queue | Check for new files now, copy an address |
-| Releases | Each release, its state, its checks and the severity of each change it measured | Approve, reject (confirmed), keep, roll back (confirmed), import a file |
+| Releases | Each release, its state, its checks and, when more changed than usual, its biggest changes with a link to the publisher's page | Approve, reject (confirmed), dismiss a note about large changes, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
 | Settings | A row each for data updates, bulk jobs, AI features, and export and import, showing what is saved and whether a change is not | One **Save changes** for every section, export, import |
@@ -630,7 +630,7 @@ Desktop, with the mapping screen open:
 | Audit | What was done, by whom, when, and each value as it was and is now, in words; the full record on request | Filter |
 | Sources | Changes that wait for a decision, then a row for each dataset, by title, those whose pages cannot be read first and open | Search, move pages, edit the definition |
 
-The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release that waits for a decision, and any setting to fix. Opening one closes no other. A release acted on stays in its place, with what became of it, until the filter changes. Rules without a list, most of the payment modifiers at first, are folded under those with one.
+The menu groups the screens: Overview, Medicare data, Licenses and System. The long screens (Status, Releases, Sources, Licenses, CPT content and Settings) are rows (`>`), each showing its answer and any problem while closed. What needs an Admin is in view or open: a license not accepted, a source whose pages cannot be read, the first release on hold or much changed, and any setting to fix. Opening one closes no other. A release acted on stays in its place, with what became of it, until the filter changes. Rules without a list, most of the payment modifiers at first, are folded under those with one.
 
 Leaving Settings, Sources, CPT content or a bulk job's review with a change that is typed and not saved asks first, by a link, Back, **Sign out** or closing the tab, naming what would be dropped; staying is the first choice, and a save that lands meanwhile answers it. In a review, **Price all** and **Edit claim** on another claim ask too, each saying what it would do. Where a page keeps itself up to date (Status and Releases), a reading that fails keeps what is shown, says so along the bottom of the window and is tried again every few seconds.
 
@@ -645,17 +645,17 @@ Each opens in the same frame as Mappings, beside the menu:
 | v What you can price    <n> of <n> Medicare price lists have prices today.   |
 |   | Payment system | Dates of service        | Needs               |         |
 |   | Equipment      | <dates>, gap <dates>    | <datasets>          |         |
-| > Medicare files        ! 1 on hold, 1 with large changes. <n> of <n> in use |
+| > Medicare files        ! 1 on hold. <n> of <n> sets of files are in use.    |
 | > AI                    On; web lookup off.                                  |
 | > Tools and addresses   REST API, AI assistants and Grafana.                 |
 | > Bulk jobs and Admin role  <jobs waiting and running>; <who holds it>       |
 +------------------------------------------------------------------------------+
 
 +-- Releases ------------------------------------------------------------------+
-| Show [Held | Published | With findings | All v]              [Import a file] |
+| Show [Held | Published | In use, changed more than usual | All v]            |
 | Release | State     | Rows   | Amounts changed |                             |
 | <name>  | staged    | <n>    | <n>, most <n> % | [Approve] [Reject]          |
-| <name>  | published | x <n> of <n> removed (critical) | [Keep] [Roll back]   |
+| <name>  | published | <biggest changes>  | [Dismiss this note] [Roll back]   |
 | <name>  | published | <n>    |                 | [Roll back]                 |
 | <name>  | awaiting acceptance: license text    | [Read and accept]           |
 +------------------------------------------------------------------------------+

@@ -8,12 +8,19 @@ export interface Answer {
   readonly problem?: string;
 }
 
+/** What the rows about data say in the moments after the server starts, before it has read what it prices with. */
+export const starting =
+  'Breaking B just started and is still reading its data. This page updates when it is ready.';
+
 /** How many of Medicare's price lists can price a day, naming the few that cannot. */
 export function pricingAnswer(
   status: AdminStatus,
   day: string,
   name: (system: string) => string,
 ): Answer {
+  if (!status.dataRead) {
+    return { text: starting };
+  }
   const all = status.availablePricingDates;
   const without = all.filter((p) => !p.spans.some((s) => s.from <= day && day <= s.to));
   if (without.length === 0) {
@@ -29,8 +36,8 @@ export function pricingAnswer(
   };
 }
 
-/** Releases in use whose changes an Admin must keep or roll back: a smaller change needs nobody, so it warns nowhere here. */
-export function undecided(status: AdminStatus): readonly Schemas['ReleaseFinding'][] {
+/** Releases in use that changed far more than usual, until an Admin dismisses the note: a smaller change is noted nowhere here. */
+export function muchChanged(status: AdminStatus): readonly Schemas['ReleaseFinding'][] {
   return status.findings.filter((f) => f.waitsForDecision);
 }
 
@@ -46,20 +53,24 @@ export function heldText(status: AdminStatus, dataset: string): string | null {
 
 /** How many sets of files are in use, and what is wrong with any. */
 export function filesAnswer(status: AdminStatus): Answer {
+  if (!status.dataRead) {
+    return { text: starting };
+  }
   const items = status.datasets.items;
   const used = items.filter((d) => d.releases.length > 0).length;
   const license = status.onHold.filter((h) => h.waitsForLicense).length;
   const held = status.onHold.length - license;
-  const changed = undecided(status).length;
   const problem = [
     held > 0 && `${String(held)} on hold`,
     license > 0 && `${String(license)} waiting for a license`,
-    changed > 0 && `${String(changed)} with large changes to decide on`,
   ]
     .filter((p) => p !== false)
     .join(', ');
   return {
-    text: `${String(used)} of ${String(items.length)} sets of files are in use.`,
+    text:
+      items.length === 0
+        ? 'None are in use yet.'
+        : `${String(used)} of ${String(items.length)} sets of files are in use.`,
     ...(problem && { problem }),
   };
 }
@@ -82,7 +93,7 @@ export function aiAnswer(ai: AdminStatus['ai']): Answer {
 export function problemsFirst(status: AdminStatus): readonly Schemas['DatasetItem'][] {
   const problem = (d: Schemas['DatasetItem']) =>
     status.onHold.some((h) => h.dataset === d.dataset) ||
-    undecided(status).some((f) => f.dataset === d.dataset)
+    muchChanged(status).some((f) => f.dataset === d.dataset)
       ? 0
       : 1;
   return [...status.datasets.items].sort(

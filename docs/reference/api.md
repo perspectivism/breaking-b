@@ -129,6 +129,7 @@ Response `200`:
     }
   ],
   "next": null,
+  "more": false,
   "load": null,
   "stillLoading": false
 }
@@ -175,6 +176,7 @@ Response `200`:
     }
   ],
   "next": null,
+  "more": false,
   "load": null,
   "stillLoading": false
 }
@@ -3420,6 +3422,8 @@ Response `200`:
     }
   ],
   "findings": [],
+  "dataRead": true,
+  "lastCheckedAt": "2026-12-09T12:00:00Z",
   "onHold": [
     {
       "dataset": "ambulance",
@@ -3896,6 +3900,16 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/admin/releases/{id}/changes`
+
+The amounts a published release changed the most, against the release before it (ADM-04) At most 10, those that moved the most dollars first, of the amounts that moved by more than the extreme ratio in the settings: by default, more than doubled or halved. CPT codes are listed only where the web app shows them.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [ReleaseChangesResponse](#releasechangesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 · 503 [ProblemDetails](#problemdetails)
+
 ### POST `/api/v1/admin/releases/{id}/import`
 
 Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21)
@@ -3908,7 +3922,7 @@ Supply the CMS file for a held release that has none; ingestion checks and loads
 
 ### POST `/api/v1/admin/releases/{id}/commands`
 
-Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)
+Approve, reject, retry or roll back a release, or dismiss the note about its large changes (keep); ingestion carries it out (ADM-04)
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -6520,7 +6534,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `checks` | [ReleaseCheck](#releasecheck)[] | yes |  |
 | `layoutDiff` | [JsonElement](#jsonelement) | yes |  |
 | `pending` | string | yes |  |
-| `findingsOpen` | boolean | yes | Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060). |
+| `findingsOpen` | boolean | yes | Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072). |
 | `heldDetail` | string |  | What went wrong, in a sentence, while the release is held; null otherwise. |
 | `queued` | boolean |  | Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do. |
 
@@ -6537,6 +6551,8 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `hasAdmin` | boolean | yes | Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). |
 | `warnings` | [Warning](#warning)[] | yes |  |
 | `findings` | [ReleaseFinding](#releasefinding)[] | yes | Releases in use with critical or warning findings, worst first. |
+| `dataRead` | boolean | yes | Whether this server has read the data it prices with. False for the first moments after it starts: until then datasets and availablePricingDates are empty, whatever is loaded. |
+| `lastCheckedAt` | string (date-time) | yes | When a dataset was last checked for new files; null before the first check. |
 | `onHold` | [HeldRelease](#heldrelease)[] | yes | Releases on hold that need an Admin, by dataset: the ones the warnings count. |
 | `fileCheck` | [FileCheck](#filecheck) |  |  |
 
@@ -6603,6 +6619,16 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `scenarios` | [ScenarioBody](#scenariobody)[] |  | One amount if the deductible is met, another if not. |
 | `reason` | [ReasonBody](#reasonbody) |  |  |
 | `beforeEdits` | string[] | yes | The coding edits that could change it and were not evaluated ("Before edits"). |
+
+### AmountChangeBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `item` | string | yes | The code with its modifiers and place, or the payment group. |
+| `description` | string | yes |  |
+| `amount` | string | yes | Which amount, such as Rate or Copayment. |
+| `before` | string | yes | In dollars, as a decimal string. |
+| `now` | string | yes | In dollars, as a decimal string. |
 
 ### AnswerResponse
 
@@ -7120,6 +7146,15 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `requestedAt` | string (date-time) | yes |  |
 | `finishedAt` | string (date-time) | yes |  |
 | `detail` | string | yes |  |
+| `progress` | [FileCheckProgress](#filecheckprogress) | yes |  |
+
+### FileCheckProgress
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `done` | integer | yes |  |
+| `total` | integer | yes |  |
+| `current` | string | yes |  |
 
 ### FindingBody
 
@@ -8146,6 +8181,15 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `calculated` | boolean | yes |  |
 | `source` | [SourceBody](#sourcebody) | yes |  |
 
+### ReleaseChangesResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `comparedWith` | string | yes | The release it is compared with; null when there is none to compare with. |
+| `largest` | [AmountChangeBody](#amountchangebody)[] | yes | The amounts that moved the most dollars first, one for each code or group. |
+| `withoutCpt` | boolean | yes | Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). |
+| `page` | string (uri) | yes | The publisher's page that lists the release. |
+
 ### ReleaseCheck
 
 | Field | Type | Required | Description |
@@ -8163,7 +8207,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `datasetTitle` | string | yes |  |
 | `release` | string | yes |  |
 | `severity` | string | yes | critical or warning: the worst finding. |
-| `waitsForDecision` | boolean | yes | Whether a critical finding waits for an Admin to keep the release or roll it back. |
+| `waitsForDecision` | boolean | yes | Whether the note that far more of it changed than usual still shows: no Admin has dismissed it or rolled the release back. The release is in use either way. |
 
 ### ReleasesResponse
 
@@ -8339,8 +8383,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | [SearchItem](#searchitem)[] | yes |  |
-| `next` | string | yes | Always null in this version: the first 20 are all there is. |
+| `items` | [SearchItem](#searchitem)[] | yes | At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first. |
+| `next` | string | yes | Always null in this version: more says whether anything was left out. |
+| `more` | boolean | yes | Whether more matched than the items listed: another word narrows the search. |
 | `load` | string (uuid)[] |  | For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. |
 | `stillLoading` | boolean |  | True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). |
 

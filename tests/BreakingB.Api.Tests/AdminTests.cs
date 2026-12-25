@@ -610,7 +610,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
     [Fact]
     [Trait("Req", "ING-13")]
-    public async Task Keep_answers_the_critical_findings_of_a_published_release_and_nothing_else()
+    public async Task Keep_dismisses_the_note_about_large_changes_at_once_and_nothing_else()
     {
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
         var (held, _) = await SeedReleasesAsync(connection);
@@ -627,21 +627,92 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             """,
             new { published });
 
-        await Refused(await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" }), "no critical findings waiting");
+        await Refused(await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" }), "no note about large changes");
         await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "keep" }), "Only a published release");
 
         await connection.ExecuteAsync(
             "INSERT INTO release.notice (kind, dataset_id, release_id, message) VALUES ('findings', 'ambulance', @published, 'Synthetic published is in use, but it changed far more than usual.')",
             new { published });
-        var listed = Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?findings=true"))).GetProperty("releases").EnumerateArray());
+        var listed = Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?findings=true"))).GetProperty("releases").EnumerateArray(), r => r.GetProperty("id").GetGuid() == published);
         Assert.Equal(published, listed.GetProperty("id").GetGuid());
         Assert.True(listed.GetProperty("findingsOpen").GetBoolean());
         Assert.Equal("critical", Assert.Single(listed.GetProperty("checks").EnumerateArray()).GetProperty("severity").GetString());
-        var finding = Assert.Single((await Ok(await _admin.Get($"{Admin}/status"))).GetProperty("findings").EnumerateArray());
+        var finding = Assert.Single((await Ok(await _admin.Get($"{Admin}/status"))).GetProperty("findings").EnumerateArray(), f => f.GetProperty("release").GetString() == "Synthetic published");
         Assert.Equal(("Synthetic published", "critical", true), (finding.GetProperty("release").GetString(), finding.GetProperty("severity").GetString(), finding.GetProperty("waitsForDecision").GetBoolean()));
 
         Assert.Equal(HttpStatusCode.Accepted, (await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" })).StatusCode);
         Assert.Equal("keep", await connection.ExecuteScalarAsync<string>("SELECT action FROM ops.release_command WHERE release_id = @published", new { published }));
+
+        // Done for everyone at once, though ingestion closes the notice only at its next run; the release stays in use.
+        listed = Assert.Single((await Ok(await _admin.Get($"{Admin}/releases?findings=true"))).GetProperty("releases").EnumerateArray(), r => r.GetProperty("id").GetGuid() == published);
+        Assert.Equal((false, JsonValueKind.Null, "published"), (listed.GetProperty("findingsOpen").GetBoolean(), listed.GetProperty("pending").ValueKind, listed.GetProperty("status").GetString()));
+        var status = await Ok(await _admin.Get($"{Admin}/status"));
+        Assert.False(Assert.Single(status.GetProperty("findings").EnumerateArray(), f => f.GetProperty("release").GetString() == "Synthetic published").GetProperty("waitsForDecision").GetBoolean());
+        Assert.DoesNotContain(status.GetProperty("warnings").EnumerateArray(), w => w.GetProperty("text").GetString()!.Contains("Synthetic published", StringComparison.Ordinal));
+        await Refused(await _admin.Post($"{Admin}/releases/{published}/commands", new { action = "keep" }), "no note about large changes");
+    }
+
+    // Synthetic releases and amounts: which changes are shown, not what CMS paid.
+    [Fact]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "ING-13")]
+    public async Task A_published_release_shows_the_amounts_it_changed_the_most_and_where_to_check_them()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var (held, _) = await SeedReleasesAsync(connection);
+        await connection.ExecuteAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('part-b-drugs', 'Part B drug payment limits', true, true) ON CONFLICT DO NOTHING");
+        var terms = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+            VALUES ('https://www.cms.gov/drugs', '2026-12-01', 'test', true, true, true, true, false) RETURNING id
+            """);
+        async Task<Guid> PublishAsync(string name, string dates, params (string Code, decimal Limit)[] rows)
+        {
+            var id = await connection.QuerySingleAsync<Guid>(
+                """
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, publisher_date, published_at)
+                VALUES ('part-b-drugs', @name, 2031, 'https://www.cms.gov/drugs', 'https://www.cms.gov/' || @name, 'published', @dates::daterange, '2030-11-02', now()) RETURNING id
+                """,
+                new { name, dates });
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+                  VALUES (@id, 'd.zip', 'https://www.cms.gov/drugs', repeat('0', 64), 1, 'import', @terms, now());
+                INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity) VALUES (@id, 'rate_drug: extreme amounts', true, 'Synthetic.', 'critical');
+                INSERT INTO ref.rate_drug (release_id, service_dates, code, payment_limit, not_applicable, artifact_id, source_member, source_row)
+                  SELECT @id, @dates::daterange, r.code, r.amount, '{}', a.id, 'd.csv', r.n FROM release.artifact a, unnest(@codes, @limits) WITH ORDINALITY r(code, amount, n) WHERE a.release_id = @id
+                """,
+                new { id, dates, terms, codes = rows.Select(r => r.Code).ToArray(), limits = rows.Select(r => r.Limit).ToArray() });
+            return id;
+        }
+
+        // Twelve codes moved far, by 11 to 22 dollars; one that doubled exactly did not, and a dental and a CPT-shaped code moved the most.
+        var dental = "D" + "0001";
+        (string, decimal)[] Rows(decimal factor) =>
+            [.. Enumerable.Range(1, 12).Select(i => ($"J90{i:00}", (10m + i) * factor / 2)), ("J9100", 50m * Math.Min(factor, 4) / 2), (dental, 500m * factor), (Code(1), 400m * factor)];
+        var first = await PublishAsync("Synthetic July 2031", "[2031-07-01,2031-10-01)", Rows(2));
+        var second = await PublishAsync("Synthetic October 2031", "[2031-10-01,2032-01-01)", [.. Rows(4.2m).Select(r => r.Item1 == "J9100" ? ("J9100", 100m) : r)]);
+
+        var changes = await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"));
+        Assert.Equal("Synthetic July 2031", changes.GetProperty("comparedWith").GetString());
+        Assert.Equal("https://www.cms.gov/drugs", changes.GetProperty("page").GetString());
+        var largest = changes.GetProperty("largest").EnumerateArray().ToList();
+        Assert.Equal(Enumerable.Range(3, 10).Reverse().Select(i => $"J90{i:00}"), largest.Select(c => c.GetProperty("item").GetString()));
+        Assert.Equal(("Payment limit", "22.00", "46.20"), (largest[0].GetProperty("amount").GetString(), largest[0].GetProperty("before").GetString(), largest[0].GetProperty("now").GetString()));
+        Assert.True(changes.GetProperty("withoutCpt").GetBoolean());
+
+        // Once CPT codes are shown in the web app, so are theirs; dental codes never are.
+        await AcceptUploadAsync();
+        await Ok(await Put("/cpt/channels", new { web = true }));
+        changes = await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"));
+        Assert.Equal(Code(1), changes.GetProperty("largest")[0].GetProperty("item").GetString());
+        Assert.DoesNotContain(changes.GetProperty("largest").EnumerateArray(), c => c.GetProperty("item").GetString() == dental);
+        Assert.False(changes.GetProperty("withoutCpt").GetBoolean());
+
+        // One that is not in use has none to show, and only an Admin may ask.
+        Assert.Equal(HttpStatusCode.NotFound, (await _admin.Get($"{Admin}/releases/{held}/changes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.As("someone").Get($"{Admin}/releases/{first}/changes")).StatusCode);
     }
 
     // After an Admin accepts licenses, what was held is checked again by itself: until then it is no problem to report, and
@@ -837,6 +908,15 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(1, await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'check'"));
         var waiting = (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("fileCheck");
         Assert.Equal(JsonValueKind.Null, waiting.GetProperty("finishedAt").ValueKind);
+        // How far it is, in the order datasets are checked: one that failed has no time of its own, so it counts once a later one is done.
+        var order = (await connection.QueryAsync<string>("SELECT id FROM release.dataset")).OrderBy(LoadProgress.OrderOf).ThenBy(id => id, StringComparer.Ordinal).ToList();
+        Assert.Equal((0, order.Count, (string?)null), Progress(waiting));
+        await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1 WHERE id = @first; UPDATE release.dataset SET checked_at = now() WHERE id = @second", new { first = order[0], second = order[1] });
+        waiting = (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("fileCheck");
+        Assert.Equal((2, order.Count, await connection.ExecuteScalarAsync<string?>("SELECT title FROM release.dataset WHERE id = @id", new { id = order.ElementAtOrDefault(2) })), Progress(waiting));
+        await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 0 WHERE id = @first", new { first = order[0] });
+        static (int, int, string?) Progress(JsonElement check) => check.GetProperty("progress") is var p
+            ? (p.GetProperty("done").GetInt32(), p.GetProperty("total").GetInt32(), p.GetProperty("current").GetString()) : default;
         Assert.Contains((await Ok(await _admin.Get(Admin + "/audit"))).GetProperty("entries").EnumerateArray(), e => e.GetProperty("action").GetString() == "check for new files");
         Assert.Equal(HttpStatusCode.Forbidden, (await api.As("someone").Post(Admin + "/checks", new { })).StatusCode);
 

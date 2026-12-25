@@ -450,6 +450,15 @@ public sealed class PhysicianTests
         Assert.DoesNotContain(new PricingEngine([new PhysicianSystem()]).Inputs(Service(ContractorSurgery) with { Zip = Listed }, World).Inputs, n => n.Input == "setting");
     }
 
+    // Nothing about the place or the clinician changes a payment Medicare never makes, so nobody is asked (WS-02).
+    [Theory]
+    [Trait("Req", "WS-02")]
+    [InlineData(Bundled)]
+    [InlineData(NotCovered)]
+    public void A_code_Medicare_never_pays_asks_for_no_place_or_clinician(string code) =>
+        Assert.Empty(new PricingEngine([new PhysicianSystem()]).Inputs(Service(code), World).Inputs.Select(n => n.Input)
+            .Intersect(["zip", "setting", "providerType", "participation", "qpStatus", "mipsPercent"]));
+
     [Fact]
     [Trait("Req", "PS-09")]
     [Trait("Rule", "physician-fee-schedule.contractor-fee")]

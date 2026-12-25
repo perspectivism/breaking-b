@@ -2082,6 +2082,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/releases/{id}/changes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The amounts a published release changed the most, against the release before it (ADM-04)
+     * @description At most 10, those that moved the most dollars first, of the amounts that moved by more than the extreme ratio in the settings: by default, more than doubled or halved. CPT codes are listed only where the web app shows them.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ReleaseChangesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/releases/{id}/commands': {
     parameters: {
       query?: never;
@@ -2091,7 +2175,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04) */
+    /** Approve, reject, retry or roll back a release, or dismiss the note about its large changes (keep); ingestion carries it out (ADM-04) */
     post: {
       parameters: {
         query?: never;
@@ -7909,7 +7993,7 @@ export interface components {
       checks: components['schemas']['ReleaseCheck'][];
       dataset: string;
       datasetTitle: string;
-      /** @description Whether the release is published with critical findings an Admin has not yet kept or rolled back (ADR 0060). */
+      /** @description Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072). */
       findingsOpen: boolean;
       /** Format: date */
       from: null | string;
@@ -7944,6 +8028,8 @@ export interface components {
       ai: components['schemas']['AiState'];
       /** @description For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none. */
       availablePricingDates: components['schemas']['SystemPricingDates'][];
+      /** @description Whether this server has read the data it prices with. False for the first moments after it starts: until then datasets and availablePricingDates are empty, whatever is loaded. */
+      dataRead: boolean;
       datasets: components['schemas']['DatasetsResponse'];
       fileCheck?: null | components['schemas']['FileCheck'];
       /** @description Releases in use with critical or warning findings, worst first. */
@@ -7952,6 +8038,11 @@ export interface components {
       hasAdmin: null | boolean;
       /** @description Batch jobs queued and running. */
       jobs: components['schemas']['JobCounts'];
+      /**
+       * Format: date-time
+       * @description When a dataset was last checked for new files; null before the first check.
+       */
+      lastCheckedAt: null | string;
       nextChecks: components['schemas']['NextCheck'][];
       /** @description Releases on hold that need an Admin, by dataset: the ones the warnings count. */
       onHold: components['schemas']['HeldRelease'][];
@@ -8053,6 +8144,17 @@ export interface components {
       status: string;
       /** @description A decimal string; null when unavailable, never 0 for unknown. */
       value?: null | string;
+    };
+    AmountChangeBody: {
+      /** @description Which amount, such as Rate or Copayment. */
+      amount: string;
+      /** @description In dollars, as a decimal string. */
+      before: string;
+      description: null | string;
+      /** @description The code with its modifiers and place, or the payment group. */
+      item: string;
+      /** @description In dollars, as a decimal string. */
+      now: string;
     };
     AnswerResponse: {
       answer: components['schemas']['AnswerSentence'][];
@@ -8598,8 +8700,16 @@ export interface components {
       detail: null | string;
       /** Format: date-time */
       finishedAt: null | string;
+      progress: null | components['schemas']['FileCheckProgress'];
       /** Format: date-time */
       requestedAt: string;
+    };
+    FileCheckProgress: {
+      current: null | string;
+      /** Format: int32 */
+      done: number | string;
+      /** Format: int32 */
+      total: number | string;
     };
     FindingBody: {
       /** @description A decimal string, for a rate. A reference: never in totals. */
@@ -9745,6 +9855,19 @@ export interface components {
       source: null | components['schemas']['SourceBody'];
       status: string;
     };
+    ReleaseChangesResponse: {
+      /** @description The release it is compared with; null when there is none to compare with. */
+      comparedWith: null | string;
+      /** @description The amounts that moved the most dollars first, one for each code or group. */
+      largest: components['schemas']['AmountChangeBody'][];
+      /**
+       * Format: uri
+       * @description The publisher's page that lists the release.
+       */
+      page: null | string;
+      /** @description Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). */
+      withoutCpt: boolean;
+    };
     ReleaseCheck: {
       detail: string;
       name: string;
@@ -9758,7 +9881,7 @@ export interface components {
       release: string;
       /** @description critical or warning: the worst finding. */
       severity: string;
-      /** @description Whether a critical finding waits for an Admin to keep the release or roll it back. */
+      /** @description Whether the note that far more of it changed than usual still shows: no Admin has dismissed it or rolled the release back. The release is in use either way. */
       waitsForDecision: boolean;
     };
     ReleasesResponse: {
@@ -9911,10 +10034,13 @@ export interface components {
       shortDescription: null | string;
     };
     SearchResponse: {
+      /** @description At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first. */
       items: components['schemas']['SearchItem'][];
       /** @description For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. */
       load?: null | string[];
-      /** @description Always null in this version: the first 20 are all there is. */
+      /** @description Whether more matched than the items listed: another word narrows the search. */
+      more: boolean;
+      /** @description Always null in this version: more says whether anything was left out. */
       next: null | string;
       /** @description True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). */
       stillLoading?: boolean;

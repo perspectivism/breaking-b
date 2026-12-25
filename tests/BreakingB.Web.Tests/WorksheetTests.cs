@@ -1829,7 +1829,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await code.FillAsync(PhysicianService);
 
             // What the code asks about the clinician comes under the line: the box being typed in does not move.
-            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Who provided the services" })).ToBeVisibleAsync();
+            var provided = page.GetByRole(AriaRole.Group, new() { Name = "Who provided the services (whole claim)", Exact = true });
+            await Expect(provided).ToBeVisibleAsync();
+            // It is the claim's, not the line's above it: after the button that adds a line, naming the lines it matters to.
+            await Expect(provided).ToHaveAccessibleDescriptionAsync("One set of answers for the whole claim. They can change the rate of line 1.");
+            Assert.True(await page.EvaluateAsync<bool>("() => document.querySelector('#add-line').getBoundingClientRect().bottom <= document.querySelector('.clinician').getBoundingClientRect().top"));
             // Each field is a label over its box, whatever is said under the box: nothing lies on anything else (DSN-04).
             var covered = await page.EvaluateAsync<string[]>(
                 """

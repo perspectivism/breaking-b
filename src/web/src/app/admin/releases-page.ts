@@ -7,6 +7,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
@@ -17,6 +18,7 @@ import { Fold } from '../shared/fold';
 import { Late } from './late';
 import { ReadFailed } from '../shared/read-failed';
 import { Status, type StatusKind } from '../shared/status';
+import { dollars } from '../results/view';
 import { AdminApi, refusal } from './admin-api';
 
 type Release = Schemas['AdminRelease'];
@@ -30,7 +32,7 @@ type Final = 'reject' | 'roll_back';
 const waiting: Readonly<Partial<Record<string, string>>> = {
   approve: 'Approval',
   import: 'The file you supplied',
-  keep: 'Keep',
+  keep: 'Dismissal',
   load: 'Loading',
   reject: 'Rejection',
   retry: 'Another try',
@@ -148,7 +150,7 @@ type Held = Pick<Release, 'heldReason' | 'sha256' | 'status'> &
 /** What an action came to, for the card it was asked in. */
 const outcomes: Readonly<Partial<Record<string, string>>> = {
   approve: 'Approved: prices use it now.',
-  keep: 'Kept: the warning is closed. You can still roll it back.',
+  keep: 'Dismissed. You can still roll it back.',
   reject: 'Rejected: prices never use it.',
   roll_back: 'Rolled back: prices no longer use it.',
 };
@@ -230,13 +232,13 @@ export function heldNext(release: Held): string {
 
 /**
  * The Releases screen (ADM-04, ADM-05): every release, a row each, with its state; a held one with why, its checks and its
- * layout change; each measurement of change with its severity (ING-13, ADR 0060). Approve, reject, retry, keep and
- * roll back are queued for ingestion, which checks each again, and so is a CMS file an Admin supplies for a held
- * release that has none (ING-21).
+ * layout change; one in use that changed more than usual with its biggest changes and the publisher's page (ING-13,
+ * ADR 0072). Approve, reject, retry and roll back are queued for ingestion, which checks each again, and so is a CMS
+ * file an Admin supplies for a held release that has none (ING-21); dismissing the note about large changes is at once.
  */
 @Component({
   selector: 'app-releases-page',
-  imports: [Fold, Late, ReadFailed, RouterLink, Status],
+  imports: [Fold, Late, NgTemplateOutlet, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="releases-title" tabindex="-1">Releases</h1>
@@ -254,7 +256,9 @@ export function heldNext(release: Held): string {
       <select id="release-status" (change)="show($any($event.target).value)">
         <option value="held" [selected]="filter() === 'held'">Held</option>
         <option value="published" [selected]="filter() === 'published'">Published</option>
-        <option value="findings" [selected]="filter() === 'findings'">With findings</option>
+        <option value="findings" [selected]="filter() === 'findings'">
+          In use, changed more than usual
+        </option>
         <option value="" [selected]="filter() === ''">All</option>
       </select>
     </div>
@@ -312,7 +316,7 @@ export function heldNext(release: Held): string {
                 · {{ waitingText(r.pending) }}
               }
               @if (r.findingsOpen && !r.pending) {
-                <app-status kind="caution">Large changes wait for your decision</app-status>
+                <app-status kind="info">Changed far more than usual</app-status>
               }
             </ng-container>
             <!-- What went wrong, in its own words, and what happens next: never only the kind of problem (ING-14). -->
@@ -331,16 +335,91 @@ export function heldNext(release: Held): string {
                 }
               </p>
             }
-            @if (r.checks.length > 0) {
-              <h3>Checks</h3>
-              <ul>
-                @for (c of r.checks; track c.name) {
-                  <li>
-                    <app-status [kind]="checkKind(c)">{{ checkLabel(c) }}:</app-status>
-                    {{ c.detail }}
-                  </li>
+            @if (r.status === 'published' && warned(r)) {
+              <h3>What changed</h3>
+              <p>
+                {{ r.findingsOpen ? 'Far more' : 'More' }} of this file changed than usual. Breaking
+                B prices with it, and nothing is on hold. If a change below is not what Medicare
+                published, roll it back.
+              </p>
+              @if (changes().get(r.id); as c) {
+                @if (c === 'failed') {
+                  <p class="error">
+                    The biggest changes could not be read.
+                    <button type="button" class="link" (click)="readChanges(r.id)">
+                      Try again
+                    </button>
+                  </p>
+                } @else {
+                  @if (c.largest.length > 0) {
+                    <div
+                      class="scroll changes"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Biggest changes in ' + r.name"
+                    >
+                      <table>
+                        <caption>
+                          Biggest changes since
+                          {{
+                            c.comparedWith
+                          }}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Item</th>
+                            <th scope="col" class="amount">Before</th>
+                            <th scope="col" class="amount">Now</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (a of c.largest; track $index) {
+                            <tr>
+                              <th scope="row">
+                                {{ a.item }}
+                                <div class="hint">
+                                  {{ a.amount }}{{ a.description ? ': ' + a.description : '' }}
+                                </div>
+                              </th>
+                              <td class="amount">{{ dollars(a.before) }}</td>
+                              <td class="amount">{{ dollars(a.now) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  } @else if (c.comparedWith === null) {
+                    <p>There is no earlier file to compare its amounts with.</p>
+                  } @else if (!c.withoutCpt) {
+                    <p>
+                      No single amount moved far since {{ c.comparedWith }}. Technical details lists
+                      what else changed.
+                    </p>
+                  }
+                  @if (c.withoutCpt) {
+                    <p class="hint">
+                      CPT codes changed as much too. They are listed once the CPT license is
+                      accepted for this app.
+                    </p>
+                  }
+                  @if (c.page) {
+                    <p>
+                      <a [href]="c.page" target="_blank" rel="noopener noreferrer"
+                        >Medicare’s page for this file</a
+                      >
+                    </p>
+                  }
                 }
-              </ul>
+              } @else {
+                <p class="hint" role="status">Reading the biggest changes…</p>
+              }
+            }
+            @if (r.checks.length > 0 && r.status !== 'published') {
+              <h3>Checks</h3>
+              <ng-container
+                [ngTemplateOutlet]="checks"
+                [ngTemplateOutletContext]="{ $implicit: r }"
+              />
             }
             @if (diff(r); as d) {
               <h3>Layout change</h3>
@@ -355,8 +434,20 @@ export function heldNext(release: Held): string {
                 Fix the mapping on the Sources screen; the next check reads this release with it.
               </p>
             }
-            @if (r.sha256) {
-              <p class="hint mono">File SHA-256 {{ r.sha256 }}</p>
+            @if (r.sha256 || (r.status === 'published' && r.checks.length > 0)) {
+              <details class="technical">
+                <summary>Technical details</summary>
+                @if (r.status === 'published' && r.checks.length > 0) {
+                  <h3>Checks</h3>
+                  <ng-container
+                    [ngTemplateOutlet]="checks"
+                    [ngTemplateOutletContext]="{ $implicit: r }"
+                  />
+                }
+                @if (r.sha256) {
+                  <p class="hint mono">File SHA-256 {{ r.sha256 }}</p>
+                }
+              </details>
             } @else if (r.status === 'held' && beforeFile.has(r.heldReason ?? '') && !r.pending) {
               <h3>Supply the file</h3>
               <p class="hint">
@@ -420,18 +511,6 @@ export function heldNext(release: Held): string {
                 </div>
               }
             }
-            @if (r.status === 'published' && r.findingsOpen) {
-              <p class="hint">
-                Critical findings wait for your decision. If the change is what CMS published,
-                choose Keep: it closes this warning, and you can still roll the release back later.
-              </p>
-            }
-            @if (r.status === 'published' && !r.findingsOpen && warned(r)) {
-              <p class="hint">
-                More of its prices or rows changed than usual. Prices use it, and nothing needs your
-                decision.
-              </p>
-            }
             @if (r.status === 'held' && r.heldReason === 'license' && !r.pending) {
               <p class="hint">
                 It loads once its license is accepted: accept it on the
@@ -460,13 +539,8 @@ export function heldNext(release: Held): string {
               }
               @if (r.status === 'published') {
                 @if (r.findingsOpen) {
-                  <button
-                    type="button"
-                    class="primary"
-                    [attr.aria-disabled]="busy(r)"
-                    (click)="act(r, 'keep')"
-                  >
-                    Keep
+                  <button type="button" [attr.aria-disabled]="busy(r)" (click)="act(r, 'keep')">
+                    Dismiss this note
                   </button>
                 }
                 <button type="button" [attr.aria-disabled]="busy(r)" (click)="ask(r, 'roll_back')">
@@ -496,6 +570,16 @@ export function heldNext(release: Held): string {
     } @else {
       <p class="hint">Reading releases…</p>
     }
+    <ng-template #checks let-release>
+      <ul>
+        @for (c of $any(release).checks; track $index) {
+          <li>
+            <app-status [kind]="checkKind(c)">{{ checkLabel(c) }}:</app-status>
+            {{ c.detail }}
+          </li>
+        }
+      </ul>
+    </ng-template>
     <!-- A decision that cannot be taken back says what it does first. Cancel has the focus. -->
     <dialog
       #confirm
@@ -691,11 +775,11 @@ export class ReleasesPage {
   private take(list: readonly Release[]): void {
     const rows = withKept(list, this.kept());
     this.update(rows);
+    this.releases.set(list);
     if (!this.looked) {
       this.looked = true;
       this.openFirst(list);
     }
-    this.releases.set(list);
     this.failed.set(false);
     this.recheck(rows);
   }
@@ -722,7 +806,32 @@ export class ReleasesPage {
   /** The rows that are open: as the page is first read, the first that needs an Admin; from then on, as the Admin leaves them. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
 
+  protected readonly dollars = dollars;
+  /** The biggest changes of each row opened so far, read as it opens. */
+  protected readonly changes = signal<
+    ReadonlyMap<string, Schemas['ReleaseChangesResponse'] | 'failed'>
+  >(new Map());
+
+  protected readChanges(id: string): void {
+    const say = (what: Schemas['ReleaseChangesResponse'] | 'failed'): void => {
+      this.changes.update((all) => new Map(all).set(id, what));
+    };
+    this.api.changes(id).subscribe({
+      next: say,
+      error: () => {
+        say('failed');
+      },
+    });
+  }
+
   protected fold(id: string, open: boolean): void {
+    const release = this.listed().find((r) => r.id === id);
+    if (open && release?.status === 'published' && this.warned(release)) {
+      const known = this.changes().get(id);
+      if (known === undefined || known === 'failed') {
+        this.readChanges(id);
+      }
+    }
     this.opened.update((o) => {
       const next = new Set(o);
       if (open) {
@@ -917,7 +1026,8 @@ export class ReleasesPage {
     const answer = `sent-${release.id}`;
     this.api.command(release.id, body).subscribe({
       next: (response) => {
-        sent(`${response.detail} ${updates}`);
+        // Dismissing is done at once; ingestion carries out the others.
+        sent(action === 'keep' ? response.detail : `${response.detail} ${updates}`);
         this.showAnswer(answer);
         this.read();
       },

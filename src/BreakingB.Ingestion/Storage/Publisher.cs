@@ -71,7 +71,7 @@ internal static class Publisher
         await store.ResolveEarlierFindingsAsync(release, transaction);
         if (critical.Count > 0)
         {
-            await store.NoticeFindingsAsync(release, critical, transaction);
+            await store.NoticeFindingsAsync(release, transaction);
         }
 
         await AddBundleAsync(connection, transaction, $"published {release.DatasetId}: {release.Name}");

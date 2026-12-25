@@ -42,7 +42,7 @@ public static class AdminEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         admin.MapGet("/setup", SetupAsync).WithSummary("First-run setup: whether it is done, and the choices it offers (ADM-10)");
-        admin.MapGet("/setup/progress", SetupProgressAsync).WithSummary("How far the load of Medicare's files is; it starts before setup (ADM-10)");
+        admin.MapGet("/setup/progress", SetupProgressAsync).AddEndpointFilter(ApiEndpoints.Guard).WithSummary("How far the load of Medicare's files is; it starts before setup (ADM-10)");
         admin.MapPost("/setup", FinishSetupAsync).WithSummary("Finish first-run setup with the Admin's choices (ADM-10)");
         admin.MapGet("/status", StatusAsync).WithSummary("Addresses, data in use, checks and warnings (ADM-06)");
         admin.MapPost("/checks", CheckFilesAsync).WithSummary("Check every dataset for new files now, not at its next scheduled check (ADM-06)");
@@ -52,9 +52,12 @@ public static class AdminEndpoints
         admin.MapPost("/settings/import", ImportAsync).WithSummary("Apply settings from an exported file (ADM-01)");
         admin.MapGet("/audit", AuditAsync).WithSummary("Admin actions, newest first, with who and the old and new values (ADM-08)");
         admin.MapGet("/releases", ReleasesAsync).WithSummary("Every release with its state and checks (ADM-04)");
+        admin.MapGet("/releases/{id:guid}/changes", ChangesAsync)
+            .WithSummary("The amounts a published release changed the most, against the release before it (ADM-04)")
+            .WithDescription("At most 10, those that moved the most dollars first, of the amounts that moved by more than the extreme ratio in the settings: by default, more than doubled or halved. CPT codes are listed only where the web app shows them.");
         admin.MapPost("/releases/{id:guid}/import", ImportFileAsync).DisableAntiforgery()
             .WithSummary("Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21)");
-        admin.MapPost("/releases/{id:guid}/commands", CommandAsync).WithSummary("Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)");
+        admin.MapPost("/releases/{id:guid}/commands", CommandAsync).WithSummary("Approve, reject, retry or roll back a release, or dismiss the note about its large changes (keep); ingestion carries it out (ADM-04)");
         admin.MapPost("/releases/{id:guid}/proposal", ProposeMappingAsync)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Ask Foundry to propose a mapping for a release held by a layout change (AI-05)")
@@ -117,7 +120,9 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         var load = await LoadProgress.ReadAsync(connection, clock.GetUtcNow());
-        var data = snapshots.Current ?? new BreakingB.Engine.Snapshot();
+        // Refused until this server has read the files in use: the load bar asks again, rather than say that prices are
+        // missing. A new installation has none, and its setup waits for nothing.
+        var data = load.Files > 0 ? snapshots.Require() : snapshots.Current ?? new BreakingB.Engine.Snapshot();
         var engine = BreakingB.Engine.PricingEngine.Standard;
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var reasons = await MissingPrices.ReadAsync(connection, today);
@@ -216,12 +221,12 @@ public static class AdminEndpoints
         HttpContext context)
     {
         await using var connection = await database.OpenConnectionAsync();
-        // Before the first snapshot loads, the status still shows everything else.
+        // Before the first snapshot loads, the status says so and still shows everything else.
         var snapshot = snapshots.Current;
         var datasets = snapshot is null ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshot);
         var dates = snapshot is null ? [] : SystemPricingDates.Of(BreakingB.Engine.PricingEngine.Standard.PricingDates(snapshot));
         return TypedResults.Ok(await AdminStatus.ReadAsync(
-            connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
+            connection, snapshot is not null, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
             await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), await foundry.SignedInAsync(context.RequestAborted), clock));
     }
 
@@ -375,7 +380,28 @@ public static class AdminEndpoints
     {
         await using var connection = await database.OpenConnectionAsync();
         var command = await Releases.CommandAsync(connection, Caller.From(context.User).Id, id, body.Action, body.Sha256, body.ReviewedEvent);
-        return TypedResults.Accepted((string?)null, new CommandResponse(command, "This takes effect at the next data check."));
+        return TypedResults.Accepted((string?)null, new CommandResponse(command, body.Action == "keep" ? "Dismissed. The release stays in use, and you can still roll it back." : "This takes effect at the next data check."));
+    }
+
+    private static async Task<Results<Ok<ReleaseChangesResponse>, NotFound>> ChangesAsync(Guid id, NpgsqlDataSource database, InstanceGates gates, HttpContext context)
+    {
+        var levelOne = await gates.ServesLevelOneAsync(Caller.From(context.User), context.RequestAborted);
+        await using var connection = await database.OpenConnectionAsync();
+        if (await ReleaseChanges.ReadAsync(connection, id, levelOne) is not { } changes)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var day = changes.From ?? DateOnly.MinValue;
+        var described = await SearchService.PrimaryAsync(connection, [.. changes.Largest.Select(c => c.Code).OfType<string>().Distinct().Select(c => (c, day))], levelOne);
+        return TypedResults.Ok(new ReleaseChangesResponse(
+            changes.ComparedWith,
+            [.. changes.Largest.Select(c => new AmountChangeBody(
+                c.Item, c.Title ?? (c.Code is { } code ? described.GetValueOrDefault((code, day))?.Text : null), c.Amount, Dollars(c.Before), Dollars(c.Now)))],
+            changes.WithoutLevelOne,
+            Uri.TryCreate(changes.Page, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps ? page : null));
+
+        static string Dollars(decimal amount) => amount.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Whether the request supplies a release's file, which has its own body limit.</summary>

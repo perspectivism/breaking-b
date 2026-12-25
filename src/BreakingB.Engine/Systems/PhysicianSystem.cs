@@ -193,7 +193,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         var status = new TraceFact("Payment status", row.Status, Source(line, served, row.Row, "status"));
-        if (Bundled.Contains(row.Status) || row.Status is "I" or "M" or "N")
+        if (NeverPaid(row))
         {
             draft.Trace.Add(Status, "Estimated Medicare payment", Operation.Take, [new TraceValue("Under this payment status", 0, Source(line, served, row.Row, "status"))], facts: [status]);
             var meaning = StatusMeaning(row.Status);
@@ -458,8 +458,17 @@ public sealed class PhysicianSystem : PaymentSystem
         yield return Shortage(line, professional);
     }
 
+    /// <summary>Whether Medicare pays nothing of its own under this payment status, whatever else is known.</summary>
+    private static bool NeverPaid(PhysicianRate rate) => Bundled.Contains(rate.Status) || rate.Status is "I" or "M" or "N";
+
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
+        // Nothing about the place or the clinician changes a payment that is never made.
+        if (RateOf(line) is { } unpaid && NeverPaid(unpaid))
+        {
+            yield break;
+        }
+
         yield return RateOf(line)?.ContractorPriced == true
             ? new InputNeed("zip", false, "The Medicare contractor for the place where the service was provided sets the amount. Without a ZIP code there is none.", []) { Rule = ContractorFee }
             : new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };

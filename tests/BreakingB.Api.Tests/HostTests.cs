@@ -304,8 +304,27 @@ public sealed class EmptyDatabaseTests(EmptyDatabaseTests.Factory api) : IClassF
         var client = api.As("first-user");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.Get("/health/ready")).StatusCode);
 
+        // Until then nobody is told that data is missing: Status says it is not read, and the load bar asks again when files
+        // are in use. A new installation has none, so its setup does not wait (ADM-06, ADM-10).
+        var admin = api.As("first-admin", "Admin");
+        Assert.False((await (await admin.Get("/api/v1/admin/status")).JsonAsync()).GetProperty("dataRead").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await admin.Get("/api/v1/admin/setup/progress")).StatusCode);
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await Dapper.SqlMapper.ExecuteAsync(
+                connection,
+                """
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, publisher_date, published_at)
+                VALUES ('hcpcs', 'In use', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/used.zip', 'published', '[2026-01-01,2027-01-01)', '2025-11-02', now())
+                """);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await admin.Get("/api/v1/admin/setup/progress")).StatusCode);
+            await Dapper.SqlMapper.ExecuteAsync(connection, "DELETE FROM release.release WHERE name = 'In use'");
+        }
+
         Assert.False(await api.Services.GetRequiredService<Snapshots>().RefreshAsync(Http.Cancel));
         Assert.Equal(HttpStatusCode.OK, (await client.Get("/health/ready")).StatusCode);
+        Assert.True((await (await admin.Get("/api/v1/admin/status")).JsonAsync()).GetProperty("dataRead").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await admin.Get("/api/v1/admin/setup/progress")).StatusCode);
         Assert.Empty((await (await client.Get("/api/v1/datasets")).JsonAsync()).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await client.Get("/api/v1/catalog")).StatusCode);
 

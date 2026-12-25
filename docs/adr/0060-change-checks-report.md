@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
-- **Affected scope:** ING-07, ING-13, ADM-04, ADM-06, OBS-01
+- **Affected scope:** ING-07, ING-13, ADM-04, ADM-06, OBS-01; the decision to keep or roll back is amended by [ADR 0072](0072-large-changes-are-a-note.md)
 
 ## Context and problem statement
 

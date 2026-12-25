@@ -17,7 +17,7 @@ import {
   heldText,
   pricingAnswer,
   problemsFirst,
-  undecided,
+  muchChanged,
 } from './status-answers';
 
 /** How often a check someone asked for is followed, in milliseconds. */
@@ -25,7 +25,7 @@ const followEvery = 5000;
 
 /**
  * The Status page (ADM-06): what to act on and the check for new files, then one row each for the dates of service that can
- * be priced, the files in use with those that wait for a decision (ADR 0060), AI, what else works with this instance, and jobs.
+ * be priced, the files in use with those on hold or much changed (ADR 0072), AI, what else works with this instance, and jobs.
  */
 @Component({
   selector: 'app-status-page',
@@ -45,14 +45,16 @@ const followEvery = 5000;
         <ul class="attention">
           @for (w of s.warnings; track $index) {
             <li>
-              <app-status kind="caution">{{ w.text }}</app-status>
+              <app-status [kind]="w.screen === 'findings' ? 'info' : 'caution'">{{
+                w.text
+              }}</app-status>
               @if (w.screen && w.screen !== 'setup') {
                 @if (w.screen === 'findings') {
                   <a
                     class="follow"
                     routerLink="/admin/releases"
                     [queryParams]="{ show: 'findings' }"
-                    >Open Releases</a
+                    >See what changed</a
                   >
                 } @else {
                   <a class="follow" [routerLink]="'/admin/' + w.screen"
@@ -68,10 +70,12 @@ const followEvery = 5000;
       <h2>New files from Medicare</h2>
       <div class="card check-now">
         <div>
-          <p class="check-text">{{ checkText(s) }}</p>
+          <p class="check-text" [class.clamp]="checking(s)">{{ checkText(s) }}</p>
           <p class="hint">
             Breaking B checks for new files automatically. Check now when Medicare has just
-            published one, or when its website was down.
+            published one, or when its website was down. It asks Medicare’s website about each file
+            in turn, which takes several minutes, and downloads only what changed. You can leave
+            this page meanwhile.
           </p>
         </div>
         <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">
@@ -82,6 +86,16 @@ const followEvery = 5000;
             <span>Checking…</span>
           }
         </button>
+        @if (checking(s)) {
+          <div class="check-bar">
+            <progress
+              aria-label="Sets of files checked"
+              [value]="s.fileCheck?.progress?.done ?? 0"
+              [max]="s.fileCheck?.progress?.total ?? 1"
+            ></progress>
+            <div [style.width.%]="checkPart(s)"></div>
+          </div>
+        }
       </div>
       <p role="alert" class="error">{{ checkFailed() }}</p>
 
@@ -89,37 +103,43 @@ const followEvery = 5000;
         <ng-container answer>
           {{ pricing(s).text }}
         </ng-container>
-        <p class="hint">
-          The dates of service each payment system can price: every dataset it needs is loaded for
-          them.
-        </p>
-        <div class="scroll" tabindex="0" role="region" aria-label="Available pricing dates">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Payment system</th>
-                <th scope="col">Dates of service</th>
-                <th scope="col">Needs</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (p of s.availablePricingDates; track p.system) {
+        @if (s.dataRead) {
+          <p class="hint">
+            The dates of service each payment system can price: every dataset it needs is loaded for
+            them.
+          </p>
+          <div class="scroll" tabindex="0" role="region" aria-label="Available pricing dates">
+            <table>
+              <thead>
                 <tr>
-                  <th scope="row">{{ systemName(p.system) }}</th>
-                  <td>
-                    {{ spansText(p.spans) }}
-                    @if (gaps(p.spans); as between) {
-                      @if (between.length > 0) {
-                        <div class="hint">Not priceable between them: {{ spansText(between) }}</div>
-                      }
-                    }
-                  </td>
-                  <td>{{ titles(s, p.datasets) }}</td>
+                  <th scope="col">Payment system</th>
+                  <th scope="col">Dates of service</th>
+                  <th scope="col">Needs</th>
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (p of s.availablePricingDates; track p.system) {
+                  <tr>
+                    <th scope="row">{{ systemName(p.system) }}</th>
+                    <td>
+                      {{ spansText(p.spans) }}
+                      @if (gaps(p.spans); as between) {
+                        @if (between.length > 0) {
+                          <div class="hint">
+                            Not priceable between them: {{ spansText(between) }}
+                          </div>
+                        }
+                      }
+                    </td>
+                    <td>{{ titles(s, p.datasets) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="hint">Its dates of service are listed here once they are read.</p>
+        }
       </app-fold>
 
       <app-fold name="status-files" heading="Medicare files">
@@ -130,55 +150,59 @@ const followEvery = 5000;
           }
           {{ filesRow.text }}
         </ng-container>
-        <div class="scroll" tabindex="0" role="region" aria-label="Data in use">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Dataset</th>
-                <th scope="col">In use</th>
-                <th scope="col">Last checked</th>
-                <th scope="col">Next check</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (d of problemsFirst(s); track d.dataset) {
+        @if (s.datasets.items.length > 0) {
+          <div class="scroll" tabindex="0" role="region" aria-label="Data in use">
+            <table>
+              <thead>
                 <tr>
-                  <th scope="row">
-                    {{ d.title }}
-                    @if (held(s, d.dataset); as text) {
-                      <div>
-                        <app-status kind="caution">{{ text }}</app-status>
-                        <a class="follow" routerLink="/admin/releases">See why</a>
-                      </div>
-                    }
-                    @for (f of findings(s, d.dataset); track f.release) {
-                      <div>
-                        <app-status kind="critical"
-                          >Critical: large changes in {{ f.release }}</app-status
-                        >
-                        <a
-                          class="follow"
-                          routerLink="/admin/releases"
-                          [queryParams]="{ show: 'findings' }"
-                          >Keep it or roll it back</a
-                        >
-                      </div>
-                    }
-                  </th>
-                  <td>
-                    @for (r of d.releases; track r.releaseId) {
-                      <div>{{ r.name }}: {{ spansText(r.pricingDates) }}</div>
-                    } @empty {
-                      <span class="hint">None</span>
-                    }
-                  </td>
-                  <td>{{ d.checkedAt ? when(d.checkedAt) : 'Never' }}</td>
-                  <td>{{ nextCheck(s, d.dataset) }}</td>
+                  <th scope="col">Dataset</th>
+                  <th scope="col">In use</th>
+                  <th scope="col">Last checked</th>
+                  <th scope="col">Next check</th>
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (d of problemsFirst(s); track d.dataset) {
+                  <tr>
+                    <th scope="row">
+                      {{ d.title }}
+                      @if (held(s, d.dataset); as text) {
+                        <div>
+                          <app-status kind="caution">{{ text }}</app-status>
+                          <a class="follow" routerLink="/admin/releases">See why</a>
+                        </div>
+                      }
+                      @for (f of findings(s, d.dataset); track f.release) {
+                        <div>
+                          <app-status kind="info"
+                            >In use, and changed far more than usual: {{ f.release }}</app-status
+                          >
+                          <a
+                            class="follow"
+                            routerLink="/admin/releases"
+                            [queryParams]="{ show: 'findings' }"
+                            >See what changed</a
+                          >
+                        </div>
+                      }
+                    </th>
+                    <td>
+                      @for (r of d.releases; track r.releaseId) {
+                        <div>{{ r.name }}: {{ spansText(r.pricingDates) }}</div>
+                      } @empty {
+                        <span class="hint">None</span>
+                      }
+                    </td>
+                    <td>{{ d.checkedAt ? when(d.checkedAt) : 'Never' }}</td>
+                    <td>{{ nextCheck(s, d.dataset) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="hint">Each set of files is listed here once it is in use.</p>
+        }
       </app-fold>
 
       <app-fold name="status-ai" heading="AI">
@@ -344,17 +368,27 @@ export class StatusPage {
   protected checkText(status: Schemas['AdminStatus']): string {
     const last = status.fileCheck;
     if (this.checking(status)) {
-      return 'Checking now. This page says when it is done.';
+      const progress = last?.finishedAt === null ? last.progress : null;
+      const [done, total] = [Number(progress?.done ?? 0), Number(progress?.total ?? 0)];
+      if (done === 0) {
+        return total > 0
+          ? `Starting: ${String(total)} ${total === 1 ? 'set' : 'sets'} of files to check.`
+          : 'Starting…';
+      }
+      return progress?.current
+        ? `Checking ${String(done + 1)} of ${String(total)}: ${progress.current}`
+        : `Checked all ${String(total)}. Loading what is new.`;
     }
-    const latest = status.datasets.items
-      .map((d) => d.checkedAt)
-      .filter((at): at is string => at !== null)
-      .sort()
-      .at(-1);
-    if (last?.finishedAt && (latest === undefined || last.finishedAt >= latest)) {
+    const latest = status.lastCheckedAt;
+    if (last?.finishedAt && (latest === null || last.finishedAt >= latest)) {
       return `Checked ${when(last.finishedAt)}. ${last.detail ?? ''}`;
     }
     return latest ? `Last checked ${when(latest)}.` : 'Not checked yet.';
+  }
+
+  protected checkPart(status: Schemas['AdminStatus']): number {
+    const progress = status.fileCheck?.progress;
+    return progress ? (100 * Number(progress.done)) / Math.max(1, Number(progress.total)) : 0;
   }
 
   /** Asks for every set of files to be checked now, then follows it here (ADM-06). */
@@ -386,7 +420,10 @@ export class StatusPage {
       next: (status) => {
         this.failed.set(false);
         this.status.set(status);
-        this.follow(this.checking(status));
+        // Until data is read and in use, the page would show none, so it reads again on its own.
+        this.follow(
+          this.checking(status) || !status.dataRead || status.datasets.items.length === 0,
+        );
       },
       error: () => {
         this.failed.set(true);
@@ -411,9 +448,9 @@ export class StatusPage {
     pricingAnswer(status, today(), systemName);
   protected readonly aiState = (status: Schemas['AdminStatus']) => aiAnswer(status.ai);
 
-  /** A dataset's releases in use that wait for an Admin's decision; smaller changes are on the Releases page (ADR 0060). */
+  /** A dataset's releases in use that changed far more than usual, until an Admin dismisses the note; smaller changes are on the Releases page (ADR 0072). */
   protected findings(status: Schemas['AdminStatus'], dataset: string): Schemas['ReleaseFinding'][] {
-    return undecided(status).filter((f) => f.dataset === dataset);
+    return muchChanged(status).filter((f) => f.dataset === dataset);
   }
 
   protected jobs(status: Schemas['AdminStatus']): string {

@@ -197,16 +197,33 @@ export class WorksheetPage {
         ([year, d]) => d.status !== 'unknown' && !this.years().includes(year),
       )?.[0] ?? null,
   );
-  /** Whether any line's code depends on who provided it (WS-03), or a setting is already set. */
+  /** The numbers of the lines whose code depends on who provided it (WS-03). */
+  private readonly clinicianLines = computed(() =>
+    this.worksheet().lines.flatMap((line, i) => {
+      const inputs = this.store.needs().get(line.key)?.inputs;
+      return typeof inputs === 'object' &&
+        inputs.optional.some((n) => (clinicianFields as readonly string[]).includes(n.input))
+        ? [i + 1]
+        : [];
+    }),
+  );
+  /** Whether any line's code depends on who provided it, or a setting is already set. */
   protected readonly asksClinician = computed(
     () =>
-      clinicianFields.some((f) => this.worksheet()[f] !== '') ||
-      [...this.store.needs().values()].some(
-        (n) =>
-          typeof n.inputs === 'object' &&
-          n.inputs.optional.some((i) => (clinicianFields as readonly string[]).includes(i.input)),
-      ),
+      this.clinicianLines().length > 0 || clinicianFields.some((f) => this.worksheet()[f] !== ''),
   );
+  /** That the card is the claim's, not the line's above it, and which lines it matters to. */
+  protected readonly clinicianNote = computed(() => {
+    const [lines, all] = [this.clinicianLines(), this.worksheet().lines.length];
+    if (lines.length === 0) {
+      return 'No line on this claim depends on these answers now.';
+    }
+    const which =
+      lines.length === all && all > 1
+        ? 'every line'
+        : `${lines.length === 1 ? 'line' : 'lines'} ${new Intl.ListFormat('en-US').format(lines.map(String))}`;
+    return `One set of answers for the whole claim. They can change the rate of ${which}${lines.length < all ? ', not of the others' : ''}.`;
+  });
   /** Whether a setting is set, or any line's payment system reads it: anesthesia ignores the practitioner (ADJ-01). */
   protected asks(field: ClinicianField): boolean {
     return (

@@ -65,7 +65,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0057: The lower coinsurance when a colorectal screening became diagnostic](0057-screening-became-diagnostic.md) | Accepted | ADJ-06, MOD-03, EXP-08; F1 |
 | [0058: Deploy from your own terminal, with the bash macOS ships](0058-deploy-from-your-own-terminal.md) | Accepted; partly superseded by [ADR 0061](0061-deploy-scripts-need-bash-5.md) | DEP-01, DEP-04, DEP-05, DEP-07, TDN-01, CI-01 |
 | [0059: Price only original claims](0059-price-only-original-claims.md) | Accepted | EDI-01, EDI-02, EDI-07 |
-| [0060: Change checks report instead of holding](0060-change-checks-report.md) | Accepted | ING-07, ING-13, ADM-04, ADM-06, OBS-01 |
+| [0060: Change checks report instead of holding](0060-change-checks-report.md) | Accepted | ING-07, ING-13, ADM-04, ADM-06, OBS-01; the decision to keep or roll back is amended by [ADR 0072](0072-large-changes-are-a-note.md) |
 | [0061: The deploy scripts need bash 5](0061-deploy-scripts-need-bash-5.md) | Accepted | DEP-01, DEP-04, CI-01 |
 | [0062: Visits in a surgery's global package](0062-global-surgical-package.md) | Accepted | ENG-03, ENG-09, MOD-03, PS-05 |
 | [0063: Simple first use](0063-simple-first-use.md) | Accepted | ADM-04, ADM-10, CPT-04, CPT-10, DSN-01, DSN-09, SRCH-01, WS-01, WS-07 |
@@ -77,6 +77,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0069: A payment reconciliation leads with what to work on](0069-reconciliation-totals.md) | Accepted | RCN-02, RCN-05, RES-03, DSN-06, DSN-08 |
 | [0070: A payment is checked with every claim file it answers, in one job](0070-payment-check.md) | Accepted | RCN-01, BULK-01, EDI-06, EDI-07, DSN-09 |
 | [0071: The worksheet has no undo](0071-no-undo.md) | Accepted | WS-04, WS-07; replaces the undo and redo of [ADR 0023](0023-worksheet-state.md) and the buttons under the lines of [ADR 0063](0063-simple-first-use.md) |
+| [0072: Large changes are a note, not a decision](0072-large-changes-are-a-note.md) | Accepted | ING-13, ADM-04, ADM-06; amends [ADR 0060](0060-change-checks-report.md) |
 
 ## Related
 
