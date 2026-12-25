@@ -5112,7 +5112,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The payment reconciliation's state, counts by status, attached files and provider-level adjustments */
+    /** The payment reconciliation's state, what it comes to, counts by status, attached files and provider-level adjustments */
     get: {
       parameters: {
         query?: never;
@@ -5713,20 +5713,24 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Report rows in order, a page at a time, filtered by status or kind
-     * @description Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
+     * Report rows, the most money to check first, a page at a time, filtered by status, kind or code
+     * @description Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
      */
     get: {
       parameters: {
         query?: {
           /** @description The next value of the page before. */
           after?: number | string;
+          /** @description Only lines with this code, as priced; as paid for a remittance line alone. */
+          code?: string;
           /** @description Rows per page, 1 to 500; 100 when left out. */
           count?: number | string;
           /** @description matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read). */
           kind?: string;
-          /** @description matches_estimate, potential_underpayment, potential_overpayment, needs_review, no_comparable_estimate or unmatched. */
+          /** @description matches_estimate, potential_underpayment, potential_overpayment, denied, needs_review, no_comparable_estimate or unmatched. */
           status?: string;
+          /** @description Whether each estimate comes with its steps. */
+          trace?: boolean;
         };
         header?: never;
         path: {
@@ -9567,6 +9571,50 @@ export interface components {
       reason: string;
       text: string;
     };
+    ReconciliationCode: {
+      code: string;
+      denied: components['schemas']['ReconciliationDenied'];
+      /** @description The code's description on the latest date of service among its lines (DESC-05). */
+      description: null | string;
+      descriptionSource: null | string;
+      /**
+       * Format: int32
+       * @description Every line with the code, whatever its status.
+       */
+      lines: number | string;
+      overpaid: components['schemas']['ReconciliationDifference'];
+      underpaid: components['schemas']['ReconciliationDifference'];
+    };
+    ReconciliationDenied: {
+      charge: string;
+      /** @description The estimated allowed amounts, as a string; null when no denied line has an estimate. */
+      estimatedAllowed: null | string;
+      /**
+       * Format: int32
+       * @description How many of the lines the estimated total includes.
+       */
+      estimatedLines: number | string;
+      /** Format: int32 */
+      lines: number | string;
+    };
+    ReconciliationDifference: {
+      /** @description The allowed amounts reported less those estimated, as a string; null when no line has one to compare. */
+      allowed: null | string;
+      /**
+       * Format: int32
+       * @description How many of the lines the allowed total includes.
+       */
+      allowedLines: number | string;
+      /** Format: int32 */
+      lines: number | string;
+      /** @description The Medicare payments reported less those estimated, as a string; null when no line has a payment to compare. */
+      payment: null | string;
+      /**
+       * Format: int32
+       * @description How many of the lines the payment total includes.
+       */
+      paymentLines: number | string;
+    };
     ReconciliationLinesBody: {
       lines: components['schemas']['ReconciliationResult'][];
       /**
@@ -9586,6 +9634,8 @@ export interface components {
       bundleId?: null | string;
       comparisons?: components['schemas']['Comparison'][];
       controlNumber?: null | string;
+      description?: null | string;
+      descriptionSource?: null | string;
       kind: string;
       priced?: null | components['schemas']['PricedSide'];
       /** Format: date */
@@ -9605,6 +9655,8 @@ export interface components {
       text: string;
     };
     ReconciliationSummary: {
+      /** @description The totals of each code with a line paid less or more than estimated, or denied, the most money to check first. */
+      codes: components['schemas']['ReconciliationCode'][];
       counts: components['schemas']['ReconciliationStatusCount'][];
       failure: null | string;
       files: components['schemas']['RemittanceFileSummary'][];
@@ -9616,6 +9668,35 @@ export interface components {
       /** Format: date-time */
       queuedAt: string;
       state: string;
+      totals: components['schemas']['ReconciliationTotals'];
+    };
+    ReconciliationTotals: {
+      /**
+       * Format: int32
+       * @description Remittance claims that could not be read.
+       */
+      claimsNotRead: number | string;
+      /**
+       * Format: int32
+       * @description Lines compared: those that match, may be underpaid or overpaid, or were denied.
+       */
+      compared: number | string;
+      /** @description Lines Medicare allowed nothing and paid nothing for. */
+      denied: components['schemas']['ReconciliationDenied'];
+      /**
+       * Format: int32
+       * @description Lines within a cent of the estimate.
+       */
+      matches: number | string;
+      /**
+       * Format: int32
+       * @description Lines that need review, have no comparable estimate or answer nothing.
+       */
+      notCompared: number | string;
+      /** @description Lines Medicare reported more for than estimated. */
+      overpaid: components['schemas']['ReconciliationDifference'];
+      /** @description Lines Medicare reported less for than estimated. */
+      underpaid: components['schemas']['ReconciliationDifference'];
     };
     ReferenceBody: {
       amount: null | string;

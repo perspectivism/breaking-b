@@ -430,6 +430,10 @@ public static class JobEndpoints
         return await JobStore.DeleteAsync(connection, id, Caller.From(context.User).Id) ? TypedResults.NoContent() : TypedResults.NotFound();
     }
 
+    /// <summary>A page of what was read with one more than the page holds, which says whether another page follows.</summary>
+    internal static (IReadOnlyList<T> Rows, bool More) Page<T>(IReadOnlyList<T> read, int size) =>
+        read.Count > size ? ([.. read.Take(size)], true) : (read, false);
+
     private static async Task<IResult> ClaimsAsync(
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock,
         [FromQuery][Description("The last claim number of the page before.")] int? after,
@@ -448,10 +452,10 @@ public static class JobEndpoints
         }
 
         var size = count ?? MostClaimsPerPage;
-        var rows = await JobStore.InputsAsync(connection, id, Math.Max(after ?? 0, 0), size, flagged == true);
-        var claims = rows.GroupBy(r => r.Claim).Select(g => new JobClaimBody(
-            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction ?? (JobLines.KeepsOut(r.Flag) ? r.Flag : null)))])).ToList();
-        return TypedResults.Ok(new JobClaimsBody(claims, claims.Count == size ? claims[^1].Claim : null));
+        var rows = await JobStore.InputsAsync(connection, id, Math.Max(after ?? 0, 0), size + 1, flagged == true);
+        var (claims, more) = Page(rows.GroupBy(r => r.Claim).Select(g => new JobClaimBody(
+            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction ?? (JobLines.KeepsOut(r.Flag) ? r.Flag : null)))])).ToList(), size);
+        return TypedResults.Ok(new JobClaimsBody(claims, more ? claims[^1].Claim : null));
     }
 
     private static async Task<IResult> SkippedAsync(
@@ -476,8 +480,8 @@ public static class JobEndpoints
         }
 
         var size = count ?? MostClaimsPerPage;
-        var rows = await JobStore.SkippedAsync(connection, id, Math.Max(after ?? 0, 0), size);
-        return TypedResults.Ok(new JobSkippedBody(rows, rows.Count == size ? rows[^1].Claim : null));
+        var (rows, more) = Page(await JobStore.SkippedAsync(connection, id, Math.Max(after ?? 0, 0), size + 1), size);
+        return TypedResults.Ok(new JobSkippedBody(rows, more ? rows[^1].Claim : null));
     }
 
     // Skipped claims are known once the file is read, so they download in review as well as once complete (BULK-02).
@@ -554,8 +558,8 @@ public static class JobEndpoints
 
         var size = count ?? 100;
         var levelOne = await ExportsServeLevelOneAsync(connection, clock);
-        var rows = await JobStore.ResultsAsync(connection, id, cursor, size, status, flagged, reason, flaggedFirst: true, levelOne);
-        var next = rows.Count == size ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
+        var (rows, more) = Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, flaggedFirst: true, levelOne), size);
+        var next = more ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
         var lines = await new LineDescriptions(connection, levelOne).AddAsync([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))]);
         return TypedResults.Ok(new JobResultsBody(lines, next));
     }

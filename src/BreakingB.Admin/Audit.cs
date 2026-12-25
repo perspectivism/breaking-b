@@ -18,7 +18,10 @@ public static class Audit
             new { actor, action, subject, old = Json(oldValue), @new = Json(newValue) },
             transaction);
 
-    /// <summary>The newest entries first, filtered by time, actor and action; <paramref name="before"/> pages back.</summary>
+    /// <summary>
+    /// The newest entries first, filtered by time, actor and action; <paramref name="before"/> pages back. One more than
+    /// <see cref="PageSize"/> says that another page follows.
+    /// </summary>
     public static async Task<IReadOnlyList<AuditEntry>> ReadAsync(
         NpgsqlConnection connection, DateTimeOffset? from, DateTimeOffset? to, string? actor, string? action, long? before)
     {
@@ -28,9 +31,9 @@ public static class Audit
             WHERE (@from::timestamptz IS NULL OR at >= @from) AND (@to::timestamptz IS NULL OR at < @to)
               AND (@actor::text IS NULL OR actor = @actor) AND (@action::text IS NULL OR action = @action)
               AND (@before::bigint IS NULL OR id < @before)
-            ORDER BY id DESC LIMIT @PageSize
+            ORDER BY id DESC LIMIT @count
             """,
-            new { from, to, actor, action, before, PageSize });
+            new { from, to, actor, action, before, count = PageSize + 1 });
         return [.. rows.Select(r => new AuditEntry(r.Id, new DateTimeOffset(r.At, TimeSpan.Zero), r.Actor, r.Action, r.Subject, Parse(r.Old), Parse(r.New)))];
     }
 

@@ -1,48 +1,65 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DOCUMENT,
   DestroyRef,
+  type ElementRef,
   type OnInit,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { bringIntoView } from '../shared/bring-into-view';
 import { FieldChecks, cutoffProblem, jobMostBytes, sizeProblem } from '../shared/field-checks';
+import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
-import { JobsApi, type ReconciliationDownload } from './jobs-api';
+import { JobsApi, reconciliationPage, type ReconciliationDownload } from './jobs-api';
 import {
-  adjustmentsText,
+  adjustmentText,
+  allowedText,
+  codesShown,
+  codesToCheck,
   comparisonName,
+  filesText,
+  linesText,
   moneyText,
+  notCompared,
+  outcomes,
+  paymentCells,
+  positionText,
   reconciliationStateName,
   reconciliationStatusKind,
   reconciliationStatusName,
   rowCode,
-  jobPlace,
-  remittancePlace,
-  statusBars,
+  rowComparisons,
+  rowPlace,
+  rowReasons,
+  shares,
 } from './reconciliation-view';
 
 /**
  * Payment reconciliation on a job's page (RCN-01 to RCN-05): Attach 835, then a report once the job is complete:
- * the status chart that filters the table (DSN-08), rows comparing each remittance line with its estimate, the
- * transactions' payments and provider-level adjustments apart, a publication cutoff (ING-19), the downloads, and
- * Delete reconciliation. It supports a person's review; it never says a payment was wrong.
+ * what it comes to, in boxes and codes to check that filter the table (DSN-08), rows comparing each remittance line with its estimate, the
+ * most money to check first, the downloads, the transactions' payments and provider-level adjustments apart, a
+ * publication cutoff (ING-19), and Delete reconciliation. It supports a person's review; it never says a payment was wrong.
  */
 @Component({
   selector: 'app-reconciliation',
-  imports: [Status],
-  styleUrl: './jobs.scss',
+  imports: [NgTemplateOutlet, Status, TheMath],
+  styleUrls: ['./jobs.scss', './reconciliation.scss'],
   templateUrl: './reconciliation.html',
 })
 export class Reconciliation implements OnInit {
   /** The job's ID. */
   readonly id = input.required<string>();
+
+  private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
 
   private readonly api = inject(JobsApi);
   private readonly document = inject(DOCUMENT);
@@ -51,7 +68,9 @@ export class Reconciliation implements OnInit {
   protected readonly rows = signal<readonly Schemas['ReconciliationResult'][]>([]);
   /** How far reading the rows got: an empty table says that, and "no rows" only once they were read. */
   protected readonly reading = signal<'reading' | 'read' | 'failed'>('reading');
+  /** The result, or the code, the table shows only the lines of; never both, so one press shows what it says. */
   protected readonly status = signal<string | null>(null);
+  protected readonly only = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly over = signal(false);
   protected readonly notice = signal<string | null>(null);
@@ -61,8 +80,42 @@ export class Reconciliation implements OnInit {
   /** The cursor of each page shown so far; the last is the current page's. */
   private readonly cursors = signal<readonly number[]>([0]);
   protected readonly next = signal<number | null>(null);
+  /** The estimates whose math is open, by their place on the page. */
+  protected readonly mathOpen = signal<ReadonlySet<string>>(new Set());
   protected readonly pageNumber = computed(() => this.cursors().length);
-  protected readonly bars = computed(() => statusBars(this.summary()?.counts ?? []));
+  /** Which of the lines the page shows, "1 to 10 of 214": every row of the result or code chosen, claims not read included. */
+  protected readonly position = computed(() => {
+    const code = this.codes().find((c) => c.code === this.only());
+    const all =
+      code?.lines ??
+      (this.summary()?.counts ?? [])
+        .filter((c) => this.status() === null || c.status === this.status())
+        .reduce((sum, c) => sum + Number(c.lines), 0);
+    const first = (this.pageNumber() - 1) * reconciliationPage + 1;
+    return positionText(first, this.rows().length, all);
+  });
+  /** The folded part's name says what is in it, so an adjustment that took money back is not missed. */
+  protected readonly filesText = computed(() =>
+    filesText(this.summary()?.files.length ?? 0, this.providerAdjustments().length),
+  );
+  /** What the report comes to (RCN-05): a box for each result, the bar over them, and why the rest was not compared. */
+  protected readonly outcomes = computed(() => {
+    const totals = this.summary()?.totals;
+    return totals ? outcomes(totals) : [];
+  });
+  protected readonly shares = computed(() => {
+    const totals = this.summary()?.totals;
+    return totals ? shares(totals) : [];
+  });
+  /** The codes with something to check (RCN-05), the first few until all are asked for. */
+  protected readonly codes = computed(() =>
+    codesToCheck(this.summary()?.codes ?? [], this.summary()?.counts ?? []),
+  );
+  protected readonly allCodes = signal(false);
+  protected readonly codesListed = computed(() =>
+    this.allCodes() ? this.codes() : this.codes().slice(0, codesShown),
+  );
+  protected readonly left = computed(() => notCompared(this.summary()?.counts ?? []));
   protected readonly providerAdjustments = computed(() =>
     (this.summary()?.files ?? []).flatMap((f) =>
       f.payments.flatMap((p) =>
@@ -75,12 +128,16 @@ export class Reconciliation implements OnInit {
   protected readonly stateName = reconciliationStateName;
   protected readonly statusName = reconciliationStatusName;
   protected readonly statusKind = reconciliationStatusKind;
-  protected readonly jobPlace = jobPlace;
-  protected readonly remittancePlace = remittancePlace;
+  protected readonly place = rowPlace;
   protected readonly code = rowCode;
+  protected readonly comparisons = rowComparisons;
+  protected readonly reasons = rowReasons;
+  protected readonly payment = paymentCells;
+  protected readonly allowed = allowedText;
+  protected readonly lines = (count: number | string): string => linesText(Number(count));
   protected readonly comparisonName = comparisonName;
   protected readonly money = moneyText;
-  protected readonly adjustments = adjustmentsText;
+  protected readonly adjustment = adjustmentText;
 
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -128,12 +185,17 @@ export class Reconciliation implements OnInit {
   private async readPage(after: number): Promise<void> {
     let page: Schemas['ReconciliationLinesBody'];
     try {
-      page = await firstValueFrom(this.api.reconciliationLines(this.id(), after, this.status()));
+      page = await firstValueFrom(
+        this.api.reconciliationLines(this.id(), after, {
+          status: this.status(),
+          code: this.only(),
+        }),
+      );
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 409) {
         await this.read();
       } else {
-        // The rows on the screen may belong to another status, so they go.
+        // The rows on the screen may belong to another result or code, so they go.
         this.rows.set([]);
         this.next.set(null);
         this.reading.set('failed');
@@ -142,15 +204,49 @@ export class Reconciliation implements OnInit {
     }
     this.notice.set(null);
     this.rows.set(page.lines);
+    this.mathOpen.set(new Set());
     this.reading.set('read');
     this.next.set(page.next === null ? null : Number(page.next));
   }
 
-  /** Selecting a bar filters the table to its status; selecting it again shows every row (DSN-08). */
-  protected async chooseBar(status: string): Promise<void> {
+  /** Selecting a result filters the table to its status; selecting it again shows every row (DSN-08). */
+  protected async chooseStatus(status: string): Promise<void> {
     this.status.set(this.status() === status ? null : status);
+    this.only.set(null);
     this.cursors.set([0]);
     await this.readPage(0);
+    this.toLines();
+  }
+
+  /** Selecting a code shows its lines, whatever their result; selecting it again shows every line. */
+  protected async chooseCode(code: string): Promise<void> {
+    this.only.set(this.only() === code ? null : code);
+    this.status.set(null);
+    this.cursors.set([0]);
+    await this.readPage(0);
+    this.toLines();
+  }
+
+  /** Its button goes away with what it undid, so the keyboard goes on from the lines. */
+  protected async showEvery(): Promise<void> {
+    this.showAll();
+    this.linesHeading()?.nativeElement.focus({ preventScroll: true });
+    await this.readPage(0);
+  }
+
+  /** What a result or a code selects shows in the lines: brought into view where they are out of sight or nearly so. */
+  private toLines(): void {
+    const top = this.linesHeading()?.nativeElement.getBoundingClientRect().top ?? 0;
+    if (top > window.innerHeight / 2) {
+      this.toFirstLine();
+    }
+  }
+
+  /** Every line again, from the first: a report made again may have other results and codes. */
+  private showAll(): void {
+    this.status.set(null);
+    this.only.set(null);
+    this.cursors.set([0]);
   }
 
   protected async nextPage(): Promise<void> {
@@ -158,6 +254,7 @@ export class Reconciliation implements OnInit {
     if (next !== null) {
       this.cursors.set([...this.cursors(), next]);
       await this.readPage(next);
+      this.toFirstLine();
     }
   }
 
@@ -166,7 +263,22 @@ export class Reconciliation implements OnInit {
     if (cursors.length > 0) {
       this.cursors.set(cursors);
       await this.readPage(cursors[cursors.length - 1] ?? 0);
+      this.toFirstLine();
     }
+  }
+
+  /** Shows or hides how a line's estimate was worked out, under it (EXP-01). */
+  protected toggleMath(key: string): void {
+    const open = new Set(this.mathOpen());
+    if (!open.delete(key)) {
+      open.add(key);
+    }
+    this.mathOpen.set(open);
+  }
+
+  /** Another page starts at its first line, for the eye and for the keyboard. */
+  private toFirstLine(): void {
+    bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
   protected dragOver(event: DragEvent): void {
@@ -201,7 +313,7 @@ export class Reconciliation implements OnInit {
     this.sending.set(true);
     try {
       await firstValueFrom(this.api.attach(this.id(), file));
-      this.status.set(null);
+      this.showAll();
       await this.read();
     } catch (error) {
       this.notice.set(problemText(error, 'The 835 file could not be attached.'));
@@ -223,7 +335,7 @@ export class Reconciliation implements OnInit {
     this.notice.set(null);
     try {
       await firstValueFrom(this.api.compareAsOf(this.id(), publishedAsOf));
-      this.status.set(null);
+      this.showAll();
       await this.read();
     } catch (error) {
       this.notice.set(problemText(error, 'The comparison could not be started.'));
@@ -267,6 +379,7 @@ export class Reconciliation implements OnInit {
       this.stopPolling();
       this.summary.set(null);
       this.rows.set([]);
+      this.showAll();
       this.reading.set('reading');
     } catch {
       this.notice.set('The reconciliation could not be deleted. Try again.');

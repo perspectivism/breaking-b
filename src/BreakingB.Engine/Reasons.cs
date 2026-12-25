@@ -118,6 +118,8 @@ public static class ReasonCodes
     public const string CostReportPayments = "cost_report_payments";
     public const string CptContentDisabled = "cpt_content_disabled";
     public const string DeductibleNotTheSame = "deductible_not_the_same";
+    public const string Denied = "denied";
+    public const string DeniedShareUnknown = "denied_share_unknown";
     public const string DentalContentDisabled = "dental_content_disabled";
     public const string DeductibleTooLarge = "deductible_too_large";
     public const string DefaultAssignment = "default_assignment";

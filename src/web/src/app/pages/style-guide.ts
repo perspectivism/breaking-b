@@ -30,6 +30,7 @@ export class StyleGuide {
   protected readonly spaces = [1, 2, 3, 4, 5, 6, 7];
   protected readonly statuses: { kind: StatusKind; label: string }[] = [
     { kind: 'neutral', label: 'Priced' },
+    { kind: 'good', label: 'Matches estimate' },
     { kind: 'info', label: 'Provisional estimate' },
     { kind: 'caution', label: 'Before edits' },
     { kind: 'critical', label: 'Not covered' },

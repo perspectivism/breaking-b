@@ -42,6 +42,7 @@ const text = [
   "color-text",
   "color-text-secondary",
   "color-accent",
+  "color-good",
   "color-info",
   "color-caution",
   "color-critical",

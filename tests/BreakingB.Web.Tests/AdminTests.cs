@@ -182,7 +182,8 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         }
     }
 
-    // Supplying a file answers beside its button, and a long file name breaks rather than widening the page (RESP-01).
+    // Supplying a file answers beside its button, in view even where the button is the last thing in the window, and a long
+    // file name breaks rather than widening the page (RESP-01).
     [Theory]
     [InlineData(375)]
     [InlineData(1280)]
@@ -204,8 +205,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await page.SetViewportSizeAsync(width, 800);
             var card = page.GetByRole(AriaRole.Region, new() { Name = name, Exact = false });
             await page.OpenRowAsync($"Ambulance fee schedule: {name}");
-            await card.GetByRole(AriaRole.Button, new() { Name = "Supply the file" }).ClickAsync();
-            await Expect(card.GetByText("Choose the file first, in the box above.")).ToBeInViewportAsync();
+            var supply = card.GetByRole(AriaRole.Button, new() { Name = "Supply the file" });
+            await page.SetViewportSizeAsync(width, 400);
+            await page.WaitForFunctionAsync(
+                "b => { b.scrollIntoView({ block: 'end', behavior: 'instant' }); return Math.abs(window.innerHeight - b.getBoundingClientRect().bottom) < 1; }",
+                await supply.ElementHandleAsync());
+            await supply.ClickAsync();
+            await Expect(card.GetByText("Choose the file first, in the box above.")).ToBeInViewportAsync(new() { Ratio = 1 });
             await Expect(card.GetByLabel("CMS file (ZIP)")).ToBeFocusedAsync();
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
         }

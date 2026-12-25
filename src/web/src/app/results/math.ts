@@ -303,7 +303,13 @@ interface FileRow {
             }
           }
           @case ('input') {
-            <p>Your entry in the worksheet: {{ source.input }}.</p>
+            @if (source.input === 'reportedDeductible') {
+              <p>Medicare reported this deductible on the 835 (PR-1).</p>
+            } @else if (source.input === 'reportedCoinsurance') {
+              <p>Medicare reported this coinsurance on the 835 (PR-2).</p>
+            } @else {
+              <p>{{ entries() }}: {{ source.input }}.</p>
+            }
           }
           @case ('step') {
             <p>
@@ -341,6 +347,8 @@ export class TheMath {
   /** The line, and the payment system, setting and status, that a number of another line may lead to. */
   readonly line = input('');
   readonly of = input('');
+  /** Where the entries came from. */
+  readonly entries = input('Your entry in the worksheet');
 
   private readonly steps = inject(StepLinks);
   protected readonly rules = inject(RuleNames);

@@ -39,7 +39,7 @@ public static class ReconciliationEndpoints
                 + $"Up to {ReconciliationStore.MostFiles} files per job, attached while it is in review, queued, running or complete. The reconciliation runs once the job is complete, and again after each file; if the job fails, it fails too, with the reason. "
                 + "Attaching a file whose bytes match one already attached keeps one copy and returns 200. A file that cannot be read gets 422, with the reason.");
         jobs.MapGet("/{id:guid}/reconciliation", GetAsync).Produces<ReconciliationSummary>().ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("The payment reconciliation's state, counts by status, attached files and provider-level adjustments");
+            .WithSummary("The payment reconciliation's state, what it comes to, counts by status, attached files and provider-level adjustments");
         jobs.MapPut("/{id:guid}/reconciliation", RequeueAsync).Produces<ReconciliationSummary>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Compare again, with the releases published by a cutoff (ING-19) or with the job's own data");
@@ -47,8 +47,8 @@ public static class ReconciliationEndpoints
             .WithSummary("Delete the attached 835 files and the report at once; the job stays");
         jobs.MapGet("/{id:guid}/reconciliation/lines", LinesAsync).Produces<ReconciliationLinesBody>()
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Report rows in order, a page at a time, filtered by status or kind")
-            .WithDescription("Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.");
+            .WithSummary("Report rows, the most money to check first, a page at a time, filtered by status, kind or code")
+            .WithDescription("Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.");
         jobs.MapGet("/{id:guid}/reconciliation.csv", (Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock) =>
                 DownloadAsync(id, context, database, clock, "reconciliation.csv", "text/csv; charset=utf-8", (rows, _, output, ct) => ReconciliationFiles.WriteCsvAsync(rows, output, ct)))
             .Produces<string>(StatusCodes.Status200OK, "text/csv").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
@@ -172,42 +172,50 @@ public static class ReconciliationEndpoints
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock,
         [FromQuery][Description("The next value of the page before.")] int? after,
         [FromQuery][Description("Rows per page, 1 to 500; 100 when left out.")] int? count,
-        [FromQuery][Description("matches_estimate, potential_underpayment, potential_overpayment, needs_review, no_comparable_estimate or unmatched.")] string? status,
-        [FromQuery][Description("matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read).")] string? kind)
+        [FromQuery][Description("matches_estimate, potential_underpayment, potential_overpayment, denied, needs_review, no_comparable_estimate or unmatched.")] string? status,
+        [FromQuery][Description("matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read).")] string? kind,
+        [FromQuery][Description("Only lines with this code, as priced; as paid for a remittance line alone.")] string? code,
+        [FromQuery][Description("Whether each estimate comes with its steps.")] bool? trace)
     {
         if (count is < 1 or > JobEndpoints.MostPerPage)
         {
             return Problems.Invalid([new FieldError("count", $"Ask for 1 to {JobEndpoints.MostPerPage} rows.")]);
         }
 
-        var knownStatus = status is null or "matches_estimate" or "potential_underpayment" or "potential_overpayment" or "needs_review" or "no_comparable_estimate" or "unmatched";
+        var knownStatus = status is null or "matches_estimate" or "potential_underpayment" or "potential_overpayment" or "denied" or "needs_review" or "no_comparable_estimate" or "unmatched";
         if (!knownStatus || kind is not (null or "matched" or "priced" or "remittance" or "skipped"))
         {
             return Problems.Invalid([new FieldError(knownStatus ? "kind" : "status", "Use a status or kind this API returns.")]);
         }
 
+        if (code is { Length: not 5 })
+        {
+            return Problems.Invalid([new FieldError("code", "Use a five-character HCPCS code.")]);
+        }
+
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-        if (await SummaryAsync(connection, id, Caller.From(context.User).Id, clock) is not { } summary)
+        if (await ReconciliationStore.FindAsync(connection, id, Caller.From(context.User).Id, clock.GetUtcNow()) is not var (report, _))
         {
             return TypedResults.NotFound();
         }
 
-        if (summary.State != "complete")
+        if (report.State != "complete")
         {
-            return NotComplete(summary.State);
+            return NotComplete(report.State);
         }
 
         var size = count ?? 100;
         var levelOne = await JobEndpoints.ExportsServeLevelOneAsync(connection, clock);
-        var rows = await ReconciliationStore.LinesAsync(connection, id, Math.Max(after ?? 0, 0), size, status, kind, levelOne);
-        return TypedResults.Ok(new ReconciliationLinesBody(
-            [.. rows.Select(r => ReconciliationFiles.WithoutTraces(ReconciliationFiles.Served(ReconciliationFiles.Read(r.Result), levelOne)))], rows.Count == size ? rows[^1].Row : null));
+        var (rows, more) = JobEndpoints.Page(await ReconciliationStore.LinesAsync(connection, id, Math.Max(after ?? 0, 0), size + 1, status, kind, code, levelOne), size);
+        var lines = await new LineDescriptions(connection, levelOne)
+            .AddAsync([.. rows.Select(r => ReconciliationFiles.Served(ReconciliationFiles.Read(r.Result), levelOne)).Select(r => trace == true ? r : ReconciliationFiles.WithoutTraces(r))]);
+        return TypedResults.Ok(new ReconciliationLinesBody(lines, more ? rows[^1].Row : null));
     }
 
     // Downloads stream from the database a page at a time, and never change or delete anything (BULK-05).
     private static async Task<IResult> DownloadAsync(
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, string name, string contentType,
-        Func<IAsyncEnumerable<string>, ReconciliationSummary, Stream, CancellationToken, Task> write)
+        Func<IAsyncEnumerable<ReconciliationResult>, ReconciliationSummary, Stream, CancellationToken, Task> write)
     {
         ReconciliationSummary summary;
         bool levelOne;
@@ -231,16 +239,25 @@ public static class ReconciliationEndpoints
             async output =>
             {
                 await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-                await write(ReconciliationFiles.Served(ReconciliationStore.AllLinesAsync(connection, id, levelOne), levelOne), summary, output, context.RequestAborted);
+                var descriptions = new LineDescriptions(connection, levelOne);
+                await write(ReconciliationFiles.Served(ReconciliationStore.AllLinesAsync(connection, id, levelOne), levelOne, descriptions.AddAsync), summary, output, context.RequestAborted);
             },
             contentType,
             $"job-{id}-{name}");
     }
 
-    private static async Task<ReconciliationSummary?> SummaryAsync(NpgsqlConnection connection, Guid id, string owner, TimeProvider clock) =>
-        await ReconciliationStore.FindAsync(connection, id, owner, clock.GetUtcNow()) is var (row, files)
-            ? ReconciliationSummary.Of(row, files, await ReconciliationStore.CountsAsync(connection, id, await JobEndpoints.ExportsServeLevelOneAsync(connection, clock)))
-            : null;
+    private static async Task<ReconciliationSummary?> SummaryAsync(NpgsqlConnection connection, Guid id, string owner, TimeProvider clock)
+    {
+        if (await ReconciliationStore.FindAsync(connection, id, owner, clock.GetUtcNow()) is not var (row, files))
+        {
+            return null;
+        }
+
+        var levelOne = await JobEndpoints.ExportsServeLevelOneAsync(connection, clock);
+        var counts = await ReconciliationStore.CountsAsync(connection, id, levelOne);
+        var codes = await new LineDescriptions(connection, levelOne).AddAsync(ReconciliationCode.Of(await ReconciliationStore.CodesAsync(connection, id, levelOne)));
+        return ReconciliationSummary.Of(row, files, counts, codes);
+    }
 
     private static ProblemHttpResult NotComplete(string state) => TypedResults.Problem(
         title: "Not complete", detail: $"The report is ready when the reconciliation is complete; this one is {state}.",

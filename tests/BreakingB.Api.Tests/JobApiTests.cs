@@ -1474,15 +1474,24 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
         await api.RunJobsAsync();
 
+        // The last page says so, also when it is full: no page after it is empty.
+        foreach (var full in new[] { "/results?count=3", "/claims?count=3" })
+        {
+            Assert.Equal(JsonValueKind.Null, (await (await client.Get(location + full)).JsonAsync()).GetProperty("next").ValueKind);
+        }
+
         var seen = new List<int>();
+        var pages = 0;
         var next = location + "/results?count=1";
         while (next is not null)
         {
             var page = await (await client.Get(next)).JsonAsync();
             seen.AddRange(page.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("claim").GetInt32()));
             next = page.GetProperty("next").GetString() is { } after ? $"{location}/results?count=1&after={after}" : null;
+            pages++;
         }
 
+        Assert.Equal(3, pages);
         Assert.Equal([3, 1, 2], seen);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.Get(location + "/results?after=TESTVALUE")).StatusCode);
     }
@@ -1728,7 +1737,10 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         {
             var first = await (await client.Get(location + "/skipped")).JsonAsync();
             var second = await (await client.Get($"{location}/skipped?after={first.GetProperty("next").GetInt32()}")).JsonAsync();
+            Assert.Equal(1, second.GetProperty("skipped").GetArrayLength());
             Assert.Equal(JsonValueKind.Null, second.GetProperty("next").ValueKind);
+            var last = await (await client.Get($"{location}/skipped?count=1&after={first.GetProperty("next").GetInt32()}")).JsonAsync();
+            Assert.Equal(JsonValueKind.Null, last.GetProperty("next").ValueKind);
             return [.. first.GetProperty("skipped").EnumerateArray().Concat(second.GetProperty("skipped").EnumerateArray()).Select(s => s.GetProperty("position").GetString()!)];
         }
 

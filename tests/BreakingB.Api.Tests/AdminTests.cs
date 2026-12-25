@@ -82,6 +82,25 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(48, entry.GetProperty("newValue").GetProperty("bulkJobHours").GetInt32());
     }
 
+    [Fact]
+    [Trait("Req", "ADM-08")]
+    public async Task The_audit_log_offers_an_older_page_only_where_there_is_one()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("INSERT INTO ops.audit_entry (actor, action, subject) SELECT 'admin-pages', 'change setting', n::text FROM generate_series(1, 100) n");
+        async Task<JsonElement> Page() => await Ok(await _admin.Get(Admin + "/audit?actor=admin-pages"));
+
+        var full = await Page();
+        Assert.Equal((100, JsonValueKind.Null), (full.GetProperty("entries").GetArrayLength(), full.GetProperty("next").ValueKind));
+
+        await connection.ExecuteAsync("INSERT INTO ops.audit_entry (actor, action, subject) VALUES ('admin-pages', 'change setting', '101')");
+        var newest = await Page();
+        Assert.Equal((100, "101"), (newest.GetProperty("entries").GetArrayLength(), newest.GetProperty("entries")[0].GetProperty("subject").GetString()));
+        var older = await Ok(await _admin.Get($"{Admin}/audit?actor=admin-pages&before={newest.GetProperty("next").GetInt64()}"));
+        Assert.Equal("1", Assert.Single(older.GetProperty("entries").EnumerateArray()).GetProperty("subject").GetString());
+        Assert.Equal(JsonValueKind.Null, older.GetProperty("next").ValueKind);
+    }
+
     [Theory]
     [Trait("Req", "ADM-01")]
     [InlineData("retention", """{"bulkJobHours": 0}""")]

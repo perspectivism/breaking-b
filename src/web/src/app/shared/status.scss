@@ -30,6 +30,10 @@ svg {
   color: var(--color-neutral);
 }
 
+:host(.good) {
+  color: var(--color-good);
+}
+
 :host(.info) {
   color: var(--color-info);
 }

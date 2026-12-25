@@ -6326,7 +6326,7 @@ Attach an 835 remittance file to an 837 job, for payment reconciliation. The bod
 
 ### GET `/api/v1/jobs/{id}/reconciliation`
 
-The payment reconciliation's state, counts by status, attached files and provider-level adjustments.
+The payment reconciliation's state, what it comes to, counts by status, attached files and provider-level adjustments.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -6358,15 +6358,17 @@ Delete the attached 835 files and the report at once; the job stays.
 
 ### GET `/api/v1/jobs/{id}/reconciliation/lines`
 
-Report rows in order, a page at a time, filtered by status or kind. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
+Report rows, the most money to check first, a page at a time, filtered by status, kind or code. Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string (uuid) |  |
 | `after` | query | no | integer | The next value of the page before. |
 | `count` | query | no | integer | Rows per page, 1 to 500; 100 when left out. |
-| `status` | query | no | string | matches_estimate, potential_underpayment, potential_overpayment, needs_review, no_comparable_estimate or unmatched. |
+| `status` | query | no | string | matches_estimate, potential_underpayment, potential_overpayment, denied, needs_review, no_comparable_estimate or unmatched. |
 | `kind` | query | no | string | matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read). |
+| `code` | query | no | string | Only lines with this code, as priced; as paid for a remittance line alone. |
+| `trace` | query | no | boolean | Whether each estimate comes with its steps. |
 
 **Responses:** 200 [ReconciliationLinesBody](#reconciliationlinesbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -8004,6 +8006,37 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `text` | string | yes |  |
 | `lines` | integer | yes |  |
 
+### ReconciliationCode
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `code` | string | yes |  |
+| `description` | string | yes | The code's description on the latest date of service among its lines (DESC-05). |
+| `descriptionSource` | string | yes |  |
+| `lines` | integer | yes | Every line with the code, whatever its status. |
+| `underpaid` | [ReconciliationDifference](#reconciliationdifference) | yes |  |
+| `overpaid` | [ReconciliationDifference](#reconciliationdifference) | yes |  |
+| `denied` | [ReconciliationDenied](#reconciliationdenied) | yes |  |
+
+### ReconciliationDenied
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lines` | integer | yes |  |
+| `charge` | string | yes |  |
+| `estimatedAllowed` | string | yes | The estimated allowed amounts, as a string; null when no denied line has an estimate. |
+| `estimatedLines` | integer | yes | How many of the lines the estimated total includes. |
+
+### ReconciliationDifference
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lines` | integer | yes |  |
+| `payment` | string | yes | The Medicare payments reported less those estimated, as a string; null when no line has a payment to compare. |
+| `paymentLines` | integer | yes | How many of the lines the payment total includes. |
+| `allowed` | string | yes | The allowed amounts reported less those estimated, as a string; null when no line has one to compare. |
+| `allowedLines` | integer | yes | How many of the lines the allowed total includes. |
+
 ### ReconciliationLinesBody
 
 | Field | Type | Required | Description |
@@ -8028,6 +8061,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `priced` | [PricedSide](#pricedside) |  |  |
 | `remittance` | [RemittanceSide](#remittanceside) |  |  |
 | `comparisons` | [Comparison](#comparison)[] |  |  |
+| `description` | string |  |  |
+| `descriptionSource` | string |  |  |
 | `publishedAsOf` | string (date) |  |  |
 | `bundleId` | string |  |  |
 
@@ -8050,8 +8085,22 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `finishedAt` | string (date-time) | yes |  |
 | `failure` | string | yes |  |
 | `note` | string | yes |  |
+| `totals` | [ReconciliationTotals](#reconciliationtotals) | yes |  |
+| `codes` | [ReconciliationCode](#reconciliationcode)[] | yes | The totals of each code with a line paid less or more than estimated, or denied, the most money to check first. |
 | `counts` | [ReconciliationStatusCount](#reconciliationstatuscount)[] | yes |  |
 | `files` | [RemittanceFileSummary](#remittancefilesummary)[] | yes |  |
+
+### ReconciliationTotals
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `compared` | integer | yes | Lines compared: those that match, may be underpaid or overpaid, or were denied. |
+| `matches` | integer | yes | Lines within a cent of the estimate. |
+| `underpaid` | [ReconciliationDifference](#reconciliationdifference) | yes | Lines Medicare reported less for than estimated. |
+| `overpaid` | [ReconciliationDifference](#reconciliationdifference) | yes | Lines Medicare reported more for than estimated. |
+| `denied` | [ReconciliationDenied](#reconciliationdenied) | yes | Lines Medicare allowed nothing and paid nothing for. |
+| `notCompared` | integer | yes | Lines that need review, have no comparable estimate or answer nothing. |
+| `claimsNotRead` | integer | yes | Remittance claims that could not be read. |
 
 ### ReferenceBody
 

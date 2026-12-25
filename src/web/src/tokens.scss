@@ -36,6 +36,7 @@
 
   // Status (DSN-06): each means one thing everywhere, always with an icon and a word.
   --color-neutral: var(--color-text);
+  --color-good: light-dark(#17633a, #7ed3a0);
   --color-info: light-dark(#2456a6, #8fb8f5);
   --color-caution: light-dark(#7a4d00, #f0bd5c);
   --color-critical: light-dark(#a3222c, #ff9a9f);

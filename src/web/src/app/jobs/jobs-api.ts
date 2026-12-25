@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type { Schemas } from '../api/api';
 
+/** How many reconciliation lines a page shows: a screen or two, the most money to check on the first (RCN-05). */
+export const reconciliationPage = 10;
+
 const jobs = '/api/v1/jobs';
 
 /** Which results a page shows (BULK-11). */
@@ -142,15 +145,23 @@ export class JobsApi {
     return this.http.delete(`${jobs}/${encodeURIComponent(id)}/reconciliation`);
   }
 
+  /** A page of the report's lines, each estimate with its steps, which Show the math opens. */
   reconciliationLines(
     id: string,
     after: number,
-    status: string | null,
-    count = 50,
+    only: { readonly status?: string | null; readonly code?: string | null },
+    count = reconciliationPage,
   ): Observable<Schemas['ReconciliationLinesBody']> {
-    const query = new URLSearchParams({ after: String(after), count: String(count) });
-    if (status) {
-      query.set('status', status);
+    const query = new URLSearchParams({
+      after: String(after),
+      count: String(count),
+      trace: 'true',
+    });
+    if (only.status) {
+      query.set('status', only.status);
+    }
+    if (only.code) {
+      query.set('code', only.code);
     }
     return this.http.get<Schemas['ReconciliationLinesBody']>(
       `${jobs}/${encodeURIComponent(id)}/reconciliation/lines?${query}`,

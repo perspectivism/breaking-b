@@ -270,10 +270,10 @@ Full text: [Spec 2, section 12](../../specs/02-application/spec.md#12-bulk-prici
 | EDI-13 | Provenance table for the importer | Gate review matches it to the code |
 | EDI-14 | Rules that span claims in a file | Spec tests: summed, different patients, ambiguous, key never stored |
 | RCN-01 | 835 uploaded with, or attached to, a job | Both routes produce a report |
-| RCN-02 | Like-with-like comparison | Each status; provider-level adjustments separate |
+| RCN-02 | Like-with-like comparison | Each status, denied included; provider-level adjustments separate |
 | RCN-03 | Adjustment codes as reported | No X12 description ships |
 | RCN-04 | 835 parsing and PHI | Same validation, hardening and retention tests as 837 |
-| RCN-05 | Report output | Spec tests for this requirement; absent from MCP |
+| RCN-05 | Report output: totals of what matches, was paid less or more and was denied; most money to check first | Spec tests for this requirement; counts add up; absent from MCP |
 
 ## API and MCP
 

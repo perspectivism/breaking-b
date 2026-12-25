@@ -10,6 +10,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { afterLayout, uncover } from '../shared/bring-into-view';
 import { focusLater } from '../shared/focus-later';
 import { AccountService } from '../core/account';
 import { Fold } from '../shared/fold';
@@ -375,7 +376,11 @@ export function heldNext(release: Held): string {
                   {{ supplying() === r.id ? 'Sending the file…' : 'Supply the file' }}
                 </button>
               </div>
-              <p role="status" [class.error]="supplied().get(r.id)?.wrong">
+              <p
+                role="status"
+                [id]="'supplied-' + r.id"
+                [class.error]="supplied().get(r.id)?.wrong"
+              >
                 {{ supplied().get(r.id)?.text }}
               </p>
             }
@@ -464,7 +469,7 @@ export function heldNext(release: Held): string {
               }
             </div>
             <!-- What happened to this release's last action, beside its buttons. -->
-            <p role="status" class="hint">{{ sent().get(r.id) ?? '' }}</p>
+            <p role="status" class="hint" [id]="'sent-' + r.id">{{ sent().get(r.id) ?? '' }}</p>
           </app-fold>
         </section>
       } @empty {
@@ -816,6 +821,7 @@ export class ReleasesPage {
   protected supply(release: Release, file: File | null): void {
     const say = (text: string, wrong: boolean): void => {
       this.supplied.update((all) => new Map(all).set(release.id, { text, wrong }));
+      this.showAnswer(`supplied-${release.id}`);
     };
     if (this.supplying() !== null) {
       return;
@@ -898,14 +904,24 @@ export class ReleasesPage {
         ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }
         : { action, sha256: null, reviewedEvent: null };
     const sent = this.start(release, action);
+    const answer = `sent-${release.id}`;
     this.api.command(release.id, body).subscribe({
       next: (response) => {
         sent(`${response.detail} ${updates}`);
+        this.showAnswer(answer);
         this.read();
       },
       error: (error: unknown) => {
         sent(refusal(error));
+        this.showAnswer(answer);
       },
+    });
+  }
+
+  /** An answer stands under its button, which may be the last thing in the window: scrolls just enough to show it. */
+  private showAnswer(id: string): void {
+    afterLayout(() => {
+      uncover(document.getElementById(id));
     });
   }
 

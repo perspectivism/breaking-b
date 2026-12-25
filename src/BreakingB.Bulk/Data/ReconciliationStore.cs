@@ -27,11 +27,23 @@ public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? B
 /// <summary>A stored remittance claim: where it is, and its fields or why it was skipped.</summary>
 public sealed record StoredRemittance(int File, int Claim, string? ControlNumber, RemittanceClaim? Fields, RemittanceSkipped? Skipped);
 
-/// <summary>A report row ready to store.</summary>
-public sealed record ReconciliationRowToStore(string Kind, string Status, string Result);
+/// <summary>A report row ready to store, with what the report adds up and sorts by (RCN-05), for the rows that have it.</summary>
+public sealed record ReconciliationRowToStore(
+    string Kind, string Status, string Result, string? Code = null, DateOnly? ServiceDate = null, decimal? PaymentDifference = null, decimal? AllowedDifference = null, decimal? Charge = null);
 
-/// <summary>Counts of report rows by kind and status (DSN-08, RCN-05).</summary>
-public sealed record ReconciliationCount(string Kind, string Status, int Lines);
+/// <summary>
+/// Counts of report rows by kind and status (DSN-08, RCN-05), with the sums of their differences, reported less
+/// estimated, and of their charges, and how many rows have each difference.
+/// </summary>
+public sealed record ReconciliationCount(
+    string Kind, string Status, int Lines, decimal? PaymentDifference, int PaymentLines, decimal? AllowedDifference, int AllowedLines, decimal? Charge);
+
+/// <summary>The same of the rows of one code, and the latest date of service among them.</summary>
+public sealed record ReconciliationCodeCount(
+    string Code, DateOnly? LatestService, string Kind, string Status, int Lines, decimal? PaymentDifference, int PaymentLines, decimal? AllowedDifference, int AllowedLines, decimal? Charge)
+{
+    public ReconciliationCount Count => new(Kind, Status, Lines, PaymentDifference, PaymentLines, AllowedDifference, AllowedLines, Charge);
+}
 
 /// <summary>How many claims share each control number: priced claims, skipped 837 claims and remittance claims (RCN-02).</summary>
 public sealed record ControlNumberCounts(
@@ -270,9 +282,30 @@ public static class ReconciliationStore
             """,
             new { lease.Job, lease.Run, lease.Number, now, expires = now + length }) == 1;
 
+    /// <summary>Rows are numbered from here while the report is made, clear of the order they get when it is complete.</summary>
+    private const int Unordered = 1_000_000_000;
+
+    /// <summary>
+    /// The order of a report (RCN-05): the lines paid less or more than estimated or denied, the most
+    /// money first: the difference in payment, or else in the allowed amount, or a denied line's charge; then those not compared; then those that match. Each group is otherwise in the job's order.
+    /// </summary>
+    private const string OrderSql =
+        $"""
+        UPDATE job.reconciliation_line l SET row_number = o.place
+        FROM (
+          SELECT row_number AS stored, (row_number() OVER (ORDER BY
+              CASE WHEN status IN ('{ReasonCodes.PotentialUnderpayment}', '{ReasonCodes.PotentialOverpayment}', '{ReasonCodes.Denied}') THEN 0
+                WHEN status = '{ReasonCodes.NeedsReview}' THEN 1 WHEN status = '{ReasonCodes.NoComparableEstimate}' THEN 2
+                WHEN status = '{ReasonCodes.Unmatched}' THEN 3 ELSE 4 END,
+              CASE WHEN status = '{ReasonCodes.Denied}' THEN charge ELSE abs(coalesce(payment_difference, allowed_difference)) END DESC NULLS LAST, row_number))::int AS place
+          FROM job.reconciliation_line WHERE job_id = @Job) o
+        WHERE l.job_id = @Job AND l.row_number = o.stored
+        """;
+
     /// <summary>
     /// Stores report rows under the lease, numbered after <paramref name="after"/>, in one transaction that first checks
-    /// the lease is current, unexpired and the reconciliation still running (BULK-10); otherwise nothing is written.
+    /// the lease is current, unexpired and the reconciliation still running (BULK-10); otherwise nothing is written. The
+    /// last rows put the report in order, and nothing reads it before.
     /// </summary>
     public static async Task<bool> PublishAsync(NpgsqlConnection connection, ReconciliationLease lease, int after, IReadOnlyList<ReconciliationRowToStore> rows, DateTimeOffset now, bool complete)
     {
@@ -291,11 +324,15 @@ public static class ReconciliationStore
         }
 
         await connection.ExecuteAsync(
-            "INSERT INTO job.reconciliation_line (job_id, row_number, kind, status, result) VALUES (@Job, @Row, @Kind, @Status, @Result::jsonb)",
-            rows.Select((r, i) => new { lease.Job, Row = after + i + 1, r.Kind, r.Status, r.Result }),
+            """
+            INSERT INTO job.reconciliation_line (job_id, row_number, kind, status, result, code, service_date, payment_difference, allowed_difference, charge)
+            VALUES (@Job, @Row, @Kind, @Status, @Result::jsonb, @Code, @ServiceDate, @PaymentDifference, @AllowedDifference, @Charge)
+            """,
+            rows.Select((r, i) => new { lease.Job, Row = Unordered + after + i + 1, r.Kind, r.Status, r.Result, r.Code, r.ServiceDate, r.PaymentDifference, r.AllowedDifference, r.Charge }),
             transaction);
         if (complete)
         {
+            await connection.ExecuteAsync(OrderSql, new { lease.Job }, transaction, commandTimeout: 0);
             await connection.ExecuteAsync(
                 "UPDATE job.reconciliation SET state = 'complete', finished_at = @now, lease_expires = NULL WHERE job_id = @Job", new { lease.Job, now }, transaction);
         }
@@ -346,9 +383,9 @@ public static class ReconciliationStore
             """,
             new { job, file = after.File, claim = after.Claim, count })).Select(Stored)];
 
-    /// <summary>Report rows in order, filtered by status and kind, a page at a time after a row number.</summary>
-    public static async Task<IReadOnlyList<(int Row, string Result)>> LinesAsync(NpgsqlConnection connection, Guid job, int after, int count, string? status, string? kind, bool levelOne) =>
-        [.. await connection.QueryAsync<(int, string)>(LinesSql, new { job, after, count, status, kind, levelOne })];
+    /// <summary>Report rows in the report's order (RCN-05), filtered by status and kind, a page at a time after a row number.</summary>
+    public static async Task<IReadOnlyList<(int Row, string Result)>> LinesAsync(NpgsqlConnection connection, Guid job, int after, int count, string? status, string? kind, string? code, bool levelOne) =>
+        [.. await connection.QueryAsync<(int, string)>(LinesSql, new { job, after, count, status, kind, code, levelOne })];
 
     /// <summary>
     /// Whether a stored row compared a line priced with a Level I code or modifier: while exports do not serve CPT
@@ -368,18 +405,38 @@ public static class ReconciliationStore
     public const string LinesSql =
         $"""
         SELECT row_number, result::text FROM job.reconciliation_line
-        WHERE job_id = @job AND row_number > @after AND (@kind::text IS NULL OR kind = @kind)
+        WHERE job_id = @job AND row_number > @after AND (@kind::text IS NULL OR kind = @kind) AND (@code::text IS NULL OR code = @code)
           AND (@status::text IS NULL OR (status = @status AND NOT {Hidden})
             OR (NOT @levelOne AND @status = '{ReasonCodes.NoComparableEstimate}' AND {Hidden}))
         ORDER BY row_number LIMIT @count
         """;
 
-    /// <summary>Counts of report rows by kind and status.</summary>
+    /// <summary>Counts and sums of report rows by kind and status; a hidden row counts, and adds nothing to the sums.</summary>
     public static async Task<IReadOnlyList<ReconciliationCount>> CountsAsync(NpgsqlConnection connection, Guid job, bool levelOne) =>
         [.. await connection.QueryAsync<ReconciliationCount>(
             $"""
-            SELECT kind AS Kind, CASE WHEN {Hidden} THEN '{ReasonCodes.NoComparableEstimate}' ELSE status END AS Status, count(*)::int AS Lines
+            SELECT kind AS Kind, CASE WHEN {Hidden} THEN '{ReasonCodes.NoComparableEstimate}' ELSE status END AS Status, count(*)::int AS Lines,
+              sum(payment_difference) FILTER (WHERE NOT {Hidden}) AS PaymentDifference, (count(payment_difference) FILTER (WHERE NOT {Hidden}))::int AS PaymentLines,
+              sum(allowed_difference) FILTER (WHERE NOT {Hidden}) AS AllowedDifference, (count(allowed_difference) FILTER (WHERE NOT {Hidden}))::int AS AllowedLines,
+              sum(charge) FILTER (WHERE NOT {Hidden}) AS Charge
             FROM job.reconciliation_line WHERE job_id = @job GROUP BY 1, 2 ORDER BY 1, 2
+            """,
+            new { job, levelOne })];
+
+    /// <summary>What each code's rows come to, by status, for every code with a line paid less or more than estimated, or denied (RCN-05).</summary>
+    public static async Task<IReadOnlyList<ReconciliationCodeCount>> CodesAsync(NpgsqlConnection connection, Guid job, bool levelOne) =>
+        [.. await connection.QueryAsync<ReconciliationCodeCount>(
+            $"""
+            SELECT code AS Code, max(service_date) AS LatestService,
+              kind AS Kind, CASE WHEN {Hidden} THEN '{ReasonCodes.NoComparableEstimate}' ELSE status END AS Status, count(*)::int AS Lines,
+              sum(payment_difference) FILTER (WHERE NOT {Hidden}) AS PaymentDifference, (count(payment_difference) FILTER (WHERE NOT {Hidden}))::int AS PaymentLines,
+              sum(allowed_difference) FILTER (WHERE NOT {Hidden}) AS AllowedDifference, (count(allowed_difference) FILTER (WHERE NOT {Hidden}))::int AS AllowedLines,
+              sum(charge) FILTER (WHERE NOT {Hidden}) AS Charge
+            FROM job.reconciliation_line
+            WHERE job_id = @job AND code IN (
+              SELECT code FROM job.reconciliation_line
+              WHERE job_id = @job AND status IN ('{ReasonCodes.PotentialUnderpayment}', '{ReasonCodes.PotentialOverpayment}', '{ReasonCodes.Denied}') AND NOT {Hidden})
+            GROUP BY code, 3, 4 ORDER BY code, 3, 4
             """,
             new { job, levelOne })];
 
@@ -389,7 +446,7 @@ public static class ReconciliationStore
         var after = 0;
         while (true)
         {
-            var page = await LinesAsync(connection, job, after, 500, null, null, levelOne);
+            var page = await LinesAsync(connection, job, after, 500, null, null, null, levelOne);
             foreach (var row in page)
             {
                 yield return row.Result;

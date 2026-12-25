@@ -266,22 +266,29 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     }
 
     /// <summary>
-    /// A synthetic 837P job's payment reconciliation (RCN-01, RCN-05, DSN-08): one line paid as estimated, one with a
-    /// lower allowed amount, and a provider-level adjustment kept with the payment.
+    /// A synthetic 837P job's payment reconciliation (RCN-01, RCN-05, DSN-08): two lines paid as estimated,
+    /// one with a lower and one with a higher allowed amount, one denied, one with an adjustment to review, and a
+    /// provider-level adjustment kept with the payment.
     /// </summary>
     private async Task<byte[]> ReconciliationAsync()
     {
         var owner = $"screenshots-{Guid.NewGuid():N}";
         var claims = Synthetic837.File(
-            [.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, Drug), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, Drug)]);
+            [.. Synthetic837.Parties(), .. Enumerable.Range(1, 6).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim($"TESTCLAIM{n}"), .. n == 5 ? Synthetic837.Line(1, "E0100", units: "1", charge: "80", modifiers: "NU") : Synthetic837.Line(1, Drug)])]);
         var id = await JobAsync(owner, claims, priceAll: true, "application/edi-x12");
 
-        // Charge 45 - 15 - 6 - 0.48 = 23.52 paid on 30 allowed; charge 45 - 20 - 5 - 0.40 = 19.60 paid on 25 allowed.
+        // Charge 45 - 15 - 6 - 0.48 = 23.52 paid on 30 allowed; charge 45 - 20 - 5 - 0.40 = 19.60 paid on 25 allowed;
+        // charge 45 - 10 - 7 - 0.56 = 27.44 paid on 35 allowed; nothing allowed or paid; 5.00 more taken than CMS explains.
+        Api.Tests.Adjustment[] asEstimated = [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)];
         var remittance = Synthetic835.File(
-            41.87m,
+            111.35m,
             [
-                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(Drug, 45m, 23.52m, 30m, asEstimated),
                 .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
+                .. Synthetic835.Claim("TESTCLAIM3", 45m, 23.52m, 6m), .. Synthetic835.Line(Drug, 45m, 23.52m, 30m, asEstimated),
+                .. Synthetic835.Claim("TESTCLAIM4", 45m, 27.44m, 7m), .. Synthetic835.Line(Drug, 45m, 27.44m, 35m, [new("CO", "45", 10m), new("PR", "2", 7m), new("CO", "253", 0.56m)]),
+                .. Synthetic835.Claim("TESTCLAIM5", 80m, 0m), .. Synthetic835.Line("E0100", 80m, 0m, 0m, [new("CO", "TEST1", 80m)], modifiers: "NU", units: "1"),
+                .. Synthetic835.Claim("TESTCLAIM6", 45m, 18.52m, 6m), .. Synthetic835.Line(Drug, 45m, 18.52m, 30m, [.. asEstimated, new("CO", "TEST2", 5m)]),
             ],
             [Synthetic835.ProviderAdjustment("WO", 1.25m)]);
         using (var client = web.As(owner, "User"))
@@ -293,6 +300,33 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
         await web.RunJobsAsync();
 
+        // The code set describes only the cane; the picture needs the drug described too. No other picture has it.
+        const string Describe =
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            VALUES ('00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', @code, 'Synthetic drug', 'Synthetic drug, 1 mg', '2000-01-01', '{}',
+              '00000000-0000-7000-8000-000000000012', 'h.txt', 5)
+            """;
+        await CodeAsync(Describe);
+        try
+        {
+            return await ReconciliationPictureAsync(id, owner);
+        }
+        finally
+        {
+            await CodeAsync("DELETE FROM ref.hcpcs_code WHERE code = @code");
+        }
+
+        async Task CodeAsync(string sql)
+        {
+            await using var command = web.Database.Source.CreateCommand(sql);
+            command.Parameters.AddWithValue("code", Drug);
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    private async Task<byte[]> ReconciliationPictureAsync(string id, string owner)
+    {
         // The attachment time, pinned like the page's clock.
         await using (var pin = web.Database.Source.CreateCommand("UPDATE job.remittance_file SET attached_at = '2026-05-01T12:00:00Z' WHERE job_id = @job"))
         {
@@ -307,9 +341,11 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Potential underpayment");
 
-        // The rows and the provider-level adjustments load after the summary.
+        await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Codes to check" })).ToContainTextAsync("E0100");
+
+        // The rows load after the summary, both codes with their descriptions.
         await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" })).ToContainTextAsync("TESTCLAIM2");
-        await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Provider-level adjustments" })).ToBeVisibleAsync();
+        await Expect(reconciliation).ToContainTextAsync("1 835 file, 1 provider-level adjustment");
         // Back to top floats over the page and is no part of the report.
         await page.EvaluateAsync("() => { document.querySelector('app-to-top').style.display = 'none'; }");
         return await reconciliation.ScreenshotAsync(Shot());
@@ -348,12 +384,12 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     }
 
     /// <summary>
-    /// A web lookup finding (AI-04, ENG-13): the cane on a day in 2027, which no synthetic data covers, a rate found on a
+    /// A web lookup finding (AI-04, ENG-13): the cane on a day in 2025, which no synthetic data covers, a rate found on a
     /// made-up contractor's synthetic page, shown with its source and quote and unchecked until Use this rate is chosen.
     /// </summary>
     private async Task<byte[]> WebLookupAsync()
     {
-        const string Quote = "E0100 NU XX 2027-01-01 to 2027-06-30 $123.45 per unit";
+        const string Quote = "E0100 NU XX 2025-01-01 to 2025-06-30 $123.45 per unit";
 
         // A made-up contractor, so the made-up rate is credited to no real one.
         Publishers.AddSynthetic("Synthetic Contractor", "contractor.example");
@@ -366,7 +402,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
             await page.GetByLabel("Line 1 code").FillAsync(Cane);
             await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
-            await page.GetByLabel("Line 1 date of service").FillAsync("2027-02-01");
+            await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-01");
             await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Look up the rate on the web · Paid lookup" }).ClickAsync();
             var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
@@ -377,7 +413,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                     new
                     {
                         passage = "P1", code = Cane, description = (string?)null, amount = "123.45", amountType = "feeSchedule", unit = "per unit",
-                        effectiveFrom = "2027-01-01", effectiveTo = "2027-06-30", state = State, locality = (string?)null, setting = "notApplicable",
+                        effectiveFrom = "2025-01-01", effectiveTo = "2025-06-30", state = State, locality = (string?)null, setting = "notApplicable",
                         modifiers = NewEquipment, quote = Quote,
                     },
                 },
@@ -587,7 +623,11 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 INSERT INTO release.dataset (id, title, loadable, may_retrieve)
                 SELECT id, id, true, true FROM unnest(@ids) AS id
                 ON CONFLICT DO NOTHING;
-                UPDATE release.dataset SET checked_at = '2026-05-01T06:00:00Z';
+                UPDATE release.dataset SET checked_at = '2026-09-01T06:00:00Z';
+                -- The release in use with a finding is of a dataset the instance prices with, and of the year on the screen.
+                UPDATE release.release SET dataset_id = 'dmepos', name = '2026 Synthetic', year = 2026, service_dates = '[2026-01-01,2027-01-01)',
+                  publisher_date = '2026-08-28', published_at = '2026-08-29T00:00:00Z' WHERE name = '2028 Synthetic';
+                UPDATE release.notice SET dataset_id = 'dmepos', message = replace(message, '2028 Synthetic', '2026 Synthetic') WHERE message LIKE '2028 Synthetic%';
                 """);
             command.Parameters.AddWithValue("ids", Checked);
             await command.ExecuteNonQueryAsync();
@@ -600,7 +640,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 HospitalEnrollments = Named(Repriced.HospitalEnrollments),
                 IppsWageIndex = Named(Repriced.IppsWageIndex),
                 Places = Named(Repriced.Places),
-                Opps = Named(Repriced.Opps),
+                Opps = Through2026(Named(Repriced.Opps)),
                 OppsApc = Named(Repriced.OppsApc),
                 OppsRule = Named(Repriced.OppsRule),
                 OppsHospitals = Named(Repriced.OppsHospitals),
@@ -620,6 +660,16 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
             "zip-locality",
         ];
+
+        /// <summary>The dataset with nothing after 2026: on the day the Status page shows, Medicare has published no later year.</summary>
+        private static Dataset<T> Through2026<T>(Dataset<T> dataset)
+        {
+            var end = new DateOnly(2027, 1, 1);
+            return dataset with
+            {
+                Releases = [.. dataset.Releases.Select(r => r with { Serves = [.. r.Serves.Select(d => d.Until > end ? d with { Until = end } : d)] })],
+            };
+        }
 
         private static Dataset<T> Named<T>(Dataset<T> dataset)
         {

@@ -174,11 +174,17 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `kind` | text | yes |  |
 | `status` | text | yes |  |
 | `result` | jsonb | yes |  |
+| `code` | text |  |  |
+| `service_date` | date |  |  |
+| `payment_difference` | numeric |  |  |
+| `allowed_difference` | numeric |  |  |
+| `charge` | numeric |  |  |
 
 - `PRIMARY KEY (job_id, row_number)`
 - `FOREIGN KEY (job_id) REFERENCES job.reconciliation(job_id) ON DELETE CASCADE`
 - `CHECK ((kind = ANY (ARRAY['matched'::text, 'priced'::text, 'remittance'::text, 'skipped'::text])))`
 - `CHECK ((row_number > 0))`
+- `INDEX btree (job_id, code, row_number)`
 - `INDEX btree (job_id, kind, row_number)`
 - `INDEX btree (job_id, status, row_number)`
 

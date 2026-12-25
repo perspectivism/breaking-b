@@ -5,7 +5,7 @@
 screenshots:
   - file: admin-status.png
     page: Administration, Status
-    state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release, with What you can price open.
+    state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-09-01T06:00:00Z and one held release, with What you can price open.
     viewport: 1280
     theme: light
     alt: "The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, and addresses and jobs, closed with their answers."
@@ -46,10 +46,10 @@ screenshots:
       - docs/data-pipeline.md
   - file: job-reconciliation.png
     page: Bulk job, Payment reconciliation
-    state: A complete synthetic 837P job with a synthetic 835 attached; one drug line paid as estimated, one with a lower allowed amount, and a provider-level adjustment.
+    state: A complete synthetic 837P job with a synthetic 835 attached; six drug lines, two paid as estimated and one each paid less, paid more, denied and needing review, and a provider-level adjustment.
     viewport: 1280
     theme: light
-    alt: "A complete 837P job's payment reconciliation: status bars for a line matching its estimate and a potential underpayment, the rows with estimated and reported allowed amounts and payments and the adjustments as reported, the attached 835 file's total payment, and a provider-level adjustment kept apart from the claims."
+    alt: "A complete 837P job's payment reconciliation: a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded."
     usedIn:
       - docs/bulk-and-edi.md
   - file: job-review-837i.png
@@ -119,7 +119,7 @@ screenshots:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png
     page: Worksheet results, Web lookup results
-    state: The cane with NU on 2027-02-01, which no synthetic data covers, with web lookup on, after a lookup approved with a recorded finding from a synthetic page of a made-up contractor on a reserved example host (made-up rate and state XX).
+    state: The cane with NU on 2025-02-01, which no synthetic data covers, with web lookup on, after a lookup approved with a recorded finding from a synthetic page of a made-up contractor on a reserved example host (made-up rate and state XX).
     viewport: 1280
     theme: light
     alt: "Web lookup results for a cane on a day Breaking B has no rate for: a rate found on a synthetic page, labeled Published rate from web lookup, with its amount, unit, state, modifiers and effective dates, the quote from the page, the publisher linked to its page with the retrieval time, and Use this rate unticked."

@@ -6907,7 +6907,7 @@
         "tags": [
           "Batch jobs"
         ],
-        "summary": "The payment reconciliation\u0027s state, counts by status, attached files and provider-level adjustments",
+        "summary": "The payment reconciliation\u0027s state, what it comes to, counts by status, attached files and provider-level adjustments",
         "parameters": [
           {
             "name": "id",
@@ -7159,8 +7159,8 @@
         "tags": [
           "Batch jobs"
         ],
-        "summary": "Report rows in order, a page at a time, filtered by status or kind",
-        "description": "Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.",
+        "summary": "Report rows, the most money to check first, a page at a time, filtered by status, kind or code",
+        "description": "Lines paid less or more than estimated or denied come first, by the size of the difference, then those not compared, then those that match. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.",
         "parameters": [
           {
             "name": "id",
@@ -7200,7 +7200,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "matches_estimate, potential_underpayment, potential_overpayment, needs_review, no_comparable_estimate or unmatched.",
+            "description": "matches_estimate, potential_underpayment, potential_overpayment, denied, needs_review, no_comparable_estimate or unmatched.",
             "schema": {
               "type": "string"
             }
@@ -7211,6 +7211,22 @@
             "description": "matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read).",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "Only lines with this code, as priced; as paid for a remittance line alone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trace",
+            "in": "query",
+            "description": "Whether each estimate comes with its steps.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -13970,6 +13986,144 @@
           }
         }
       },
+      "ReconciliationCode": {
+        "required": [
+          "code",
+          "description",
+          "descriptionSource",
+          "lines",
+          "underpaid",
+          "overpaid",
+          "denied"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The code\u0027s description on the latest date of service among its lines (DESC-05)."
+          },
+          "descriptionSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Every line with the code, whatever its status.",
+            "format": "int32"
+          },
+          "underpaid": {
+            "$ref": "#/components/schemas/ReconciliationDifference"
+          },
+          "overpaid": {
+            "$ref": "#/components/schemas/ReconciliationDifference"
+          },
+          "denied": {
+            "$ref": "#/components/schemas/ReconciliationDenied"
+          }
+        }
+      },
+      "ReconciliationDenied": {
+        "required": [
+          "lines",
+          "charge",
+          "estimatedAllowed",
+          "estimatedLines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "charge": {
+            "type": "string"
+          },
+          "estimatedAllowed": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The estimated allowed amounts, as a string; null when no denied line has an estimate."
+          },
+          "estimatedLines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many of the lines the estimated total includes.",
+            "format": "int32"
+          }
+        }
+      },
+      "ReconciliationDifference": {
+        "required": [
+          "lines",
+          "payment",
+          "paymentLines",
+          "allowed",
+          "allowedLines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "payment": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The Medicare payments reported less those estimated, as a string; null when no line has a payment to compare."
+          },
+          "paymentLines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many of the lines the payment total includes.",
+            "format": "int32"
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The allowed amounts reported less those estimated, as a string; null when no line has one to compare."
+          },
+          "allowedLines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many of the lines the allowed total includes.",
+            "format": "int32"
+          }
+        }
+      },
       "ReconciliationLinesBody": {
         "required": [
           "lines",
@@ -14062,6 +14216,18 @@
               "$ref": "#/components/schemas/Comparison"
             }
           },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "descriptionSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "publishedAsOf": {
             "type": [
               "null",
@@ -14114,6 +14280,8 @@
           "finishedAt",
           "failure",
           "note",
+          "totals",
+          "codes",
           "counts",
           "files"
         ],
@@ -14149,6 +14317,16 @@
           "note": {
             "type": "string"
           },
+          "totals": {
+            "$ref": "#/components/schemas/ReconciliationTotals"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationCode"
+            },
+            "description": "The totals of each code with a line paid less or more than estimated, or denied, the most money to check first."
+          },
           "counts": {
             "type": "array",
             "items": {
@@ -14160,6 +14338,68 @@
             "items": {
               "$ref": "#/components/schemas/RemittanceFileSummary"
             }
+          }
+        }
+      },
+      "ReconciliationTotals": {
+        "required": [
+          "compared",
+          "matches",
+          "underpaid",
+          "overpaid",
+          "denied",
+          "notCompared",
+          "claimsNotRead"
+        ],
+        "type": "object",
+        "properties": {
+          "compared": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Lines compared: those that match, may be underpaid or overpaid, or were denied.",
+            "format": "int32"
+          },
+          "matches": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Lines within a cent of the estimate.",
+            "format": "int32"
+          },
+          "underpaid": {
+            "description": "Lines Medicare reported less for than estimated.",
+            "$ref": "#/components/schemas/ReconciliationDifference"
+          },
+          "overpaid": {
+            "description": "Lines Medicare reported more for than estimated.",
+            "$ref": "#/components/schemas/ReconciliationDifference"
+          },
+          "denied": {
+            "description": "Lines Medicare allowed nothing and paid nothing for.",
+            "$ref": "#/components/schemas/ReconciliationDenied"
+          },
+          "notCompared": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Lines that need review, have no comparable estimate or answer nothing.",
+            "format": "int32"
+          },
+          "claimsNotRead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Remittance claims that could not be read.",
+            "format": "int32"
           }
         }
       },

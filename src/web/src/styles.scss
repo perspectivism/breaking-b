@@ -212,6 +212,11 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+// In a table, under its heading at the column's edge, so the decimals line up down the page.
+table :is(th, td).amount {
+  text-align: end;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -535,6 +540,10 @@ main.drawing > * {
   .cards :is(th, td) {
     padding: 0;
     border: 0;
+  }
+
+  .cards table :is(th, td) {
+    text-align: start;
   }
 
   .cards [data-label]::before {

@@ -446,10 +446,28 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Potential underpayment");
         await FitsEveryWidthAsync(page, "Bulk job");
 
-        // A status bar filters the rows; selecting it again shows them all (DSN-08).
+        // What the report comes to: half matches, $24.50 - $19.60 = $4.90 less was paid, and nothing more or denied.
         var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
+        await Expect(matches).ToContainTextAsync("50%");
+        await Expect(matches).ToContainTextAsync("1 of 2 lines compared.");
+        var under = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false });
+        await Expect(under).ToContainTextAsync("$4.90");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Medicare allowed $25.00 for this service, $5.00 less than the estimated $30.00.");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).Not.ToContainTextAsync("Medicare allowed");
+        await Expect(reconciliation).ToContainTextAsync("No line was paid more than estimated.");
+        await Expect(reconciliation.GetByRole(AriaRole.Button, new() { Name = "Denied", Exact = false })).ToHaveCountAsync(0);
+
+        // The largest difference comes first, whichever claim it is on.
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("TESTCLAIM2");
+
+        // A result filters the rows; selecting it again, or Show every line, shows them all (DSN-08).
         await matches.ClickAsync();
         await Expect(matches).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(0);
+        await reconciliation.GetByRole(AriaRole.Button, new() { Name = "Show every line" }).ClickAsync();
+        await Expect(matches).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(1);
+        await matches.ClickAsync();
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(0);
         await matches.ClickAsync();
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(1);
@@ -471,7 +489,224 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await web.RunJobsAsync();
         await page.ReloadAsync();
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
+        await reconciliation.GetByText("1 835 file, no provider-level adjustments").ClickAsync();
         await Expect(files).ToContainTextAsync("$43.12");
+    }
+
+    // RCN-05: a long report is paged, the most money to check on its first page, with its columns in view on a desktop
+    // however large the amounts, and each line shows the math of its estimate. The drug is $10.00 a unit (synthetic). Claim 30's
+    // 9,000 units are $90,000.00 allowed; 50,000 allowed and 39,200 paid are (90,000 - 10,000) x 0.98 - 39,200 = 39,200.00 less.
+    [Fact]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RCN-05")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_long_reconciliation_is_paged_with_every_column_in_view_and_shows_the_math_of_an_estimate()
+    {
+        var owner = $"user-{Guid.NewGuid():N}";
+        static string Number(int n) => $"TESTCLAIM-LONG-{n:00000}";
+        var claims = Synthetic837.File(
+            [.. Synthetic837.Parties(), .. Enumerable.Range(1, 30).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(Number(n)), .. n == 30 ? Synthetic837.Line(1, TestWorld.Drug, units: "9000", charge: "99000") : Synthetic837.Line(1, TestWorld.Drug)])]);
+        Api.Tests.Adjustment[] asEstimated = [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)];
+        var remittance = Synthetic835.File(
+            39_200m + (28 * 23.52m) + 18.52m,
+            [
+                .. Enumerable.Range(1, 28).SelectMany(n => Synthetic835.Claim(Number(n), 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, asEstimated))),
+                .. Synthetic835.Claim(Number(29), 45m, 18.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 18.52m, 30m, [.. asEstimated, new("CO", "TEST1", 5m)]),
+                .. Synthetic835.Claim(Number(30), 99_000m, 39_200m, 10_000m),
+                .. Synthetic835.Line(TestWorld.Drug, 99_000m, 39_200m, 50_000m, [new("CO", "45", 49_000m), new("PR", "2", 10_000m), new("CO", "253", 800m)]),
+            ]);
+        var page = await OpenAsync(owner);
+        await page.GotoAsync("/jobs");
+        await page.Locator("input[type=file]").SetInputFilesAsync(
+        [
+            new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
+            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
+        ]);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+
+        var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        var rows = report.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
+        await Expect(report).ToContainTextAsync("1 to 10 of 30");
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false })).ToContainTextAsync("$39,200.00");
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("96%");
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync(Number(30));
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(2)).ToContainTextAsync("Needs review");
+        await Expect(rows.GetByRole(AriaRole.Row)).ToHaveCountAsync(11);
+
+        // On a desktop nothing scrolls sideways, and no box scrolls inside the page.
+        foreach (var width in new[] { 1280, 1440, 1920 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var spare = await rows.EvaluateAsync<int[]>("r => { const t = r.querySelector('table').getBoundingClientRect(), s = r.closest('section').getBoundingClientRect(); return [Math.floor(s.right - t.right), document.documentElement.scrollWidth - window.innerWidth, r.scrollHeight - r.clientHeight]; }");
+            Assert.True(spare[0] >= 0 && spare[1] <= 0 && spare[2] <= 1, $"At {width} px: {string.Join(", ", spare)}");
+        }
+
+        // Every amount of a column ends at the same edge as its heading, however large it is.
+        foreach (var width in new[] { 1280, 1920 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var edges = await rows.EvaluateAsync<int[]>("r => { const text = e => { const g = document.createRange(); g.selectNodeContents([...e.childNodes].find(n => n.nodeType === 3 && n.data.trim())); return Math.round(g.getBoundingClientRect().right); }; return [3, 4, 5, 6].map(n => new Set([...r.querySelectorAll(`tr > :nth-child(${n})`)].map(text)).size); }");
+            Assert.Equal([1, 1, 1, 1], edges);
+        }
+
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            foreach (var width in new[] { 1280, 768, 375, 320 })
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                await report.ScreenshotAsync(new() { Path = Path.Combine(folder, $"recon-{width}.png") });
+                await report.EvaluateAsync("r => r.scrollIntoView()");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"recon-{width}-top.png") });
+                await rows.EvaluateAsync("r => r.scrollIntoView()");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"recon-{width}-rows.png") });
+            }
+        }
+
+        await FitsEveryWidthAsync(page, "Bulk job");
+        await page.SetViewportSizeAsync(1280, 800);
+
+        // By keyboard, the next page starts at its first line, and its focus.
+        await report.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
+        await Expect(report).ToContainTextAsync("11 to 20 of 30");
+        await Expect(report.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true })).ToBeFocusedAsync();
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToBeInViewportAsync();
+        await report.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
+        await Expect(report).ToContainTextAsync("21 to 30 of 30");
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Next page" })).ToBeDisabledAsync();
+
+        // A result starts again at the first of its own lines.
+        await report.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false }).ClickAsync();
+        await Expect(rows.GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("−$39,200.00");
+
+        // By keyboard, the math of the estimate opens under its line, with the coinsurance the remittance reported.
+        var math = rows.GetByRole(AriaRole.Button, new() { Name = $"the math of {Number(30)}, line 1", Exact = false });
+        await math.PressAsync("Enter");
+        await Expect(math).ToHaveAttributeAsync("aria-expanded", "true");
+        var shown = rows.GetByRole(AriaRole.Group, new() { Name = $"The math, {Number(30)}, line 1" });
+        await Expect(shown).ToContainTextAsync("$90,000.00");
+        await Expect(shown).ToContainTextAsync("$10,000.00");
+        await Expect(shown).ToContainTextAsync("$78,400.00");
+        await shown.GetByRole(AriaRole.Button, new() { Name = "$10,000.00", Exact = false }).First.ClickAsync();
+        await Expect(shown).ToContainTextAsync("Medicare reported this coinsurance on the 835 (PR-2).");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } pictures)
+        {
+            foreach (var width in new[] { 1280, 375 })
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                await report.ScreenshotAsync(new() { Path = Path.Combine(pictures, $"recon-math-{width}.png") });
+            }
+        }
+
+        await FitsEveryWidthAsync(page, "Bulk job");
+        await math.PressAsync("Enter");
+        await Expect(shown).ToHaveCountAsync(0);
+    }
+
+    // RCN-05, DSN-08, A11Y-01, RESP-01: the codes to check add up the report by code, the most money first, and a code shows its lines.
+    [Fact]
+    [Trait("Req", "RCN-05")]
+    [Trait("Req", "DSN-08")]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RESP-01")]
+    public async Task Codes_to_check_lead_with_the_most_money_and_a_code_shows_only_its_lines()
+    {
+        // The drug: 3 units at $10.00 (synthetic). (30 - 5) x 0.98 = 24.50 estimated and 19.60 paid on claims 1 and 2, denied
+        // on 3, as estimated on 4 to 12. The other codes are denied, each billed $1.00 more than the one before.
+        string[] others = ["A4253", "A4259", "A4265", "A6010", "A7030"];
+        var owner = $"user-{Guid.NewGuid():N}";
+        var claims = Synthetic837.File(
+            [
+                .. Synthetic837.Parties(),
+                .. Enumerable.Range(1, 12).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]),
+                .. others.SelectMany((code, i) => (IEnumerable<string>)[Synthetic837.Claim($"TESTOTHER{i}"), .. Synthetic837.Line(1, code, units: "1", charge: $"{50 + i}")]),
+            ]);
+        var remittance = Synthetic835.File(
+            (2 * 19.60m) + (9 * 23.52m),
+            [
+                .. Enumerable.Range(1, 2).SelectMany(n => Synthetic835.Claim($"TESTCLAIM{n}", 45m, 19.60m, 5m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]))),
+                .. Synthetic835.Claim("TESTCLAIM3", 45m, 0m), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST1", 45m)]),
+                .. Enumerable.Range(4, 9).SelectMany(n => Synthetic835.Claim($"TESTCLAIM{n}", 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]))),
+                .. others.SelectMany((code, i) => Synthetic835.Claim($"TESTOTHER{i}", 50 + i, 0m).Concat(Synthetic835.Line(code, 50 + i, 0m, 0m, [new("CO", "TEST1", 50 + i)], units: "1"))),
+            ]);
+        var page = await OpenAsync(owner);
+        await page.GotoAsync("/jobs");
+        await page.Locator("input[type=file]").SetInputFilesAsync(
+        [
+            new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
+            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
+        ]);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+
+        var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        var rows = report.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
+        var codes = report.GetByRole(AriaRole.Region, new() { Name = "Codes to check" });
+
+        // The five with the most money: the drug, 9.80 paid less and 45.00 billed and denied, then the others by what was billed.
+        await Expect(codes.GetByRole(AriaRole.Rowheader)).ToContainTextAsync([TestWorld.Drug, "A7030", "A6010", "A4265", "A4259"]);
+        await Expect(codes.GetByRole(AriaRole.Row).Nth(1).GetByRole(AriaRole.Cell)).ToContainTextAsync(["$9.80", "—", "$45.00"]);
+        await Expect(codes.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("2 lines");
+        await Expect(codes.GetByRole(AriaRole.Row).Nth(2)).ToContainTextAsync("$54.00");
+
+        // A denied line has no estimated payment, so its math stands beside the allowed amount it explains.
+        var denial = rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM3" });
+        await Expect(denial.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("—");
+        await Expect(denial.GetByRole(AriaRole.Cell).Nth(5)).ToContainTextAsync("the estimate is $30.00.");
+        await Expect(denial.GetByRole(AriaRole.Cell).Nth(5).GetByRole(AriaRole.Button)).ToContainTextAsync("Show the math");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            foreach (var width in new[] { 1280, 768, 375, 320 })
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                await report.ScreenshotAsync(new() { Path = Path.Combine(folder, $"codes-{width}.png") });
+            }
+
+            await page.SetViewportSizeAsync(1280, 800);
+        }
+
+        await FitsEveryWidthAsync(page, "Bulk job");
+        foreach (var width in new[] { 320, 375, 768, 1024, 1280 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            Assert.True(await codes.EvaluateAsync<bool>("c => c.scrollWidth <= c.clientWidth"), $"A column of the codes is out of view at {width} px.");
+            Assert.True(await codes.EvaluateAsync<bool>("c => [...c.querySelectorAll('button')].every(b => b.getClientRects().length === 1 && b.offsetHeight < 60)"), $"A code breaks at {width} px.");
+        }
+
+        // By keyboard, a code shows its own lines, whatever their result, and the page counts them.
+        var drug = codes.GetByRole(AriaRole.Button, new() { Name = TestWorld.Drug });
+        await drug.PressAsync("Enter");
+        await Expect(drug).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(report).ToContainTextAsync($"Only lines with code {TestWorld.Drug}, the most money to check first.");
+        await Expect(report).ToContainTextAsync("1 to 10 of 12");
+        await Expect(rows).Not.ToContainTextAsync("TESTOTHER");
+        await Expect(report.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true })).ToBeInViewportAsync();
+
+        // A result takes the code's place: one filter at a time.
+        var deniedBox = report.GetByRole(AriaRole.Button, new() { Name = "Denied", Exact = false });
+        await deniedBox.ClickAsync();
+        await Expect(drug).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(rows.GetByRole(AriaRole.Rowheader)).ToHaveCountAsync(6);
+        await report.GetByRole(AriaRole.Button, new() { Name = "Show every line" }).PressAsync("Enter");
+        await Expect(report).ToContainTextAsync("1 to 10 of 17");
+        await Expect(report.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true })).ToBeFocusedAsync();
+
+        // The rest of the codes on request, and back.
+        await report.GetByRole(AriaRole.Button, new() { Name = "Show all 6 codes" }).ClickAsync();
+        await Expect(codes.GetByRole(AriaRole.Rowheader)).ToHaveCountAsync(6);
+        await report.GetByRole(AriaRole.Button, new() { Name = "Show fewer codes" }).ClickAsync();
+        await Expect(codes.GetByRole(AriaRole.Rowheader)).ToHaveCountAsync(5);
+
+        // On a phone a tap on a code brings its lines into view.
+        await page.SetViewportSizeAsync(375, 800);
+        await codes.GetByRole(AriaRole.Button, new() { Name = "A7030" }).ClickAsync();
+        await Expect(rows.GetByRole(AriaRole.Rowheader)).ToHaveCountAsync(1);
+        await Expect(rows.GetByRole(AriaRole.Rowheader)).ToBeInViewportAsync();
     }
 
     /// <summary>The cells of a CSV row the download wrote: a quoted cell may hold commas and doubled quotes.</summary>

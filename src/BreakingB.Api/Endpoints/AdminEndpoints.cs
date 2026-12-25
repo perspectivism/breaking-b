@@ -350,8 +350,8 @@ public static class AdminEndpoints
         NpgsqlDataSource database, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? actor, [FromQuery] string? action, [FromQuery] long? before)
     {
         await using var connection = await database.OpenConnectionAsync();
-        var entries = await Audit.ReadAsync(connection, from, to, actor, action, before);
-        return TypedResults.Ok(new AuditResponse(entries, await Audit.ActionsAsync(connection), entries.Count == Audit.PageSize ? entries[^1].Id : null));
+        var (entries, more) = JobEndpoints.Page(await Audit.ReadAsync(connection, from, to, actor, action, before), Audit.PageSize);
+        return TypedResults.Ok(new AuditResponse(entries, await Audit.ActionsAsync(connection), more ? entries[^1].Id : null));
     }
 
     private static async Task<Ok<ReleasesResponse>> ReleasesAsync(

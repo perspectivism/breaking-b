@@ -330,6 +330,18 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "denied",
+      "text": "Denied: Medicare allowed nothing and paid nothing for this line. The adjustment codes on the remittance say why.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "denied_share_unknown",
+      "text": "The payment is not compared: a denied line reports no deductible or coinsurance to work out Medicare's share with.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "dental_content_disabled",
       "text": "{code} is a dental code, and dental codes are not enabled on this instance.",
       "summary": "Dental codes are not enabled on this instance.",

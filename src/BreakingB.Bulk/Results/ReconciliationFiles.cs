@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +17,92 @@ public sealed record ReconciliationStatusCount(
     string Status,
     string Text,
     [property: System.ComponentModel.Description("Rows of this kind and status: lines, or remittance claims not read for kind skipped.")] int Lines);
+
+/// <summary>
+/// What the report comes to (RCN-05): every line once, as compared (matching, possibly under- or overpaid, or denied) or
+/// not. Differences are reported less estimated, and under- and overpayments are never set against each other.
+/// </summary>
+public sealed record ReconciliationTotals(
+    [property: Description("Lines compared: those that match, may be underpaid or overpaid, or were denied.")] int Compared,
+    [property: Description("Lines within a cent of the estimate.")] int Matches,
+    [property: Description("Lines Medicare reported less for than estimated.")] ReconciliationDifference Underpaid,
+    [property: Description("Lines Medicare reported more for than estimated.")] ReconciliationDifference Overpaid,
+    [property: Description("Lines Medicare allowed nothing and paid nothing for.")] ReconciliationDenied Denied,
+    [property: Description("Lines that need review, have no comparable estimate or answer nothing.")] int NotCompared,
+    [property: Description("Remittance claims that could not be read.")] int ClaimsNotRead)
+{
+    public static ReconciliationTotals Of(IReadOnlyList<ReconciliationCount> counts)
+    {
+        var lines = counts.Where(c => c.Kind != "skipped").ToList();
+        int Lines(string status) => lines.Where(c => c.Status == status).Sum(c => c.Lines);
+        ReconciliationDifference Difference(string status)
+        {
+            var some = lines.Where(c => c.Status == status).ToList();
+            var (paid, allowed) = (some.Sum(c => c.PaymentLines), some.Sum(c => c.AllowedLines));
+            return new(
+                Lines(status),
+                paid == 0 ? null : ResultWriter.Money(some.Sum(c => c.PaymentDifference ?? 0)),
+                paid,
+                allowed == 0 ? null : ResultWriter.Money(some.Sum(c => c.AllowedDifference ?? 0)),
+                allowed);
+        }
+
+        var (matches, under, over) = (Lines(ReasonCodes.MatchesEstimate), Difference(ReasonCodes.PotentialUnderpayment), Difference(ReasonCodes.PotentialOverpayment));
+        var refused = lines.Where(c => c.Status == ReasonCodes.Denied).ToList();
+        var estimated = refused.Sum(c => c.AllowedLines);
+        var denied = new ReconciliationDenied(
+            Lines(ReasonCodes.Denied),
+            ResultWriter.Money(refused.Sum(c => c.Charge ?? 0)),
+            estimated == 0 ? null : ResultWriter.Money(-refused.Sum(c => c.AllowedDifference ?? 0)),
+            estimated);
+        var compared = matches + under.Lines + over.Lines + denied.Lines;
+        return new(compared, matches, under, over, denied, lines.Sum(c => c.Lines) - compared, counts.Where(c => c.Kind == "skipped").Sum(c => c.Lines));
+    }
+}
+
+/// <summary>
+/// What the lines of one code come to (RCN-05), so a difference that repeats is raised once: the same totals as the
+/// report's, which they add up to.
+/// </summary>
+public sealed record ReconciliationCode(
+    string Code,
+    [property: Description("The code's description on the latest date of service among its lines (DESC-05).")] string? Description,
+    string? DescriptionSource,
+    [property: Description("Every line with the code, whatever its status.")] int Lines,
+    ReconciliationDifference Underpaid,
+    ReconciliationDifference Overpaid,
+    ReconciliationDenied Denied)
+{
+    /// <summary>Each code with a line paid less or more than estimated, or denied, the most money to check first: what was paid less, paid more and billed for denied lines.</summary>
+    public static IReadOnlyList<(ReconciliationCode Code, DateOnly? Day)> Of(IReadOnlyList<ReconciliationCodeCount> counts) =>
+    [
+        .. counts.GroupBy(c => c.Code, StringComparer.Ordinal).Select(g =>
+            {
+                var totals = ReconciliationTotals.Of([.. g.Select(c => c.Count)]);
+                return (Code: new ReconciliationCode(g.Key, null, null, g.Sum(c => c.Lines), totals.Underpaid, totals.Overpaid, totals.Denied), Day: g.Max(c => c.LatestService));
+            })
+            .OrderByDescending(c => Size(c.Code.Underpaid) + Size(c.Code.Overpaid) + Size(c.Code.Denied.Charge)).ThenBy(c => c.Code.Code, StringComparer.Ordinal),
+    ];
+
+    private static decimal Size(ReconciliationDifference difference) => Size(difference.Payment ?? difference.Allowed);
+
+    private static decimal Size(string? amount) => amount is null ? 0 : Math.Abs(decimal.Parse(amount, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
+}
+
+/// <summary>Lines whose reported amounts differ from the estimate one way, and by how much in all.</summary>
+public sealed record ReconciliationDifference(
+    int Lines,
+    [property: Description("The Medicare payments reported less those estimated, as a string; null when no line has a payment to compare.")] string? Payment,
+    [property: Description("How many of the lines the payment total includes.")] int PaymentLines,
+    [property: Description("The allowed amounts reported less those estimated, as a string; null when no line has one to compare.")] string? Allowed,
+    [property: Description("How many of the lines the allowed total includes.")] int AllowedLines);
+
+/// <summary>Denied lines: what was billed for them, and what they were estimated to be allowed.</summary>
+public sealed record ReconciliationDenied(
+    int Lines,
+    string Charge,
+    [property: Description("The estimated allowed amounts, as a string; null when no denied line has an estimate.")] string? EstimatedAllowed,
+    [property: Description("How many of the lines the estimated total includes.")] int EstimatedLines);
 
 /// <summary>An attached 835 file: when, how many claims were read and skipped, and each transaction's payment, as reported.</summary>
 public sealed record RemittanceFileSummary(int File, DateTimeOffset AttachedAt, int ClaimsRead, int ClaimsSkipped, IReadOnlyList<ReportedPayment> Payments);
@@ -40,24 +127,28 @@ public sealed record ReconciliationSummary(
     DateTimeOffset? FinishedAt,
     string? Failure,
     string Note,
+    ReconciliationTotals Totals,
+    [property: Description("The totals of each code with a line paid less or more than estimated, or denied, the most money to check first.")] IReadOnlyList<ReconciliationCode> Codes,
     IReadOnlyList<ReconciliationStatusCount> Counts,
     IReadOnlyList<RemittanceFileSummary> Files)
 {
     /// <summary>What every report says about itself (RCN-02).</summary>
     public const string ReviewNote =
-        "This report supports a person's review; it never concludes that a payment was wrong. Provider-level adjustments are shown apart and never allocated to claims.";
+        "These are possible differences for you to check: the report never concludes that a payment was wrong. Provider-level adjustments are listed apart and never counted in a claim's amounts.";
 
     /// <summary>What a report compared with a publication cutoff says about it (ING-19).</summary>
     public const string CutoffNote =
         " Compared with the releases CMS had published by the publication cutoff: an effective date, a publication date and the date a contractor put a release in place can differ, so these are not necessarily the rates the contractor used.";
 
-    public static ReconciliationSummary Of(ReconciliationRow row, IReadOnlyList<RemittanceFileRow> files, IReadOnlyList<ReconciliationCount> counts) => new(
+    public static ReconciliationSummary Of(ReconciliationRow row, IReadOnlyList<RemittanceFileRow> files, IReadOnlyList<ReconciliationCount> counts, IReadOnlyList<ReconciliationCode> codes) => new(
         row.State,
         row.PublishedAsOf,
         Utc(row.QueuedAt),
         row.FinishedAt is { } finished ? Utc(finished) : null,
         row.Failure,
         ReviewNote + (row.PublishedAsOf is null ? string.Empty : CutoffNote),
+        ReconciliationTotals.Of(counts),
+        codes,
         [.. counts.Select(c => new ReconciliationStatusCount(c.Kind, c.Status, ReasonCatalog.All.TryGetValue(c.Status, out var known) ? known.Text : string.Empty, c.Lines))],
         [.. files.Select(f => new RemittanceFileSummary(f.File, Utc(f.AttachedAt), f.ClaimsRead, f.ClaimsSkipped, [.. f.Payments.Select(ReportedPayment.Of)]))]);
 
@@ -73,7 +164,7 @@ public static class ReconciliationFiles
 {
     public static readonly IReadOnlyList<string> Columns =
     [
-        "Kind", "Status", "Status text", "Reasons", "Claim", "Line", "Claim control number", "Code", "Modifiers", "Date of service", "Charge",
+        "Kind", "Status", "Status text", "Reasons", "Claim", "Line", "Claim control number", "Code", "Description", "Modifiers", "Date of service", "Charge",
         "Remittance file", "Remittance claim", "Remittance line", "Claim status code", "Paid code", "Paid modifiers", "Submitted code", "Submitted modifiers",
         "Service from", "Service through", "Units paid", "Units submitted", "Reported charge",
         "Payment system", "Setting", "Qualifying Alternative Payment Model participant",
@@ -99,12 +190,20 @@ public static class ReconciliationFiles
                 BundleId = null,
             };
 
-    /// <summary>Stored rows as JSON, as they may be served now.</summary>
-    public static async IAsyncEnumerable<string> Served(IAsyncEnumerable<string> rows, bool levelOne)
+    /// <summary>How many rows are described at a time.</summary>
+    private const int Described = 500;
+
+    /// <summary>Stored rows as they may be served now, each with its code's description (DESC-05), read a few at a time.</summary>
+    /// <param name="describe">Adds the descriptions to some rows.</param>
+    public static async IAsyncEnumerable<ReconciliationResult> Served(
+        IAsyncEnumerable<string> rows, bool levelOne, Func<IReadOnlyList<ReconciliationResult>, Task<IReadOnlyList<ReconciliationResult>>> describe)
     {
-        await foreach (var json in rows)
+        await foreach (var some in rows.Chunk(Described))
         {
-            yield return levelOne ? json : JsonSerializer.Serialize(Served(Read(json), levelOne), JobStore.Json);
+            foreach (var row in await describe([.. some.Select(json => Served(Read(json), levelOne))]))
+            {
+                yield return row;
+            }
         }
     }
 
@@ -137,6 +236,7 @@ public static class ReconciliationFiles
             Number(priced?.Line),
             row.ControlNumber,
             priced?.Code,
+            row.Description,
             priced is null ? null : string.Join(' ', priced.Modifiers),
             Day(priced?.DateOfService),
             priced?.Charge,
@@ -172,48 +272,78 @@ public static class ReconciliationFiles
         ]);
     }
 
-    public static async Task WriteCsvAsync(IAsyncEnumerable<string> rows, Stream output, CancellationToken cancellationToken)
+    public static async Task WriteCsvAsync(IAsyncEnumerable<ReconciliationResult> rows, Stream output, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
         await writer.WriteAsync(ResultFiles.Row(Columns));
-        await foreach (var json in rows.WithCancellation(cancellationToken))
+        await foreach (var row in rows.WithCancellation(cancellationToken))
         {
-            await writer.WriteAsync(LineRows(Read(json)));
+            await writer.WriteAsync(LineRows(row));
         }
     }
 
-    public static async Task WriteNdjsonAsync(IAsyncEnumerable<string> rows, Stream output, bool traces, CancellationToken cancellationToken)
+    public static async Task WriteNdjsonAsync(IAsyncEnumerable<ReconciliationResult> rows, Stream output, bool traces, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
-        await foreach (var json in rows.WithCancellation(cancellationToken))
+        await foreach (var row in rows.WithCancellation(cancellationToken))
         {
-            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            await writer.WriteAsync(JsonSerializer.Serialize(traces ? row : WithoutTraces(row), JobStore.Json));
             await writer.WriteAsync('\n');
         }
     }
 
-    public static async Task WriteJsonAsync(ReconciliationSummary summary, IAsyncEnumerable<string> rows, Stream output, bool traces, CancellationToken cancellationToken)
+    public static async Task WriteJsonAsync(ReconciliationSummary summary, IAsyncEnumerable<ReconciliationResult> rows, Stream output, bool traces, CancellationToken cancellationToken)
     {
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
         await writer.WriteAsync("{\"summary\":");
         await writer.WriteAsync(JsonSerializer.Serialize(summary, JobStore.Json));
         await writer.WriteAsync(",\"lines\":[");
         var first = true;
-        await foreach (var json in rows.WithCancellation(cancellationToken))
+        await foreach (var row in rows.WithCancellation(cancellationToken))
         {
             await writer.WriteAsync(first ? string.Empty : ",");
-            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            await writer.WriteAsync(JsonSerializer.Serialize(traces ? row : WithoutTraces(row), JobStore.Json));
             first = false;
         }
 
         await writer.WriteAsync("]}");
     }
 
-    /// <summary>The summary as CSV: counts by kind and status, then each file's claims and payments, then provider-level adjustments.</summary>
+    /// <summary>The summary as CSV: what the report comes to, counts by kind and status, then each file's claims and payments, then provider-level adjustments.</summary>
     public static string SummaryCsv(ReconciliationSummary summary)
     {
         var text = new StringBuilder(ResultFiles.Row(["Measure", "Group", "Unit", "Value"]));
         text.Append(ResultFiles.Row(["Publication cutoff", null, "date", Day(summary.PublishedAsOf) ?? "none"]));
+        var totals = summary.Totals;
+        text.Append(ResultFiles.Row(["Compared", null, "lines", Number(totals.Compared)]));
+        text.Append(ResultFiles.Row(["Matches estimate", null, "lines", Number(totals.Matches)]));
+        foreach (var (name, difference) in new[] { ("Potential underpayment", totals.Underpaid), ("Potential overpayment", totals.Overpaid) })
+        {
+            text.Append(ResultFiles.Row([name, null, "lines", Number(difference.Lines)]));
+            text.Append(ResultFiles.Row([name, $"Medicare payment, reported less estimated, {difference.PaymentLines} lines", "dollars", difference.Payment]));
+            text.Append(ResultFiles.Row([name, $"allowed amount, reported less estimated, {difference.AllowedLines} lines", "dollars", difference.Allowed]));
+        }
+
+        text.Append(ResultFiles.Row(["Denied", null, "lines", Number(totals.Denied.Lines)]));
+        text.Append(ResultFiles.Row(["Denied", "billed", "dollars", totals.Denied.Charge]));
+        text.Append(ResultFiles.Row(["Denied", $"estimated allowed, {totals.Denied.EstimatedLines} lines", "dollars", totals.Denied.EstimatedAllowed]));
+        text.Append(ResultFiles.Row(["Not compared", null, "lines", Number(totals.NotCompared)]));
+        foreach (var code in summary.Codes)
+        {
+            foreach (var (name, difference) in new[] { ("Potential underpayment by code", code.Underpaid), ("Potential overpayment by code", code.Overpaid) })
+            {
+                if (difference.Lines > 0)
+                {
+                    text.Append(ResultFiles.Row([name, $"{code.Code}, {difference.Lines} lines", "dollars", difference.Payment]));
+                }
+            }
+
+            if (code.Denied.Lines > 0)
+            {
+                text.Append(ResultFiles.Row(["Denied by code", $"{code.Code}, {code.Denied.Lines} lines, billed", "dollars", code.Denied.Charge]));
+            }
+        }
+
         foreach (var count in summary.Counts)
         {
             text.Append(ResultFiles.Row(["Rows", $"{count.Kind}, {count.Status}", count.Kind == "skipped" ? "claims" : "lines", Number(count.Lines)]));

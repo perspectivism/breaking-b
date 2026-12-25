@@ -129,6 +129,15 @@ public sealed record ReconciliationResult
     /// </summary>
     public IReadOnlyList<Comparison> Comparisons { get; init; } = [];
 
+    /// <summary>
+    /// The code's primary description on the line's date (DESC-05), added when the row is served and never stored, so it
+    /// follows the CPT license.
+    /// </summary>
+    public string? Description { get; init; }
+
+    /// <summary>Who published the description: CMS, AMA or ADA (EXP-09).</summary>
+    public string? DescriptionSource { get; init; }
+
     /// <summary>The publication cutoff compared with (ING-19), or null for the job's own bundle.</summary>
     public DateOnly? PublishedAsOf { get; init; }
 
@@ -301,9 +310,33 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             connection,
             lease,
             after,
-            [.. rows.Select(r => new ReconciliationRowToStore(r.Kind, r.Status.Reason, JsonSerializer.Serialize(r, JobStore.Json)))],
+            [.. rows.Select(ToStore)],
             clock.GetUtcNow(),
             complete);
+    }
+
+    /// <summary>
+    /// A row as it is stored: with its code, and its differences and charge when it was paid less or more than estimated, or denied,
+    /// so the report can add them up and put the largest first (RCN-05). Where the line has several estimates, the one
+    /// closest to what was reported counts, so a total never says more than the least that differs.
+    /// </summary>
+    private static ReconciliationRowToStore ToStore(ReconciliationResult row)
+    {
+        var stored = new ReconciliationRowToStore(row.Kind, row.Status.Reason, JsonSerializer.Serialize(row, JobStore.Json), row.Priced?.Code ?? row.Remittance?.Code, row.Priced?.DateOfService ?? row.Remittance?.From);
+        if (row.Status.Reason is not (ReasonCodes.PotentialUnderpayment or ReasonCodes.PotentialOverpayment or ReasonCodes.Denied))
+        {
+            return stored;
+        }
+
+        static decimal? Amount(string? text) => text is null ? null : decimal.Parse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        static decimal Size(string? text) => Math.Abs(Amount(text) ?? decimal.MaxValue);
+        var closest = row.Comparisons.OrderBy(c => Size(c.PaymentDifference)).ThenBy(c => Size(c.AllowedDifference)).FirstOrDefault();
+        return stored with
+        {
+            PaymentDifference = Amount(closest?.PaymentDifference),
+            AllowedDifference = Amount(closest?.AllowedDifference),
+            Charge = Amount(row.Remittance?.Charge),
+        };
     }
 
     private async Task<bool> RenewAsync(ReconciliationLease lease, DateTimeOffset renewed, CancellationToken cancellationToken)
@@ -340,9 +373,10 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         var claim = stored.Fields!;
         var (pairs, uncertainLines, uncertainRemittances) = Match(lines, claim.Lines);
 
-        // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2).
+        // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2). A denied
+        // line reports neither, which does not mean its estimate would have none.
         var reported = pairs
-            .Where(p => !Negative(claim, p.Value))
+            .Where(p => !Negative(claim, p.Value) && !IsDenied(p.Value))
             .ToDictionary(
                 p => p.Key.Line.ToString(CultureInfo.InvariantCulture),
                 p => new ReportedShare(Sum(p.Value, "PR", "1"), Sum(p.Value, "PR", "2")),
@@ -421,6 +455,17 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     private static bool Negative(RemittanceClaim claim, RemittanceLine line) =>
         claim.Charge < 0 || claim.Payment < 0 || line.Charge < 0 || line.Payment < 0 || line.Allowed < 0;
 
+    /// <summary>
+    /// Whether Medicare allowed nothing and paid nothing for the line, its adjustments accounting for the whole charge
+    /// (RCN-02). A denied line often has no allowed amount at all: then every adjustment must be the provider's to write
+    /// off or the patient's to pay (groups CO and PR, S20 section 60.1), none of them the deductible or coinsurance,
+    /// since those, or an amount another payer covered, come with a service Medicare allowed.
+    /// </summary>
+    internal static bool IsDenied(RemittanceLine line) =>
+        line.Charge > 0 && line.Payment == 0 && line.Adjustments.Sum(a => a.Amount) == line.Charge
+        && (line.Allowed == 0
+            || (line.Allowed is null && line.Adjustments.All(a => a.Group is "CO" or "PR") && Sum(line, "PR", "1") == 0 && Sum(line, "PR", "2") == 0));
+
     /// <summary>A matched pair's row: its status, the reasons and the comparison (RCN-02).</summary>
     private static ReconciliationResult Compare(InputRow line, JobLineResult priced, RemittanceClaim claim, StoredRemittance stored, RemittanceLine remittance, ReconciliationLease lease)
     {
@@ -443,19 +488,31 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         // The hospital's estimate answers an 837I line, as the remittance answers the hospital's claim (EDI-02).
         var hospital = line.Fields.Setting == OppsSystem.Setting;
         var estimates = (priced.Requested?.Estimates ?? []).Where(e => !hospital || e.PaymentSystem != JobLines.Practitioner).ToList();
+        // A known $0 (ENG-09) has no allowed amount, and its Medicare payment is compared against $0 like any amount. A
+        // line Medicare never pays apart was not denied: paid nothing, it matches.
+        var comparable = priced.Status != "priced" ? [] : estimates.Where(e => Value(e, "allowed") is not null || KnownZero(e)).ToList();
+        var denied = IsDenied(remittance) && !(comparable.Count > 0 && comparable.All(KnownZero));
+        if (denied && comparable.Count == 0)
+        {
+            return row with { Status = Body(ReasonCodes.Denied) };
+        }
+
         if (priced.Status != "priced" || estimates.Count == 0)
         {
             return row with { Status = Body(ReasonCodes.NoComparableEstimate), Reasons = [priced.Reason ?? priced.Requested?.Unavailable ?? Body(ReasonCodes.NoComparableEstimate)] };
         }
 
-        // A known $0 (ENG-09) has no allowed amount, and its Medicare payment is compared against $0 like any amount.
-        var comparable = estimates.Where(e => Value(e, "allowed") is not null || KnownZero(e)).ToList();
         if (comparable.Count == 0)
         {
             return row with { Status = Body(ReasonCodes.NoComparableEstimate), Reasons = [estimates[0].Amounts.GetValueOrDefault("allowed")?.Reason ?? Body(ReasonCodes.NoComparableEstimate)] };
         }
 
         var local = comparable.Where(e => KnownZero(e) || e.Facts.GeographicBasis != "national").ToList();
+        if (denied && local.Count == 0)
+        {
+            return row with { Status = Body(ReasonCodes.Denied) };
+        }
+
         if (local.Count == 0)
         {
             return row with { Status = Body(ReasonCodes.NoComparableEstimate), Reasons = [Body(ReasonCodes.EstimateNotComparable, ("why", "a national amount, for no locality"))] };
@@ -515,10 +572,32 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         var interpreted = Sum(remittance, "PR", "1") + Sum(remittance, "PR", "2") + remittance.Adjustments.Where(a => a.Reason == "253").Sum(a => a.Amount);
         if (remittance.Allowed is { } allowed && allowed - interpreted != remittance.Payment)
         {
+            // The one that alone brings the charge down to the allowed amount is on lines that match too: the message names
+            // only what can have reduced the payment further.
             var others = remittance.Adjustments.Where(a => Meaning(a) is null).ToList();
+            if (others.Count > 1 && others.Count(a => a.Amount == remittance.Charge - allowed) == 1)
+            {
+                others.RemoveAll(a => a.Amount == remittance.Charge - allowed);
+            }
+
             var uninterpreted = Body(ReasonCodes.AdjustmentsNotInterpreted, ("codes", others.Count == 0 ? "none reported" : Codes(others)));
             paymentNotCompared ??= uninterpreted;
             reasons.Add(uninterpreted);
+        }
+
+        if (denied)
+        {
+            // What Medicare changed or adjusted for the whole claim is still worth knowing; the rest says it was denied.
+            return row with
+            {
+                Status = Body(ReasonCodes.Denied),
+                Reasons = [.. reasons.Where(r => r.Reason is ReasonCodes.ChangedInAdjudication or ReasonCodes.UnitsDiffer or ReasonCodes.ClaimAdjustmentsNotAllocated)],
+                Comparisons =
+                [
+                    .. local.Where(e => !KnownZero(e)).Select(e =>
+                        Comparing(e, remittance with { Allowed = 0 }, Body(ReasonCodes.DeniedShareUnknown), allowedCompared: true).Comparison with { ReportedAllowed = Money(remittance.Allowed) }),
+                ],
+            };
         }
 
         var compared = local.Select(e => Comparing(e, remittance, paymentNotCompared, allowedCompared)).ToList();

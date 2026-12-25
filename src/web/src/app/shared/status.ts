@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 
-/** The five statuses (DSN-06); each means one thing everywhere. */
-export type StatusKind = 'neutral' | 'info' | 'caution' | 'critical' | 'muted';
+/** The six statuses (DSN-06); each means one thing everywhere. */
+export type StatusKind = 'neutral' | 'good' | 'info' | 'caution' | 'critical' | 'muted';
 
 /** A status: its icon and its word together, never color alone (WCAG 1.4.1). */
 @Component({
@@ -12,6 +12,9 @@ export type StatusKind = 'neutral' | 'info' | 'caution' | 'critical' | 'muted';
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
       @switch (kind()) {
         @case ('neutral') {
+          <path d="M3 8.5l3 3 7-7" />
+        }
+        @case ('good') {
           <path d="M3 8.5l3 3 7-7" />
         }
         @case ('info') {

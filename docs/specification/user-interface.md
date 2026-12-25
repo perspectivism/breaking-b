@@ -33,6 +33,7 @@ Clear cards on a quiet ground, aligned figures, one accent and one main button o
 | Claim panel | `#0e5b79` to `#0a3a4e` | the same |
 | Button hover, pressed | `#e2f1f6`, `#c9e2ec` | `#173340`, `#2c5068` |
 | Primary button hover, pressed | `#084a63`, `#05384c` | `#8fd4ed`, `#b0e2f4` |
+| Good | `#17633a` | `#7ed3a0` |
 | Info | `#2456a6` | `#8fb8f5` |
 | Caution | `#7a4d00` | `#f0bd5c` |
 | Critical | `#a3222c` | `#ff9a9f` |
@@ -57,9 +58,10 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Status   | Icon          | Examples                                      |
 | -------- | ------------- | --------------------------------------------- |
 | Neutral  | none or check | Priced, Checked                               |
+| Good     | check         | Matches estimate                              |
 | Info     | i             | Provisional estimate, Default used            |
-| Caution  | triangle      | Before edits, Needs review, Partially checked |
-| Critical | octagon       | Not covered, Invalid, Above limiting charge   |
+| Caution  | triangle      | Before edits, Needs review, Potential overpayment |
+| Critical | octagon       | Not covered, Invalid, Denied, Potential underpayment |
 | Muted    | dash          | Unavailable, Skipped, Not compared            |
 
 **Source badges** (EXP-09), a word in a bordered label, never color alone:
@@ -425,30 +427,52 @@ The finished job on a phone:
 +----------------------------+
 ```
 
-Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped with its 837; the status bars filter the table, Unmatched included:
+Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped with its 837; a result's box or a code to check filters the table, and the lines with the most money to check come first, 10 to a page:
 
 ```text
 +------------------------------------------------------------------------------+
-| Payment reconciliation   Compare using the rates published by [<date>]       |
-| Matches ######### 90   Needs review ## 8   Potential underpayment # 2        |
-| Claim | Line | Estimated | Reported  | Difference | Adjustments | Status     |
-| 18    | 1    | $<amount> | $<amount> | $<amount>  | <codes>     | Matches    |
-| 19    | 1    |           | $<amount> |            | <codes>     | ! Needs    |
-| Unmatched: 2 remittance lines, 1 priced line  v                              |
-| Provider-level adjustments (not allocated to claims)  v                      |
+| Payment reconciliation                                                       |
+| #############################|####|##|///|---                                |
+| [Matches ] [Potential    ] [Potential   ] [Denied   ] [Not compared]         |
+| [90%     ] [underpayment ] [overpayment ] [2 lines  ] [3 lines     ]         |
+| [90 of 97] [$<amount>    ] [$<amount>   ] [$<billed>] [Needs review]         |
+| Codes to check                                                               |
+| Code     | Potential underpayment | Potential overpayment | Denied           |
+| <code>   | $<amount> on 3 lines   | -                     | $<amount>        |
+| [Show all 8 codes]                                                           |
+| Lines                                                                        |
+| Claim    | Code   | Billed | Estimated | Medicare | Differ- | Result         |
+|          |        |        | payment   | paid     | ence    |                |
+| <number> | <code> | $<amt> | $<amount> | $<amt>   | -$<amt> | ! Potential    |
+| <date>   |        |        | Show the  |          |         | underpayment:  |
+|          |        |        | math      |          |         | <why>          |
+| [Previous page]  1 to 10 of 100  [Next page]                                 |
+| > 1 835 file, 1 provider-level adjustment                                    |
+| > Compare with the rates of an earlier day                                   |
 +------------------------------------------------------------------------------+
 ```
 
 ```text
 +----------------------------+
 | Payment reconciliation     |
-| Matches 90  Review 8       |
-| Claim 18 line 1  Matches   |
-|  Estimated  $<amount>      |
-|  Reported   $<amount>      |
+| Matches estimate 90%       |
+| Potential underpayment     |
+|  $<amount>                 |
+| Denied 2 lines             |
+| Codes to check             |
+| <code>                     |
+|  Potential underpayment    |
+|   $<amount> on 3 lines     |
+| [Show all 8 codes]         |
+| Claim <number>  <date>     |
+|  Estimated payment $<amt>  |
+|   Show the math            |
+|  Medicare paid $<amount>   |
+|  Difference -$<amount>     |
+|  Potential underpayment    |
+|   <why>                    |
 |  Adjustments <codes>       |
-| Unmatched (3)            v |
-| Provider-level           v |
+| [Next page] 1 to 10 of 100 |
 +----------------------------+
 ```
 

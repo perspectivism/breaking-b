@@ -7,11 +7,13 @@
   (drop)="dropped($event)"
 >
   <h2 id="job-reconciliation">Payment reconciliation</h2>
-  <p class="hint">
-    Attach the 835 remittance files that answer this job's claims to compare what Medicare reported
-    paying with each estimate. Up to 10 files of at most 100 MB; each is read once and not kept,
-    only the amounts and codes the comparison uses are.
-  </p>
+  @if (summary()?.state !== "complete") {
+    <p class="hint">
+      Attach the 835 remittance files that answer this job's claims to compare what Medicare
+      reported paying with each estimate. Up to 10 files of at most 100 MB; each is read once and
+      not kept, only the amounts and codes the comparison uses are.
+    </p>
+  }
   <div class="actions">
     <input
       #remittance
@@ -32,156 +34,291 @@
   }
 
   @if (summary(); as s) {
-    <p class="state">
-      <app-status
-        [kind]="s.state === 'complete' ? 'neutral' : s.state === 'failed' ? 'critical' : 'info'"
-        >{{ stateName(s.state) }}</app-status
-      >
-      @if (s.state === "queued") {
-        <span class="hint">The comparison starts once the job is priced.</span>
-      }
-    </p>
+    @if (s.state !== "complete") {
+      <p class="state">
+        <app-status
+          [kind]="s.state === 'complete' ? 'neutral' : s.state === 'failed' ? 'critical' : 'info'"
+          >{{ stateName(s.state) }}</app-status
+        >
+        @if (s.state === "queued") {
+          <span class="hint">The comparison starts once the job is priced.</span>
+        }
+      </p>
+    }
     @if (s.failure) {
       <p role="alert">
         <app-status kind="critical">{{ s.failure }}</app-status>
       </p>
     }
-    <p>{{ s.note }}</p>
-
-    <label class="cutoff-label" for="cutoff"
-      >Compare using the rates Medicare had published by (today or earlier)</label
-    >
-    <p class="hint" id="cutoff-hint">
-      Checks a payment against the rates available on that day, such as the day it was paid; later
-      corrections from CMS are left out. Claims keep their own dates of service.
-    </p>
-    <div class="filters cutoff">
-      <div class="field">
-        <input
-          id="cutoff"
-          type="date"
-          [value]="cutoff()"
-          [attr.aria-invalid]="checks.error('cutoff') ? true : null"
-          [attr.aria-describedby]="checks.describedBy('cutoff', 'cutoff-hint')"
-          (input)="typeCutoff($event)"
-          (blur)="checks.leave('cutoff')"
-        />
-        @if (checks.error("cutoff"); as message) {
-          <p class="error" id="cutoff-error">{{ message }}</p>
-        }
-      </div>
-      <button type="button" (click)="compare(cutoff())">
-        Compare with data published by this day
-      </button>
-      @if (s.publishedAsOf) {
-        <button type="button" (click)="compare(null)">Compare with the job's data</button>
-      }
-    </div>
 
     @if (s.state === "complete") {
-      <div class="bars" role="group" aria-label="Rows by status; select one to filter the table">
-        @for (b of bars(); track b.status) {
-          <button
-            type="button"
-            class="bar"
-            [attr.aria-pressed]="status() === b.status"
-            (click)="chooseBar(b.status)"
-          >
-            <span class="label"
-              ><app-status [kind]="statusKind(b.status)">{{
-                statusName(b.status)
-              }}</app-status></span
-            >
-            <span class="track" aria-hidden="true"
-              ><span class="fill" [class]="statusKind(b.status)" [style.width.%]="b.share"></span
-            ></span>
-            <span class="amount">{{ b.text }}</span>
-          </button>
-        }
-      </div>
-
-      <h3>Lines</h3>
-      <div class="scroll" tabindex="0" role="region" aria-label="Reconciliation rows">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Claim</th>
-              <th scope="col">In the job</th>
-              <th scope="col">In the 835</th>
-              <th scope="col">Code</th>
-              <th scope="col">Payment system</th>
-              <th scope="col" class="amount">Estimated allowed</th>
-              <th scope="col" class="amount">Reported allowed</th>
-              <th scope="col" class="amount">Estimated payment</th>
-              <th scope="col" class="amount">Reported payment</th>
-              <th scope="col" class="amount">Payment difference</th>
-              <th scope="col">Adjustments as reported</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows(); track $index) {
-              <tr>
-                <th scope="row">{{ r.controlNumber ?? "—" }}</th>
-                <td>{{ jobPlace(r) }}</td>
-                <td>{{ remittancePlace(r) }}</td>
-                <td>{{ code(r) }}</td>
-                @if (r.comparisons?.[0]; as c) {
-                  <td>{{ comparisonName(c) }}</td>
-                  <td class="amount">{{ money(c.estimatedAllowed) }}</td>
-                  <td class="amount">{{ money(c.reportedAllowed) }}</td>
-                  <td class="amount">{{ money(c.estimatedPayment) }}</td>
-                  <td class="amount">{{ money(c.reportedPayment) }}</td>
-                  <td class="amount">
-                    {{ money(c.paymentDifference) }}
-                    @if (c.paymentNotCompared; as why) {
-                      <span class="hint">{{ why.text }}</span>
-                    }
-                  </td>
-                } @else {
-                  <td>—</td>
-                  <td class="amount">—</td>
-                  <td class="amount">{{ money(r.remittance?.allowed) }}</td>
-                  <td class="amount">—</td>
-                  <td class="amount">{{ money(r.remittance?.payment) }}</td>
-                  <td class="amount">—</td>
+      <div class="outcomes">
+        <div class="shares" aria-hidden="true">
+          @for (part of shares(); track part.status) {
+            <span [class]="part.status" [style.flex-grow]="part.percent"></span>
+          }
+        </div>
+        <div
+          class="boxes"
+          role="group"
+          aria-label="Lines by result; select one to filter the table"
+        >
+          @for (o of outcomes(); track o.status) {
+            @if (o.lines > 0) {
+              <button
+                type="button"
+                class="box"
+                [class]="o.status"
+                [attr.aria-pressed]="status() === o.status"
+                (click)="chooseStatus(o.status)"
+              >
+                <app-status [kind]="statusKind(o.status)">{{ statusName(o.status) }}</app-status>
+                <strong class="figure">{{ o.figure }}</strong>
+                @for (d of o.details; track d) {
+                  <span class="detail">{{ d }}</span>
                 }
-                <td>
-                  {{ adjustments(r.remittance?.adjustments) }}
-                  @if (r.remittance?.remarks?.length) {
-                    <span class="hint">Remark codes {{ r.remittance?.remarks?.join(" ") }}</span>
-                  }
-                </td>
-                <td>
-                  <app-status [kind]="statusKind(r.status.reason)">{{
-                    statusName(r.status.reason)
-                  }}</app-status>
-                  @for (why of r.reasons ?? []; track $index) {
-                    <span class="hint">{{ why.text }}</span>
-                  }
-                </td>
+              </button>
+            } @else {
+              <div class="box none">
+                <app-status kind="muted">{{ statusName(o.status) }}</app-status>
+                <strong class="figure">{{ o.figure }}</strong>
+                @for (d of o.details; track d) {
+                  <span class="detail">{{ d }}</span>
+                }
+              </div>
+            }
+          }
+          @if (left().length > 0) {
+            <div class="box not_compared">
+              <app-status kind="muted">Not compared</app-status>
+              <strong class="figure">{{ lines(s.totals.notCompared) }}</strong>
+              @for (n of left(); track n.status) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="status() === n.status"
+                  (click)="chooseStatus(n.status)"
+                >
+                  {{ statusName(n.status) }}: {{ n.text }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+      @if (s.publishedAsOf) {
+        <p>
+          <strong>Compared with the rates Medicare had published by {{ s.publishedAsOf }}.</strong>
+        </p>
+      }
+      <p class="hint">{{ s.note }}</p>
+
+      @if (codes().length > 0) {
+        <h3 id="codes-to-check">Codes to check</h3>
+        <p class="hint">
+          The codes with the most money to check come first. Select a code to see its lines.
+        </p>
+        <div class="scroll codes cards" tabindex="0" role="region" aria-labelledby="codes-to-check">
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Code</th>
+                <th role="columnheader" scope="col" class="amount">Potential underpayment</th>
+                <th role="columnheader" scope="col" class="amount">Potential overpayment</th>
+                <th role="columnheader" scope="col" class="amount">Denied</th>
               </tr>
-              @for (c of (r.comparisons ?? []).slice(1); track $index) {
-                <tr>
-                  <th scope="row">
-                    <span class="visually-hidden">{{ r.controlNumber }}</span>
+            </thead>
+            <tbody role="rowgroup">
+              @for (c of codesListed(); track c.code) {
+                <tr role="row" [class.chosen]="only() === c.code">
+                  <th role="rowheader" scope="row">
+                    <button
+                      type="button"
+                      class="link mono"
+                      [attr.aria-pressed]="only() === c.code"
+                      (click)="chooseCode(c.code)"
+                    >
+                      {{ c.code }}
+                    </button>
+                    @if (c.description) {
+                      <span class="hint">{{ c.description }}</span>
+                    }
                   </th>
-                  <td></td>
-                  <td></td>
-                  <td></td>
-                  <td>{{ comparisonName(c) }}</td>
-                  <td class="amount">{{ money(c.estimatedAllowed) }}</td>
-                  <td class="amount">{{ money(c.reportedAllowed) }}</td>
-                  <td class="amount">{{ money(c.estimatedPayment) }}</td>
-                  <td class="amount">{{ money(c.reportedPayment) }}</td>
-                  <td class="amount">{{ money(c.paymentDifference) }}</td>
-                  <td></td>
-                  <td></td>
+                  @for (
+                    cell of [
+                      { name: "Potential underpayment", value: c.underpaid },
+                      { name: "Potential overpayment", value: c.overpaid },
+                      { name: "Denied", value: c.denied },
+                    ];
+                    track cell.name
+                  ) {
+                    <td
+                      role="cell"
+                      class="amount"
+                      [class.empty]="!cell.value"
+                      [attr.data-label]="cell.name"
+                    >
+                      {{ cell.value?.amount ?? "—" }}
+                      @if (cell.value; as v) {
+                        <span class="hint">{{ v.of }}</span>
+                      }
+                    </td>
+                  }
                 </tr>
               }
+            </tbody>
+          </table>
+        </div>
+        @if (codes().length > codesListed().length || allCodes()) {
+          <div class="actions">
+            <button
+              type="button"
+              [attr.aria-expanded]="allCodes()"
+              (click)="allCodes.set(!allCodes())"
+            >
+              {{ allCodes() ? "Show fewer codes" : "Show all " + codes().length + " codes" }}
+            </button>
+          </div>
+        }
+      }
+
+      <h3 #linesHeading tabindex="-1">Lines</h3>
+      <p class="hint" aria-live="polite">
+        @if (status(); as chosen) {
+          Only lines with the status {{ statusName(chosen) }}, the most money to check first.
+          <button type="button" (click)="showEvery()">Show every line</button>
+        } @else if (only(); as chosen) {
+          Only lines with code {{ chosen }}, the most money to check first.
+          <button type="button" (click)="showEvery()">Show every line</button>
+        } @else {
+          The most money to check first, then the lines not compared, then those that match. Select
+          a result or a code above to see only its lines.
+        }
+        @if (pageNumber() > 1 || next() !== null) {
+          <span class="position">{{ position() }}</span>
+        }
+      </p>
+      <div class="scroll results cards" tabindex="0" role="region" aria-label="Reconciliation rows">
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Claim and date of service</th>
+              <th role="columnheader" scope="col">Code</th>
+              <th role="columnheader" scope="col" class="amount">Billed</th>
+              <th role="columnheader" scope="col" class="amount">Estimated payment</th>
+              <th role="columnheader" scope="col" class="amount">Medicare paid</th>
+              <th role="columnheader" scope="col" class="amount">Difference</th>
+              <th role="columnheader" scope="col">Result</th>
+              <th role="columnheader" scope="col">Adjustments as reported</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            @for (r of rows(); track $index; let odd = $odd; let i = $index) {
+              @for (c of comparisons(r); track $index; let first = $first; let j = $index) {
+                @let key = "reconciled-" + i + "-" + j;
+                <ng-template #mathLink>
+                  @if (c?.estimate?.trace?.length) {
+                    <button
+                      type="button"
+                      class="link show-math"
+                      [attr.aria-expanded]="mathOpen().has(key)"
+                      [attr.aria-controls]="mathOpen().has(key) ? key : null"
+                      (click)="toggleMath(key)"
+                    >
+                      {{ mathOpen().has(key) ? "Hide the math" : "Show the math"
+                      }}<span class="visually-hidden">
+                        of {{ r.controlNumber }}, line {{ r.priced?.line }}</span
+                      >
+                    </button>
+                  }
+                </ng-template>
+                <tr role="row" [class.striped]="odd">
+                  <th role="rowheader" scope="row" data-label="Claim and date of service">
+                    @if (first) {
+                      {{ r.controlNumber ?? "—" }}
+                      @for (part of place(r); track part) {
+                        <span class="hint place">{{ part }}</span>
+                      }
+                    } @else {
+                      <span class="visually-hidden">{{ r.controlNumber }}</span>
+                    }
+                  </th>
+                  <td role="cell" class="service" data-label="Code">
+                    @if (first) {
+                      <span class="mono">{{ code(r) || "—" }}</span>
+                      @if (r.description) {
+                        <span class="hint">{{ r.description }}</span>
+                      }
+                    }
+                    @if (c) {
+                      <span class="hint">{{ comparisonName(c) }}</span>
+                    }
+                  </td>
+                  <td role="cell" class="amount" data-label="Billed">
+                    {{ first ? money(r.remittance?.charge ?? r.priced?.charge) : "" }}
+                  </td>
+                  @let paid = payment(r, c);
+                  <td role="cell" class="amount" data-label="Estimated payment">
+                    {{ paid.estimated }}
+                    @if (paid.estimated !== "—") {
+                      <ng-container [ngTemplateOutlet]="mathLink" />
+                    }
+                  </td>
+                  <td role="cell" class="amount" data-label="Medicare paid">{{ paid.paid }}</td>
+                  <td role="cell" class="amount difference" data-label="Difference">
+                    {{ paid.difference }}
+                  </td>
+                  <td role="cell" class="status" data-label="Result">
+                    @if (first) {
+                      <app-status [kind]="statusKind(r.status.reason)">{{
+                        statusName(r.status.reason)
+                      }}</app-status>
+                    }
+                    @if (allowed(r, c); as text) {
+                      <span class="hint">{{ text }}</span>
+                    }
+                    <!-- Without an estimated payment, as on a denied line, the math explains the estimate given here. -->
+                    @if (paid.estimated === "—") {
+                      <ng-container [ngTemplateOutlet]="mathLink" />
+                    }
+                    @if (first) {
+                      @for (why of reasons(r); track $index) {
+                        <span class="hint">{{ why }}</span>
+                      }
+                    }
+                  </td>
+                  <td role="cell" class="adjustments" data-label="Adjustments as reported">
+                    @if (first) {
+                      @for (a of r.remittance?.adjustments ?? []; track $index) {
+                        <span class="adjustment">{{ adjustment(a) }}</span>
+                      }
+                      @if (r.remittance?.remarks?.length) {
+                        <span class="hint"
+                          >Remark codes {{ r.remittance?.remarks?.join(" ") }}</span
+                        >
+                      }
+                    }
+                  </td>
+                </tr>
+                @if (c?.estimate?.trace; as trace) {
+                  @if (mathOpen().has(key)) {
+                    <tr role="row" class="math-row" [class.striped]="odd">
+                      <td role="cell" colspan="8">
+                        <div class="math-panel" [id]="key">
+                          <app-math
+                            [trace]="trace"
+                            [key]="key"
+                            entries="The claim you uploaded"
+                            [label]="(r.controlNumber ?? 'claim') + ', line ' + r.priced?.line"
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+              }
             } @empty {
-              <tr>
-                <td colspan="12" class="hint">
+              <tr role="row">
+                <td role="cell" colspan="8" class="hint">
                   @switch (reading()) {
                     @case ("reading") {
                       Reading the rows…
@@ -201,76 +338,15 @@
           </tbody>
         </table>
       </div>
-      <div class="actions">
-        <button type="button" [disabled]="pageNumber() === 1" (click)="previousPage()">
-          Previous page
-        </button>
-        <span>Page {{ pageNumber() }}</span>
-        <button type="button" [disabled]="next() === null" (click)="nextPage()">Next page</button>
-      </div>
-    }
-
-    <h3>Payments and provider-level adjustments</h3>
-    <p class="hint">As reported; provider-level adjustments are never allocated to claims.</p>
-    <div class="scroll" tabindex="0" role="region" aria-label="Attached 835 files">
-      <table>
-        <caption>
-          Attached 835 files
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">835 file</th>
-            <th scope="col">Attached</th>
-            <th scope="col" class="amount">Claims read</th>
-            <th scope="col" class="amount">Claims skipped</th>
-            <th scope="col" class="amount">Total payment</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (f of s.files; track f.file) {
-            <tr>
-              <th scope="row">{{ f.file }}</th>
-              <td>{{ when(f.attachedAt) }}</td>
-              <td class="amount">{{ f.claimsRead }}</td>
-              <td class="amount">{{ f.claimsSkipped }}</td>
-              <td class="amount">
-                @for (p of f.payments; track p.transaction) {
-                  <span>{{ money(p.totalPayment) }}</span>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    @if (providerAdjustments().length > 0) {
-      <div class="scroll apart" tabindex="0" role="region" aria-label="Provider-level adjustments">
-        <table>
-          <caption>
-            Provider-level adjustments
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">835 file</th>
-              <th scope="col">Fiscal period</th>
-              <th scope="col">Reason code</th>
-              <th scope="col" class="amount">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (a of providerAdjustments(); track $index) {
-              <tr>
-                <th scope="row">{{ a.file }}</th>
-                <td>{{ a.fiscalPeriod }}</td>
-                <td>{{ a.reason }}</td>
-                <td class="amount">{{ money(a.amount) }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    } @else {
-      <p class="hint">No provider-level adjustments.</p>
+      @if (pageNumber() > 1 || next() !== null) {
+        <div class="actions">
+          <button type="button" [disabled]="pageNumber() === 1" (click)="previousPage()">
+            Previous page
+          </button>
+          <span>{{ position() }}</span>
+          <button type="button" [disabled]="next() === null" (click)="nextPage()">Next page</button>
+        </div>
+      }
     }
 
     @if (s.state === "complete") {
@@ -287,6 +363,113 @@
           Include each estimate's steps in JSON and NDJSON
         </label>
       </div>
+    }
+
+    <details class="more" [open]="s.state !== 'complete'">
+      <summary>
+        <h3>{{ filesText() }}</h3>
+      </summary>
+      <p class="hint">As reported; provider-level adjustments are never allocated to claims.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Attached 835 files">
+        <table>
+          <caption>
+            Attached 835 files
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">835 file</th>
+              <th scope="col">Attached</th>
+              <th scope="col" class="amount">Claims read</th>
+              <th scope="col" class="amount">Claims skipped</th>
+              <th scope="col" class="amount">Total payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of s.files; track f.file) {
+              <tr>
+                <th scope="row">{{ f.file }}</th>
+                <td>{{ when(f.attachedAt) }}</td>
+                <td class="amount">{{ f.claimsRead }}</td>
+                <td class="amount">{{ f.claimsSkipped }}</td>
+                <td class="amount">
+                  @for (p of f.payments; track p.transaction) {
+                    <span>{{ money(p.totalPayment) }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (providerAdjustments().length > 0) {
+        <div
+          class="scroll apart"
+          tabindex="0"
+          role="region"
+          aria-label="Provider-level adjustments"
+        >
+          <table>
+            <caption>
+              Provider-level adjustments
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">835 file</th>
+                <th scope="col">Fiscal period</th>
+                <th scope="col">Reason code</th>
+                <th scope="col" class="amount">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (a of providerAdjustments(); track $index) {
+                <tr>
+                  <th scope="row">{{ a.file }}</th>
+                  <td>{{ a.fiscalPeriod }}</td>
+                  <td>{{ a.reason }}</td>
+                  <td class="amount">{{ money(a.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="hint">No provider-level adjustments.</p>
+      }
+    </details>
+
+    @if (s.state === "complete" || s.state === "failed") {
+      <details class="more" [open]="s.publishedAsOf !== null || s.state === 'failed'">
+        <summary><h3>Compare with the rates of an earlier day</h3></summary>
+        <label class="cutoff-label" for="cutoff"
+          >Rates Medicare had published by (today or earlier)</label
+        >
+        <p class="hint" id="cutoff-hint">
+          Checks a payment against the rates available on that day, such as the day it was paid;
+          later corrections from CMS are left out. Claims keep their own dates of service.
+        </p>
+        <div class="filters cutoff">
+          <div class="field">
+            <input
+              id="cutoff"
+              type="date"
+              [value]="cutoff()"
+              [attr.aria-invalid]="checks.error('cutoff') ? true : null"
+              [attr.aria-describedby]="checks.describedBy('cutoff', 'cutoff-hint')"
+              (input)="typeCutoff($event)"
+              (blur)="checks.leave('cutoff')"
+            />
+            @if (checks.error("cutoff"); as message) {
+              <p class="error" id="cutoff-error">{{ message }}</p>
+            }
+          </div>
+          <button type="button" (click)="compare(cutoff())">
+            Compare with data published by this day
+          </button>
+          @if (s.publishedAsOf) {
+            <button type="button" (click)="compare(null)">Compare with the job's data</button>
+          }
+        </div>
+      </details>
     }
 
     <div class="actions">

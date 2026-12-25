@@ -59,6 +59,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
+| `denied` | Denied: Medicare allowed nothing and paid nothing for this line. The adjustment codes on the remittance say why. |  | reconciliation |  |
+| `denied_share_unknown` | The payment is not compared: a denied line reports no deductible or coinsurance to work out Medicare's share with. |  | reconciliation |  |
 | `dental_content_disabled` | {code} is a dental code, and dental codes are not enabled on this instance. | Dental codes are not enabled on this instance. | result |  |
 | `depends_on_lines` | It depends on the setting or qualifying status of {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `device_offset_not_applied` | The device {device} on line {line} is paid on its own, so Medicare may pay less for this procedure. CMS lists the cut for each device and procedure, from none to most of the payment. That list is not loaded for this date, so no cut is taken and this amount may be too high. | A separately paid device may lower the procedure's payment; CMS's list of cuts is not loaded. | check |  |
