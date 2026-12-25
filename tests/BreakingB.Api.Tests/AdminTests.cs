@@ -902,6 +902,8 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     public async Task A_check_for_new_files_is_asked_once_followed_and_audited()
     {
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        // Two sets of files of its own, whatever other tests added before.
+        await connection.ExecuteAsync("INSERT INTO release.dataset (id, title) VALUES ('synthetic-check-1', 'Synthetic check 1'), ('synthetic-check-2', 'Synthetic check 2')");
         var asked = await _admin.Post(Admin + "/checks", new { });
         Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
         await _admin.Post(Admin + "/checks", new { });
