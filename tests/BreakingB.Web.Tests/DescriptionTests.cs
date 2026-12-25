@@ -13,6 +13,49 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<DescriptionTests.App>
 {
+    // An everyday name lists Medicare's groups of it, each under its name, which each option says too; choosing works as ever.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "SRCH-01")]
+    [Trait("Req", "SRCH-02")]
+    public async Task An_everyday_name_lists_the_codes_of_Medicares_groups_under_their_names(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"groups-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        var box = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        await box.FillAsync("e/m");
+        var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+        await Expect(list.Locator(".group")).ToHaveTextAsync(
+            ["Medicare group: Office E&M - Established", "Medicare group: Emergency Department E&M", "Medicare group: Hospital Outpatient E&M - Facility Fee"]);
+        await Expect(list.Locator(".code")).ToHaveTextAsync(["G2082", "G2212", "G0380", "G0463"]);
+        await Expect(list.GetByRole(AriaRole.Option).First).ToContainTextAsync("Medicare group: Office E&M - Established");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        Assert.Empty(await page.ViolationsAsync());
+
+        // The claim's panel, along the bottom of a narrow window, covers none of what was found.
+        await box.EvaluateAsync("b => b.scrollIntoView({ block: 'center' })");
+        Assert.Empty(await list.GetByRole(AriaRole.Option).EvaluateAllAsync<string[]>(
+            """
+            options => options.filter(o => {
+              const { left, top, width, height } = o.getBoundingClientRect();
+              const y = top + height / 2;
+              // The list itself scrolls when it is long.
+              return y < Math.min(innerHeight, o.parentElement.getBoundingClientRect().bottom) && !o.contains(document.elementFromPoint(left + width / 2, y));
+            }).map(o => o.textContent)
+            """));
+        if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"groups-{width}.png") });
+        }
+
+        await box.PressAsync("ArrowDown");
+        await box.PressAsync("ArrowDown");
+        await box.PressAsync("Enter");
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync("G2212");
+    }
+
     [Theory]
     [InlineData(1280)]
     [InlineData(320)]
@@ -169,6 +212,7 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         {
             await base.InitializeAsync();
             await TestCatalog.CodesAsync(Database.Source);
+            await TestCatalog.ServiceGroupsAsync(Database.Source);
             await using var connection = await Database.Source.OpenConnectionAsync();
             await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = @LongText, short_description = 'Synthetic folding walker' WHERE code = @Walker", new { LongText, Walker });
             await connection.ExecuteAsync(

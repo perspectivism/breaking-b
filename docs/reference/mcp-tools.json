@@ -5112,7 +5112,7 @@
   {
     "name": "search_codes",
     "title": "Search codes",
-    "description": "Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.",
+    "description": "Find codes loaded for a date of service, by code, part of one, words from the description, everyday names of a kind of service such as \u0022office visit\u0022 or \u0022e/m\u0022, or, when AI is available, their meaning. Returns up to 20.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -5223,8 +5223,15 @@
                 ]
               },
               "matched": {
-                "description": "exact, prefix, words or similar.",
+                "description": "exact, prefix, group (by the CMS service group in medicareGroup), words, similar or meaning (semantic, when AI is available).",
                 "type": "string"
+              },
+              "medicareGroup": {
+                "description": "For a code found by its CMS service group (SRCH-01), such as for \u0022office visit\u0022: the group\u0027s name, from CMS\u0027s Restructured BETOS Classification System. Null otherwise.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "notPricedByMedicare": {
                 "description": "For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it. Medicare does not price it, and Breaking B never estimates it (CPT-03).",
@@ -5376,8 +5383,15 @@
                 ]
               },
               "matched": {
-                "description": "exact, prefix, words or similar.",
+                "description": "exact, prefix, group (by the CMS service group in medicareGroup), words, similar or meaning (semantic, when AI is available).",
                 "type": "string"
+              },
+              "medicareGroup": {
+                "description": "For a code found by its CMS service group (SRCH-01), such as for \u0022office visit\u0022: the group\u0027s name, from CMS\u0027s Restructured BETOS Classification System. Null otherwise.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "notPricedByMedicare": {
                 "description": "For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it. Medicare does not price it, and Breaking B never estimates it (CPT-03).",

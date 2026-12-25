@@ -6,7 +6,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 
 ![The Price a claim screen with "synthetic" typed in the search box and three ranked codes below it, each with its description, and the panel with the Price claim button beside them.](screenshots/search.png)
 
-- Results update as you type: the exact code first, then codes that start with what you typed, descriptions that start with your words, descriptions that have them anywhere, and near spellings, only the closest when anything else matched. Each group is in code order, so related codes stand together. The list holds the 20 best matches and says when there are more: add a word to narrow it.
+- Results update as you type: the exact code first, then codes that start with what you typed, the codes of an [everyday name](#everyday-names) such as _office visit_, descriptions that start with your words, descriptions that have them anywhere, codes whose Medicare group has them, and near spellings, only the closest when anything else matched. Each kind is in code order, so related codes stand together. The list holds the 20 best matches and says when there are more: add a word to narrow it.
 - When an Admin has turned AI on and the descriptions are indexed, a search with a word of three or more letters also finds descriptions close in meaning, such as _stick_ for a cane, listed last, the closest first. Results found both ways are the likeliest to be among the 20. A code or part of one is searched as text only, and so is any search when AI is unavailable.
 - Search covers only the codes this instance has loaded from the Centers for Medicare & Medicaid Services (CMS), in effect on the worksheet's first date of service, and the codes of a Current Procedural Terminology (CPT) file an Admin uploaded ([data licensing](data-licensing.md#cpt-content)), where CPT content is shown. A code that is not loaded is not found.
 - An uploaded CPT code that no CMS fee schedule loaded for that date lists says **Not priced by Medicare**. It can still be added as a line, which is never estimated. Where a fee schedule that lists CPT codes is not loaded for the date, or was loaded without its CPT rows, nothing is marked, since Breaking B cannot tell.
@@ -15,13 +15,23 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 - Up and Down move through the results, Enter adds the code as a line, and Escape closes the list. <kbd>/</kbd> moves to the box from anywhere.
 - With no result, enter the code in a line instead: the worksheet checks it when you price.
 
+## Everyday names
+
+Type _office visit_, _e/m_, _new patient_, _er visit_, _nursing home visit_, _wellness visit_, _flu shot_, _knee brace_ or _ekg_, and the list shows the codes Medicare groups under that kind of service, each group under its name, for example **Medicare group: Office E&M - New** (E&M is evaluation and management). The likeliest group comes first.
+
+- The groups are CMS's Restructured BETOS Classification System (RBCS), the [`service-groups`](reference/dataset-inventory.md#service-groups) dataset. Breaking B adds only the everyday names ([ADR 0073](adr/0073-medicare-service-groups.md)).
+- CMS keeps all vaccines together, so _flu shot_, _covid shot_, _pneumonia shot_ and _hepatitis b shot_ list only the codes whose description names that vaccine: first those for giving it, then the vaccines.
+- Words from a group's own name work too, such as _wheelchair accessories_, listed after the descriptions that have them.
+- Most office visit codes are CPT codes, so they are listed only where [CPT content](data-licensing.md#cpt-content) is shown. Without it, only the group's Level II codes are.
+- A group helps to find a code. It never affects a price.
+
 ## Descriptions
 
 - Each code shows one description: the most complete, the long one, unless you chose to show short ones first under **Advanced pricing**. The choice is saved in this browser.
 - When your words matched another description, the result shows it on a second line, for example _matched: "folding walker with wheels"_.
 - In a line, **Other descriptions** opens each distinct description of the code once, with its source and type: CMS; ADA for a dental code's description, searched while an Admin confirms the American Dental Association (ADA) license ([dental content](data-licensing.md#dental-content)); or AMA for a description from an uploaded CPT file, with its edition year and file name. **About this code** says the same of the description shown. A CPT code shows the uploaded file's descriptions when the file has the code, and CMS's otherwise; both are searched ([ADR 0068](adr/0068-cms-cpt-descriptions.md)). Codes and descriptions are those of the line's date of service, or today before it has one: of several years' uploaded files, only the edition for that date is searched and shown, so no code appears twice. Descriptions that differ only in case, spacing or punctuation, or a short one that only cuts a long one off, count as one. Text longer than three lines is cut, with **Show more**.
 - When AI features are on, **Explain in plain language** beside a line's description shows an explanation labeled **AI explanation**, with the description it explains and that description's source. It never replaces the description ([AI features](ai-features.md#plain-language-explanations)).
-- The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`, say how each code matched in `matched` (`meaning` for a match by meaning), and mark a code Medicare does not price with `notPricedByMedicare`: see [REST API](api.md#requests).
+- The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`, say how each code matched in `matched` (`group` for a match by Medicare group, named in `medicareGroup`, and `meaning` for one by meaning), and mark a code Medicare does not price with `notPricedByMedicare`: see [REST API](api.md#requests).
 
 ## By meaning
 

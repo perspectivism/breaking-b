@@ -100,6 +100,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.rate_pfs" : artifact_id
   "release.artifact" ||--o{ "ref.rate_pfs_qp" : artifact_id
   "release.artifact" ||--o{ "ref.rate_vaccine_administration" : artifact_id
+  "release.artifact" ||--o{ "ref.service_group" : artifact_id
   "release.artifact" ||--o{ "ref.zcta_county" : artifact_id
   "release.artifact" ||--o{ "ref.zip_locality" : artifact_id
   "release.artifact" ||--o{ "ref.zip_plus_four" : artifact_id
@@ -161,6 +162,7 @@ erDiagram
   "release.release" ||--o{ "ref.rate_pfs" : release_id
   "release.release" ||--o{ "ref.rate_pfs_qp" : release_id
   "release.release" ||--o{ "ref.rate_vaccine_administration" : release_id
+  "release.release" ||--o{ "ref.service_group" : release_id
   "release.release" ||--o{ "ref.zcta_county" : release_id
   "release.release" ||--o{ "ref.zip_locality" : release_id
   "release.release" ||--o{ "ref.zip_plus_four" : release_id
@@ -220,6 +222,8 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 `SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
 
 CPT descriptions, uploaded (CPT-03) in `search.cpt_description` and CMS's (CPT-02) in `ref.level_one_description`, are searched in the same four ways by one query, each table through its own indexes: a B-tree on `code` with `text_pattern_ops`, a GIN index on `search_words`, and a GIN trigram index on the text. A kind of match is looked for only while the kinds ranked before it left room among the 20 results, and similar words not at all for a query of common words only, such as _with_. `SearchPlanTests` runs that query over two synthetic uploads and two synthetic releases of 9,999 codes, three rows a code in each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
+
+Codes found by their service group (`ref.service_group`) are read through a GIN index on the words of the group's name, then each code through the B-tree on `code` of its own table; `SearchPlanTests` checks both.
 
 Search by meaning finds CPT descriptions through a hierarchical navigable small world (HNSW) index on `search.licensed_code_embedding`: the 200 closest texts, then the codes they describe on the date searched. PostgreSQL may read every text instead while there are few. `SearchPlanTests` fails when the query cannot use the index, or when the index finds under 90 percent of the 200 closest of 6,000 synthetic texts. Dental and Level II descriptions are compared one by one.
 

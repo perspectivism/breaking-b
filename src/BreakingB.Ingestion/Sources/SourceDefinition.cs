@@ -347,6 +347,11 @@ public sealed partial class SourceDefinition
             throw new InvalidDataException("terms.license is for a file with Level I content and no license page: not with levelOne absent, licensePages or licenseRequired.");
         }
 
+        if (Terms.AmaLicense && (Terms.LevelOne == LevelOneContent.Absent || LicensePages.Count > 0 || Terms.LicenseRequired || Terms.License))
+        {
+            throw new InvalidDataException("terms.amaLicense is for a file with Level I content and no license page or terms that are a license: not with levelOne absent, licensePages, licenseRequired or terms.license.");
+        }
+
         // A license of the dataset's own is the one its license page shows, for files that need it (ING-21).
         if (Terms.OwnLicense && (!Terms.LicenseRequired || LicensePages.Count == 0))
         {
@@ -499,6 +504,12 @@ public sealed class TermsRule
     /// and keeps the Level I rows only while that text is accepted beside the AMA license.
     /// </summary>
     public bool License { get; init; }
+
+    /// <summary>
+    /// Whether the files' Level I rows are used under the AMA license accepted for CMS's other files (CPT-02, ADR 0073): the
+    /// publisher links the file directly and shows no license page for its path. The rows are kept only while that license holds.
+    /// </summary>
+    public bool AmaLicense { get; init; }
 
     /// <summary>
     /// Whether the license page shows a license of the dataset's own rather than the AMA's, such as CMS's joint license

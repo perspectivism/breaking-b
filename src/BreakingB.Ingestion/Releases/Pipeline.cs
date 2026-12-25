@@ -379,10 +379,16 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     /// Whether a license covers the Level I rows of a file that is used without one (CPT-02, CPT-04): CMS links the file
     /// directly, and its definition names the license page CMS shows for the file's path. The rows are kept only while
     /// Level I content is kept and an Admin has accepted that page's text; otherwise, or when the page cannot be read,
-    /// they are dropped as without a license, and a later check loads the file again once they are covered.
+    /// they are dropped as without a license, and a later check loads the file again once they are covered. A file whose
+    /// publisher shows no license page for it needs the AMA license accepted for CMS's other files (ADR 0073).
     /// </summary>
     private async Task<bool> CoveredAsync(ReleaseStore store, SourceDefinition definition, Release release, CancellationToken cancellationToken)
     {
+        if (definition.Terms.AmaLicense)
+        {
+            return await store.KeepsLevelOneAsync() && await store.HoldsAmaLicenseAsync();
+        }
+
         if (definition.LicensePages.Count == 0 || definition.Terms.LevelOne == LevelOneContent.Absent || release.FileUrl is not { } file
             || LicensePageLink.For(definition.LicensePages[0], new Uri(file)) is not { } page || !await store.KeepsLevelOneAsync())
         {

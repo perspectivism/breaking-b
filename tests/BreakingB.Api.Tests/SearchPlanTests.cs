@@ -97,6 +97,41 @@ public sealed class SearchPlanTests : IAsyncLifetime
         Assert.Contains("hcpcs_code", plan, StringComparison.Ordinal);
     }
 
+    // Synthetic: a release of service groups with every code of both levels, 30 to a group, as CMS's are at most a few hundred.
+    [Fact]
+    [Trait("Req", "CPT-02")]
+    public async Task Service_group_search_reads_indexes()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync("""
+            INSERT INTO release.dataset (id, title) VALUES ('service-groups', 'Synthetic service groups');
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+              VALUES ('service-groups', 'Synthetic groups', 2025, 'https://data.cms.gov/data.json', 'https://data.cms.gov/g.csv', 'published', '[2025-01-01,)', now(), now());
+            INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT id, 'g.csv', 'https://data.cms.gov/data.json', repeat('0', 64), 1, 'import', '00000000-0000-7000-8000-000000000010', now() FROM release.release WHERE dataset_id = 'service-groups';
+            INSERT INTO ref.service_group (release_id, service_dates, code, category, subcategory, family, not_applicable, artifact_id, source_member, source_row)
+              SELECT r.id, r.service_dates, c.code, 'E&M', 'Synthetic', CASE WHEN i % 400 = 7 THEN 'Office E&M - New' ELSE 'Synthetic ' || left(md5((i % 400)::text), 6) END, '{}', a.id, 'g.csv', i
+              FROM release.release r JOIN release.artifact a ON a.release_id = r.id, generate_series(1, 9999) i,
+                LATERAL (VALUES ('V' || lpad(i::text, 4, '0')), (lpad(i::text, 4, '0') || 'Z')) c(code) WHERE r.dataset_id = 'service-groups';
+            """, commandTimeout: Patient);
+        await connection.ExecuteAsync("VACUUM ANALYZE ref.service_group", commandTimeout: Patient);
+        foreach (var (sql, tables) in new[]
+        {
+            (SearchService.GroupSql, new[] { "service_group", "hcpcs_code" }),
+            (SearchService.LevelOneGroupSql, ["service_group", "cpt_description", "level_one_description"]),
+        })
+        {
+            var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + sql, SearchService.GroupParameters("office visit", new DateOnly(2026, 5, 1))));
+            foreach (var table in tables)
+            {
+                Assert.Contains(table, plan, StringComparison.Ordinal);
+                Assert.False(plan.Contains($"Seq Scan on {table}", StringComparison.Ordinal), plan);
+            }
+
+            Assert.NotEmpty(await connection.QueryAsync(sql, SearchService.GroupParameters("office visit", new DateOnly(2026, 5, 1))));
+        }
+    }
+
     [Fact]
     [Trait("Req", "CODE-05")]
     [Trait("Req", "DB-03")]

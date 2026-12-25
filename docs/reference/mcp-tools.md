@@ -781,7 +781,7 @@ Structured result:
 
 ## search_codes
 
-**Search codes.** Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.
+**Search codes.** Find codes loaded for a date of service, by code, part of one, words from the description, everyday names of a kind of service such as "office visit" or "e/m", or, when AI is available, their meaning. Returns up to 20.
 
 Reads only. Repeating a call has no further effect.
 
@@ -829,6 +829,7 @@ Structured result:
         "matchedDescription": null
       },
       "matched": "words",
+      "medicareGroup": null,
       "notPricedByMedicare": false
     }
   ],
@@ -887,6 +888,7 @@ Structured result:
         "matchedDescription": null
       },
       "matched": "words",
+      "medicareGroup": null,
       "notPricedByMedicare": false
     }
   ],

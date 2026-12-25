@@ -82,6 +82,9 @@ public sealed class FileMapping
     /// </summary>
     public string? Placeholder { get; init; }
 
+    /// <summary>Set for a file that keeps superseded rows beside the current ones: which rows are read.</summary>
+    public RowCondition? Where { get; init; }
+
     /// <summary>Which rows the table takes: all, or only those with a dental code (CPT-11) or a Level I one (CPT-02), for a table of them.</summary>
     public RowSet Only { get; init; }
 
@@ -111,6 +114,12 @@ public sealed class FileMapping
         if (Spread is not null && (Fields.ContainsKey(Spread.Name) || Fields.ContainsKey(Spread.Value) || Spread.Name == Spread.Value))
         {
             throw new InvalidDataException($"The mapping for {Table} fills a column twice.");
+        }
+
+        if (Where is not null && (Format == MappedFormat.Fixed || HeaderRows == 0 || Where.Others.Contains(Where.Is)
+            || new[] { Where.Column, Where.Is }.Concat(Where.Others).Any(string.IsNullOrWhiteSpace)))
+        {
+            throw new InvalidDataException($"The mapping for {Table}: where is for a file with column names, and needs a column, the value of the rows to read, and the different values of the others.");
         }
 
         if (Fields.Count == 0)
@@ -252,6 +261,19 @@ public sealed class FileMapping
 
     /// <summary>Whether a later file replaced this one before CMS added the field's column, so this one never has it.</summary>
     internal bool NeverHolds(FieldMapping field) => AbsentFrom <= field.AbsentBefore;
+}
+
+/// <summary>The rows to read, by the value of a column that is not loaded.</summary>
+public sealed class RowCondition
+{
+    /// <summary>The column's name.</summary>
+    public required string Column { get; init; }
+
+    /// <summary>Its value on the rows to read.</summary>
+    public required string Is { get; init; }
+
+    /// <summary>Its values on the rows to leave out. Any other value is an error.</summary>
+    public required List<string> Others { get; init; }
 }
 
 /// <summary>The rows of a file a table takes.</summary>

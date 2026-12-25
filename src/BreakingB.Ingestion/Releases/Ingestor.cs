@@ -538,9 +538,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         if (settings.AutoDownload && definition.Files.Count > 0)
         {
             var known = (await store.ListedAsync(definition.Dataset, now)).ToDictionary(r => r.Name);
+            var serving = Serving(definition, known.Values);
             foreach (var release in listed)
             {
-                await UpdateAsync(store, active, own, known[release.Name], release.Published, release.StartsOn, cancellationToken);
+                await UpdateAsync(store, active, own, known[release.Name], known[release.Name].Id == serving, release.Published, release.StartsOn, cancellationToken);
             }
         }
 
@@ -575,8 +576,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
     }
 
+    /// <param name="serving">Whether today is read from it, however old it is.</param>
     private async Task UpdateAsync(
-        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, DateOnly? published, DateOnly? startsOn, CancellationToken cancellationToken)
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, bool serving, DateOnly? published, DateOnly? startsOn,
+        CancellationToken cancellationToken)
     {
         var artifact = await store.ArtifactAsync(release.Id);
         var unpermitted = release.HeldReason is HeldReason.License or HeldReason.Terms;
@@ -593,9 +596,9 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
         // Only a load someone asked for, or a correction, gets this far outside the window.
         var started = release.Status == ReleaseStatus.Held || artifact is not null || release.Revision > 1;
-        if (waiting && (started || IsCovered(active.Definition, settings, release)))
+        if (waiting && (started || serving || IsCovered(active.Definition, settings, release)))
         {
-            if (IsEarlier(active.Definition, release))
+            if (!serving && IsEarlier(active.Definition, release))
             {
                 _earlier.Add((active.Definition.Dataset, release.Id, PeriodOf(release)));
                 return;
@@ -603,6 +606,18 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
             await _pipeline.LoadAsync(store, active, settings, release, System, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// The release today is read from, of a dataset whose releases each hold until the next: the newest one listed that has
+    /// begun, whatever its year, since its publisher posts one only when something changes.
+    /// </summary>
+    private Guid? Serving(SourceDefinition definition, IEnumerable<Release> listed)
+    {
+        var now = time.GetUtcNow();
+        return definition.Files.Any(f => f.Dates.LinkMonthOnward || f.Dates.LinkQuarterOnward)
+            ? listed.Where(r => PeriodOf(r) <= (now.Year * 12) + now.Month).MaxBy(PeriodOf)?.Id
+            : null;
     }
 
     /// <summary>Whether the release is in the coverage window (ING-22).</summary>

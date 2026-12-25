@@ -18,7 +18,7 @@ public sealed record SearchBody
 }
 
 public sealed record SearchResponse(
-    [property: Description("At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first.")] IReadOnlyList<SearchItem> Items,
+    [property: Description("At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as \"office visit\", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first.")] IReadOnlyList<SearchItem> Items,
     [property: Description("Always null in this version: more says whether anything was left out.")] string? Next)
 {
     [Description("Whether more matched than the items listed: another word narrows the search.")]
@@ -35,13 +35,16 @@ public sealed record SearchItem(
     string Code,
     [property: Description("The primary description: the long one, or the short one when there is no long one (DESC-01).")] string? Description,
     string? ShortDescription,
-    [property: Description("exact, prefix, words, similar or meaning (semantic, when AI is available).")] string Matched)
+    [property: Description("exact, prefix, group (by the CMS service group in medicareGroup), words, similar or meaning (semantic, when AI is available).")] string Matched)
 {
     [Description("Every distinct description, the primary first, each once (DESC-02, DESC-05).")]
     public IReadOnlyList<DescriptionItem> Descriptions { get; init; } = [];
 
     [Description("The description that matched, when it is not the primary one (DESC-03).")]
     public string? MatchedDescription { get; init; }
+
+    [Description("For a code found by its CMS service group (SRCH-01): the group's name, from CMS's Restructured BETOS Classification System. Null otherwise.")]
+    public string? MedicareGroup { get; init; }
 
     [Description("For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it, shown as \"Not priced by Medicare\"; it is never estimated (CPT-03). False otherwise.")]
     public bool NotPricedByMedicare { get; init; }
@@ -110,25 +113,36 @@ public sealed class SearchService(NpgsqlDataSource database)
     private const int Read = Most + 1;
 
     /// <summary>
-    /// The matches in the order a person reads them (SRCH-02): the exact code, codes that start with the text, descriptions
-    /// that start with it, as CMS's name the item first ("Walker, folding"), those that only have its words, near
-    /// spellings, then matches by meaning alone. Codes run in order within each group, so a family stays together; the ones
-    /// by meaning stay closest first. Which matches are listed is decided before, by how well they match.
+    /// The matches in the order a person reads them (SRCH-02): the exact code, codes that start with the text, those of the
+    /// service groups it is an everyday name of (<see cref="ServiceGroups"/>), descriptions that start with it, as CMS's name
+    /// the item first ("Walker, folding"), those that only have its words, codes whose service group has them, near
+    /// spellings, then matches by meaning alone. Codes run in order within each kind, so a family stays together, and a
+    /// service group's codes stay under its name; the ones by meaning stay closest first. Which matches are listed is
+    /// decided before, by how well they match.
     /// </summary>
     public static IReadOnlyList<SearchItem> InReadingOrder(IReadOnlyList<SearchItem> items, string q)
     {
         var meant = items.Where(i => i.Matched == "meaning").ToList();
-        return [.. items.Except(meant).OrderBy(Group).ThenBy(i => i.Code, StringComparer.Ordinal), .. meant];
+        return
+        [
+            .. items.Except(meant).OrderBy(Kind).ThenBy(i => i.Matched == "group" ? ServiceGroups.Rank(i.MedicareGroup, q) : 0)
+                .ThenBy(i => i.MedicareGroup, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal),
+            .. meant,
+        ];
 
-        int Group(SearchItem item) => item.Matched switch
+        int Kind(SearchItem item) => item.Matched switch
         {
             "exact" => 0,
             "prefix" => 1,
-            _ when Descriptions.Starts(item, q) => 2,
-            "words" => 3,
-            _ => 4,
+            "group" => ServiceGroups.Leads(item, q) ? 2 : 5,
+            _ when Descriptions.Starts(item, q) => 3,
+            "words" => 4,
+            _ => 6,
         };
     }
+
+    /// <summary>Whether a match is of a service group the search is an everyday name of, so it stays ahead of matches by words or meaning.</summary>
+    public static bool Leads(SearchItem item, string q) => ServiceGroups.Leads(item, q);
 
     /// <summary>
     /// CMS's codes for the date; with <paramref name="levelOne"/>, Level I codes by the descriptions of the CPT files an
@@ -144,18 +158,23 @@ public sealed class SearchService(NpgsqlDataSource database)
         var cms = await connection.QueryAsync<Found>(Sql("ref.hcpcs_code", "code"), Parameters(q, date));
         var licensed = levelOne ? await connection.QueryAsync<LevelOne>(LevelOneSql, Parameters(q, date)) : [];
         var dental = await connection.QueryAsync<Found>(DentalSql, Parameters(q, date));
+        var grouped = (await connection.QueryAsync(GroupSql, (Found row, string name) => Item(row) with { MedicareGroup = name }, GroupParameters(q, date), splitOn: "MedicareGroup"))
+            .Concat(levelOne ? await connection.QueryAsync(LevelOneGroupSql, (LevelOne row, string name) => Item(row) with { MedicareGroup = name }, GroupParameters(q, date), splitOn: "MedicareGroup") : []);
         SearchMetrics.Record("code", started);
 
-        // CMS's code file holds neither Level I nor dental codes (CODE-02), so each code comes from one list.
-        var tiers = new[] { "exact", "prefix", "words", "similar" };
+        // CMS's code file holds neither Level I nor dental codes (CODE-02), so each code comes from one of these lists, and
+        // may be in a service group too: an everyday name of the group is the better reason, its own words the lesser one.
+        string[] tiers = ServiceGroups.Of(q).Count > 0 ? ["exact", "prefix", "group", "words", "similar"] : ["exact", "prefix", "words", "group", "similar"];
         return Response(
             Close([
+                .. grouped.Select(i => (Item: i, i.Matched, Score: (double)-ServiceGroups.Rank(i.MedicareGroup, q))),
                 .. cms.Select(r => (Item: Item(r), r.Matched, r.Score)),
                 .. licensed.Select(r => (Item: Item(r), r.Matched, r.Score)),
                 .. dental.Select(r => (Item: DentalItem(r), r.Matched, r.Score)),
             ])
-                .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.Code, StringComparer.Ordinal)
-                .Select(r => r.Item));
+                .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.MedicareGroup, StringComparer.Ordinal)
+                .ThenBy(r => r.Item.Code, StringComparer.Ordinal)
+                .Select(r => r.Item).DistinctBy(i => i.Code));
     }
 
     // How alike a near spelling must be beside real matches: "wheel chair" and "wheelchair" are (0.75), "cane" and
@@ -320,6 +339,50 @@ public sealed class SearchService(NpgsqlDataSource database)
             ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body) DESC, length(d.body) DESC LIMIT 1) m
         ORDER BY b.tier, b.score DESC, b.code
         """;
+
+    // The codes CMS's service groups give the search, the groups of an everyday name in its order. The groups are those of the
+    // release serving the date, else of the earliest one after it: a group only finds a code, and whether the code is in
+    // effect on the date is asked of the code itself.
+    private const string Grouped =
+        $"""
+        named AS (
+          SELECT g.code, coalesce(g.family, g.subcategory) AS name,
+            coalesce((SELECT min(m.place) FROM unnest(@groups) WITH ORDINALITY m(part, place) WHERE strpos(lower(coalesce(g.family, g.subcategory)), lower(m.part)) > 0), 1000) AS place
+          FROM ref.service_group g
+          WHERE g.release_id = (
+              SELECT id FROM release.active_releases() WHERE dataset_id = '{ServiceGroups.Dataset}' ORDER BY serves @> @date::date DESC, lower(serves) LIMIT 1)
+            AND g.search_words @@ websearch_to_tsquery('english', @words))
+        """;
+
+    /// <summary>The Level II codes of the service groups a search names (SRCH-01, ADR 0073).</summary>
+    internal static readonly string GroupSql =
+        $"""
+        WITH release AS (
+          SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
+        {Grouped}
+        SELECT c.code AS Code, c.long_description AS Long, c.short_description AS Short, 'group' AS Matched, 0::float8 AS Score, true AS LongMatched,
+          n.name AS MedicareGroup
+        FROM named n JOIN ref.hcpcs_code c ON c.code = n.code AND c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date
+        WHERE @about::text IS NULL OR concat_ws(' ', c.long_description, c.short_description) ~* @about
+        ORDER BY n.place, n.name, c.code LIMIT {Read}
+        """;
+
+    /// <summary>The Level I ones, for a caller served them, with the descriptions of <see cref="LevelOneSql"/>; a code without one is not in effect.</summary>
+    internal static readonly string LevelOneGroupSql =
+        $"""
+        WITH {LevelOneOnDate},
+        {Grouped}
+        SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
+          'group' AS Matched, 0::float8 AS Score, NULL::text AS Best, {Files}, b.name AS MedicareGroup
+        FROM (SELECT * FROM named WHERE code < 'A') b {LevelOneDescriptions}
+        WHERE coalesce(a.long, a.medium, a.short, c.long, c.short) IS NOT NULL
+          AND (@about::text IS NULL OR concat_ws(' ', a.long, a.medium, a.short, c.long, c.short) ~* @about)
+        ORDER BY b.place, b.name, b.code LIMIT {Read}
+        """;
+
+    /// <summary>The parameters of <see cref="GroupSql"/>.</summary>
+    internal static object GroupParameters(string q, DateOnly date) =>
+        new { words = ServiceGroups.Words(q), groups = ServiceGroups.Of(q).ToArray(), about = ServiceGroups.About(q), date, levelOne = LevelOneDatasets };
 
     /// <summary>The datasets whose files describe Level I codes (CPT-02).</summary>
     public static readonly string[] LevelOneDatasets = ["clinical-lab", "physician-fee-schedule"];

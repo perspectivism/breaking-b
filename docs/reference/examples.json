@@ -30,6 +30,7 @@
               }
             ],
             "matchedDescription": null,
+            "medicareGroup": null,
             "notPricedByMedicare": false
           }
         ],
@@ -71,6 +72,7 @@
               }
             ],
             "matchedDescription": null,
+            "medicareGroup": null,
             "notPricedByMedicare": false
           }
         ],
@@ -7885,6 +7887,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "service-groups",
+            "title": "Medicare service groups (RBCS)",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://data.cms.gov/data.json"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "vaccine-administration",
             "title": "Vaccine administration rates",
             "version": 1,
@@ -8328,6 +8342,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "service-groups",
+            "title": "Medicare service groups (RBCS)",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -9860,6 +9886,7 @@
               "matchedDescription": null
             },
             "matched": "words",
+            "medicareGroup": null,
             "notPricedByMedicare": false
           }
         ],
@@ -9899,6 +9926,7 @@
               "matchedDescription": null
             },
             "matched": "words",
+            "medicareGroup": null,
             "notPricedByMedicare": false
           }
         ],

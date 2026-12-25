@@ -299,7 +299,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         await using var client = await ConnectAsync("mcp-searcher");
         var found = await CallAsync(client, "search_codes", new { q = "folding walker", date = "2026-05-01" });
         var item = found.GetProperty("items")[0];
-        Assert.Equal(["code", "matched", "notPricedByMedicare", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["code", "matched", "medicareGroup", "notPricedByMedicare", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal("E0135", item.GetProperty("code").GetString());
         Assert.False(item.GetProperty("notPricedByMedicare").GetBoolean());
         Assert.Equal("Synthetic walker, folding", item.GetProperty("sourceText").GetProperty("description").GetString());

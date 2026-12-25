@@ -115,7 +115,9 @@ public sealed class FirstRunTests
         // up (EDI-01), and so are the hospitals (PS-06).
         bench.Cms.Json(ProviderTaxonomySourceTests.Catalog, ProviderTaxonomySourceTests.CatalogOf(
             ProviderTaxonomySourceTests.Entry("Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", "2026-08-24", ProviderTaxonomySourceTests.Csv("2026-08/a/Crosswalk_August_2026.csv")),
-            ProviderTaxonomySourceTests.Entry("Hospital Enrollments : 2026-11-01", "2026-11-12", ProviderTaxonomySourceTests.Csv("2026-11/b/Hospital_Enrollments_2026.11.12.csv"))));
+            ProviderTaxonomySourceTests.Entry("Hospital Enrollments : 2026-11-01", "2026-11-12", ProviderTaxonomySourceTests.Csv("2026-11/b/Hospital_Enrollments_2026.11.12.csv")),
+            ProviderTaxonomySourceTests.Entry(ServiceGroupSourceTests.Title, "2026-09-28", ProviderTaxonomySourceTests.Csv(ServiceGroupSourceTests.Path))));
+        bench.Cms.Csv("https://data.cms.gov/sites/default/files/" + ServiceGroupSourceTests.Path, ServiceGroupSourceTests.Taxonomy());
         bench.Cms.Csv("https://data.cms.gov/sites/default/files/2026-08/a/Crosswalk_August_2026.csv", System.Text.Encoding.UTF8.GetBytes(
             ProviderTaxonomySourceTests.Header + "\r\n" + string.Concat(Enumerable.Range(1, 400).Select(i => $"50,Nurse Practitioner,SYN-NP-{i},Synthetic\r\n"))));
         bench.Cms.Csv("https://data.cms.gov/sites/default/files/2026-11/b/Hospital_Enrollments_2026.11.12.csv", IppsSourceTests.Enrollments(

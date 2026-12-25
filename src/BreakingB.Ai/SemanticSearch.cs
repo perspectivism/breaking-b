@@ -104,7 +104,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
         var closest = near.Concat(licensed).OrderBy(n => n.Distance).ThenBy(n => n.Item.Code, StringComparer.Ordinal).ToList();
         return found with
         {
-            Items = Fuse(found.Items, closest),
+            Items = Fuse(found.Items, closest, q),
             More = found.More || found.Items.Select(i => i.Code).Union(closest.Select(n => n.Item.Code)).Count() > SearchService.Most,
         };
     }
@@ -164,10 +164,13 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
         WHERE distance <= @Farthest
         """;
 
-    /// <summary>Exact and prefix matches keep the lead; the rest are ranked by both lists, each code once.</summary>
-    internal static IReadOnlyList<SearchItem> Fuse(IReadOnlyList<SearchItem> text, IReadOnlyList<Near> near)
+    /// <summary>
+    /// Exact and prefix matches keep the lead, as do the codes of a service group asked for by an everyday name; the rest
+    /// are ranked by both lists, each code once.
+    /// </summary>
+    internal static IReadOnlyList<SearchItem> Fuse(IReadOnlyList<SearchItem> text, IReadOnlyList<Near> near, string q)
     {
-        var lead = text.Where(i => i.Matched is "exact" or "prefix").ToList();
+        var lead = text.Where(i => i.Matched is "exact" or "prefix" || SearchService.Leads(i, q)).ToList();
         var scores = new Dictionary<string, (double Score, SearchItem Item)>();
         void Add(SearchItem item, int rank) =>
             scores[item.Code] = scores.TryGetValue(item.Code, out var seen) ? (seen.Score + Score(rank), seen.Item) : (Score(rank), item);

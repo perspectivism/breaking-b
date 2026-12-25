@@ -70,6 +70,10 @@ type Found =
       />
       <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
         @for (item of items(); track item.code; let i = $index) {
+          @if (heading(i); as group) {
+            <!-- Each option says its group too, since a listbox's options are all that is read out. -->
+            <li role="presentation" class="group">Medicare group: {{ group }}</li>
+          }
           <!-- Options take no focus: the box keeps it, and arrow keys and Enter choose (WAI-ARIA combobox pattern). -->
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
           <li
@@ -81,6 +85,9 @@ type Found =
           >
             <span class="code">{{ item.code }}</span>
             <span class="text">{{ descriptions.primary(item) }}</span>
+            @if (item.medicareGroup; as group) {
+              <span class="visually-hidden">Medicare group: {{ group }}</span>
+            }
             @if (item.matchedDescription; as matched) {
               <span class="matched">matched: “{{ matched }}”</span>
             }
@@ -162,6 +169,12 @@ export class CodeSearch {
     const found = this.found();
     return found.kind === 'done' ? found.items : [];
   });
+  /** The Medicare group's name above the first of its codes, for codes found by it (SRCH-01). */
+  protected heading(index: number): string | null {
+    const group = this.items()[index].medicareGroup ?? null;
+    return index > 0 && group === this.items()[index - 1].medicareGroup ? null : group;
+  }
+
   protected readonly more = computed(() => {
     const found = this.found();
     return found.kind === 'done' && found.more;

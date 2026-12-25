@@ -10027,16 +10027,18 @@ export interface components {
       description: null | string;
       /** @description Every distinct description, the primary first, each once (DESC-02, DESC-05). */
       descriptions?: components['schemas']['DescriptionItem'][];
-      /** @description exact, prefix, words, similar or meaning (semantic, when AI is available). */
+      /** @description exact, prefix, group (by the CMS service group in medicareGroup), words, similar or meaning (semantic, when AI is available). */
       matched: string;
       /** @description The description that matched, when it is not the primary one (DESC-03). */
       matchedDescription?: null | string;
+      /** @description For a code found by its CMS service group (SRCH-01): the group's name, from CMS's Restructured BETOS Classification System. Null otherwise. */
+      medicareGroup?: null | string;
       /** @description For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it, shown as "Not priced by Medicare"; it is never estimated (CPT-03). False otherwise. */
       notPricedByMedicare?: boolean;
       shortDescription: null | string;
     };
     SearchResponse: {
-      /** @description At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first. */
+      /** @description At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as "office visit", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first. */
       items: components['schemas']['SearchItem'][];
       /** @description For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. */
       load?: null | string[];

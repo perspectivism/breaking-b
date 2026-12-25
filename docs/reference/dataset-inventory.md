@@ -38,6 +38,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [physician-fee-schedule](#physician-fee-schedule)
 - [provider-taxonomy](#provider-taxonomy)
 - [seasonal-vaccines](#seasonal-vaccines)
+- [service-groups](#service-groups)
 - [vaccine-administration](#vaccine-administration)
 - [zcta-county](#zcta-county)
 - [zip-locality](#zip-locality)
@@ -1260,6 +1261,30 @@ Seasonal vaccine payment limits.
 | `Notes` | `notes` | text | blank is missing |
 
 Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
+
+## service-groups
+
+Medicare service groups (RBCS).
+
+| | |
+| --- | --- |
+| Listed on | <https://data.cms.gov/data.json> |
+| Link text | `Restructured BETOS Classification System : (?<year>20(2[1-9]\|[3-9]\d))-(?<month>\d{2})-\d{2}` |
+| File | one plain text file, not a ZIP archive |
+| Terms | [Read 2026-12-25](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Definition | version 1 |
+
+`.+\.csv`, separated by commas, tabs or `|`, fills `ref.service_group`. Service dates: from the month its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS_Cd` | `code` | code |  |
+| `RBCS_Cat_Desc` | `category` | text |  |
+| `RBCS_Subcat_Desc` | `subcategory` | text |  |
+| `RBCS_Family_Desc` | `family` | text | `No RBCS Family` is not applicable |
+
+Not used: `Alt_Assignment_Method`, `First_RBCS_Release_Year`, `HCPCS_Cd_Add_Dt`, `HCPCS_Cd_End_Dt`, `RBCS_Analysis_End_Dt`, `RBCS_Analysis_Start_Dt`, `RBCS_Cat`, `RBCS_Cat_Subcat`, `RBCS_FamNumb`, `RBCS_Id`, `RBCS_Id_Ever_Reassigned`, `RBCS_Major_Ind`.
 
 ## vaccine-administration
 

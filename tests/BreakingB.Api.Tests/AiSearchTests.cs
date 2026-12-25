@@ -438,7 +438,8 @@ public sealed class AiSearchTests : IAsyncLifetime
                 new(Item("E0135", "meaning"), 0.1),
                 new(SearchService.Item("A0428", "Synthetic long text", "Synthetic other words", "meaning", longMatched: false), 0.2),
                 new(Item("E0100", "meaning"), 0.3),
-            ]);
+            ],
+            "synthetic");
 
         Assert.Equal(["E0100", "E0135", "A0428"], fused.Select(i => i.Code));
         Assert.Equal(["prefix", "similar", "meaning"], fused.Select(i => i.Matched));

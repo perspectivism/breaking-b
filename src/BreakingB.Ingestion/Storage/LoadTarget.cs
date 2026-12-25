@@ -397,6 +397,14 @@ public sealed class LoadTarget
             new("rate", ColumnKind.Amount),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        // The group CMS puts each code in, for code search (SRCH-01); no price reads it.
+        new("service_group",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("category", ColumnKind.Text),
+            new("subcategory", ColumnKind.Text),
+            new("family", ColumnKind.Text, Optional: true),
+        ]),
         new("zcta_county",
         [
             new("zcta", ColumnKind.Text, Key: true, Optional: true),

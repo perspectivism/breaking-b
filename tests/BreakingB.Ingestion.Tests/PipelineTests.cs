@@ -529,6 +529,19 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 
+    // It would let Level I rows in without the license page of the file (ADR 0073).
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "ING-17")]
+    public async Task An_edit_cannot_put_a_datasets_Level_I_rows_under_the_license_of_other_files()
+    {
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = System.Text.RegularExpressions.Regex.Replace(Repository.Source("part-b-drugs"), @"(?m)^version: \d+$", "version: 99")
+            .Replace("  levelOne: present\n", "  levelOne: present\n  amaLicense: true\n", StringComparison.Ordinal);
+        Assert.Contains("amaLicense", yaml, StringComparison.Ordinal);
+        Assert.Contains("amaLicense", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "ING-17")]
     public async Task Edit_to_an_unofficial_page_is_refused()

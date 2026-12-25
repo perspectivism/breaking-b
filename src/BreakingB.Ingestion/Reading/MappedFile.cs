@@ -31,6 +31,9 @@ public sealed class MappedFile
     // Columns a spread names by a Level I code, left out without a license (CPT-09).
     private readonly List<int> _withheld = [];
     private readonly bool _spreadsCodes;
+
+    // The column of the mapping's row condition.
+    private int? _where;
     private readonly int _headerRow;
     private readonly bool _mayHoldLevelOne;
     private readonly IReadOnlyList<string[]>? _sheet;
@@ -105,6 +108,16 @@ public sealed class MappedFile
         {
             if (seen is not null && !seen.Add(string.Join('\u001f', cells.Select(c => c.Trim()))))
             {
+                continue;
+            }
+
+            if (_mapping.Where is { } where && !Meets(cells))
+            {
+                if (!where.Others.Contains(Condition(cells)))
+                {
+                    throw new ContentException($"{Member}, row {row}: {where.Column} is neither {where.Is} nor {string.Join(" nor ", where.Others)}.");
+                }
+
                 continue;
             }
 
@@ -317,11 +330,16 @@ public sealed class MappedFile
     private void WriteFilteredCsv(TextWriter writer)
     {
         var keep = _columns.Values.Concat(_spread.Select(s => s.Column)).ToHashSet();
+        if (_where is { } condition)
+        {
+            keep.Add(condition);
+        }
+
         var dates = _mapping.Dates.Text is { } text ? SourceDefinition.Pattern(text) : null;
         IEnumerable<string> Keep(string[] cells, int i) =>
             i == _headerRow - 1 ? cells.Select((c, column) => _withheld.Contains(column) ? string.Empty : c)
             : i < _headerRow ? cells.Select(c => dates?.Match(Clean(c)) is { Success: true } match ? match.Value : string.Empty)
-            : IsLevelTwo(cells) && Takes(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
+            : IsLevelTwo(cells) && Takes(cells) && Meets(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
             : [];
 
         Csv.Write(writer, Rows().Select(Keep));
@@ -512,6 +530,10 @@ public sealed class MappedFile
         _ => !IsDental(cells) || _keepDental,
     };
 
+    private string Condition(string[] cells) => _where is { } column && column < cells.Length ? cells[column].Trim() : string.Empty;
+
+    private bool Meets(string[] cells) => _mapping.Where is not { } where || Condition(cells) == where.Is;
+
     private bool IsLevelTwo(string[] cells) =>
         _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier)
             .All(f => Cell(cells, f.Key) is var text && (IsLevelTwo(f.Value.Type, text) || ((f.Value.BlankIsNone || f.Value.BlankIsMissing) && text.Length == 0)));
@@ -624,6 +646,18 @@ public sealed class MappedFile
             else
             {
                 missing.Add(field.Column!);
+            }
+        }
+
+        if (_mapping.Where is { } where)
+        {
+            if (Indexes(normalized, Normalize(where.Column)).ToList() is [var condition] && used.Add(condition))
+            {
+                _where = condition;
+            }
+            else
+            {
+                missing.Add(where.Column);
             }
         }
 

@@ -59,6 +59,12 @@ public static class DefinitionStore
             throw new InvalidDataException("An edit cannot mark the files free of Level I content; a mapping pack can.");
         }
 
+        // It lets Level I rows in without the license page CMS shows for a file's path (ADR 0073).
+        if (definition.Terms.AmaLicense && !active.Definition.Terms.AmaLicense)
+        {
+            throw new InvalidDataException("An edit cannot add terms.amaLicense; a mapping pack can.");
+        }
+
         // What no column name confirms is the project's mapping packs' to set: an edit could otherwise give a contractor's
         // fees another contractor's number, or read a file by position so that no change of its columns is noticed.
         if (Positional(definition).Except(Positional(active.Definition)).Any())

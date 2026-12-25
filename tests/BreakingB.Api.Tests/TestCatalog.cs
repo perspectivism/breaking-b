@@ -32,6 +32,41 @@ public static class TestCatalog
     }
 
     /// <summary>
+    /// A published release of CMS's service groups with seven Level II codes in the groups CMS puts them in, added to the code
+    /// set of <see cref="CodesAsync"/> with synthetic descriptions, and the caller's codes, built from their shape.
+    /// </summary>
+    public static async Task ServiceGroupsAsync(NpgsqlDataSource database, params (string Code, string Family)[] others)
+    {
+        (string Code, string Family)[] rows =
+        [
+            ("G0380", "Emergency Department E&M"), ("G0463", "Hospital Outpatient E&M - Facility Fee"),
+            ("G2082", "Office E&M - Established"), ("G2212", "Office E&M - Established"),
+            ("G0008", "Vaccine Administration"), ("G0009", "Vaccine Administration"), ("Q2039", "Vaccine Product"), .. others,
+        ];
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', code, NULL, long, '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', n
+            FROM (VALUES ('G0380', 'Synthetic emergency care, level 1', 11), ('G0463', 'Synthetic clinic care, an office visit in a hospital', 12),
+              ('G2082', 'Synthetic care with a supervised drug', 13), ('G2212', 'Synthetic prolonged office care', 14),
+              ('G0008', 'Synthetic giving of an influenza vaccine', 15), ('G0009', 'Synthetic giving of a pneumococcal vaccine', 16),
+              ('Q2039', 'Synthetic influenza vaccine', 17)) v(code, long, n);
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('service-groups', 'Synthetic service groups', now());
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+            VALUES ('00000000-0000-7000-8000-000000000061', 'service-groups', 'Synthetic', 2025, 'https://data.cms.gov/data.json', 'https://data.cms.gov/g.csv',
+              'published', '[2025-07-01,)', now(), now());
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            VALUES ('00000000-0000-7000-8000-000000000062', '00000000-0000-7000-8000-000000000061', 'g.csv', 'https://data.cms.gov/data.json',
+              'https://data.cms.gov/g.csv', repeat('7', 64), 10, 'download', '00000000-0000-7000-8000-000000000010', now());
+            INSERT INTO ref.service_group (release_id, service_dates, code, category, subcategory, family, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000061', '[2025-07-01,)', code, 'E&M', 'Synthetic Subcategory', family, '{}', '00000000-0000-7000-8000-000000000062', 'g.csv', n
+            FROM unnest(@codes, @families) WITH ORDINALITY v(code, family, n);
+            """,
+            new { codes = rows.Select(r => r.Code).ToArray(), families = rows.Select(r => r.Family).ToArray() });
+    }
+
+    /// <summary>
     /// A published physician fee schedule release for 2026 whose relative value file gave one dental code, built here
     /// from its shape, a description (CPT-11); and, when <paramref name="licensed"/>, an Admin's ADA confirmation.
     /// The code and its description are made up.

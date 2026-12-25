@@ -1651,6 +1651,27 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((gaf > (0)::numeric))`
 - `CHECK ((rate >= (0)::numeric))`
 
+### ref.service_group
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `category` | text | yes |  |
+| `subcategory` | text | yes |  |
+| `family` | text |  |  |
+| `search_words` | tsvector |  | `generated: to_tsvector('english'::regconfig, translate(((COALESCE(family, ''::text) \|\| ' '::text) \|\| subcategory), '/'::text, ' '::text))` |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `INDEX btree (release_id)`
+- `INDEX gin (search_words)`
+
 ### ref.zcta_county
 
 | Column | Type | Required | Default |

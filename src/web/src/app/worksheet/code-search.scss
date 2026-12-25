@@ -60,6 +60,19 @@ li[aria-selected="true"] {
   background: var(--color-highlight);
 }
 
+// The name of a group of services, above the codes found by it.
+.group {
+  display: block;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
 .load {
   display: block;
   border-top: 1px solid var(--color-line);

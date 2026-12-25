@@ -1,0 +1,55 @@
+dataset: service-groups
+version: 1
+title: Medicare service groups (RBCS)
+# CMS's Restructured BETOS Classification System (RBCS): for each HCPCS code, the group of services it belongs to, such as
+# "Office E&M - New". Code search finds codes by it, so an everyday name such as "office visit" lists them (SRCH-01,
+# ADR 0073); no price uses it. The dataset's own page on data.cms.gov lists no file links, so it is read from the site's
+# Data Catalog Vocabulary (DCAT) catalog, as the taxonomy crosswalk is (ADR 0043).
+landingPages:
+  - https://data.cms.gov/data.json
+catalog: dcat
+links:
+  text: 'Restructured BETOS Classification System : (?<year>20(2[1-9]|[3-9]\d))-(?<month>\d{2})-\d{2}'
+  name: "Medicare service groups {year}-{month}"
+download: { minimumBytes: 100000, maximumBytes: 50000000, format: text }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-25
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  # The file lists Level I codes, so it is not offered for download.
+  mayServeFile: false
+  # The catalog marks the file a government work and shows no license page with it, but its codes include Level I ones: they
+  # are kept only while the AMA license accepted for CMS's other files holds.
+  levelOne: present
+  amaLicense: true
+# Checked against the release CMS posted in September 2026: one header row, each assignment of a code to a group with the
+# dates it held, and a mark on the code's latest one, the only one read. A code CMS put in no family has only a subcategory.
+files:
+  - table: service_group
+    member: '.+\.csv'
+    format: csv
+    dates: { linkMonthOnward: true }
+    where: { column: RBCS_Latest_Assignment, is: "1", others: ["0"] }
+    fields:
+      code: { column: HCPCS_Cd, type: code }
+      category: { column: RBCS_Cat_Desc, type: text }
+      subcategory: { column: RBCS_Subcat_Desc, type: text }
+      family:
+        { column: RBCS_Family_Desc, type: text, notApplicable: No RBCS Family }
+    ignore:
+      - Alt_Assignment_Method
+      - First_RBCS_Release_Year
+      - HCPCS_Cd_Add_Dt
+      - HCPCS_Cd_End_Dt
+      - RBCS_Analysis_End_Dt
+      - RBCS_Analysis_Start_Dt
+      - RBCS_Cat
+      - RBCS_Cat_Subcat
+      - RBCS_FamNumb
+      - RBCS_Id
+      - RBCS_Id_Ever_Reassigned
+      - RBCS_Major_Ind

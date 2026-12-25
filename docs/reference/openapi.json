@@ -15372,7 +15372,7 @@
           },
           "matched": {
             "type": "string",
-            "description": "exact, prefix, words, similar or meaning (semantic, when AI is available)."
+            "description": "exact, prefix, group (by the CMS service group in medicareGroup), words, similar or meaning (semantic, when AI is available)."
           },
           "descriptions": {
             "type": "array",
@@ -15387,6 +15387,13 @@
               "string"
             ],
             "description": "The description that matched, when it is not the primary one (DESC-03)."
+          },
+          "medicareGroup": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a code found by its CMS service group (SRCH-01): the group\u0027s name, from CMS\u0027s Restructured BETOS Classification System. Null otherwise."
           },
           "notPricedByMedicare": {
             "type": "boolean",
@@ -15407,7 +15414,7 @@
             "items": {
               "$ref": "#/components/schemas/SearchItem"
             },
-            "description": "At most 20, the best matches: the exact code, codes that start with the text, descriptions that start with it, descriptions with its words, near spellings, then matches by meaning alone. Each group is in code order, except those by meaning, closest first."
+            "description": "At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as \u0022office visit\u0022, descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first."
           },
           "next": {
             "type": [
