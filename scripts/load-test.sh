@@ -56,11 +56,18 @@ export Archive__Directory="$work/archive"
 mkdir -p "$Archive__Directory"
 dotnet "$work/worker/BreakingB.Worker.dll" migrate >"$work/migrate.log" 2>&1
 
-port=$((20000 + RANDOM % 40000))
-base="http://127.0.0.1:$port"
-ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="$base" \
+# On a port the system gives it, which its log names.
+ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="http://127.0.0.1:0" \
   dotnet "$work/api/BreakingB.Api.dll" >"$work/api.log" 2>&1 &
 pids+=("$!")
+base=""
+for _ in $(seq 120); do
+  base="$(sed -n 's/.*Now listening on: \(http:[^"]*\)".*/\1/p' "$work/api.log" | head -1)"
+  [ -n "$base" ] && break
+  kill -0 "$!" 2>/dev/null || break
+  sleep 0.5
+done
+[ -n "$base" ] || { echo "load-test: the API did not start:" >&2; tail -n 20 "$work/api.log" >&2; exit 1; }
 scripts/dev/smoke.sh check "$base" >"$work/smoke.log" 2>&1 || { cat "$work/smoke.log" >&2; exit 1; }
 
 log "loading public CMS data (ingest check)"

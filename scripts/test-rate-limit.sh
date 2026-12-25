@@ -40,30 +40,34 @@ trap cleanup EXIT
 export ConnectionStrings__Database="$TEST_DATABASE_CONNECTION_STRING"
 dotnet "$worker" migrate >"$work/migrate.log" 2>&1 || { echo "test-rate-limit: migrate failed:" >&2; sed 's/^/  | /' "$work/migrate.log" >&2; exit 1; }
 
-# start N: one API process on a free loopback port; its URL goes to urls[N].
+# start N: one API process on a loopback port the system gives it, so none is taken already.
 urls=()
 start() {
-  local port
-  port=$((20000 + RANDOM % 40000))
-  ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="http://127.0.0.1:$port" \
+  ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="http://127.0.0.1:0" \
     RateLimits__PersonPerMinute="$limit" dotnet "$api" >"$work/api-$1.log" 2>&1 &
   pids+=("$!")
-  urls[$1]="http://127.0.0.1:$port"
 }
+# ready N: waits for process N; its URL, which its log names, goes to urls[N].
 ready() {
+  local url
   for _ in $(seq 120); do
-    curl -fsS -o /dev/null "$1/health/ready" 2>/dev/null && return 0
+    url="$(sed -n 's/.*Now listening on: \(http:[^"]*\)".*/\1/p' "$work/api-$1.log" | head -1)"
+    if [ -n "$url" ] && curl -fsS -o /dev/null "$url/health/ready" 2>/dev/null; then
+      urls[$1]="$url"
+      return 0
+    fi
+    kill -0 "${pids[$1 - 1]}" 2>/dev/null || break
     sleep 0.5
   done
-  echo "test-rate-limit: $1 did not start:" >&2
-  tail -20 "$work"/api-*.log >&2
+  echo "test-rate-limit: process $1 did not start:" >&2
+  tail -n 20 "$work/api-$1.log" >&2
   return 1
 }
 
 start 1
 start 2
 for n in 1 2; do
-  ready "${urls[$n]}"
+  ready "$n"
   if ! scripts/dev/smoke.sh check "${urls[$n]}" >"$work/smoke-$n.log" 2>&1; then
     echo "test-rate-limit: smoke check failed on ${urls[$n]}:" >&2
     cat "$work/smoke-$n.log" >&2
@@ -81,7 +85,7 @@ for attempt in 1 2 3; do
   scripts/dev/smoke.sh rate-limit "$identity" "$half" "$half" fresh "${urls[1]}" "${urls[2]}" >"$work/phase1.log" 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
     start 3
-    ready "${urls[3]}"
+    ready 3
     # Still phase 1's minute, or the result is open (exit 3) and the attempt repeats.
     window="$(sed -n 's/^minute //p' "$work/phase1.log" | head -1)"
     scripts/dev/smoke.sh rate-limit "$identity" $((limit + 10)) $((limit - half)) "$window" "${urls[@]:1:3}" >"$work/phase2.log" 2>&1 || rc=$?
