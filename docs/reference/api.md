@@ -6503,7 +6503,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `setupComplete` | boolean | yes | Whether an Admin has finished first-run setup (ADM-10). |
 | `heldReleases` | integer |  | For an Admin, how many held releases need them (ING-14), without those checked again by themselves; 0 for anyone else. |
 | `openNotices` | integer |  | For an Admin, how many notices about anything but a held release are open (ING-07); 0 for anyone else. |
-| `ai` | [AiOffer](#aioffer) |  |  |
+| `ai` | [AiOffer](#aioffer) |  | Which AI features the web app offers. |
 | `licensesToAccept` | integer |  | For an Admin, how many licenses could not be read during setup and can be accepted now (ADM-10); 0 for anyone else. |
 
 ### Addresses
@@ -6559,7 +6559,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `dataRead` | boolean | yes | Whether this server has read the data it prices with. False for the first moments after it starts: until then datasets and availablePricingDates are empty, whatever is loaded. |
 | `lastCheckedAt` | string (date-time) | yes | When a dataset was last checked for new files; null before the first check. |
 | `onHold` | [HeldRelease](#heldrelease)[] | yes | Releases on hold that need an Admin, by dataset: the ones the warnings count. |
-| `fileCheck` | [FileCheck](#filecheck) |  |  |
+| `fileCheck` | [FileCheck](#filecheck) |  | The last check for new files an Admin asked for (ADM-06); null when nobody has. |
 
 ### AiLine
 
@@ -6643,7 +6643,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `answer` | [AnswerSentence](#answersentence)[] | yes |  |
 | `citations` | [CitationBody](#citationbody)[] | yes | Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed. |
 | `noSource` | boolean | yes | True when no CMS source supports an answer. |
-| `priceAgain` | [WhatIfBody](#whatifbody) |  |  |
+| `priceAgain` | [WhatIfBody](#whatifbody) |  | A price with changed inputs the answer needed, from the engine, with its own breakdown. |
 | `model` | string |  |  |
 | `promptVersion` | string | yes |  |
 
@@ -6879,7 +6879,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `label` | string | yes | CMS's label, quoted from the record layout; null when CMS publishes none for the code. |
 | `text` | string | yes | What the indicator means here, in plain language. |
-| `source` | [SourceBody](#sourcebody) | yes |  |
+| `source` | [SourceBody](#sourcebody) | yes | Where the label comes from; null when CMS publishes none. |
 | `notCovered` | boolean | yes | Whether the label says Medicare does not cover the code. |
 
 ### CptBody
@@ -6888,7 +6888,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `mode` | string | yes | The mode in force: none, download or upload. None while no acceptance for the chosen mode holds. |
 | `chosen` | string | yes | The mode the Admin chose. |
-| `license` | [LicenseText](#licensetext) | yes |  |
+| `license` | [LicenseText](#licensetext) | yes | CMS's license text as last read, verbatim, with its SHA-256; null until Breaking B has read it. |
 | `accepted` | [Acceptance](#acceptance) | yes |  |
 | `withdrawn` | string | yes | Why the acceptance no longer holds, when it does not. |
 | `statements` | map of string[] | yes | The confirmations each mode needs, exactly as an acceptance must repeat them. |
@@ -6955,7 +6955,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `paused` | boolean |  | Whether scheduled checks skip the dataset. |
 | `autoPublish` | boolean |  | As above, for this dataset. |
 | `yearsBack` | integer |  | As above, for this dataset. |
-| `bounds` | [PublicationBounds](#publicationbounds) |  |  |
+| `bounds` | [PublicationBounds](#publicationbounds) |  | As above, for this dataset. Some have limits of their own, measured on past releases: an extreme share of 2 for hospital outpatient and surgical center rates, 5 for the hospital outpatient rule, and 4 for Part B drugs, whose large-change share is 15. |
 
 ### DatasetsResponse
 
@@ -7049,7 +7049,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `rule` | string | yes | The edit family's rule, as in the rule coverage list. |
 | `table` | string | yes | The table it comes from, which names the setting. |
 | `text` | [ReasonBody](#reasonbody) | yes | What the edit says, or why it is not known. |
-| `source` | [SourceBody](#sourcebody) | yes |  |
+| `source` | [SourceBody](#sourcebody) | yes | The row it comes from; null when there is none. |
 | `primaries` | string[] | yes | An add-on code's primary codes as CMS lists them; empty where the Medicare contractor decides. |
 | `notes` | [ReasonBody](#reasonbody)[] | yes | What may be missing from it. |
 
@@ -7292,7 +7292,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `reason` | string | yes |  |
 | `choices` | string[] | yes |  |
 | `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
-| `indicator` | [FactBody](#factbody) |  |  |
+| `indicator` | [FactBody](#factbody) |  | The published value that made the rule apply to the code, with its source, when one did. |
 | `default` | string |  | The value pricing uses when the input is left empty, such as 1 for units; null when there is none. |
 
 ### JobBody
@@ -7356,9 +7356,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `line` | integer | yes |  |
 | `fields` | [LineFields](#linefields) | yes |  |
-| `original` | [LineFields](#linefields) | yes |  |
-| `flag` | [LineFlag](#lineflag) | yes |  |
-| `restriction` | [LineFlag](#lineflag) | yes |  |
+| `original` | [LineFields](#linefields) | yes | The values first read, when a review edit changed them. |
+| `flag` | [LineFlag](#lineflag) | yes | Why the line needs review, or null. |
+| `restriction` | [LineFlag](#lineflag) | yes | Why the line stays out of pricing, or null (EDI-07): it cannot be priced as it was read, or it counts minutes for a code not paid by them, or the reverse, until review changes the code. The worksheet leaves such a line out. |
 
 ### JobLineEdit
 
@@ -7459,7 +7459,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `choices` | [LicenseChoiceBody](#licensechoicebody)[] | yes | The licenses to accept; empty to save only the rest, under the CPT license in force. |
-| `channels` | [CptChannels](#cptchannels) |  |  |
+| `channels` | [CptChannels](#cptchannels) |  | Where CPT content is served from now on; without it, nothing changes. |
 | `aiUse` | [AiUseBody](#aiusebody)[] |  | Each AI use of CPT content confirmed. All is saved, or nothing is. |
 
 ### LicenseHeld
@@ -7521,7 +7521,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `session` | string |  | A label; lines that share one were in the same session. |
 | `setting` | string |  | facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. |
 | `qpStatus` | string |  | unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10). |
-| `suppliedRate` | [SuppliedRateBody](#suppliedratebody) |  |  |
+| `suppliedRate` | [SuppliedRateBody](#suppliedratebody) |  | A rate to use where Breaking B has none (ENG-13). |
 | `uploadMarked` | string[] |  | The fields that came from an upload (WS-05). |
 
 ### LineBodyResult
@@ -7530,13 +7530,13 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
 | `input` | [LineBody](#linebody) | yes | The line as entered. |
-| `unavailable` | [ReasonBody](#reasonbody) |  |  |
+| `unavailable` | [ReasonBody](#reasonbody) |  | Why there is no estimate at all; null when there is one. |
 | `dateBasis` | [DateBasisBody](#datebasisbody) | yes |  |
-| `coverage` | [CoverageBody](#coveragebody) |  |  |
+| `coverage` | [CoverageBody](#coveragebody) |  | CMS's coverage indicator for the code, as general reference information; it changes no amount. Null when the code was not found. |
 | `codeSource` | [SourceBody](#sourcebody) |  |  |
 | `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes | The dates of service this line can be priced on, when it cannot be on the one asked for (ENG-11). |
 | `attention` | [AttentionBody](#attentionbody)[] | yes | What to do about a line with no estimate, with next steps. |
-| `data` | [CatalogStateBody](#catalogstatebody) |  |  |
+| `data` | [CatalogStateBody](#catalogstatebody) |  | The state of loading the data the line needs, when it is not loaded (ING-23). |
 | `estimates` | [EstimateBody](#estimatebody)[] | yes | One per payment system that applies, side by side (RES-01). |
 
 ### LineChecks
@@ -7584,7 +7584,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `optional` | [InputBody](#inputbody)[] | yes |  |
 | `unavailable` | [ReasonBody](#reasonbody) | yes |  |
 | `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes |  |
-| `coverage` | [CoverageBody](#coveragebody) |  |  |
+| `coverage` | [CoverageBody](#coveragebody) |  | CMS's coverage indicator on the date of service, as general reference information; null when the code was not found (CODE-06). |
 | `edits` | [EditFactBody](#editfactbody)[] | yes | The code's own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07). |
 
 ### LineReason
@@ -7675,7 +7675,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `contractorName` | string | yes | The company that is that contractor, from CMS's list of them; null for a number the list does not explain. |
 | `locality` | string | yes | The Medicare locality's number. |
 | `area` | string | yes | For ambulances: urban, rural or super_rural. |
-| `reason` | [ReasonBody](#reasonbody) | yes |  |
+| `reason` | [ReasonBody](#reasonbody) | yes | Why it was not found, from the reason-code catalog. |
 | `nearby` | [NearbyZip](#nearbyzip)[] | yes | Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. |
 
 ### LookupApprovalBody
@@ -7686,7 +7686,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `status` | string | yes | pending, confirmed or expired. |
 | `expiresAt` | string (date-time) | yes |  |
 | `preview` | [LookupResponse](#lookupresponse) | yes | What would be sent, as the person sees it before confirming. |
-| `outcome` | [LookupResponse](#lookupresponse) | yes |  |
+| `outcome` | [LookupResponse](#lookupresponse) | yes | The outcomes, once confirmed and run. |
 
 ### LookupBackendBody
 
@@ -7701,7 +7701,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `approved` | boolean |  | Send true only after showing the preview to the user and getting their approval for exactly these lines and fields. Without it, the response is the preview and nothing is sent. |
-| `request` | [PriceRequestBody](#pricerequestbody) |  |  |
+| `request` | [PriceRequestBody](#pricerequestbody) |  | The lines, as sent to /price. Needed for description and rate lookups. |
 | `items` | [LookupItemBody](#lookupitembody)[] |  | The lines and fields to look up, at most 50. |
 
 ### LookupFieldBody
@@ -7830,7 +7830,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `fills` | string[] | yes | What it fills: rate, code, description or, for webLookup, priceReference. |
 | `parameter` | string |  | The request member to set. |
 | `value` | string |  | The value to set: the date, for referenceDate; the payment system the rate is for, for suppliedRate. |
-| `request` | [RequestBody](#requestbody) |  |  |
+| `request` | [RequestBody](#requestbody) |  | The request to send, for load. |
 
 ### OfferBody
 
@@ -7994,7 +7994,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `referenceDates` | [AcceptedDateBody](#accepteddatebody)[] |  | Reference dates accepted from an earlier result's offer, one per set of lines (ENG-12). |
 | `bundleId` | string |  | Replay a result with the data it was priced with: the bundleId it returned. |
 | `compareDates` | string (date)[] |  | Two dates to price every line on, as if each were its date of service, returned as comparison (EXP-07). |
-| `dateRange` | [DateRangeBody](#daterangebody) |  |  |
+| `dateRange` | [DateRangeBody](#daterangebody) |  | Price every line on each day in the range where its estimate can change, returned as comparison (EXP-07). At most ten years. |
 
 ### PriceResponse
 
@@ -8008,11 +8008,11 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `lines` | [LineBodyResult](#linebodyresult)[] | yes | The lines priced for their dates of service. |
 | `totals` | [TotalBody](#totalbody)[] | yes |  |
 | `labels` | [ReasonBody](#reasonbody)[] | yes | About the whole encounter, such as "For priced lines only". |
-| `provisional` | [EncounterBody](#encounterbody) |  |  |
-| `supplied` | [EncounterBody](#encounterbody) |  |  |
+| `provisional` | [EncounterBody](#encounterbody) |  | The lines priced as of the reference dates the request accepted (ENG-12). |
+| `supplied` | [EncounterBody](#encounterbody) |  | The lines priced with the rates the request supplied (ENG-13), beside the default result. |
 | `refusedRates` | [LineReason](#linereason)[] | yes | Why a line's supplied rate was not used. |
-| `offer` | [OfferBody](#offerbody) |  |  |
-| `comparison` | [ComparisonBody](#comparisonbody) |  |  |
+| `offer` | [OfferBody](#offerbody) |  | The reference dates the caller could accept, one per set of linked lines (ENG-12). |
+| `comparison` | [ComparisonBody](#comparisonbody) |  | The lines priced on the dates or range the request asked to compare (EXP-07). |
 | `externalFindings` | value[] | yes | Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04). |
 
 ### ProblemDetails
@@ -8041,7 +8041,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `question` | string |  | Up to 500 characters, about the estimate in request. Send question or questionId, not both. |
 | `questionId` | string |  | A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. |
-| `request` | [PriceRequestBody](#pricerequestbody) |  |  |
+| `request` | [PriceRequestBody](#pricerequestbody) |  | The body sent to /price. Refused if any input is upload-marked. |
 | `bundleId` | string |  | The bundleId the result returned, so the answer explains that result. |
 | `line` | string |  | The line to ask about; needed when the request is too large to send whole. |
 | `findingId` | string (uuid) |  | A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04). |
@@ -8055,7 +8055,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `release` | string | yes |  |
 | `verified` | boolean | yes | Whether the amount was found in official data. |
 | `title` | string |  | For cmsDataset and contractorDataset: the dataset's name. |
-| `effective` | [DateRangeBody](#daterangebody) |  |  |
+| `effective` | [DateRangeBody](#daterangebody) |  | For cmsDataset and contractorDataset: the dates of service the release is effective for, around the one priced. |
 
 ### ReadySpan
 
@@ -8193,7 +8193,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `comparedWith` | string | yes | The release it is compared with; null when there is none to compare with. |
 | `comparedWithLater` | boolean | yes | Whether that release starts later, as when none in use starts before this one: before is then the later release's amount. |
 | `largest` | [AmountChangeBody](#amountchangebody)[] | yes | The amounts that moved the most dollars first, one for each code or group. |
-| `removed` | [RemovedBody](#removedbody) | yes |  |
+| `removed` | [RemovedBody](#removedbody) | yes | What the release no longer has, when its checks warn that much is gone; null otherwise. |
 | `withoutCpt` | boolean | yes | Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). |
 | `page` | string (uri) | yes | The publisher's page that lists the release. |
 
@@ -8503,7 +8503,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `line` | string |  |  |
 | `name` | string |  | For policy and rule: the parameter or rule. |
 | `title` | string |  | For file: the dataset's name. For policy: the source document's title. |
-| `effective` | [DateRangeBody](#daterangebody) |  |  |
+| `effective` | [DateRangeBody](#daterangebody) |  | For file: the dates of service the release is effective for, around the one priced. |
 | `method` | string |  | For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount. |
 | `url` | string (uri) |  |  |
 | `retrieved` | string (date) |  |  |
@@ -8669,7 +8669,7 @@ string (binary)
 | `nextSteps` | [NextStepBody](#nextstepbody)[] | yes |  |
 | `data` | [CatalogStateBody](#catalogstatebody) |  |  |
 | `offer` | [OfferBody](#offerbody) |  |  |
-| `coverage` | [CoverageBody](#coveragebody) |  |  |
+| `coverage` | [CoverageBody](#coveragebody) |  | The code's CMS coverage indicator, as on a priced line (CODE-06); null when the code is not in the code file. |
 | `refusedRates` | [LineReason](#linereason)[] |  | Supplied rates that were not used, each with the reason, as on a priced response (ENG-13); empty when none was refused. |
 
 ### ValueBody

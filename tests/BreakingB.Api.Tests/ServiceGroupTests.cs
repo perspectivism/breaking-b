@@ -60,6 +60,11 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
     [InlineData("office visit prolonged", new[] { "G2212" })]
     [InlineData("office visit prol", new[] { "G2212" })]
     [InlineData("supervised drug office visits", new[] { "G2082" })]
+    // Half a word beyond its stem, "inject", and beside a whole one.
+    [InlineData("office visit injectab", new[] { "G2082" })]
+    [InlineData("office visit supervised injectabl", new[] { "G2082" })]
+    [InlineData("office visit prolonged injectabl", new[] { "G2082", "G2212" })]
+    [InlineData("office visit wit", new[] { "G2082", "G2212" })]
     [InlineData("er visit level 1", new[] { "G0380" })]
     [InlineData("er visit level 10", new[] { "G0380" })]
     [InlineData("office visit with the", new[] { "G2082", "G2212" })]
@@ -67,6 +72,8 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
     [InlineData("flu shot giving", new[] { "G0008" })]
     [InlineData("flu shot high dose", new[] { "G0008", "Q2039" })]
     [InlineData("tablet er", new string[0])]
+    [InlineData("flu test", new string[0])]
+    [InlineData("flu shto", new[] { "G0008", "Q2039" })]
     public async Task A_word_beside_an_everyday_name_narrows_its_codes_and_never_to_none(string q, string[] codes) =>
         Assert.Equal(codes, (await SearchAsync(q)).Where(i => i.Matched == "group").Select(i => i.Code));
 
@@ -82,13 +89,17 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
             INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
             SELECT c.release_id, c.service_dates, v.code, NULL, v.long, c.added, '{}', c.artifact_id, 'h.txt', v.n
             FROM ref.hcpcs_code c, (VALUES ('V9001', 'Synthetic infusion, per visit', 9001), ('V9002', 'Synthetic standard wheelchair', 9002),
-              ('V9003', 'Synthetic chair with a wheel', 9003)) v(code, long, n) WHERE c.code = 'E0100'
+              ('V9003', 'Synthetic chair with a wheel', 9003), ('V9004', 'Wheelchair, synthetic', 9004), ('V9005', 'Wheel chair part, for a wheel or a chair', 9005)) v(code, long, n) WHERE c.code = 'E0100'
             """);
         try
         {
             Assert.Equal(("G0380", "group", Emergency), Assert.Single(await SearchAsync("er visit")));
             Assert.Contains(("V9001", "words", null), await SearchAsync("per visit"));
-            Assert.Equal([("V9002", "words", null), ("V9003", "words", null)], await SearchAsync("wheel chair"));
+            // Those CMS writes as one word are listed as that word finds them, and so they are before it is all typed.
+            string[] asOne = [.. (await SearchAsync("wheelchair")).Select(i => i.Code)];
+            Assert.Equal(["V9004", "V9002"], asOne);
+            Assert.Equal(["V9004", "V9005", "V9002", "V9003"], (await SearchAsync("wheel chair")).Select(i => i.Code));
+            Assert.Equal(asOne, (await SearchAsync("wheel chai")).Where(i => i.Matched == "words").Select(i => i.Code));
         }
         finally
         {
@@ -98,13 +109,14 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
 
     [Theory]
     [Trait("Req", "SRCH-02")]
-    [InlineData("wheel chair", "wheel chair or wheelchair")]
-    [InlineData("power wheel  chair", "power wheel  chair or powerwheel chair or power wheelchair")]
-    [InlineData("wheelchair", "wheelchair")]
-    [InlineData("wheel or chair", "wheel or chair")]
-    [InlineData("\"wheel chair\"", "\"wheel chair\"")]
-    [InlineData("level 3 care", "level 3 care")]
-    public void Two_plain_words_are_also_looked_for_as_one(string q, string looked) => Assert.Equal(looked, SearchService.OrJoined(q));
+    [InlineData("wheel chair", new[] { "wheelchair:*" })]
+    [InlineData("wheel ch", new[] { "wheelch" })]
+    [InlineData("power wheel  chair", new[] { "powerwheel & chair:*", "power & wheelchair:*" })]
+    [InlineData("wheelchair", new string[0])]
+    [InlineData("wheel or chair", new string[0])]
+    [InlineData("\"wheel chair\"", new string[0])]
+    [InlineData("level 3 care", new string[0])]
+    public void Two_plain_words_are_also_looked_for_as_one(string q, string[] looked) => Assert.Equal(looked, SearchService.Joined(q).Select(j => j.Query));
 
     // CMS groups every vaccine together, so a shot is the codes of those groups that name it: giving it, then the vaccines.
     [Theory]
@@ -137,6 +149,8 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
             [Factory.Code(1), Factory.Code(2), "G2212"],
             (await search.CodesAsync("office visit prolonged", day, levelOne: true)).Items.Select(i => i.Code).Order(StringComparer.Ordinal));
         Assert.Equal("level & 3", ServiceGroups.Besides("er visit level 3"));
+        Assert.Null(ServiceGroups.Besides("flu sh"));
+        Assert.Equal("high:*", ServiceGroups.Besides("flu high"));
 
         // The third is in a group and has no description on the date, so it is not in effect.
         Assert.DoesNotContain(served.Items, i => i.Code == Factory.Code(3));

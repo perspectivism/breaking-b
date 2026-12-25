@@ -59,7 +59,7 @@ public static class AdminData
                 ('rate_ambulance: extreme amounts', '0 of 8 amounts more than doubled or halved.', 'info')) AS c (name, detail, severity))
             INSERT INTO release.notice (kind, dataset_id, release_id, message, sent_at)
             SELECT 'findings', 'ambulance', id,
-              '2028 Synthetic is in use, and far more of it changed than usual. Nothing is on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.', now()
+              '2028 Synthetic is in use, and far more of it changed than usual. It is not on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.', now()
             FROM published;
             """);
         await connection.ExecuteAsync(

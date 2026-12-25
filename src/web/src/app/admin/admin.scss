@@ -255,8 +255,9 @@ button.steady {
     padding-inline: var(--space-4);
   }
 
+  // Its longest ending: files in use, files on hold and sets that could not be checked.
   .check-now .check-text {
-    min-height: 2lh;
+    min-height: 3lh;
   }
 
   .check-now .clamp {
@@ -266,7 +267,7 @@ button.steady {
 
 @media (width < 30rem) {
   .check-now .check-text {
-    min-height: 3lh;
+    min-height: 4lh;
   }
 
   .said {

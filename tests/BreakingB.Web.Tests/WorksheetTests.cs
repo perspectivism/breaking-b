@@ -401,17 +401,19 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Claim restored." })).ToBeVisibleAsync();
         await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
 
-        // By keyboard: Enter on Clear, then Enter twice on Undo.
+        // By keyboard: Enter on Clear, then Enter twice on Undo. The second comes 200 ms later by the page's own clock, since
+        // a busy computer can take longer than a double press to send it from here.
         await page.WaitForTimeoutAsync(600);
         await clear.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await Expect(undo).ToBeFocusedAsync();
         await page.WaitForTimeoutAsync(600);
+        await undo.EvaluateAsync(
+            "b => { window.pressedAgain = new Promise(done => b.addEventListener('click', () => setTimeout(() => { const on = document.activeElement; on.click(); done(on.id); }, 200), { once: true })); }");
         await page.Keyboard.PressAsync("Enter");
+        Assert.Equal("clear-worksheet", await page.EvaluateAsync<string>("() => window.pressedAgain"));
+        await page.WaitForTimeoutAsync(200);
         await Expect(clear).ToBeFocusedAsync();
-        await page.WaitForTimeoutAsync(200);
-        await page.Keyboard.PressAsync("Enter");
-        await page.WaitForTimeoutAsync(200);
         await Expect(Code(page, 2)).ToHaveValueAsync(Cane);
 
         // The first edit after Undo moves nothing above the settings: the note's row stays.
@@ -1385,6 +1387,53 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await which.GetByRole(AriaRole.Button, new() { Name = "Not sure: show both" }).First.ClickAsync();
             await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
             await Expect(page.Locator("#setting")).ToHaveValueAsync("");
+
+            // Once the only line it decides has an answer of its own, the claim's answer changes nothing and is not asked (ADJ-10).
+            await Expect(which.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true })).ToHaveAttributeAsync("aria-pressed", "true");
+            await own.SelectOptionAsync("qp");
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-estimate-set").First).ToContainTextAsync("$62.00");
+            await Expect(office).ToBeVisibleAsync();
+            await Expect(which.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true })).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // Why a line has no rate stands while the clinician's percentage is typed, so nothing jumps under the pointer (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-08")]
+    public async Task A_line_without_a_rate_still_says_why_while_the_percentage_is_typed()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(1280);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, PhysicianService);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, Cane);
+            await page.GetByLabel("Line 2 date of service").FillAsync("2019-05-01");
+            var why = page.Locator(".line").Nth(1).GetByText("are not loaded", new() { Exact = false }).First;
+            await Expect(why).ToBeVisibleAsync();
+            var mips = page.GetByLabel("Merit-based Incentive Payment System (MIPS) adjustment, percent");
+            await mips.FocusAsync();
+            const string At = "e => e.getBoundingClientRect().top";
+            var before = await mips.EvaluateAsync<double>(At);
+            foreach (var key in "-2.25")
+            {
+                await mips.PressAsync(key.ToString());
+                // At once, and after the rates have been asked for again.
+                Assert.Equal(before, await mips.EvaluateAsync<double>(At), 1.0);
+                await Expect(why).ToBeVisibleAsync();
+                await page.WaitForTimeoutAsync(450);
+                Assert.Equal(before, await mips.EvaluateAsync<double>(At), 1.0);
+                await Expect(why).ToBeVisibleAsync();
+            }
         }
         finally
         {

@@ -523,9 +523,12 @@ export class EstimateSet {
     const stays = (field: 'setting' | 'qpStatus', answers: readonly string[]) =>
       decided.has(field) &&
       (this.store.inFlight() || answers.includes(ws[field])) &&
-      [...this.store.needs().values()].some(
-        (n) => typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === field),
-      );
+      ws.lines.some((line) => {
+        const inputs = this.store.needs().get(line.key)?.inputs;
+        // A line with an answer of its own does not take the claim's (ADJ-10).
+        const own = field === 'qpStatus' && line.qpStatus !== '';
+        return !own && typeof inputs === 'object' && inputs.optional.some((i) => i.input === field);
+      });
     return {
       place: this.open().place || stays('setting', ['facility', 'nonFacility']),
       status: this.open().status || stays('qpStatus', ['qp', 'notQp']),

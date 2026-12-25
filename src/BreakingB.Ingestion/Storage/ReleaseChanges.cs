@@ -32,8 +32,8 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
     /// <param name="levelOne">Whether the caller is shown Level I codes (CPT-10). Dental codes are never listed (CPT-11).</param>
     public static async Task<ReleaseChanges?> ReadAsync(NpgsqlConnection connection, Guid release, bool levelOne)
     {
-        var known = await connection.QuerySingleOrDefaultAsync<(string Dataset, DateOnly? From, string Page)?>(
-            "SELECT dataset_id, lower(service_dates), landing_url FROM release.release WHERE id = @release AND status = 'published'", new { release });
+        var known = await connection.QuerySingleOrDefaultAsync<(string Dataset, DateOnly? From, string Page, bool Part)?>(
+            "SELECT dataset_id, lower(service_dates), landing_url, part_of IS NOT NULL FROM release.release WHERE id = @release AND status = 'published'", new { release });
         if (known is not { } r)
         {
             return null;
@@ -60,11 +60,15 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
         var fewer = await connection.QueryAsync<string>(
             "SELECT DISTINCT split_part(check_name, ':', 1) FROM release.validation_result WHERE release_id = @release AND check_name LIKE '%: rows' AND severity IN ('critical', 'warning') ORDER BY 1",
             new { release });
+        // Compared with a whole, a part misses only its own rows; an earlier revision of it is that part alone.
+        var part = r.Part && !await connection.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT FROM release.release e JOIN release.release t ON e.name = t.name WHERE t.id = @release AND e.id = ANY (@before))",
+            new { release, before = before.Select(b => b.Id).ToArray() });
         RemovedRows? removed = null;
         foreach (var target in fewer.Select(LoadTarget.Find))
         {
-            var gone = (await connection.QueryAsync<Gone>(GoneSql(target), new { release, before = before.Select(b => b.Id).ToArray(), levelOne, most = Most }, commandTimeout: 0)).ToList();
-            var (count, of) = await connection.QuerySingleAsync<(long, long)>(GoneCountSql(target), new { release, before = before.Select(b => b.Id).ToArray() }, commandTimeout: 0);
+            var gone = (await connection.QueryAsync<Gone>(GoneSql(target, part), new { release, before = before.Select(b => b.Id).ToArray(), levelOne, most = Most }, commandTimeout: 0)).ToList();
+            var (count, of) = await connection.QuerySingleAsync<(long, long)>(GoneCountSql(target, part), new { release, before = before.Select(b => b.Id).ToArray() }, commandTimeout: 0);
             removed = new RemovedRows((removed?.Count ?? 0) + count, (removed?.Of ?? 0) + of, [.. (removed?.Items ?? []).Concat(gone.Select(g => Item(target, g.Keys))).Take(Most)]);
         }
 
@@ -119,10 +123,11 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
 
     // The rows of the release before that this one has no more, as the row check counts them. Where the release before was loaded
     // without CPT codes there are none of them to miss; dental codes are left out (CPT-11).
-    private static string GoneFrom(LoadTarget target) =>
+    private static string GoneFrom(LoadTarget target, bool part) =>
         $"""
         FROM ref.{target.Table} o
         WHERE o.release_id = ANY (@before) {(target.Keys.Contains("code") ? "AND o.code !~ '^D[0-9]{4}$'" : "")}
+          {(part ? $"AND {Validation.OfPart(target, $"ref.{target.Table} WHERE release_id = @release", "o.")}" : "")}
         """;
 
     private static string Missing(LoadTarget target) =>
@@ -130,13 +135,13 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
 
     private static string KeysOf(LoadTarget target) => string.Join(", ", Keys(target).Select(k => $"coalesce(o.{k.Name}::text, '')"));
 
-    private static string GoneCountSql(LoadTarget target) =>
-        $"SELECT count(*) FILTER (WHERE gone), count(*) FROM (SELECT DISTINCT ON ({KeysOf(target)}) {Missing(target)} AS gone {GoneFrom(target)}) r";
+    private static string GoneCountSql(LoadTarget target, bool part) =>
+        $"SELECT count(*) FILTER (WHERE gone), count(*) FROM (SELECT DISTINCT ON ({KeysOf(target)}) {Missing(target)} AS gone {GoneFrom(target, part)}) r";
 
-    private static string GoneSql(LoadTarget target)
+    private static string GoneSql(LoadTarget target, bool part)
     {
         var levelOne = target.Columns.Where(c => c.Key && c.Kind is ColumnKind.Code or ColumnKind.Modifier).Select(c => $"coalesce(o.{c.Name}, '') ~ '^[0-9]'").DefaultIfEmpty("false");
-        return $"SELECT DISTINCT ARRAY[{KeysOf(target)}] AS Keys {GoneFrom(target)} AND {Missing(target)} AND (@levelOne OR NOT ({string.Join(" OR ", levelOne)})) ORDER BY 1 LIMIT @most";
+        return $"SELECT DISTINCT ARRAY[{KeysOf(target)}] AS Keys {GoneFrom(target, part)} AND {Missing(target)} AND (@levelOne OR NOT ({string.Join(" OR ", levelOne)})) ORDER BY 1 LIMIT @most";
     }
 
     private static List<TargetColumn> Keys(LoadTarget target) => [.. target.Columns.Where(c => c is { Key: true, Window: false })];
@@ -152,14 +157,15 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
 
     // The code first, as a biller reads it, then its modifiers and where it applies.
     private static string Item(LoadTarget target, string[] keys) =>
-        string.Join(", ", Keys(target).Zip(keys).Where(k => k.Second.Length > 0)
+        string.Join(", ", Keys(target).Zip(keys).Where(k => k.Second.Length > 0 && !(k.First.Name == "note" && k.Second == "none"))
             .OrderBy(k => k.First.Kind switch { ColumnKind.Code => 0, ColumnKind.Modifier => 1, _ => 2 })
             .Select(k => k.First.Kind switch
             {
                 ColumnKind.Code => k.Second,
                 ColumnKind.Modifier => $"modifier {k.Second}",
                 _ when k.First.Name == "apc" => $"APC {k.Second}",
-                _ when k.First.Name is "note" or "state" => k.Second,
+                _ when k.First.Name == "note" => k.Second switch { "facility" => "facility rate", "opps_cap" => "capped at the outpatient amount", var note => Words(note) },
+                _ when k.First.Name == "state" => k.Second,
                 _ => $"{Words(k.First.Name)} {k.Second}",
             }));
 

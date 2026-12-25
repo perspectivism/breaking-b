@@ -49,18 +49,18 @@ public static class TestCatalog
             INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
             SELECT '00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', code, NULL, long, '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', n
             FROM (VALUES ('G0380', 'Synthetic emergency care, level 1', 11), ('G0463', 'Synthetic clinic care, an office visit in a hospital', 12),
-              ('G2082', 'Synthetic care with a supervised drug', 13), ('G2212', 'Synthetic prolonged office care', 14),
+              ('G2082', 'Synthetic care with a supervised injectable drug', 13), ('G2212', 'Synthetic prolonged office care', 14),
               ('G0008', 'Synthetic giving of an influenza vaccine', 15), ('G0009', 'Synthetic giving of a pneumococcal vaccine', 16),
               ('Q2039', 'Synthetic influenza vaccine', 17)) v(code, long, n);
             INSERT INTO release.dataset (id, title, checked_at) VALUES ('service-groups', 'Synthetic service groups', now());
             INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
             VALUES ('00000000-0000-7000-8000-000000000061', 'service-groups', 'Synthetic', 2025, 'https://data.cms.gov/data.json', 'https://data.cms.gov/g.csv',
-              'published', '[2025-07-01,)', now(), now());
+              'published', '[2025-07-01,9999-12-31)', now(), now());
             INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
             VALUES ('00000000-0000-7000-8000-000000000062', '00000000-0000-7000-8000-000000000061', 'g.csv', 'https://data.cms.gov/data.json',
               'https://data.cms.gov/g.csv', repeat('7', 64), 10, 'download', '00000000-0000-7000-8000-000000000010', now());
             INSERT INTO ref.service_group (release_id, service_dates, code, category, subcategory, family, not_applicable, artifact_id, source_member, source_row)
-            SELECT '00000000-0000-7000-8000-000000000061', '[2025-07-01,)', code, 'E&M', 'Synthetic Subcategory', family, '{}', '00000000-0000-7000-8000-000000000062', 'g.csv', n
+            SELECT '00000000-0000-7000-8000-000000000061', '[2025-07-01,9999-12-31)', code, 'E&M', 'Synthetic Subcategory', family, '{}', '00000000-0000-7000-8000-000000000062', 'g.csv', n
             FROM unnest(@codes, @families) WITH ORDINALITY v(code, family, n);
             """,
             new { codes = rows.Select(r => r.Code).ToArray(), families = rows.Select(r => r.Family).ToArray() });

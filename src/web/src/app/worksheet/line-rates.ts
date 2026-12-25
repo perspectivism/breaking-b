@@ -40,6 +40,14 @@ export type LineRate =
     }
   | { readonly kind: 'failed' };
 
+/** A line's rate, with the line and the claim's settings it was asked for. */
+interface Answer {
+  readonly line: string;
+  readonly settings: string;
+  readonly code: string;
+  readonly rate: LineRate;
+}
+
 /** How long after the last keystroke rates are asked for, in milliseconds. */
 const pause = 350;
 /** The most rates of one payment system a line shows, which it keeps room for; more show as their range. */
@@ -121,9 +129,7 @@ export class LineRates {
   private readonly store = inject(WorksheetStore);
   private readonly loads = inject(Loads);
   /** By line key, with what it was asked for: a line changed since shows none until its answer comes. */
-  private readonly answers = signal<
-    ReadonlyMap<string, { asked: string; code: string; rate: LineRate }>
-  >(new Map());
+  private readonly answers = signal<ReadonlyMap<string, Answer>>(new Map());
   /** Medicare's files the lines' claim still waits for, in a sentence; empty when it waits for none (ENG-14). */
   readonly waitsFor = signal('');
   private readonly tries = signal(0);
@@ -132,16 +138,9 @@ export class LineRates {
   private readonly asked = computed(() => {
     const ws = this.store.worksheet();
     // The charge changes what Medicare pays, never its rate, so typing it asks nothing.
-    const lines = ws.lines
-      .map((l): LineDraft => ({
-        ...l,
-        charge: '',
-        suppliedRate: '',
-        rateSystem: '',
-        rateFinding: '',
-      }))
+    const lines = asLines(ws)
       // Price claim asks for a ZIP code first; until then a line without one has no rate of its own to show.
-      .filter((l) => ready(ws, l) && !(this.store.wantsZip() && l.zip.trim() === ''))
+      .filter((l) => !(this.store.wantsZip() && l.zip.trim() === ''))
       .filter(() => this.store.unknownPlace() === null);
     const body = request({ ...ws, lines, deductible: {} });
     const asks = { ...body.body, include: [] };
@@ -166,6 +165,7 @@ export class LineRates {
         return;
       }
       const wants = untracked(() => this.signatures());
+      const asking = (key: string) => wants.get(key) ?? { line: '', settings: '' };
       // Asked again by itself while files come in, so the rate and Price claim are there as soon as they can be.
       const wait = (what: string): void => {
         this.waitsFor.set(what);
@@ -189,12 +189,7 @@ export class LineRates {
                 [...ids].flatMap(([key, id]) => {
                   const line = byId.get(id);
                   return line
-                    ? [
-                        [
-                          key,
-                          { asked: wants.get(key) ?? '', code: codeOf(line), rate: ratesOf(line) },
-                        ] as const,
-                      ]
+                    ? [[key, { ...asking(key), code: codeOf(line), rate: ratesOf(line) }] as const]
                     : [];
                 }),
               ),
@@ -212,12 +207,7 @@ export class LineRates {
             wait(waiting ? (why ?? '') : '');
             last = rate.kind === 'none' ? text : '';
             this.answers.set(
-              new Map(
-                [...ids.keys()].map((key) => [
-                  key,
-                  { asked: wants.get(key) ?? '', code: '', rate },
-                ]),
-              ),
+              new Map([...ids.keys()].map((key) => [key, { ...asking(key), code: '', rate }])),
             );
           },
         });
@@ -256,8 +246,25 @@ export class LineRates {
     return new Map(
       [...ids].map(([key, id]) => {
         const line = { ...lines.get(id), id: '' };
-        return [key, JSON.stringify(line) + settings + String(loaded)];
+        return [key, { line: JSON.stringify(line) + String(loaded), settings }];
       }),
+    );
+  });
+
+  /** What each line would be asked for but for the clinician's percentage, which is not whole yet. */
+  private readonly unfinished = computed(() => {
+    const ws = this.store.worksheet();
+    if (problems({ ...ws, lines: [], deductible: {} }).every((p) => p.field !== 'mipsPercent')) {
+      return new Map<string, string>();
+    }
+    const lines = asLines({ ...ws, mipsPercent: '' });
+    const { ids, body } = request({ ...ws, lines, deductible: {} });
+    const byId = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
+    return new Map(
+      [...ids].map(([key, id]) => [
+        key,
+        JSON.stringify({ ...byId.get(id), id: '' }) + String(this.loads.loaded()),
+      ]),
     );
   });
 
@@ -267,10 +274,25 @@ export class LineRates {
     const codes = new Map(
       this.store.worksheet().lines.map((l) => [l.key, l.code.trim().toUpperCase()]),
     );
-    return new Map(
-      [...this.signatures()].map(([key, asked]) => {
+    // Why a line has no rate stands while something else is typed, such as the clinician's percentage: only the line itself
+    // or newly loaded files change it, so nothing moves meanwhile (DSN-09).
+    const stands = (key: string, line: string): boolean => {
+      const answer = answers.get(key);
+      return answer?.rate.kind === 'none' && !answer.rate.waiting && answer.line === line;
+    };
+    const unfinished = [...this.unfinished()].flatMap(([key, line]) => {
+      const answer = answers.get(key);
+      return answer && stands(key, line) ? [[key, answer.rate] as const] : [];
+    });
+    return new Map<string, LineRate>([
+      ...unfinished,
+      ...[...this.signatures()].map(([key, asked]): [string, LineRate] => {
         const answer = answers.get(key);
-        if (answer?.asked === asked) {
+        if (
+          answer &&
+          (stands(key, asked.line) ||
+            (answer.line === asked.line && answer.settings === asked.settings))
+        ) {
           return [
             key,
             answer.rate.kind === 'failed'
@@ -279,10 +301,23 @@ export class LineRates {
           ];
         }
         const same = answer?.rate.kind === 'rates' && answer.code === codes.get(key);
-        return [key, { kind: 'loading', before: same ? (answer.rate as Rates) : null }];
+        return [key, { kind: 'loading', before: same ? answer.rate : null }];
       }),
-    );
+    ]);
   });
+}
+
+/** The lines that can be priced as they stand, with what decides Medicare's rate and nothing else. */
+function asLines(ws: Worksheet): LineDraft[] {
+  return ws.lines
+    .map((l): LineDraft => ({
+      ...l,
+      charge: '',
+      suppliedRate: '',
+      rateSystem: '',
+      rateFinding: '',
+    }))
+    .filter((l) => ready(ws, l));
 }
 
 function codeOf(line: Line): string {

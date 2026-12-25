@@ -167,6 +167,42 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         Assert.Equal(4, await _bench.QueryAsync<long>(InUse));
     }
 
+    // A new year's file for one locality is compared with that locality of the year before, not with all of them: the others'
+    // rows are neither missing from it nor counted (ING-13, ADM-04).
+    [Fact]
+    [Trait("Req", "ING-13")]
+    [Trait("Req", "ADM-04")]
+    public async Task A_locality_of_a_new_year_is_compared_with_the_same_locality_only()
+    {
+        string[] codes = ["G0480", "G0481", "G0482", "R0070"];
+        void Publish(int year, string locality, params string[] rows) =>
+            _bench.Cms.File($"https://medicare.fcso.com/data/fees/{year}/mpfsdb-fl{locality}-c-{year}.zip", Files.Zip(
+                ($"mpfsdb-fl{locality}-c-{year}.txt", ContractorSourceTests.Text([.. rows.Select(c => ContractorSourceTests.Row("", c, "", "12.34"))])),
+                ("padding", new byte[100_000])));
+        _bench.Cms.Page(ContractorSourceTests.Page, "<main>" + string.Concat(from year in Enumerable.Range(2026, 2)
+                                                                             from locality in Enumerable.Range(3, 2)
+                                                                             select $"""<p>Loc 0{locality} <a href="/data/fees/{year}/mpfsdb-fl0{locality}-c-{year}.zip">Download</a></p>""") + "</main>");
+        Publish(2026, "03", codes);
+        Publish(2026, "04", codes);
+        Publish(2027, "03", "R0070");
+        Publish(2027, "04", codes);
+        await AcceptTermsAsync();
+        await _bench.CheckAsync();
+
+        async Task<(string, string)> RowsAsync(string locality) => await _bench.QueryAsync<(string, string)>(
+            "SELECT v.detail, v.severity FROM release.validation_result v JOIN release.release r ON r.id = v.release_id WHERE r.name = @name AND v.check_name = 'rate_contractor: rows'",
+            new { name = $"First Coast contractor-priced fees 2027, Florida locality {locality}" });
+        Assert.Equal(("0 rows added and 0 removed, of 4.", "info"), await RowsAsync("04"));
+        Assert.Equal(("0 rows added and 3 removed, of 4.", "critical"), await RowsAsync("03"));
+
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var changes = (await BreakingB.Ingestion.Storage.ReleaseChanges.ReadAsync(
+            connection, await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name LIKE '%2027%03'"), levelOne: false))!;
+        Assert.Equal("First Coast contractor-priced fees 2026, Florida", changes.ComparedWith);
+        Assert.Equal((3, 4), (changes.Removed!.Count, changes.Removed.Of));
+        Assert.Equal(["G0480, contractor 09102, locality 03", "G0481, contractor 09102, locality 03", "G0482, contractor 09102, locality 03"], changes.Removed.Items);
+    }
+
     // A year's localities are parts of one release: each locality's revision is compared with its own earlier revision,
     // not with the whole, and the localities listed after it do not replace it.
     [Fact]

@@ -114,6 +114,20 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
             }
         }
 
+        // A description taller than the list, as on a phone, still shows its code, whichever way it is reached.
+        await page.EvaluateAsync("() => { document.querySelector('#code-option-1').style.minHeight = document.querySelector('#code-results').clientHeight + 80 + 'px'; }");
+        foreach (var key in new[] { "ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp" })
+        {
+            await box.PressAsync(key);
+        }
+
+        await Expect(box).ToHaveAttributeAsync("aria-activedescendant", "code-option-1");
+        Assert.True(await page.EvaluateAsync<bool>(
+            "() => { const o = document.querySelector('#code-option-1').getBoundingClientRect(), l = document.querySelector('#code-results').getBoundingClientRect(); return o.top >= l.top - 1 && o.top < l.top + 4 && o.top >= 0 && o.top + 20 <= innerHeight; }"),
+            $"Its code is out of view at {width} px.");
+        await box.PressAsync("ArrowUp");
+        await box.PressAsync("ArrowUp");
+
         // Back at the first code, its group's name is in view above it.
         await box.PressAsync("ArrowDown");
         await Expect(page.GetByText("Medicare group: Synthetic Group").First).ToBeInViewportAsync();

@@ -57,6 +57,9 @@ internal static partial class ServiceGroups
     // Names of one word that mean something else beside other words: "tablet er" is extended release.
     private static readonly string[] OnlyAlone = ["em", "er", "visit"];
 
+    // Beside one of these, "flu" is the disease and not its vaccine.
+    private static readonly string[] Tests = ["antigen", "pcr", "swab", "test", "testing"];
+
     private static readonly FrozenDictionary<string, (string[] Groups, string? About)> ByName =
         Everyday.SelectMany(e => e.Names.Select(n => (Key: Key(n), e.Groups, About: (string?)null)))
             .Concat(Shots.SelectMany(s => s.Names.Select(n => (Key: Key(n), Groups: Vaccines, About: (string?)s.About))))
@@ -77,17 +80,34 @@ internal static partial class ServiceGroups
     /// descriptions that have them: a PostgreSQL text query, the last word, unless a number, taken as still being typed.
     /// Null when there are none.
     /// </summary>
-    internal static string? Besides(string q) =>
-        Name(q)?.Split(' ') is { } named && Tokens(q).Where(t => !named.Contains(t)).ToList() is { Count: > 0 } others
-            ? string.Join(" & ", others) + (others[^1].All(char.IsAsciiDigit) ? string.Empty : ":*")
-            : null;
+    internal static string? Besides(string q) => Others(q) is { Count: > 0 } others ? string.Join(" & ", others) + (Typing(q) is null ? string.Empty : ":*") : null;
+
+    /// <summary>The last of those words, unless a number, which may still be being typed; null when there is none.</summary>
+    internal static string? Typing(string q) => Others(q) is [.., var last] && !last.All(char.IsAsciiDigit) ? last : null;
+
+    /// <summary>The words before it, as a PostgreSQL text query; null when there are none.</summary>
+    internal static string? Settled(string q) => Others(q) is { Count: > 1 } others ? string.Join(" & ", others[..^1]) : null;
+
+    private static List<string> Others(string q)
+    {
+        if (Name(q)?.Split(' ') is not { } named)
+        {
+            return [];
+        }
+
+        // "flu sh" is on its way to the longer name "flu shot", so its last word narrows nothing.
+        List<string> others = [.. Tokens(q).Where(t => !named.Contains(t))];
+        return others is [var only] && Longer.Any(n => n.Words.Length == named.Length + 1 && named.All(n.Words.Contains) && n.Words.Except(named).Single().StartsWith(only, StringComparison.Ordinal))
+            ? []
+            : others;
+    }
 
     // The everyday name the search is, or else the longest one it holds.
     private static string? Name(string q)
     {
         var words = Tokens(q);
         var key = string.Join(' ', words.Order(StringComparer.Ordinal));
-        return ByName.ContainsKey(key) ? key : Longer.FirstOrDefault(n => n.Words.All(words.Contains)).Key;
+        return ByName.ContainsKey(key) ? key : Longer.FirstOrDefault(n => n.Words.All(words.Contains) && !(n.Key == "flu" && words.Any(Tests.Contains))).Key;
     }
 
     /// <summary>Whether the search asks for this group by an everyday name: such a match leads, as only the code itself does.</summary>

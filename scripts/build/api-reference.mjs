@@ -157,7 +157,8 @@ The examples ran against synthetic test data, so their amounts and descriptions 
       `\`${field}\``,
       typeOf(p),
       required.has(field) ? "yes" : "",
-      p.description ?? "",
+      // A field that may be null has its description beside the type it has otherwise.
+      p.description ?? p.oneOf?.find((v) => v.description)?.description ?? "",
     ]);
     out.push(
       rows.length

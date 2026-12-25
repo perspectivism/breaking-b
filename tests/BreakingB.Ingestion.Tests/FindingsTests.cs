@@ -49,7 +49,7 @@ public sealed class FindingsTests : IAsyncLifetime
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
         Assert.Equal(("0 rows added and 3 removed, of 5.", "critical"), await FindingAsync(Cy2027, "rate_ambulance: rows"));
         var notice = Assert.Single(await _bench.NoticesAsync());
-        Assert.StartsWith($"{Cy2027} is in use, and far more of it changed than usual. Nothing is on hold: ", notice, StringComparison.Ordinal);
+        Assert.StartsWith($"{Cy2027} is in use, and far more of it changed than usual. It is not on hold: ", notice, StringComparison.Ordinal);
 
         // A later check tells no one again.
         await _bench.CheckAsync();

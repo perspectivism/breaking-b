@@ -172,16 +172,14 @@ internal static class Validation
     }
 
     /// <param name="part">
-    /// Whether the release is one part of several. A part holds the rows of a range of the first key column, as CMS splits
-    /// its tables, so only the baseline's rows in that range are compared.
+    /// Whether the release is one part of several, so that only the baseline's rows of that part are compared (<see cref="OfPart"/>).
     /// </param>
     /// <param name="later">Whether the baseline starts after the release, which is then an earlier year loaded afterwards.</param>
     private static async Task<IEnumerable<CheckResult>> ChangesAsync(
         NpgsqlConnection connection, StagingTable table, Guid[] baseline, bool part, bool later, PublicationBounds bounds)
     {
         var target = table.Target;
-        var first = target.Keys.First();
-        var range = part ? $"AND {first} BETWEEN (SELECT min({first}) FROM {table.Name}) AND (SELECT max({first}) FROM {table.Name})" : "";
+        var ofPart = part ? $"AND {OfPart(target, table.Name)}" : "";
 
         // A release that keeps the Level I rows its baseline was loaded without (CPT-04) is compared on its other rows.
         // Dental rows, kept only while the ADA license holds (CPT-11), are left out on both sides.
@@ -205,7 +203,7 @@ internal static class Validation
             $"""
             SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
             FROM (SELECT {rowsOf} FROM {staged} s) n
-            FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range} {dental}) o ON {Same(target)}
+            FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {ofPart} {dental}) o ON {Same(target)}
             """,
             new { baseline },
             commandTimeout: 0);
@@ -251,6 +249,25 @@ internal static class Validation
                 string.Create(CultureInfo.InvariantCulture, $"{large:N0} of {total:N0} amounts moved more than {bounds.LargeChangePercent:0.##} percent."),
                 Findings.ForShare(large, total, bounds.LargeChangeShare, Findings.Warning)),
         ];
+    }
+
+    /// <summary>
+    /// The rows of the same part of another whole: those of the places this part has, where a table's rows are by place and
+    /// then by code, as a contractor's file for each locality; else those in this part's range of the first key column, as CMS
+    /// splits its tables of code pairs.
+    /// </summary>
+    /// <param name="rows">This part's rows, as they follow FROM.</param>
+    /// <param name="of">The other rows' alias, with its dot.</param>
+    internal static string OfPart(LoadTarget target, string rows, string of = "")
+    {
+        string[] places = [.. target.Columns.TakeWhile(c => c.Kind != ColumnKind.Code).Where(c => c is { Key: true, Window: false, Optional: false }).Select(c => c.Name)];
+        if (places.Length > 0 && target.Keys.Contains("code"))
+        {
+            return $"({string.Join(", ", places.Select(p => of + p))}) IN (SELECT {string.Join(", ", places)} FROM {rows})";
+        }
+
+        var first = target.Keys.First();
+        return $"{of}{first} BETWEEN (SELECT min({first}) FROM {rows}) AND (SELECT max({first}) FROM {rows})";
     }
 
     // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;

@@ -45,12 +45,10 @@ import type * as Rows from './rows';
         } @else {
           <input
             #file
+            hidden
             id="import-file"
             type="file"
             accept=".csv,text/csv"
-            class="visually-hidden"
-            tabindex="-1"
-            aria-hidden="true"
             (change)="picked($event)"
           />
           <p class="chosen">

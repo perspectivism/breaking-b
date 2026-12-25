@@ -38,7 +38,10 @@ import { DOCUMENT } from '@angular/common';
         <li>Rows with the same claim number, one after another, are priced as one claim.</li>
       } @else {
         <li>Each row needs a code. The rest can be empty.</li>
-        <li>An empty date of service or ZIP code uses the claim’s.</li>
+        <li>
+          An empty ZIP code uses the claim’s. An empty date of service uses the first line’s, or
+          today’s on an empty worksheet.
+        </li>
       }
       <li>Put a space between two modifiers. The charge is what you billed.</li>
       <li>The columns can be in any order. Any others are ignored.</li>

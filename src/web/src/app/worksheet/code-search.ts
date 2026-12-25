@@ -319,10 +319,22 @@ export class CodeSearch {
 
   /** Scrolls the list, and the page where the list runs past it, so what Enter would choose is in view. */
   private showActive(): void {
-    const option = `code-option-${String(this.active())}`;
-    afterNextRender(() => document.getElementById(option)?.scrollIntoView({ block: 'nearest' }), {
-      injector: this.injector,
-    });
+    const id = `code-option-${String(this.active())}`;
+    afterNextRender(
+      () => {
+        const option = document.getElementById(id);
+        const list = option?.closest('[role=listbox]');
+        if (option && list && option.offsetHeight > list.clientHeight) {
+          // Taller than the list, as on a phone: its code first, not the end of its description.
+          list.scrollTop +=
+            option.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop;
+          list.scrollIntoView({ block: 'nearest' });
+        } else {
+          option?.scrollIntoView({ block: 'nearest' });
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected lookUp(): void {

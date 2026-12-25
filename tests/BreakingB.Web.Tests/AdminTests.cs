@@ -1583,9 +1583,16 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await LookAsync(admin, "status-checking.png");
         await connection.ExecuteAsync("DELETE FROM release.dataset WHERE id IN ('synthetic-a', 'synthetic-b')");
 
-        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '1 new file is in use.' FROM ops.cpt_removal WHERE scope = 'check'");
-        await Expect(admin.GetByText("1 new file is in use.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await connection.ExecuteAsync("INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, '12 new files are in use and 10 are on hold. 11 sets could not be checked.' FROM ops.cpt_removal WHERE scope = 'check'");
+        await Expect(admin.GetByText("12 new files are in use and 10 are on hold.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Check for new files now" })).ToBeEnabledAsync();
+        // Nor as it ends, with the longest it says.
+        foreach (var width in Pages.Widths)
+        {
+            await admin.SetViewportSizeAsync(width, 800);
+            var now = (Below: await admin.EvaluateAsync<double>(Below), Button: await admin.EvaluateAsync<double>(Button));
+            Assert.True(Math.Abs(now.Below - before[width].Below) <= 1 && Math.Abs(now.Button - before[width].Button) <= 1, $"At {width} px at the end: {before[width]} became {now}.");
+        }
     }
 
     private async Task<IPage> OpenAsync(string path, int width = 1280)

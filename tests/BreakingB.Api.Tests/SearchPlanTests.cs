@@ -87,6 +87,7 @@ public sealed class SearchPlanTests : IAsyncLifetime
     [InlineData("V0123")]
     [InlineData("V01")]
     [InlineData("folding walker")]
+    [InlineData("wheel chair")]
     [InlineData("walkr")]
     public async Task Code_search_reads_indexes(string q)
     {
@@ -199,6 +200,7 @@ public sealed class SearchPlanTests : IAsyncLifetime
     [InlineData("exact")]
     [InlineData("prefix")]
     [InlineData("folding walker")]
+    [InlineData("wheel chair")]
     [InlineData("walkr")]
     public async Task Level_I_description_search_reads_indexes(string q)
     {

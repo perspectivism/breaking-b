@@ -76,6 +76,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Import CSV", Exact = true }).ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Choose CSV file" })).ToBeFocusedAsync();
         await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Example rows" })).ToContainTextAsync("NU KX");
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();

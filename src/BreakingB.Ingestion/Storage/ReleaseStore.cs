@@ -304,7 +304,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             {
                 release.Id,
                 release.DatasetId,
-                message = $"{release.Name} is in use, and far more of it changed than usual. Nothing is on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.",
+                message = $"{release.Name} is in use, and far more of it changed than usual. It is not on hold: see the biggest changes on the Releases page, and roll it back only if they look wrong.",
             },
             transaction);
 

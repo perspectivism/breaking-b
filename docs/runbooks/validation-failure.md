@@ -24,7 +24,7 @@ The alert resolves when the release is no longer held for validation.
 
 ## Critical findings
 
-A notice says a release is in use, and far more of it changed than usual (a critical finding): it removed more than half of a table's rows, or moved amounts by more than the extreme ratio. Nothing is on hold. On **Releases**, choose **In use, changed more than usual**, open the release and compare its biggest changes, and the items it no longer has, with CMS's file, one link away.
+A notice says a release is in use, and far more of it changed than usual (a critical finding): it removed more than half of a table's rows, or moved amounts by more than the extreme ratio. It is not on hold. On **Releases**, choose **In use, changed more than usual**, open the release and compare its biggest changes, and the items it no longer has, with CMS's file, one link away.
 
 - The change is what CMS published: **Dismiss this note**, or leave it.
 - The file was read wrong or CMS withdrew it: **Roll back**. The release before it is in use again at once.

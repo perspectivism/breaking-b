@@ -227,7 +227,7 @@ A release that fails a check is held: the file cannot be right as read.
 
 A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken.
 
-How much a release changes never holds it ([decision 0060](adr/0060-change-checks-report.md)). Each table's rows and amounts are compared with the release in use before it, or a revision with its own earlier revision in use, and each measurement gets a severity. An earlier year loaded after a later one, with no release in use before it, is compared with the later one; the rows the later year added are not removals, so they count only toward the critical limit:
+How much a release changes never holds it ([decision 0060](adr/0060-change-checks-report.md)). Each table's rows and amounts are compared with the release in use before it, or a revision with its own earlier revision in use, and each measurement gets a severity. A file that is one part of a release, such as one locality's fees, is compared with the same part only. An earlier year loaded after a later one, with no release in use before it, is compared with the later one; the rows the later year added are not removals, so they count only toward the critical limit:
 
 | Measurement | Critical | Warning |
 | --- | --- | --- |

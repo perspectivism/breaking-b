@@ -135,7 +135,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             "exact" => 0,
             "prefix" => 1,
             "group" => ServiceGroups.Leads(item, q) ? 2 : 5,
-            _ when Descriptions.Starts(item, q) => 3,
+            _ when Descriptions.Starts(item, q) || Joined(q).Any(j => Descriptions.Starts(item, j.Said)) => 3,
             "words" => 4,
             _ => 6,
         };
@@ -269,9 +269,19 @@ public sealed class SearchService(NpgsqlDataSource database)
           {DescriptionsOf("day.edition", "(SELECT id, dataset_id FROM active WHERE serves @> b.date)", "b.date")}
         """;
 
-    // A description that starts with the words is about them, so it outranks any that only has them (a rank and a
-    // similarity are each at most 1).
-    private static string Starts(string column) => $"{column} ILIKE @prefix || '%'";
+    // The words searched, or the search with two of them written as one (Joined).
+    private const string Asked =
+        "(CASE WHEN @joined::text IS NULL THEN websearch_to_tsquery('english', @q) ELSE websearch_to_tsquery('english', @q) || to_tsquery('english', @joined) END)";
+
+    // How well a description has the words. One that starts with them is about them, so it outranks any that only has them (a
+    // rank and a similarity are each at most 1). One with two of them written as one is ranked as that word finds it, before
+    // the others: "wheel chair" lists what "wheelchair" does, not the parts whose descriptions say both.
+    private static string Score(string words, params string[] texts)
+    {
+        string Ranked(string query, string said, string prefix) =>
+            $"ts_rank({words}, {query}) + word_similarity({said}, coalesce({string.Join(", ", texts)}, '')) + CASE WHEN {string.Join(" OR ", texts.Select(t => $"{t} ILIKE {prefix} || '%'"))} THEN 2 ELSE 0 END";
+        return $"coalesce((SELECT max(4 + {Ranked("to_tsquery('english', j.query)", "j.said", "j.said")}) FROM unnest(@said::text[], @queries::text[]) j(said, query) WHERE {words} @@ to_tsquery('english', j.query)), {Ranked(Asked, "@q", "@prefix")})";
+    }
 
     public async Task<SearchResponse> ModifiersAsync(string q, DateOnly date)
     {
@@ -308,18 +318,16 @@ public sealed class SearchService(NpgsqlDataSource database)
             candidate AS (
               SELECT 1 AS tier, {serving} AND c.{key} = upper(@q)
               UNION ALL SELECT 2, {serving} AND c.{key} LIKE upper(@prefix) || '%'
-              UNION ALL SELECT 3, {serving} AND c.search_words @@ websearch_to_tsquery('english', @text)
+              UNION ALL SELECT 3, {serving} AND c.search_words @@ {Asked}
               UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @q),
             found AS (SELECT DISTINCT ON (code) * FROM candidate ORDER BY code, tier),
             best AS (
               SELECT code, long_description, short_description, tier,
-                ts_rank(search_words, websearch_to_tsquery('english', @text))
-                  + word_similarity(@q, coalesce(long_description, short_description, ''))
-                  + CASE WHEN {Starts("long_description")} OR {Starts("short_description")} THEN 2 ELSE 0 END AS score
+                {Score("search_words", "long_description", "short_description")} AS score
               FROM found ORDER BY tier, score DESC, code LIMIT {Read})
             SELECT code AS Code, long_description AS Long, short_description AS Short,
               (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score,
-              to_tsvector('english', coalesce(long_description, '')) @@ websearch_to_tsquery('english', @text)
+              to_tsvector('english', coalesce(long_description, '')) @@ {Asked}
                 OR coalesce(long_description, '') %> @q AS LongMatched
             FROM best ORDER BY tier, score DESC, code
             """;
@@ -339,17 +347,17 @@ public sealed class SearchService(NpgsqlDataSource database)
           UNION ALL SELECT CASE WHEN c.code = upper(@q) THEN 1 ELSE 2 END, {CmsColumns} AND c.code LIKE upper(@prefix) || '%'),
         worded AS (
           SELECT * FROM started
-          UNION ALL SELECT 3, {UploadedColumns} AND search_words @@ websearch_to_tsquery('english', @text) AND (SELECT count(DISTINCT code) FROM started) < {Read}
-          UNION ALL SELECT 3, {CmsColumns} AND c.search_words @@ websearch_to_tsquery('english', @text) AND (SELECT count(DISTINCT code) FROM started) < {Read}),
+          UNION ALL SELECT 3, {UploadedColumns} AND search_words @@ {Asked} AND (SELECT count(DISTINCT code) FROM started) < {Read}
+          UNION ALL SELECT 3, {CmsColumns} AND c.search_words @@ {Asked} AND (SELECT count(DISTINCT code) FROM started) < {Read}),
         -- Words such as "with" alone are in too many descriptions to be like one of them.
         room AS (
-          SELECT count(DISTINCT code) < {Read} AND numnode(websearch_to_tsquery('english', @text)) > 0 AS roomy FROM worded),
+          SELECT count(DISTINCT code) < {Read} AND numnode({Asked}) > 0 AS roomy FROM worded),
         candidate AS (
           SELECT * FROM worded
           UNION ALL SELECT 4, {UploadedColumns} AND body %> @q AND (SELECT roomy FROM room)
           UNION ALL SELECT 4, {CmsColumns} AND {CmsText} %> @q AND (SELECT roomy FROM room)),
         best AS (
-          SELECT code, min(tier) AS tier, max(ts_rank(search_words, websearch_to_tsquery('english', @text)) + word_similarity(@q, body) + CASE WHEN {Starts("body")} THEN 2 ELSE 0 END) AS score,
+          SELECT code, min(tier) AS tier, max({Score("search_words", "body")}) AS score,
             bool_or(ama) FILTER (WHERE tier > 2) AS ama
           FROM candidate GROUP BY code ORDER BY 2, 3 DESC, 1 LIMIT {Read})
         SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
@@ -359,7 +367,7 @@ public sealed class SearchService(NpgsqlDataSource database)
           CROSS JOIN LATERAL (
             SELECT d.body FROM (VALUES (a.long, true), (a.medium, true), (a.short, true), (c.long, false), (c.short, false)) d(body, ama)
             WHERE d.body IS NOT NULL AND (b.ama IS NULL OR d.ama = b.ama)
-            ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @text)) + word_similarity(@q, d.body) DESC, length(d.body) DESC LIMIT 1) m
+            ORDER BY ts_rank(to_tsvector('english', d.body), {Asked}) + word_similarity(@q, d.body) DESC, length(d.body) DESC LIMIT 1) m
         ORDER BY b.tier, b.score DESC, b.code
         """;
 
@@ -378,8 +386,15 @@ public sealed class SearchService(NpgsqlDataSource database)
         """;
 
     // Whether a description has the words beside the everyday name; always, when there are none or only words such as "with".
-    private static string Narrowed(string words) =>
-        $"(@besides::text IS NULL OR numnode(to_tsquery('english', @besides)) = 0 OR {words} @@ to_tsquery('english', @besides))";
+    // The text search keeps the stem of a word, "elast" for "elastic", which "elasti" does not begin: the word being typed is
+    // therefore also looked for as it is, at the start of a word that is not one of those either.
+    private static string Narrowed(string words, string text) =>
+        $"""
+        (@besides::text IS NULL OR numnode(to_tsquery('english', @besides)) = 0 OR {words} @@ to_tsquery('english', @besides)
+          OR (@typing::text IS NOT NULL AND numnode(to_tsquery('english', @typing)) > 0
+            AND (@settled::text IS NULL OR numnode(to_tsquery('english', @settled)) = 0 OR {words} @@ to_tsquery('english', @settled))
+            AND {text} ~* ('\m(?!(and|any|are|at|both|by|each|for|from|in|into|is|more|not|of|on|only|or|other|over|same|some|than|that|the|this|to|under|up|with)\M)' || @typing)))
+        """;
 
     /// <summary>The Level II codes of the service groups a search names (SRCH-01, ADR 0073).</summary>
     internal static readonly string GroupSql =
@@ -388,7 +403,7 @@ public sealed class SearchService(NpgsqlDataSource database)
           SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
         {Grouped}
         SELECT c.code AS Code, c.long_description AS Long, c.short_description AS Short, 'group' AS Matched, 0::float8 AS Score, true AS LongMatched,
-          n.name AS MedicareGroup, {Narrowed("c.search_words")} AS Narrowed
+          n.name AS MedicareGroup, {Narrowed("c.search_words", "concat_ws(' ', c.long_description, c.short_description)")} AS Narrowed
         FROM named n JOIN ref.hcpcs_code c ON c.code = n.code AND c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date
         WHERE @about::text IS NULL OR concat_ws(' ', c.long_description, c.short_description) ~* @about
         ORDER BY Narrowed DESC, n.place, n.name, c.code LIMIT {Read}
@@ -401,7 +416,7 @@ public sealed class SearchService(NpgsqlDataSource database)
         {Grouped}
         SELECT b.code AS Code, a.long AS AmaLong, a.medium AS AmaMedium, a.short AS AmaShort, c.long AS CmsLong, c.short AS CmsShort,
           'group' AS Matched, 0::float8 AS Score, NULL::text AS Best, {Files}, b.name AS MedicareGroup,
-          {Narrowed("to_tsvector('english', concat_ws(' ', a.long, a.medium, a.short, c.long, c.short))")} AS Narrowed
+          {Narrowed("to_tsvector('english', concat_ws(' ', a.long, a.medium, a.short, c.long, c.short))", "concat_ws(' ', a.long, a.medium, a.short, c.long, c.short)")} AS Narrowed
         FROM (SELECT * FROM named WHERE code < 'A') b {LevelOneDescriptions}
         WHERE coalesce(a.long, a.medium, a.short, c.long, c.short) IS NOT NULL
           AND (@about::text IS NULL OR concat_ws(' ', a.long, a.medium, a.short, c.long, c.short) ~* @about)
@@ -410,7 +425,7 @@ public sealed class SearchService(NpgsqlDataSource database)
 
     /// <summary>The parameters of <see cref="GroupSql"/>.</summary>
     internal static object GroupParameters(string q, DateOnly date) =>
-        new { words = ServiceGroups.Asked(OrJoined(q)), groups = ServiceGroups.Of(q).ToArray(), about = ServiceGroups.About(q), besides = ServiceGroups.Besides(q), date, levelOne = LevelOneDatasets };
+        new { words = ServiceGroups.Asked(string.Join(" or ", Joined(q).Select(j => j.Said).Prepend(q))), groups = ServiceGroups.Of(q).ToArray(), about = ServiceGroups.About(q), besides = ServiceGroups.Besides(q), settled = ServiceGroups.Settled(q), typing = ServiceGroups.Typing(q), date, levelOne = LevelOneDatasets };
 
     /// <summary>The datasets whose files describe Level I codes (CPT-02).</summary>
     public static readonly string[] LevelOneDatasets = ["clinical-lab", "physician-fee-schedule"];
@@ -519,10 +534,9 @@ public sealed class SearchService(NpgsqlDataSource database)
           SELECT code, description,
             CASE WHEN code = upper(@q) THEN 1
               WHEN code LIKE upper(@prefix) || '%' THEN 2
-              WHEN to_tsvector('english', description) @@ websearch_to_tsquery('english', @text) THEN 3
+              WHEN to_tsvector('english', description) @@ {Asked} THEN 3
               WHEN description %> @q THEN 4 END AS tier,
-            ts_rank(to_tsvector('english', description), websearch_to_tsquery('english', @text)) + word_similarity(@q, description)
-              + CASE WHEN {Starts("description")} THEN 2 ELSE 0 END AS score
+            {Score("to_tsvector('english', description)", "description")} AS score
           FROM dental)
         SELECT code AS Code, NULL AS Long, description AS Short, (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
           score::float8 AS Score, false AS LongMatched
@@ -536,17 +550,31 @@ public sealed class SearchService(NpgsqlDataSource database)
     public const string Ada = "ADA";
 
     /// <summary>The parameters of <see cref="Sql"/>; a prefix search treats LIKE's wildcards as absent.</summary>
-    internal static object Parameters(string q, DateOnly date) =>
-        new { q, text = OrJoined(q), prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date, levelOne = LevelOneDatasets };
+    internal static object Parameters(string q, DateOnly date)
+    {
+        var joined = Joined(q);
+        return new
+        {
+            q,
+            joined = joined.Count > 0 ? string.Join(" | ", joined.Select(j => $"({j.Query})")) : null,
+            said = joined.Select(j => j.Said).ToArray(),
+            queries = joined.Select(j => j.Query).ToArray(),
+            prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal),
+            date,
+            levelOne = LevelOneDatasets,
+        };
+    }
 
-    // The search, or the search with two of its words written as one: CMS writes "wheelchair", people "wheel chair" too.
-    // Only for a few plain words, so nothing with an operator of the text search is changed.
-    internal static string OrJoined(string q)
+    // The search with two of its words written as one, each way: CMS writes "wheelchair", people "wheel chair" too. The query
+    // takes the last word, from its third letter, as still being typed. Only for a few plain words, so nothing with an
+    // operator of the text search is changed.
+    internal static IReadOnlyList<(string Said, string Query)> Joined(string q)
     {
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return words.Length is < 2 or > 6 || words.Any(w => !w.All(char.IsLetter) || w.Equals("or", StringComparison.OrdinalIgnoreCase))
-            ? q
-            : string.Join(" or ", Enumerable.Range(1, words.Length - 1).Select(i => string.Join(' ', words[..i]) + string.Join(' ', words[i..])).Prepend(q));
+            ? []
+            : [.. Enumerable.Range(1, words.Length - 1).Select(i => string.Join(' ', words[..i]) + string.Join(' ', words[i..]))
+                .Select(said => (said, said.Replace(" ", " & ", StringComparison.Ordinal) + (words[^1].Length > 2 ? ":*" : string.Empty)))];
     }
 
     // CMS publishes a long and a short description; the long one leads (DESC-01).
