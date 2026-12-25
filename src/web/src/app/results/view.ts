@@ -380,6 +380,17 @@ export function attention(group: Group): Attention[] {
   return [...items.values()];
 }
 
+/** An attention item's sentence after the names of the checks it is about, unless the sentence says them itself. */
+export function attentionText(
+  item: Schemas['AttentionBody'],
+  ruleName: (rule: string) => string,
+): string {
+  const names = (item.checks ?? [])
+    .map(ruleName)
+    .filter((name) => !item.text.toLowerCase().includes(name.toLowerCase()));
+  return [...names, item.text].join(': ');
+}
+
 /** "Affects the allowed amount and estimated Medicare payment."; nothing when it affects them all, which goes without saying. */
 export function affectsText(affects: readonly string[]): string {
   if (totalKinds.every((k) => affects.includes(k))) {

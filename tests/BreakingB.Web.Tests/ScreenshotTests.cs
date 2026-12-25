@@ -239,6 +239,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
         var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1 · TESTCLAIM1", Exact = true });
         await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        await Expect(claim.GetByLabel("Line 1 code")).ToBeFocusedAsync();
         await Expect(claim.GetByLabel("Line 1 hospital CCN")).ToHaveValueAsync(GeneralCcn);
         return await claim.ScreenshotAsync(Shot());
     }

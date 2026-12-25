@@ -143,6 +143,12 @@ public sealed class DiscoveryTests
     [InlineData("title: Synthetic\nlinks: hello", "The source definition is not valid at line 2: the value there is not the kind its field takes.")]
     [InlineData("title: Synthetic\ndownload: { minimumBytes: 10000, maximumBytes: 20000000\nversion: 1", "The source definition is not valid")]
     [InlineData("title: Synthetic\ndownload:\n\tminimumBytes: 1", "The source definition is not valid at line 3: it is indented with a tab. Use spaces.")]
+    [InlineData("title: Synthetic\nversion: two\ndescription: |\n  a\n  \tb", "The source definition is not valid at line 2: the value there is not a number the field takes.")]
+    [InlineData("title:\ndataset: ambulance", "The source definition is not valid at line 1: the field there is empty.")]
+    [InlineData("title: Synthetic\ntitle: Again", "The source definition is not valid at line 2: the field title is there twice.")]
+    [InlineData("title: Synthetic\nterms: { levelOne: maybe }", "The source definition is not valid at line 2: the field there does not take the word maybe.")]
+    [InlineData("title: Synthetic\ndataset: *name", "The source definition is not valid: a value starts with *")]
+    [InlineData("title: Synthetic\n---\ntitle: Again", "The text holds more than one source definition")]
     [InlineData("title: Synthetic\n  dataset: ambulance", "The source definition is not valid at line 2: the text there is not a field and its value.")]
     [InlineData("title: Synthetic\nlinks:\n  - a\n b: 1", "The source definition is not valid at line 4: the text there is not a field and its value.")]
     public void A_text_that_is_no_definition_says_what_is_wrong_in_plain_words(string yaml, string said)

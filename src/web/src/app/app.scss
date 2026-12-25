@@ -117,6 +117,17 @@ main:focus {
   }
 }
 
+// On the narrowest phones the mark stands for the name, which a screen reader still says, so the tools stay beside it.
+@media (width < 22.5rem) {
+  .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .skip {
   position: absolute;
   top: var(--space-2);

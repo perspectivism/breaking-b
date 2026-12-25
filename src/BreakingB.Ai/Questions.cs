@@ -528,7 +528,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             AddLines(result.Lines, result.Labels, string.Empty, only);
             if (result.Provisional is { } provisional)
             {
-                AddLines(provisional.Lines, provisional.Labels, "provisional estimate, ", only);
+                AddLines(provisional.Lines, provisional.Labels, "estimate with earlier rates, ", only);
             }
 
             if (result.Supplied is { } supplied)

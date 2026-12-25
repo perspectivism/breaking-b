@@ -202,7 +202,7 @@ public sealed class QuestionTests : IAsyncLifetime
         var answer = await (await _client.Post(Path, new { question = "What would it be as of the earlier date?", request })).JsonAsync();
 
         Assert.Equal($"As of {date} the cane would be ${allowed}.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
-        Assert.Contains("provisional estimate, ", Responses.Last(), StringComparison.Ordinal);
+        Assert.Contains("estimate with earlier rates, ", Responses.Last(), StringComparison.Ordinal);
     }
 
     [Fact]

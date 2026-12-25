@@ -23,7 +23,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         ["webhooks"] = "Webhooks",
     };
 
-    // The header with every screen in it: from 375 px the name and the tools share its first row, the tools at the right.
+    // The header with every screen in it: the name and the tools share its first row, the tools at the right.
     [Theory]
     [InlineData("Admin")]
     [InlineData("User")]
@@ -42,7 +42,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                   const [bar, name, tools, screens] = ['header.bar', '.brand', '.tools', '.sections'].map(box);
                   const middle = (r) => (r.top + r.bottom) / 2;
                   const wrong = [];
-                  if (innerWidth >= 375 && Math.abs(middle(name) - middle(tools)) > 2) wrong.push('the tools are on another row than the name');
+                  if (Math.abs(middle(name) - middle(tools)) > 2) wrong.push('the tools are on another row than the name');
                   if (bar.right - tools.right > 40) wrong.push('the tools are not at the right');
                   if (innerWidth >= 1168 && Math.abs(middle(name) - middle(screens)) > 2) wrong.push('the screens are on a row of their own');
                   if (innerWidth >= 375 && bar.height > (innerWidth < 768 ? 145 : 125)) wrong.push('the header has too many rows, ' + bar.height + ' px');

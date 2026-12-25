@@ -1,6 +1,7 @@
 import { inject, isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { AccountService } from './core/account';
+import type { JobPage } from './jobs/job-page';
 import { rest } from './core/rest';
 
 export const routes: Routes = [
@@ -49,6 +50,7 @@ export const routes: Routes = [
       {
         path: ':id',
         title: 'Bulk job · Breaking B',
+        canDeactivate: [(page: JobPage) => page.mayLeave()],
         loadComponent: () => import('./jobs/job-page').then((m) => m.JobPage),
       },
     ],

@@ -4,6 +4,7 @@ using System.Text.Json;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
 using BreakingB.Bulk.Pricing;
+using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
 
 namespace BreakingB.Bulk.Results;
@@ -96,9 +97,13 @@ public static class ResultFiles
     // Reason column says already is left out.
     private static string Attention(LineBodyResult? line, EstimateBody? estimate, string? reason)
     {
-        var items = (line?.Attention ?? []).Concat(estimate?.Attention ?? []).Select(a => a.Text).Where(t => t != reason);
+        var items = (line?.Attention ?? []).Concat(estimate?.Attention ?? []).Where(a => a.Text != reason).Select(Named);
         return string.Join(' ', line?.Coverage is { NotCovered: true } && estimate is null ? items.Prepend("Not covered.") : items);
     }
+
+    // The sentence after the names of the checks it is about, unless it says them itself, as the screens show it.
+    private static string Named(AttentionBody item) =>
+        string.Join(": ", item.Checks.Select(c => RuleCatalog.All[c].Name).Where(n => !item.Text.Contains(n, StringComparison.OrdinalIgnoreCase)).Append(item.Text));
 
     /// <summary>The line items, streamed.</summary>
     public static async Task WriteCsvAsync(IAsyncEnumerable<JobLineResult> results, Stream output, CancellationToken cancellationToken)

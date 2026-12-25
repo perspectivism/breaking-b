@@ -1,5 +1,11 @@
 import type { Schemas } from '../api/api';
-import { dollars as amountText, qpStatusName, settingName, systemName } from '../results/view';
+import {
+  attentionText,
+  dollars as amountText,
+  qpStatusName,
+  settingName,
+  systemName,
+} from '../results/view';
 import type { StatusKind } from '../shared/status';
 import {
   type LineDraft,
@@ -201,7 +207,10 @@ export function shownEstimate(
   );
 }
 
-export function resultRow(line: Schemas['JobLineResult']): ResultRow {
+export function resultRow(
+  line: Schemas['JobLineResult'],
+  ruleName: (rule: string) => string,
+): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
   const reason = line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '';
   // A line without any amount shows no estimate, as in the CSV: its reason says why.
@@ -250,12 +259,12 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
         : chargeReviewName(estimate.facts.chargeReview.status)
       : '',
     coverage: used?.coverage?.text ?? '',
-    // Whole sentences, without the one the reason beside it says already.
+    // Whole sentences, each after the checks it is about, without the one the reason beside it says already.
     attention: [
       ...(used?.coverage?.notCovered && !estimate ? ['Not covered.'] : []),
       ...[...(used?.attention ?? []), ...(estimate?.attention ?? [])]
-        .map((a) => a.text)
-        .filter((text) => text !== reason),
+        .filter((a) => a.text !== reason)
+        .map((a) => attentionText(a, ruleName)),
     ].join(' '),
   };
 }

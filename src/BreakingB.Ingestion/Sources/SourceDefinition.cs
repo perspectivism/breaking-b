@@ -69,13 +69,23 @@ public sealed partial class SourceDefinition
             return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal).Replace(",", ", ", StringComparison.Ordinal)}.";
         }
 
-        if (TabIndent().Match(yaml) is { Success: true } tab)
+        if (inner is SyntaxErrorException && inner.Message.Contains(" tab ", StringComparison.Ordinal) && TabIndent().Match(yaml) is { Success: true } tab)
         {
             return $"The source definition is not valid at line {yaml.AsSpan(0, tab.Index).Count('\n') + 1}: it is indented with a tab. Use spaces.";
         }
 
+        // The parser puts a name set nowhere at the line its block starts.
+        if (inner is AnchorNotFoundException)
+        {
+            return "The source definition is not valid: a value starts with *, which stands for a name set elsewhere in the text, and that name is not set.";
+        }
+
         var line = e is YamlException { Start.Line: > 0 } at ? $" at line {at.Start.Line}" : string.Empty;
         var said = UnknownField().Match(inner.Message) is { Success: true } unknown ? $"a definition has no field named {unknown.Groups[1].Value}."
+            : DuplicateField().Match(inner.Message) is { Success: true } twice ? $"the field {twice.Groups[1].Value} is there twice."
+            : inner is NullReferenceException ? "the field there is empty."
+            : UnknownWord().Match(inner.Message) is { Success: true } word ? $"the field there does not take the word {word.Groups[1].Value}."
+            : inner is OverflowException || NotANumber().IsMatch(inner.Message) ? "the value there is not a number the field takes."
             : inner is FormatException && inner.Message.Contains(nameof(DateOnly), StringComparison.Ordinal) ? "a date there is not written as in 2026-12-01."
             : inner.Message.Contains("maximum depth", StringComparison.OrdinalIgnoreCase) || inner is MaximumRecursionLevelReachedException ? "it has lists or fields nested too deep."
             : inner is InvalidOperationException ? "a bracket, a brace or a quotation mark is not closed."
@@ -87,6 +97,15 @@ public sealed partial class SourceDefinition
 
     [GeneratedRegex(@"^ *\t", RegexOptions.Multiline)]
     private static partial Regex TabIndent();
+
+    [GeneratedRegex("^Duplicate key (.+)$")]
+    private static partial Regex DuplicateField();
+
+    [GeneratedRegex("^Requested value '(.+)' was not found")]
+    private static partial Regex UnknownWord();
+
+    [GeneratedRegex("^The input string '.*' was not in a correct format")]
+    private static partial Regex NotANumber();
 
     [GeneratedRegex("^Property '(.+)' not found on type ")]
     private static partial Regex UnknownField();
@@ -109,6 +128,11 @@ public sealed partial class SourceDefinition
             if (text.Documents is [{ RootNode: not YamlDotNet.RepresentationModel.YamlMappingNode }, ..])
             {
                 throw new InvalidDataException("A source definition is fields and their values, a line each, such as \"dataset: ambulance\".");
+            }
+
+            if (text.Documents.Count > 1)
+            {
+                throw new InvalidDataException("The text holds more than one source definition, with --- between them. Save each on its own.");
             }
 
             definition = new DeserializerBuilder()

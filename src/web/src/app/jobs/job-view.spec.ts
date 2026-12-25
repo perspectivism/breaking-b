@@ -49,7 +49,7 @@ describe('job view', () => {
       input: cane,
       status: 'unavailable',
     } satisfies Schemas['JobLineResult'];
-    expect(resultRow(line)).toEqual({
+    expect(resultRow(line, (rule) => `Rule ${rule}`)).toEqual({
       key: '3.2',
       claim: 3,
       line: 2,
@@ -107,7 +107,7 @@ describe('job view', () => {
       status: 'priced',
       requested: { estimates: [estimate], dateBasis: { date: '2026-05-01' } },
     } as unknown as Schemas['JobLineResult'];
-    const row = resultRow(line);
+    const row = resultRow(line, (rule) => `Rule ${rule}`);
     expect([
       row.allowed,
       row.medicareMet,
@@ -169,18 +169,18 @@ describe('job view', () => {
         unavailable: { text: 'No rate for this date.' },
         attention: [
           { text: 'No rate for this date.' },
-          { text: 'Not checked: units.' },
+          { text: 'Not checked: units.', checks: ['x.units'] },
           { text: 'Load 2026.' },
         ],
       },
     } as unknown as Schemas['JobLineResult'];
-    const row = resultRow(line);
+    const row = resultRow(line, (rule) => `Rule ${rule}`);
     // The reason is not said twice, and whole sentences stand after each other.
     expect([row.description, row.coverage, row.reason, row.attention]).toEqual([
       'Synthetic cane',
       'Synthetic coverage text',
       'No rate for this date.',
-      'Not covered. Not checked: units. Load 2026.',
+      'Not covered. Rule x.units: Not checked: units. Load 2026.',
     ]);
   });
 

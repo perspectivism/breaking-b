@@ -47,7 +47,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 **US-04 Price a date the data does not cover (EP-02, EP-17).** As a biller, I price last year's service.
 
 - Given a loadable release, then **Load data and reprice** comes first, and my date is priced when loading finishes. (ENG-11, ING-23)
-- Given I ask for an estimate as of an earlier date, then it is labeled provisional with both dates. (ENG-12)
+- Given I ask for an estimate with earlier rates, then it is labeled so, with both dates. (ENG-12)
 - Given nothing covers it, then the amount is blank with a reason, never $0. (RES-04)
 
 **US-05 Price several lines together (EP-02).** As a biller, I price an encounter.

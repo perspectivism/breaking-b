@@ -195,6 +195,7 @@ public static class JobLines
             });
             return missing is null ? (fields, null)
                 : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(needs.PaymentSystems, fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
+                : missing.Choices.Count > 0 ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs one of these {missing.Input}: {string.Join(", ", missing.Choices)}. {missing.Reason}", missing.Input))
                 : (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}: {missing.Reason}", missing.Input));
         })];
     }

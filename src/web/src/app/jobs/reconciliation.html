@@ -199,7 +199,7 @@
       </p>
       <div
         #linesBox
-        class="scroll results cards"
+        class="scroll results cards tablet-cards"
         tabindex="0"
         role="region"
         aria-label="Reconciliation rows"
@@ -228,7 +228,7 @@
                       class="link show-math"
                       [attr.aria-expanded]="mathOpen().has(key)"
                       [attr.aria-controls]="mathOpen().has(key) ? key : null"
-                      (click)="toggleMath(key, $event)"
+                      (click)="toggleMath(key)"
                     >
                       {{ mathOpen().has(key) ? "Hide the math" : "Show the math"
                       }}<span class="visually-hidden">
@@ -252,7 +252,7 @@
                     @if (first) {
                       <span class="mono">{{ code(r) || "—" }}</span>
                       @if (r.description) {
-                        <span class="hint what">{{ r.description }}</span>
+                        <span class="hint">{{ r.description }}</span>
                       }
                     }
                     @if (c) {

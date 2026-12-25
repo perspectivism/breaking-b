@@ -5359,7 +5359,7 @@ Response `200`:
           "original": null,
           "flag": {
             "reason": "missing_input",
-            "text": "Needs modifiers: CMS publishes a separate amount for each of these.",
+            "text": "Needs one of these modifiers: NU. CMS publishes a separate amount for each of these.",
             "input": "modifiers"
           },
           "restriction": null
@@ -5731,7 +5731,7 @@ Line items as CSV, values escaped so spreadsheets do not run them as formulas.
 Response `200`:
 
 ```json
-"Claim,Line,Claim control number,Code,Description,Modifiers,Units,Date of service,ZIP code,State,Charge,Status,Reason code,Reason,Flagged,Edited before pricing,Payment system,Setting,Qualifying Alternative Payment Model participant,Priced as of,Allowed,\"Medicare payment, deductible met\",\"Medicare payment, deductible not met\",\"Patient responsibility, deductible met\",\"Patient responsibility, deductible not met\",Charge review,Charge review reason,Coverage indicator,Attention,Bundle\r\n1,1,TESTCLAIM1,J0739,,,3,2026-08-01,,,45,priced,,,no,no,part-b-drugs,,,,30.00,23.52,0.00,6.00,30.00,chargeAboveFeeSchedule,The charge is above the fee schedule amount.,\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",,1\r\n2,1,TESTCLAIM2,E0100,\"Synthetic cane, any material\",NU,1,2026-05-01,00010,,80,priced,,,no,no,dmepos,,,,80.00,62.72,0.00,16.00,80.00,chargeBelowFeeSchedule,The charge is below the fee schedule amount. Medicare pays based on your charge.,No CMS coverage indicator is published for this code.,Not checked: Breaking B cannot see this patient's earlier claims.,1\r\n"
+"Claim,Line,Claim control number,Code,Description,Modifiers,Units,Date of service,ZIP code,State,Charge,Status,Reason code,Reason,Flagged,Edited before pricing,Payment system,Setting,Qualifying Alternative Payment Model participant,Priced as of,Allowed,\"Medicare payment, deductible met\",\"Medicare payment, deductible not met\",\"Patient responsibility, deductible met\",\"Patient responsibility, deductible not met\",Charge review,Charge review reason,Coverage indicator,Attention,Bundle\r\n1,1,TESTCLAIM1,J0739,,,3,2026-08-01,,,45,priced,,,no,no,part-b-drugs,,,,30.00,23.52,0.00,6.00,30.00,chargeAboveFeeSchedule,The charge is above the fee schedule amount.,\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",,1\r\n2,1,TESTCLAIM2,E0100,\"Synthetic cane, any material\",NU,1,2026-05-01,00010,,80,priced,,,no,no,dmepos,,,,80.00,62.72,0.00,16.00,80.00,chargeBelowFeeSchedule,The charge is below the fee schedule amount. Medicare pays based on your charge.,No CMS coverage indicator is published for this code.,Limits that depend on earlier rentals: Not checked: Breaking B cannot see this patient's earlier claims.,1\r\n"
 ```
 
 ### GET `/api/v1/jobs/{id}/summary.csv`

@@ -39,7 +39,7 @@ The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/de
 - **Price claim** with nothing to price, or with a field wrong, says so beside the button and moves focus to where it is put right. The panel that holds it lies along the bottom of a narrow window; whatever focus moves to is brought clear of it.
 - Each line's Medicare rate is a labeled group. It is not announced as it changes, so typing stays quiet.
 - **Back to top** moves focus to the start of the page's content. Smooth scrolling and every animation are off when the system asks for reduced motion.
-- **Price claim**, the shortcut, and the estimate's own **Reprice** and provisional-estimate buttons move focus to the **Estimate** heading once the estimate arrives, and bring it into view. A cancel or a failed request moves nothing.
+- **Price claim**, the shortcut, and the estimate's own **Reprice** and earlier-rates buttons move focus to the **Estimate** heading once the estimate arrives, and bring it into view. A cancel or a failed request moves nothing.
 - In search, Up and Down move through the results, Enter adds a code and Escape closes the list. The modifier field's list works the same way, and Enter adds or removes the modifier.
 - A glossary term opens its popover when it gets keyboard focus; Escape closes it. Nothing opens on hover.
 - Selecting a number in the math shows its evidence in the **Evidence** panel, and the panel's link moves focus back to the number.

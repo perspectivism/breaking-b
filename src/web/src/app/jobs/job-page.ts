@@ -15,6 +15,8 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { systemName } from '../results/view';
+import { RuleNames } from '../results/sources';
+import { Leave } from '../admin/leave';
 import { inputShapes } from '../core/input-shapes';
 import { afterLayout, bringIntoView, startsInView } from '../shared/bring-into-view';
 import { FieldChecks } from '../shared/field-checks';
@@ -26,7 +28,6 @@ import { WorksheetStore } from '../worksheet/worksheet-store';
 import { Reconciliation } from './reconciliation';
 import { type Download, JobsApi, type ResultFilter } from './jobs-api';
 import {
-  type ResultRow,
   chargeReviewName,
   type Choice,
   choices,
@@ -104,7 +105,7 @@ const dateBasisNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-job-page',
-  imports: [ReadFailed, Reconciliation, RouterLink, Status],
+  imports: [Leave, ReadFailed, Reconciliation, RouterLink, Status],
   styleUrl: './jobs.scss',
   templateUrl: './job-page.html',
 })
@@ -120,7 +121,11 @@ export class JobPage implements OnInit {
   protected readonly missing = signal(false);
   protected readonly failed = signal(false);
   protected readonly summary = signal<Schemas['JobSummary'] | null>(null);
-  protected readonly rows = signal<readonly ResultRow[]>([]);
+  private readonly rules = inject(RuleNames);
+  private readonly found = signal<readonly Schemas['JobLineResult'][]>([]);
+  protected readonly rows = computed(() =>
+    this.found().map((l) => resultRow(l, (rule) => this.rules.name(rule))),
+  );
   /** How far reading the lines got: an empty table says that, and "no line matches" only once they were read. */
   protected readonly lines = signal<'reading' | 'read' | 'failed'>('reading');
   protected readonly filter = signal<ResultFilter>({});
@@ -135,6 +140,18 @@ export class JobPage implements OnInit {
     lines: EditLine[];
     choices: readonly Choice[];
   } | null>(null);
+  /** Whether the open claim's fields hold anything not saved. */
+  private readonly typed = signal(false);
+  private asOpened = '';
+  protected readonly unsaved = computed(() => {
+    const open = this.editing();
+    return open && this.typed() ? [`Claim ${String(open.claim)}`] : [];
+  });
+  private readonly leave = viewChild.required(Leave);
+  /** The edit table's columns after the line's number. */
+  protected readonly columns = computed(
+    () => 7 + (this.job()?.format === '837i' ? 1 : 0) + (this.editing()?.choices.length ?? 0),
+  );
   protected readonly notice = signal<string | null>(null);
   /** Each cell checked when it is left and on Save, with the server's rules and messages (DSN-09). */
   protected readonly checks = new FieldChecks((id) => {
@@ -224,7 +241,7 @@ export class JobPage implements OnInit {
         this.timer = setTimeout(() => void this.read(), 5000);
         break;
       case 'review':
-        await Promise.all([this.readReview(0), this.readSkipped(0)]);
+        await Promise.all([this.readReviewAgain(), this.readSkipped(0)]);
         break;
       case 'complete':
         await Promise.all([this.readResults(), this.readSkipped(0)]);
@@ -245,6 +262,19 @@ export class JobPage implements OnInit {
     const page = await firstValueFrom(this.api.claims(this.id(), after, flaggedOnly));
     this.flagged.set(after === 0 ? page.claims : [...this.flagged(), ...page.claims]);
     this.moreFlagged.set(page.next === null ? null : Number(page.next));
+  }
+
+  /** The claims shown so far, read again: past the first page too, so that none moves away from the person at it. */
+  private async readReviewAgain(): Promise<void> {
+    const last = this.flagged().at(-1)?.claim;
+    await this.readReview(0);
+    for (
+      let more = this.moreFlagged();
+      last !== undefined && more !== null && more < Number(last);
+      more = this.moreFlagged()
+    ) {
+      await this.readReview(more);
+    }
   }
 
   /** Skipped claims, a page at a time (BULK-02). */
@@ -270,14 +300,14 @@ export class JobPage implements OnInit {
   private async readPage(after: string | null): Promise<void> {
     try {
       const page = await firstValueFrom(this.api.results(this.id(), after, this.filter()));
-      this.rows.set(page.lines.map(resultRow));
+      this.found.set(page.lines);
       this.next.set(page.next);
       this.lines.set('read');
       // Where the table scrolls in a box, other lines start at their first.
       this.linesBox()?.nativeElement.scrollTo({ top: 0, behavior: 'instant' });
     } catch {
       // The lines on the screen may belong to another filter, so they go.
-      this.rows.set([]);
+      this.found.set([]);
       this.next.set(null);
       this.lines.set('failed');
     }
@@ -348,7 +378,15 @@ export class JobPage implements OnInit {
     bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
-  protected edit(claim: Schemas['JobClaimBody']): void {
+  /** Whether what was typed may be dropped: asked before the page, or the open claim, is left (DSN-09). */
+  mayLeave(): boolean | Promise<boolean> {
+    return this.leave().ask();
+  }
+
+  protected async edit(claim: Schemas['JobClaimBody']): Promise<void> {
+    if (!(await this.mayLeave())) {
+      return;
+    }
     this.notice.set(null);
     this.checks.clear();
     this.editing.set({
@@ -368,6 +406,8 @@ export class JobPage implements OnInit {
       })),
       choices: choices(claim),
     });
+    this.asOpened = JSON.stringify(this.editing()?.lines);
+    this.typed.set(false);
     // The button is gone, so the keyboard goes on in the first field.
     const first = claim.lines[0];
     this.focusOn(() => document.getElementById(`edit-${String(first.line)}-code`));
@@ -379,11 +419,16 @@ export class JobPage implements OnInit {
     this.backTo(claim);
   }
 
-  /** Back from an edit: at the claim's button, or, once nothing in it needs review, at Price all. */
+  /**
+   * Back from an edit: at the claim's button, or, once nothing in it needs review, at that of the claim that took its
+   * place, and at Price all when none is left.
+   */
   private backTo(claim: number | undefined): void {
+    const [listed, at] = [this.flagged(), Number(claim)];
+    const next = listed.find((c) => Number(c.claim) >= at) ?? listed.at(-1);
     this.focusOn(
       () =>
-        document.getElementById(`edit-claim-${String(claim)}`) ??
+        document.getElementById(`edit-claim-${String(next?.claim)}`) ??
         this.priceAllButton()?.nativeElement,
     );
   }
@@ -396,6 +441,7 @@ export class JobPage implements OnInit {
 
   protected type(line: EditLine, field: keyof Omit<EditLine, 'line'>, event: Event): void {
     line[field] = (event.target as HTMLInputElement).value;
+    this.typed.set(JSON.stringify(this.editing()?.lines) !== this.asOpened);
     if (field !== 'dateOfService') {
       this.checks.typed(this.cellId(line, field));
     }
@@ -460,8 +506,15 @@ export class JobPage implements OnInit {
   }
 
   protected async priceAll(): Promise<void> {
+    if (!(await this.mayLeave())) {
+      return;
+    }
+    this.editing.set(null);
     this.notice.set(null);
-    await this.send({ claims: null, priceAll: true }, 'The job could not be queued.');
+    if (await this.send({ claims: null, priceAll: true }, 'The job could not be queued.')) {
+      // The button is gone with the review, so the keyboard goes on from the top, where the job says how far it is.
+      this.focusOn(() => document.getElementById('job-title'));
+    }
   }
 
   private async send(body: Schemas['JobReviewBody'], failure: string): Promise<boolean> {
@@ -544,6 +597,7 @@ export class JobPage implements OnInit {
     }
     try {
       await firstValueFrom(this.api.delete(this.id()));
+      this.editing.set(null);
       await this.router.navigate(['/jobs']);
     } catch {
       this.notice.set('The job could not be deleted. Try again.');

@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
-import { afterLayout, bringIntoView, showUnder, startsInView } from '../shared/bring-into-view';
+import { bringIntoView, startsInView } from '../shared/bring-into-view';
 import { FieldChecks, cutoffProblem, jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
@@ -207,8 +207,6 @@ export class Reconciliation implements OnInit {
     this.rows.set(page.lines);
     this.mathOpen.set(new Set());
     this.reading.set('read');
-    // Where the table scrolls in a box, other lines start at their first.
-    this.linesBox()?.nativeElement.scrollTo({ top: 0, behavior: 'instant' });
     this.next.set(page.next === null ? null : Number(page.next));
   }
 
@@ -270,14 +268,10 @@ export class Reconciliation implements OnInit {
   }
 
   /** Shows or hides how a line's estimate was worked out, under it (EXP-01). */
-  protected toggleMath(key: string, event: Event): void {
+  protected toggleMath(key: string): void {
     const open = new Set(this.mathOpen());
     if (!open.delete(key)) {
       open.add(key);
-      const row = (event.currentTarget as HTMLElement).closest('tr');
-      afterLayout(() => {
-        showUnder(row, document.getElementById(key)?.closest('tr') ?? null);
-      });
     }
     this.mathOpen.set(open);
   }

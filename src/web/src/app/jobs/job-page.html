@@ -1,3 +1,4 @@
+<app-leave [unsaved]="unsaved()" />
 <p><a routerLink="/jobs">All jobs</a></p>
 <h1 id="job-title" tabindex="-1">{{ missing() ? "Job not found" : "Bulk job" }}</h1>
 @if (missing()) {
@@ -263,6 +264,15 @@
                           </td>
                         }
                       </tr>
+                      <!-- What the line needs, beside the fields that give it. -->
+                      @if (c.lines[$index].flag; as flag) {
+                        <tr>
+                          <td></td>
+                          <td [colSpan]="columns()">
+                            <app-status kind="caution">{{ flag.text }}</app-status>
+                          </td>
+                        </tr>
+                      }
                     }
                   </tbody>
                 </table>
