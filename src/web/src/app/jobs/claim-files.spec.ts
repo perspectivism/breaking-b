@@ -1,0 +1,34 @@
+import { fileKind, namedProblem, sameBytes } from './claim-files';
+
+const header = (version: string) => `ISA*00*~GS*HC*A*B*20261210*1200*1*X*${version}~`;
+
+describe('claim files', () => {
+  it('are told apart by their header, not their name [RCN-01]', async () => {
+    expect(await fileKind(new Blob([header('005010X222A1')]))).toBe('837p');
+    expect(await fileKind(new Blob([header('005010X223A2')]))).toBe('837i');
+    expect(await fileKind(new Blob([header('005010X221A1')]))).toBe('835');
+    expect(await fileKind(new Blob([`\uFEFF${header('005010X222A1')}`]))).toBe('837p');
+    expect(await fileKind(new Blob([header('005010X279A1')]))).toBe('other');
+    expect(await fileKind(new Blob(['claim,code\n005010X222A1,E0100\n']))).toBe('other');
+    expect(await fileKind(new Blob([]))).toBe('other');
+  });
+
+  it('added twice are found by their bytes [RCN-01]', async () => {
+    expect(await sameBytes(new Blob(['same']), new Blob(['sa', 'me']))).toBe(true);
+    expect(await sameBytes(new Blob(['same']), new Blob(['sane']))).toBe(false);
+    expect(await sameBytes(new Blob(['same']), new Blob(['same ']))).toBe(false);
+  });
+
+  it('are named by a refusal, which numbers all but the first [DSN-09]', () => {
+    const names = ['monday.837', 'tuesday.837'];
+    expect(namedProblem('File 2: The file ends early.', names)).toBe(
+      'tuesday.837: The file ends early.',
+    );
+    expect(namedProblem('The file holds no claims.', names)).toBe(
+      'monday.837: The file holds no claims.',
+    );
+    expect(namedProblem('File 9: Odd.', names)).toBe('File 9: Odd.');
+    const together = 'The files together have more than 50000 claims.';
+    expect(namedProblem(together, names)).toBe(together);
+  });
+});

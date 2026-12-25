@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
@@ -8,90 +8,109 @@ import { focusLater } from '../shared/focus-later';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
+import { fileKind } from './claim-files';
 import { JobsApi } from './jobs-api';
-import { formatName, stateKind, stateName } from './job-view';
+import { jobName, stateKind, stateName } from './job-view';
+import { PaymentCheck } from './payment-check';
 
 const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.';
 
 /**
  * Bulk jobs (BULK-01): a CSV batch, an 837P file or an 837I outpatient file is added with Choose file or by drag and
- * drop, never pasted, and read once as it streams; each person sees only their own jobs (BULK-06).
+ * drop, never pasted, and read once as it streams; a payment is checked against the claims it answers (RCN-01). Each
+ * person sees only their own jobs (BULK-06).
  */
 @Component({
   selector: 'app-jobs-page',
-  imports: [ReadFailed, RouterLink, Status],
+  imports: [PaymentCheck, ReadFailed, RouterLink, Status],
   styleUrl: './jobs.scss',
   template: `
     <h1>Bulk jobs</h1>
     <p class="intro">
-      Price many claims at once from a file, and compare what Medicare paid with what it should have
-      allowed.
-    </p>
-    <p class="hint">
-      Price a CSV batch, an 837P professional claim file or an 837I outpatient claim file. Drop an
-      837 file with its 835 remittance file to compare payments too. Files are read once and not
-      kept; only the pricing inputs are, until you delete the job or it expires.
+      Work through a whole file of claims at once: before you bill, to see what Medicare should pay;
+      or after a payment arrives, to see where it differs from what was estimated.
     </p>
 
-    <section
-      class="drop"
-      [class.over]="over()"
-      aria-labelledby="add-file"
-      (dragover)="dragOver($event)"
-      (dragleave)="over.set(false)"
-      (drop)="dropped($event)"
-    >
-      <h2 id="add-file" tabindex="-1">Add a file</h2>
-      <p class="hint">
-        Drop a file here, or choose one; or an 837 file and its 835 file together. At most 100 MB
-        and 50,000 claims a file.
-      </p>
-      <label class="check">
-        <input type="checkbox" [checked]="provisional()" (change)="toggleProvisional($event)" />
-        If rates for a date are not loaded, use earlier rates and say so on the line
-      </label>
-      <div class="actions">
-        <input
-          #picker
-          hidden
-          type="file"
-          multiple
-          accept=".csv,.txt,.835,.837,.x12,.edi,text/csv,text/plain"
-          (change)="picked($event)"
-        />
-        <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
-          Choose file
-        </button>
-        @if (sending()) {
-          <span role="status">Reading the file…</span>
-        }
-      </div>
-      @if (failure(); as text) {
-        <p role="alert">
-          <app-status kind="critical">{{ text }}</app-status>
-          @if (retry()) {
-            <button type="button" (click)="sendAgain()">Try again</button>
-          }
-          @if (jobAdded(); as added) {
-            <a [routerLink]="['/jobs', added]">Open the job</a>
-          }
+    <div class="choices">
+      <section
+        class="drop choice-card"
+        [class.over]="over()"
+        aria-labelledby="add-file"
+        (dragover)="dragOver($event)"
+        (dragleave)="over.set(false)"
+        (drop)="dropped($event)"
+      >
+        <h2 id="add-file" tabindex="-1">Estimate what Medicare should pay</h2>
+        <p>
+          Add a claim file. For every line you get the allowed amount, Medicare's payment and the
+          patient's share. Claims with something missing are listed first, so you can fix them.
         </p>
-      }
-    </section>
+        <p class="hint">
+          A CSV, 837P (professional) or 837I (hospital outpatient) file, up to 100 MB and 50,000
+          claims.
+        </p>
+        <label class="check">
+          <input
+            type="checkbox"
+            aria-describedby="earlier-hint"
+            [checked]="provisional()"
+            (change)="toggleProvisional($event)"
+          />
+          Use earlier rates for dates that have none yet
+        </label>
+        <p class="hint under-check" id="earlier-hint">
+          Medicare may not have published rates for recent dates yet. Checked: those lines are
+          estimated with the latest earlier rates, and say so. Not checked: they get no estimate.
+        </p>
+        <div class="actions">
+          <input
+            #picker
+            hidden
+            type="file"
+            multiple
+            accept=".csv,.txt,.835,.837,.x12,.edi,text/csv,text/plain"
+            (change)="picked($event)"
+          />
+          <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
+            Choose claim file
+          </button>
+          @if (!sending()) {
+            <span class="hint">or drop it here</span>
+          }
+          @if (sending()) {
+            <span role="status">Reading the file…</span>
+          }
+        </div>
+        @if (failure(); as text) {
+          <p role="alert">
+            <app-status kind="critical">{{ text }}</app-status>
+            @if (retry()) {
+              <button type="button" (click)="sendAgain()">Try again</button>
+            }
+          </p>
+        }
+      </section>
+
+      <app-payment-check #check />
+    </div>
 
     <h2 id="your-jobs" tabindex="-1">Your jobs</h2>
+    <p class="hint">
+      Your files are never stored, only what pricing needs from them. A job and its results are
+      deleted when it expires, so download what you want to keep.
+    </p>
     @if (listFailed()) {
       <app-read-failed text="Your jobs could not be read." heading="your-jobs" (again)="read()" />
     } @else if (jobs(); as list) {
       @if (list.length === 0) {
-        <p class="hint">No jobs yet. Jobs are deleted when they expire.</p>
+        <p class="hint">No jobs yet.</p>
       } @else {
         <div class="scroll" tabindex="0" role="region" aria-label="Your jobs">
           <table>
             <thead>
               <tr>
                 <th scope="col">Added</th>
-                <th scope="col">File type</th>
+                <th scope="col">What it is</th>
                 <th scope="col">State</th>
                 <th scope="col" class="amount">Claims</th>
                 <th scope="col" class="amount">Lines</th>
@@ -104,7 +123,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
                   <th scope="row">
                     <a [routerLink]="['/jobs', job.id]">{{ when(job.createdAt) }}</a>
                   </th>
-                  <td>{{ formatName(job.format) }}</td>
+                  <td>{{ jobName(job) }}</td>
                   <td>
                     <app-status [kind]="stateKind(job.state)">{{
                       stateName(job.state)
@@ -136,20 +155,17 @@ export class JobsPage {
   protected readonly failure = signal<string | null>(null);
   /** Whether the last upload can be sent again as it was: it stopped before the server answered. */
   protected readonly retry = signal(false);
-  /** A job added whose 835 could not be attached, to open from the message. */
-  protected readonly jobAdded = signal<string | null>(null);
+  private readonly check = viewChild.required(PaymentCheck);
   protected readonly when = when;
   protected readonly stateName = stateName;
-  protected readonly formatName = formatName;
+  protected readonly jobName = jobName;
   protected readonly stateKind = stateKind;
 
-  // The file and key of the upload under way, and an 835 to attach to its job; a retry sends the same file with the
-  // same key (API-03).
+  // The file and key of the upload under way; a retry sends the same file with the same key (API-03).
   private pending: {
     file: File;
     key: string;
     provisional: boolean;
-    remittance: File | null;
   } | null = null;
 
   constructor() {
@@ -187,41 +203,34 @@ export class JobsPage {
     void this.start(files);
   }
 
-  /**
-   * One file becomes a job; an 837 file with an 835 file becomes a job with the 835 attached (RCN-01). Which is the
-   * 835 is read from its header, as the server reads it.
-   */
+  /** One file becomes a job; with an 835 among them, the files are a payment to check, which has its own place (RCN-01). */
   private async start(files: readonly File[]): Promise<void> {
     if (files.length === 0) {
       return;
     }
     this.failure.set(null);
     this.retry.set(false);
-    this.jobAdded.set(null);
-    const remittances = await Promise.all(files.map(isRemittance));
-    const claims = files.filter((_, i) => !remittances[i]);
-    const answers = files.filter((_, i) => remittances[i]);
-    if (files.length > 2 || claims.length !== 1 || answers.length > 1) {
+    const kinds = await Promise.all(files.map(fileKind));
+    if (kinds.includes('835')) {
+      await this.check().take(files);
+      return;
+    }
+    if (files.length > 1) {
       this.failure.set(
-        claims.length === 0
-          ? 'This is an 835 remittance file. Attach it on the page of the 837 job it answers, or add it together with its 837 file.'
-          : 'Add one file, or one 837 file with its 835 file.',
+        'Add one file at a time here. To check a payment that covers several claim files, use Check what Medicare paid.',
       );
       return;
     }
     // The server's limit and message (RequestLimits), before any of the file is sent.
-    const large = files
-      .map((f) => sizeProblem(f, jobMostBytes, tooLarge))
-      .find((problem) => problem !== null);
+    const large = sizeProblem(files[0], jobMostBytes, tooLarge);
     if (large) {
       this.failure.set(large);
       return;
     }
     this.pending = {
-      file: claims[0],
+      file: files[0],
       key: crypto.randomUUID(),
       provisional: this.provisional(),
-      remittance: answers[0] ?? null,
     };
     await this.send();
   }
@@ -245,21 +254,6 @@ export class JobsPage {
         this.api.upload(pending.file, pending.provisional, pending.key),
       );
       this.pending = null;
-      if (pending.remittance && job.state !== 'rejected') {
-        try {
-          await firstValueFrom(this.api.attach(job.id, pending.remittance));
-        } catch (error) {
-          const detail =
-            error instanceof HttpErrorResponse
-              ? (error.error as { detail?: unknown } | null)?.detail
-              : null;
-          this.failure.set(
-            `The 837 file was added, but the 835 file could not be attached${typeof detail === 'string' ? `: ${detail}` : '.'} Attach it on the job's page.`,
-          );
-          this.jobAdded.set(job.id);
-          return;
-        }
-      }
       await this.router.navigate(['/jobs', job.id]);
     } catch (error) {
       const problem =
@@ -285,10 +279,4 @@ export class JobsPage {
       this.sending.set(false);
     }
   }
-}
-
-/** Whether a file is an 835 remittance: its functional group header names the 835 implementation (S18, GS08). */
-async function isRemittance(file: File): Promise<boolean> {
-  const start = await file.slice(0, 4096).text();
-  return start.includes('005010X221');
 }

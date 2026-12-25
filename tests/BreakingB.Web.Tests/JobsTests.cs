@@ -160,7 +160,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GotoAsync("/jobs");
 
         // Estimates as of a reference date only when asked for (ENG-12).
-        await Expect(page.GetByLabel("If rates for a date are not loaded, use earlier rates and say so on the line")).Not.ToBeCheckedAsync();
+        await Expect(page.GetByLabel("Use earlier rates for dates that have none yet")).Not.ToBeCheckedAsync();
         await AddAsync(page, "not,a,claim,file\n1,2,3,4\n");
         await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(page.GetByText("Refused")).ToBeVisibleAsync();
@@ -287,7 +287,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
         // The test world's drug rates end on September 30.
-        await page.GetByLabel("If rates for a date are not loaded, use earlier rates and say so on the line").CheckAsync();
+        await page.GetByLabel("Use earlier rates for dates that have none yet").CheckAsync();
         await AddAsync(page, "claim,code,units,date,charge\n" + string.Concat(Enumerable.Range(1, 12).Select(n => $"{n},{TestWorld.Drug},300,2026-11-02,9000\n")));
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
@@ -576,7 +576,103 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         }
     }
 
-    // RCN-01, RCN-05, DSN-08: an 837 file dropped with the 835 that answers it becomes a job with the 835 attached; once
+    // RCN-01: the page says what each choice needs, sorts files by what is in them, names the file at fault, keeps what was
+    // added after a refusal, and makes one job of several claim files, so one 835 is compared with them all.
+    [Fact]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RESP-04")]
+    public async Task A_payment_is_checked_against_several_claim_files_and_a_wrong_file_is_named()
+    {
+        static FilePayload Text(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
+        static string Claims(string number, string code = TestWorld.Drug, string date = "20260801") =>
+            Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim(number), .. Synthetic837.Line(1, code, date: date)]);
+        static string Paid(params string[] numbers) => Synthetic835.File(
+            numbers.Length * 23.52m,
+            [.. numbers.SelectMany(n => Synthetic835.Claim(n, 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)])))]);
+
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+        var estimate = page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" });
+        var alert = check.GetByRole(AriaRole.Alert);
+        var compare = check.GetByRole(AriaRole.Button, new() { Name = "Compare payments" });
+        var sent = check.GetByRole(AriaRole.List, new() { Name = "The claims you sent (837)" });
+        var paid = check.GetByRole(AriaRole.List, new() { Name = "What Medicare paid (835)" });
+
+        // What is missing is said on the button, and by keyboard the message is next.
+        await compare.PressAsync("Enter");
+        await Expect(alert).ToHaveTextAsync("Add the claims you sent and the payment file that answers them.");
+        await Expect(alert).ToBeFocusedAsync();
+
+        // A payment added under the estimate goes where it belongs, with the claims it came with.
+        await estimate.Locator("input[type=file]").SetInputFilesAsync([Text("payment.835", Paid("TESTCLAIM1", "TESTCLAIM2")), Text("monday.837", Claims("TESTCLAIM1"))]);
+        await Expect(paid).ToContainTextAsync("payment.835");
+        await Expect(sent).ToContainTextAsync("monday.837");
+        await Expect(check.GetByRole(AriaRole.Heading, new() { Name = "Check what Medicare paid" })).ToBeFocusedAsync();
+
+        // Files go by what is in them, not by the button: one that is neither, and one added twice, are named.
+        await check.Locator("input[type=file]").Last.SetInputFilesAsync(
+            [Text("tuesday.837", Claims("TESTCLAIM2").Replace("SE*", "SE*9", StringComparison.Ordinal)), Text("again.837", Claims("TESTCLAIM1")), Text("list.txt", "claim,code\n1,2\n")]);
+        await Expect(sent.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
+        await Expect(alert).ToContainTextAsync("again.837 is the same file as one already here");
+        await Expect(alert).ToContainTextAsync("list.txt is not an 837 claim file or an 835 payment file");
+        foreach (var width in Pages.Widths)
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            Assert.False(await page.OverflowsAsync(), $"Bulk jobs scrolls sideways at {width} px: {await page.EvaluateAsync<string>(Widest)}");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"pay-{width}.png"), FullPage = true });
+            }
+        }
+
+        await page.SetViewportSizeAsync(1280, 800);
+
+        // The file that cannot be read is named, nothing else is lost, and the refused job is not left in the list.
+        await compare.ClickAsync();
+        await Expect(alert).ToContainTextAsync("tuesday.837: A transaction trailer (SE)");
+        await sent.GetByRole(AriaRole.Button, new() { Name = "Remove tuesday.837" }).PressAsync("Enter");
+        await Expect(check.GetByRole(AriaRole.Button, new() { Name = "Add another claim file" })).ToBeFocusedAsync();
+        await check.Locator("input[type=file]").First.SetInputFilesAsync(Text("tuesday.837", Claims("TESTCLAIM2")));
+
+        // A payment file refused after the claims were read is named too; the claims are not added twice.
+        await paid.GetByRole(AriaRole.Button, new() { Name = "Remove payment.835" }).ClickAsync();
+        await check.Locator("input[type=file]").Last.SetInputFilesAsync(Text("broken.835", Paid("TESTCLAIM1").Replace("SE*", "SE*9", StringComparison.Ordinal)));
+        await Expect(paid).ToContainTextAsync("broken.835");
+        await compare.ClickAsync();
+        await Expect(alert).ToContainTextAsync("broken.835: A transaction trailer (SE)");
+        await paid.GetByRole(AriaRole.Button, new() { Name = "Remove broken.835" }).ClickAsync();
+        await check.Locator("input[type=file]").Last.SetInputFilesAsync(Text("payment.835", Paid("TESTCLAIM1", "TESTCLAIM2")));
+        await Expect(paid).ToContainTextAsync("payment.835");
+        await compare.ClickAsync();
+
+        // One job, priced without another step, its comparison first.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Payment check", Level = 1 })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("2 of 2 lines compared.");
+        Assert.True(await page.EvaluateAsync<bool>("() => document.getElementById('job-reconciliation').getBoundingClientRect().top < document.getElementById('job-summary').getBoundingClientRect().top"));
+        await page.GetByRole(AriaRole.Link, new() { Name = "All jobs" }).ClickAsync();
+        var list = page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" }).GetByRole(AriaRole.Row);
+        await Expect(list).ToHaveCountAsync(2);
+        await Expect(list.Last).ToContainTextAsync("Payment check, 837P file");
+
+        // A claim with something missing waits for the person, and says what happens next.
+        await check.Locator("input[type=file]").First.SetInputFilesAsync([Text("cane.837", Claims("TESTCLAIM3", code: TestWorld.Cane, date: "20260501")), Text("payment.835", Paid("TESTCLAIM3"))]);
+        await Expect(paid).ToContainTextAsync("payment.835");
+        await compare.ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Review", Exact = true })).ToContainTextAsync("Medicare's payment is attached. It is compared with the estimates as soon as the claims are priced.", new() { Timeout = 15_000 });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all and compare" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+    }
+
+    // RCN-01, RCN-05, DSN-08: an 837 file added with the 835 that answers it becomes a job with the 835 attached; once
     // the job is priced each line is compared, a status bar filters the rows, and the reconciliation can be deleted and
     // attached again from the job's page. Charge 45 - 15 - 6 - 0.48 = 23.52 paid on 30 allowed matches the drug's
     // estimate, (30 - 6) x 0.98; the second claim reports 25 allowed against the same estimate.
@@ -585,7 +681,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     [Trait("Req", "DSN-08")]
     [Trait("Req", "RCN-01")]
     [Trait("Req", "RCN-05")]
-    public async Task An_835_dropped_with_its_837_is_compared_once_the_job_is_priced_filtered_deleted_and_attached_again()
+    public async Task An_835_added_with_its_837_is_priced_and_compared_filtered_deleted_and_attached_again()
     {
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
@@ -597,26 +693,22 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
                 .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
                 .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
             ]);
-        await page.Locator("input[type=file]").SetInputFilesAsync(
-        [
+        await CheckPaymentAsync(
+            page,
             new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
-            new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
-        ]);
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync();
-        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) });
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Waiting to compare");
         var files = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Attached 835 files" });
         await Expect(files).ToContainTextAsync("$43.12");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
         await page.ReloadAsync();
         var rows = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Potential underpayment");
-        await FitsEveryWidthAsync(page, "Bulk job");
+        await FitsEveryWidthAsync(page, "Payment check");
 
         // What the report comes to: half matches, $24.50 - $19.60 = $4.90 less was paid, and nothing more or denied.
         var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
@@ -689,12 +781,10 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             ]);
         var page = await OpenAsync(owner);
         await page.GotoAsync("/jobs");
-        await page.Locator("input[type=file]").SetInputFilesAsync(
-        [
+        await CheckPaymentAsync(
+            page,
             new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
-            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
-        ]);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) });
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
         await page.ReloadAsync();
@@ -737,7 +827,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             }
         }
 
-        await FitsEveryWidthAsync(page, "Bulk job");
+        await FitsEveryWidthAsync(page, "Payment check");
         await page.SetViewportSizeAsync(1280, 800);
 
         // On a tablet each line is a card with every value in view, and its math opens under it: nothing scrolls sideways.
@@ -805,7 +895,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             }
         }
 
-        await FitsEveryWidthAsync(page, "Bulk job");
+        await FitsEveryWidthAsync(page, "Payment check");
         await math.PressAsync("Enter");
         await Expect(shown).ToHaveCountAsync(0);
     }
@@ -838,12 +928,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             ]);
         var page = await OpenAsync(owner);
         await page.GotoAsync("/jobs");
-        await page.Locator("input[type=file]").SetInputFilesAsync(
-        [
+        await CheckPaymentAsync(
+            page,
             new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
-            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
-        ]);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) });
+        // Some of its codes need a modifier, so it waits for the person first.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all and compare" }).ClickAsync();
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
         await page.ReloadAsync();
@@ -874,7 +964,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await page.SetViewportSizeAsync(1280, 800);
         }
 
-        await FitsEveryWidthAsync(page, "Bulk job");
+        await FitsEveryWidthAsync(page, "Payment check");
         foreach (var width in new[] { 320, 375, 768, 1024, 1280 })
         {
             await page.SetViewportSizeAsync(width, 800);
@@ -952,7 +1042,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     {
         // The worksheet has a file input too: wait for the Bulk jobs page, so the file never goes to the page being left.
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk jobs", Level = 1, Exact = true })).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Region, new() { Name = "Add a file" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+        await page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload
         {
             Name = name,
             MimeType = name.EndsWith(".csv", StringComparison.Ordinal) ? "text/csv" : "text/plain",
@@ -960,6 +1050,19 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         });
         // The job page opens once the file is read; under the full test run that can take longer than the default wait.
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    /// <summary>
+    /// Adds claim files and the payment that answers them under Check what Medicare paid, and compares: the job opens, and
+    /// its claims are priced at once, since nothing in them needs correcting.
+    /// </summary>
+    private static async Task CheckPaymentAsync(IPage page, params FilePayload[] files)
+    {
+        var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+        await check.Locator("input[type=file]").First.SetInputFilesAsync(files);
+        await Expect(check.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = false })).ToHaveCountAsync(files.Length);
+        await check.GetByRole(AriaRole.Button, new() { Name = "Compare payments" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Payment check", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
 
     /// <summary>The screen neither scrolls sideways nor fails the automated checks at any width (RESP-04, A11Y-01).</summary>

@@ -685,6 +685,64 @@ public sealed class BulkReaderTests
         Assert.Contains("more than 1 claims", (await Assert.ThrowsAsync<UploadRejectedException>(() => ReadAsync(two, new UploadLimits { MostClaims = 1 }))).Message, StringComparison.Ordinal);
     }
 
+    // RCN-01: claim files sent one after another are one upload, so one 835 can answer them all. Each keeps its own
+    // envelope and delimiters, and nothing said in one, such as where the patient lives, holds for the next.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\r\n")]
+    [InlineData("\n\n\uFEFF")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "EDI-06")]
+    public async Task Claim_files_sent_one_after_another_are_read_as_one_upload(string between)
+    {
+        var first = Synthetic837.File([.. Synthetic837.OneDrugClaim(), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var second = Synthetic837.File([Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Line(1, TestWorld.Drug)], new Delimiters(Element: '|', Terminator: '\n'));
+        var third = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM4", frequency: "8"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var items = await ReadAsync(first + between + second + between + third + between);
+
+        Assert.Equal([1, 2, 3, 4], items.Select(i => i.Claim));
+        Assert.Equal(["TESTCLAIM1", "TESTCLAIM2", "TESTCLAIM3"], items.OfType<ReadClaim>().Select(c => c.ControlNumber));
+        Assert.StartsWith("claim 2, segment ", items[1].Position, StringComparison.Ordinal);
+        Assert.Equal("file 2, claim 1, segment 4", items[2].Position);
+        Assert.StartsWith("file 3, claim 1, segment ", items[3].Position, StringComparison.Ordinal);
+        Assert.NotNull(Assert.IsType<ReadClaim>(items[0]).Places!.PatientZip);
+        var alone = Assert.IsType<ReadClaim>(items[2]);
+        Assert.Null(alone.Places!.PatientZip);
+        Assert.Null(alone.Places.ServiceZip);
+        Assert.Null(alone.Parties!.Patient);
+        Assert.Null(alone.Parties.Provider);
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "EDI-07")]
+    public async Task A_problem_in_a_later_claim_file_names_the_file_and_kinds_are_not_mixed()
+    {
+        var good = Synthetic837.File(Synthetic837.OneDrugClaim());
+        async Task<string> Refused(string file) => (await Assert.ThrowsAsync<UploadRejectedException>(() => ReadAsync(file))).Message;
+
+        Assert.StartsWith("File 2: A transaction trailer (SE)", await Refused(good + good.Replace("SE*", "SE*9", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file ends before", await Refused(good + good[..good.IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file does not start with an interchange header", await Refused(good + "ISA*00"), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: This is an 835", await Refused(good + Synthetic835.File(1m, Synthetic835.Claim("TESTCLAIM1", 45m, 1m))), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: Professional (837P) and institutional (837I)", await Refused(good + Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional)), StringComparison.Ordinal);
+    }
+
+    // SEC-04: several claim files share the limits of one upload, and no single file is blamed for going over them.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "EDI-10")]
+    public async Task Claim_files_sent_together_share_the_limits_of_one_upload()
+    {
+        var file = Synthetic837.File(Synthetic837.OneDrugClaim());
+        var segments = file.Count(c => c == '~');
+        async Task<string> Refused(UploadLimits limits) => (await Assert.ThrowsAsync<UploadRejectedException>(() => ReadAsync(file + file, limits))).Message;
+
+        Assert.Equal(2, (await ReadAsync(file + file, new UploadLimits { MostClaims = 2, MostSegments = 2 * segments })).Count);
+        Assert.Equal("The files together have more than 1 claims.", await Refused(new UploadLimits { MostClaims = 1 }));
+        Assert.Equal($"The files together have more than {segments + 1} segments.", await Refused(new UploadLimits { MostSegments = segments + 1 }));
+    }
+
     [Fact]
     [Trait("Req", "EDI-10")]
     public async Task Fuzzed_files_are_read_or_refused_never_crash_the_reader()

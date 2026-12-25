@@ -29,7 +29,8 @@ public sealed record JobRow(
     int LinesRead,
     int ClaimsSkipped,
     int ClaimsFlagged,
-    int LinesDone);
+    int LinesDone,
+    int Remittances);
 
 /// <summary>A worker's hold on a job (BULK-10): its writes count only while the lease number is current and unexpired.</summary>
 public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, DateTime Expires);
@@ -73,7 +74,8 @@ public static class JobStore
         id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, bundle_id AS BundleId,
         created_at AS CreatedAt, queued_at AS QueuedAt, started_at AS StartedAt, finished_at AS FinishedAt, expires_at AS ExpiresAt,
         attempts AS Attempts, rejection AS Rejection, failure AS Failure, claims_read AS ClaimsRead, lines_read AS LinesRead,
-        claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone
+        claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone,
+        (SELECT count(*)::int FROM job.remittance_file f WHERE f.job_id = job.job.id AND f.digest IS NOT NULL) AS Remittances
         """;
 
     public static async Task<Guid> CreateAsync(

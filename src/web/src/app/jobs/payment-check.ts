@@ -1,0 +1,329 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import type { Schemas } from '../api/api';
+import { bringIntoView } from '../shared/bring-into-view';
+import { jobMostBytes, mostPayments } from '../shared/field-checks';
+import { focusLater } from '../shared/focus-later';
+import { Status } from '../shared/status';
+import { type FileKind, fileKind, namedProblem, sameBytes } from './claim-files';
+import { JobsApi } from './jobs-api';
+
+/** A file chosen, with what it is. */
+interface Chosen {
+  readonly file: File;
+  readonly kind: FileKind;
+}
+
+/**
+ * Check what Medicare paid (RCN-01): the claims sent and the payment that answers them, added together once the payment
+ * arrives. The claim files become one job, so an 835 that covers several is compared in one report; with nothing in them
+ * to correct first, the job is priced at once.
+ */
+@Component({
+  selector: 'app-payment-check',
+  imports: [Status],
+  styleUrl: './jobs.scss',
+  template: `
+    <section
+      class="drop choice-card"
+      [class.over]="over()"
+      aria-labelledby="check-payments"
+      (dragover)="dragOver($event)"
+      (dragleave)="over.set(false)"
+      (drop)="dropped($event)"
+    >
+      <h2 id="check-payments" tabindex="-1">Check what Medicare paid</h2>
+      <p>
+        Use this when a payment arrives. It compares what Medicare paid for each line with the
+        estimate, then lists what was denied, paid less than estimated or paid more, the largest
+        amounts first.
+      </p>
+      <ol class="needs">
+        @for (part of parts; track part.id) {
+          <li>
+            <h3 [id]="part.id">{{ part.title }}</h3>
+            <p class="hint">{{ part.hint }}</p>
+            @if (files(part.payments); as list) {
+              @if (list.length > 0) {
+                <ul class="chosen" [attr.aria-labelledby]="part.id">
+                  @for (c of list; track c.file) {
+                    <li>
+                      <span>{{ c.file.name }}</span>
+                      <button type="button" class="link" [disabled]="sending()" (click)="remove(c)">
+                        Remove<span class="visually-hidden"> {{ c.file.name }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+            <input
+              #picker
+              hidden
+              type="file"
+              multiple
+              accept=".txt,.835,.837,.x12,.edi,text/plain"
+              (change)="picked($event)"
+            />
+            <button
+              type="button"
+              [id]="part.id + '-add'"
+              [disabled]="sending()"
+              (click)="picker.click()"
+            >
+              {{ files(part.payments).length > 0 ? part.more : part.add }}
+            </button>
+          </li>
+        }
+      </ol>
+      <div class="actions">
+        <button type="button" class="primary" [disabled]="sending()" (click)="compare()">
+          Compare payments
+        </button>
+        @if (sending(); as text) {
+          <span role="status">{{ text }}</span>
+        } @else if (chosen().length === 0) {
+          <span class="hint">or drop all the files here first</span>
+        }
+      </div>
+      @if (problem(); as text) {
+        <p role="alert" id="check-problem" tabindex="-1">
+          <app-status kind="critical">{{ text }}</app-status>
+        </p>
+      }
+    </section>
+  `,
+})
+export class PaymentCheck {
+  private readonly api = inject(JobsApi);
+  private readonly router = inject(Router);
+
+  protected readonly parts = [
+    {
+      id: 'claims-sent',
+      payments: false,
+      title: 'The claims you sent (837)',
+      hint: 'Every claim file the payment covers. The payment file alone does not say enough to estimate from.',
+      add: 'Add claim files',
+      more: 'Add another claim file',
+    },
+    {
+      id: 'payment-received',
+      payments: true,
+      title: 'What Medicare paid (835)',
+      hint: 'The electronic remittance advice (ERA), from Medicare or your clearinghouse.',
+      add: 'Add payment file',
+      more: 'Add another payment file',
+    },
+  ] as const;
+
+  protected readonly chosen = signal<readonly Chosen[]>([]);
+  protected readonly over = signal(false);
+  protected readonly sending = signal<string | null>(null);
+  protected readonly problem = signal<string | null>(null);
+
+  // The claim files' key: the same files sent again are the same job (API-03), so a payment that was refused can be
+  // replaced without adding the claims twice.
+  private key = crypto.randomUUID();
+  private job: string | null = null;
+
+  protected files(payments: boolean): readonly Chosen[] {
+    return this.chosen().filter((c) => (c.kind === '835') === payments);
+  }
+
+  protected dragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(true);
+  }
+
+  protected dropped(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(false);
+    void this.add([...(event.dataTransfer?.files ?? [])]);
+  }
+
+  protected picked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    void this.add(files);
+  }
+
+  /** Files dropped for an estimate that include a payment: they belong here, so they go here. */
+  async take(files: readonly File[]): Promise<void> {
+    await this.add(files);
+    bringIntoView(document.getElementById('check-payments'), 'start');
+  }
+
+  /** Each file goes to the part its content says, wherever it was dropped or chosen. */
+  private async add(files: readonly File[]): Promise<void> {
+    if (files.length === 0 || this.sending() !== null) {
+      return;
+    }
+    this.problem.set(null);
+    const problems: string[] = [];
+    const list = [...this.chosen()];
+    for (const file of files) {
+      const kind = await fileKind(file);
+      if (kind === 'other') {
+        problems.push(
+          `${file.name} is not an 837 claim file or an 835 payment file, so it cannot be compared.`,
+        );
+        continue;
+      }
+      const twice = await Promise.all(list.map((c) => sameBytes(c.file, file)));
+      if (twice.includes(true)) {
+        problems.push(
+          `${file.name} is the same file as one already here, so it was not added again.`,
+        );
+        continue;
+      }
+      list.push({ file, kind });
+    }
+    this.change(list);
+    if (problems.length > 0) {
+      this.problem.set(problems.join(' '));
+    }
+  }
+
+  protected remove(gone: Chosen): void {
+    this.problem.set(null);
+    this.change(this.chosen().filter((c) => c !== gone));
+    focusLater(gone.kind === '835' ? 'payment-received-add' : 'claims-sent-add');
+  }
+
+  /** Other claims are another job; the one already made from the claims before is deleted. */
+  private change(list: readonly Chosen[]): void {
+    const claims = (all: readonly Chosen[]) => all.filter((c) => c.kind !== '835');
+    const [was, now] = [claims(this.chosen()), claims(list)];
+    if (was.length !== now.length || was.some((c, i) => c !== now[i])) {
+      this.key = crypto.randomUUID();
+      if (this.job !== null) {
+        this.api.delete(this.job).subscribe({ error: () => undefined });
+        this.job = null;
+      }
+    }
+    this.chosen.set(list);
+  }
+
+  /** What keeps the files from being compared, before any of them is sent; null when nothing does. */
+  private missing(): string | null {
+    const [claims, payments] = [this.files(false), this.files(true)];
+    const bytes = claims.reduce((sum, c) => sum + c.file.size, 0);
+    const large = payments.find((c) => c.file.size > jobMostBytes);
+    if (claims.length === 0 && payments.length === 0) {
+      return 'Add the claims you sent and the payment file that answers them.';
+    }
+    if (claims.length === 0) {
+      return 'Add the claim files this payment answers, too.';
+    }
+    if (payments.length === 0) {
+      return 'Add the payment file (835), too. No payment yet? Estimate the claims instead, on this page.';
+    }
+    if (new Set(claims.map((c) => c.kind)).size > 1) {
+      return 'Compare professional (837P) and institutional (837I) claims one kind at a time: remove the files of one kind.';
+    }
+    if (bytes > jobMostBytes) {
+      return 'The claim files come to more than 100 MB. Compare them in smaller groups.';
+    }
+    if (large) {
+      return `${large.file.name} is larger than 100 MB, the most a payment file can be.`;
+    }
+    return payments.length > mostPayments
+      ? `Compare at most ${String(mostPayments)} payment files at a time.`
+      : null;
+  }
+
+  protected async compare(): Promise<void> {
+    if (this.sending() !== null) {
+      return;
+    }
+    const missing = this.missing();
+    this.problem.set(missing);
+    if (missing !== null) {
+      this.toProblem();
+      return;
+    }
+    const claims = this.files(false).map((c) => c.file);
+    const names = claims.map((f) => f.name);
+    let job: Schemas['JobBody'];
+    this.sending.set('Reading the claims…');
+    try {
+      job = await firstValueFrom(
+        this.api.upload(claims.length === 1 ? claims[0] : new Blob(claims), false, this.key),
+      );
+      this.job = job.id;
+    } catch (error) {
+      const said = detail(error);
+      // The file's name and problem are shown here, so the refused job is not left in the list to wonder about.
+      const failed =
+        error instanceof HttpErrorResponse ? (error.error as { job?: unknown } | null)?.job : null;
+      if (typeof failed === 'string') {
+        this.api.delete(failed).subscribe({ error: () => undefined });
+      }
+      this.fail(
+        said === null
+          ? 'The claims could not be added. Check your connection, then choose Compare payments again.'
+          : refused(error)
+            ? namedProblem(said, names)
+            : said,
+      );
+      return;
+    }
+    for (const { file } of this.files(true)) {
+      this.sending.set('Reading the payment…');
+      try {
+        await firstValueFrom(this.api.attach(job.id, file));
+      } catch (error) {
+        const said = detail(error);
+        this.fail(
+          said === null
+            ? `${file.name} could not be added. Check your connection, then choose Compare payments again.`
+            : `${file.name}: ${said}`,
+        );
+        return;
+      }
+    }
+    // With a line to correct, or a hospital's CCN to confirm, the job waits for the person; else it is priced now.
+    if (
+      job.state === 'review' &&
+      job.format === '837p' &&
+      Number(job.progress.claimsFlagged) === 0
+    ) {
+      try {
+        await firstValueFrom(this.api.review(job.id, { claims: null, priceAll: true }));
+      } catch {
+        // The job's own page offers it again.
+      }
+    }
+    await this.router.navigate(['/jobs', job.id]);
+  }
+
+  private fail(text: string): void {
+    this.sending.set(null);
+    this.problem.set(text);
+    this.toProblem();
+  }
+
+  private toProblem(): void {
+    setTimeout(() => {
+      bringIntoView(document.getElementById('check-problem'), 'nearest');
+    });
+  }
+}
+
+/** Whether the server read the file and refused what is in it. */
+function refused(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 422;
+}
+
+/** What the server said, or null when it did not answer. */
+function detail(error: unknown): string | null {
+  const said =
+    error instanceof HttpErrorResponse && error.status > 0
+      ? (error.error as { detail?: unknown } | null)?.detail
+      : null;
+  return typeof said === 'string' ? said : null;
+}

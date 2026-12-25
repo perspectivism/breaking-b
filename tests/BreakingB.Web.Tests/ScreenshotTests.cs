@@ -1,3 +1,4 @@
+using System.Text;
 using BreakingB.Ai;
 using BreakingB.Api.Hosting;
 using BreakingB.Api.Tests;
@@ -42,6 +43,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     {
         ["admin-status.png"] = t => t.AdminStatusAsync(),
         ["ask-about-price.png"] = t => t.AskAsync(),
+        ["bulk-jobs.png"] = t => t.BulkJobsAsync(),
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
@@ -217,6 +219,23 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await release.ScreenshotAsync(Shot());
     }
 
+    /// <summary>What the Bulk jobs page is for (BULK-01, RCN-01), with two claim files and the payment that answers them added.</summary>
+    private async Task<byte[]> BulkJobsAsync()
+    {
+        static FilePayload Text(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
+        static string Claims(string number) => Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim(number), .. Synthetic837.Line(1, Drug)]);
+        var page = await OpenAsync(1280, "/jobs", "Bulk jobs", "User", $"screenshots-{Guid.NewGuid():N}");
+        var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+        await check.Locator("input[type=file]").First.SetInputFilesAsync(
+        [
+            Text("claims-monday.837", Claims("TESTCLAIM1")),
+            Text("claims-tuesday.837", Claims("TESTCLAIM2")),
+            Text("payment.835", Synthetic835.File(47.04m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Claim("TESTCLAIM2", 45m, 23.52m, 6m)])),
+        ]);
+        await Expect(check.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = false })).ToHaveCountAsync(3);
+        return await page.Locator(".choices").ScreenshotAsync(Shot());
+    }
+
     /// <summary>A bulk job in review whose one claim is flagged: a cane with no ZIP code (BULK-01, EDI-07).</summary>
     private async Task<byte[]> JobReviewAsync()
     {
@@ -335,8 +354,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             await pin.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
-        var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
-        // The job's own summary and lines stand above and load apart: until both are there, the report still moves down.
+        var page = await OpenAsync(1280, $"/jobs/{id}", "Payment check", "User", owner);
+        // The job's own summary and lines stand below and load apart: until both are there, the page still changes height.
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" })).ToContainTextAsync("Open claim 2 in the worksheet");
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });

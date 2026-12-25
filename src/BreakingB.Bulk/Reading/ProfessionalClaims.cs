@@ -28,13 +28,39 @@ public static partial class ProfessionalClaims
 
     /// <summary>
     /// Reads the file and yields each claim as soon as it ends, so no more than one claim is held. Envelope problems
-    /// throw <see cref="UploadRejectedException"/>; a claim with an unusable value is yielded as skipped.
+    /// throw <see cref="UploadRejectedException"/>; a claim with an unusable value is yielded as skipped. Claim files sent
+    /// one after another are read as one upload, so one 835 can answer them all (RCN-01): each is an interchange with its
+    /// own envelope, claims are numbered through all of them, and a problem names its file from the second on.
     /// </summary>
     public static async IAsyncEnumerable<ReadItem> ReadAsync(TextReader reader, UploadLimits limits, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var x12 = await X12Segments.OpenAsync(reader, limits, cancellationToken);
-        var envelope = new X12Envelope(x12.Header, "837", [Implementation, Institutional], Unsupported, "The transaction is not an 837 claim.", oneGroup: true);
+        await using var items = ReadAsync(x12, limits, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        while (true)
+        {
+            try
+            {
+                if (!await items.MoveNextAsync())
+                {
+                    yield break;
+                }
+            }
+            catch (UploadRejectedException e) when (x12.Interchange > 1 && !e.Together)
+            {
+                throw new UploadRejectedException($"File {x12.Interchange}: {e.Message}");
+            }
+
+            yield return items.Current;
+        }
+    }
+
+    private static async IAsyncEnumerable<ReadItem> ReadAsync(X12Segments x12, UploadLimits limits, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        X12Envelope Envelope() => new(x12.Header, "837", [Implementation, Institutional], Unsupported, "The transaction is not an 837 claim.", oneGroup: true);
+        var envelope = Envelope();
+        string? kind = null;
         var claim = 0;
+        var before = 0;
         string? residenceState = null;
         string? patientZip = null;
         string? billingZip = null;
@@ -48,11 +74,6 @@ public static partial class ProfessionalClaims
 
         while (await x12.NextAsync(cancellationToken) is { } segment)
         {
-            if (envelope.Ended)
-            {
-                throw new UploadRejectedException($"Segment {segment.Number} follows the interchange trailer (IEA); a file holds one interchange.");
-            }
-
             envelope.Count(segment);
             if (segment.Id is not ("ST" or "SE" or "GS" or "GE" or "IEA"))
             {
@@ -74,6 +95,19 @@ public static partial class ProfessionalClaims
                     }
 
                     envelope.Check(segment);
+                    if (segment.Id == "GS" && (kind ??= envelope.Implementation) != envelope.Implementation)
+                    {
+                        throw new UploadRejectedException("Professional (837P) and institutional (837I) claims cannot go in one job. Add each kind on its own.");
+                    }
+
+                    if (envelope.Ended && await x12.NextInterchangeAsync(cancellationToken))
+                    {
+                        // Another claim file: nothing said in the one before holds for it.
+                        envelope = Envelope();
+                        before = claim;
+                        (residenceState, patientZip, billingZip, entity, patient, birthDate, provider) = (null, null, null, null, null, null, null);
+                    }
+
                     break;
                 case "HL":
                     // A new level: the claims that follow belong to it (EDI-12). The patient's level is never sent to
@@ -135,10 +169,10 @@ public static partial class ProfessionalClaims
 
                     if (++claim > limits.MostClaims)
                     {
-                        throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
+                        throw new UploadRejectedException(x12.Interchange > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = x12.Interchange > 1 };
                     }
 
-                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional);
+                    draft = new ClaimDraft(claim, x12.Interchange > 1 ? $"file {x12.Interchange}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional);
                     entity = null;
                     break;
                 case "LX":
@@ -179,6 +213,7 @@ public static partial class ProfessionalClaims
     {
         private readonly List<LineDraft> _lines = [];
         private readonly int number;
+        private readonly string place;
         private readonly Segment clm;
         private readonly string? residenceState;
         private readonly string? patientZip;
@@ -191,10 +226,10 @@ public static partial class ProfessionalClaims
         private string? _pickupZip;
         private string? _taxonomy;
 
-        public ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional)
+        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional)
         {
-            (this.number, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional) =
-                (number, clm, residenceState, patientZip, billingZip, parties, institutional);
+            (this.number, this.place, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional) =
+                (number, place, clm, residenceState, patientZip, billingZip, parties, institutional);
 
             // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
             // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02), and only an original
@@ -272,7 +307,7 @@ public static partial class ProfessionalClaims
             }
         }
 
-        private string Position => $"claim {number}, segment {clm.Number}";
+        private string Position => $"{place}, segment {clm.Number}";
 
         public void StartLine(Segment lx)
         {

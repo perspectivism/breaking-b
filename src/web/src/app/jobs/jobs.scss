@@ -16,6 +16,57 @@
   margin-block-start: 0;
 }
 
+// The two things a claim file is for, side by side where both are wide enough to read.
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+
+.choice-card {
+  box-sizing: border-box;
+  height: 100%;
+  margin-block: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+}
+
+// What a checkbox does, under its words.
+.under-check {
+  margin-block-start: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.needs {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+  padding-inline-start: var(--space-5);
+}
+
+.needs h3 {
+  margin-block: 0;
+}
+
+.needs .hint {
+  margin-block: var(--space-1) var(--space-2);
+}
+
+.chosen {
+  margin-block: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.chosen li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
 .state {
   display: flex;
   flex-wrap: wrap;

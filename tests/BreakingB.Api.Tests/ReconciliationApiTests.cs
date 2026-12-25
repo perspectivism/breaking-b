@@ -301,6 +301,28 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.DoesNotContain(levelOne, summary, StringComparison.Ordinal);
     }
 
+    // An 835 often answers claims sent in several files: added together, they are one job, and the report has them all.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    public async Task One_835_answers_the_claims_of_several_837_files_added_together()
+    {
+        var client = api.As("owner-reconcile-files");
+        var files = Synthetic837.File(Synthetic837.OneDrugClaim()) + Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var uploaded = await UploadAsync(client, files);
+        var location = uploaded.Headers.Location!.ToString();
+        var before = await uploaded.JsonAsync();
+        Assert.Equal((2, 0), (before.GetProperty("progress").GetProperty("claimsRead").GetInt32(), before.GetProperty("remittances").GetInt32()));
+
+        var remittance = Synthetic835.File(
+            47.04m,
+            [.. Enumerable.Range(1, 2).SelectMany(n => Synthetic835.Claim($"TESTCLAIM{n}", 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)))]);
+        Assert.Equal(HttpStatusCode.Accepted, (await AttachAsync(client, location, remittance)).StatusCode);
+        Assert.Equal(1, (await (await client.Get(location)).JsonAsync()).GetProperty("remittances").GetInt32());
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        Assert.Equal(["matches_estimate", "matches_estimate"], (await RowsAsync(client, location)).Select(Status));
+    }
+
     [Fact]
     [Trait("Req", "RCN-01")]
     [Trait("Req", "RCN-05")]

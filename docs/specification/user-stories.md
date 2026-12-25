@@ -78,7 +78,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 - Then valid claims price without a claim-by-claim review, and a malformed one does not stop the rest. (EDI-01, EDI-07)
 - When retention ends or I delete the job, then its inputs and results are gone. (BULK-05)
 
-**US-12 Compare payments (EP-04, R4).** As a biller, I attach an 835 to a job still kept. Then each line shows a status, and an uncertain match is withheld. (RCN-01, RCN-02)
+**US-12 Compare payments (EP-04, R4).** As a biller, when a payment arrives I add its 835 with every claim file it covers, or attach it to a job still kept. Then each line shows a status, and an uncertain match is withheld. (RCN-01, RCN-02)
 
 ## Integrations
 

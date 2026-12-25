@@ -5008,7 +5008,8 @@
           "claimsSkipped": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
-        }
+        },
+        "remittances": 0
       }
     }
   },
@@ -5045,7 +5046,8 @@
           "claimsSkipped": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
-        }
+        },
+        "remittances": 0
       }
     }
   },
@@ -5082,7 +5084,8 @@
               "claimsSkipped": 0,
               "claimsFlagged": 0,
               "linesPriced": 2
-            }
+            },
+            "remittances": 0
           }
         ]
       }
@@ -6161,7 +6164,8 @@
           "claimsSkipped": 0,
           "claimsFlagged": 1,
           "linesPriced": 0
-        }
+        },
+        "remittances": 0
       }
     }
   },
@@ -6269,7 +6273,8 @@
           "claimsSkipped": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
-        }
+        },
+        "remittances": 0
       }
     }
   },
@@ -7046,7 +7051,8 @@
               "claimsSkipped": 0,
               "claimsFlagged": 0,
               "linesPriced": 2
-            }
+            },
+            "remittances": 0
           }
         ]
       }

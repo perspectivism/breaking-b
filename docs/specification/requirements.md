@@ -269,7 +269,7 @@ Full text: [Spec 2, section 12](../../specs/02-application/spec.md#12-bulk-prici
 | EDI-12 | Field resolution rules | One cited fixture per rule |
 | EDI-13 | Provenance table for the importer | Gate review matches it to the code |
 | EDI-14 | Rules that span claims in a file | Spec tests: summed, different patients, ambiguous, key never stored |
-| RCN-01 | 835 uploaded with, or attached to, a job | Both routes produce a report |
+| RCN-01 | 835 added with the claim files it answers, or attached to a job | Both routes produce a report; several claim files give one |
 | RCN-02 | Like-with-like comparison | Each status, denied included; provider-level adjustments separate |
 | RCN-03 | Adjustment codes as reported | No X12 description ships |
 | RCN-04 | 835 parsing and PHI | Same validation, hardening and retention tests as 837 |

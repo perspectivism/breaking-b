@@ -144,7 +144,11 @@ public sealed record SkippedClaim(int Claim, string Position, string Reason) : R
 }
 
 /// <summary>The whole file is refused (EDI-07 level 1). The message names the problem, never a value from the file.</summary>
-public sealed class UploadRejectedException(string message) : Exception(message);
+public sealed class UploadRejectedException(string message) : Exception(message)
+{
+    /// <summary>Whether everything sent together is too much, so no single file of several is the one to name.</summary>
+    public bool Together { get; init; }
+}
 
 /// <summary>
 /// Limits on what one upload may hold (BULK-03, EDI-10, SEC-04), applied while it streams. The bytes and claims are
@@ -205,6 +209,6 @@ public sealed class LimitedStream(Stream inner, long most) : Stream
     private int Count(int read)
     {
         BytesRead += read;
-        return BytesRead > most ? throw new UploadRejectedException($"The file is larger than {most / 1_000_000} MB.") : read;
+        return BytesRead > most ? throw new UploadRejectedException($"The file is larger than {most / 1_000_000} MB.") { Together = true } : read;
     }
 }

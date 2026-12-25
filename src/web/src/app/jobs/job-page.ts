@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -105,7 +106,7 @@ const dateBasisNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-job-page',
-  imports: [Leave, ReadFailed, Reconciliation, RouterLink, Status],
+  imports: [Leave, NgTemplateOutlet, ReadFailed, Reconciliation, RouterLink, Status],
   styleUrl: './jobs.scss',
   templateUrl: './job-page.html',
 })
@@ -121,6 +122,11 @@ export class JobPage implements OnInit {
   protected readonly missing = signal(false);
   protected readonly failed = signal(false);
   protected readonly summary = signal<Schemas['JobSummary'] | null>(null);
+  /**
+   * Whether the job checks a payment (RCN-01): its comparison then comes before the estimates. Settled when the page
+   * opens, so that nothing changes places under a person who attaches or deletes an 835 here.
+   */
+  protected readonly checking = signal(false);
   private readonly rules = inject(RuleNames);
   private readonly found = signal<readonly Schemas['JobLineResult'][]>([]);
   protected readonly rows = computed(() =>
@@ -231,6 +237,9 @@ export class JobPage implements OnInit {
         this.failed.set(true);
       }
       return;
+    }
+    if (this.job() === null) {
+      this.checking.set(Number(job.remittances) > 0);
     }
     this.job.set(job);
     switch (job.state) {

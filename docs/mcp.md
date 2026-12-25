@@ -165,7 +165,8 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
 | Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |
 | Glossary | `GET /api/v1/glossary` | `get_glossary` |
-| Bulk jobs: **Choose file**, use earlier rates | `POST /api/v1/jobs`, `provisional` | none: batch jobs are not offered to agents |
+| Bulk jobs: **Choose claim file**, use earlier rates | `POST /api/v1/jobs`, `provisional` | none: batch jobs are not offered to agents |
+| Bulk jobs: **Check what Medicare paid**, **Compare payments** | `POST /api/v1/jobs` with the claim files one after another, `POST /api/v1/jobs/{id}/remittances`, `PATCH /api/v1/jobs/{id}`, `priceAll` | none |
 | Bulk job: **Edit claim**, Rental month, Patients on the trip, **Save edits**, **Price all** | `GET /api/v1/jobs/{id}/claims`, `flag.input`, `PATCH /api/v1/jobs/{id}`, `claims`, `rentalMonth`, `patients`, `priceAll` | none |
 | Bulk job: Claims skipped, **More skipped claims**, **Skipped claims (CSV)** | `GET /api/v1/jobs/{id}/skipped`, `after`, `GET /api/v1/jobs/{id}/skipped.csv` | none |
 | Bulk job: Summary, Lines, **Delete job** | `GET /api/v1/jobs/{id}/summary`, `GET /api/v1/jobs/{id}/results`, `DELETE /api/v1/jobs/{id}` | none |

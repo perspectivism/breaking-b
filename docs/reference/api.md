@@ -81,7 +81,8 @@ Response `200`:
         "claimsSkipped": 0,
         "claimsFlagged": 0,
         "linesPriced": 2
-      }
+      },
+      "remittances": 0
     }
   ]
 }
@@ -5076,7 +5077,7 @@ Response `200`:
 
 ### POST `/api/v1/jobs`
 
-Upload a CSV batch, an 837P file or an 837I outpatient file as a job. The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
+Upload a CSV batch, an 837P file or an 837I outpatient file as a job. The body is the file itself, streamed: at most 100 MB and 50,000 claims. Several 837P files, or several 837I files, can be sent one after another in one body, so an 835 that answers them all is compared in one job. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -5115,7 +5116,8 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000007`, `
     "claimsSkipped": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
-  }
+  },
+  "remittances": 0
 }
 ```
 
@@ -5148,7 +5150,8 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000008`:
     "claimsSkipped": 0,
     "claimsFlagged": 1,
     "linesPriced": 0
-  }
+  },
+  "remittances": 0
 }
 ```
 
@@ -5185,7 +5188,8 @@ Response `200`:
         "claimsSkipped": 0,
         "claimsFlagged": 0,
         "linesPriced": 2
-      }
+      },
+      "remittances": 0
     }
   ]
 }
@@ -5226,7 +5230,8 @@ Response `200`, `Retry-After: 5`:
     "claimsSkipped": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
-  }
+  },
+  "remittances": 0
 }
 ```
 
@@ -5292,7 +5297,8 @@ Response `200`, `Retry-After: 5`:
     "claimsSkipped": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
-  }
+  },
+  "remittances": 0
 }
 ```
 
@@ -7243,6 +7249,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `rejection` | string | yes | Why the file could not be read. |
 | `failure` | string | yes | Why pricing failed. |
 | `progress` | [JobProgress](#jobprogress) | yes |  |
+| `remittances` | integer | yes | 835 files attached, whose payments are compared with the estimates (RCN-01). |
 
 ### JobClaimBody
 

@@ -68,7 +68,7 @@ public static class JobEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Upload a CSV batch, an 837P file or an 837I outpatient file as a job")
             .WithDescription(
-                "The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. "
+                "The body is the file itself, streamed: at most 100 MB and 50,000 claims. Several 837P files, or several 837I files, can be sent one after another in one body, so an 835 that answers them all is compared in one job. It is read once and never stored; only the pricing inputs are kept. "
                 + "With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, "
                 + "the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.");
         jobs.MapGet(string.Empty, ListAsync).WithSummary("Your jobs, newest first");
@@ -656,7 +656,8 @@ public sealed record JobBody(
     [property: Description("How many times pricing started (BULK-10).")] int Attempts,
     [property: Description("Why the file could not be read.")] string? Rejection,
     [property: Description("Why pricing failed.")] string? Failure,
-    JobProgress Progress)
+    JobProgress Progress,
+    [property: Description("835 files attached, whose payments are compared with the estimates (RCN-01).")] int Remittances)
 {
     public static JobBody Of(JobRow job) => new(
         job.Id,
@@ -672,7 +673,8 @@ public sealed record JobBody(
         job.Attempts,
         job.Rejection,
         job.Failure,
-        new JobProgress(job.ClaimsRead, job.LinesRead, job.ClaimsSkipped, job.ClaimsFlagged, job.LinesDone));
+        new JobProgress(job.ClaimsRead, job.LinesRead, job.ClaimsSkipped, job.ClaimsFlagged, job.LinesDone),
+        job.Remittances);
 
     private static DateTimeOffset Utc(DateTime at) => new(DateTime.SpecifyKind(at, DateTimeKind.Utc));
 }

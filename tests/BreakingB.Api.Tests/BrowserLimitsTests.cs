@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using BreakingB.Admin;
+using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Reading;
 using Xunit;
 
@@ -20,6 +21,7 @@ public sealed partial class BrowserLimitsTests
 
         Assert.Equal(CptActions.FirstEditionYear, Constant(checks, "firstEditionYear"));
         Assert.Equal(UploadLimits.Standard.MostBytes, Constant(checks, "jobMostBytes"));
+        Assert.Equal(ReconciliationStore.MostFiles, Constant(checks, "mostPayments"));
         Assert.Equal(UploadFormat.MostBytes, Constant(checks, "descriptionsMostBytes"));
     }
 

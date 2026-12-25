@@ -77,6 +77,9 @@ export function cutoffProblem(text: string, now = new Date()): string | null {
 /** The server's limit on a bulk upload or an attached 835 file (UploadLimits.MostBytes; BrowserLimitsTests). */
 export const jobMostBytes = 100_000_000;
 
+/** The server's limit on 835 files a job takes (ReconciliationStore.MostFiles; BrowserLimitsTests). */
+export const mostPayments = 10;
+
 /** The server's limit on an uploaded CPT description file (UploadFormat.MostBytes; BrowserLimitsTests). */
 export const descriptionsMostBytes = 50_000_000;
 

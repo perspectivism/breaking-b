@@ -370,10 +370,17 @@ Desktop:
 
 ```text
 +------------------------------------------------------------------------------+
-| Jobs   [Choose file or drop a CSV, 837 or 835 here]                          |
-|        [ ] If rates for a date are not loaded, use earlier rates and say     |
-|            so on the line                                                    |
-| Deleted after 24 hours                                                       |
+| Bulk jobs                                                                    |
+| +- Estimate what Medicare should ----+ +- Check what Medicare paid --------+ |
+| |  pay                               | | <when to use it, what it shows>   | |
+| | <what you get>                     | | 1. The claims you sent (837)      | |
+| | [ ] Use earlier rates for dates    | |    <file>  Remove                 | |
+| |     that have none yet             | |    [Add another claim file]       | |
+| |     <what on and off do>           | | 2. What Medicare paid (835)       | |
+| | [Choose claim file]                | |    [Add payment file]             | |
+| |  or drop it here                   | | [Compare payments]                | |
+| +------------------------------------+ +-----------------------------------+ |
+| Your jobs     <each deleted when it expires>                                 |
 +------------------------------------------------------------------------------+
 | Job <id>   complete   expires in 23 h   [Download v] [Delete job]            |
 | Lines read 400   priced 380   unavailable 20   Claims flagged 12             |
@@ -417,7 +424,7 @@ The finished job on a phone:
 ```text
 +----------------------------+
 | Jobs                       |
-| [ Choose file ]            |
+| [ Choose claim file ]      |
 | Job <id>      complete     |
 | Lines read 400             |
 | priced 380  unavailable 20 |
@@ -431,7 +438,7 @@ The finished job on a phone:
 +----------------------------+
 ```
 
-Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped with its 837; a result's box or a code to check filters the table, and the lines with the most money to check come first, 10 to a page:
+Reconciliation (R4), from **Check what Medicare paid**, where it comes before the estimates, or **Attach 835** on an 837 job's page; a result's box or a code to check filters the table, and the lines with the most money to check come first, 10 to a page:
 
 ```text
 +------------------------------------------------------------------------------+
@@ -769,6 +776,9 @@ flowchart TD
   t --> dl[Download]
   t --> del[Delete job]
   t --> r4[Attach 835, R4]
+  p[Check what Medicare paid: 837 files and their 835, R4] --> q{Anything to correct?}
+  q -->|yes| f
+  q -->|no| j
 ```
 
 Looking up what is missing:

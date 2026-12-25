@@ -1,6 +1,8 @@
 <app-leave [unsaved]="unsaved()" />
 <p><a routerLink="/jobs">All jobs</a></p>
-<h1 id="job-title" tabindex="-1">{{ missing() ? "Job not found" : "Bulk job" }}</h1>
+<h1 id="job-title" tabindex="-1">
+  {{ missing() ? "Job not found" : checking() ? "Payment check" : "Bulk job" }}
+</h1>
 @if (missing()) {
   <p>
     It was deleted, or it expired. Jobs are kept for a set time, then deleted with their results.
@@ -48,6 +50,10 @@
     <p role="status" class="notice">{{ text }}</p>
   }
 
+  @if (checking()) {
+    <ng-container [ngTemplateOutlet]="payments" />
+  }
+
   @switch (j.state) {
     @case ("rejected") {
       <p role="alert">
@@ -63,6 +69,12 @@
     @case ("review") {
       <section aria-labelledby="job-review">
         <h2 id="job-review">Review</h2>
+        @if (checking()) {
+          <p>
+            Medicare's payment is attached. It is compared with the estimates as soon as the claims
+            are priced.
+          </p>
+        }
         <p>
           Price all now, or first edit the flagged claims. Lines still flagged are listed with their
           reason in the results, and nothing that depends on them is estimated.
@@ -75,7 +87,7 @@
             [disabled]="busy()"
             (click)="priceAll()"
           >
-            Price all
+            {{ checking() ? "Price all and compare" : "Price all" }}
           </button>
         </div>
 
@@ -844,15 +856,21 @@
     }
   }
 
-  @if (
-    j.format !== "csv" &&
-    (j.state === "review" ||
-      j.state === "queued" ||
-      j.state === "running" ||
-      j.state === "complete")
-  ) {
-    <app-reconciliation [id]="j.id" />
+  @if (!checking()) {
+    <ng-container [ngTemplateOutlet]="payments" />
   }
+
+  <ng-template #payments>
+    @if (
+      j.format !== "csv" &&
+      (j.state === "review" ||
+        j.state === "queued" ||
+        j.state === "running" ||
+        j.state === "complete")
+    ) {
+      <app-reconciliation [id]="j.id" [expires]="when(j.expiresAt)" />
+    }
+  </ng-template>
 
   @if (skipped().length > 0) {
     <section aria-labelledby="job-skipped">

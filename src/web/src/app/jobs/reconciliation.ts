@@ -58,6 +58,8 @@ import {
 export class Reconciliation implements OnInit {
   /** The job's ID. */
   readonly id = input.required<string>();
+  /** When the job is deleted, as read on the screen: a payment often arrives later. */
+  readonly expires = input.required<string>();
 
   private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
   private readonly linesBox = viewChild<ElementRef<HTMLElement>>('linesBox');

@@ -20,6 +20,14 @@ screenshots:
     alt: "Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source."
     usedIn:
       - docs/ai-features.md
+  - file: bulk-jobs.png
+    page: Bulk jobs, the two choices
+    state: Two synthetic 837P files and one synthetic 835 added under Check what Medicare paid, not compared yet.
+    viewport: 1280
+    theme: light
+    alt: "The two choices on the Bulk jobs page: Estimate what Medicare should pay, with the earlier-rates checkbox and what it does, and Choose claim file; and Check what Medicare paid, with two claim files and a payment file added, and Compare payments."
+    usedIn:
+      - docs/bulk-and-edi.md
   - file: compare-range.png
     page: Worksheet results, Compare dates
     state: The cane with NU priced on 2026-05-01, compared over 2026-01-01 to 2027-03-31; a release raises its amount on 2026-07-01 and no data covers 2027.

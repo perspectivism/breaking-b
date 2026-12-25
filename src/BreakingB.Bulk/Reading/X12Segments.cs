@@ -28,7 +28,7 @@ public sealed class Segment(string[] parts, long number, char component)
 }
 
 /// <summary>
-/// Reads an interchange one segment at a time, without an X12 library (EDI-06, ADR 0010). Every rule here cites
+/// Reads interchanges one segment at a time, without an X12 library (EDI-06, ADR 0010). Every rule here cites
 /// the public sources in docs/bulk-and-edi.md (EDI-04):
 /// <list type="bullet">
 /// <item>The delimiters are whatever the submitter set in fixed positions of the interchange header (S1 section 6.1).</item>
@@ -54,30 +54,72 @@ public sealed class X12Segments
     private int _bufferLength;
     private int _bufferAt;
 
-    private X12Segments(TextReader reader, UploadLimits limits, Delimiters delimiters, Segment header)
-    {
-        _reader = reader;
-        _limits = limits;
-        Delimiters = delimiters;
-        Header = header;
-    }
+    private X12Segments(TextReader reader, UploadLimits limits) => (_reader, _limits) = (reader, limits);
 
-    public Delimiters Delimiters { get; }
+    /// <summary>The delimiters of the interchange being read.</summary>
+    public Delimiters Delimiters { get; private set; } = null!;
 
-    /// <summary>The interchange header, already checked.</summary>
-    public Segment Header { get; }
+    /// <summary>The header of the interchange being read, already checked.</summary>
+    public Segment Header { get; private set; } = null!;
 
-    /// <summary>Segments read so far, the header included.</summary>
-    public long Read { get; private set; } = 1;
+    /// <summary>Which interchange is being read, from 1.</summary>
+    public int Interchange { get; private set; }
+
+    /// <summary>Segments read so far, every interchange's and its header included.</summary>
+    public long Read { get; private set; }
+
+    /// <summary>The place of the interchange's header among them, so a segment's place is told within its own interchange.</summary>
+    private long _start;
 
     /// <summary>Reads and checks the interchange header, which sets the delimiters for the rest.</summary>
     public static async Task<X12Segments> OpenAsync(TextReader reader, UploadLimits limits, CancellationToken cancellationToken)
     {
+        var segments = new X12Segments(reader, limits);
+        await segments.HeaderAsync(cancellationToken);
+        return segments;
+    }
+
+    /// <summary>
+    /// After an interchange's trailer: opens the interchange that follows, with its own delimiters, or returns false at the
+    /// end of the file. Line breaks, spaces and byte order marks between two interchanges, as where files were joined, are
+    /// passed over; anything else is refused.
+    /// </summary>
+    public async Task<bool> NextInterchangeAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            if (!await FillAsync(cancellationToken))
+            {
+                return false;
+            }
+
+            if (char.IsWhiteSpace(_buffer[_bufferAt]) || _buffer[_bufferAt] == '\uFEFF')
+            {
+                _bufferAt++;
+                continue;
+            }
+
+            if (_buffer[_bufferAt] != 'I')
+            {
+                throw new UploadRejectedException($"Segment {Read - _start + 1} follows the interchange trailer (IEA), where only another interchange (ISA) may.");
+            }
+
+            await HeaderAsync(cancellationToken);
+            return true;
+        }
+    }
+
+    private async Task HeaderAsync(CancellationToken cancellationToken)
+    {
+        Interchange++;
         var header = new char[HeaderLength + 1];
         var read = 0;
-        while (read < header.Length && await reader.ReadAsync(header.AsMemory(read), cancellationToken) is var n and > 0)
+        while (read < header.Length && await FillAsync(cancellationToken))
         {
-            read += n;
+            var take = Math.Min(header.Length - read, _bufferLength - _bufferAt);
+            _buffer.AsSpan(_bufferAt, take).CopyTo(header.AsSpan(read));
+            _bufferAt += take;
+            read += take;
         }
 
         var text = new string(header, 0, read);
@@ -102,8 +144,30 @@ public sealed class X12Segments
             throw new UploadRejectedException("The interchange header (ISA) sets delimiters that are not distinct, or that are letters, digits or spaces.");
         }
 
-        var delimiters = new Delimiters(element, repetition, component, terminator);
-        return new X12Segments(reader, limits, delimiters, new Segment(parts, 1, component));
+        Delimiters = new Delimiters(element, repetition, component, terminator);
+        Header = new Segment(parts, 1, component);
+        _start = Read;
+        CountSegment();
+    }
+
+    /// <summary>Whether a character waits in the buffer, reading more when it is used up; false at the end of the file.</summary>
+    private async Task<bool> FillAsync(CancellationToken cancellationToken)
+    {
+        if (_bufferAt == _bufferLength)
+        {
+            _bufferLength = await _reader.ReadAsync(_buffer.AsMemory(), cancellationToken);
+            _bufferAt = 0;
+        }
+
+        return _bufferLength > 0;
+    }
+
+    private void CountSegment()
+    {
+        if (++Read > _limits.MostSegments)
+        {
+            throw new UploadRejectedException(Interchange > 1 ? $"The files together have more than {_limits.MostSegments} segments." : $"The file has more than {_limits.MostSegments} segments.") { Together = Interchange > 1 };
+        }
     }
 
     /// <summary>The next segment, or null at the end of the file.</summary>
@@ -113,19 +177,14 @@ public sealed class X12Segments
         var started = false;
         while (true)
         {
-            if (_bufferAt == _bufferLength)
+            if (!await FillAsync(cancellationToken))
             {
-                _bufferLength = await _reader.ReadAsync(_buffer.AsMemory(), cancellationToken);
-                _bufferAt = 0;
-                if (_bufferLength == 0)
+                if (_segment.ToString().Trim().Length > 0)
                 {
-                    if (_segment.ToString().Trim().Length > 0)
-                    {
-                        throw new UploadRejectedException($"The file ends inside segment {Read + 1}, without a segment terminator.");
-                    }
-
-                    return null;
+                    throw new UploadRejectedException($"The file ends inside segment {Read - _start + 1}, without a segment terminator.");
                 }
+
+                return null;
             }
 
             var c = _buffer[_bufferAt++];
@@ -144,27 +203,23 @@ public sealed class X12Segments
             _segment.Append(c);
             if (_segment.Length > _limits.MostSegmentCharacters)
             {
-                throw new UploadRejectedException($"Segment {Read + 1} is longer than {_limits.MostSegmentCharacters} characters.");
+                throw new UploadRejectedException($"Segment {Read - _start + 1} is longer than {_limits.MostSegmentCharacters} characters.");
             }
         }
     }
 
     private Segment Finish()
     {
-        Read++;
-        if (Read > _limits.MostSegments)
-        {
-            throw new UploadRejectedException($"The file has more than {_limits.MostSegments} segments.");
-        }
+        CountSegment();
 
         // A terminator of a line feed may follow a carriage return that belongs to it.
         var text = Delimiters.Segment == '\n' && _segment.Length > 0 && _segment[^1] == '\r' ? _segment.ToString(0, _segment.Length - 1) : _segment.ToString();
         var parts = text.Split(Delimiters.Element);
         if (parts[0].Length is < 2 or > 3 || !parts[0].All(char.IsAsciiLetterOrDigit))
         {
-            throw new UploadRejectedException($"Segment {Read} does not start with a segment identifier.");
+            throw new UploadRejectedException($"Segment {Read - _start} does not start with a segment identifier.");
         }
 
-        return new Segment(parts, Read, Delimiters.Component);
+        return new Segment(parts, Read - _start, Delimiters.Component);
     }
 }

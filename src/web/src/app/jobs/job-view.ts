@@ -41,6 +41,13 @@ export function formatName(format: string): string {
   return formatNames[format] ?? format;
 }
 
+/** What a job is for, with its file: an estimate, or a payment checked against the claims it answers (RCN-01). */
+export function jobName(job: Pick<Schemas['JobBody'], 'format' | 'remittances'>): string {
+  return Number(job.remittances) > 0
+    ? `Payment check, ${formatName(job.format)}`
+    : formatName(job.format);
+}
+
 /** A job's state in plain words (BULK-01). */
 export function stateName(state: string): string {
   return stateNames[state] ?? state;
