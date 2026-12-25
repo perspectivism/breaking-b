@@ -1050,8 +1050,9 @@ done < <({ split "$(was previousDnsZones "")"; printf '%s\n' "$OLD_ZONE"; } | tr
 # codex-cli 0.180.0). Entra accepts only a registered path, so this one is registered with the others (ADR 0011).
 CODEX_HASH=$(printf %s "https://$HOST/mcp" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-18)
 [[ $CODEX_HASH =~ ^[0-9a-f]{18}$ ]] || bb_die "Could not work out the address Codex signs in at: sha256sum and shasum gave nothing."
-# shellcheck disable=SC2059 # the escapes are the bytes
-CODEX_CALLBACK="http://127.0.0.1/callback/$(printf "$(sed 's/../\\x&/g' <<<"$CODEX_HASH")" | base64 | tr '+/' '-_')"
+CODEX_BYTES=
+for ((i = 0; i < ${#CODEX_HASH}; i += 2)); do CODEX_BYTES+="\\x${CODEX_HASH:i:2}"; done
+CODEX_CALLBACK="http://127.0.0.1/callback/$(printf %b "$CODEX_BYTES" | base64 | tr '+/' '-_')"
 
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
