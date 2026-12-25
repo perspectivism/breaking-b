@@ -988,16 +988,47 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     public async Task An_admins_account_counts_held_releases_and_open_notices_and_no_one_elses_does()
     {
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
-        await SeedReleasesAsync(connection);
-        await connection.ExecuteAsync($"UPDATE release.dataset SET checked_at = now(), checked_under = ({BreakingB.Database.Queues.LicenseState})");
-        var (held, notices) = await connection.QuerySingleAsync<(int, int)>(
-            "SELECT (SELECT count(*)::int FROM release.release WHERE status = 'held'), (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL AND kind <> 'held')");
-        Assert.True(held > 0);
+        async Task<(int Held, int Notices)> CountsAsync(HttpClient client)
+        {
+            var account = await Ok(await client.Get("/api/v1/account"));
+            return (account.GetProperty("heldReleases").GetInt32(), account.GetProperty("openNotices").GetInt32());
+        }
 
-        var admin = await Ok(await _admin.Get("/api/v1/account"));
-        Assert.Equal((held, notices), (admin.GetProperty("heldReleases").GetInt32(), admin.GetProperty("openNotices").GetInt32()));
-        var user = await Ok(await api.As("someone").Get("/api/v1/account"));
-        Assert.Equal((0, 0), (user.GetProperty("heldReleases").GetInt32(), user.GetProperty("openNotices").GetInt32()));
+        // Other tests leave releases and notices behind, so this one counts only what it adds.
+        await connection.ExecuteAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('synthetic-counted', 'Synthetic counted', true, true)");
+        try
+        {
+            await connection.ExecuteAsync($"UPDATE release.dataset SET checked_at = now(), checked_under = ({BreakingB.Database.Queues.LicenseState})");
+            var (held, notices) = await CountsAsync(_admin);
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+                  VALUES ('synthetic-counted', 'held', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/c-held.zip', 'held', 'validated', 'approval', 'Needs approval.');
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, service_dates, publisher_date, published_at)
+                  SELECT 'synthetic-counted', n, y, 'https://www.cms.gov/a', 'https://www.cms.gov/c-' || n || '.zip', 'published', daterange(make_date(y, 1, 1), make_date(y + 1, 1, 1)), '2025-11-02', now()
+                  FROM (VALUES ('noted', 2026), ('dismissed', 2027)) r(n, y);
+                INSERT INTO release.notice (kind, dataset_id, release_id, message)
+                  SELECT CASE name WHEN 'held' THEN 'held' ELSE 'findings' END, dataset_id, id, 'Synthetic counted: ' || name FROM release.release WHERE dataset_id = 'synthetic-counted';
+                INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'synthetic-counted', 'Synthetic counted: the page did not answer.');
+                """);
+            // The held release once, not again for its notice; the page and both notes about large changes.
+            Assert.Equal((held + 1, notices + 3), await CountsAsync(_admin));
+
+            var dismissed = await connection.QuerySingleAsync<Guid>("SELECT id FROM release.release WHERE dataset_id = 'synthetic-counted' AND name = 'dismissed'");
+            Assert.Equal(HttpStatusCode.Accepted, (await _admin.Post($"{Admin}/releases/{dismissed}/commands", new { action = "keep" })).StatusCode);
+            Assert.Equal((held + 1, notices + 2), await CountsAsync(_admin));
+            Assert.Equal((0, 0), await CountsAsync(api.As("someone")));
+        }
+        finally
+        {
+            await connection.ExecuteAsync(
+                """
+                DELETE FROM ops.release_command WHERE release_id IN (SELECT id FROM release.release WHERE dataset_id = 'synthetic-counted');
+                DELETE FROM release.notice WHERE dataset_id = 'synthetic-counted';
+                DELETE FROM release.release WHERE dataset_id = 'synthetic-counted';
+                DELETE FROM release.dataset WHERE id = 'synthetic-counted';
+                """);
+        }
     }
 
     [Fact]

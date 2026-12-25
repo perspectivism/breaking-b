@@ -130,6 +130,14 @@ Styles take colors, sizes and spacing from the design tokens in `src/web/src/tok
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
 
+### Test order
+
+`tests/TestOrder.cs` runs the .NET tests in an order that depends only on their names, so every machine and CI use the same one; xUnit's own order also depends on the folder the tests were built in. A test must not rely on what another one leaves behind. To find one that does, run the tests in another order; the variable takes any text, and the same text gives the same order:
+
+```bash
+BREAKINGB_TEST_ORDER=a scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Api.Tests
+```
+
 ### Licensed tier
 
 `scripts/dev/fetch-licensed.sh --terms-accepted` downloads the files below into `data/licensed/`, which git ignores, and keeps each only if its SHA-256 matches [`scripts/dev/licensed-files.tsv`](../scripts/dev/licensed-files.tsv); `--check` downloads nothing and names any file missing or different ([Licensed artifacts](specification/dataset-inventory.md#licensed-artifacts)). `make licensed`, after `make build`, checks the files and runs every licensed class with `BREAKINGB_LICENSED=required`, under which a test without its files fails instead of skipping; run it before a release. Without the variable, as in CI, the tests skip.

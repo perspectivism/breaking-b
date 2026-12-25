@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <ItemGroup>
+    <!-- The same order of tests on every machine. -->
+    <Compile Include="$(MSBuildThisFileDirectory)TestOrder.cs" Link="TestOrder.cs" />
+  </ItemGroup>
+</Project>
