@@ -147,7 +147,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GotoAsync("/jobs");
 
         // Estimates as of a reference date only when asked for (ENG-12).
-        await Expect(page.GetByLabel("If rates for a date are not loaded, estimate with the latest loaded and label it")).Not.ToBeCheckedAsync();
+        await Expect(page.GetByLabel("If rates for a date are not loaded, use earlier rates and say so on the line")).Not.ToBeCheckedAsync();
         await AddAsync(page, "not,a,claim,file\n1,2,3,4\n");
         await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(page.GetByText("Refused")).ToBeVisibleAsync();
@@ -197,8 +197,9 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Empty(await page.ViolationsAsync());
     }
 
-    // A page of lines is ten, as long as it is: the window scrolls, never a box inside it, unless every column shows; and
-    // the next page starts at its first line, for the eye and the keyboard, on the last page too.
+    // A page of lines is ten: where its columns fit the window scrolls, never a box inside it; where they do not, or every
+    // column shows, the box is short enough to keep its sideways bar and its column names in view. A bar goes to the lines
+    // it chose, and the next page starts at its first line, for the eye and the keyboard, on the last page too.
     [Fact]
     [Trait("Req", "BULK-11")]
     [Trait("Req", "A11Y-01")]
@@ -206,7 +207,9 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     {
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
-        await AddAsync(page, "claim,code,units,date,charge\n" + string.Concat(Enumerable.Range(1, 12).Select(n => $"{n},{TestWorld.Drug},300,2026-08-01,9000\n")));
+        // The test world's drug rates end on September 30.
+        await page.GetByLabel("If rates for a date are not loaded, use earlier rates and say so on the line").CheckAsync();
+        await AddAsync(page, "claim,code,units,date,charge\n" + string.Concat(Enumerable.Range(1, 12).Select(n => $"{n},{TestWorld.Drug},300,2026-11-02,9000\n")));
         await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
@@ -218,11 +221,14 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var amounts = lines.Locator("td[data-label='Allowed']");
         await Expect(amounts).ToHaveCountAsync(10);
         await Expect(amounts.First).ToHaveTextAsync("$3,000.00");
-        const string Box = "r => r.scrollHeight - r.clientHeight";
-        foreach (var width in new[] { 768, 1280, 1920 })
+        var names = lines.GetByRole(AriaRole.Columnheader);
+        foreach (var width in new[] { 768, 1024, 1280, 1920 })
         {
             await page.SetViewportSizeAsync(width, 800);
-            Assert.True(await lines.EvaluateAsync<int>(Box) <= 1, $"A box scrolls inside the page at {width} px.");
+            var inside = await lines.EvaluateAsync<int>("r => r.scrollHeight - r.clientHeight");
+            Assert.True(width >= 1280 ? inside <= 1 : (await lines.BoundingBoxAsync())!.Height <= 0.7 * 800 + 2, $"The lines table is as tall as it should not be at {width} px.");
+            await amounts.Last.ScrollIntoViewIfNeededAsync();
+            await Expect(names.First).ToBeInViewportAsync();
             Assert.True(await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - innerWidth") <= 0, $"The page scrolls sideways at {width} px.");
         }
 
@@ -232,14 +238,27 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await lines.ScreenshotAsync(new() { Path = Path.Combine(folder, "job-lines-1280.png") });
         }
 
+        // A date in a status stays whole.
+        var status = lines.Locator("td[data-label='Status']").First;
+        await Expect(status).ToHaveTextAsync("Priced with earlier rates, as of 2026-09-30");
+        Assert.Equal(1, await status.Locator(".date").EvaluateAsync<int>("e => e.getClientRects().length"));
+
         await page.GetByLabel("Show every column").CheckAsync();
         Assert.True((await lines.BoundingBoxAsync())!.Height <= 0.7 * 800 + 2);
         await page.GetByLabel("Show every column").UncheckAsync();
 
+        // A bar's lines come into view with the keyboard.
+        var heading = page.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true });
+        await page.EvaluateAsync("() => window.scrollTo(0, 0)");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Priced with earlier rates", Exact = false }).PressAsync("Enter");
+        await Expect(heading).ToBeFocusedAsync();
+        await Expect(heading).ToBeInViewportAsync();
+        await Expect(amounts.First).ToBeInViewportAsync();
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
         await Expect(amounts).ToHaveCountAsync(2);
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Next page" })).ToBeDisabledAsync();
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Lines", Exact = true })).ToBeFocusedAsync();
+        await Expect(heading).ToBeFocusedAsync();
         await Expect(amounts.First).ToBeInViewportAsync();
     }
 
@@ -337,6 +356,11 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         {
             await page.SetViewportSizeAsync(width, 800);
             await page.ReloadAsync();
+            await page.GetByLabel("Show every column").CheckAsync();
+            var whole = await sold.Locator("td[data-label='Description']").BoundingBoxAsync();
+            Assert.True(whole!.Width >= 300, $"The description has {whole.Width} px at {width} px with every column.");
+            Assert.Equal(1, await sold.Locator("td[data-label='ZIP code']").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"));
+            await page.GetByLabel("Show every column").UncheckAsync();
             var described = sold.Locator("xpath=following-sibling::tr[1]");
             await Expect(described).ToHaveTextAsync(Long);
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)

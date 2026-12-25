@@ -607,23 +607,24 @@ ul.tabs {
 // A job's lines. On a phone its rows are cards in the page instead. A code, its modifiers, a date and an amount never break inside;
 // a reason wraps in a column wide enough to read.
 @media (width > 40rem) {
-  // As long as its page of lines: the window scrolls, never a box inside it. With every column it is a box, so the bar
-  // that moves it sideways stays in reach.
+  // Where its columns do not fit it is a box, so the bar that moves it sideways stays in reach and the column names in view.
   .results {
+    max-height: 70vh;
     overflow: auto;
   }
 
-  .results.wide {
-    max-height: 70vh;
-  }
-
-  .results :is(.code, .date, td.amount, button) {
+  .results :is(.code, td.amount, button) {
     white-space: nowrap;
     overflow-wrap: normal;
   }
 
   .results .reason {
     min-width: 12rem;
+  }
+
+  // A description of the length CMS's are, in a few lines rather than ten.
+  .results .long {
+    min-width: 20rem;
   }
 
   // What a line's code is: a row of its own under the line, so it takes no width from the columns.
@@ -645,6 +646,10 @@ ul.tabs {
   .results .card-description {
     display: none;
   }
+}
+
+.results .date {
+  white-space: nowrap;
 }
 
 .results :is(.description, .card-description) {

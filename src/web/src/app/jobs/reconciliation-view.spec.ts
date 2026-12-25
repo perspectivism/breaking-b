@@ -187,6 +187,8 @@ describe('reconciliation view', () => {
       claimsNotRead: 0,
     });
     expect(empty.map((o) => o.figure)).toEqual(['—', 'None', 'None', 'None']);
+    // A packaged line that matches at $0.00 is no denial, so nothing is said about what was allowed.
+    expect(empty[3]?.details).toEqual(['No line was denied.']);
     expect(empty[0]?.details).toEqual(['No line could be compared.']);
   });
 

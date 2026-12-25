@@ -97,12 +97,15 @@ export function withoutAmount(summary: Schemas['JobSummary']): string | null {
 
 /**
  * A results row's status in plain words: its date basis when priced as of a reference date (ENG-12), and an input
- * edited in review (EXP-09).
+ * edited in review (EXP-09). The date is apart, so that it never breaks.
  */
-export function rowStatus(row: ResultRow): string {
+export function rowStatus(row: ResultRow): { name: string; asOf: string; marks: string } {
   const name = hasNoAmount(row) ? 'No allowed amount' : statusName(row.status);
-  const said = name + (row.pricedAsOf ? `, as of ${row.pricedAsOf}` : '');
-  return said + (row.flagged ? ', flagged' : '') + (row.edited ? ', edited before pricing' : '');
+  return {
+    name: name + (row.pricedAsOf ? ', as of ' : ''),
+    asOf: row.pricedAsOf,
+    marks: (row.flagged ? ', flagged' : '') + (row.edited ? ', edited before pricing' : ''),
+  };
 }
 
 /**

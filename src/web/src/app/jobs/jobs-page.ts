@@ -48,7 +48,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       </p>
       <label class="check">
         <input type="checkbox" [checked]="provisional()" (change)="toggleProvisional($event)" />
-        If rates for a date are not loaded, estimate with the latest loaded and label it
+        If rates for a date are not loaded, use earlier rates and say so on the line
       </label>
       <div class="actions">
         <input

@@ -157,9 +157,10 @@ button.bar[aria-pressed="true"] {
   background: var(--color-background);
 }
 
-// Every column is in view on a desktop.
+// On a desktop the columns fit: the table is as long as its page of lines, and the window scrolls, never a box inside it.
 @media (width >= 80rem) {
   .results:not(.wide) {
+    max-height: none;
     overflow: visible;
   }
 }

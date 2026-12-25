@@ -139,7 +139,7 @@ public sealed class DiscoveryTests
     [InlineData("hello", "A source definition is fields and their values")]
     [InlineData("https://www.cms.gov/medicare", "A source definition is fields and their values")]
     [InlineData("- dataset: ambulance", "A source definition is fields and their values")]
-    [InlineData("title: No dataset", "The source definition is not valid: it needs dataset")]
+    [InlineData("title: No dataset", "The source definition is not valid: it needs dataset, ")]
     [InlineData("title: Synthetic\nlinks: hello", "The source definition is not valid at line 2: the value there is not the kind its field takes.")]
     public void A_text_that_is_no_definition_says_what_is_wrong_in_plain_words(string yaml, string said)
     {
@@ -147,6 +147,17 @@ public sealed class DiscoveryTests
         Assert.StartsWith(said, message, StringComparison.Ordinal);
         Assert.DoesNotContain("BreakingB.", message, StringComparison.Ordinal);
         Assert.DoesNotContain("source yaml", message, StringComparison.Ordinal);
+    }
+
+    // Lists in lists without end are refused like any other text, not an error of the server's.
+    [Theory]
+    [InlineData(2_000)]
+    [InlineData(200_000)]
+    public void A_text_nested_too_deep_is_refused(int levels)
+    {
+        var message = Assert.Throws<InvalidDataException>(() => SourceDefinition.Read("dataset: " + new string('[', levels))).Message;
+        Assert.StartsWith("The source definition is not valid", message, StringComparison.Ordinal);
+        TestContext.Current.TestOutputHelper?.WriteLine(message);
     }
 
     [Theory]

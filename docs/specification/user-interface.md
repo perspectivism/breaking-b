@@ -371,8 +371,8 @@ Desktop:
 ```text
 +------------------------------------------------------------------------------+
 | Jobs   [Choose file or drop a CSV, 837 or 835 here]                          |
-|        [ ] Include provisional estimates when requested-date pricing is      |
-|            incomplete                                                        |
+|        [ ] If rates for a date are not loaded, use earlier rates and say     |
+|            so on the line                                                    |
 | Deleted after 24 hours                                                       |
 +------------------------------------------------------------------------------+
 | Job <id>   complete   expires in 23 h   [Download v] [Delete job]            |

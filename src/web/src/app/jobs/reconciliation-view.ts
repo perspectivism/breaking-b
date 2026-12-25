@@ -165,7 +165,7 @@ export function outcomes(totals: Totals): Outcome[] {
       figure: denied === 0 ? 'None' : linesText(denied),
       details:
         denied === 0
-          ? ['Medicare allowed something on every line compared.']
+          ? ['No line was denied.']
           : [
               `${moneyText(totals.denied.charge)} billed.`,
               ...(expected === null

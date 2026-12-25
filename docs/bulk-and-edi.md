@@ -25,7 +25,7 @@ HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for M
 
 ## Adding a file
 
-In the web app, open **Bulk jobs** in the header, then drop a file on the page or use **Choose file**. Breaking B tells a CSV file from an 837 file, and an 837P file from an 837I file, by its content. **If rates for a date are not loaded, estimate with the latest loaded and label it** adds estimates as of a reference date where data for the date of service is missing (off by default).
+In the web app, open **Bulk jobs** in the header, then drop a file on the page or use **Choose file**. Breaking B tells a CSV file from an 837 file, and an 837P file from an 837I file, by its content. **If rates for a date are not loaded, use earlier rates and say so on the line** adds estimates as of a reference date where data for the date of service is missing (off by default).
 
 A job moves through these states:
 

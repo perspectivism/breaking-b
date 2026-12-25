@@ -66,7 +66,7 @@ public sealed partial class SourceDefinition
         // A missing field is at no line.
         if (MissingFields().Match(inner.Message) is { Success: true } missing)
         {
-            return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal)}.";
+            return $"The source definition is not valid: it needs {missing.Groups[1].Value.Replace("'", string.Empty, StringComparison.Ordinal).Replace(",", ", ", StringComparison.Ordinal)}.";
         }
 
         var line = e is YamlException { Start.Line: > 0 } at ? $" at line {at.Start.Line}" : string.Empty;
@@ -108,7 +108,7 @@ public sealed partial class SourceDefinition
                 .Deserialize<SourceDefinition>(yaml) ?? throw new InvalidDataException("The source definition is empty.");
             definition.Check();
         }
-        catch (Exception e) when (e is YamlException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (e is YamlException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             throw new InvalidDataException(Explain(e), e);
         }

@@ -279,7 +279,7 @@ export class JobPage implements OnInit {
     }
   }
 
-  /** Selecting a bar filters the table to its status; selecting it again shows every line (DSN-08). */
+  /** Selecting a bar shows the lines of its status; selecting it again shows every line (DSN-08). */
   protected async chooseBar(status: string): Promise<void> {
     const current = this.filter();
     const chosen =
@@ -287,6 +287,11 @@ export class JobPage implements OnInit {
         ? current.flagged === true
         : current.status === status && current.flagged === undefined;
     await this.setFilter(chosen ? {} : status === 'flagged' ? { flagged: true } : { status });
+    // What it chose is in the lines: brought into view where they are out of sight or nearly so.
+    const top = this.linesHeading()?.nativeElement.getBoundingClientRect().top ?? 0;
+    if (top > window.innerHeight / 2) {
+      this.toFirstLine();
+    }
   }
 
   protected barPressed(status: string): boolean {

@@ -23,6 +23,40 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         ["webhooks"] = "Webhooks",
     };
 
+    // The header with every screen in it: from 375 px the name and the tools share its first row, the tools at the right.
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("User")]
+    [Trait("Req", "RESP-01")]
+    public async Task The_header_keeps_the_name_and_the_tools_on_its_first_row(string role)
+    {
+        var page = await web.OpenAsync(identity: $"header-{role}", roles: role);
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
+        foreach (var width in new[] { 320, 375, 768, 1000, 1024, 1140, 1167, 1168, 1280, 1920 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var said = await page.EvaluateAsync<string>("""
+                () => {
+                  const box = (s) => document.querySelector(s).getBoundingClientRect();
+                  const [bar, name, tools, screens] = ['header.bar', '.brand', '.tools', '.sections'].map(box);
+                  const middle = (r) => (r.top + r.bottom) / 2;
+                  const wrong = [];
+                  if (innerWidth >= 375 && Math.abs(middle(name) - middle(tools)) > 2) wrong.push('the tools are on another row than the name');
+                  if (bar.right - tools.right > 40) wrong.push('the tools are not at the right');
+                  if (innerWidth >= 1168 && Math.abs(middle(name) - middle(screens)) > 2) wrong.push('the screens are on a row of their own');
+                  if (innerWidth >= 768 && bar.height > 125) wrong.push('the header has more than two rows, ' + bar.height + ' px');
+                  return wrong.join('; ') + (wrong.length ? '' : 'ok ' + bar.height);
+                }
+                """);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.Locator("header.bar").ScreenshotAsync(new() { Path = Path.Combine(folder, $"header-{role}-{width}.png") });
+            }
+            Assert.True(said.StartsWith("ok", StringComparison.Ordinal), $"At {width} px as {role}: {said}.");
+        }
+    }
+
     public static TheoryData<string, int> ScreensAndWidths()
     {
         var data = new TheoryData<string, int>();

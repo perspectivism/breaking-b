@@ -115,13 +115,14 @@ describe('job view', () => {
       row.patientMet,
       row.patientNotMet,
     ]).toEqual(['10.00', '8.00', '0.00', '2.00', '2.00']);
-    expect(rowStatus(row)).toBe('Priced');
-    expect(
-      rowStatus({ ...row, status: 'provisional', pricedAsOf: '2026-12-31', flagged: true }),
-    ).toBe('Priced with earlier rates, as of 2026-12-31, flagged');
-    expect(rowStatus({ ...row, edited: true })).toBe('Priced, edited before pricing');
+    const said = (r: typeof row): string => Object.values(rowStatus(r)).join('');
+    expect(said(row)).toBe('Priced');
+    expect(said({ ...row, status: 'provisional', pricedAsOf: '2026-12-31', flagged: true })).toBe(
+      'Priced with earlier rates, as of 2026-12-31, flagged',
+    );
+    expect(said({ ...row, edited: true })).toBe('Priced, edited before pricing');
     // An estimate without an allowed amount is never called priced (ENG-09).
-    expect([rowStatus({ ...row, allowed: '' }), rowKind({ ...row, allowed: '' })]).toEqual([
+    expect([said({ ...row, allowed: '' }), rowKind({ ...row, allowed: '' })]).toEqual([
       'No allowed amount',
       'caution',
     ]);

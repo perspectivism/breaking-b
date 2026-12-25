@@ -15,7 +15,9 @@
     >
   </p>
   @if (j.provisional) {
-    <p class="hint">Includes provisional estimates when requested-date pricing is incomplete.</p>
+    <p class="hint">
+      Lines whose date has no rates loaded are priced with earlier rates, and say so.
+    </p>
   }
 
   <dl class="progress">
@@ -626,7 +628,7 @@
                   @if (allColumns()) {
                     <td
                       role="cell"
-                      class="reason"
+                      class="long"
                       data-label="Description"
                       [class.empty]="!r.description"
                     >
@@ -655,7 +657,7 @@
                     {{ r.dateOfService }}
                   </td>
                   @if (allColumns()) {
-                    <td role="cell" class="mono" data-label="ZIP code" [class.empty]="!r.zip">
+                    <td role="cell" class="mono code" data-label="ZIP code" [class.empty]="!r.zip">
                       {{ r.zip }}
                     </td>
                     <td role="cell" class="mono" data-label="State" [class.empty]="!r.state">
@@ -666,7 +668,11 @@
                     </td>
                   }
                   <td role="cell" data-label="Status">
-                    <app-status [kind]="rowKind(r)">{{ rowStatus(r) }}</app-status>
+                    @let said = rowStatus(r);
+                    <app-status [kind]="rowKind(r)"
+                      >{{ said.name }}<span class="date">{{ said.asOf }}</span
+                      >{{ said.marks }}</app-status
+                    >
                   </td>
                   @if (allColumns()) {
                     <td role="cell" data-label="Payment system" [class.empty]="!r.paymentSystem">
