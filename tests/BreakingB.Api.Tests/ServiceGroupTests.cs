@@ -116,6 +116,11 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
     [InlineData("wheel or chair", new string[0])]
     [InlineData("\"wheel chair\"", new string[0])]
     [InlineData("level 3 care", new string[0])]
+    // A word that stands alone is joined to none: no "flush", "flutemetamol" or "forearm" on the way to these.
+    [InlineData("flu sh", new string[0])]
+    [InlineData("Flu tes", new string[0])]
+    [InlineData("for ear", new string[0])]
+    [InlineData("cane for wheel chair", new[] { "cane & for & wheelchair:*" })]
     public void Two_plain_words_are_also_looked_for_as_one(string q, string[] looked) => Assert.Equal(looked, SearchService.Joined(q).Select(j => j.Query));
 
     // CMS groups every vaccine together, so a shot is the codes of those groups that name it: giving it, then the vaccines.

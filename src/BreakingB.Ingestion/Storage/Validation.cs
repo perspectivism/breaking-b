@@ -31,7 +31,7 @@ internal static class Validation
         foreach (var table in tables)
         {
             results.AddRange(table.Target.IsShortList ? [] : baseline.Length > 0
-                ? await ChangesAsync(connection, table, baseline, earlier is null && await IsPartAsync(connection, release), later, bounds)
+                ? await ChangesAsync(connection, table, baseline, earlier is null ? await PartRows.ReadAsync(connection, release, table.Target, table.Name) : null, later, bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)
             {
@@ -72,9 +72,6 @@ internal static class Validation
             WHERE r.id = @release ORDER BY before.revision DESC LIMIT 1
             """,
             new { release });
-
-    private static Task<bool> IsPartAsync(NpgsqlConnection connection, Guid release) =>
-        connection.ExecuteScalarAsync<bool>("SELECT part_of IS NOT NULL FROM release.release WHERE id = @release", new { release });
 
     /// <summary>The release in use that starts last by then, or else first after.</summary>
     private static Task<Guid?> NearestAsync(NpgsqlConnection connection, string dataset, DateSpan dates) =>
@@ -171,15 +168,13 @@ internal static class Validation
         return new CheckResult("dates", true, "No gap or partial overlap.");
     }
 
-    /// <param name="part">
-    /// Whether the release is one part of several, so that only the baseline's rows of that part are compared (<see cref="OfPart"/>).
-    /// </param>
+    /// <param name="part">The baseline's rows to compare with, when the release is one part of several.</param>
     /// <param name="later">Whether the baseline starts after the release, which is then an earlier year loaded afterwards.</param>
     private static async Task<IEnumerable<CheckResult>> ChangesAsync(
-        NpgsqlConnection connection, StagingTable table, Guid[] baseline, bool part, bool later, PublicationBounds bounds)
+        NpgsqlConnection connection, StagingTable table, Guid[] baseline, PartRows? part, bool later, PublicationBounds bounds)
     {
         var target = table.Target;
-        var ofPart = part ? $"AND {OfPart(target, table.Name)}" : "";
+        var ofPart = part is null ? "" : $"AND {part.Compared()}";
 
         // A release that keeps the Level I rows its baseline was loaded without (CPT-04) is compared on its other rows.
         // Dental rows, kept only while the ADA license holds (CPT-11), are left out on both sides.
@@ -201,12 +196,16 @@ internal static class Validation
             : "*";
         var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
-            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
+            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL{(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}), count(o.release_id)
             FROM (SELECT {rowsOf} FROM {staged} s) n
-            FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {ofPart} {dental}) o ON {Same(target)}
+            FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} o WHERE release_id = ANY(@baseline) {ofPart} {dental}) o ON {Same(target)}
             """,
-            new { baseline },
+            new { baseline, part?.Sisters, part?.Firsts, part?.Lasts, part?.First, part?.Last },
             commandTimeout: 0);
+        // The rows the last part of a whole lacks may be another part's, cut short, so they are judged by the size of a part.
+        var size = part is { IsLast: true }
+            ? Math.Min(before, await connection.ExecuteScalarAsync<long>($"SELECT count(*) FROM ref.{target.Table} WHERE release_id = ANY(@baseline)", new { baseline }, commandTimeout: 0) / baseline.Length)
+            : before;
         // A baseline with no rows here, such as one whose rows a license removal deleted (ADR 0047), has nothing to compare.
         // Added rows are new codes or a fuller file, and are reported only; removed rows may be codes CMS ended or a file
         // read wrong, so the share removed sets the severity.
@@ -218,7 +217,7 @@ internal static class Validation
                 later
                     ? string.Create(CultureInfo.InvariantCulture, $"Compared with the later release in use: {removed:N0} of its {before:N0} rows are not in this one, and {added:N0} are only in this one.")
                     : string.Create(CultureInfo.InvariantCulture, $"{added:N0} rows added and {removed:N0} removed, of {before:N0}."),
-                Findings.ForRows(removed, before, bounds.RowChangePercent, later));
+                Findings.ForRows(removed, size, bounds.RowChangePercent, later));
         if (!target.Amounts.Any())
         {
             return [rows];
@@ -251,27 +250,8 @@ internal static class Validation
         ];
     }
 
-    /// <summary>
-    /// The rows of the same part of another whole: those of the places this part has, where a table's rows are by place and
-    /// then by code, as a contractor's file for each locality; else those in this part's range of the first key column, as CMS
-    /// splits its tables of code pairs.
-    /// </summary>
-    /// <param name="rows">This part's rows, as they follow FROM.</param>
-    /// <param name="of">The other rows' alias, with its dot.</param>
-    internal static string OfPart(LoadTarget target, string rows, string of = "")
-    {
-        string[] places = [.. target.Columns.TakeWhile(c => c.Kind != ColumnKind.Code).Where(c => c is { Key: true, Window: false, Optional: false }).Select(c => c.Name)];
-        if (places.Length > 0 && target.Keys.Contains("code"))
-        {
-            return $"({string.Join(", ", places.Select(p => of + p))}) IN (SELECT {string.Join(", ", places)} FROM {rows})";
-        }
-
-        var first = target.Keys.First();
-        return $"{of}{first} BETWEEN (SELECT min({first}) FROM {rows}) AND (SELECT max({first}) FROM {rows})";
-    }
-
     // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;
     // as text, so the join stays one PostgreSQL can hash or merge.
-    internal static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
-        c.Optional ? $"coalesce(n.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"n.{c.Name} = o.{c.Name}"));
+    internal static string Same(LoadTarget target, string n = "n") => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
+        c.Optional ? $"coalesce({n}.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"{n}.{c.Name} = o.{c.Name}"));
 }

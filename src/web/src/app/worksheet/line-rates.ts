@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Api } from '../api/api';
+import { Api, type Schemas } from '../api/api';
 import { Loads } from '../core/loads';
 import { type Line, rateName, systemName } from '../results/view';
 import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
@@ -44,6 +44,8 @@ export type LineRate =
 interface Answer {
   readonly line: string;
   readonly settings: string;
+  /** The settings but for the clinician's percentage. */
+  readonly claim: string;
   readonly code: string;
   readonly rate: LineRate;
 }
@@ -145,6 +147,7 @@ export class LineRates {
     const body = request({ ...ws, lines, deductible: {} });
     const asks = { ...body.body, include: [] };
     return {
+      claim: claimOf(asks),
       ids: body.ids,
       body: asks,
       settings: JSON.stringify([asks.settings, asks.publishedAsOf]),
@@ -165,7 +168,7 @@ export class LineRates {
         return;
       }
       const wants = untracked(() => this.signatures());
-      const asking = (key: string) => wants.get(key) ?? { line: '', settings: '' };
+      const asking = (key: string) => wants.get(key) ?? { line: '', settings: '', claim: '' };
       // Asked again by itself while files come in, so the rate and Price claim are there as soon as they can be.
       const wait = (what: string): void => {
         this.waitsFor.set(what);
@@ -241,12 +244,12 @@ export class LineRates {
 
   /** What each line is asked for, to tell an answer for the line as it was from one for the line as it is. */
   private readonly signatures = computed(() => {
-    const { ids, body, settings, loaded } = this.asked();
+    const { ids, body, settings, claim, loaded } = this.asked();
     const lines = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
     return new Map(
       [...ids].map(([key, id]) => {
         const line = { ...lines.get(id), id: '' };
-        return [key, { line: JSON.stringify(line) + String(loaded), settings }];
+        return [key, { line: JSON.stringify(line) + String(loaded), settings, claim }];
       }),
     );
   });
@@ -255,7 +258,7 @@ export class LineRates {
   private readonly unfinished = computed(() => {
     const ws = this.store.worksheet();
     if (problems({ ...ws, lines: [], deductible: {} }).every((p) => p.field !== 'mipsPercent')) {
-      return new Map<string, string>();
+      return new Map<string, Pick<Answer, 'line' | 'claim'>>();
     }
     const lines = asLines({ ...ws, mipsPercent: '' });
     const { ids, body } = request({ ...ws, lines, deductible: {} });
@@ -263,7 +266,10 @@ export class LineRates {
     return new Map(
       [...ids].map(([key, id]) => [
         key,
-        JSON.stringify({ ...byId.get(id), id: '' }) + String(this.loads.loaded()),
+        {
+          line: JSON.stringify({ ...byId.get(id), id: '' }) + String(this.loads.loaded()),
+          claim: claimOf(body),
+        },
       ]),
     );
   });
@@ -280,9 +286,18 @@ export class LineRates {
       const answer = answers.get(key);
       return answer?.rate.kind === 'none' && !answer.rate.waiting && answer.line === line;
     };
-    const unfinished = [...this.unfinished()].flatMap(([key, line]) => {
+    // Nothing is asked while the percentage is typed, so what was said stands only for the claim as it was: a rate is dimmed.
+    const unfinished = [...this.unfinished()].flatMap(([key, asks]): [string, LineRate][] => {
       const answer = answers.get(key);
-      return answer && stands(key, line) ? [[key, answer.rate] as const] : [];
+      if (answer?.line !== asks.line || answer.claim !== asks.claim) {
+        return [];
+      }
+      return [
+        [
+          key,
+          answer.rate.kind === 'rates' ? { kind: 'loading', before: answer.rate } : answer.rate,
+        ],
+      ];
     });
     return new Map<string, LineRate>([
       ...unfinished,
@@ -305,6 +320,11 @@ export class LineRates {
       }),
     ]);
   });
+}
+
+/** What a claim's answers say but for the clinician's percentage. */
+function claimOf(body: Schemas['PriceRequestBody']): string {
+  return JSON.stringify([{ ...body.settings, mipsPercent: undefined }, body.publishedAsOf]);
 }
 
 /** The lines that can be priced as they stand, with what decides Medicare's rate and nothing else. */

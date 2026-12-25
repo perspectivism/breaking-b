@@ -9860,8 +9860,12 @@ export interface components {
       status: string;
     };
     ReleaseChangesResponse: {
+      /** @description Whether this file is one part of a release and is compared with the same part only. */
+      comparedAsPart: boolean;
       /** @description The release it is compared with; null when there is none to compare with. */
       comparedWith: null | string;
+      /** @description Whether that release is this file itself, as it was before its publisher replaced it. */
+      comparedWithEarlierCopy: boolean;
       /** @description Whether that release starts later, as when none in use starts before this one: before is then the later release's amount. */
       comparedWithLater: boolean;
       /** @description The amounts that moved the most dollars first, one for each code or group. */
@@ -9949,7 +9953,7 @@ export interface components {
       items: string[];
       /**
        * Format: int64
-       * @description How many rows that release has.
+       * @description How many rows of that release were compared: all, or those of the same part.
        */
       of: number | string;
     };

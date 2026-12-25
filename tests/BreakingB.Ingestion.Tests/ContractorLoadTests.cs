@@ -198,7 +198,7 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         var changes = (await BreakingB.Ingestion.Storage.ReleaseChanges.ReadAsync(
             connection, await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name LIKE '%2027%03'"), levelOne: false))!;
-        Assert.Equal("First Coast contractor-priced fees 2026, Florida", changes.ComparedWith);
+        Assert.Equal(("First Coast contractor-priced fees 2026, Florida", true, false), (changes.ComparedWith, changes.AsPart, changes.WithOwnEarlierCopy));
         Assert.Equal((3, 4), (changes.Removed!.Count, changes.Removed.Of));
         Assert.Equal(["G0480, contractor 09102, locality 03", "G0481, contractor 09102, locality 03", "G0482, contractor 09102, locality 03"], changes.Removed.Items);
     }

@@ -610,14 +610,14 @@ public sealed class PhysicianSystem : PaymentSystem
         var (workIndex, practiceIndex, malpracticeIndex, place, _) = Locate(line);
         draft.Geography = line.Line.Zip is null ? Geography.National : Geography.Local;
         var trace = draft.Trace;
-        var adjusted = trace.Add(
+        var adjusted = trace.AddNumber(
             Formula,
             "Geographically adjusted RVUs",
             Operation.Add,
             [
-                trace.Add(Formula, "Adjusted work RVU", Operation.Multiply, [work, workIndex]),
-                trace.Add(Formula, "Adjusted practice expense RVU", Operation.Multiply, [practice, practiceIndex]),
-                trace.Add(Formula, "Adjusted malpractice RVU", Operation.Multiply, [malpractice, malpracticeIndex]),
+                trace.AddNumber(Formula, "Adjusted work RVU", Operation.Multiply, [work, workIndex]),
+                trace.AddNumber(Formula, "Adjusted practice expense RVU", Operation.Multiply, [practice, practiceIndex]),
+                trace.AddNumber(Formula, "Adjusted malpractice RVU", Operation.Multiply, [malpractice, malpracticeIndex]),
             ],
             facts: [.. facts, .. place]);
         return trace.Add(Formula, name, Operation.Multiply, [adjusted, factor], true);

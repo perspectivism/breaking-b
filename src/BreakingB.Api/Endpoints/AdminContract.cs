@@ -129,6 +129,8 @@ public sealed record ReleaseFinding(
 public sealed record ReleaseChangesResponse(
     [property: Description("The release it is compared with; null when there is none to compare with.")] string? ComparedWith,
     [property: Description("Whether that release starts later, as when none in use starts before this one: before is then the later release's amount.")] bool ComparedWithLater,
+    [property: Description("Whether that release is this file itself, as it was before its publisher replaced it.")] bool ComparedWithEarlierCopy,
+    [property: Description("Whether this file is one part of a release and is compared with the same part only.")] bool ComparedAsPart,
     [property: Description("The amounts that moved the most dollars first, one for each code or group.")] IReadOnlyList<AmountChangeBody> Largest,
     [property: Description("What the release no longer has, when its checks warn that much is gone; null otherwise.")] RemovedBody? Removed,
     [property: Description("Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10).")] bool WithoutCpt,
@@ -137,7 +139,7 @@ public sealed record ReleaseChangesResponse(
 /// <summary>What a release no longer has.</summary>
 public sealed record RemovedBody(
     [property: Description("How many rows of the release it is compared with are gone.")] long Count,
-    [property: Description("How many rows that release has.")] long Of,
+    [property: Description("How many rows of that release were compared: all, or those of the same part.")] long Of,
     [property: Description("At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10).")] IReadOnlyList<string> Items);
 
 public sealed record AmountChangeBody(

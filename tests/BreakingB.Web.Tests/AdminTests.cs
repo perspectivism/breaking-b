@@ -566,7 +566,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
         await page.OpenRowAsync("Ambulance fee schedule: 2028 Synthetic");
         // What changed and where to check it come first; how it was checked is folded away.
-        await Expect(release).ToContainTextAsync("Far more of this file changed than usual. Breaking B prices with it, and nothing is on hold.");
+        await Expect(release).ToContainTextAsync("Far more of this file changed than usual. Breaking B prices with it, and it is not on hold.");
         await Expect(release.GetByRole(AriaRole.Link, new() { Name = "Medicare’s page for this file" })).ToHaveAttributeAsync("href", "https://www.cms.gov/a");
         await Expect(release.GetByText("0 rows added and 3 removed, of 5.")).ToBeHiddenAsync();
         await release.GetByText("Technical details").ClickAsync();
@@ -625,11 +625,13 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
     // What a release changed the most, as the API gives it (AdminTests of the API cover that): synthetic amounts.
     [Theory]
-    [InlineData(1280)]
-    [InlineData(320)]
+    [InlineData(1280, false, false, "in 2027 Synthetic are not in this file")]
+    [InlineData(320, false, false, "in 2027 Synthetic are not in this file")]
+    [InlineData(1280, false, true, "compared from 2027 Synthetic are not in this version")]
+    [InlineData(1280, true, false, "in the earlier copy of this file are not in the new one")]
     [Trait("Req", "ADM-04")]
     [Trait("Req", "RESP-01")]
-    public async Task The_biggest_changes_of_a_release_show_before_and_now_and_what_is_left_out(int width)
+    public async Task The_biggest_changes_of_a_release_show_before_and_now_and_what_is_left_out(int width, bool copy, bool part, string said)
     {
         var page = await OpenAsync("/admin/releases?show=findings", width);
         var failing = true;
@@ -641,10 +643,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                   {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
                   {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
                  "withoutCpt":true,"page":"https://www.cms.gov/a"}
-                """,
+                """.Replace("\"largest\"", $"\"comparedWithEarlierCopy\":{(copy ? "true" : "false")},\"comparedAsPart\":{(part ? "true" : "false")},\"largest\"", StringComparison.Ordinal),
         }));
         await page.ReloadAsync();
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
+        await Expect(release).ToContainTextAsync("Dates of service 2028-01-01 to 2028-12-31");
         // Whichever row the page opened by itself, this one is open now.
         if (await release.Locator("app-fold > details").First.GetAttributeAsync("open") is null)
         {
@@ -658,8 +661,9 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var row = release.GetByRole(AriaRole.Row).Filter(new() { HasText = "A0430" });
         await Expect(row).ToContainTextAsync("Rural: Synthetic air transport");
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
+        await Expect(release.Locator("caption")).ToHaveTextAsync(copy ? "Biggest changes since the earlier copy of this file" : "Biggest changes since 2027 Synthetic");
         await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
-        await Expect(release).ToContainTextAsync("12 of the 40 items in 2027 Synthetic are not in this file: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more.");
+        await Expect(release).ToContainTextAsync($"12 of the 40 items {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more.");
         Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());

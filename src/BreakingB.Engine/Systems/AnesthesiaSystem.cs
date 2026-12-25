@@ -152,19 +152,19 @@ public sealed class AnesthesiaSystem : PaymentSystem
         {
             // Three base units, without time units (50.D).
             draft.Label(new Reason(ReasonCodes.AnesthesiaSupervised, ("units", stated.Value.ToString("0.##", CultureInfo.InvariantCulture))));
-            units = trace.Add(Supervision, "Allowable units", Operation.Take, [new TraceValue("Base units for medical supervision", stated.Value, new PolicySource(stated), ValueFormat.Number)]);
+            units = trace.AddNumber(Supervision, "Allowable units", Operation.Take, [new TraceValue("Base units for medical supervision", stated.Value, new PolicySource(stated), ValueFormat.Number)]);
         }
         else if (!timed)
         {
             draft.Label(new Reason(ReasonCodes.AnesthesiaWithoutTime));
-            units = trace.Add(TimeUnits, "Allowable units, without time units", Operation.Take, [published]);
+            units = trace.AddNumber(TimeUnits, "Allowable units, without time units", Operation.Take, [published]);
         }
         else
         {
             // Anesthesia minutes divided by 15, rounded to one decimal (50.G).
             var minutes = new TraceValue("Anesthesia time in minutes", line.Line.Units!.Value, new EntrySource("units"), ValueFormat.Number);
             var time = trace.AddRoundedToTenths(TimeUnits, "Time units", Operation.Divide, [minutes, new TraceValue("Minutes per time unit", stated.Value, new PolicySource(stated), ValueFormat.Number)]);
-            units = trace.Add(Formula, "Allowable units", Operation.Add, [published, time]);
+            units = trace.AddNumber(Formula, "Allowable units", Operation.Add, [published, time]);
         }
 
         // Rounded to the cent once, as the physician fee schedule's amounts are (an assumption, see the payment system doc).

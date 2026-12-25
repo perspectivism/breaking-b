@@ -397,6 +397,8 @@ public static class AdminEndpoints
         return TypedResults.Ok(new ReleaseChangesResponse(
             changes.ComparedWith,
             changes.ComparedWithLater,
+            changes.WithOwnEarlierCopy,
+            changes.AsPart,
             [.. changes.Largest.Select(c => new AmountChangeBody(
                 c.Item, c.Title ?? (c.Code is { } code ? described.GetValueOrDefault((code, day))?.Text : null), c.Amount, Dollars(c.Before), Dollars(c.Now)))],
             changes.Removed is { } removed ? new RemovedBody(removed.Count, removed.Of, removed.Items) : null,

@@ -18,9 +18,12 @@ public sealed record RemovedRows(long Count, long Of, IReadOnlyList<string> Item
 /// <summary>What a release in use changed, for the person deciding whether it looks right (ADM-04, ADR 0072).</summary>
 /// <param name="ComparedWith">The release it is compared with; null when there is none.</param>
 /// <param name="ComparedWithLater">Whether that release starts later, as when there is none before it.</param>
+/// <param name="WithOwnEarlierCopy">Whether that release is this one's own file as it was before the publisher replaced it.</param>
+/// <param name="AsPart">Whether the release is one part of several, compared with the same part only.</param>
 /// <param name="WithoutLevelOne">Whether CPT codes changed as much and are left out, since they are not shown to the caller.</param>
 /// <param name="Removed">What the release no longer has, where its checks warn that much is gone; null when they do not.</param>
-public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater, IReadOnlyList<AmountChange> Largest, RemovedRows? Removed, bool WithoutLevelOne, DateOnly? From, string Page)
+public sealed record ReleaseChanges(
+    string? ComparedWith, bool ComparedWithLater, bool WithOwnEarlierCopy, bool AsPart, IReadOnlyList<AmountChange> Largest, RemovedRows? Removed, bool WithoutLevelOne, DateOnly? From, string Page)
 {
     /// <summary>The most amounts listed: enough to check against the publisher's file.</summary>
     public const int Most = 10;
@@ -39,10 +42,10 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
             return null;
         }
 
-        var before = (await connection.QueryAsync<(Guid Id, string Name, bool Later)>(BeforeSql, new { release })).ToList();
+        var before = (await connection.QueryAsync<(Guid Id, string Name, bool Later, bool Own)>(BeforeSql, new { release })).ToList();
         if (before.Count == 0)
         {
-            return new ReleaseChanges(null, false, [], null, false, r.From, r.Page);
+            return new ReleaseChanges(null, false, false, false, [], null, false, r.From, r.Page);
         }
 
         var ratio = (await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key)).For(r.Dataset).Bounds!.ExtremeRatio;
@@ -61,20 +64,22 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
             "SELECT DISTINCT split_part(check_name, ':', 1) FROM release.validation_result WHERE release_id = @release AND check_name LIKE '%: rows' AND severity IN ('critical', 'warning') ORDER BY 1",
             new { release });
         // Compared with a whole, a part misses only its own rows; an earlier revision of it is that part alone.
-        var part = r.Part && !await connection.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT FROM release.release e JOIN release.release t ON e.name = t.name WHERE t.id = @release AND e.id = ANY (@before))",
-            new { release, before = before.Select(b => b.Id).ToArray() });
+        var part = r.Part && !before[0].Own;
         RemovedRows? removed = null;
         foreach (var target in fewer.Select(LoadTarget.Find))
         {
-            var gone = (await connection.QueryAsync<Gone>(GoneSql(target, part), new { release, before = before.Select(b => b.Id).ToArray(), levelOne, most = Most }, commandTimeout: 0)).ToList();
-            var (count, of) = await connection.QuerySingleAsync<(long, long)>(GoneCountSql(target, part), new { release, before = before.Select(b => b.Id).ToArray() }, commandTimeout: 0);
+            var rows = part ? await PartRows.ReadAsync(connection, release, target, $"ref.{target.Table} WHERE release_id = @release") : null;
+            var asked = new { release, before = before.Select(b => b.Id).ToArray(), levelOne, most = Most, rows?.Sisters, rows?.Firsts, rows?.Lasts, rows?.First, rows?.Last };
+            var gone = (await connection.QueryAsync<Gone>(GoneSql(target, rows), asked, commandTimeout: 0)).ToList();
+            var (count, of) = await connection.QuerySingleAsync<(long, long)>(GoneCountSql(target, rows), asked, commandTimeout: 0);
             removed = new RemovedRows((removed?.Count ?? 0) + count, (removed?.Of ?? 0) + of, [.. (removed?.Items ?? []).Concat(gone.Select(g => Item(target, g.Keys))).Take(Most)]);
         }
 
         return new ReleaseChanges(
             before[0].Name,
             before[0].Later,
+            before[0].Own,
+            part,
             [.. moved.Where(m => levelOne || !m.LevelOne).Select(m => m.Change).OrderByDescending(c => Math.Abs(c.Now - c.Before)).ThenBy(c => c.Item, StringComparer.Ordinal).Take(Most)],
             removed,
             !levelOne && moved.Any(m => m.LevelOne),
@@ -95,8 +100,8 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
           WHERE o.name <> t.name AND (t.part_of IS NULL OR o.part_of IS DISTINCT FROM t.part_of)
           ORDER BY (lower(a.service_dates) <= lower(t.service_dates)) DESC, abs(lower(a.service_dates) - lower(t.service_dates)), a.id DESC LIMIT 1),
         chosen AS (SELECT id FROM revision UNION ALL SELECT id FROM nearest WHERE NOT EXISTS (SELECT FROM revision))
-        SELECT o.id, coalesce(o.part_of, o.name), coalesce(lower(o.service_dates) > (SELECT lower(service_dates) FROM this), false) FROM release.release o JOIN chosen ON o.id = chosen.id
-        UNION SELECT a.id, o.part_of, coalesce(lower(o.service_dates) > (SELECT lower(service_dates) FROM this), false) FROM release.active_releases() a JOIN release.release o USING (id)
+        SELECT o.id, coalesce(o.part_of, o.name), coalesce(lower(o.service_dates) > (SELECT lower(service_dates) FROM this), false), EXISTS (SELECT FROM revision) FROM release.release o JOIN chosen ON o.id = chosen.id
+        UNION SELECT a.id, o.part_of, coalesce(lower(o.service_dates) > (SELECT lower(service_dates) FROM this), false), false FROM release.active_releases() a JOIN release.release o USING (id)
           JOIN release.release c ON (c.dataset_id, c.part_of) = (o.dataset_id, o.part_of) JOIN chosen ON chosen.id = c.id
           WHERE NOT EXISTS (SELECT FROM revision)
         """;
@@ -123,25 +128,25 @@ public sealed record ReleaseChanges(string? ComparedWith, bool ComparedWithLater
 
     // The rows of the release before that this one has no more, as the row check counts them. Where the release before was loaded
     // without CPT codes there are none of them to miss; dental codes are left out (CPT-11).
-    private static string GoneFrom(LoadTarget target, bool part) =>
+    private static string GoneFrom(LoadTarget target, PartRows? part) =>
         $"""
         FROM ref.{target.Table} o
         WHERE o.release_id = ANY (@before) {(target.Keys.Contains("code") ? "AND o.code !~ '^D[0-9]{4}$'" : "")}
-          {(part ? $"AND {Validation.OfPart(target, $"ref.{target.Table} WHERE release_id = @release", "o.")}" : "")}
+          {(part is null ? "" : $"AND {part.Compared()}")}
         """;
 
-    private static string Missing(LoadTarget target) =>
-        $"NOT EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = @release AND {Validation.Same(target)})";
+    private static string Missing(LoadTarget target, PartRows? part) =>
+        $"NOT EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = @release AND {Validation.Same(target)}){(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}";
 
     private static string KeysOf(LoadTarget target) => string.Join(", ", Keys(target).Select(k => $"coalesce(o.{k.Name}::text, '')"));
 
-    private static string GoneCountSql(LoadTarget target, bool part) =>
-        $"SELECT count(*) FILTER (WHERE gone), count(*) FROM (SELECT DISTINCT ON ({KeysOf(target)}) {Missing(target)} AS gone {GoneFrom(target, part)}) r";
+    private static string GoneCountSql(LoadTarget target, PartRows? part) =>
+        $"SELECT count(*) FILTER (WHERE gone), count(*) FROM (SELECT DISTINCT ON ({KeysOf(target)}) ({Missing(target, part)}) AS gone {GoneFrom(target, part)}) r";
 
-    private static string GoneSql(LoadTarget target, bool part)
+    private static string GoneSql(LoadTarget target, PartRows? part)
     {
         var levelOne = target.Columns.Where(c => c.Key && c.Kind is ColumnKind.Code or ColumnKind.Modifier).Select(c => $"coalesce(o.{c.Name}, '') ~ '^[0-9]'").DefaultIfEmpty("false");
-        return $"SELECT DISTINCT ARRAY[{KeysOf(target)}] AS Keys {GoneFrom(target, part)} AND {Missing(target)} AND (@levelOne OR NOT ({string.Join(" OR ", levelOne)})) ORDER BY 1 LIMIT @most";
+        return $"SELECT DISTINCT ARRAY[{KeysOf(target)}] AS Keys {GoneFrom(target, part)} AND {Missing(target, part)} AND (@levelOne OR NOT ({string.Join(" OR ", levelOne)})) ORDER BY 1 LIMIT @most";
     }
 
     private static List<TargetColumn> Keys(LoadTarget target) => [.. target.Columns.Where(c => c is { Key: true, Window: false })];

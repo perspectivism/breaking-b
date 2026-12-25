@@ -57,6 +57,7 @@ import {
   setLine,
   setPlace,
   today,
+  wholeDate,
   type WorksheetField,
   years,
 } from './model';
@@ -1011,7 +1012,7 @@ export class WorksheetPage {
   protected outsideDates(line: LineDraft): boolean {
     const dates = this.inputs(line.key)?.availablePricingDates ?? [];
     const day = line.dateOfService;
-    return dates.length > 0 && day !== '' && !dates.some((d) => d.from <= day && day <= d.to);
+    return dates.length > 0 && wholeDate(day) && !dates.some((d) => d.from <= day && day <= d.to);
   }
 
   /** Whether a line shows its rate field: a result offered it, or the line holds a rate (ENG-13). */

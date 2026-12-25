@@ -2,6 +2,7 @@ using System.Globalization;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Storage;
 using BreakingB.Pricing;
 using Npgsql;
 using Xunit;
@@ -123,6 +124,86 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
             ],
             await _bench.ListAsync<string>("SELECT name || '|' || serves::text FROM release.active_releases() ORDER BY name"));
     }
+
+    // CMS splits its pairs by their first code, so a part cut short at an end is seen by the part that comes last, whichever it
+    // is, while pairs that only moved to the other part are missing from none (ING-13, ADM-04).
+    [Theory]
+    [Trait("Req", "ING-13")]
+    [Trait("Req", "ADM-04")]
+    [InlineData(1, 3, 1, 30, 1, 30, "7 removed, of 10.", "critical")]
+    [InlineData(8, 10, 1, 30, 1, 30, "7 removed, of 10.", "critical")]
+    [InlineData(1, 10, 1, 8, 1, 8, "22 removed, of 32.", "critical")]
+    [InlineData(1, 10, 20, 30, 1, 11, "19 removed, of 29.", "critical")]
+    [InlineData(1, 10, 1, 30, 1, 30, "0 removed, of 10.", "info")]
+    // The first part comes last, or the second: seven rows are then a third of a part's twenty.
+    [InlineData(1, 3, 1, 30, 2, 3, "7 removed, of 37.", "warning")]
+    [InlineData(1, 10, 1, 8, 2, 10, "22 removed, of 30.", "critical")]
+    public async Task A_part_cut_short_at_an_end_is_noticed_once_every_part_is_in(int g, int toG, int j, int toJ, int lastPart, int first, string last, string severity)
+    {
+        await TwoVersionsAsync(PartOne()[(g - 1)..toG], PartTwo()[(j - 1)..toJ], later: lastPart);
+
+        last = "0 rows added and " + last;
+        Assert.Equal(($"0 rows added and 0 removed, of {first}.", "info"), await RowsAsync(3 - lastPart));
+        Assert.Equal((last, severity), await RowsAsync(lastPart));
+        // What Releases lists is what the check counted.
+        await using var connection = await _bench!.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var changes = (await ReleaseChanges.ReadAsync(connection, await _bench.QueryAsync<Guid>($"SELECT id FROM release.release WHERE name = '{NewPart} {lastPart}'"), levelOne: false))!;
+        Assert.Equal(("Practitioner PTP Edits v330r0", true, false), (changes.ComparedWith, changes.AsPart, changes.WithOwnEarlierCopy));
+        Assert.Equal(severity == "info" ? "" : last, changes.Removed is { } gone ? $"0 rows added and {gone.Count} removed, of {gone.Of}." : "");
+    }
+
+    // The split may move, even inside one code's pairs: they are then in the other part, and missing from none.
+    [Theory]
+    [Trait("Req", "ING-13")]
+    [InlineData(4)]
+    [InlineData(10)]
+    [InlineData(15)]
+    public async Task Pairs_that_moved_to_the_other_part_are_not_missing(int split)
+    {
+        string[] all = [.. PartOne(), .. PartTwo()];
+        await TwoVersionsAsync(all[..split], all[split..]);
+        Assert.EndsWith(" and 0 removed, of " + split + ".", (await RowsAsync(1)).Detail, StringComparison.Ordinal);
+        Assert.EndsWith(" and 0 removed, of " + (40 - split) + ".", (await RowsAsync(2)).Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task A_code_whose_pairs_go_on_in_the_other_part_misses_none()
+    {
+        string[] shared = [.. Enumerable.Range(1, 20).Select(i => CodingEditSourceTests.PtpRow("G0010", string.Create(CultureInfo.InvariantCulture, $"J{i:0000}"), "", "20260101", "*", "1"))];
+        await TwoVersionsAsync([.. PartOne(), .. shared[..4]], [.. shared[4..], .. PartTwo()], [.. PartOne(), .. shared]);
+        Assert.Equal(("0 rows added and 0 removed, of 51.", "info"), await RowsAsync(2));
+        Assert.Equal(("0 rows added and 0 removed, of 14.", "info"), await RowsAsync(1));
+
+        // One of them gone from both is missing.
+        await _bench!.DisposeAsync();
+        await TwoVersionsAsync([.. PartOne(), .. shared[..4]], [.. shared[5..], .. PartTwo()], [.. PartOne(), .. shared]);
+        Assert.Equal("0 rows added and 0 removed, of 51.", (await RowsAsync(2)).Detail);
+        Assert.Equal("0 rows added and 1 removed, of 15.", (await RowsAsync(1)).Detail);
+    }
+
+    private const string NewPart = "Practitioner PTP Edits v331r0 part";
+
+    private async Task TwoVersionsAsync(string[] one, string[] two, string[]? oneBefore = null, int later = 1)
+    {
+        _bench = await Bench.CreateAsync("ncci-ptp-practitioner");
+        Parts("v330r0", "January 1, 2027");
+        Part("v330r0", 1, "The terms.", oneBefore ?? PartOne());
+        Part("v330r0", 2, "The terms.", PartTwo());
+        await AcceptAsync("The terms.");
+        await _bench.CheckAsync();
+        Parts("v331r0", "April 1, 2027", "v330r0");
+        // The part that waits for its own license is loaded last.
+        Part("v331r0", 1, later == 1 ? "Third terms." : "The terms.", one);
+        Part("v331r0", 2, later == 2 ? "Third terms." : "The terms.", two);
+        await _bench.CheckAsync();
+        await AcceptAsync("Third terms.");
+        await _bench.CheckAsync();
+    }
+
+    private Task<(string Detail, string Severity)> RowsAsync(int part) => _bench!.QueryAsync<(string, string)>(
+        "SELECT v.detail, v.severity FROM release.validation_result v JOIN release.release r ON r.id = v.release_id WHERE r.name = @name AND v.check_name = 'edit_ptp: rows'",
+        new { name = $"{NewPart} {part}" });
 
     private static string[] PartOne() =>
         [.. Enumerable.Range(1, 10).Select(i => CodingEditSourceTests.PtpRow(string.Create(CultureInfo.InvariantCulture, $"G{i:0000}"), "J2001", "", "20260101", "*", "1"))];

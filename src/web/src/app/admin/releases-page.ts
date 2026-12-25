@@ -46,13 +46,18 @@ export function waitingText(action: string): string {
   return `${waiting[action] ?? action} waits for the next data check`;
 }
 
+/** A release's dates of service; one in use until the next has no last day, or one in the year 9999. */
+export function datesText(from: string, to: string | null | undefined): string {
+  return to && to < '9999' ? `${from} to ${to}` : `${from} and later`;
+}
+
 /** What rejecting or rolling back a release does, said before it is asked for. */
 export function consequence(action: Final, release: Pick<Release, 'from' | 'to'>): string {
   if (action === 'reject') {
     return 'Breaking B will never price from this release. Prices keep using the releases already in use.';
   }
   const dates = release.from
-    ? `Dates of service ${release.from} ${release.to ? `to ${release.to}` : 'and later'}`
+    ? `Dates of service ${datesText(release.from, release.to)}`
     : 'Its dates of service';
   return `Breaking B stops pricing from this release. ${dates} use the release before it, or cannot be priced if there is none.`;
 }
@@ -312,7 +317,7 @@ export function heldNext(release: Held): string {
                 {{ why(r) }}
               }
               @if (r.from) {
-                · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
+                · Dates of service {{ datesText(r.from, r.to) }}
               }
               @if (r.pending) {
                 · {{ waitingText(r.pending) }}
@@ -352,7 +357,7 @@ export function heldNext(release: Held): string {
               <h3>What changed</h3>
               <p>
                 {{ noted(r) ? 'Far more' : 'More' }} of this file changed than usual. Breaking B
-                prices with it, and nothing is on hold. If a change below is not what Medicare
+                prices with it, and it is not on hold. If a change below is not what Medicare
                 published, roll it back.
               </p>
               @if (changes().get(r.id); as c) {
@@ -366,7 +371,7 @@ export function heldNext(release: Held): string {
                 } @else {
                   @if (c.removed; as gone) {
                     <p>
-                      {{ goneText(gone, c.comparedWith ?? '') }}
+                      {{ goneText(gone, c) }}
                     </p>
                   }
                   @if (c.largest.length > 0) {
@@ -383,7 +388,7 @@ export function heldNext(release: Held): string {
                             has no earlier one
                           } @else {
                             Biggest changes since
-                            {{ c.comparedWith }}
+                            {{ before(c) }}
                           }
                         </caption>
                         <thead>
@@ -424,7 +429,7 @@ export function heldNext(release: Held): string {
                     <p>
                       No single amount
                       {{ c.comparedWithLater ? 'is far from the one in' : 'moved far since' }}
-                      {{ c.comparedWith }}.
+                      {{ before(c) }}.
                       @if (!c.removed) {
                         Technical details lists what else changed.
                       }
@@ -682,14 +687,24 @@ export class ReleasesPage {
     return release.findingsOpen || this.dismissed().has(release.id);
   }
 
+  /** What a release is compared with, in words. */
+  protected before(changes: Schemas['ReleaseChangesResponse']): string {
+    return changes.comparedWithEarlierCopy
+      ? 'the earlier copy of this file'
+      : (changes.comparedWith ?? '');
+  }
+
   /** What is no longer in the file, by its first ten (ADM-04). */
-  protected goneText(gone: Schemas['RemovedBody'], from: string): string {
+  protected goneText(
+    gone: Schemas['RemovedBody'],
+    changes: Schemas['ReleaseChangesResponse'],
+  ): string {
     const [count, all, named] = [Number(gone.count), Number(gone.of), gone.items.length];
     const more = count - named;
     // An item has commas of its own: "A0428, contractor 01112, locality 05".
     const names = gone.items.join('; ');
     return (
-      `${whole.format(count)} of the ${whole.format(all)} items in ${from} ${count === 1 ? 'is' : 'are'} not in this file` +
+      `${whole.format(count)} of the ${whole.format(all)} items ${changes.comparedAsPart ? 'compared from' : 'in'} ${this.before(changes)} ${count === 1 ? 'is' : 'are'} not in ${changes.comparedWithEarlierCopy ? 'the new one' : changes.comparedAsPart ? 'this version' : 'this file'}` +
       (named === 0 ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`)
     );
   }
@@ -706,6 +721,7 @@ export class ReleasesPage {
     return check.severity === 'warning' ? 'caution' : 'neutral';
   }
   protected readonly account = inject(AccountService);
+  protected readonly datesText = datesText;
   /** The release a mapping proposal is being asked for (AI-05). */
   protected readonly proposing = signal<string | null>(null);
   protected readonly proposals = signal<ReadonlyMap<string, Schemas['MappingProposalResponse']>>(

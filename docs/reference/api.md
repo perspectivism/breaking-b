@@ -8192,6 +8192,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `comparedWith` | string | yes | The release it is compared with; null when there is none to compare with. |
 | `comparedWithLater` | boolean | yes | Whether that release starts later, as when none in use starts before this one: before is then the later release's amount. |
+| `comparedWithEarlierCopy` | boolean | yes | Whether that release is this file itself, as it was before its publisher replaced it. |
+| `comparedAsPart` | boolean | yes | Whether this file is one part of a release and is compared with the same part only. |
 | `largest` | [AmountChangeBody](#amountchangebody)[] | yes | The amounts that moved the most dollars first, one for each code or group. |
 | `removed` | [RemovedBody](#removedbody) | yes | What the release no longer has, when its checks warn that much is gone; null otherwise. |
 | `withoutCpt` | boolean | yes | Whether CPT codes changed as much and are left out, since this caller is not shown them (CPT-10). |
@@ -8271,7 +8273,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `count` | integer | yes | How many rows of the release it is compared with are gone. |
-| `of` | integer | yes | How many rows that release has. |
+| `of` | integer | yes | How many rows of that release were compared: all, or those of the same part. |
 | `items` | string[] | yes | At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). |
 
 ### ReportedAdjustment

@@ -39,6 +39,10 @@ describe('release decisions', () => {
     expect(consequence('roll_back', { from: '2026-01-01', to: null })).toContain(
       'Dates of service 2026-01-01 and later use',
     );
+    // Many files end in the year 9999, which is no date to show.
+    expect(consequence('roll_back', { from: '2026-01-01', to: '9999-12-30' })).toContain(
+      'Dates of service 2026-01-01 and later use',
+    );
     expect(consequence('reject', { from: null, to: null })).toContain(
       'never price from this release',
     );

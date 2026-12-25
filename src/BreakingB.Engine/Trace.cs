@@ -143,10 +143,10 @@ public sealed class Trace
         return result;
     }
 
-    /// <summary>Calculates a step whose result is a number, such as a wage index, not rounded.</summary>
-    public TraceValue AddNumber(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, IReadOnlyList<TraceFact>? facts = null)
+    /// <summary>Calculates a step whose result is no amount of money, such as a wage index or a share, not rounded.</summary>
+    public TraceValue AddNumber(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, IReadOnlyList<TraceFact>? facts = null, ValueFormat format = ValueFormat.Number)
     {
-        var result = new TraceValue(name, Calculate(operation, inputs.Select(i => i.Value), false), new StepSource(_steps.Count + 1), ValueFormat.Number);
+        var result = new TraceValue(name, Calculate(operation, inputs.Select(i => i.Value), false), new StepSource(_steps.Count + 1), format);
         _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, facts ?? [], result, false, null));
         return result;
     }

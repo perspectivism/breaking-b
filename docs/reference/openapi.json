@@ -14718,6 +14718,8 @@
         "required": [
           "comparedWith",
           "comparedWithLater",
+          "comparedWithEarlierCopy",
+          "comparedAsPart",
           "largest",
           "removed",
           "withoutCpt",
@@ -14735,6 +14737,14 @@
           "comparedWithLater": {
             "type": "boolean",
             "description": "Whether that release starts later, as when none in use starts before this one: before is then the later release\u0027s amount."
+          },
+          "comparedWithEarlierCopy": {
+            "type": "boolean",
+            "description": "Whether that release is this file itself, as it was before its publisher replaced it."
+          },
+          "comparedAsPart": {
+            "type": "boolean",
+            "description": "Whether this file is one part of a release and is compared with the same part only."
           },
           "largest": {
             "type": "array",
@@ -15075,7 +15085,7 @@
               "integer",
               "string"
             ],
-            "description": "How many rows that release has.",
+            "description": "How many rows of that release were compared: all, or those of the same part.",
             "format": "int64"
           },
           "items": {

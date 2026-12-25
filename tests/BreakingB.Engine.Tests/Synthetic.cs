@@ -165,7 +165,14 @@ internal static class Synthetic
     };
 
     /// <summary>The fee schedule amount, allowed amount, Medicare payment and patient responsibility.</summary>
-    public static string[] Show(this LineEstimate estimate) => [.. Enum.GetValues<AmountKind>().Select(k => estimate.Amounts[k].Show())];
+    public static string[] Show(this LineEstimate estimate)
+    {
+        // Relative values, units and shares are no dollars, so only a conversion factor turns them into some (ENG-03).
+        Assert.All(
+            estimate.Trace.Where(s => s.Result.Format == ValueFormat.Dollars),
+            s => Assert.Contains(s.Inputs, i => i.Format == ValueFormat.Dollars || i.Name.Contains("onversion factor", StringComparison.Ordinal)));
+        return [.. Enum.GetValues<AmountKind>().Select(k => estimate.Amounts[k].Show())];
+    }
 
     public static string[] Codes(this IEnumerable<Reason> reasons) => [.. reasons.Select(r => r.Code)];
 }

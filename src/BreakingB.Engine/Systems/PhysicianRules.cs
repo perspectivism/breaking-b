@@ -641,7 +641,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var sides = PhysicianLines.Count("Sides", 2, new StatedByRule(PhysicianSystem.BilateralRule));
         return both is null
             ? new TraceValue("Share of one code for one side", 0.5m, new StatedByRule(PhysicianSystem.BilateralRule), ValueFormat.Percent)
-            : draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Share of one code for one side", Operation.Divide, [both, sides]);
+            : draft.Trace.AddNumber(PhysicianSystem.MultipleProcedures, "Share of one code for one side", Operation.Divide, [both, sides], format: ValueFormat.Percent);
     }
 
     // The line's amount for one of its services.
@@ -758,7 +758,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var (release, rate, _, _) = PhysicianSystem.Find(line);
         var share = PhysicianLines.Percent(line, "pfs-therapy-pe", "Therapy practice expense share")!;
         var full = PhysicianSystem.Rvu(line, release!, rate!, draft.Setting == PhysicianSystem.Facility ? "Facility practice expense RVU" : "Non-facility practice expense RVU", PracticeExpense(draft), draft.Setting == PhysicianSystem.Facility ? "pe_facility" : "pe_nonfacility");
-        var practice = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Reduced practice expense RVU", Operation.Multiply, [full, share]);
+        var practice = draft.Trace.AddNumber(PhysicianSystem.MultipleProcedures, "Reduced practice expense RVU", Operation.Multiply, [full, share]);
         return PhysicianSystem.Amount(
             line,
             draft,
@@ -1286,7 +1286,7 @@ internal sealed class GlobalShareRule(int position) : Adjustment
                 draft.Label(new Reason(ReasonCodes.PostoperativeShared));
             }
 
-            var share = parts is [var one] ? one : draft.Trace.Add(Rule, "Share of the global surgical package", Operation.Add, parts);
+            var share = parts is [var one] ? one : draft.Trace.AddNumber(Rule, "Share of the global surgical package", Operation.Add, parts, format: ValueFormat.Percent);
             draft.Change(Rule, $"Amount for split care ({string.Join(", ", SplitModifiers(line))})", Operation.Multiply, share, true);
         }
     }

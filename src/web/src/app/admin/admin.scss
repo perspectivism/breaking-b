@@ -184,16 +184,17 @@ pre {
   align-items: center;
   justify-content: space-between;
 
-  > div {
+  p {
+    margin: 0;
+  }
+
+  .hint {
     flex: 1 1 24rem;
   }
 
-  p {
-    margin: 0 0 var(--space-1);
-  }
-
-  // Two lines on a phone or tablet whatever it says, so nothing below moves as a check begins and ends.
+  // Under both, at the card's lower edge, with the room its longest ending takes: nothing moves as a check begins and ends.
   .check-text {
+    flex: 1 0 100%;
     min-height: 1lh;
   }
 
@@ -257,11 +258,17 @@ button.steady {
 
   // Its longest ending: files in use, files on hold and sets that could not be checked.
   .check-now .check-text {
-    min-height: 3lh;
+    min-height: 2lh;
   }
 
   .check-now .clamp {
     -webkit-line-clamp: 2;
+  }
+}
+
+@media (width < 48rem) {
+  .check-now .check-text {
+    min-height: 3lh;
   }
 }
 

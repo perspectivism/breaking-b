@@ -88,6 +88,9 @@ internal static partial class ServiceGroups
     /// <summary>The words before it, as a PostgreSQL text query; null when there are none.</summary>
     internal static string? Settled(string q) => Others(q) is { Count: > 1 } others ? string.Join(" & ", others[..^1]) : null;
 
+    /// <summary>The words of the everyday name the search is or holds; none when it does not.</summary>
+    internal static string[] NameWords(string q) => Name(q)?.Split(' ') ?? [];
+
     private static List<string> Others(string q)
     {
         if (Name(q)?.Split(' ') is not { } named)

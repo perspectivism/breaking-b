@@ -567,15 +567,21 @@ public sealed class SearchService(NpgsqlDataSource database)
 
     // The search with two of its words written as one, each way: CMS writes "wheelchair", people "wheel chair" too. The query
     // takes the last word, from its third letter, as still being typed. Only for a few plain words, so nothing with an
-    // operator of the text search is changed.
+    // operator of the text search is changed; a word that stands alone is joined to none: "flu sh" is no "flush", "for ear"
+    // no "forearm".
     internal static IReadOnlyList<(string Said, string Query)> Joined(string q)
     {
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var named = ServiceGroups.NameWords(q);
         return words.Length is < 2 or > 6 || words.Any(w => !w.All(char.IsLetter) || w.Equals("or", StringComparison.OrdinalIgnoreCase))
             ? []
-            : [.. Enumerable.Range(1, words.Length - 1).Select(i => string.Join(' ', words[..i]) + string.Join(' ', words[i..]))
+            : [.. Enumerable.Range(1, words.Length - 1).Where(i => !Alone(words[i - 1]) && !Alone(words[i])).Select(i => string.Join(' ', words[..i]) + string.Join(' ', words[i..]))
                 .Select(said => (said, said.Replace(" ", " & ", StringComparison.Ordinal) + (words[^1].Length > 2 ? ":*" : string.Empty)))];
+
+        bool Alone(string word) => Small.Contains(word) || named.Contains(word, StringComparer.OrdinalIgnoreCase);
     }
+
+    private static readonly HashSet<string> Small = new(["a", "and", "for", "of", "the", "with"], StringComparer.OrdinalIgnoreCase);
 
     // CMS publishes a long and a short description; the long one leads (DESC-01).
     private static SearchItem Item(Found row) => Item(row.Code, row.Long, row.Short, row.Matched, row.LongMatched);

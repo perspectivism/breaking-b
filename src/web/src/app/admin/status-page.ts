@@ -69,14 +69,11 @@ const followEvery = 5000;
 
       <h2>New files from Medicare</h2>
       <div class="card check-now">
-        <div>
-          <p class="check-text" [class.clamp]="checking(s)">{{ checkText(s) }}</p>
-          <p class="hint">
-            Breaking B checks Medicare’s website for new files automatically, so you don’t need to
-            do anything here. To check right away instead of waiting, use the button. It takes
-            several minutes, and you can leave this page while it runs.
-          </p>
-        </div>
+        <p class="hint">
+          Breaking B checks Medicare’s website for new files automatically, so you don’t need to do
+          anything here. To check right away instead of waiting, use the button. It takes several
+          minutes, and you can leave this page while it runs.
+        </p>
         <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">
           <span [class.unshown]="checking(s)" [attr.aria-hidden]="checking(s) ? true : null"
             >Check for new files now</span
@@ -85,6 +82,8 @@ const followEvery = 5000;
             <span>Checking…</span>
           }
         </button>
+        <!-- Last, so the room it keeps for a longer answer is the card's own lower edge. -->
+        <p class="check-text" [class.clamp]="checking(s)">{{ checkText(s) }}</p>
         @if (checking(s)) {
           <div class="check-bar">
             <progress

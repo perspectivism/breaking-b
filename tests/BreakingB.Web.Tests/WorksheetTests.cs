@@ -1424,6 +1424,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await mips.FocusAsync();
             const string At = "e => e.getBoundingClientRect().top";
             var before = await mips.EvaluateAsync<double>(At);
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
             foreach (var key in "-2.25")
             {
                 await mips.PressAsync(key.ToString());
@@ -1433,7 +1434,20 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
                 await page.WaitForTimeoutAsync(450);
                 Assert.Equal(before, await mips.EvaluateAsync<double>(At), 1.0);
                 await Expect(why).ToBeVisibleAsync();
+                // So does the other line's rate.
+                await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
             }
+
+            // A reason that another answer has made untrue does not stand, though nothing is asked until the percentage is whole.
+            await page.GetByText("Advanced pricing", new() { Exact = true }).ClickAsync();
+            var published = page.GetByLabel("Price as published on a date");
+            await published.FillAsync("2020-01-01");
+            var early = page.Locator(".line").GetByText("published by 2020-01-01", new() { Exact = false });
+            await Expect(early.First).ToBeVisibleAsync();
+            await mips.FillAsync("-");
+            await Expect(early.First).ToBeVisibleAsync();
+            await published.FillAsync("");
+            await Expect(early).ToHaveCountAsync(0);
         }
         finally
         {
@@ -2093,6 +2107,31 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.Locator("#price").ClickAsync();
         await Expect(page.Locator("#worksheet-publishedAsOf-error")).ToBeVisibleAsync();
         await Expect(published).ToHaveAttributeAsync("aria-invalid", "true");
+    }
+
+    // A date's year is typed digit by digit, which the field holds as year 0002: no date yet, so nothing is said of it and
+    // nothing moves (DSN-09).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-04")]
+    public async Task A_date_whose_year_is_half_typed_says_nothing_and_moves_nothing()
+    {
+        var page = await ReadyAsync();
+        var date = page.GetByLabel("Line 1 date of service");
+        var line = page.Locator(".line").First;
+        var outside = line.GetByText("Medicare has no rate loaded for this date.", new() { Exact = false });
+        await date.FillAsync("2019-05-01");
+        await Expect(outside).ToBeVisibleAsync();
+        await date.FillAsync("2026-05-01");
+        await Expect(outside).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$100.00");
+        var height = await line.EvaluateAsync<double>("e => e.getBoundingClientRect().height");
+        foreach (var year in (string[])["0002", "0020", "0202"])
+        {
+            await date.FillAsync(year + "-05-01");
+            await Expect(outside).ToHaveCountAsync(0);
+            Assert.Equal(height, await line.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), 1.0);
+        }
     }
 
     // What the empty claim's text names, it does: each is a link to it, not only words about a button elsewhere.
