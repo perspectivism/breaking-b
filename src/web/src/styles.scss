@@ -834,8 +834,15 @@ ul.tabs {
   }
 
   // The footer takes the end of what it follows with it to a new sheet, whole lines of it, rather than be there alone.
-  footer.bar {
+  // So does the place in a table of several pages.
+  footer.bar,
+  .actions:has(> span) {
     break-before: avoid;
+  }
+
+  // A heading and its sentence stay with the table they are about.
+  h3:has(+ p + .scroll) + p {
+    break-after: avoid;
   }
 
   .results tr:has(> [rowspan="2"]) {

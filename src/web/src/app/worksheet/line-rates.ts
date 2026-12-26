@@ -137,6 +137,8 @@ export class LineRates {
   private readonly answers = signal<ReadonlyMap<string, Answer>>(new Map());
   /** Medicare's files the lines' claim still waits for, in a sentence; empty when it waits for none (ENG-14). */
   readonly waitsFor = signal('');
+  /** Whether the worksheet is on screen: rates are asked for only while someone can see them. */
+  readonly shown = signal(false);
   private readonly tries = signal(0);
   /** Moves on whenever rates are asked for again because files came in or may have. */
   readonly tried = computed(() => this.tries() + this.loads.loaded());
@@ -176,6 +178,11 @@ export class LineRates {
     });
     let last = '';
     effect((cleanup) => {
+      if (!this.shown()) {
+        // Rates that wait for files are asked for again when the worksheet comes back.
+        last = untracked(this.waitsFor) === '' ? last : '';
+        return;
+      }
       const { ids, body, loaded } = this.asked();
       const text = JSON.stringify(body) + String(loaded) + String(this.tries());
       if (!body.lines?.length) {

@@ -101,8 +101,12 @@ public sealed class LabSystem : PaymentSystem
     public override void Check(LineContext line, Draft draft)
     {
         // A hospital's outpatient test is packaged, paid at another rate or with cost sharing, depending on the hospital
-        // and the other services that day (chapter 16, 30.3), which a line cannot show.
-        draft.Assume(Outpatient, "a practice or an independent laboratory bills the test. Medicare pays a hospital's outpatient tests another way");
+        // and the other services that day (chapter 16, 30.3), which a line cannot show. On a hospital's claim the OPPS decided
+        // that already: this fee schedule prices only the tests it does not package.
+        if (line.Line.Setting != OppsSystem.Setting)
+        {
+            draft.Assume(Outpatient, "a practice or an independent laboratory bills the test. Medicare pays a hospital's outpatient tests another way");
+        }
 
         // Without the parameter for the date, the patient's share is unknown, as the amounts say.
         if (line.Data.Policy.Find(Policy.LabCostSharing, line.Day) is not null)

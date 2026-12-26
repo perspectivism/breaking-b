@@ -613,13 +613,14 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     public async Task A_page_opened_while_Breaking_B_starts_waits_and_then_answers()
     {
         var page = await OpenAsync();
-        var starting = true;
+        var (starting, asked) = (true, 0);
         foreach (var path in new[] { "locations/resolve", "price*", "required-inputs", "codes/search" })
         {
             await page.RouteAsync("**/api/v1/" + path, async route =>
             {
                 if (starting)
                 {
+                    asked++;
                     await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Body = """{"type":"/problems/unavailable","detail":"Data is still loading."}""" });
                 }
                 else
@@ -633,7 +634,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
         await Expect(page.GetByText("Looking up this ZIP code…")).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(1000);
+        // One request at a time asks again, so the page does not use up the person's requests before the first answer (API-03).
+        var before = asked;
         await page.WaitForTimeoutAsync(2500);
+        Assert.InRange(asked - before, 0, 1);
         await Expect(page.GetByText(LookupFailed)).ToHaveCountAsync(0);
         var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
         await Expect(rate).ToContainTextAsync("Finding the rate…");
@@ -641,6 +646,103 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
         await Expect(rate).ToContainTextAsync("$100.00");
         await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
+    }
+
+    // A line without an amount, here equipment without a ZIP code, is left out of the claim's total and named, and its fee
+    // schedule is not counted (WS-09). "Not sure" stays to be pressed again when its request fails (RES-06).
+    [Fact]
+    [Trait("Req", "WS-09")]
+    [Trait("Req", "RES-06")]
+    public async Task A_line_without_an_amount_is_named_beside_the_total_and_a_failed_answer_keeps_its_question()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "No ZIP code? Use national rates" }).ClickAsync();
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, PhysicianService);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, Cane, "NU");
+            await page.Locator("#price").ClickAsync();
+            var panel = page.Locator("app-price-panel .figures");
+            var total = page.GetByRole(AriaRole.Region, new() { Name = "Estimated total" });
+            foreach (var part in new[] { panel, total })
+            {
+                await Expect(part).ToContainTextAsync(new Regex(@"\$[\d.]+ to \$[\d.]+"));
+            }
+
+            // Named once in each place a person looks: beside the panel's total, and above the estimate's (ENG-09).
+            await Expect(panel).ToContainTextAsync("Without line 2: no amount");
+            await Expect(page.GetByText("For priced lines only. Not included: line 2.")).ToHaveCountAsync(1);
+            await Expect(total).Not.ToContainTextAsync("Without line 2");
+            await Expect(total).ToContainTextAsync("What Medicare allows for this claim");
+            await Expect(total).Not.ToContainTextAsync("fee schedules");
+
+            var which = page.GetByRole(AriaRole.Region, new() { Name = "Which one applies?" });
+            var office = which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" });
+            await office.ClickAsync();
+            await Expect(office).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(page.Locator("app-estimate-set").First).Not.ToContainTextAsync("$45.00");
+            await page.RouteAsync("**/api/v1/price", route => route.FulfillAsync(new() { Status = 500 }));
+            var unsure = which.GetByRole(AriaRole.Button, new() { Name = "Not sure: show both" }).First;
+            await unsure.ClickAsync();
+            await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).Not.ToBeEmptyAsync();
+            await Expect(office).ToBeVisibleAsync();
+            await Expect(unsure).ToHaveAttributeAsync("aria-pressed", "true");
+
+            // On paper the card of who provided the services is whole, so no heading prints over it (DSN-05).
+            await page.EmulateMediaAsync(new() { Media = Media.Print });
+            Assert.Equal("avoid", await page.Locator("fieldset.clinician").EvaluateAsync<string>("e => getComputedStyle(e).breakInside"));
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                foreach (var format in new[] { "Letter", "A4" })
+                {
+                    await page.PdfAsync(new() { Path = Path.Combine(folder, $"claim-{format}.pdf"), Format = format });
+                }
+
+                await page.EmulateMediaAsync(new() { Media = Media.Screen });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "without.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // Rates that could not be read are asked for again only while the worksheet is on screen, and when it comes back (WS-08, API-03).
+    [Fact]
+    [Trait("Req", "WS-08")]
+    public async Task Nothing_asks_for_rates_after_the_worksheet_is_left()
+    {
+        var page = await OpenAsync(1280);
+        var (fail, asked) = (true, 0);
+        await page.RouteAsync("**/api/v1/price?preview=true", async route =>
+        {
+            asked++;
+            if (fail)
+            {
+                await route.FulfillAsync(new() { Status = 500 });
+            }
+            else
+            {
+                await route.ContinueAsync();
+            }
+        });
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("The rate could not be read just now.");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Glossary" }).First.ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Glossary", Level = 1 })).ToBeVisibleAsync();
+        var before = asked;
+        await page.WaitForTimeoutAsync(6500);
+        Assert.Equal(before, asked);
+        fail = false;
+        await page.GoBackAsync();
+        await Expect(rate).ToContainTextAsync("$100.00");
     }
 
     // A press on a neighbouring button, a short way from the first, acts (DSN-09).

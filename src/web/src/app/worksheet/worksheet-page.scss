@@ -275,6 +275,11 @@ app-paste-rows {
   .clinician {
     grid-template-columns: 1fr;
   }
+
+  // Whole: a heading after a card split between two sheets prints over it.
+  .clinician {
+    break-inside: avoid;
+  }
 }
 
 // Every box in the row starts at one height and fills its column.

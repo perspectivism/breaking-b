@@ -1445,6 +1445,9 @@ public sealed class OppsTests
 
         var alone = Price(Request(Done(Lab)), lab, new OppsSystem(), new LabSystem()).Requested.Estimate();
         Assert.Equal(("clinical-lab", "12.00"), (alone.System, alone.Show()[0]));
+        // The claim says a hospital bills it, so nothing assumes that a practice or a laboratory does (RES-06).
+        Assert.DoesNotContain(alone.Checks, c => c.Rule == "clinical-lab.hospital-outpatient");
+        Assert.DoesNotContain(ReasonCodes.Assumes, alone.Facts.Labels.Codes());
     }
 
     // EDI-07, MOD-03: a line of the claim with an invalid modifier has no estimate, so nothing that depends on it does.

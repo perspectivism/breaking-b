@@ -694,13 +694,18 @@ export class WorksheetStore {
   private readonly answered = new Map<string, LineNeeds>();
   /** Set when data was loaded: every line asks again. */
   private stale = false;
+  /** Lookups under way, by what they ask; one no line asks any more ends, however long Breaking B takes to be ready. */
+  private readonly asking = new Map<string, Subscription>();
+  private readonly describing = new Map<string, Subscription>();
 
   private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
     const stale = this.stale;
     this.stale = false;
-    const sharing = new Set<string>();
+    if (stale) {
+      ended(this.asking, new Set());
+    }
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
@@ -720,41 +725,58 @@ export class WorksheetStore {
         asked,
         inputs: typeof had?.inputs === 'object' ? had.inputs : 'loading',
       });
-      // Lines asking the same thing at once, such as pasted rows, share one request, so their answers come together.
-      if (sharing.has(asked)) {
+      // Lines asking the same thing, such as pasted rows, share one request, so their answers come together.
+      if (this.asking.has(asked)) {
         continue;
       }
-      sharing.add(asked);
       const free = {
         id: '1',
         code: normalize(inputShapes.code, line.code),
         modifiers: modifiers.map((m) => normalize(inputShapes.modifier, m)),
         dateOfService: line.dateOfService,
       };
-      this.api
-        .requiredInputs({ lines: setting ? [free, { ...free, id: '2', setting }] : [free] })
-        .subscribe({
-          next: (response) => {
-            const [any, chosen] = [response.lines.at(0), response.lines.at(1)];
-            this.answer(asked, any === undefined ? 'failed' : inSetting(any, chosen));
-          },
-          error: () => {
-            this.answer(asked, 'failed');
-          },
-        });
+      this.asking.set(
+        asked,
+        this.api
+          .requiredInputs({ lines: setting ? [free, { ...free, id: '2', setting }] : [free] })
+          .subscribe({
+            next: (response) => {
+              const [any, chosen] = [response.lines.at(0), response.lines.at(1)];
+              this.asking.delete(asked);
+              this.answer(asked, any === undefined ? 'failed' : inSetting(any, chosen));
+            },
+            error: () => {
+              this.asking.delete(asked);
+              this.answer(asked, 'failed');
+            },
+          }),
+      );
     }
     this.needs.set(next);
+    ended(this.asking, new Set([...next.values()].map((n) => n.asked)));
   }
 
   // Descriptions for codes typed into a line rather than chosen from search (DESC-01).
   private describe(lines: readonly LineDraft[]): void {
-    const known = untracked(() => this.found());
+    const wanted = new Set(
+      lines.map((l) => described(normalize(inputShapes.code, l.code), l.dateOfService)),
+    );
+    // Not known yet, so a line that asks for it later asks again.
+    const dropped = ended(this.describing, wanted);
+    const known = untracked(() => {
+      if (dropped.length > 0) {
+        this.found.update((f) => new Map([...f].filter(([key]) => !dropped.includes(key))));
+      }
+      return this.found();
+    });
+    const sent = new Set<string>();
     for (const line of lines) {
       const code = normalize(inputShapes.code, line.code);
       const key = described(code, line.dateOfService);
-      if (!matches(inputShapes.code, code) || known.has(key)) {
+      if (!matches(inputShapes.code, code) || known.has(key) || sent.has(key)) {
         continue;
       }
+      sent.add(key);
       const none = { code, description: null, shortDescription: null, matched: '' };
       // Until the answer for this date comes, another date's stands, so the line does not lose its words for a moment.
       const before = [...known.values()].reverse().find((i) => i.code === code);
@@ -765,14 +787,19 @@ export class WorksheetStore {
       };
       keep(before ?? none);
       // As a code only: a line's code may come from a file, so it is never sent to an AI model (WS-05).
-      this.api.searchCodes(code, dateFor(line.dateOfService), true).subscribe({
-        next: (r) => {
-          keep(r.items.find((i) => i.code === code) ?? none);
-        },
-        error: () => {
-          keep(none);
-        },
-      });
+      this.describing.set(
+        key,
+        this.api.searchCodes(code, dateFor(line.dateOfService), true).subscribe({
+          next: (r) => {
+            this.describing.delete(key);
+            keep(r.items.find((i) => i.code === code) ?? none);
+          },
+          error: () => {
+            this.describing.delete(key);
+            keep(none);
+          },
+        }),
+      );
     }
   }
 
@@ -799,7 +826,16 @@ export class WorksheetStore {
   }
 }
 
-/** Whether two worksheets hold the same values. */
+/** Ends the lookups that nothing wants any more, and says which. */
+function ended(lookups: Map<string, Subscription>, wanted: ReadonlySet<string>): string[] {
+  const keys = [...lookups.keys()].filter((key) => !wanted.has(key));
+  for (const key of keys) {
+    lookups.get(key)?.unsubscribe();
+    lookups.delete(key);
+  }
+  return keys;
+}
+
 /** The date a code is looked up on: the one given, or today while none is typed in full. */
 function dateFor(date: string | null | undefined): string {
   return date && wholeDate(date) ? date : today();
@@ -810,6 +846,7 @@ function described(code: string, date: string | null | undefined): string {
   return `${code} ${dateFor(date)}`;
 }
 
+/** Whether two worksheets hold the same values. */
 function same(a: Worksheet, b: Worksheet): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

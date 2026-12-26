@@ -18,6 +18,7 @@ import { Term } from '../shared/term';
 import { GlossaryService } from '../core/glossary';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { BreakdownBar } from './breakdown-bar';
+import { ClaimTotals } from './claim-totals';
 import { Coverage } from './coverage';
 import { LineResult } from './line-result';
 import { RuleNames } from './sources';
@@ -28,7 +29,6 @@ import {
   attention,
   bars,
   claims,
-  claimsText,
   dataText,
   dollars,
   enteredDeductibles,
@@ -47,10 +47,8 @@ import {
   sharedLabels,
   scenarioName,
   shownValue,
-  spanText,
   systemName,
   totalKinds,
-  totalMeans,
   unknownDeductibleYear,
 } from './view';
 
@@ -79,54 +77,11 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-estimate-set',
-  imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status, Term],
+  imports: [BreakdownBar, ClaimTotals, Coverage, LineResult, NgTemplateOutlet, Status, Term],
   styleUrl: './estimate-set.scss',
   template: `
     <!-- The claim's total first, since the page comes to rest here after Price claim (WS-07, WS-09). -->
-    <div [class.claims]="apart()">
-      @for (claim of claims(); track claim.key) {
-        @if (claim.total || apart()) {
-          <section class="claim" [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'">
-            <div>
-              <h3 [id]="prefix() + claim.key + 'claim-total'">
-                {{ claim.name || 'Estimated total' }}
-              </h3>
-              @if (claim.total; as c) {
-                <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
-                  {{ spanText(c.allowed) }}
-                </p>
-                <p class="hint">{{ totalMeans(c) }}</p>
-                @if (apart() && c.without.length > 0) {
-                  <p class="hint">Without {{ lineNames(c.without).toLowerCase() }}: no amount</p>
-                }
-              } @else {
-                <p class="hint">No total yet. The reason is below.</p>
-              }
-            </div>
-            @if (claim.total; as c) {
-              @if (c.split.length > 0) {
-                <div class="shares">
-                  <dl>
-                    @for (part of c.split; track part.name) {
-                      <div>
-                        <dt>{{ part.name }}</dt>
-                        <dd>{{ spanText(part) }}</dd>
-                      </div>
-                    }
-                  </dl>
-                  @if (c.deductible) {
-                    <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
-                  }
-                </div>
-              }
-            }
-          </section>
-        }
-      }
-    </div>
-    @if (apart()) {
-      <p class="separately">{{ claimsText(claims()) }}</p>
-    }
+    <app-claim-totals [claims]="claims()" [prefix]="prefix()" [said]="pricedOnlySaid()" />
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
       <p class="left-out">
@@ -558,10 +513,7 @@ export class EstimateSet {
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
   protected readonly partial = partial;
-  protected readonly spanText = spanText;
-  protected readonly claimsText = claimsText;
   protected readonly hospitalPaidText = hospitalPaidText;
-  protected readonly totalMeans = totalMeans;
   protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
@@ -621,9 +573,11 @@ export class EstimateSet {
   /** The questions shown: the open ones, and those answered here, which stay so that the answer can be changed (RES-06). */
   protected readonly asked = computed(() => {
     const [ws, decided] = [this.store.worksheet(), this.store.decided()];
+    const priced = this.store.priced()?.worksheet;
+    // "Not sure" stays too until it is priced: its request can fail, or be canceled.
     const stays = (field: 'setting' | 'qpStatus', answers: readonly string[]) =>
       decided.has(field) &&
-      (this.store.inFlight() || answers.includes(ws[field])) &&
+      (priced?.[field] !== ws[field] || answers.includes(ws[field])) &&
       ws.lines.some((line) => {
         const inputs = this.store.needs().get(line.key)?.inputs;
         // A line with an answer of its own does not take the claim's (ADJ-10).

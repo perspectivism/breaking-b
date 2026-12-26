@@ -88,6 +88,9 @@ import { WorksheetStore } from './worksheet-store';
             <span class="caption more">Each has its own amount below.</span>
           </p>
         }
+        @if (why(); as text) {
+          <p class="caption more">{{ text }}</p>
+        }
         @if (!claim() && apart().length === 0 && totals().length === 0) {
           <p class="heading">{{ heading() }}</p>
           <p class="caption progress">{{ progress() }}</p>
@@ -158,6 +161,12 @@ export class PricePanel {
   protected readonly claim = computed(() => {
     const found = this.claims();
     return found.length === 1 ? found[0].total : null;
+  });
+
+  /** Why the amounts shown are not one total. */
+  protected readonly why = computed(() => {
+    const found = this.claims();
+    return found.length === 1 && this.totals().length > 1 ? found[0].why : '';
   });
 
   /** The claims of a facility's patient, one for each payee; none where there is one claim, or none has an amount. */

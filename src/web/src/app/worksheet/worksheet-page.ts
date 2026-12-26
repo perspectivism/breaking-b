@@ -327,6 +327,10 @@ export class WorksheetPage {
   });
 
   constructor() {
+    this.rates.shown.set(true);
+    inject(DestroyRef).onDestroy(() => {
+      this.rates.shown.set(false);
+    });
     // What Price could not do is said until something changes.
     effect(() => {
       this.worksheet();

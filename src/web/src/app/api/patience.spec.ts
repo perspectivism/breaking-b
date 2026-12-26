@@ -1,0 +1,84 @@
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { Observable, type Subscription, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Patience } from './patience';
+
+describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
+  let ready: boolean;
+  let status: number;
+  let sent: string[];
+  let patience: Patience;
+  const running: Subscription[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    [ready, status, sent, patience] = [false, 503, [], new Patience()];
+  });
+  afterEach(() => {
+    running.splice(0).forEach((s) => {
+      s.unsubscribe();
+    });
+    vi.useRealTimers();
+  });
+
+  const refused = () =>
+    new HttpErrorResponse({ status, headers: new HttpHeaders({ 'Retry-After': '5' }) });
+  function ask(name: string, unasked = true) {
+    const got = { answer: '', failed: false };
+    const subscription = new Observable<string>((to) => {
+      sent.push(name);
+      return (ready ? of(name) : throwError(refused)).subscribe(to);
+    })
+      .pipe(patience.patient(unasked))
+      .subscribe({ next: (v) => (got.answer = v), error: () => (got.failed = true) });
+    running.push(subscription);
+    return { got, subscription };
+  }
+
+  it('sends one request at a time, however many wait, and the rest once one gets through', () => {
+    const asks = Array.from({ length: 40 }, (_, i) => ask(String(i)));
+    expect(sent).toHaveLength(40);
+    vi.advanceTimersByTime(60_000);
+    expect(sent).toHaveLength(52);
+    ready = true;
+    vi.advanceTimersByTime(5000);
+    expect(asks.map((a) => a.got.answer)).toEqual(asks.map((_, i) => String(i)));
+    expect(sent).toHaveLength(92);
+  });
+
+  it('sends what a person waits for first, and says it failed after half a minute', () => {
+    ask('line');
+    const price = ask('price', false);
+    vi.advanceTimersByTime(5000);
+    expect(sent).toEqual(['line', 'price', 'price']);
+    vi.advanceTimersByTime(25_001);
+    expect(price.got.failed).toBe(true);
+  });
+
+  it('stops for a request no longer wanted, and the next takes its turn', () => {
+    const first = ask('first');
+    ask('second');
+    first.subscription.unsubscribe();
+    vi.advanceTimersByTime(5000);
+    expect(sent).toEqual(['first', 'second', 'second']);
+  });
+
+  it('waits out the request limit for what a line asks, and tells a person at once', () => {
+    status = 429;
+    const line = ask('line');
+    const price = ask('price', false);
+    expect(price.got.failed).toBe(true);
+    ready = true;
+    vi.advanceTimersByTime(5000);
+    expect(line.got.answer).toBe('line');
+  });
+
+  it('fails at once for a request Breaking B refuses, and lets the others go', () => {
+    const waits = ask('waits');
+    status = 422;
+    const wrong = ask('wrong');
+    expect(wrong.got.failed).toBe(true);
+    expect(waits.got.failed).toBe(true);
+    expect(sent).toEqual(['waits', 'wrong', 'waits']);
+  });
+});

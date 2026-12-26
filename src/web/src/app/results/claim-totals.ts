@@ -1,0 +1,74 @@
+import { Component, computed, input } from '@angular/core';
+import { type Claim, claimsText, lineNames, spanText, totalMeans } from './view';
+
+/** What each claim of an estimate comes to and who pays it, above everything else in the estimate (WS-09, PS-04). */
+@Component({
+  selector: 'app-claim-totals',
+  styleUrl: './claim-totals.scss',
+  template: `
+    <div [class.claims]="apart()">
+      @for (claim of claims(); track claim.key) {
+        @if (claim.total || claim.why || apart()) {
+          <section class="claim" [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'">
+            <div>
+              <h3 [id]="prefix() + claim.key + 'claim-total'">
+                {{ claim.name || 'Estimated total' }}
+              </h3>
+              @if (claim.total; as c) {
+                <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
+                  {{ spanText(c.allowed) }}
+                </p>
+                <p class="hint">{{ totalMeans(c) }}</p>
+                @if (without(claim); as text) {
+                  <p class="hint">{{ text }}</p>
+                }
+              } @else {
+                <p class="hint">
+                  {{ claim.why || 'No total yet.' }}
+                  {{ claim.why ? 'Each amount is below.' : 'The reason is below.' }}
+                </p>
+              }
+            </div>
+            @if (claim.total; as c) {
+              @if (c.split.length > 0) {
+                <div class="shares">
+                  <dl>
+                    @for (part of c.split; track part.name) {
+                      <div>
+                        <dt>{{ part.name }}</dt>
+                        <dd>{{ spanText(part) }}</dd>
+                      </div>
+                    }
+                  </dl>
+                  @if (c.deductible) {
+                    <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
+                  }
+                </div>
+              }
+            }
+          </section>
+        }
+      }
+    </div>
+    @if (apart()) {
+      <p class="separately">{{ claimsText(claims()) }}</p>
+    }
+  `,
+})
+export class ClaimTotals {
+  readonly claims = input.required<readonly Claim[]>();
+  /** Prefixes IDs, so two sets can share the page. */
+  readonly prefix = input.required<string>();
+  /** Whether the estimate already names the lines left out of its one claim. */
+  readonly said = input(false);
+
+  protected readonly apart = computed(() => this.claims().length > 1);
+  protected readonly spanText = spanText;
+  protected readonly claimsText = claimsText;
+  protected readonly totalMeans = totalMeans;
+
+  protected without(claim: Claim): string {
+    const ids = this.said() && !this.apart() ? [] : (claim.total?.without ?? []);
+    return ids.length > 0 ? `Without ${lineNames(ids).toLowerCase()}: no amount` : '';
+  }
+}

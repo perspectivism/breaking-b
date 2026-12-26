@@ -10,6 +10,7 @@ import {
   claims,
   claimsText,
   claimTotal,
+  whyNoTotal,
   dollars,
   enteredDeductibles,
   facts,
@@ -324,6 +325,39 @@ describe('The estimated total of a claim (WS-09)', () => {
         [totalOf('dmepos', '20.00', ['1']), totalOf('clinical-lab', '4.95', ['2'])],
       ),
     ).toBeNull();
+  });
+
+  it('leaves out and names a line without an amount, whatever place or fee schedule it is for', () => {
+    const [cane, national] = [lineOf('1', 'dmepos'), lineOf('2', 'clinical-lab')];
+    national.estimates[0].facts = {
+      ...national.estimates[0].facts,
+      geographicBasis: 'national',
+    };
+    const none = {
+      ...totalOf('dmepos', '0.00', []),
+      value: { status: 'unavailable', value: null, beforeEdits: [] },
+    };
+    const found = claimTotal([cane, national], [none, totalOf('clinical-lab', '4.95', ['2'])]);
+    expect(found?.allowed.low).toBe('4.95');
+    expect(found?.without).toEqual(['1']);
+    expect(found?.schedules).toBe(1);
+  });
+
+  it('says why there is none', () => {
+    const both = lineOf('3', 'asc', 'physician-fee-schedule');
+    expect(whyNoTotal([both], [])).toBe(
+      'Line 3 is priced under more than one fee schedule, so there is no single total.',
+    );
+    const [cane, lab] = [lineOf('1', 'dmepos'), lineOf('2', 'clinical-lab')];
+    const amounts = [totalOf('dmepos', '20.00', ['1']), totalOf('clinical-lab', '4.95', ['2'])];
+    expect(whyNoTotal([cane, lab], amounts)).toBe('');
+    cane.estimates[0].facts = { ...cane.estimates[0].facts, geographicBasis: 'national' };
+    expect(whyNoTotal([cane, lab], amounts)).toContain('Some amounts are national');
+    cane.estimates[0].facts = {
+      ...lab.estimates[0].facts,
+      dateBasis: { ...lab.estimates[0].facts.dateBasis, kind: 'referenceDate', date: '2026-06-30' },
+    };
+    expect(whyNoTotal([cane, lab], amounts)).toContain('rates from different dates');
   });
 });
 

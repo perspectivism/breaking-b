@@ -316,7 +316,7 @@ export interface Span {
 /** What the whole claim comes to (WS-09). */
 export interface ClaimTotal {
   readonly allowed: Span;
-  /** How many fee schedules it adds up. */
+  /** How many fee schedules it adds up; one with no amount is not among them. */
   readonly schedules: number;
   /** Whether an answer about the setting or the clinician decides between several amounts. */
   readonly choice: boolean;
@@ -329,24 +329,49 @@ export interface ClaimTotal {
 }
 
 /**
+ * Why a claim's amounts are not one total (ENG-09): a line that two systems pay has two amounts; and amounts of different
+ * dates, or national and local ones, are never added. A line without an amount decides nothing. Empty where nothing is in
+ * the way.
+ */
+export function whyNoTotal(lines: readonly Line[], totals: readonly Total[]): string {
+  const twice = lines
+    .filter((l) => new Set(l.estimates.map((e) => e.paymentSystem)).size > 1)
+    .map((l) => l.id);
+  if (twice.length > 0) {
+    return `${lineNames(twice)} ${twice.length === 1 ? 'is' : 'are'} priced under more than one fee schedule, so there is no single total.`;
+  }
+  const counted = new Set(
+    totals
+      .filter((t) => t.amount === 'allowed')
+      .flatMap((t) =>
+        [t, ...t.subtotals].flatMap((x) => x.linesIncluded.map((id) => `${t.paymentSystem}|${id}`)),
+      ),
+  );
+  const amounts = lines.flatMap((l) =>
+    l.estimates.filter((e) => counted.has(`${e.paymentSystem}|${l.id}`)),
+  );
+  const places = new Set(amounts.map((e) => e.facts.geographicBasis));
+  if (places.has('national') && places.has('local')) {
+    return 'Some amounts are national and others are for your area, so they are not added together.';
+  }
+  const dates = amounts.map(({ facts: { dateBasis: d } }) =>
+    d.kind === 'referenceDate' ? d.date : '',
+  );
+  return new Set(dates).size > 1
+    ? 'The amounts use rates from different dates, so they are not added together.'
+    : '';
+}
+
+/**
  * The claim's estimated total (WS-09): each line's allowed amount once, across payment systems. Null where there is no
- * one total: a line that two systems pay has two amounts; and amounts of different dates, or national and local ones,
- * are never added (ENG-09).
+ * one total.
  */
 export function claimTotal(lines: readonly Line[], totals: readonly Total[]): ClaimTotal | null {
-  const parts = groups(lines, totals);
-  const systems = [...new Set(parts.map((g) => g.system))];
-  const estimates = lines.flatMap((l) => l.estimates);
-  const places = new Set(estimates.map((e) => e.facts.geographicBasis));
-  if (
-    lines.some((l) => new Set(l.estimates.map((e) => e.paymentSystem)).size > 1) ||
-    (places.has('national') && places.has('local')) ||
-    new Set(
-      estimates.map(({ facts: { dateBasis: d } }) => (d.kind === 'referenceDate' ? d.date : '')),
-    ).size > 1
-  ) {
+  if (whyNoTotal(lines, totals) !== '') {
     return null;
   }
+  const parts = groups(lines, totals);
+  const systems = [...new Set(parts.map((g) => g.system))];
   // One amount for each answer the claim leaves open; a system the answer does not matter to counts in each.
   const pick = (from: readonly Group[], of: (g: Group) => string | null, value: string | null) => {
     const own = from.filter((g) => of(g) === value);
@@ -373,6 +398,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     ),
   );
   const included = new Set<string>();
+  const schedules = new Set<string>();
   const sums: bigint[] = [];
   const split = new Map<string, bigint[]>();
   let whole = true;
@@ -387,6 +413,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
         continue;
       }
       sum = (sum ?? 0n) + value;
+      schedules.add(total.paymentSystem);
       for (const id of (partial(total) ? total.subtotals[0] : total).linesIncluded) {
         included.add(id);
       }
@@ -416,7 +443,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   }
   return {
     allowed: span(sums),
-    schedules: systems.length,
+    schedules: schedules.size,
     choice: new Set(sums).size > 1,
     deductible: whole && claims.flat().some((g) => bars(g).length > 1),
     split: whole ? [...split].map(([name, values]) => ({ name, ...span(values) })) : [],
@@ -446,6 +473,8 @@ export interface Claim {
   readonly lines: readonly string[];
   readonly groups: readonly Group[];
   readonly total: ClaimTotal | null;
+  /** Why it has amounts but no total; empty otherwise. */
+  readonly why: string;
 }
 
 const payees = ['facility', 'clinician', 'supplier', null];
@@ -465,6 +494,7 @@ export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[
         lines: lines.map((l) => l.id),
         groups: parts,
         total: claimTotal(lines, totals),
+        why: whyNoTotal(lines, totals),
       },
     ];
   }
@@ -472,15 +502,14 @@ export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[
     const own = lines
       .map((l) => ({ ...l, estimates: l.estimates.filter((e) => (e.payee ?? null) === payee) }))
       .filter((l) => l.estimates.length > 0);
+    const ownTotals = totals.filter((t) => (t.payee ?? null) === payee);
     return {
       key: payee ?? 'other',
       name: claimName(payee, lines),
       lines: own.map((l) => l.id),
       groups: parts.filter((g) => g.payee === payee),
-      total: claimTotal(
-        own,
-        totals.filter((t) => (t.payee ?? null) === payee),
-      ),
+      total: claimTotal(own, ownTotals),
+      why: whyNoTotal(own, ownTotals),
     };
   });
 }

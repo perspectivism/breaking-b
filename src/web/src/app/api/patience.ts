@@ -1,0 +1,122 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable } from '@angular/core';
+import {
+  type MonoTypeOperatorFunction,
+  Observable,
+  defer,
+  mergeMap,
+  race,
+  retry,
+  tap,
+  throwError,
+  timer,
+} from 'rxjs';
+
+/** How long, in milliseconds, a request a person waits for is sent again before it says why it failed. */
+const asked = 30_000;
+/** The same for what a line asks by itself, which nothing on the page asks again. */
+const background = 300_000;
+/** The seconds to wait where the answer does not say. */
+const pause = 5;
+
+/** A request that waits for its turn to be sent again. */
+interface Waiter {
+  readonly go: () => void;
+}
+
+/**
+ * Sends a lookup or an estimate again while Breaking B is still reading its data, so whoever opens the page as it starts
+ * sees it wait and then answer, not fail (WS-07). One request at a time asks whether Breaking B is ready, as often as its
+ * answer says; the others follow the first that gets through. So a claim of many lines does not use up the person's
+ * requests before the first answer (API-03).
+ */
+@Injectable({ providedIn: 'root' })
+export class Patience {
+  private readonly waiting: Waiter[] = [];
+  private next: ReturnType<typeof setTimeout> | undefined;
+
+  /** Only for a request that changes nothing: it can be sent more than once. */
+  patient<T>(unasked = false): MonoTypeOperatorFunction<T> {
+    return (source) =>
+      defer(() => {
+        const until = Date.now() + (unasked ? background : asked);
+        return source.pipe(
+          tap({
+            next: () => {
+              this.release();
+            },
+            error: (error: unknown) => {
+              // A refusal is an answer too: Breaking B is ready.
+              if (![0, 429, 503].includes(statusOf(error))) {
+                this.release();
+              }
+            },
+          }),
+          retry({
+            delay: (error: unknown) => {
+              const fail = () => throwError(() => error);
+              const again = this.again(error, unasked);
+              return again
+                ? race(again, timer(Math.max(0, until - Date.now())).pipe(mergeMap(fail)))
+                : fail();
+            },
+          }),
+        );
+      });
+  }
+
+  /** When to send it again; null for a failure that asking again does not change. */
+  private again(error: unknown, unasked: boolean): Observable<unknown> | null {
+    const status = statusOf(error);
+    const seconds =
+      (error instanceof HttpErrorResponse && Number(error.headers.get('Retry-After'))) || pause;
+    if (status === 503 || (unasked && status === 0)) {
+      return this.turn(seconds, unasked);
+    }
+    return unasked && status === 429 ? timer(seconds * 1000) : null;
+  }
+
+  /** Emits when it is this request's turn, or once another got through; what a person waits for goes first. */
+  private turn(seconds: number, unasked: boolean): Observable<void> {
+    return new Observable((subscriber) => {
+      const waiter: Waiter = {
+        go: () => {
+          subscriber.next();
+          subscriber.complete();
+        },
+      };
+      if (unasked) {
+        this.waiting.push(waiter);
+      } else {
+        this.waiting.unshift(waiter);
+      }
+      this.schedule(seconds);
+      return () => {
+        const at = this.waiting.indexOf(waiter);
+        if (at >= 0) {
+          this.waiting.splice(at, 1);
+        }
+      };
+    });
+  }
+
+  private schedule(seconds: number): void {
+    this.next ??= setTimeout(() => {
+      this.next = undefined;
+      this.waiting.shift()?.go();
+      if (this.waiting.length > 0) {
+        this.schedule(seconds);
+      }
+    }, seconds * 1000);
+  }
+
+  private release(): void {
+    for (const waiter of this.waiting.splice(0)) {
+      waiter.go();
+    }
+  }
+}
+
+function statusOf(error: unknown): number {
+  return error instanceof HttpErrorResponse ? error.status : -1;
+}

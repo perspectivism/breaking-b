@@ -8,7 +8,7 @@ namespace BreakingB.Catalog;
 /// <summary>
 /// The CPT modifiers Breaking B prices with, for the modifier search (MOD-02). CMS's code file lists Level II modifiers only,
 /// so these come from what an Admin confirmed from CMS's manuals (ADR 0021) and from the rows of the physician fee schedule.
-/// The code names what each does in its own words, and never the modifier. Only for a caller served CPT content (CPT-10).
+/// The code names what each does, in the terms CMS's manuals use or its own, and never the modifier. Only for a caller served CPT content (CPT-10).
 /// </summary>
 internal static partial class CptModifiers
 {

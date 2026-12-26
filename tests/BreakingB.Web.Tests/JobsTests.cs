@@ -422,6 +422,10 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Next page" })).ToBeDisabledAsync();
         await Expect(heading).ToBeFocusedAsync();
         await Expect(amounts.First).ToBeInViewportAsync();
+        // The last page's place stays on the sheet of its last line (DSN-05).
+        await PrintedAsync(page, "print-job-last", ["11 to 12 of 12 lines"], [lines], []);
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        Assert.Equal("avoid", await page.GetByText("11 to 12 of 12 lines", new() { Exact = true }).Locator("..").EvaluateAsync<string>("e => getComputedStyle(e).breakBefore"));
     }
 
     // BULK-11, RESP-01: the lines table leads with each line's code, status and amounts, the same values and column names
