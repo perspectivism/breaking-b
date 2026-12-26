@@ -164,8 +164,12 @@ public sealed class VaccineAdministrationTests
     [Trait("Rule", "vaccine-administration.facilities")]
     public void Facilities_paid_another_way_are_named_and_a_hospital_is_left_to_the_opps()
     {
-        var check = Assert.Single(Estimate(Given(Influenza)).Checks, c => c.Rule == "vaccine-administration.facilities");
-        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
+        var estimate = Estimate(Given(Influenza));
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "vaccine-administration.facilities");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.Assumes), (check.Status, Assert.Single(check.Reasons).Code));
+        // An assumption of every such line, not something to look at: nothing on the worksheet answers it (RES-06).
+        Assert.Contains(ReasonCodes.Assumes, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(estimate.Attention, a => a.Reason.Code == ReasonCodes.Assumes);
         Assert.Empty(Price(Request(Given(Influenza) with { Setting = OppsSystem.Setting }), World, new VaccineAdministrationSystem()).Requested.Line().Estimates);
     }
 

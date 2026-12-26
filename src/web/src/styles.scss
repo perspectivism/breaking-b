@@ -196,6 +196,12 @@ button:disabled,
   opacity: 0.6;
 }
 
+// A button that waits for an answer dims only once the answer is slow, so a quick one does not make the page flicker; also
+// where a person asked for less motion, for whom a flicker is worse (DSN-07).
+button[aria-disabled="true"] {
+  transition: opacity 0s linear var(--progress-delay) !important;
+}
+
 button:disabled,
 select:disabled,
 input:disabled,
@@ -824,6 +830,15 @@ ul.tabs {
   }
 
   :is(h1, h2, h3, h4, legend, summary) {
+    break-after: avoid;
+  }
+
+  // The footer takes the end of what it follows with it to a new sheet, whole lines of it, rather than be there alone.
+  footer.bar {
+    break-before: avoid;
+  }
+
+  .results tr:has(> [rowspan="2"]) {
     break-after: avoid;
   }
 }

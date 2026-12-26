@@ -140,10 +140,13 @@ public sealed class LabTests
     [Fact]
     [Trait("Req", "PS-05")]
     [Trait("Rule", "clinical-lab.hospital-outpatient")]
-    public void Whether_a_hospital_packages_the_test_needs_claim_information()
+    public void The_test_is_taken_as_no_hospitals_and_says_so()
     {
-        var check = Assert.Single(Estimate(Ordered(Test)).Checks, c => c.Rule == "clinical-lab.hospital-outpatient");
-        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
+        var estimate = Estimate(Ordered(Test));
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.hospital-outpatient");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.Assumes), (check.Status, Assert.Single(check.Reasons).Code));
+        Assert.Contains(ReasonCodes.Assumes, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(estimate.Attention, a => a.Reason.Code == ReasonCodes.Assumes);
     }
 
     // Chapter 16, 60.1 and 60.1.2: a collection fee is priced from the file, for some patients and specimens only.

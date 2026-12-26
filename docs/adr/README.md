@@ -79,6 +79,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0071: The worksheet has no undo](0071-no-undo.md) | Accepted | WS-04, WS-07; replaces the undo and redo of [ADR 0023](0023-worksheet-state.md) and the buttons under the lines of [ADR 0063](0063-simple-first-use.md) |
 | [0072: Large changes are a note, not a decision](0072-large-changes-are-a-note.md) | Accepted | ING-13, ADM-04, ADM-06; amends [ADR 0060](0060-change-checks-report.md) |
 | [0073: Everyday names find codes through Medicare's service groups](0073-medicare-service-groups.md) | Accepted | SRCH-01, SRCH-02, SRCH-04, CPT-02, CPT-06, CPT-09, ING-20 |
+| [0074: The worksheet shows one total for the claim](0074-claim-total.md) | Accepted | ENG-09, PS-04, RES-06, WS-09 |
 
 ## Related
 

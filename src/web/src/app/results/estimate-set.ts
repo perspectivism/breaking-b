@@ -27,6 +27,7 @@ import {
   amountText,
   attention,
   bars,
+  claimTotal,
   dataText,
   dollars,
   enteredDeductibles,
@@ -38,14 +39,17 @@ import {
   linesOf,
   listing,
   ownLabels,
+  paidApart,
   partial,
   rateName,
   reduces,
   sharedLabels,
   scenarioName,
   shownValue,
+  spanText,
   systemName,
   totalKinds,
+  totalMeans,
   unknownDeductibleYear,
 } from './view';
 
@@ -77,6 +81,38 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status, Term],
   styleUrl: './estimate-set.scss',
   template: `
+    <!-- The claim's total first, since the page comes to rest here after Price claim (WS-07, WS-09). -->
+    @if (claim(); as c) {
+      <section class="claim" [attr.aria-labelledby]="prefix() + 'claim-total'">
+        <div>
+          <h3 [id]="prefix() + 'claim-total'">Estimated total</h3>
+          <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
+            {{ spanText(c.allowed) }}
+          </p>
+          <p class="hint">{{ totalMeans(c) }}</p>
+        </div>
+        @if (c.split.length > 0) {
+          <div class="shares">
+            <dl>
+              @for (part of c.split; track part.name) {
+                <div>
+                  <dt>{{ part.name }}</dt>
+                  <dd>{{ spanText(part) }}</dd>
+                </div>
+              }
+            </dl>
+            @if (c.deductible) {
+              <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
+            }
+          </div>
+        }
+      </section>
+    } @else if (apart()) {
+      <p>
+        The facility and the clinician are paid separately, so there is no one total. Each has its
+        own amount below.
+      </p>
+    }
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
       <p class="left-out">
@@ -97,14 +133,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     @if (asked().place || asked().status) {
       <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
         <h3 [id]="prefix() + 'which'">Which one applies?</h3>
+        <!-- The same words before and after an answer, so nothing below them moves. -->
         <p>
-          @if (open().place || open().status) {
-            Medicare pays {{ choices().count }} different amounts for {{ choices().systems }}.
-            Choose the one that applies.
-          } @else {
-            Only the amount for your {{ asked().place && asked().status ? 'answers' : 'answer' }} is
-            shown. Choose another answer to change it.
-          }
+          What Medicare pays depends on this. Choose an answer to see only the amount that applies.
         </p>
         @if (asked().place) {
           <div role="group" [attr.aria-labelledby]="prefix() + 'which-place'">
@@ -112,7 +143,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().setting === 'nonFacility'"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('setting', 'nonFacility')"
             >
               Office (11)
@@ -120,7 +151,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().setting === 'facility'"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('setting', 'facility')"
             >
               Facility, such as a hospital
@@ -128,7 +159,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().setting === ''"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('setting', '')"
             >
               Not sure: show both
@@ -144,7 +175,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().qpStatus === 'notQp'"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('qpStatus', 'notQp')"
             >
               No
@@ -152,7 +183,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().qpStatus === 'qp'"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('qpStatus', 'qp')"
             >
               Yes
@@ -160,7 +191,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             <button
               type="button"
               [attr.aria-pressed]="store.worksheet().qpStatus === ''"
-              [attr.aria-disabled]="store.inFlight()"
+              [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('qpStatus', '')"
             >
               Not sure: show both
@@ -169,9 +200,20 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         }
       </section>
     }
+    <!-- What the parts below are, and how to open the folded ones. -->
+    @if (breakdown(); as title) {
+      <div class="breakdown">
+        <h3>{{ title }}</h3>
+        @if (accordion()) {
+          <p class="hint screen-only">
+            Select {{ systems().length > 1 ? 'a fee schedule' : 'an amount' }} to open or close it.
+          </p>
+        }
+      </div>
+    }
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
     <div class="systems" [class.several]="groups().length > 1 && !accordion()">
-      @for (group of groups(); track group.key) {
+      @for (group of groups(); track group.slot) {
         @if (accordion()) {
           <details class="group" [open]="$first">
             <summary>
@@ -482,6 +524,8 @@ export class EstimateSet {
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
   protected readonly partial = partial;
+  protected readonly spanText = spanText;
+  protected readonly totalMeans = totalMeans;
   protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
@@ -497,6 +541,21 @@ export class EstimateSet {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly narrow = narrowWindow();
+
+  /** What the whole claim comes to; null where there is no one total. */
+  protected readonly claim = computed(() => claimTotal(this.lines(), this.totals()));
+  protected readonly apart = computed(() => paidApart(this.lines()));
+
+  protected readonly systems = computed(() => [...new Set(this.groups().map((g) => g.system))]);
+
+  /** What several parts are: the claim's fee schedules, or one's amounts for each answer; empty for one part. */
+  protected readonly breakdown = computed(() =>
+    this.systems().length > 1
+      ? 'Breakdown by fee schedule'
+      : this.groups().length > 1
+        ? 'The amount for each answer'
+        : '',
+  );
 
   /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02); so do more than two anywhere. */
   protected readonly accordion = computed(
@@ -532,20 +591,6 @@ export class EstimateSet {
     return {
       place: this.open().place || stays('setting', ['facility', 'nonFacility']),
       status: this.open().status || stays('qpStatus', ['qp', 'notQp']),
-    };
-  });
-
-  /** How many amounts the open questions decide between, and whose: another payment system's amount is no alternative. */
-  protected readonly choices = computed(() => {
-    const systems = [...new Set(this.groups().map((g) => g.system))].filter(
-      (s) => this.groups().filter((g) => g.system === s).length > 1,
-    );
-    return {
-      count: this.groups().filter((g) => systems.includes(g.system)).length,
-      systems:
-        systems.length === 1 && this.groups().every((g) => g.system === systems[0])
-          ? 'this claim'
-          : systems.map(systemName).join(' and '),
     };
   });
 

@@ -103,6 +103,87 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
         Assert.Equal("NU", found.GetProperty("items")[0].GetProperty("code").GetString());
     }
 
+    // CMS's code file lists Level II modifiers only, so those of CPT come from the confirmed payment rules and the fee schedule's
+    // own rows, and only while the channel serves CPT content (CPT-10). The modifiers are built from their shape.
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    [Trait("Req", "CPT-10")]
+    public async Task Finds_the_modifiers_of_cpt_only_while_the_channel_serves_them()
+    {
+        var (professional, stopped, bilateral, listed) = ("0" + "Y", "0" + "X", "0" + "Z", "0" + "W");
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title, checked_at) VALUES ('physician-fee-schedule', 'Synthetic physician data', now()) ON CONFLICT DO NOTHING;
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+            VALUES ('00000000-0000-7000-8000-000000000071', 'physician-fee-schedule', 'Synthetic modifiers', 2026, 'https://www.cms.gov/m', 'https://www.cms.gov/m.zip', 'published', '[2026-01-01,2027-01-01)', now(), now());
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            VALUES ('00000000-0000-7000-8000-000000000072', '00000000-0000-7000-8000-000000000071', 'm.zip', 'https://www.cms.gov/m', 'https://www.cms.gov/m.zip', repeat('8', 64), 10, 'download',
+              '00000000-0000-7000-8000-000000000010', now());
+            INSERT INTO ref.rate_pfs (release_id, service_dates, code, modifier, status, work, pe_nonfacility, pe_facility, malpractice, pctc, global_days, multiple_procedure, bilateral, assistant,
+              co_surgeons, team, imaging_family, conversion_factor, opps_pe_nonfacility, opps_pe_facility, opps_malpractice, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000071', '[2026-01-01,2027-01-01)', code, modifier, 'A', 1, 1, 1, 1, '1', 'XXX', '0', '0', '0', '0', '0', '99', 30, 0, 0, 0, '{}',
+              '00000000-0000-7000-8000-000000000072', 'm.txt', n
+            FROM (VALUES ('G0101', '', 1), ('G0101', 'TC', 2), ('G0101', @professional, 3), ('G0105', '', 4), ('G0105', @stopped, 5)) v(code, modifier, n);
+            INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual');
+            INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+            VALUES ('00000000-0000-7000-8000-000000000073', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('9', 64), 10, now(), '00000000-0000-7000-8000-000000000010', 1, 'unknown');
+            INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words) VALUES
+              ('00000000-0000-7000-8000-000000000073', 'separate-payment', ARRAY[@listed, @bilateral], 'Synthetic: ' || @listed || ' (staged work by the same physician), or ' || @bilateral || '.');
+            INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by) VALUES
+              ('bilateral', ARRAY[@bilateral], ARRAY[@bilateral], 'admin'), ('separate-payment', ARRAY[@listed, @bilateral], ARRAY[@listed, @bilateral], 'admin'),
+              ('preventive-bone-mass', ARRAY['G0130'], ARRAY['G0130'], 'admin');
+            INSERT INTO release.license_text (sha256, source_url, body) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.');
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'download');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', '{"mode": "download", "channels": {"rest": false, "web": false}}', 'admin');
+            """,
+            new { professional, stopped, bilateral, listed });
+        var gates = api.Services.GetRequiredService<BreakingB.Api.Hosting.InstanceGates>();
+        async Task<List<(string? Code, string? Text, string? Source, string? Matched)>> SearchAsync(string q) =>
+        [
+            .. (await (await api.As("searcher").Post("/api/v1/modifiers/search", new { q, date = "2026-05-01" })).JsonAsync()).GetProperty("items").EnumerateArray().Select(i =>
+                (i.GetProperty("code").GetString(), i.GetProperty("description").GetString(), i.GetProperty("descriptions")[0].GetProperty("source").GetString(), i.GetProperty("matched").GetString())),
+        ];
+        try
+        {
+            await gates.RefreshAsync(Http.Cancel);
+            Assert.Empty(await SearchAsync(bilateral));
+            Assert.Empty(await SearchAsync("bilateral"));
+
+            await connection.ExecuteAsync("""UPDATE ops.setting SET value = '{"mode": "download", "channels": {"rest": true, "web": true}}' WHERE key = 'cpt'""");
+            await gates.RefreshAsync(Http.Cancel);
+
+            // By the modifier, its start, or words of what it does; a role that names one modifier says more than a list it is in.
+            Assert.Equal([(bilateral, "Bilateral procedure", "Breaking B", "exact")], await SearchAsync(bilateral));
+            Assert.Equal([(bilateral, "Bilateral procedure", "Breaking B", "words")], await SearchAsync("bilat proc"));
+            Assert.Equal([(professional, "Professional component", "Breaking B", "exact")], await SearchAsync(professional));
+            Assert.Equal([(stopped, "Procedure started but stopped early", "Breaking B", "exact")], await SearchAsync(stopped));
+            Assert.Equal([(listed, "Staged work by the same physician", "CMS", "exact")], await SearchAsync(listed));
+            Assert.Equal([listed, stopped, professional, bilateral], (await SearchAsync("0")).Select(i => i.Code));
+
+            // A role that lists codes gives no modifier, and Level II's are found as before.
+            Assert.DoesNotContain(await SearchAsync("G0"), i => i.Code == "G0130");
+            Assert.Equal("NU", (await SearchAsync("new equipment"))[0].Code);
+        }
+        finally
+        {
+            await connection.ExecuteAsync(
+                """
+                DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.license_acceptance; DELETE FROM release.license_text;
+                DELETE FROM ops.payment_modifier; DELETE FROM release.payment_modifier_reading; DELETE FROM release.document_version WHERE id = '00000000-0000-7000-8000-000000000073'; DELETE FROM release.document WHERE id = 'synthetic-manual';
+                DELETE FROM ref.rate_pfs WHERE release_id = '00000000-0000-7000-8000-000000000071'; DELETE FROM release.artifact WHERE id = '00000000-0000-7000-8000-000000000072';
+                DELETE FROM release.release WHERE id = '00000000-0000-7000-8000-000000000071';
+                """);
+            await gates.RefreshAsync(Http.Cancel);
+        }
+    }
+
+    // Every confirmed payment rule that lists modifiers has words for them, so none is left out of the search (MOD-02).
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    public void Every_payment_modifier_role_is_named_in_the_search() =>
+        Assert.Equal(BreakingB.Admin.PaymentModifiers.Roles.Where(r => !r.Codes).Select(r => r.Role), CptModifiers.Names.Keys.Order(StringComparer.Ordinal));
+
     [Theory]
     [Trait("Req", "SEC-03")]
     [InlineData("")]

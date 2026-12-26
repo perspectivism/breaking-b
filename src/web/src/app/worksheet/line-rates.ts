@@ -192,13 +192,16 @@ export class LineRates {
       const wait = (what: string): void => {
         this.waitsFor.set(what);
         if (what !== '') {
-          const next = setTimeout(() => {
-            this.tries.update((n) => n + 1);
-          }, again);
-          stop = () => {
-            clearTimeout(next);
-          };
+          askAgain();
         }
+      };
+      const askAgain = (): void => {
+        const next = setTimeout(() => {
+          this.tries.update((n) => n + 1);
+        }, again);
+        stop = () => {
+          clearTimeout(next);
+        };
       };
       const timer = setTimeout(() => {
         const subscription = this.api.previewPrice(body).subscribe({
@@ -219,7 +222,7 @@ export class LineRates {
           },
           error: (error: unknown) => {
             // A single line with no price says why (RES-04), and so does an input the server refuses. Any other
-            // failure says the rate could not be read, never that there is none; the next change asks again.
+            // failure says the rate could not be read, never that there is none, and is asked again until it is.
             const why = refusal(error);
             const waiting = reasonOf(error) === stillLoading;
             const rate: LineRate =
@@ -228,6 +231,9 @@ export class LineRates {
                 : { kind: 'none', text: waiting ? loadingText : why, waiting };
             wait(waiting ? (why ?? '') : '');
             last = rate.kind === 'none' ? text : '';
+            if (rate.kind === 'failed') {
+              askAgain();
+            }
             this.answers.set(
               new Map([...ids.keys()].map((key) => [key, { ...asking(key), code: '', rate }])),
             );

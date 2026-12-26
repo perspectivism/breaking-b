@@ -54,6 +54,32 @@ p {
   overflow-wrap: normal;
 }
 
+// Who pays the total: a name and its amount on each row.
+.split {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-on-panel-secondary);
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    justify-content: space-between;
+  }
+
+  dt {
+    color: var(--color-on-panel-secondary);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+}
+
 #price {
   width: 100%;
   min-height: 3.5rem;
@@ -87,6 +113,11 @@ p {
 .busy {
   display: flex;
   justify-content: space-between;
+
+  // A quick answer shows neither the progress nor its Cancel.
+  &:not(.idle) .link {
+    animation: appear 0s linear var(--progress-delay) both;
+  }
 
   .link {
     color: var(--color-on-panel);

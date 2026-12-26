@@ -106,10 +106,10 @@ Desktop:
 +------------------------------------------------------------------------------+
 | Price a claim                                      [Import CSV] [Paste rows] |
 | +--------------------------------------------------+ +---------------------+ |
-| | ZIP [    ] Place of service [v] Deductible [v]   | | Medicare allows     | |
+| | ZIP [    ] Place of service [v] Deductible [v]   | | Estimated total     | |
 | | <state, locality, contractor>                    | | $<amount>           | |
-| | > Advanced pricing                               | |                     | |
-| +--------------------------------------------------+ |                     | |
+| | > Advanced pricing                               | | Medicare pays <amt> | |
+| +--------------------------------------------------+ | Patient pays  <amt> | |
 | [ Search for a code or a service                   ] | [  Price claim  ]   | |
 | +--------------------------------------------------+ | Changes pending     | |
 | | Line 1                    Medicare rate   [copy] | | [  + New claim  ]   | |
@@ -141,7 +141,7 @@ Phone:
 | +------------------------+ |
 | [Add a line]               |
 | +------------------------+ |
-| | Medicare allows        | |
+| | Estimated total        | |
 | | $<amt>   [Price claim] | |
 | +------------------------+ |
 +----------------------------+
@@ -203,6 +203,12 @@ Desktop, below the worksheet:
 +------------------------------------------------------------------------------+
 | ! Changes pending - amounts below are the Last priced estimate     [Reprice] |
 +------------------------------------------------------------------------------+
+| Estimated total                                       Medicare pays    <amt> |
+| $<amount>                                             Federal cut      <amt> |
+| What Medicare allows for this claim, from 2 fee ...   Patient pays     <amt> |
++------------------------------------------------------------------------------+
+  Breakdown by fee schedule
++------------------------------------------------------------------------------+
 | Equipment                                                                    |
 | +--------------------------------------------------------------------------+ |
 | | Part B deductible not entered. Medicare starts paying only after the     | |
@@ -230,7 +236,7 @@ Desktop, below the worksheet:
 +------------------------------------------------------------------------------+
 ```
 
-Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number that has a source opening it under its equation. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines", and that bar is not drawn. A line with no estimate is named once, above the payment systems, with **Why line N has no estimate**.
+After the claim's total and who pays it, each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number that has a source opening it under its equation. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, the others' sum stands where its total was, marked Subtotal with "1 of 2 lines", and that bar is not drawn. A line with no estimate is named once, above the payment systems, with **Why line N has no estimate**.
 
 The math, opened, with the source of one number shown:
 
@@ -257,7 +263,7 @@ A physician's service with no place of service and no clinician status entered:
 
 ```text
 +-- Which one applies? --------------------------------------------------------+
-| Medicare pays 4 different amounts for this claim. Choose the one ...         |
+| What Medicare pays depends on this. Choose an answer to see only the ...     |
 | Where was the service given?  [Office (11)] [Facility, such as a hospital]   |
 |                               [(x) Not sure: show both]                      |
 | Is the clinician a qualifying participant (QP) ...?                          |

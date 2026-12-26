@@ -7,6 +7,7 @@ import {
   bars,
   calculation,
   cents,
+  claimTotal,
   dollars,
   enteredDeductibles,
   facts,
@@ -25,6 +26,7 @@ import {
   roundedTo,
   shown,
   shownValue,
+  spanText,
   unknownDeductibleYear,
 } from './view';
 
@@ -183,6 +185,106 @@ describe('Amounts as text', () => {
     expect(affectsText(['patientResponsibility', 'allowed'])).toBe(
       'Affects the allowed amount and estimated patient responsibility.',
     );
+  });
+});
+
+describe('The estimated total of a claim (WS-09)', () => {
+  const lineOf = (id: string, ...systems: string[]) => {
+    const made = line(id, []);
+    made.estimates = systems.map((paymentSystem) => ({ ...made.estimates[0], paymentSystem }));
+    return made;
+  };
+  const totalOf = (paymentSystem: string, value: string, lines: string[], setting?: string) => ({
+    ...total('allowed', available(value), lines),
+    paymentSystem,
+    setting,
+  });
+
+  it('adds each line once across payment systems', () => {
+    const found = claimTotal(
+      [lineOf('1', 'dmepos'), lineOf('2', 'clinical-lab')],
+      [totalOf('dmepos', '20.10', ['1']), totalOf('clinical-lab', '4.95', ['2'])],
+    );
+    expect(found?.allowed).toEqual({ low: '25.05', high: '25.05' });
+    expect(found?.schedules).toBe(2);
+    expect(found?.choice).toBe(false);
+    expect(found?.without).toEqual([]);
+  });
+
+  it('is a range where an answer decides one of them', () => {
+    const found = claimTotal(
+      [lineOf('1', 'dmepos'), lineOf('2', 'physician-fee-schedule')],
+      [
+        totalOf('dmepos', '20.00', ['1']),
+        totalOf('physician-fee-schedule', '45.00', ['2'], 'facility'),
+        totalOf('physician-fee-schedule', '60.00', ['2'], 'nonFacility'),
+      ],
+    );
+    expect(found && spanText(found.allowed)).toBe('$65.00 to $80.00');
+    expect(found?.choice).toBe(true);
+  });
+
+  it('splits it between Medicare and the patient, where each part adds up', () => {
+    const cane = lineOf('1', 'dmepos');
+    cane.estimates[0].trace = [reduction('1.28', 'met'), reduction('0.00', 'notMet')];
+    const lab = lineOf('2', 'clinical-lab');
+    lab.estimates[0].trace = [reduction('0.10', null)];
+    const found = claimTotal(
+      [cane, lab],
+      [
+        total('allowed', available('80.00')),
+        total('medicarePayment', scenarios('62.72', '0.00')),
+        total('patientResponsibility', scenarios('16.00', '80.00')),
+        totalOf('clinical-lab', '5.00', ['2']),
+        {
+          ...total('medicarePayment', available('4.90'), ['2']),
+          paymentSystem: 'clinical-lab',
+        },
+        {
+          ...total('patientResponsibility', available('0.00'), ['2']),
+          paymentSystem: 'clinical-lab',
+        },
+      ],
+    );
+    expect(found?.allowed.low).toBe('85.00');
+    expect(found?.deductible).toBe(true);
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$4.90 to $67.62'],
+      ['Federal cut', '$0.10 to $1.38'],
+      ['Patient pays', '$16.00 to $80.00'],
+    ]);
+  });
+
+  it('names the lines it leaves out', () => {
+    const none = line('2', []);
+    none.estimates = [];
+    const found = claimTotal([lineOf('1', 'dmepos'), none], [totalOf('dmepos', '20.00', ['1'])]);
+    expect(found?.without).toEqual(['2']);
+  });
+
+  it('is none where the facility and the clinician are paid apart, or a line has two payments', () => {
+    const both = [
+      totalOf('asc', '500.00', ['1']),
+      totalOf('physician-fee-schedule', '80.00', ['1']),
+    ];
+    expect(claimTotal([lineOf('1', 'asc', 'physician-fee-schedule')], both)).toBeNull();
+    expect(
+      claimTotal(
+        [lineOf('1', 'opps'), lineOf('2', 'anesthesia')],
+        [totalOf('opps', '500.00', ['1']), totalOf('anesthesia', '80.00', ['2'])],
+      ),
+    ).toBeNull();
+  });
+
+  it('is none for national and local amounts together', () => {
+    const national = lineOf('1', 'dmepos');
+    national.estimates[0].facts = { ...national.estimates[0].facts, geographicBasis: 'national' };
+    expect(
+      claimTotal(
+        [national, lineOf('2', 'clinical-lab')],
+        [totalOf('dmepos', '20.00', ['1']), totalOf('clinical-lab', '4.95', ['2'])],
+      ),
+    ).toBeNull();
   });
 });
 

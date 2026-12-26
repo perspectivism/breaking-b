@@ -89,7 +89,7 @@ screenshots:
     state: The same as results-phone.png, as far as the Attention note.
     viewport: 375
     theme: light
-    alt: The top of the same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case and the Attention note.
+    alt: The top of the same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case and the Attention note.
     usedIn:
       - README.md
   - file: results-phone.png
@@ -97,7 +97,7 @@ screenshots:
     state: The same as results.png, at phone width.
     viewport: 375
     theme: light
-    alt: The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first equations of the math.
+    alt: The same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first equations of the math.
     usedIn:
       - docs/pricing-explanations.md
   - file: results.png
@@ -105,7 +105,7 @@ screenshots:
     state: The cane with NU in state XX on 2026-05-01 with an $80.00 charge, priced, with the math open on what Medicare allows and who pays if the deductible is met.
     viewport: 1280
     theme: light
-    alt: "An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay."
+    alt: "An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay."
     usedIn:
       - README.md
       - docs/pricing-explanations.md

@@ -32,7 +32,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       Price a whole file of claims at once, or check a Medicare payment against the claims it paid.
     </p>
 
-    <div class="choices">
+    <div class="choices screen-only">
       <section
         class="drop choice-card"
         [class.over]="over()"

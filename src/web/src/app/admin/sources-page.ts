@@ -94,7 +94,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
     }
 
     <h2>Datasets</h2>
-    <div class="field">
+    <div class="field" [class.screen-only]="filter() === ''">
       <label for="source-filter">Find a dataset</label>
       <input
         id="source-filter"

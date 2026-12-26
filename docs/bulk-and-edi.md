@@ -328,7 +328,7 @@ Payment reconciliation compares what Medicare reported paying in an 835 remittan
 
 When claim-level adjustments or uninterpreted adjustments reduce the payment, the allowed amounts are still compared and the payment is not, with the reason. With no allowed amount reported, nothing shows what reduced the payment, so it is not compared either; when the line's adjustments do not add up to its charge less its payment, neither amount is. CMS reference amounts and price references are never compared.
 
-**Provider-level adjustments** (`PLB`) and each transaction's total payment are shown in the summary, as reported, and never allocated to claims.
+**Provider-level adjustments** (`PLB`) and each transaction's total payment are shown in the summary, as reported, and never allocated to claims. A positive adjustment lowers the payment and a negative one raises it ([Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), retrieved 2026-12-26).
 
 **Publication cutoff.** **Compare with the rates of an earlier day** reruns the comparison with the releases CMS had published by a date ([as published on a date](pricing-explanations.md#as-published-on-a-date)), instead of the data the job was priced with. The report labels it a publication cutoff: an effective date, a publication date and the date a contractor put a release in place can differ, so these are not necessarily the rates the contractor used.
 

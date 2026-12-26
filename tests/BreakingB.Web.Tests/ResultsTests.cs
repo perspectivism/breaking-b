@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
 using BreakingB.Ingestion.Releases;
 using BreakingB.Pricing;
@@ -56,7 +57,14 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(notMet).Not.ToContainTextAsync("Federal cut");
         await Expect(whoPays.GetByRole(AriaRole.Figure)).ToHaveCountAsync(2);
         await Expect(whoPays).ToContainTextAsync("The patient does not pay it; the provider receives that much less.");
-        await Expect(page.GetByText("$62.72")).ToHaveCountAsync(1);
+        await Expect(page.Locator("app-estimate-set .group").GetByText("$62.72")).ToHaveCountAsync(1);
+
+        // Before them, the claim's total and who pays it, a range for want of the deductible (WS-09).
+        var total = page.GetByRole(AriaRole.Region, new() { Name = "Estimated total" });
+        await Expect(total).ToContainTextAsync("$80.00");
+        await Expect(total).ToContainTextAsync(new Regex(@"Medicare pays\s*\$0\.00 to \$62\.72"));
+        await Expect(total).ToContainTextAsync(new Regex(@"Patient pays\s*\$16\.00 to \$80\.00"));
+        await Expect(total).ToContainTextAsync("Depends on whether the patient’s Part B deductible is met.");
 
         // The deductible was not entered: one note above the amounts says why they are shown both ways, once, and
         // its button goes to the setting (ADJ-07).

@@ -71,7 +71,7 @@
                 }}</span>
               }
               <!-- Not beside a ZIP code being typed: it would go as the lookup starts, with the keyboard on it. -->
-              @if (store.national() || worksheet().zip === "") {
+              @if (worksheet().zip === "") {
                 <button
                   type="button"
                   class="link hint"
@@ -90,7 +90,9 @@
                   <span class="hint">Looking up this ZIP code…</span>
                 }
                 @case ("failed") {
-                  <span class="hint">The ZIP code lookup failed. It will be tried again.</span>
+                  <span class="hint"
+                    >This ZIP code could not be looked up. Breaking B keeps trying.</span
+                  >
                 }
                 @case ("done") {
                   @if (located(); as l) {
@@ -482,7 +484,7 @@
                     <p class="hint">Finding the rate…</p>
                   } @else if (rate?.kind === "failed") {
                     <p class="hint">
-                      The rate could not be read just now. Price claim tries again.
+                      The rate could not be read just now. Breaking B keeps trying.
                     </p>
                   } @else if (rate?.kind === "none") {
                     <p class="hint">

@@ -34,9 +34,14 @@ public static class ApiEndpoints
         v1.MapPost("/codes/search", CodesAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Search codes loaded for a date").WithDescription("By code, part of one, or words from the description. The search text is in the body, never the URL.");
-        v1.MapPost("/modifiers/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.ModifiersAsync))
+        v1.MapPost("/modifiers/search", async (SearchBody body, SearchService search, InstanceGates gates, TimeProvider clock, HttpContext context) =>
+            {
+                var levelOne = await gates.ServesLevelOneAsync(Caller.From(context.User), context.RequestAborted);
+                return await SearchAsync(body, clock, (q, date) => search.ModifiersAsync(q, date, levelOne));
+            })
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .WithSummary("Search modifiers loaded for a date");
+            .WithSummary("Search modifiers loaded for a date")
+            .WithDescription("CMS's Level II modifiers and, where this caller is served CPT content, the CPT modifiers Breaking B prices with.");
         v1.MapPost("/price", PriceAsync).ProducesProblem(StatusCodes.Status400BadRequest).Produces<UnpricedBody>(StatusCodes.Status422UnprocessableEntity, "application/problem+json").WithSummary("Price one line or an encounter").WithDescription(
             "Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.");
         v1.MapPost("/required-inputs", InputsAsync).ProducesProblem(StatusCodes.Status400BadRequest)

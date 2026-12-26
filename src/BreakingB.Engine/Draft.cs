@@ -169,6 +169,17 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal void Check(CheckResult check) => _checks.Add(check);
 
+    /// <summary>
+    /// What a line never says and nothing on the worksheet answers, taken as usual: listed with the estimate's assumptions
+    /// rather than as something to look at, which it would be on every line (RES-06). The check still says it was skipped.
+    /// </summary>
+    public void Assume(string rule, string what)
+    {
+        var reason = new Reason(ReasonCodes.Assumes, ("what", what));
+        Label(reason);
+        Check(rule, CheckStatus.Skipped, reason);
+    }
+
     private Dictionary<string, (Reason Reason, CheckStatus Status)>? _unseen;
 
     /// <summary>

@@ -120,6 +120,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "assumes",
+      "text": "Assumes {what}.",
+      "summary": "Something the line does not say is taken as usual.",
+      "appliesTo": ["check", "label"],
+      "nextSteps": []
+    },
+    {
       "code": "before_edits",
       "text": "Before edits: {edits} could change this amount and could not be evaluated.",
       "summary": "Edits that could change the amount were not evaluated.",

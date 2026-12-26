@@ -220,6 +220,8 @@ export function lineNames(ids: readonly string[]): string {
  */
 export interface Group {
   readonly key: string;
+  /** Its place among its payment system's groups, so an answer that swaps one rate for another changes the amounts in place. */
+  readonly slot: string;
   readonly system: string;
   readonly setting: string | null;
   readonly qpStatus: string | null;
@@ -283,7 +285,161 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
       }
     }
   }
-  return [...found].map(([k, g]) => ({ key: k, ...g }));
+  const before = new Map<string, number>();
+  return [...found].map(([k, g]) => {
+    const n = before.get(g.system) ?? 0;
+    before.set(g.system, n + 1);
+    return { key: k, slot: `${g.system}|${String(n)}`, ...g };
+  });
+}
+
+/** An amount of the whole claim, or its range where the setting, the clinician or the deductible decides. */
+export interface Span {
+  readonly low: string;
+  readonly high: string;
+}
+
+/** What the whole claim comes to (WS-09). */
+export interface ClaimTotal {
+  readonly allowed: Span;
+  /** How many fee schedules it adds up. */
+  readonly schedules: number;
+  /** Whether an answer about the setting or the clinician decides between several amounts. */
+  readonly choice: boolean;
+  /** Who pays it, where every payment system's split adds up to its allowed amount. */
+  readonly split: readonly (Span & { readonly name: string })[];
+  /** Whether the split is a range because the Part B deductible was not entered. */
+  readonly deductible: boolean;
+  /** The lines it leaves out, because they have no amount. */
+  readonly without: readonly string[];
+}
+
+const facilities: readonly string[] = ['asc', 'opps'];
+const professionals: readonly string[] = ['anesthesia', 'physician-fee-schedule'];
+
+/**
+ * The claim's estimated total (WS-09): each line's allowed amount once, across payment systems. Null where there is no
+ * one total: a facility and a clinician are paid apart, each on a claim of its own (PS-04); a line that two systems pay
+ * has two amounts; and amounts of different dates, or national and local ones, are never added (ENG-09).
+ */
+export function claimTotal(lines: readonly Line[], totals: readonly Total[]): ClaimTotal | null {
+  const parts = groups(lines, totals);
+  const systems = [...new Set(parts.map((g) => g.system))];
+  const estimates = lines.flatMap((l) => l.estimates);
+  const places = new Set(estimates.map((e) => e.facts.geographicBasis));
+  if (
+    lines.some((l) => new Set(l.estimates.map((e) => e.paymentSystem)).size > 1) ||
+    paidApart(lines) ||
+    (places.has('national') && places.has('local')) ||
+    new Set(
+      estimates.map(({ facts: { dateBasis: d } }) => (d.kind === 'referenceDate' ? d.date : '')),
+    ).size > 1
+  ) {
+    return null;
+  }
+  // One amount for each answer the claim leaves open; a system the answer does not matter to counts in each.
+  const pick = (from: readonly Group[], of: (g: Group) => string | null, value: string | null) => {
+    const own = from.filter((g) => of(g) === value);
+    return own.length > 0 ? own : from;
+  };
+  const answers = (of: (g: Group) => string | null) => {
+    const found = [...new Set(parts.map(of).filter((v) => v !== null))];
+    return found.length > 0 ? found : [null];
+  };
+  const claims = answers((g) => g.setting).flatMap((setting) =>
+    answers((g) => g.qpStatus).map((status) =>
+      systems.map(
+        (system) =>
+          pick(
+            pick(
+              parts.filter((g) => g.system === system),
+              (g) => g.setting,
+              setting,
+            ),
+            (g) => g.qpStatus,
+            status,
+          )[0],
+      ),
+    ),
+  );
+  const included = new Set<string>();
+  const sums: bigint[] = [];
+  const split = new Map<string, bigint[]>();
+  let whole = true;
+  for (const claim of claims) {
+    let sum: bigint | null = null;
+    for (const total of claim.flatMap((g) => g.totals.get('allowed') ?? [])) {
+      const value = cents(shownValue(total).value);
+      if (value === null) {
+        if (total.subtotals.length > 1) {
+          return null;
+        }
+        continue;
+      }
+      sum = (sum ?? 0n) + value;
+      for (const id of (partial(total) ? total.subtotals[0] : total).linesIncluded) {
+        included.add(id);
+      }
+    }
+    if (sum === null) {
+      return null;
+    }
+    sums.push(sum);
+    const drawn = claim.map(bars);
+    whole &&= drawn.every((b) => b.length > 0);
+    if (whole) {
+      for (const scenario of new Set(drawn.flatMap((b) => b.map((x) => x.scenario)))) {
+        if (scenario === null && drawn.some((b) => b[0].scenario !== null)) {
+          continue;
+        }
+        const segments = drawn.flatMap(
+          (b) => (b.find((x) => x.scenario === scenario) ?? b[0]).segments,
+        );
+        for (const name of new Set(segments.map((x) => x.name))) {
+          const amount = segments
+            .filter((x) => x.name === name)
+            .reduce((n, x) => n + (cents(x.value) ?? 0n), 0n);
+          split.set(name, [...(split.get(name) ?? []), amount]);
+        }
+      }
+    }
+  }
+  return {
+    allowed: span(sums),
+    schedules: systems.length,
+    choice: new Set(sums).size > 1,
+    deductible: whole && claims.flat().some((g) => bars(g).length > 1),
+    split: whole ? [...split].map(([name, values]) => ({ name, ...span(values) })) : [],
+    without: lines.map((l) => l.id).filter((id) => !included.has(id)),
+  };
+}
+
+function span(values: readonly bigint[]): Span {
+  const [low, high] = [
+    values.reduce((a, b) => (b < a ? b : a)),
+    values.reduce((a, b) => (b > a ? b : a)),
+  ];
+  return { low: format(low), high: format(high) };
+}
+
+/** What the claim's total is, in the panel and with the estimate alike. */
+export function totalMeans(total: ClaimTotal): string {
+  return `What Medicare allows for this claim${total.schedules > 1 ? `, from ${String(total.schedules)} fee schedules` : ''}`;
+}
+
+/** Whether a facility and a clinician are both paid for these lines, each on a claim of its own (PS-04). */
+export function paidApart(lines: readonly Line[]): boolean {
+  const systems = lines.flatMap((l) => l.estimates.map((e) => e.paymentSystem));
+  return (
+    systems.some((s) => facilities.includes(s)) && systems.some((s) => professionals.includes(s))
+  );
+}
+
+/** "$72.33", or "$72.33 to $105.13". */
+export function spanText(span: Span): string {
+  return span.low === span.high
+    ? dollars(span.low)
+    : `${dollars(span.low)} to ${dollars(span.high)}`;
 }
 
 /** The plain name of a setting the physician fee schedule pays differently for (WS-03, PS-04). */

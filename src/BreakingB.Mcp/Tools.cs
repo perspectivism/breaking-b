@@ -105,11 +105,15 @@ public sealed class Tools(
     }
 
     [McpServerTool(Name = "search_modifiers", Title = "Search modifiers", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Find modifiers loaded for a date of service, by modifier or words from the description. Returns up to 20.")]
-    public Task<McpSearchResult> SearchModifiersAsync(
+    [Description("Find modifiers loaded for a date of service, by modifier or words from the description: CMS's Level II modifiers and, while CPT content is served over MCP, the CPT modifiers Breaking B prices with. Returns up to 20.")]
+    public async Task<McpSearchResult> SearchModifiersAsync(
         [Description("A modifier, or words; at most 100 characters.")] string q,
         [Description("The date of service; today when omitted.")] DateOnly? date = null,
-        CancellationToken cancellationToken = default) => SearchAsync(q, date, search.ModifiersAsync, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var served = await levelOne(cancellationToken);
+        return await SearchAsync(q, date, (text, day) => search.ModifiersAsync(text, day, served), cancellationToken);
+    }
 
     [McpServerTool(Name = "get_required_inputs", Title = "Required inputs", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Which inputs each line needs to be priced, and why, before calling price.")]

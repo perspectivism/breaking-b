@@ -92,6 +92,7 @@ public static class ReasonCodes
     public const string AscFinalRuleRates = "asc_final_rule_rates";
     public const string AssistantDocumentation = "assistant_documentation";
     public const string AssumedAlone = "assumed_alone";
+    public const string Assumes = "assumes";
     public const string BeforeEdits = "before_edits";
     public const string BeforeFirstRelease = "before_first_release";
     public const string BetweenAlternatives = "between_alternatives";

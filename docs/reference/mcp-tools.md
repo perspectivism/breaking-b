@@ -841,7 +841,7 @@ Structured result:
 
 ## search_modifiers
 
-**Search modifiers.** Find modifiers loaded for a date of service, by modifier or words from the description. Returns up to 20.
+**Search modifiers.** Find modifiers loaded for a date of service, by modifier or words from the description: CMS's Level II modifiers and, while CPT content is served over MCP, the CPT modifiers Breaking B prices with. Returns up to 20.
 
 Reads only. Repeating a call has no further effect.
 

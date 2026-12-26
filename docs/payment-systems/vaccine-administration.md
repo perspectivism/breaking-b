@@ -76,7 +76,7 @@ None: Medicare pays 100 percent (S4, 410.152(l)(1)), and the deductible does not
 - **After the amount:** the lesser of the charge and the rate, then sequestration. No source read states the lesser-of rule for these services; it is applied as for other Part B services.
 - **Units.** Part of a dose is refused. So is M0201 with more than one unit, or on a second line of the day.
 - **The home payment's conditions** are reported as needing claim information. When the request has another service that day, the estimate names its line.
-- **Hospitals.** With a hospital's outpatient department as the setting, the [OPPS estimate](opps.md) is the only one. Other facilities cannot be told from a line, so every estimate reports that they were not checked.
+- **Hospitals.** With a hospital's outpatient department as the setting, the [OPPS estimate](opps.md) is the only one. Other facilities cannot be told from a line, so every estimate says, under **What this estimate assumes**, that a practice, pharmacy or other supplier bills it.
 - **Modifiers** are reported, not evaluated.
 
 ## Inputs, limits and validation

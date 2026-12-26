@@ -76,7 +76,7 @@ function newText(license: License, before: readonly License[] | undefined): bool
   `,
   template: `
     @if (offered().length > 1) {
-      <div class="check all">
+      <div class="check all screen-only">
         <input
           id="accept-all"
           type="checkbox"
@@ -178,7 +178,7 @@ function newText(license: License, before: readonly License[] | undefined): bool
           </button>
         }
       } @else if (!l.waiting && l.text) {
-        <div class="check">
+        <div class="check screen-only">
           <input
             type="checkbox"
             [id]="'accept-' + l.id"
@@ -189,7 +189,7 @@ function newText(license: License, before: readonly License[] | undefined): bool
           />
           <label [for]="'accept-' + l.id">I accept: {{ l.name }}</label>
         </div>
-        <div class="hint confirms" [id]="'confirms-' + l.id">
+        <div class="hint confirms screen-only" [id]="'confirms-' + l.id">
           Accepting it confirms:
           <ul>
             @for (statement of l.statements; track $index) {

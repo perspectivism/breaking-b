@@ -53,7 +53,7 @@ public sealed record SearchItem(
 public sealed record DescriptionItem(
     string Text,
     [property: Description("long, medium or short.")] string Type,
-    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source)
+    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11); Breaking B for its own words for what Medicare pays with a CPT modifier (MOD-02).")] string Source)
 {
     [Description("For a description from an uploaded CPT file, the file's name (EXP-03). Null otherwise.")]
     public string? File { get; init; }
@@ -283,9 +283,21 @@ public sealed class SearchService(NpgsqlDataSource database)
         return $"coalesce((SELECT max(4 + {Ranked("to_tsquery('english', j.query)", "j.said", "j.said")}) FROM unnest(@said::text[], @queries::text[]) j(said, query) WHERE {words} @@ to_tsquery('english', j.query)), {Ranked(Asked, "@q", "@prefix")})";
     }
 
-    public async Task<SearchResponse> ModifiersAsync(string q, DateOnly date)
+    /// <param name="levelOne">Whether the caller is served CPT content (CPT-10): the CPT modifiers Breaking B prices with are then listed too.</param>
+    public async Task<SearchResponse> ModifiersAsync(string q, DateOnly date, bool levelOne)
     {
         var found = await SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
+        if (levelOne)
+        {
+            await using var connection = await database.OpenConnectionAsync();
+            if (await CptModifiers.SearchAsync(connection, q, date) is { Count: > 0 } licensed)
+            {
+                // A near spelling is only worth a place when nothing matches better.
+                var all = InReadingOrder([.. licensed, .. found.Items.Where(i => i.Matched != "similar")], q);
+                return found with { Items = [.. all.Take(Most)], More = found.More || all.Count > Most };
+            }
+        }
+
         return found with { Items = InReadingOrder(found.Items, q) };
     }
 

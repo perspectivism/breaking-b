@@ -26,7 +26,7 @@ import { FieldChecks, webhookProblem } from '../shared/field-checks';
       Notices about data, such as a held release, are sent to each address. They name the dataset
       and link here; they never carry prices, people or uploads.
     </p>
-    <div class="field">
+    <div class="field screen-only">
       <label for="webhook-address"
         >Add an address (https:// on port 443, reachable from the internet)</label
       >

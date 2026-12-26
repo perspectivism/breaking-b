@@ -91,11 +91,9 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
     public override void Check(LineContext line, Draft draft)
     {
         // Who bills decides how it is paid, and a line does not say (chapter 18, 10.2.2.1).
-        draft.Check(
+        draft.Assume(
             Facilities,
-            CheckStatus.Skipped,
-            new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether a facility Medicare pays another way bills it, such as a critical access hospital, a home health agency or a rural health clinic")),
-            [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+            "a practice, pharmacy or other supplier bills it. Medicare pays a critical access hospital, a home health agency or a rural health clinic another way");
 
         if (line.Line.Code == Home)
         {

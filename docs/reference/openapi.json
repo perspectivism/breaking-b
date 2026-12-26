@@ -297,6 +297,7 @@
           "BreakingB.Api"
         ],
         "summary": "Search modifiers loaded for a date",
+        "description": "CMS\u0027s Level II modifiers and, where this caller is served CPT content, the CPT modifiers Breaking B prices with.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9986,7 +9987,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11)."
+            "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS\u0027s for the codes the file has; ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11); Breaking B for its own words for what Medicare pays with a CPT modifier (MOD-02)."
           },
           "file": {
             "type": [

@@ -11,6 +11,8 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { Api } from '../api/api';
+import { inputShapes } from '../core/input-shapes';
+import { matches } from './model';
 
 interface Option {
   readonly code: string;
@@ -130,6 +132,8 @@ export class ModifierPicker {
   protected readonly chosen = computed(() => tokens(this.text()));
   private readonly described = signal<ReadonlyMap<string, string>>(new Map());
   private readonly found = signal<readonly Option[] | 'failed'>([]);
+  /** Whether the answer for the word being typed is still to come. */
+  private readonly asking = signal(false);
   protected readonly said = signal('');
 
   /** Recommended first, then those already chosen, matching the word being typed; then the search's matches. */
@@ -156,11 +160,19 @@ export class ModifierPicker {
   });
 
   protected readonly message = computed(() => {
+    if (this.asking()) {
+      return 'Searching…';
+    }
     if (this.found() === 'failed') {
       return 'Modifier search is unavailable. Type the modifiers, separated by spaces.';
     }
-    return this.word() === ''
-      ? 'Type a modifier or words from its description.'
+    const word = this.word();
+    if (word === '') {
+      return 'Type a modifier or words from its description.';
+    }
+    // A whole modifier no list has is not misspelled: it may be one no Medicare list loaded here names.
+    return matches(inputShapes.modifier, word)
+      ? `${word} is in no list Breaking B has for this date. You can keep it: if it stops the price, the line says why.`
       : 'No modifiers match. Check the spelling.';
   });
 
@@ -221,6 +233,7 @@ export class ModifierPicker {
         takeUntilDestroyed(),
       )
       .subscribe((found) => {
+        this.asking.set(false);
         this.found.set(found);
         this.active.set(-1);
         if (found !== 'failed' && this.open()) {
@@ -281,6 +294,7 @@ export class ModifierPicker {
 
   /** Searches for the word being typed; with none, the list holds only the recommended and chosen. */
   private search(): void {
+    this.asking.set(this.word() !== '');
     if (this.word() === '') {
       this.found.set([]);
     }

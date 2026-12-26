@@ -454,8 +454,8 @@ export function heldNext(release: Held): string {
                   }
                   @if (c.withoutCpt) {
                     <p class="hint">
-                      CPT codes changed as much too. They are listed once the CPT license is
-                      accepted for this app.
+                      CPT codes changed as much too. They are listed once CPT content is on for the
+                      web app, on the CPT content page.
                     </p>
                   }
                   @if (c.page) {
@@ -742,7 +742,7 @@ export class ReleasesPage {
       altered > 0 &&
         `${whole.format(altered)} ${count > 0 ? (altered === 1 ? 'other pair' : 'other pairs') : of} ${altered === 1 ? 'was' : 'were'} there but changed, such as with an end date.`,
       gone.withoutCpt &&
-        'CPT codes among them are listed once the CPT license is accepted for this app.',
+        'CPT codes among them are listed once CPT content is on for the web app, on the CPT content page.',
     ].filter((part) => part !== false);
     return `${day ? `When this file was loaded on ${day}, ` : ''}${parts.join(' ')}`;
   }

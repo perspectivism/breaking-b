@@ -138,7 +138,7 @@ Response `200`:
 
 ### POST `/api/v1/modifiers/search`
 
-Search modifiers loaded for a date.
+Search modifiers loaded for a date. CMS's Level II modifiers and, where this caller is served CPT content, the CPT modifiers Breaking B prices with.
 
 **Body:** [SearchBody](#searchbody)
 
@@ -7014,7 +7014,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `text` | string | yes |  |
 | `type` | string | yes | long, medium or short. |
-| `source` | string | yes | Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). |
+| `source` | string | yes | Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03), shown instead of CMS's for the codes the file has; ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11); Breaking B for its own words for what Medicare pays with a CPT modifier (MOD-02). |
 | `file` | string |  | For a description from an uploaded CPT file, the file's name (EXP-03). Null otherwise. |
 | `edition` | integer |  | For a description from an uploaded CPT file, its edition year (CPT-03). Null otherwise. |
 

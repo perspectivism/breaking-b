@@ -211,7 +211,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | WS-06 | Fields announced as they appear | A live region announces each |
 | WS-07 | Edits, pricing and draft recovery | All spec tests for this requirement |
 | WS-08 | Medicare's rate on each line as it is typed | It is the amount the estimate then uses; what is missing is said as what to do |
-| WS-09 | One main button in a panel that stays in view | It says what to do when it cannot price; focus is never under it |
+| WS-09 | One main button and the claim's total in a panel that stays in view | One total where the lines' amounts can be added, in the panel and at the top of the estimate; it says what to do when it cannot price; focus is never under it |
 | WS-10 | An open page notices newer data without a reload | All spec tests for this requirement |
 | RES-01 | Complete side-by-side results | Every listed element renders when present |
 | RES-02 | Step-by-step math with popovers | Math opens in one action |

@@ -1,13 +1,23 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import { amountText, groups, partial, shownValue, systemName } from '../results/view';
+import {
+  amountText,
+  claimTotal,
+  groups,
+  lineNames,
+  partial,
+  shownValue,
+  spanText,
+  systemName,
+  totalMeans,
+} from '../results/view';
 import { DataWatch } from '../core/data-watch';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
 
 /**
- * The claim at a glance and its one main button (WS-07, WS-09): what Medicare allows once priced, by payment system, or
- * how far the lines are before that; what is happening; and what to do when there is nothing to price. Beside the lines
- * on a wide screen, and along the bottom of the window on a narrow one.
+ * The claim at a glance and its one main button (WS-07, WS-09): the claim's estimated total once priced, and who pays it,
+ * or how far the lines are before that; what is happening; and what to do when there is nothing to price. Beside the
+ * lines on a wide screen, and along the bottom of the window on a narrow one.
  */
 @Component({
   selector: 'app-price-panel',
@@ -15,9 +25,36 @@ import { WorksheetStore } from './worksheet-store';
   template: `
     <aside class="panel" aria-label="Claim summary">
       <div class="figures" [class.dim]="store.markers().pending">
-        <!-- One amount for each payment system, never added up (ENG-09), and two at most, so the panel never covers the
-             claim. Where the setting or the clinician decides between several of one system, their range, which is never
-             taken for the claim's. -->
+        <!-- The claim's total, or its range where an answer decides (WS-09). -->
+        @if (claim(); as c) {
+          <div class="fade">
+            <p>
+              <span class="caption">Estimated total</span>
+              <span class="total" [class.small]="c.allowed.low !== c.allowed.high">{{
+                spanText(c.allowed)
+              }}</span>
+              <span class="caption more">{{
+                c.choice ? 'Answer “Which one applies?” below to narrow it.' : totalMeans(c)
+              }}</span>
+            </p>
+            @if (c.without.length > 0) {
+              <p class="caption">Without {{ lineNames(c.without).toLowerCase() }}: no amount</p>
+            }
+            <!-- Single amounts only: ranges make the panel too tall, and the estimate shows them at its top. -->
+            @if (!c.choice && !c.deductible && c.split.length > 0) {
+              <dl class="split more">
+                @for (part of c.split; track part.name) {
+                  <div>
+                    <dt>{{ part.name }}</dt>
+                    <dd>{{ spanText(part) }}</dd>
+                  </div>
+                }
+              </dl>
+            }
+          </div>
+        }
+        <!-- Payments that are not one total, such as the facility's beside the clinician's, each with its own amount and
+             two at most, so the panel never covers the claim (PS-04, ENG-09). -->
         @for (figure of totals().length > 2 ? [] : totals(); track figure.key) {
           <p class="fade">
             <span class="caption">Medicare allows{{ figure.name ? ', ' + figure.name : '' }}</span>
@@ -38,7 +75,7 @@ import { WorksheetStore } from './worksheet-store';
             <span class="caption more">Each has its own amount below.</span>
           </p>
         }
-        @if (totals().length === 0) {
+        @if (!claim() && totals().length === 0) {
           <p class="heading">{{ heading() }}</p>
           <p class="caption progress">{{ progress() }}</p>
         }
@@ -94,10 +131,22 @@ export class PricePanel {
   readonly price = output();
   readonly canceled = output();
 
-  /** The allowed amount of each payment system, or its range where the setting or the clinician decides: never one sum (ENG-09). */
+  protected readonly spanText = spanText;
+  protected readonly totalMeans = totalMeans;
+  protected readonly lineNames = lineNames;
+
+  /** The claim's one total, where it has one. */
+  protected readonly claim = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    return outcome?.kind === 'priced'
+      ? claimTotal(outcome.result.lines, outcome.result.totals)
+      : null;
+  });
+
+  /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */
   protected readonly totals = computed(() => {
     const outcome = this.store.priced()?.outcome;
-    if (outcome?.kind !== 'priced') {
+    if (outcome?.kind !== 'priced' || this.claim()) {
       return [];
     }
     const systems = new Map<string, { value: string; amount: string; partial: boolean }[]>();

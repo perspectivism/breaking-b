@@ -239,11 +239,7 @@ public sealed class AscSystem : PaymentSystem
     {
         // CMS's rates are for an ASC that met the quality reporting requirements; one that did not is paid lower ones
         // (42 CFR 416.171(a)(2)(ii)), which the addenda do not list.
-        draft.Check(
-            Quality,
-            CheckStatus.Skipped,
-            new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the ASC met the quality reporting requirements: the rates assume it did")),
-            [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+        draft.Assume(Quality, "the surgical center met Medicare's quality reporting requirements. One that did not is paid less");
 
         // A pass-through device is paid on its own, so the procedure's payment is cut by the share CMS's code pair file
         // gives for the two (chapter 14, 40.7): AscDeviceRule takes it, when a file for the date is loaded.

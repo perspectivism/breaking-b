@@ -134,10 +134,10 @@
 <footer class="bar">
   <!-- Only links that open on this screen: About needs sign-in, the others a finished setup (ADM-10). -->
   @if (account.state().kind === "signedIn") {
-    <a routerLink="/about">About</a>
+    <a routerLink="/about" class="screen-only">About</a>
   }
   @if (account.ready()) {
-    <a routerLink="/glossary">Glossary</a>
+    <a routerLink="/glossary" class="screen-only">Glossary</a>
   }
   @if (about(); as build) {
     <span>Version {{ build.version }}{{ build.localBuild ? " (local build)" : "" }}</span>

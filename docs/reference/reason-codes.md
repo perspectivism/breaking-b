@@ -26,6 +26,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `asc_final_rule_rates` | CMS has not posted its quarterly surgical center rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's surgical center rates until CMS's quarterly ones are loaded. | label |  |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
 | `assumed_alone` | Assumes no other fee schedule service by the same practitioner that day. Such a service would leave none for this one. |  | check | Enter |
+| `assumes` | Assumes {what}. | Something the line does not say is taken as usual. | check, label |  |
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
 | `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
 | `between_alternatives` | The verdict depends on the setting or qualifying Alternative Payment Model participant status, which the file does not give, so each comparison is shown. |  | reconciliation |  |

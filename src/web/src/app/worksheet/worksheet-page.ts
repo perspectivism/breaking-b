@@ -94,6 +94,9 @@ function pointerAt(event: Event | undefined): { x: number; y: number } | null {
     : null;
 }
 
+/** How soon a ZIP code whose lookup failed is looked up again, in milliseconds. */
+const lookAgainAfter = 6000;
+
 type Located =
   | { readonly kind: 'none' }
   | { readonly kind: 'checking' }
@@ -123,7 +126,11 @@ function inDialog(event: KeyboardEvent): boolean {
   ],
   templateUrl: './worksheet-page.html',
   styleUrls: ['./worksheet-page.scss', './claim-lines.scss'],
-  host: { '(document:keydown)': 'key($event)', '(focusout)': 'fieldLeft()' },
+  host: {
+    '(document:click)': 'closeWhy($event.target)',
+    '(document:keydown)': 'key($event)',
+    '(focusout)': 'fieldLeft()',
+  },
 })
 export class WorksheetPage {
   private readonly api = inject(Api);
@@ -433,8 +440,8 @@ export class WorksheetPage {
     });
     // Where the worksheet's ZIP code is, as pricing reads it (GEO-04). Looked up again only when the ZIP code or the date
     // changes, so other edits leave its live region quiet (WS-06).
-    // A lookup that failed is tried again when a field is left and when an estimate arrives; what it said stays until the
-    // answer comes, so typing moves nothing and the live region stays quiet.
+    // A lookup that failed is tried again every few seconds, and at once when a field is left or an estimate arrives; what it
+    // said stays until the answer comes, so typing moves nothing and the live region stays quiet.
     effect(() => {
       this.left();
       this.store.priced();
@@ -497,15 +504,20 @@ export class WorksheetPage {
           this.located.set({ kind: 'checking' });
         }
       });
+      let next: ReturnType<typeof setTimeout> | undefined;
       const subscription = this.api.resolveLocation(zip, date).subscribe({
         next: (location) => {
           this.located.set({ kind: 'done', location });
         },
         error: () => {
           this.located.set({ kind: 'failed' });
+          next = setTimeout(() => {
+            this.lookAgain.update((n) => n + 1);
+          }, lookAgainAfter);
         },
       });
       cleanup(() => {
+        clearTimeout(next);
         subscription.unsubscribe();
       });
     });
@@ -625,6 +637,10 @@ export class WorksheetPage {
     value: string,
   ): void {
     this.typing(field, null);
+    // A ZIP code gives its own rates, so the national ones are no longer what is asked for (WS-01).
+    if (field === 'zip' && value.trim() !== '') {
+      this.store.national.set(false);
+    }
     this.store.edit((ws) =>
       field === 'zip'
         ? setPlace(ws, { zip: value, state: '' })
@@ -1014,10 +1030,11 @@ export class WorksheetPage {
     return shown.rates.some((r) => r.to);
   }
 
-  /** " for 3 units", after the rate's name, when the line has more than one. */
+  /** " for 3 units", after the rate's name, when the line has more than one; anesthesia's are minutes. */
   protected forUnits(line: LineDraft): string {
     const units = line.units.trim();
-    return units === '' || units === '1' ? '' : ` for ${units} units`;
+    const minutes = this.inputs(line.key)?.paymentSystems.includes('anesthesia');
+    return units === '' || units === '1' ? '' : ` for ${units} ${minutes ? 'minutes' : 'units'}`;
   }
 
   /** Whether a line's date is outside every date its code can be priced for. */
@@ -1058,12 +1075,25 @@ export class WorksheetPage {
       this.rules.load();
     }
     this.open.update((o) => {
-      const next = new Set(o);
+      // One reason at a time: it lies over the lines.
+      const other = (i: string): boolean =>
+        i !== id && i.startsWith('why-') && id.startsWith('why-');
+      const next = new Set([...o].filter((i) => !other(i)));
       if (!next.delete(id)) {
         next.add(id);
       }
       return next;
     });
+  }
+
+  /** A press or the keyboard anywhere but in a field's reason, or on its button, closes it; so does Escape (DSN-09). */
+  protected closeWhy(at: EventTarget | null): void {
+    if (at instanceof Element && at.closest('.why, .why-text')) {
+      return;
+    }
+    if ([...this.open()].some((id) => id.startsWith('why-'))) {
+      this.open.update((o) => new Set([...o].filter((id) => !id.startsWith('why-'))));
+    }
   }
 
   protected isOpen(id: string): boolean {
@@ -1132,6 +1162,18 @@ export class WorksheetPage {
   }
 
   protected key(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      setTimeout(() => {
+        this.closeWhy(document.activeElement);
+      });
+    } else if (event.key === 'Escape') {
+      // From a link in the reason, the keyboard goes back to the button that opened it.
+      const id = document.activeElement?.closest('.why-text')?.id;
+      this.closeWhy(null);
+      if (id) {
+        document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus();
+      }
+    }
     if (
       this.store.cleared() &&
       // Autofill sends key events without a key.

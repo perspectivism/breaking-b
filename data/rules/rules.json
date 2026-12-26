@@ -2193,7 +2193,7 @@
       "system": "vaccine-administration",
       "name": "Facilities paid another way",
       "status": "partial",
-      "limits": "A hospital the OPPS pays is paid the OPPS rate, which the hospital outpatient estimate gives. Home health agencies (the OPPS rate), other hospitals, critical access hospitals, hospital-based dialysis facilities, rural health clinics and federally qualified health centers are not told apart from a line, so this is reported as not checked.",
+      "limits": "A hospital the OPPS pays is paid the OPPS rate, which the hospital outpatient estimate gives. Home health agencies (the OPPS rate), other hospitals, critical access hospitals, hospital-based dialysis facilities, rural health clinics and federally qualified health centers are not told apart from a line, so the estimate says it assumes a practice, pharmacy or other supplier bills it.",
       "evidence": "unverified",
       "sources": [
         {

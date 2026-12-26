@@ -719,7 +719,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
         await Expect(release.Locator("caption")).ToHaveTextAsync(copy ? "Biggest changes since the earlier copy of this file" : "Biggest changes since 2027 Synthetic");
         await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
-        await Expect(release).ToContainTextAsync(new Regex($"When this file was loaded on \\d{{4}}-\\d\\d-\\d\\d, 12 of the 40 {(part ? "code pairs" : "items")} {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more\\.{(part ? " 3 other pairs were there but changed, such as with an end date\\. CPT codes among them are listed once the CPT license is accepted for this app\\." : "")}"));
+        await Expect(release).ToContainTextAsync(new Regex($"When this file was loaded on \\d{{4}}-\\d\\d-\\d\\d, 12 of the 40 {(part ? "code pairs" : "items")} {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more\\.{(part ? " 3 other pairs were there but changed, such as with an end date\\. CPT codes among them are listed once CPT content is on for the web app, on the CPT content page\\." : "")}"));
         Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());

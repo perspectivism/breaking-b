@@ -112,6 +112,8 @@ export class WorksheetStore {
     return refused;
   });
   readonly inFlight = signal(false);
+  /** Whether what is being priced is an answer chosen beside the estimate: only the amounts change, once it arrives (RES-06). */
+  private readonly answering = signal(false);
   /** Why the last request failed; the draft is kept. */
   readonly failure = signal<string | null>(null);
   /** Errors the server named, by line key (or null) and field. */
@@ -156,7 +158,13 @@ export class WorksheetStore {
     () => this.worksheet().lines[0]?.uploadMarked.includes('dateOfService') ?? false,
   );
 
-  readonly markers = computed(() => markers(this.worksheet(), this.priced()?.worksheet ?? null));
+  readonly markers = computed(() => {
+    const priced = this.priced()?.worksheet ?? null;
+    // An answer being priced is no change to ask about: a note that comes and goes would only move the page.
+    return markers(this.answering() && priced ? priced : this.worksheet(), priced);
+  });
+  /** Whether a press on an answer has to wait: another answer does not, and takes the place of the one being priced. */
+  readonly holdsAnswers = computed(() => this.inFlight() && !this.answering());
   /** The person chose national rates for want of a ZIP code (WS-01). Page memory only, until the next claim. */
   readonly national = signal(false);
   /** Typed identifiers CMS's list does not have, as the search boxes report them (PS-06, WS-01). */
@@ -543,6 +551,8 @@ export class WorksheetStore {
       }
       this.request = null;
       this.inFlight.set(false);
+      const answered = this.answering();
+      this.answering.set(false);
       if (outcome && this.revealNext) {
         this.revealPending.set(true);
       }
@@ -553,7 +563,8 @@ export class WorksheetStore {
       if (outcome) {
         const before = this.priced();
         this.changedAmounts.set(
-          before?.outcome.kind === 'priced' && outcome.kind === 'priced'
+          // An answer is chosen for the amounts it changes, so none is marked as changed.
+          !answered && before?.outcome.kind === 'priced' && outcome.kind === 'priced'
             ? repriced(
                 {
                   worksheet: before.worksheet,
@@ -594,7 +605,7 @@ export class WorksheetStore {
    * again, and prices (RES-06). The buttons stay where they are, so nothing is brought into view.
    */
   decide(field: 'setting' | 'qpStatus', value: string): void {
-    if (this.inFlight() || this.worksheet()[field] === value) {
+    if (this.holdsAnswers() || this.worksheet()[field] === value) {
       return;
     }
     // A field that is wrong comes first: the question stays until its answer can be priced.
@@ -603,8 +614,9 @@ export class WorksheetStore {
       return;
     }
     this.decided.update((d) => new Set([...d, field]));
+    this.cancel();
     this.edit((ws) => ({ ...ws, [field]: value }));
-    this.price();
+    this.answering.set(this.price());
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
@@ -653,6 +665,7 @@ export class WorksheetStore {
     this.request?.subscription.unsubscribe();
     this.request = null;
     this.inFlight.set(false);
+    this.answering.set(false);
   }
 
   private reset(worksheet: Worksheet): void {

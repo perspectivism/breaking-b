@@ -18,6 +18,8 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<WorksheetTests.App>
 {
+    private const string LookupFailed = "This ZIP code could not be looked up.";
+
     private const string Day = "2026-05-01";
 
     [Theory]
@@ -127,7 +129,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var page = await PricedAsync(lines: 1, width: width);
         var requests = Count(page, "/api/v1/price");
         var panel = page.Locator("app-price-panel");
-        await Expect(panel).ToContainTextAsync("Medicare allows");
+        await Expect(panel).ToContainTextAsync("Estimated total");
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
         await Expect(panel).ToContainTextAsync("Nothing to price yet");
         await Expect(panel).Not.ToContainTextAsync("$");
@@ -157,7 +159,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await FillLineAsync(page, 1, Cane, "NU");
         await page.Locator("#price").ClickAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
-        await Expect(panel).ToContainTextAsync("Medicare allows");
+        await Expect(panel).ToContainTextAsync("Estimated total");
     }
 
     [Fact]
@@ -552,21 +554,19 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.True(said.Count(s => s.StartsWith("Line 3 removed", StringComparison.Ordinal)) >= 2, "The second removal was not said: " + string.Join(" | ", said));
     }
 
-    // A failed ZIP code lookup is tried again when a field is left, not on every key: typing moves nothing and the live
-    // region stays quiet until an answer comes (GEO-04, DSN-09).
+    // A failed ZIP code lookup is tried again by itself every few seconds, and at once when a field is left: typing moves nothing
+    // and the live region stays quiet until an answer comes (GEO-04, DSN-09).
     [Theory]
     [InlineData(320)]
     [InlineData(1280)]
     [Trait("Req", "GEO-04")]
     [Trait("Req", "DSN-09")]
-    public async Task A_failed_ZIP_lookup_is_tried_again_when_a_field_is_left(int width)
+    public async Task A_failed_ZIP_lookup_is_tried_again_until_it_answers(int width)
     {
         var page = await OpenAsync(width);
         var fail = true;
-        var lookups = 0;
         await page.RouteAsync("**/api/v1/locations/resolve", async route =>
         {
-            lookups++;
             if (fail)
             {
                 await route.AbortAsync();
@@ -577,23 +577,70 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             }
         });
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await Expect(page.GetByText("The ZIP code lookup failed.")).ToBeVisibleAsync();
+        await Expect(page.GetByText(LookupFailed)).ToBeVisibleAsync();
         await AddLineAsync(page);
-        await Expect(page.GetByText("The ZIP code lookup failed.")).ToBeVisibleAsync();
-        await page.WaitForTimeoutAsync(300);
-        var before = lookups;
+        await Expect(page.GetByText(LookupFailed)).ToBeVisibleAsync();
+        // The new line has finished sliding in.
+        await page.WaitForTimeoutAsync(500);
         await page.EvaluateAsync("() => { window.zipChanges = 0; new MutationObserver(() => window.zipChanges++).observe(document.getElementById('zip-where'), { subtree: true, childList: true, characterData: true }); }");
         var code = Code(page, 1);
         var at = (await code.BoundingBoxAsync())!.Y;
         await code.PressSequentiallyAsync(Cane, new() { Delay = 60 });
+        // Long enough for it to be tried again meanwhile, and to fail.
+        await page.WaitForRequestAsync("**/api/v1/locations/resolve");
         await page.WaitForTimeoutAsync(300);
-        Assert.Equal(before, lookups);
         Assert.Equal(0, await page.EvaluateAsync<int>("() => window.zipChanges"));
         Assert.Equal(at, (await code.BoundingBoxAsync())!.Y, 0.5);
 
         fail = false;
         await code.PressAsync("Tab");
         await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
+
+        // Nothing touched: the answer comes when Breaking B can be reached again.
+        fail = true;
+        await page.GetByLabel("ZIP code").FillAsync(RuralZip);
+        await Expect(page.GetByText(LookupFailed)).ToBeVisibleAsync();
+        fail = false;
+        await Expect(page.GetByText(LookupFailed)).ToBeHiddenAsync();
+    }
+
+    // Just after it starts, Breaking B still reads its data and answers 503. A page opened then waits for the ZIP code, the rate and
+    // the line's fields and shows them, with nothing touched and no failure said (GEO-04, WS-07, WS-08).
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "WS-08")]
+    public async Task A_page_opened_while_Breaking_B_starts_waits_and_then_answers()
+    {
+        var page = await OpenAsync();
+        var starting = true;
+        foreach (var path in new[] { "locations/resolve", "price*", "required-inputs", "codes/search" })
+        {
+            await page.RouteAsync("**/api/v1/" + path, async route =>
+            {
+                if (starting)
+                {
+                    await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Body = """{"type":"/problems/unavailable","detail":"Data is still loading."}""" });
+                }
+                else
+                {
+                    await route.ContinueAsync();
+                }
+            });
+        }
+
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        await Expect(page.GetByText("Looking up this ZIP code…")).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(2500);
+        await Expect(page.GetByText(LookupFailed)).ToHaveCountAsync(0);
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("Finding the rate…");
+        starting = false;
+        await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
+        await Expect(rate).ToContainTextAsync("$100.00");
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
     }
 
     // A press on a neighbouring button, a short way from the first, acts (DSN-09).
@@ -883,6 +930,28 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(explained).ToContainTextAsync("Source:");
         await Expect(explained).Not.ToContainTextAsync("Rule:");
         await Expect(explained.GetByRole(AriaRole.Link).First).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("^https://"));
+
+        // A press on it leaves it open; one anywhere else, Escape or the keyboard moving on closes it.
+        await explained.GetByText("lesser of the charge").ClickAsync();
+        await Expect(explained).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Heading, new() { Level = 1 }).ClickAsync();
+        await Expect(explained).ToBeHiddenAsync();
+        await why.ClickAsync();
+        await charge.ClickAsync();
+        await Expect(explained).ToBeHiddenAsync();
+        await Expect(charge).ToBeFocusedAsync();
+        await why.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(explained).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(explained.GetByRole(AriaRole.Link).First).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(explained).ToBeHiddenAsync();
+        await Expect(why).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(explained).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Expect(explained).ToBeHiddenAsync();
 
         // The line shows CMS's coverage indicator for the code, or says there is none (CODE-06).
         await Expect(page.Locator("p.hint.coverage")).ToHaveTextAsync("No CMS coverage indicator is published for this code.");
@@ -1329,8 +1398,85 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
-    // A claim under two fee schedules: each has its own amount, and only the physician's is a choice; its range is never
-    // taken for the claim's (ENG-09, RES-06). With a field that is wrong, the answer waits and the field takes focus.
+    // Choosing an answer changes the amounts and nothing else: the question stays where it is on every frame, nothing says
+    // that changes are pending, no button dims, and an open calculation stays open (RES-06, DSN-09).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(768)]
+    [InlineData(1280)]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "DSN-09")]
+    public async Task Choosing_an_answer_moves_nothing(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, PhysicianService);
+            await page.Locator("#price").ClickAsync();
+            var which = page.GetByRole(AriaRole.Region, new() { Name = "Which one applies?" });
+            await Expect(which).ToBeVisibleAsync();
+            // Slow enough that whatever shows while it prices is seen.
+            await page.RouteAsync("**/api/v1/price", async route =>
+            {
+                await Task.Delay(150, TestContext.Current.CancellationToken);
+                await route.ContinueAsync();
+            });
+            await page.WaitForTimeoutAsync(800);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"answers-{width}.png"), FullPage = false });
+            }
+
+            // Every answer is in view, so no press has to scroll to one.
+            await which.EvaluateAsync("e => e.scrollIntoView({ block: 'start', behavior: 'instant' })");
+            await page.WaitForTimeoutAsync(200);
+            await page.EvaluateAsync("""
+                () => {
+                  const seen = { tops: new Set(), pending: 0, dimmed: 0, words: new Set() };
+                  window.seen = seen;
+                  const look = () => {
+                    const box = document.querySelector('.which');
+                    seen.tops.add(box ? Math.round(box.getBoundingClientRect().top) : 'gone');
+                    seen.words.add(box ? box.querySelector('h3 + p').textContent.trim() + ' ' + Math.round(box.getBoundingClientRect().height) : 'gone');
+                    if (document.querySelector('app-results .pending')) seen.pending++;
+                    if ([...document.querySelectorAll('app-results button, #price')].some((b) => Number(getComputedStyle(b).opacity) < 1)) seen.dimmed++;
+                    requestAnimationFrame(look);
+                  };
+                  look();
+                }
+                """);
+            foreach (var name in new[] { "Office (11)", "Facility, such as a hospital", "Not sure: show both", "Office (11)" })
+            {
+                var button = which.GetByRole(AriaRole.Button, new() { Name = name }).First;
+                await button.ClickAsync();
+                await Expect(button).ToHaveAttributeAsync("aria-pressed", "true");
+                await page.WaitForTimeoutAsync(900);
+            }
+
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"answered-{width}.png"), FullPage = false });
+            }
+
+            var seen = await page.EvaluateAsync<string>("""
+                () => {
+                  const one = (set, what) => (set.size === 1 ? `one ${what}` : JSON.stringify([...set]));
+                  return `${one(seen.tops, 'place')}, ${seen.pending} pending, ${seen.dimmed} dimmed, ${one(seen.words, 'text')}`;
+                }
+                """);
+            Assert.Equal("one place, 0 pending, 0 dimmed, one text", seen);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // A claim under two fee schedules: each has its own amount below, only the physician's is a choice, and the panel adds
+    // them into the claim's one total (WS-09, RES-06). With a field that is wrong, the answer waits and the field takes focus.
     [Fact]
     [Trait("Req", "RES-06")]
     [Trait("Req", "ENG-09")]
@@ -1347,11 +1493,17 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await FillLineAsync(page, 2, Cane, "NU");
             await page.Locator("#price").ClickAsync();
             var which = page.GetByRole(AriaRole.Region, new() { Name = "Which one applies?" });
-            await Expect(which).ToContainTextAsync("Medicare pays 4 different amounts for Physician fee schedule.");
+            await Expect(which).ToContainTextAsync("Choose an answer to see only the amount that applies.");
             var panel = page.Locator("app-price-panel .figures");
-            await Expect(panel).ToContainTextAsync("Medicare allows, Equipment and supplies");
-            await Expect(panel).ToContainTextAsync("Medicare allows, Physician fee schedule");
-            await Expect(panel.Locator(".total")).ToHaveCountAsync(2);
+            // One total for the claim, as a range until the answers decide it (WS-09).
+            await Expect(panel).ToContainTextAsync("Estimated total");
+            await Expect(panel).ToContainTextAsync("Answer “Which one applies?” below to narrow it.");
+            await Expect(panel.Locator(".total")).ToHaveTextAsync(new Regex(@"^\$[\d.]+ to \$[\d.]+$"));
+            // The same total heads the estimate, where Price claim brings the person.
+            var total = page.GetByRole(AriaRole.Region, new() { Name = "Estimated total" });
+            await Expect(total).ToBeInViewportAsync();
+            await Expect(total).ToContainTextAsync(await panel.Locator(".total").InnerTextAsync());
+            await Expect(total).ToContainTextAsync("What Medicare allows for this claim, from 2 fee schedules");
 
             await page.GetByLabel("Line 2 units").FillAsync("x");
             await which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" }).ClickAsync();
@@ -1359,7 +1511,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(page.GetByLabel("Line 2 units")).ToBeFocusedAsync();
             await page.GetByLabel("Line 2 units").FillAsync("1");
             await which.GetByRole(AriaRole.Button, new() { Name = "Office (11)" }).ClickAsync();
-            await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
+            var parts = page.Locator("app-estimate-set").First.Locator(".group");
+            await Expect(parts).ToHaveCountAsync(3);
+            // Which part is which, and how to open the folded ones.
+            var breakdown = page.GetByRole(AriaRole.Heading, new() { Name = "Breakdown by fee schedule", Level = 3 });
+            await Expect(breakdown).ToBeVisibleAsync();
+            await Expect(page.GetByText("Select a fee schedule to open or close it.")).ToBeVisibleAsync();
 
             // A line's own answer is the whole claim's until it is given one, and says which that is (ADJ-10).
             var own = page.GetByLabel("Is this line’s clinician a Qualifying Alternative Payment Model participant?").First;
@@ -1371,7 +1528,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(office).ToHaveAttributeAsync("aria-pressed", "true");
             await Expect(office).ToBeFocusedAsync();
             await which.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true }).ClickAsync();
-            await Expect(which).ToContainTextAsync("Only the amount for your answers is shown. Choose another answer to change it.");
+            await Expect(parts).ToHaveCountAsync(2);
+            await Expect(breakdown).ToBeVisibleAsync();
+            await Expect(page.GetByText("Select a fee schedule to open or close it.")).ToHaveCountAsync(0);
+            await Expect(panel.Locator(".total")).ToHaveTextAsync(new Regex(@"^\$[\d.]+$"));
+            await Expect(panel).ToContainTextAsync("What Medicare allows for this claim, from 2 fee schedules");
             await Expect(page.Locator("app-estimate-set").First).Not.ToContainTextAsync("$45.00");
             await facility.ClickAsync();
             await Expect(facility).ToHaveAttributeAsync("aria-pressed", "true");
@@ -1385,7 +1546,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             }
 
             await which.GetByRole(AriaRole.Button, new() { Name = "Not sure: show both" }).First.ClickAsync();
-            await Expect(which).ToContainTextAsync("Medicare pays 2 different amounts for Physician fee schedule.");
+            await Expect(parts).ToHaveCountAsync(3);
             await Expect(page.Locator("#setting")).ToHaveValueAsync("");
 
             // Once the only line it decides has an answer of its own, the claim's answer changes nothing and is not asked (ADJ-10).
@@ -1812,7 +1973,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         // An unlisted ZIP code brings the state field with it, so its longer text moves nothing more.
         fail = true;
         await page.GetByLabel("ZIP code").FillAsync(RuralZip);
-        await Expect(page.GetByText("The ZIP code lookup failed.")).ToBeVisibleAsync();
+        await Expect(page.GetByText(LookupFailed)).ToBeVisibleAsync();
         heights.Add((await where.BoundingBoxAsync())!.Height);
         Assert.True(heights.All(h => Math.Abs(h - heights[0]) < 1), $"Heights at {width} px: {string.Join(", ", heights)}");
         Assert.True(tops.All(y => Math.Abs(y - tops[0]) < 1), $"What stands below moved at {width} px: {string.Join(", ", tops)}");
@@ -1938,7 +2099,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("app-line-result").First).ToContainTextAsync("$200.00");
     }
 
-    // A rate that could not be read says so, never that there is none, and the next change asks again (WS-08).
+    // A rate that could not be read says so, never that there is none, and is asked again by itself (WS-08).
     [Fact]
     [Trait("Req", "WS-08")]
     public async Task A_rate_that_could_not_be_read_says_so()
@@ -1962,8 +2123,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
         await Expect(rate).ToContainTextAsync("The rate could not be read just now.");
         failing = false;
-        await page.GetByLabel("Line 1 units").FillAsync("2");
-        await Expect(rate).ToContainTextAsync("$200.00");
+        await Expect(rate).ToContainTextAsync("$100.00");
     }
 
     // Price with nothing entered says what is missing and what to do, and goes to where it is done (WS-07, DSN-09).
@@ -2024,12 +2184,22 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(national).ToBeVisibleAsync();
         await zip.FocusAsync();
         await page.Keyboard.TypeAsync(Zip);
+        // Gone with the first character: it is drawn before a person's next key, which these keys may come before.
+        await Expect(national).ToBeHiddenAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(page.Locator("#setting")).ToBeFocusedAsync();
         await Expect(page.GetByText($"State {State}", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(page.Locator("#setting")).ToBeFocusedAsync();
         await zip.FillAsync("");
         await Expect(national).ToBeVisibleAsync();
+
+        // National rates asked for, then a ZIP code after all: the rates are its own, and the label says so.
+        await national.ClickAsync();
+        await Expect(page.Locator("label[for=worksheet-zip]")).ToContainTextAsync("using national rates");
+        await page.Locator("#worksheet-zip").FillAsync(Zip);
+        await Expect(page.Locator("label[for=worksheet-zip]")).ToContainTextAsync("sets your local rates");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Use a ZIP code instead" })).ToHaveCountAsync(0);
+        await Expect(page.GetByText($"State {State}", new() { Exact = false }).First).ToBeVisibleAsync();
     }
 
     // The ZIP code field is described by its resting hint, outside the live region (WS-06).
@@ -2138,7 +2308,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
             await page.Locator("#price").ClickAsync();
             var panel = page.Locator("app-price-panel .panel");
-            await Expect(panel).ToContainTextAsync("Medicare allows");
+            await Expect(panel).ToContainTextAsync("Estimated total");
             await units.ScrollIntoViewIfNeededAsync();
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
             {

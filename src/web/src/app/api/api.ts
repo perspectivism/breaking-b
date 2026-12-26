@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { type MonoTypeOperatorFunction, Observable, retry, throwError, timer } from 'rxjs';
 import type { components } from './contract';
 
 /** What a load asks for: releases by ID, or all of a calendar year. */
@@ -21,6 +21,28 @@ export function aiProblem(error: unknown): string {
     }
   }
   return 'AI could not answer. Try again later.';
+}
+
+/** How soon, in milliseconds, and how often a request is sent again while Breaking B is not ready, as just after it starts. */
+const starting = { every: 2000, times: 10 };
+/** The same for what a line asks by itself, which nothing on the page asks again: also while Breaking B cannot be reached. */
+const unreached = { every: 6000, times: 50 };
+
+/**
+ * Sends a lookup or an estimate again while Breaking B is still reading its data, so whoever opens the page as it starts
+ * sees it wait and then answer, not fail (WS-07). None of these requests changes anything, so sending one twice is safe.
+ */
+function patient<T>(background = false): MonoTypeOperatorFunction<T> {
+  return retry({
+    count: background ? unreached.times : starting.times,
+    delay: (error: unknown) => {
+      const status = error instanceof HttpErrorResponse ? error.status : null;
+      if (status === 503) {
+        return timer(starting.every);
+      }
+      return background && status === 0 ? timer(unreached.every) : throwError(() => error);
+    },
+  });
 }
 
 /** The REST API, as this application calls it. */
@@ -110,20 +132,26 @@ export class Api {
 
   /** Errors come back as problem details: 400 with field errors, 422 when nothing can be priced (API-03). */
   price(body: Schemas['PriceRequestBody']): Observable<Schemas['PriceResponse']> {
-    return this.http.post<Schemas['PriceResponse']>('/api/v1/price', body);
+    return this.http.post<Schemas['PriceResponse']>('/api/v1/price', body).pipe(patient());
   }
 
   /** The same prices for rates shown while a person types (WS-08). */
   previewPrice(body: Schemas['PriceRequestBody']): Observable<Schemas['PriceResponse']> {
-    return this.http.post<Schemas['PriceResponse']>('/api/v1/price?preview=true', body);
+    return this.http
+      .post<Schemas['PriceResponse']>('/api/v1/price?preview=true', body)
+      .pipe(patient());
   }
 
   requiredInputs(body: Schemas['PriceRequestBody']): Observable<Schemas['RequiredInputsResponse']> {
-    return this.http.post<Schemas['RequiredInputsResponse']>('/api/v1/required-inputs', body);
+    return this.http
+      .post<Schemas['RequiredInputsResponse']>('/api/v1/required-inputs', body)
+      .pipe(patient(true));
   }
 
   resolveLocation(zip: string, date: string): Observable<Schemas['LocationResponse']> {
-    return this.http.post<Schemas['LocationResponse']>('/api/v1/locations/resolve', { zip, date });
+    return this.http
+      .post<Schemas['LocationResponse']>('/api/v1/locations/resolve', { zip, date })
+      .pipe(patient());
   }
 
   ruleCoverage(): Observable<Schemas['RuleCoverageResponse']> {
@@ -132,31 +160,33 @@ export class Api {
 
   /** Counties, and the CBSA each lies in, by name and state or FIPS code (WS-01). */
   searchCounties(q: string, date: string): Observable<Schemas['CountySearchResponse']> {
-    return this.http.post<Schemas['CountySearchResponse']>('/api/v1/counties/search', {
-      q,
-      date,
-    });
+    return this.http
+      .post<Schemas['CountySearchResponse']>('/api/v1/counties/search', { q, date })
+      .pipe(patient());
   }
 
   /** Hospitals the OPPS pays, by name, CCN or NPI (PS-06). */
   searchHospitals(q: string, date: string): Observable<Schemas['HospitalSearchResponse']> {
-    return this.http.post<Schemas['HospitalSearchResponse']>('/api/v1/hospitals/search', {
-      q,
-      date,
-    });
+    return this.http
+      .post<Schemas['HospitalSearchResponse']>('/api/v1/hospitals/search', { q, date })
+      .pipe(patient());
   }
 
   /** With byCode, the text is looked up as a code only, never by meaning (WS-05). */
   searchCodes(q: string, date: string, byCode = false): Observable<Schemas['SearchResponse']> {
-    return this.http.post<Schemas['SearchResponse']>(
-      '/api/v1/codes/search',
-      byCode ? { q, date, byCode } : { q, date },
-    );
+    return this.http
+      .post<Schemas['SearchResponse']>(
+        '/api/v1/codes/search',
+        byCode ? { q, date, byCode } : { q, date },
+      )
+      .pipe(patient(byCode));
   }
 
   /** Modifiers in effect on a date, by code or description (MOD-02). */
   searchModifiers(q: string, date: string): Observable<Schemas['SearchResponse']> {
-    return this.http.post<Schemas['SearchResponse']>('/api/v1/modifiers/search', { q, date });
+    return this.http
+      .post<Schemas['SearchResponse']>('/api/v1/modifiers/search', { q, date })
+      .pipe(patient());
   }
 
   /** Where a file came from: its links, checksums, field positions and archived copy (EXP-03). */

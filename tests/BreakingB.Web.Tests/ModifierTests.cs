@@ -1,5 +1,6 @@
 using BreakingB.Api.Tests;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
@@ -67,6 +68,50 @@ public sealed class ModifierTests(ModifierTests.App web) : IClassFixture<Modifie
         await Expect(list).ToBeHiddenAsync();
         await page.GetByLabel("Line 1 date of service").FocusAsync();
         await Expect(field).ToHaveValueAsync("NU RT ");
+    }
+
+    // CMS's code file has no CPT modifiers, so those Breaking B prices with come from its lists; and a modifier in no list is never
+    // called misspelled. Synthetic modifiers, in a shape no real one has, built here (MOD-02, CPT-10).
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    [Trait("Req", "CPT-10")]
+    public async Task A_CPT_modifier_is_found_and_one_in_no_list_can_be_kept()
+    {
+        var modifier = "0" + "Z";
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.');
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'download');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', '{"mode": "download", "channels": {"web": true}}', 'admin');
+            INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by) VALUES ('bilateral', ARRAY[@modifier], ARRAY[@modifier], 'test');
+            """,
+            new { modifier });
+        var gates = web.Services.GetRequiredService<BreakingB.Api.Hosting.InstanceGates>();
+        try
+        {
+            await gates.RefreshAsync(TestContext.Current.CancellationToken);
+            var page = await web.OpenAsync(1280, identity: $"modifiers-{Guid.NewGuid():N}");
+            await page.GotoAsync("/");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+            var field = page.GetByRole(AriaRole.Combobox, new() { Name = "Line 1 modifiers, separated by spaces" });
+            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Modifiers for line 1" }).GetByRole(AriaRole.Option);
+            foreach (var typed in new[] { "0", modifier, "bilat" })
+            {
+                await field.FillAsync("");
+                await field.PressSequentiallyAsync(typed);
+                await Expect(options).ToHaveCountAsync(1);
+                await Expect(options.First).ToContainTextAsync("Bilateral procedure");
+            }
+
+            await field.FillAsync("0" + "Q");
+            await Expect(page.GetByText("is in no list Breaking B has for this date. You can keep it")).ToBeVisibleAsync();
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ops.payment_modifier; DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.license_acceptance; DELETE FROM release.license_text");
+            await gates.RefreshAsync(TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>The code catalog, with two more synthetic modifiers in the code release.</summary>

@@ -400,6 +400,9 @@
       <p class="hint">
         As Medicare reported them. Provider-level adjustments apply to the whole payment, so
         Breaking B doesn’t split them across claims.
+        @if (providerAdjustments().length > 0) {
+          A positive amount lowers the payment, and a negative one raises it.
+        }
       </p>
       <div class="scroll" tabindex="0" role="region" aria-label="Attached 835 files">
         <table>

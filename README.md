@@ -25,8 +25,8 @@ Price a service, an encounter or a whole claim file uploaded as comma-separated 
     <th>Mobile</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="534"></td>
-    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="201"></td>
+    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="551"></td>
+    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="184"></td>
   </tr>
 </table>
 
@@ -185,7 +185,7 @@ AI agents get the same sourced estimates as the web app and REST API, through 11
 - `price`: Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data.
 - `request_load`: Ask to load releases from the catalog, such as the ones a price result's load step names, or all of a year.
 - `search_codes`: Find codes loaded for a date of service, by code, part of one, words from the description, everyday names of a kind of service such as "office visit" or "e/m", or, when AI is available, their meaning.
-- `search_modifiers`: Find modifiers loaded for a date of service, by modifier or words from the description.
+- `search_modifiers`: Find modifiers loaded for a date of service, by modifier or words from the description: CMS's Level II modifiers and, while CPT content is served over MCP, the CPT modifiers Breaking B prices with.
 - `web_lookup`: Ask to look up a missing code, description or rate on the web, when the instance has web lookup on.
 
 Add it to Claude Code or Codex, with your own address and the client ID from the deployment's summary:
