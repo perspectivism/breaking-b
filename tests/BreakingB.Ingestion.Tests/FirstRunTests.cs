@@ -59,6 +59,7 @@ public sealed class FirstRunTests
             (ContractorSourceTests.Member, ContractorSourceTests.Text(ContractorSourceTests.Row("", "G0480", "", "12.34"))), ("padding", new byte[100_000])));
         Link(AscPage, "October 2026 ASC Approved HCPCS Code and Payment Rates", "asc.zip", Files.Zip(
             (AscSourceTests.SurgicalMember, AscSourceTests.Surgical("G0105,**,Synthetic,Y,G2,1,$100.00")),
+            (AscSourceTests.DeviceMember, AscSourceTests.Devices("G0105,,Synthetic,G2,5311,0.00%,$300.00,0.00%,$0.00")),
             (AscSourceTests.AncillaryMember, AscSourceTests.Ancillary("J1100,,Synthetic,,K2,0.01,$0.69 ,")), ("padding", new byte[100_000])));
         // The 2027 rule's page lists its ASC rates too, through CMS's license page.
         bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/2027-fr-asc.zip", "<h1>The terms.</h1>");

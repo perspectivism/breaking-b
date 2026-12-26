@@ -389,12 +389,19 @@ public static class PricingData
         var ancillary = await connection.QueryAsync<(string Code, string Marks, string Indicator, decimal? Rate, decimal? Copayment, Guid Artifact, string Member, int Number)>(
             "SELECT code, marks, indicator, rate, ira_copayment, artifact_id, source_member, source_row FROM ref.rate_asc_ancillary WHERE release_id = @release",
             new { release });
+        var deviceFiles = new SourceFiles("asc_device");
+        var devices = (await connection.QueryAsync<(string Code, decimal? Amount, Guid Artifact, string Member, int Number)>(
+            "SELECT code, amount, artifact_id, source_member, source_row FROM ref.asc_device WHERE release_id = @release", new { release })).ToDictionary(d => d.Code);
+        AscDevicePart? DevicePart(string code) => devices.TryGetValue(code, out var d) && d.Amount is { } amount ? new AscDevicePart(amount, deviceFiles.Row(d.Artifact, d.Member, d.Number)) : null;
         return new AscRelease(surgical
-            .Select(r => (r.Code, Rate: new AscRate(true, r.Indicator, r.Marks, r.Rate, r.Discounted == "Y", null, surgicalFiles.Row(r.Artifact, r.Member, r.Number))))
+            .Select(r => (r.Code, Rate: new AscRate(true, r.Indicator, r.Marks, r.Rate, r.Discounted == "Y", null, surgicalFiles.Row(r.Artifact, r.Member, r.Number)) { Device = DevicePart(r.Code) }))
             .Concat(ancillary.Select(r => (r.Code, Rate: new AscRate(false, r.Indicator, r.Marks, r.Rate, false, r.Copayment, ancillaryFiles.Row(r.Artifact, r.Member, r.Number)))))
             // No code is on both lists in the files read; were one, its surgical row would price it.
             .GroupBy(r => r.Code)
-            .ToFrozenDictionary(g => g.Key, g => g.First().Rate));
+            .ToFrozenDictionary(g => g.Key, g => g.First().Rate))
+        {
+            ReadsDevices = devices.Count > 0,
+        };
     }
 
     private static async Task<AscWageIndexRelease> ReadAscWageIndexAsync(NpgsqlConnection connection, Guid release)

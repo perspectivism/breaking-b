@@ -50,6 +50,11 @@ public sealed class LoadTarget
             new("state", ColumnKind.Text),
             new("cbsa", ColumnKind.Text),
         ]),
+        new("asc_device",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("amount", ColumnKind.Amount, Optional: true),
+        ]),
         new("asc_wage_index",
         [
             new("cbsa", ColumnKind.Text, Key: true),

@@ -139,6 +139,7 @@ A file with column names can also have:
 | `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
 | `ignoreIfPresent` | Unused columns only some releases have, such as a mark CMS adds in later quarters; `ignore` columns must be in every release |
 | `licensedOnly` | The file is read only while an accepted license lets its Level I rows in, and is left out of the filtered copy. A workbook in a release that may hold Level I rows needs it, since a workbook has no copy without them |
+| `unnamedMarks` | A pattern for the marks a column without a name may hold, such as an asterisk that a note explains. Any other value in one holds the release |
 | `repeatedRowsOnce` | For a file known to repeat a row: a row the same as an earlier one in every cell is read once. Rows with one key and any other difference are still refused, as any repeated key is without it |
 | `sheet` | For a workbook with several sheets: the one to read. Without it, a workbook must have one |
 | `where` | For a file that keeps superseded rows beside current ones, such as CMS's service groups: the `column` that tells them apart, the value it `is` on the rows to read, and its value on the `others`. Any other value is an error |

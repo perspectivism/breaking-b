@@ -15,6 +15,7 @@ public sealed class AscSourceTests
 {
     internal const string SurgicalMember = "508-Version-Oct-2026-ASC-AA.csv";
     internal const string AncillaryMember = "508-Version-Oct-2026-ASC-BB.csv";
+    internal const string DeviceMember = "508-Version-Oct-2026-ASC-FF.csv";
 
     [Fact]
     [Trait("Req", "PS-08")]
@@ -45,6 +46,25 @@ public sealed class AscSourceTests
         using var archive = new SourceArchive(new MemoryStream(Files.Zip((AncillaryMember, file))));
         var mapped = new MappedFile(archive, Definition("asc").Files[1], keepLevelOne: false, mayHoldLevelOne: true);
         Assert.Equal(["J1100|none|K2|0.69|0.10", "C1713|non_opioid|J7||"], mapped.Read().Select(Flat));
+    }
+
+    // Addendum FF gives percentages and amounts with their signs in most quarters, and as plain numbers in July 2026's.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "MOD-03")]
+    public void Device_rows_keep_the_amount_of_the_device()
+    {
+        var file = Devices("C9600, *,Synthetic,J8,5192,45.54%,\"$17,957.00\",45.54%,\"$5,425.16 \"", "G0105,,Synthetic,A2,5311,0,850.01,0,0", "G0121,,Synthetic,N1,,,,,");
+        foreach (var (dataset, member, content) in new[]
+        {
+            ("asc", DeviceMember, file),
+            ("asc", "508 Version April 2026 ASC Addenda/April 2026 ASC Addenda - Addendum FF.04.02.26.csv", file),
+            ("asc-rule", "508 Version 2027 FR ASC Addenda/2027 FR ASC Addenda- CY 2027 ASC FF.csv", FinalDevices("C9600,*,Synthetic,J8,5192,45.54%,\"$17,957.00\",45.54%,\"$5,425.16 \"", "G0105,,Synthetic,A2,5311,0,850.01,0,0", "G0121,,Synthetic,N1,,,,,")),
+        })
+        {
+            using var archive = new SourceArchive(new MemoryStream(Files.Zip((member, content))));
+            Assert.Equal(["C9600|5425.16", "G0105|0", "G0121|"], new MappedFile(archive, Definition(dataset).Files[2], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat));
+        }
     }
 
     [Fact]
@@ -185,6 +205,25 @@ public sealed class AscSourceTests
         "HCPCS Code,,Short Descriptor,Drug and Device Pass-Through Expiration during Calendar Year,October 2026 Payment Indicator,October 2026 Payment Weight  ,October 2026 Payment Rate ,October 2026 IRA-22 Adjusted Copayment1",
         ",,,,,,,",
         rows);
+
+    // Only the asterisk note 3 of the addendum explains: anything else without a column name is a change of layout.
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public void A_device_row_with_another_value_without_a_column_name_is_refused()
+    {
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip((DeviceMember, Devices("C9600,7,Synthetic,J8,5192,45.54%,300.00,45.54%,5.16")))));
+        var file = new MappedFile(archive, Definition("asc").Files[2], keepLevelOne: false, mayHoldLevelOne: true);
+        Assert.Contains("a value has no column name", Assert.Throws<ContentException>(() => file.Read().ToList()).Message, StringComparison.Ordinal);
+    }
+
+    internal static byte[] Devices(params string[] rows) => Addendum(
+        "\"Addendum FF -- ASC Device Offset Percentages for CY 2026 \n(For Covered Surgical Procedures and Surgical Procedures for Which Payment is Packaged)\",,,,,,,,",
+        "HCPCS Code,,Short Descriptor,October 2026 Payment Indicator,October 2026 APC,October 2026 APC Device Offset Percentage,October 2026 OPPS Payment Rate,October 2026 Device Offset Percentage,October 2026 Device Offset Amount / Device Portion",
+        ",,,,,,,,",
+        rows);
+
+    /// <summary>The same as the final rule names its columns.</summary>
+    internal static byte[] FinalDevices(params string[] rows) => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Devices(rows)).Replace("October 2026", "Final CY 2027", StringComparison.Ordinal));
 
     internal static byte[] FinalSurgical(params string[] rows) => Encoding.Latin1.GetBytes(string.Join("\r\n",
         ["Addendum AA -- Final ASC Covered Surgical Procedures for CY 2027,,,,,,,", "Synthetic copyright line.\u00a0,,,,,,,", ",,,,,,,", "HCPCS Code,,Short Descriptor,Subject to Multiple Procedure Discounting,Final CY 2027 Comment Indicator,Final CY 2027  Payment Indicator,Final CY 2027  Payment Weight  ,Final CY 2027 Payment Rate ", .. rows, ",,,,,,,", "NOTE 1:  Synthetic note.,,,,,,,"]) + "\r\n");

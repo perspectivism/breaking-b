@@ -49,17 +49,23 @@ public sealed class LicensedSourceTests
         // Until October 2026 the addenda were named like "January 2026 ASC Addenda - Addendum AA.02.05.2026.csv".
         { "january-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
         { "january-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
+        { "january-2026-asc-approved-hcpcs-code-payment-rates.zip", "asc_device|asc", 4800 },
         { "april-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
         { "april-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
+        { "april-2026-asc-approved-hcpcs-code-payment-rates.zip", "asc_device|asc", 4800 },
         { "july-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
         { "july-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
+        { "july-2026-asc-approved-hcpcs-code-payment-rates.zip", "asc_device|asc", 4800 },
         { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
         { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
+        { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "asc_device|asc", 4800 },
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_surgical|asc-rule", 4500 },
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_ancillary|asc-rule", 2500 },
+        { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "asc_device|asc-rule", 4800 },
         // CMS posted it again under other names inside, with fewer rows in addendum BB.
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-12-22-2026.zip", "rate_asc_surgical|asc-rule", 4500 },
         { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-12-22-2026.zip", "rate_asc_ancillary|asc-rule", 2500 },
+        { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-12-22-2026.zip", "asc_device|asc-rule", 4800 },
         // January's file has the year's pairs; the later ones only those they add, and October 2026 has none.
         { "january-2026-asc-code-pairs.zip", "asc_code_pair|asc-code-pairs", 126 },
         { "april-2026-asc-code-pairs.zip", "asc_code_pair|asc-code-pairs", 6 },

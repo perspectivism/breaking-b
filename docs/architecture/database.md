@@ -60,6 +60,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.anesthesia_share" : artifact_id
   "release.artifact" ||--o{ "ref.asc_code_pair" : artifact_id
   "release.artifact" ||--o{ "ref.asc_county_cbsa" : artifact_id
+  "release.artifact" ||--o{ "ref.asc_device" : artifact_id
   "release.artifact" ||--o{ "ref.asc_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.dental_description" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
@@ -122,6 +123,7 @@ erDiagram
   "release.release" ||--o{ "ref.anesthesia_share" : release_id
   "release.release" ||--o{ "ref.asc_code_pair" : release_id
   "release.release" ||--o{ "ref.asc_county_cbsa" : release_id
+  "release.release" ||--o{ "ref.asc_device" : release_id
   "release.release" ||--o{ "ref.asc_wage_index" : release_id
   "release.release" ||--o{ "ref.dental_description" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id

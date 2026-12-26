@@ -1595,7 +1595,7 @@
       "system": "asc",
       "name": "National unadjusted ASC rate by payment indicator",
       "status": "partial",
-      "limits": "Priced in the ASC setting only. Packaged indicators (D1, L1, N1) and those with no payment (B5, D5, K5) pay nothing separately; contractor-priced ones (F4, J7, K7) are left to the contractor; non-opioid alternatives and indicator L6 are not priced, nor modifiers FB and FC.",
+      "limits": "Priced in the ASC setting only. Packaged indicators (D1, L1, N1) and those with no payment (B5, D5, K5) pay nothing separately; contractor-priced ones (F4, J7, K7) are left to the contractor; non-opioid alternatives and indicator L6 are not priced.",
       "evidence": "licensed_tier",
       "sources": [
         {
@@ -1707,7 +1707,7 @@
       "system": "asc",
       "name": "Payment rules for modifiers",
       "status": "partial",
-      "limits": "Level II modifiers other than FB, FC, JW, JZ, LT, PT and RT are reported as not checked; JW and JZ are checked on drugs with payment indicator K2, as for Part B drugs, and need none on packaged drugs (N1). Level I modifiers leave the line unpriced.",
+      "limits": "FB and FC take the device's part off the rate (asc.device-credit). Level II modifiers other than those, JW, JZ, LT, PT and RT are reported as not checked; JW and JZ are checked on drugs with payment indicator K2, as for Part B drugs, and need none on packaged drugs (N1). Level I modifiers leave the line unpriced.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1731,6 +1731,28 @@
         {
           "document": "cfr-416-171",
           "section": "(a)(2)"
+        }
+      ]
+    },
+    {
+      "id": "asc.device-credit",
+      "system": "asc",
+      "name": "Device's part of the rate taken off for a manufacturer's credit (modifiers FB and FC)",
+      "status": "partial",
+      "limits": "For device-intensive procedures (indicator J8), from addendum FF: the whole part with FB, half with FC, before the wage adjustment; on any other procedure the modifiers change nothing. A line with both has no estimate. Nor has one beside a separately paid pass-through device: CMS does not want the modifiers for a credit on that device, and the line does not say which device the credit was for.",
+      "evidence": "licensed_tier",
+      "sources": [
+        {
+          "document": "asc-addenda",
+          "section": "addendum FF"
+        },
+        {
+          "document": "asc-rule-2026",
+          "section": "section XIII, adjustment for no cost, full credit and partial credit devices"
+        },
+        {
+          "document": "chapter-14",
+          "section": "40.8"
         }
       ]
     },

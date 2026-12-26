@@ -41,6 +41,7 @@ public sealed class AscLoadTests : IAsyncDisposable
         _bench.Cms.File(rule, Files.Zip(
             ("2027 FR ASC Addenda AA.csv", AscSourceTests.FinalSurgical("G0105,**,Synthetic,Y,,A2,1,$200.00")),
             ("2027 FR ASC Addenda BB.csv", AscSourceTests.FinalAncillary("J1100,,Synthetic,,,K2,0.01,$0.70 ,")),
+            ("2027 FR ASC Addenda FF.csv", AscSourceTests.FinalDevices("G0105,,Synthetic,A2,5311,10%,$300.00,10%,$20.00")),
             ("padding", new byte[100_000])));
 
         await _bench.CheckAsync();
@@ -57,6 +58,7 @@ public sealed class AscLoadTests : IAsyncDisposable
         var served = interim.Asc.On(NewYear)!;
         Assert.Equal((200m, "2027 final rule ASC addenda"), (served.Data.Find("G0105")!.Rate, served.Name));
         Assert.Contains(interim.AscRule.Releases, r => r.Release == served.Release);
+        Assert.Equal((true, 20m), (served.Data.ReadsDevices, served.Data.Find("G0105")!.Device!.Amount));
         Assert.Equal(100m, interim.Asc.On(new DateOnly(2026, 12, 31))!.Data.Find("G0105")!.Rate);
         Assert.NotNull(interim.Asc.On(new DateOnly(2027, 3, 31)));
         Assert.Null(interim.Asc.On(new DateOnly(2027, 4, 1)));
@@ -69,6 +71,28 @@ public sealed class AscLoadTests : IAsyncDisposable
         Assert.DoesNotContain(quarterly.AscRule.Releases, r => r.Release == quarterly.Asc.On(NewYear)!.Release);
     }
 
+    // A quarter loaded by an earlier version of Breaking B has no device amounts: pricing knows, and the next check reads the
+    // same file again, without a hold for the table that fills.
+    [Fact]
+    [Trait("Req", "ING-08")]
+    [Trait("Req", "MOD-03")]
+    public async Task Addenda_read_without_the_device_amounts_are_read_again_at_the_next_check()
+    {
+        _bench = await Bench.CreateAsync("asc");
+        Post([], "October", 2026, "100.00");
+        await _bench.CheckAsync();
+        var day = new DateOnly(2026, 11, 2);
+        Assert.Equal((true, 12.34m), ((await SnapshotAsync()).Asc.On(day)!.Data.ReadsDevices, (await SnapshotAsync()).Asc.On(day)!.Data.Find("G0105")!.Device!.Amount));
+
+        await _bench.ExecuteAsync("UPDATE release.release SET definition_version = 3; DELETE FROM ref.asc_device;");
+        var before = (await SnapshotAsync()).Asc.On(day)!.Data;
+        Assert.Equal((false, null), (before.ReadsDevices, before.Find("G0105")!.Device));
+
+        await _bench.CheckAsync();
+        Assert.Equal(12.34m, (await SnapshotAsync()).Asc.On(day)!.Data.Find("G0105")!.Device!.Amount);
+        Assert.DoesNotContain("held", await _bench.ListAsync<string>("SELECT status FROM release.release"));
+    }
+
     private void Post(List<(string Text, string Href)> posted, string month, int year, string rate)
     {
         var file = $"/files/zip/{month}-{year}-asc.zip";
@@ -77,6 +101,7 @@ public sealed class AscLoadTests : IAsyncDisposable
         _bench.Cms.File(file, Files.Zip(
             ($"508-Version-{month[..3]}-{year}-ASC-AA.csv", AscSourceTests.Surgical($"G0105,**,Synthetic,Y,A2,1,${rate}")),
             ($"508-Version-{month[..3]}-{year}-ASC-BB.csv", AscSourceTests.Ancillary("J1100,,Synthetic,,K2,0.01,$0.69 ,")),
+            ($"508-Version-{month[..3]}-{year}-ASC-FF.csv", AscSourceTests.Devices("G0105,,Synthetic,A2,5311,10%,$300.00,10%,$12.34")),
             ("padding", new byte[100_000])));
     }
 

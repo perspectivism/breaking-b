@@ -102,6 +102,7 @@ public sealed class MappedFile
         LevelOneRowsDropped = 0;
         DentalRows = 0;
         var placeholder = _mapping.Placeholder is null ? null : WholeName(_mapping.Placeholder);
+        var marks = _mapping.UnnamedMarks is null ? null : WholeName(_mapping.UnnamedMarks);
         var seen = _mapping.RepeatedRowsOnce ? new HashSet<string>(StringComparer.Ordinal) : null;
         var unlabeled = false;
         foreach (var (row, cells) in Records())
@@ -147,7 +148,7 @@ public sealed class MappedFile
                 }
             }
 
-            if (_mapping.Format != MappedFormat.Fixed && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i])))
+            if (_mapping.Format != MappedFormat.Fixed && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i]) && marks?.IsMatch(cells[i].Trim()) != true))
             {
                 throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }

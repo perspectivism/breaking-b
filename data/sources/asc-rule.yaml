@@ -1,5 +1,7 @@
 dataset: asc-rule
-version: 2
+# Version 3 reads addendum FF, the device amounts modifiers FB and FC need; releases read before lack them.
+version: 3
+readAgainBelow: 3
 title: Ambulatory surgical center payment rule rates
 # Addenda AA and BB as CMS publishes them with each year's OPPS/ASC final rule, on that rule's page, through CMS's
 # license page. They price January to March until CMS posts that quarter's own (ADR 0054). A new year's rule page is
@@ -122,3 +124,25 @@ files:
       ]
     ignoreLike:
       ['(Final )?CY \d{4} Comment Indicator', 'Final CY \d{4} +Payment Weight']
+  # Addendum FF: the device's part of each procedure's rate, which modifiers FB and FC take off (chapter 14, 40.8).
+  - table: asc_device
+    member: '\d{4} (NFRM|FR) ASC Addenda(- CY \d{4} ASC)? FF\.csv'
+    format: csv
+    dates: { linkYear: true }
+    # Note 3: an asterisk marks a temporary office-based designation, which changes no amount.
+    unnamedMarks: '\*{1,2}'
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      amount:
+        {
+          column: Device Offset Amount / Device Portion,
+          pattern: 'Final CY \d{4} +Device Offset Amount / Device Portion',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore: [Short Descriptor]
+    ignoreLike:
+      [
+        'Final CY \d{4} +(Payment Indicator|APC|APC Device Offset Percentage|OPPS Payment Rate|Device Offset Percentage)',
+      ]

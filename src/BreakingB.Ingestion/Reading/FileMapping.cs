@@ -67,6 +67,12 @@ public sealed class FileMapping
     public List<string> IgnoreIfPresent { get; init; } = [];
 
     /// <summary>
+    /// Pattern for the marks a column without a name may hold, such as an asterisk a note explains. Any other value in one is
+    /// a layout change.
+    /// </summary>
+    public string? UnnamedMarks { get; init; }
+
+    /// <summary>
     /// Whether a row that repeats an earlier one in every cell is read once, for a file known to repeat a row. Rows with
     /// one key and any other difference are still refused, and without this any repeated key is (DB-02).
     /// </summary>
@@ -96,7 +102,7 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table} ignores a blank name.");
         }
 
-        foreach (var pattern in IgnoreLike.Append(Notes).Append(Placeholder).OfType<string>())
+        foreach (var pattern in IgnoreLike.Append(Notes).Append(Placeholder).Append(UnnamedMarks).OfType<string>())
         {
             _ = Sources.SourceDefinition.Pattern(pattern);
         }
@@ -106,7 +112,7 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table} has a placeholder and no code or modifier.");
         }
 
-        if ((Spread is not null || Notes is not null || IgnoreLike.Count > 0 || IgnoreIfPresent.Count > 0) && Format == MappedFormat.Fixed)
+        if ((Spread is not null || Notes is not null || UnnamedMarks is not null || IgnoreLike.Count > 0 || IgnoreIfPresent.Count > 0) && Format == MappedFormat.Fixed)
         {
             throw new InvalidDataException($"The mapping for {Table}: spread, notes and ignoreLike are for files with column names.");
         }
@@ -147,7 +153,7 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table}: headerRows is at least 1 for a file with column names, or 0 for a separated file without them.");
         }
 
-        if (HeaderRows == 0 && (Spread is not null || Notes is not null || IgnoreLike.Count > 0 || Ignore.Count > 0 || IgnoreIfPresent.Count > 0))
+        if (HeaderRows == 0 && (Spread is not null || Notes is not null || UnnamedMarks is not null || IgnoreLike.Count > 0 || Ignore.Count > 0 || IgnoreIfPresent.Count > 0))
         {
             throw new InvalidDataException($"The mapping for {Table}: spread, notes, ignore and ignoreLike are for files with column names.");
         }

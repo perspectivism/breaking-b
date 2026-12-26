@@ -182,7 +182,7 @@ Ambulatory surgical center payment rates.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 3 |
+| Definition | version 4 |
 
 `(508-Version-[A-Za-z]{3}-\d{4}-ASC-AA|[A-Za-z]+ \d{4} ASC Addenda - Addendum AA\.\d{2}\.\d{2}\.\d{2,4})\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the quarter that the month its link names starts.
 
@@ -207,6 +207,15 @@ Not used: `Short Descriptor`.
 | `IRA-22 Adjusted Copayment` | `ira_copayment` | money | blank is missing |
 
 Not used: `Short Descriptor`, `Drug and Device Pass-Through Expiration during Calendar Year`.
+
+`(508-Version-[A-Za-z]{3}-\d{4}-ASC-FF|[A-Za-z]+ \d{4} ASC Addenda - Addendum FF\.\d{2}\.\d{2}\.\d{2,4})\.csv`, separated by commas, tabs or `|`, fills `ref.asc_device`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Device Offset Amount / Device Portion` | `amount` | money | blank is missing |
+
+Not used: `Short Descriptor`.
 
 ## asc-code-pairs
 
@@ -244,7 +253,7 @@ Ambulatory surgical center payment rule rates.
 | Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | asc |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `\d{4} (NFRM|FR) ASC Addenda(- CY \d{4} ASC)? AA\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the calendar year its link names.
 
@@ -269,6 +278,15 @@ Not used: `Short Descriptor`.
 | `IRA-22 Adjusted Copayment` | `ira_copayment` | money | blank is missing |
 
 Not used: `Short Descriptor`, `Drug and Device Pass-Through Expiration during Calendar Year`.
+
+`\d{4} (NFRM|FR) ASC Addenda(- CY \d{4} ASC)? FF\.csv`, separated by commas, tabs or `|`, fills `ref.asc_device`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Device Offset Amount / Device Portion` | `amount` | money | blank is missing |
+
+Not used: `Short Descriptor`.
 
 ## asc-wage-index
 

@@ -25,6 +25,7 @@ public sealed class AscTests
     private const string NotPaid = "C9611";
     private const string PassThrough = "C1882";
     private const string Unclassified = "J3490";
+    private const string Implant = "C9604";
     private const string NonOpioid = "C9290";
     private const string Asc = AscSystem.Setting;
 
@@ -48,6 +49,7 @@ public sealed class AscTests
         [PassThrough] = Ancillary("J7", null),
         [Unclassified] = Ancillary("K7", null),
         [NonOpioid] = Ancillary("K2", 80) with { Marks = AscRate.NonOpioid },
+        [Implant] = Surgical("J8", 2000.01m) with { Device = new(800.01m, Row("asc_device", 5)) },
     }.ToFrozenDictionary());
 
     private static readonly FrozenDictionary<string, AscWageIndex> Index = new Dictionary<string, AscWageIndex>
@@ -59,13 +61,14 @@ public sealed class AscTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "LT", "PT", "RT" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "FC", "JW", "JZ", "KX", "LT", "PT", "RT" }.Select(m => Code(m))))),
         Asc = Dataset("asc", Release(Rates)),
         Policy = new Policy(
         [
             .. Policy().Parameters.Where(p => p.Name != "screening-became-diagnostic"),
             new PolicyParameter("asc-labor-share", On("2008-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("asc-multiple-procedure", On("2008-01-01"), null, null, 0.5m, Source),
+            new PolicyParameter("asc-partial-device-credit", On("2022-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("screening-became-diagnostic", On("2023-01-01"), On("2027-01-01"), null, 0.15m, Source),
         ]),
     }.WithEmptyEdits().WithZips(Index, Urban);
@@ -395,11 +398,48 @@ public sealed class AscTests
     [Trait("Rule", "asc.quality-reporting")]
     public void What_is_not_worked_out_is_said()
     {
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Surgery, modifiers: "FB")).Show()[0]);
         Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Surgery, modifiers: "KX")).Checks, c => c.Rule == "asc.modifiers").Status);
 
         var checks = Estimate(Done(Surgery)).Checks;
         Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.quality-reporting").Status);
+    }
+
+    // Chapter 14, 40.8, and 42 CFR 416.179: a free or fully credited device takes its part off the national rate, a partial
+    // credit half of it, before the wage adjustment: (2000.01 - 800.01) x 1.1 = 1320; 2000.01 - 400.005 = 1600.005, rounded to
+    // 1600.01, x 1.1 = 1760.01. The coinsurance follows, 20 percent of 1320 = 264.
+    [Fact]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "asc.device-credit")]
+    public void A_manufacturers_credit_takes_the_device_or_half_of_it_off_a_device_intensive_procedure()
+    {
+        Assert.Equal("2200.01", Estimate(Done(Implant)).Show()[0]);
+        var free = Estimate(Done(Implant, modifiers: "FB"), DeductibleStatus.Met);
+        Assert.Equal(("1320.00", "264.00"), (free.Show()[0], free.Show()[3]));
+        Assert.Equal(CheckStatus.Checked, Assert.Single(free.Checks, c => c.Rule == "asc.modifiers").Status);
+        Assert.Equal("1760.01", Estimate(Done(Implant, modifiers: "FC")).Show()[0]);
+
+        // No other procedure has a reduced price, and one line cannot have both.
+        Assert.Equal("1100.00", Estimate(Done(Surgery, modifiers: "FB")).Show()[0]);
+        Assert.Equal(ReasonCodes.ModifiersConflict, Estimate(Done(Implant, "1", "FB", "FC")).Show()[0]);
+
+        // 40.8: the reduction comes before the multiple procedure discount: 1320 and half of 1100.
+        var two = Price(Request(Done(Implant, "1", "FB"), Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal(["1320.00", "550.00"], new[] { two.Estimate("1").Show()[1], two.Estimate("2").Show()[1] });
+    }
+
+    // 40.8: neither modifier is for a device Medicare pays on its own; which device the credit was for, the line does not say.
+    [Fact]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "asc.device-credit")]
+    public void A_credit_that_cannot_be_worked_out_is_said()
+    {
+        var beside = Price(Request(Done(Implant, "1", "FB"), Done(PassThrough, "2")), World, new AscSystem()).Requested.Estimate("1").Amounts[AmountKind.Allowed].Reason!;
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, beside.Code);
+        Assert.Contains("remove the modifier", beside.Text, StringComparison.Ordinal);
+
+        var before = World with { Asc = Dataset("asc", Release(Rates with { ReadsDevices = false })) };
+        Assert.Contains("the next check for new files", Estimate(Done(Implant, modifiers: "FC"), data: before).Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+        Assert.Equal("2200.01", Estimate(Done(Implant), data: before).Show()[0]);
     }
 
     // Chapter 14, 30 and 40.2, and 42 CFR 410.152(l)(5): no deductible, and 15 percent coinsurance through 2026, for a

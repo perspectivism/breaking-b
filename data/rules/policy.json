@@ -199,6 +199,12 @@
       "source": "cfr-416-172"
     },
     {
+      "name": "asc-partial-device-credit",
+      "from": "2022-01-01",
+      "value": 0.5,
+      "source": "opps-rule-2026"
+    },
+    {
       "name": "clfs-cost-sharing",
       "from": "2013-04-01",
       "value": 0,

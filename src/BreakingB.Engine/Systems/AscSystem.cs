@@ -14,6 +14,7 @@ public sealed class AscSystem : PaymentSystem
 
     internal const string Ancillary = "asc.ancillary";
     internal const string CostSharing = "asc.cost-sharing";
+    internal const string DeviceCredit = "asc.device-credit";
     internal const string DeviceOffset = "asc.device-offset";
     internal const string LesserOf = "asc.lesser-of";
     internal const string Modifiers = "asc.modifiers";
@@ -24,6 +25,7 @@ public sealed class AscSystem : PaymentSystem
 
     internal const string LaborShare = "asc-labor-share";
     internal const string DiscountShare = "asc-multiple-procedure";
+    internal const string PartialCreditShare = "asc-partial-device-credit";
 
     // ASC payment indicators (addendum DD1). Wage adjusted: surgical procedures, and radiology and diagnostic services.
     private static readonly FrozenSet<string> Adjusted = FrozenSet.Create("A2", "D2", "G2", "J8", "P2", "P3", "R2", "Z2", "Z3");
@@ -42,8 +44,12 @@ public sealed class AscSystem : PaymentSystem
     // No payment: an alternative code, a deleted code, or no pricing information.
     private static readonly FrozenSet<string> NotPayable = FrozenSet.Create("B5", "D5", "K5");
 
-    // The device credit modifiers (chapter 14, 40.8) and the colorectal screening modifier (chapter 18).
-    private static readonly FrozenSet<string> DeviceCredit = FrozenSet.Create("FB", "FC");
+    // A device the manufacturer gave free or with full credit, or with credit for half its cost or more (chapter 14, 40.8), on
+    // a device-intensive procedure; and the colorectal screening modifier (chapter 18).
+    private const string DeviceIntensive = "J8";
+    private const string FullCredit = "FB";
+    private const string PartialCredit = "FC";
+    private static readonly FrozenSet<string> Credits = FrozenSet.Create(FullCredit, PartialCredit);
     private const string ScreeningBecameDiagnostic = PreventiveServices.BecameDiagnostic;
 
     // The sides of a bilateral procedure, each billed on its own line and paid as a procedure (chapter 14, 40.5; NCCI
@@ -95,9 +101,9 @@ public sealed class AscSystem : PaymentSystem
         }
 
         var indicator = new TraceFact("ASC payment indicator", row.Indicator, Source(line, release, row.Row, "indicator"));
-        if (line.Line.Modifiers.FirstOrDefault(DeviceCredit.Contains) is { } credit)
+        if (Credits.All(line.Line.Modifiers.Contains))
         {
-            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"the device credit of modifier {credit}")));
+            draft.Unavailable(new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{FullCredit} and {PartialCredit}"), ("field", "modifiers")));
             return null;
         }
 
@@ -148,7 +154,48 @@ public sealed class AscSystem : PaymentSystem
             return draft.Trace.Add(WageIndex, "ASC rate for one unit, not wage adjusted", Operation.Take, [national], facts: [indicator]);
         }
 
-        return Adjust(line, draft, national, indicator);
+        return AfterCredit(line, draft, release, row, national) is { } rate ? Adjust(line, draft, rate, indicator) : null;
+    }
+
+    /// <summary>
+    /// The national rate less the device's part of it (modifier FB), or half that part (FC), before the wage adjustment, as
+    /// CMS's ASC fee schedule lists the reduced prices (42 CFR 416.179; chapter 14, 40.8). Only a device-intensive procedure
+    /// has a reduced price; on another the modifier changes nothing. Null after telling the draft why it is not known.
+    /// </summary>
+    private static TraceValue? AfterCredit(LineContext line, Draft draft, Served<AscRelease> release, AscRate row, TraceValue national)
+    {
+        if (row.Indicator != DeviceIntensive || line.Line.Modifiers.FirstOrDefault(Credits.Contains) is not { } credit)
+        {
+            return national;
+        }
+
+        if (!release.Data.ReadsDevices)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {credit} until CMS's surgical center files are read again for their device amounts, which the next check for new files does")));
+            return null;
+        }
+
+        // A device paid on its own is not in the procedure's rate, so a credit for it takes neither modifier (chapter 14, 40.8).
+        if (line.Claim.FirstOrDefault(l => l.DateOfService == line.Line.DateOfService && SameCenter(l, line.Line) && IsPassThrough(line, l.Code)) is { } device)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {credit} beside a device Medicare pays on its own ({device.Code}, line {device.Id}). If the credit was for that device, remove the modifier: CMS does not want it reported for such a device")));
+            return null;
+        }
+
+        var share = line.Data.Policy.Find(PartialCreditShare, line.Day);
+        if (row.Device is not { } part || (credit == PartialCredit && share is null))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "The device's part of the ASC rate"), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        var amount = new TraceValue("Device's part of the rate", part.Amount, Source(line, release, part.Row, "amount"));
+        if (credit == PartialCredit)
+        {
+            amount = draft.Trace.Add(DeviceCredit, "Half the device's part", Operation.Multiply, [amount, new TraceValue("Share taken for a partial credit", share!.Value, new PolicySource(share), ValueFormat.Percent)]);
+        }
+
+        return draft.Trace.Add(DeviceCredit, $"National rate after the manufacturer's credit (modifier {credit})", Operation.Subtract, [national, amount], true);
     }
 
     // Half the rate is labor-related and adjusted by the area's wage index (chapter 14, 30 and 40.2; 42 CFR 416.172(c)).
@@ -260,7 +307,7 @@ public sealed class AscSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
         var drug = RateOf(line)?.Indicator is "K2" or "N1";
-        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !Credits.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

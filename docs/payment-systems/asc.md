@@ -9,6 +9,7 @@ How Medicare Part B pays ambulatory surgical centers (ASCs) for their facility s
 - [Payment indicators](#payment-indicators)
 - [Payment](#payment)
 - [Multiple and terminated procedures](#multiple-and-terminated-procedures)
+- [Device credits](#device-credits)
 - [Pass-through devices](#pass-through-devices)
 - [Cost sharing](#cost-sharing)
 - [How Breaking B prices it](#how-breaking-b-prices-it)
@@ -39,8 +40,8 @@ Retrieved 2026-12-12; S2 read again in full, and S10 to S14, 2026-12-18.
 
 ## Release files
 
-- **Addenda (S1), quarterly.** A ZIP archive with a workbook and accessible comma-separated copies: addendum AA lists covered surgical procedures (code, CMS's asterisk marks, short descriptor, whether the multiple procedure discount applies, payment indicator, weight, national unadjusted rate), BB covered ancillary services (with a pass-through expiry and, for some drugs, an adjusted copayment), DD1 the payment indicators, and EE, FF and DD2 excluded codes, device offsets and comments. The asterisk column has no name; Breaking B reads it as the column after the code. Most rows are Level I, so a release without an accepted license drops them (CPT-09). October 2026 is a direct link; older quarters go through CMS's license page. Breaking B reads releases from 2026.
-- **Final rule rates (S7), yearly** (`asc-rule`). From 2027, each final rule's page links addenda AA and BB through CMS's license page. They price January to March until that quarter's addenda are loaded, and every such estimate says so (`asc_final_rule_rates`, [decision 0054](../adr/0054-asc-2027.md)). A new year's rule page is added as a landing page by an edit (ING-17).
+- **Addenda (S1), quarterly.** A ZIP archive with a workbook and accessible comma-separated copies: addendum AA lists covered surgical procedures (code, CMS's asterisk marks, short descriptor, whether the multiple procedure discount applies, payment indicator, weight, national unadjusted rate), BB covered ancillary services (with a pass-through expiry and, for some drugs, an adjusted copayment), DD1 the payment indicators, FF the device's part of each procedure's rate, and EE and DD2 excluded codes and comments. The asterisk column has no name; Breaking B reads it as the column after the code. Most rows are Level I, so a release without an accepted license drops them (CPT-09). October 2026 is a direct link; older quarters go through CMS's license page. Breaking B reads releases from 2026.
+- **Final rule rates (S7), yearly** (`asc-rule`). From 2027, each final rule's page links addenda AA, BB and FF through CMS's license page. They price January to March until that quarter's addenda are loaded, and every such estimate says so (`asc_final_rule_rates`, [decision 0054](../adr/0054-asc-2027.md)). A new year's rule page is added as a landing page by an edit (ING-17).
 - **Wage index (S7), yearly.** Each year's final rule page links a ZIP archive with the pre-reclassification wage index by core-based statistical area (CBSA), and a two-digit code for each state's rural areas: CBSA, name and the year's index. The 2027 archive holds ZIP files inside it, each with the same table twice; Breaking B reads a table inside a nested archive, and identical copies once. A new year's rule page is added as a landing page by an edit (ING-17). The county to CBSA crosswalk beside it gives each county's final CBSA for the year, with CMS's mark for a capped index or a transition CBSA, so a ZIP code can be placed in a CBSA ([decision 0041](../adr/0041-zip-code-areas.md)).
 - **Code pairs (S12), from January, with additions in later quarters** (`asc-code-pairs`). Each row has a device, a procedure, the share of the procedure's payment removed and the first and last dates of service. January's file has the year's pairs; a later quarter's has only the pairs it adds, and CMS posts none for a quarter without any, so a year's files are used together, once all are loaded. All go through CMS's license page. Breaking B reads them from 2026; on 2026-12-18 CMS listed none for 2027.
 
@@ -83,6 +84,20 @@ Medicare then pays 80 percent after the deductible, and the patient 20 percent (
 
 The manual ranks procedures by the lower of the charge and the ASC amount (S2, 40.5); the regulation by the highest national unadjusted rate (S4 (e)). Breaking B follows the manual, which is how contractors process claims. Current Procedural Terminology (CPT) modifiers identify the terminated cases.
 
+## Device credits
+
+When the manufacturer replaces a device free or credits its cost, the center reports it on the procedure's line, and Medicare pays less (S2, 40.8; S6, the adjustment for no cost, full credit and partial credit devices):
+
+| Modifier | Meaning | Taken off the national rate |
+| --- | --- | --- |
+| FB | Device free, or with full credit | The device's part of the rate, from addendum FF |
+| FC | Credit of 50 percent or more of the device's cost, but not all | Half the device's part |
+
+- **Device-intensive procedures only** (indicator J8), the ones CMS lists reduced prices for. On any other procedure the modifiers change nothing.
+- **Order:** the reduced rate is rounded to the cent, then wage adjusted. The charge, the multiple procedure discount and the patient's 20 percent follow from the reduced amount.
+- **No estimate:** a line with both modifiers, and one beside a separately paid device (J7). CMS does not want the modifiers for a credit on such a device, and the line does not say which device the credit was for.
+- Addenda loaded before Breaking B read addendum FF are read again at the next check for new files. Until then, a line that needs it has no estimate.
+
 ## Pass-through devices
 
 A device with indicator J7 is paid on its own, at the contractor's price, so the payment for the procedure it is used in is cut by the share the code pair file (S12) gives for the two (S2, 40.7). The device's own payment does not change.
@@ -112,16 +127,16 @@ See [decision 0056](../adr/0056-asc-device-cut.md).
 - **Drugs:** in the ASC setting, a drug the addenda list is paid to the ASC (S2, 40), so it gets the ASC estimate alone, not a Part B drug estimate as well. Without the addenda for the date, whether they list it is unknown, so the line has the ASC estimate, which says what is missing, and no Part B drug price in its place.
 - **Supplied rates and web lookup:** ASC rates have no facility or non-facility setting, so a rate supplied for an ASC line, such as one for a contractor-priced device, has none. A rate typed for the physician fee schedule on an ASC line is its facility rate. A web lookup for an ASC line asks for the physician's facility amount, or an amount without a setting for any other payment system's rate.
 - **Coding edits:** an ASC's lines are checked against the National Correct Coding Initiative (NCCI) practitioner tables (S10, S11), with the ASC's other lines only, since the practitioner is another provider. Medically unlikely edits for surgery assume one unit for both sides (S14), while an ASC bills two, and no source read says how the edit then counts them: units above a limit but no more than twice it are left undetermined, not denied ([coding edits](coding-edits.md)).
-- **Not applied, and said so on the estimate:** quality reporting (assumed met), payment rules for Level II modifiers other than LT, PT, RT, JW and JZ (checked on a drug with payment indicator K2 as for [Part B drugs](part-b-drugs.md#units-and-discarded-drugs), and needing no check on a packaged one, N1), and the device credit of modifiers FB and FC (S2, 40.8), which leaves the line unpriced. A line with a Level I modifier is unpriced, as in every system without a confirmed rule ([decision 0021](../adr/0021-payment-modifiers.md)), except the one for a distinct service: like XE, XP, XS and XU, it answers a [code pair edit](coding-edits.md) and changes no rate. It does not say that the procedures were in different sessions, so the discount follows the session labels.
+- **Not applied, and said so on the estimate:** quality reporting (assumed met), payment rules for Level II modifiers other than FB, FC, LT, PT, RT, JW and JZ (checked on a drug with payment indicator K2 as for [Part B drugs](part-b-drugs.md#units-and-discarded-drugs), and needing no check on a packaged one, N1). A line with a Level I modifier is unpriced, as in every system without a confirmed rule ([decision 0021](../adr/0021-payment-modifiers.md)), except the one for a distinct service: like XE, XP, XS and XU, it answers a [code pair edit](coding-edits.md) and changes no rate. It does not say that the procedures were in different sessions, so the discount follows the session labels.
 - **Channels:** the worksheet, the Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server. Bulk jobs do not price ASC lines: a comma-separated values (CSV) file has no setting column, and an 837P line's place of service is not mapped to the ASC setting ([bulk pricing](../bulk-and-edi.md#which-zip-code-prices-a-line)).
 
 ## Validation
 
-The local licensed tier loads the October 2026 addenda under an accepted license, with the 2026 and 2027 wage indexes, and prices every row without a modifier of First Coast's October 2026 Florida ASC schedule (S8) at its CBSA: all 416 match (`AscLicensedTests`). They cover indicators G2, J8 and S2. First Coast's terms keep the comparison local, and most rows are Level I, so nothing from it is committed ([testing](../specification/testing.md)). For 2027, before any contractor's amounts exist, the same tier prices all 4,923 rows of the final rule's addenda that have a relative weight: each pays its weight times the conversion factor the rule's text states, $57.721 (S9), wage adjusted. It also checks that every share above zero in the January 2026 code pair file equals the procedure's device portion in addendum FF divided by its rate in addendum AA. No contractor's amount for a procedure beside a pass-through device was found to compare with. Synthetic engine tests cover each rule with made-up rates (`AscTests`).
+The local licensed tier loads the October 2026 addenda under an accepted license, with the 2026 and 2027 wage indexes, and prices every row without a modifier of First Coast's October 2026 Florida ASC schedule (S8) at its CBSA: all 416 match (`AscLicensedTests`), and so do the reduced prices the schedule lists for modifiers FB and FC, on 78 of those rows. They cover indicators G2, J8 and S2. First Coast's terms keep the comparison local, and most rows are Level I, so nothing from it is committed ([testing](../specification/testing.md)). For 2027, before any contractor's amounts exist, the same tier prices all 4,923 rows of the final rule's addenda that have a relative weight: each pays its weight times the conversion factor the rule's text states, $57.721 (S9), wage adjusted. It also checks that every share above zero in the January 2026 code pair file equals the procedure's device portion in addendum FF divided by its rate in addendum AA. No contractor's amount for a procedure beside a pass-through device was found to compare with. Synthetic engine tests cover each rule with made-up rates (`AscTests`).
 
 ## Open questions
 
-Tracked in [open items](../open-items.md), 66, 68 to 71 and 98: ASC lines in bulk jobs, non-opioid alternatives and indicator L6, the device credit and terminated procedures, reading each year's final rule, the multiple procedure ranking, Connecticut ZIP codes, and the 2027 code pairs.
+Tracked in [open items](../open-items.md), 66, 68 to 71 and 98: ASC lines in bulk jobs, non-opioid alternatives and indicator L6, terminated procedures, reading each year's final rule, the multiple procedure ranking, Connecticut ZIP codes, and the 2027 code pairs.
 
 ## Related
 

@@ -1,5 +1,7 @@
 dataset: asc
-version: 3
+# Version 4 reads addendum FF, the device amounts modifiers FB and FC need; releases read before lack them.
+version: 4
+readAgainBelow: 4
 title: Ambulatory surgical center payment rates
 landingPages:
   - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
@@ -123,3 +125,25 @@ files:
         Drug and Device Pass-Through Expiration during Calendar Year,
       ]
     ignoreLike: ['[A-Za-z]+ \d{4} +Payment Weight']
+  # Addendum FF: the device's part of each procedure's rate, which modifiers FB and FC take off (chapter 14, 40.8).
+  - table: asc_device
+    member: '(508-Version-[A-Za-z]{3}-\d{4}-ASC-FF|[A-Za-z]+ \d{4} ASC Addenda - Addendum FF\.\d{2}\.\d{2}\.\d{2,4})\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    # Note 3: an asterisk marks a temporary office-based designation, which changes no amount.
+    unnamedMarks: '\*{1,2}'
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      amount:
+        {
+          column: Device Offset Amount / Device Portion,
+          pattern: '[A-Za-z]+ \d{4} +Device Offset Amount / Device Portion',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore: [Short Descriptor]
+    ignoreLike:
+      [
+        '[A-Za-z]+ \d{4} +(Payment Indicator|APC|APC Device Offset Percentage|OPPS Payment Rate|Device Offset Percentage)',
+      ]

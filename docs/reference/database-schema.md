@@ -714,6 +714,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((mark = ANY (ARRAY['none'::text, 'capped'::text, 'transition'::text, 'no_rural_area'::text])))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
+### ref.asc_device
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `amount` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((amount >= (0)::numeric))`
+
 ### ref.asc_wage_index
 
 | Column | Type | Required | Default |

@@ -10,13 +10,22 @@ namespace BreakingB.Engine;
 /// <param name="IraCopayment">The copayment the Inflation Reduction Act lowers, for a drug that has one.</param>
 public sealed record AscRate(bool Surgical, string Indicator, string Marks, decimal? Rate, bool Discounted, decimal? IraCopayment, FileRow Row)
 {
+    /// <summary>The device's part of the rate (addendum FF); null where CMS lists none, and in a release loaded without them.</summary>
+    public AscDevicePart? Device { get; init; }
+
     public const string Preventive = "preventive";
     public const string NonOpioid = "non_opioid";
 }
 
+/// <summary>The device's part of a surgical procedure's national rate.</summary>
+public sealed record AscDevicePart(decimal Amount, FileRow Row);
+
 /// <summary>One quarter's ASC addenda.</summary>
 public sealed record AscRelease(FrozenDictionary<string, AscRate> Rates)
 {
+    /// <summary>Whether addendum FF was read with it; a release loaded by an earlier version of Breaking B lacks it until it is read again.</summary>
+    public bool ReadsDevices { get; init; } = true;
+
     public AscRate? Find(string code) => Rates.GetValueOrDefault(code);
 }
 

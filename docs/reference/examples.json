@@ -7540,7 +7540,7 @@
           {
             "dataset": "asc",
             "title": "Ambulatory surgical center payment rates",
-            "version": 3,
+            "version": 4,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7564,7 +7564,7 @@
           {
             "dataset": "asc-rule",
             "title": "Ambulatory surgical center payment rule rates",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8000,7 +8000,7 @@
           {
             "dataset": "asc",
             "title": "Ambulatory surgical center payment rates",
-            "version": 3,
+            "version": 4,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8024,7 +8024,7 @@
           {
             "dataset": "asc-rule",
             "title": "Ambulatory surgical center payment rule rates",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
