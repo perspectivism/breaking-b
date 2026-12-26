@@ -83,7 +83,14 @@
   gap: 0 var(--space-4);
 
   .claim {
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .shares {
+    flex: none;
+    width: min(100%, 22rem);
   }
 }
 

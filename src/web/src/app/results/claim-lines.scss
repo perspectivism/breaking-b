@@ -1,0 +1,147 @@
+:host {
+  display: block;
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  container-type: inline-size;
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--font-size-large);
+}
+
+.hint {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+// The columns keep their widths whatever the amounts, so an answer changes numbers and moves nothing (RES-06).
+table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+th,
+td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+
+  &:first-child {
+    padding-inline-start: 0;
+  }
+
+  &:last-child {
+    padding-inline-end: 0;
+  }
+}
+
+thead th {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+
+  &:first-child {
+    width: 3.25rem;
+  }
+
+  &:nth-child(2) {
+    width: 26%;
+  }
+
+  &:last-child {
+    width: 13rem;
+  }
+}
+
+tbody th {
+  font-weight: 400;
+}
+
+tfoot :is(th, td) {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.part-of {
+  white-space: nowrap;
+}
+
+.code,
+.to-line {
+  font-family: var(--font-mono);
+}
+
+.under {
+  display: none;
+}
+
+.part {
+  display: block;
+  font-size: var(--font-size-small);
+}
+
+// Three columns on a phone. A range takes two lines there, as many as its row and the total have anyway, so an answer
+// still moves nothing.
+@container (width < 30rem) {
+  .from {
+    display: none;
+  }
+
+  .under {
+    display: block;
+    font-size: var(--font-size-small);
+  }
+
+  :is(th, td) {
+    padding-inline: var(--space-1) 0;
+  }
+
+  thead th {
+    &:first-child {
+      width: 2.25rem;
+    }
+
+    &:nth-child(2) {
+      width: auto;
+    }
+
+    &:last-child {
+      width: 6.25rem;
+    }
+  }
+
+  tfoot tr {
+    height: 3.5rem;
+  }
+
+  tfoot .part-of:not(:only-child) {
+    font-size: var(--font-size-small);
+  }
+}
+
+.under,
+.part,
+.none {
+  color: var(--color-text-secondary);
+}
+
+.more {
+  margin-top: var(--space-2);
+}
+
+@media screen {
+  .rest {
+    display: none;
+  }
+}
+
+@media print {
+  .to-line {
+    color: inherit;
+    text-decoration: none;
+  }
+}

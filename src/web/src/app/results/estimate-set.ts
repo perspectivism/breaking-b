@@ -18,6 +18,7 @@ import { Term } from '../shared/term';
 import { GlossaryService } from '../core/glossary';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { BreakdownBar } from './breakdown-bar';
+import { ClaimLines } from './claim-lines';
 import { ClaimTotals } from './claim-totals';
 import { Coverage } from './coverage';
 import { LineResult } from './line-result';
@@ -28,6 +29,7 @@ import {
   amountText,
   attention,
   bars,
+  type Claim,
   claims,
   dataText,
   dollars,
@@ -43,7 +45,6 @@ import {
   ownLabels,
   hospitalPaidText,
   partial,
-  partText,
   rateName,
   reduces,
   sharedLabels,
@@ -79,7 +80,16 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-estimate-set',
-  imports: [BreakdownBar, ClaimTotals, Coverage, LineResult, NgTemplateOutlet, Status, Term],
+  imports: [
+    BreakdownBar,
+    ClaimLines,
+    ClaimTotals,
+    Coverage,
+    LineResult,
+    NgTemplateOutlet,
+    Status,
+    Term,
+  ],
   styleUrl: './estimate-set.scss',
   template: `
     <!-- The claim's total first, since the page comes to rest here after Price claim (WS-07, WS-09). -->
@@ -176,31 +186,44 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         }
       </section>
     }
+    <!-- One claim line by line, before the same amounts by fee schedule. -->
+    @if (listed() && !apart()) {
+      <app-claim-lines [claim]="claims()[0]" [lines]="lines()" [prefix]="prefix()" />
+    }
     <!-- What the parts below are, and how to open the folded ones. -->
     @if (breakdown(); as title) {
+      <ng-container
+        [ngTemplateOutlet]="parts"
+        [ngTemplateOutletContext]="{ $implicit: title, of: systems().length }"
+      />
+    }
+    <ng-template #parts let-title let-of="of">
       <div class="breakdown">
         <h3>{{ title }}</h3>
         @if (accordion()) {
           <p class="hint screen-only">
-            Select {{ systems().length > 1 ? 'a fee schedule' : 'an amount' }} to open or close it.
+            Select {{ of > 1 ? 'a fee schedule' : 'an amount' }} to open or close it.
           </p>
         }
       </div>
-    }
+    </ng-template>
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). Where a facility and a
       clinician are each paid, under the claim they are on (PS-04). -->
     <div [class.columns]="beside()">
       @for (claim of claims(); track claim.key) {
         <div class="on-claim">
           @if (apart()) {
-            <div class="breakdown">
-              <h3>{{ claim.name }}</h3>
-              <p class="hint">{{ lineNames(claim.lines) }}</p>
-            </div>
+            <app-claim-lines [claim]="claim" [lines]="lines()" [prefix]="prefix()" />
+            @if (claim.groups.length > 1) {
+              <ng-container
+                [ngTemplateOutlet]="parts"
+                [ngTemplateOutletContext]="{ $implicit: 'Breakdown by fee schedule', of: 2 }"
+              />
+            }
           }
-          <div class="systems" [class.several]="claim.groups.length > 1 && !accordion()">
+          <div class="systems" [class.several]="claim.groups.length > 1 && !folds(claim)">
             @for (group of claim.groups; track group.slot) {
-              @if (accordion()) {
+              @if (folds(claim)) {
                 <details class="group" [open]="$first">
                   <summary>
                     <ng-container
@@ -269,9 +292,6 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       @let items = attention(group);
       @let drawn = bars(group);
       @if (hospitalPaidText(group); as text) {
-        <p class="paid-to">{{ text }}</p>
-      }
-      @if (partText(group); as text) {
         <p class="paid-to">{{ text }}</p>
       }
       <div class="first">
@@ -525,7 +545,6 @@ export class EstimateSet {
   protected readonly sharedLabels = sharedLabels;
   protected readonly partial = partial;
   protected readonly hospitalPaidText = hospitalPaidText;
-  protected readonly partText = partText;
   protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
@@ -545,6 +564,8 @@ export class EstimateSet {
   /** The claims the lines are paid on, each with what it comes to: one, or one for each payee (PS-04). */
   protected readonly claims = computed(() => claims(this.lines(), this.totals()));
   protected readonly apart = computed(() => this.claims().length > 1);
+  /** Whether there are lines to list: one line's amounts are already below its total. */
+  protected readonly listed = computed(() => this.lines().length > 1 && this.groups().length > 0);
   /** Whether the claims have room beside each other: one fee schedule in each. */
   protected readonly beside = computed(
     () => this.apart() && !this.accordion() && this.claims().every((c) => c.groups.length === 1),
@@ -552,21 +573,29 @@ export class EstimateSet {
 
   protected readonly systems = computed(() => [...new Set(this.groups().map((g) => g.system))]);
 
-  /** What several parts are: the claim's fee schedules, or one's amounts for each answer; empty for one part. */
+  /**
+   * What several parts of one claim are: its fee schedules, or one's amounts for each answer; empty for one part, and
+   * for several claims, which each say it under their lines.
+   */
   protected readonly breakdown = computed(() =>
-    this.systems().length > 1
-      ? this.apart()
-        ? 'What is on each claim'
-        : 'Breakdown by fee schedule'
-      : this.groups().length > 1
-        ? 'The amount for each answer'
-        : '',
+    this.apart()
+      ? ''
+      : this.systems().length > 1
+        ? 'Breakdown by fee schedule'
+        : this.groups().length > 1
+          ? 'The amount for each answer'
+          : '',
   );
 
   /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02); so do more than two anywhere. */
   protected readonly accordion = computed(
     () => (this.narrow() && this.groups().length > 1) || this.groups().length > 2,
   );
+
+  /** A claim's only fee schedule has nothing to take turns with. */
+  protected folds(claim: Claim): boolean {
+    return this.accordion() && claim.groups.length > 1;
+  }
 
   /** What the claim leaves open, so that the estimate has an amount for each answer. */
   protected readonly open = computed(() => {

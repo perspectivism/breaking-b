@@ -32,7 +32,7 @@ import { sourceText } from '../shared/source-text';
     @let l = line();
     @let e = estimate();
     <article [attr.aria-labelledby]="key() + '-heading'">
-      <h3 [id]="key() + '-heading'">
+      <h3 [id]="key() + '-heading'" tabindex="-1">
         Line {{ l.id }} <span class="code">{{ l.input.code }}</span>
         @for (m of l.input.modifiers ?? []; track $index) {
           <span class="code">{{ m }}</span>

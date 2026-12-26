@@ -537,6 +537,62 @@ export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[
   });
 }
 
+/** One line of a claim, as a remittance lists it: what it is priced from and what Medicare allows for it. */
+export interface ClaimLine {
+  readonly key: string;
+  readonly line: string;
+  readonly code: string;
+  readonly modifiers: readonly string[];
+  /** Which part of a test it is, where a facility and a clinician each bill one; empty otherwise. */
+  readonly part: string;
+  /** The payment system, and the first of its groups the line is in; empty for a line with no estimate. */
+  readonly system: string;
+  readonly group: string;
+  /** Null for a line with no amount. */
+  readonly allowed: Span | null;
+}
+
+/** A claim's lines in the order entered, a line that two payment systems pay once for each; they add up to its total. */
+export function claimLines(claim: Claim, lines: readonly Line[]): ClaimLine[] {
+  return lines
+    .filter((l) => claim.lines.includes(l.id))
+    .flatMap((line) => {
+      const of = {
+        line: line.id,
+        code: line.input.code ?? '',
+        modifiers: line.input.modifiers ?? [],
+      };
+      const found = new Map<string, { group: string; estimate: Estimate; values: bigint[] }>();
+      for (const group of claim.groups) {
+        for (const { estimate } of group.entries.filter((e) => e.line.id === line.id)) {
+          const row = found.get(group.system) ?? { group: group.key, estimate, values: [] };
+          const { allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+          const value = cents(allowed?.value);
+          found.set(group.system, {
+            ...row,
+            values: value === null ? row.values : [...row.values, value],
+          });
+        }
+      }
+      return found.size === 0
+        ? [{ ...of, key: line.id, part: '', system: '', group: '', allowed: null }]
+        : [...found].map(([system, row]) => ({
+            ...of,
+            key: `${line.id}|${system}`,
+            part: partName(row.estimate),
+            system,
+            group: row.group,
+            allowed: row.values.length > 0 ? span(row.values) : null,
+          }));
+    });
+}
+
+// A test that a facility and a clinician each bill a part of: the test itself, and reading its results.
+function partName(estimate: Estimate): string {
+  const has = (reason: string) => estimate.facts.defaults.some((d) => d.reason === reason);
+  return has(testOnly) ? 'The test itself' : has(readingOnly) ? 'Reading the results' : '';
+}
+
 function claimName(payee: string | null, lines: readonly Line[]): string {
   switch (payee) {
     case 'facility':
@@ -604,28 +660,6 @@ export function hospitalPaidText(group: Group): string {
 // A test that a facility and a clinician each bill a part of: the test itself, and reading its results.
 const testOnly = 'technical_component_only';
 const readingOnly = 'professional_component_only';
-
-/** Which part of a test the group's amounts are for, where a facility and a clinician each bill one; empty otherwise (PS-04). */
-export function partText(group: Group): string {
-  const reading = group.payee === 'clinician';
-  const ids = linesWith(group, reading ? readingOnly : testOnly);
-  if (ids.length === 0) {
-    return '';
-  }
-  const one = ids.length === 1;
-  const what =
-    ids.length === linesWith(group).length
-      ? one
-        ? 'This amount is'
-        : 'These amounts are'
-      : `The ${one ? 'amount' : 'amounts'} for ${lineNames(ids).toLowerCase()} ${one ? 'is' : 'are'}`;
-  const facility = group.entries.some((e) => e.line.input.setting === 'asc')
-    ? 'surgery center'
-    : 'hospital';
-  return reading
-    ? `${what} for reading the results only. The ${facility} is paid for the test itself.`
-    : `${what} for the test itself. The clinician bills for reading the results.`;
-}
 
 /** The group's lines, or those whose estimate has a label. */
 function linesWith(group: Group, reason?: string): string[] {
@@ -704,10 +738,7 @@ export function facts(group: Group): Facts {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
     geography: unique(group.entries.map((e) => placeOf(e.estimate))),
-    // What an amount is part of is said above it (partText).
-    defaults: [...defaults.values()].filter(
-      (d) => ![unknownDeductible, testOnly, readingOnly].includes(d.reason),
-    ),
+    defaults: [...defaults.values()].filter((d) => d.reason !== unknownDeductible),
     deductible: defaults.get(unknownDeductible) ?? null,
   };
 }

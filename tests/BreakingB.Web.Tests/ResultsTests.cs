@@ -804,14 +804,25 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
             var lines = results.Locator(".on-claim");
             await Expect(lines).ToHaveCountAsync(2);
-            await Expect(lines.Nth(0)).ToContainTextAsync("Lines 1, 2 and 3");
+            var listed = page.GetByRole(AriaRole.Table, new() { Name = "Hospital’s claim, line by line" }).GetByRole(AriaRole.Row);
+            await Expect(listed).ToHaveCountAsync(5);
+            await Expect(listed.Filter(new() { HasText = TestWorld.Therapy })).ToContainTextAsync("Physician fee schedule");
+            await Expect(listed.Filter(new() { HasText = TestWorld.Therapy })).ToContainTextAsync("$30.00");
+            await Expect(listed.Last).ToContainTextAsync("$180.00");
+            await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Clinician’s claim, line by line" }).GetByRole(AriaRole.Row)).ToHaveCountAsync(3);
             await Expect(lines.Nth(0).Locator(".group")).ToHaveCountAsync(2);
             await Expect(lines.Nth(0)).ToContainTextAsync("Paid to the hospital");
             await Expect(lines.Nth(1)).Not.ToContainTextAsync("Paid to the hospital");
+
+            // A code opens the fee schedule its line is folded in, and leads to it.
             var therapy = lines.Nth(0).Locator(".group").Filter(new() { HasText = "Physician fee schedule" });
-            await therapy.Locator("summary").First.ClickAsync();
+            await Expect(therapy).Not.ToHaveAttributeAsync("open", string.Empty);
+            await listed.GetByRole(AriaRole.Button, new() { Name = $"{TestWorld.Therapy} details of line 3" }).ClickAsync();
+            await Expect(therapy).ToHaveAttributeAsync("open", string.Empty);
+            await Expect(therapy.GetByRole(AriaRole.Heading, new() { Name = $"Line 3 {TestWorld.Therapy}" })).ToBeFocusedAsync();
+            await Expect(therapy.GetByRole(AriaRole.Heading, new() { Name = $"Line 3 {TestWorld.Therapy}" })).ToBeInViewportAsync();
             await Expect(therapy.GetByText("Medicare uses the physician fee schedule to price this service for hospitals too. The hospital bills it and is paid this amount; the clinician is not.")).ToBeVisibleAsync();
-            await Expect(lines.Nth(1).Locator(".breakdown")).ToContainTextAsync("Line 1");
+            await Expect(results).Not.ToContainTextAsync("The amount for each answer");
             await Expect(lines.Nth(1).Locator("app-line-result")).ToHaveCountAsync(1);
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
@@ -827,6 +838,53 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         {
             web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
         }
+    }
+
+    // A claim of many lines lists the first ten, with the total of all, and the rest when asked; paper has every one. A line
+    // with no estimate is in the list too, and its code leads to the reason.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_long_claim_is_listed_line_by_line(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        for (var line = 1; line <= 12; line++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel($"Line {line} code").FillAsync(line == 12 ? Unpriced : Cane);
+            await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            if (line < 12)
+            {
+                await page.GetByLabel($"Line {line} modifiers", new() { Exact = false }).FillAsync("NU");
+            }
+        }
+
+        await page.Locator("#price").ClickAsync();
+        var table = page.GetByRole(AriaRole.Table, new() { Name = "The claim, line by line" });
+        var rows = table.Locator("tbody").GetByRole(AriaRole.Row);
+        await Expect(rows).ToHaveCountAsync(10);
+        await Expect(rows.First).ToContainTextAsync("$100.00");
+        await Expect(table.Locator("tfoot")).ToHaveTextAsync(new Regex(@"^\s*Total of all 12 lines\s*\$1,100\.00\s*$"));
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator("app-claim-lines").ScreenshotAsync(new() { Path = Path.Combine(folder, $"long-{width}.png") });
+            await page.PdfAsync(new() { Path = Path.Combine(folder, $"long-{width}.pdf"), Format = "Letter" });
+        }
+
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        await Expect(rows).ToHaveCountAsync(12);
+        await Expect(rows.First).ToContainTextAsync(Cane);
+        await page.EmulateMediaAsync(new() { Media = Media.Screen });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show all 12" }).ClickAsync();
+        await Expect(rows).ToHaveCountAsync(12);
+        await Expect(rows.Last).ToContainTextAsync("No estimate");
+        await rows.Last.GetByRole(AriaRole.Button).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = $"Line 12 {Unpriced}" })).ToBeFocusedAsync();
     }
 
     // Of a test the physician fee schedule pays both sides for, each claim has its part and says which: the test itself,
@@ -860,8 +918,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(claims).ToHaveCountAsync(2);
             await Expect(claims.Nth(0)).ToContainTextAsync("$90.00");
             await Expect(claims.Nth(1)).ToContainTextAsync("$60.00");
-            await Expect(claims.Nth(0).GetByText("This amount is for the test itself. The clinician bills for reading the results.")).ToBeVisibleAsync();
-            await Expect(claims.Nth(1).GetByText("This amount is for reading the results only. The hospital is paid for the test itself.")).ToBeVisibleAsync();
+            await Expect(claims.Nth(0).GetByRole(AriaRole.Table).GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("The test itself");
+            await Expect(claims.Nth(1).GetByRole(AriaRole.Table).GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("Reading the results");
             await Expect(results).Not.ToContainTextAsync("$150.00");
             await Expect(results).Not.ToContainTextAsync("the clinician is not");
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");

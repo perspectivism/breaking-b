@@ -769,7 +769,7 @@ ul.tabs {
   header.bar,
   .banner,
   .note[role="status"],
-  button:not(.term, .value, .box, .box button, .bar, .mono),
+  button:not(.term, .value, .box, .box button, .bar, .mono, .to-line),
   .screen-only,
   app-price-panel,
   app-to-top,
@@ -825,6 +825,7 @@ ul.tabs {
   .bar,
   .field,
   .line,
+  dd,
   tr {
     break-inside: avoid;
   }

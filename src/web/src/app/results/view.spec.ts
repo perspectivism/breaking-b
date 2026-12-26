@@ -7,6 +7,7 @@ import {
   bars,
   calculation,
   cents,
+  claimLines,
   claims,
   claimsText,
   claimTotal,
@@ -21,7 +22,6 @@ import {
   numbers,
   linesOf,
   partial,
-  partText,
   percent,
   pricedOnly,
   rateText,
@@ -341,20 +341,57 @@ describe('The estimated total of a claim (WS-09)', () => {
       ])[0];
     const reading = part('1', 'clinician', 'professional_component_only');
     const test = part('1', 'facility', 'technical_component_only');
-    expect(partText(only(reading))).toBe(
-      'This amount is for reading the results only. The hospital is paid for the test itself.',
-    );
-    expect(partText(only(reading, part('2', 'clinician')))).toBe(
-      'The amount for line 1 is for reading the results only. The hospital is paid for the test itself.',
-    );
-    expect(partText(only(test))).toBe(
-      'This amount is for the test itself. The clinician bills for reading the results.',
-    );
-    expect(partText(only(part('1', 'clinician')))).toBe('');
-    expect(facts(only(test)).defaults).toEqual([]);
+    const rows = [reading, test, part('1', 'clinician')].map((line) => {
+      const [claim] = claims(
+        [line],
+        [{ ...totalOf('physician-fee-schedule', '90.00', ['1']), payee: line.estimates[0].payee }],
+      );
+      return claimLines(claim, [line])[0].part;
+    });
+    expect(rows).toEqual(['Reading the results', 'The test itself', '']);
+    expect(facts(only(test)).defaults.map((d) => d.reason)).toEqual(['technical_component_only']);
     // Only a service that is all the hospital's has no part for the clinician.
     expect(hospitalPaidText(only(test))).not.toContain('the clinician is not');
     expect(hospitalPaidText(only(part('1', 'facility')))).toContain('the clinician is not');
+  });
+
+  it('lists each claim line by line, and the lines add up to its total [PS-04]', () => {
+    const paid = (id: string, ...of: [string, string, string | null][]) => {
+      const line = lineOf(id, ...of.map(([system]) => system));
+      of.forEach(([, payee, value], i) => {
+        line.estimates[i].payee = payee;
+        line.estimates[i].amounts = {
+          allowed: {
+            ...line.estimates[i].amounts['allowed'],
+            status: value ? 'available' : 'unavailable',
+            value,
+          },
+        };
+      });
+      return line;
+    };
+    const lines = [
+      paid('1', ['opps', 'facility', '100.00'], ['physician-fee-schedule', 'clinician', '60.00']),
+      paid('2', ['physician-fee-schedule', 'facility', '30.00']),
+      paid('3', ['physician-fee-schedule', 'facility', null]),
+    ];
+    const found = claims(lines, [
+      { ...totalOf('opps', '100.00', ['1']), payee: 'facility' },
+      { ...totalOf('physician-fee-schedule', '60.00', ['1']), payee: 'clinician' },
+      { ...totalOf('physician-fee-schedule', '30.00', ['2']), payee: 'facility' },
+    ]);
+    const shown = found.map((c) =>
+      claimLines(c, lines).map((r) => [r.line, r.system, r.allowed && spanText(r.allowed)]),
+    );
+    expect(shown).toEqual([
+      [
+        ['1', 'opps', '$100.00'],
+        ['2', 'physician-fee-schedule', '$30.00'],
+        ['3', 'physician-fee-schedule', null],
+      ],
+      [['1', 'physician-fee-schedule', '$60.00']],
+    ]);
+    expect(found.map((c) => c.total && spanText(c.total.allowed))).toEqual(['$130.00', '$60.00']);
   });
 
   it('is the only claim where one payee, or none, is named', () => {
