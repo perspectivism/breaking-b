@@ -2610,6 +2610,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(lines.First).ToContainTextAsync("$100.00");
         await Expect(lines.First).Not.ToContainTextAsync("No Medicare rate");
         await Expect(lines.First).Not.ToContainTextAsync("CPT codes");
+
+        // Refused again by Price claim, it is said at the field, and not a second time under it.
+        await page.Locator("#price").ClickAsync();
+        await Expect(Code(page, 2)).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(lines.Nth(1).GetByText("CPT codes and modifiers are not enabled here.").Filter(new() { Visible = true })).ToHaveCountAsync(1);
     }
 
     // What the empty claim's text names, it does: each is a link to it, not only words about a button elsewhere.

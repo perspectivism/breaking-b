@@ -281,10 +281,13 @@ public sealed class PricingEngine
             return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
         }
 
+        var evaluated = requested.Lines.Single(l => l.Request.Id == line.Id);
+        var drafts = evaluated.Drafts.Where(d => d.System == system).ToList();
+
         // A rate for a service the facility and the clinician each bill a part of does not say whose part it is.
         if (system.Parts(context) is not [var part])
         {
-            return PhysicianSystem.PartUnknown(context);
+            return drafts.Count > 0 && drafts.All(d => d.HasBase) ? new Reason(ReasonCodes.RateNotNeeded) : PhysicianSystem.PartUnknown(context);
         }
 
         if (system.Refuses(rate, part) is { } refused)
@@ -292,8 +295,6 @@ public sealed class PricingEngine
             return refused;
         }
 
-        var evaluated = requested.Lines.Single(l => l.Request.Id == line.Id);
-        var drafts = evaluated.Drafts.Where(d => d.System == system).ToList();
         if (drafts.Any(d => d.HasBase))
         {
             return new Reason(ReasonCodes.RateNotNeeded);

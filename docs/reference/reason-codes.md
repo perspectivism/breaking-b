@@ -176,7 +176,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | The supplied rate was not used: it does not match the line. | rate | Enter |
 | `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. |  | rate |  |
 | `rate_not_traceable` | The supplied rate was not used: it cannot be traced to its source. |  | rate | Look up |
-| `rate_part_unknown` | The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier {modifiers}. | The supplied rate was not used: the line does not say which part of the test it is for. | rate | Enter |
+| `rate_part_unknown` | The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier TC if it is for the test itself, or the professional component's modifier if it is for reading the results. | The supplied rate was not used: the line does not say which part of the test it is for. | rate | Enter |
 | `rate_rules_missing` | The supplied rate was not used: {what} | The supplied rate was not used: the rules it needs are missing. | rate | Enter |
 | `reference_amount` | CMS reference amount · Medicare does not pay for this service · Reference only, excluded from Medicare totals |  | reference |  |
 | `reference_date_not_eligible` | {reference} can no longer be used for this estimate. | The reference date can no longer be used for this estimate. | amount, result | Reference date |

@@ -47,7 +47,7 @@ import { type Claim, claimsText, lineNames, spanText, totalMeans } from './view'
               } @else {
                 <p class="hint">
                   {{
-                    c.choice
+                    c.choice || asks()
                       ? 'Answer “Which one applies?” below to see what Medicare and the patient each pay.'
                       : 'What Medicare and the patient each pay is not certain yet. The reason is below.'
                   }}
@@ -69,6 +69,9 @@ export class ClaimTotals {
   readonly prefix = input.required<string>();
   /** Whether the estimate already names the lines left out of its one claim. */
   readonly said = input(false);
+
+  /** Whether “Which one applies?” is still open: another claim's answer can decide what this one's patient pays. */
+  readonly asks = input(false);
 
   protected readonly apart = computed(() => this.claims().length > 1);
   protected readonly spanText = spanText;

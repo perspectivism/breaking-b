@@ -460,6 +460,15 @@ describe('An entered deductible (ADJ-07)', () => {
       'Part B deductible for 2026: none of it paid, as entered. The lines pay it first, in date order.',
     ]);
     expect(enteredDeductibles(dates, {})).toEqual([]);
+    expect(
+      enteredDeductibles(
+        ['2026-01-02'],
+        { '2026': { status: 'notMet', remaining: '' } },
+        'hospital',
+      ),
+    ).toEqual([
+      'Part B deductible for 2026: none of it paid, as entered. The lines on the hospital’s claim pay it first, then the others, each in date order.',
+    ]);
   });
 
   it('leads Enter the deductible to the first year not entered', () => {
@@ -495,6 +504,24 @@ describe('The breakdown bar (DSN-08)', () => {
       ['medicare', '62.72', 78.4],
       ['reduction', '1.28', 1.6],
       ['patient', '16.00', 20],
+    ]);
+  });
+
+  it('counts a line the deductible does not touch in both cases', () => {
+    const [group] = groups(
+      [
+        line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')]),
+        line('2', [reduction('2.00', null)]),
+      ],
+      [
+        total('allowed', available('180.00'), ['1', '2']),
+        total('medicarePayment', scenarios('160.72', '98.00'), ['1', '2']),
+        total('patientResponsibility', scenarios('16.00', '80.00'), ['1', '2']),
+      ],
+    );
+    expect(bars(group).map((b) => b.segments.map((s) => s.value))).toEqual([
+      ['160.72', '3.28', '16.00'],
+      ['98.00', '2.00', '80.00'],
     ]);
   });
 

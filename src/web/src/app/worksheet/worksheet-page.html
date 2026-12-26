@@ -697,7 +697,9 @@
                   }
                   @if (inputs(line.key)?.unavailable; as reason) {
                     <app-status kind="muted">{{ reason.text }}</app-status>
-                  } @else if (rate?.kind === "none" && !wanting && rate.text) {
+                  } @else if (
+                    rate?.kind === "none" && !wanting && rate.text && !said(line.key, rate.text)
+                  ) {
                     <app-status kind="muted">{{ rate.text }}</app-status>
                   }
                   @if (inputs(line.key) || item(line)) {

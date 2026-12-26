@@ -1,5 +1,13 @@
 :host {
   display: block;
+
+  // On paper the estimate starts a sheet: Chrome otherwise leaves its heading alone at the foot of one, at some heights,
+  // whatever break-after says.
+  @media print {
+    &:has(app-estimate-set) {
+      break-before: page;
+    }
+  }
 }
 
 // Brought into view after Price with room above, so its focus ring shows (WS-07).

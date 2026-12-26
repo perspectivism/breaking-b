@@ -31,6 +31,7 @@ import {
   claims,
   dataText,
   dollars,
+  deductibleFirst,
   enteredDeductibles,
   facts,
   fillsText,
@@ -82,7 +83,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   styleUrl: './estimate-set.scss',
   template: `
     <!-- The claim's total first, since the page comes to rest here after Price claim (WS-07, WS-09). -->
-    <app-claim-totals [claims]="claims()" [prefix]="prefix()" [said]="pricedOnlySaid()" />
+    <app-claim-totals
+      [claims]="claims()"
+      [prefix]="prefix()"
+      [said]="pricedOnlySaid()"
+      [asks]="open().place || open().status"
+    />
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
       <p class="left-out">
@@ -270,7 +276,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       }
       <div class="first">
         <div class="summary">
-          @let entered = enteredDeductibles(f.dates, deductibles());
+          @let entered = enteredDeductibles(f.dates, deductibles(), deductibleFirst(group));
           @if (f.deductible || entered.length > 0) {
             <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read; an entered
               deductible is said there too, so the amounts it reduces are explained (ADJ-07). -->
@@ -506,6 +512,7 @@ export class EstimateSet {
   protected readonly attention = attention;
   protected readonly bars = bars;
   protected readonly facts = facts;
+  protected readonly deductibleFirst = deductibleFirst;
   protected readonly enteredDeductibles = enteredDeductibles;
   protected readonly lineNames = lineNames;
   protected readonly linesOf = linesOf;

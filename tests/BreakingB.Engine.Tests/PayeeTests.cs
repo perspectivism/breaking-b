@@ -256,8 +256,12 @@ public sealed class PayeeTests
         var refused = With(Mammogram, null).RefusedRates["1"];
         Assert.Equal(ReasonCodes.RatePartUnknown, refused.Code);
         Assert.Equal(
-            $"The supplied rate was not used: the hospital and the clinician are each paid for a part of this test. Add modifier TC if it is for the test itself, or {Reading} if it is for reading the results.",
+            "The supplied rate was not used: the hospital and the clinician are each paid for a part of this test. Add modifier TC if it is for the test itself, or the professional component's modifier if it is for reading the results.",
             refused.Text);
+
+        // With a published rate for both parts, no rate is needed, whatever the modifier.
+        var published = At(OppsSystem.Setting, Mammogram, "1") with { SuppliedRate = new SuppliedRate { Amount = 41, System = "physician-fee-schedule" } };
+        Assert.Equal(ReasonCodes.RateNotNeeded, PricingEngine.Standard.Price(Request(published), World).RefusedRates["1"].Code);
 
         // Where the OPPS pays the hospital for the test, the rate is the clinician's, for reading it.
         Assert.Contains(ReasonCodes.ProfessionalComponentOnly, Labels(Assert.Single(With(Scan, "facility").Supplied!.Line("1").Estimates, e => e.Payee == Payee.Clinician)));
@@ -327,16 +331,22 @@ public sealed class PayeeTests
         Assert.Equal(owed, Assert.Single(result.Line("2").Estimates).Amounts[AmountKind.PatientResponsibility].Show());
     }
 
-    // Not known, every line still has both cases: the hospital's visit takes the whole deductible, so what the lines after it
-    // owe is certain.
+    // Not known, only a line that some of the deductible can be left for has both cases: the hospital's visit takes all of it,
+    // so what the lines after it owe is one amount, without the note that both cases are shown.
     [Fact]
     [Trait("Req", "ADJ-07")]
-    public void An_unknown_deductible_leaves_every_line_of_both_claims_with_both_cases()
+    public void An_unknown_deductible_gives_both_cases_only_to_the_lines_it_can_reach()
     {
         var result = Priced(At(OppsSystem.Setting, Visit, "1"), At(OppsSystem.Setting, Therapy, "2", "GP"), At(OppsSystem.Setting, Mammogram, "3"));
         Assert.All(result.Lines.SelectMany(l => l.Estimates), e => Assert.Null(e.Amounts[AmountKind.MedicarePayment].Reason));
-        Assert.Equal("met 12.00, not met 12.00", result.Line("1").Estimates[1].Amounts[AmountKind.PatientResponsibility].Show());
-        Assert.Equal("met 12.00, not met 12.00", result.Line("2").Estimates[0].Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Equal("met 20.00, not met 100.00", result.Line("1").Estimates[0].Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Contains(ReasonCodes.DefaultDeductible, Labels(result.Line("1").Estimates[0]));
+        foreach (var estimate in new[] { result.Line("1").Estimates[1], result.Line("2").Estimates[0] })
+        {
+            Assert.Equal("12.00", estimate.Amounts[AmountKind.PatientResponsibility].Show());
+            Assert.DoesNotContain(ReasonCodes.DefaultDeductible, Labels(estimate));
+            Assert.Contains(ReasonCodes.DefaultDeductiblePayee, Labels(estimate));
+        }
     }
 
     // The hospital's therapy is tested against the hospital's coding edits, beside its other lines: here the visit's (NCCI

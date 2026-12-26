@@ -187,15 +187,8 @@ public sealed class PhysicianSystem : PaymentSystem
         line.Modifiers.Count > 0 && data.Physician.On(day) is { } release && line.Modifiers.Any(m => m == release.Data.Professional(line.Code) || release.Data.Find(line.Code, m) is { Pctc: "6" });
 
     /// <summary>Why a rate for a test that the facility and the clinician each bill a part of is refused: whose part it is comes from the modifier.</summary>
-    internal static Reason PartUnknown(LineContext line)
-    {
-        var reading = line.Data.Physician.On(line.Day)?.Data.Professional(line.Line.Code);
-        return new Reason(
-            ReasonCodes.RatePartUnknown,
-            ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital"),
-            ("modifiers", reading is null ? $"{TechnicalComponent} if it is for the test itself" : $"{TechnicalComponent} if it is for the test itself, or {reading} if it is for reading the results"),
-            ("field", "modifiers"));
-    }
+    internal static Reason PartUnknown(LineContext line) =>
+        new(ReasonCodes.RatePartUnknown, ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital"), ("field", "modifiers"));
 
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;

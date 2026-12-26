@@ -23,7 +23,7 @@ export function claimOf(estimate: {
     case 'clinician':
       return 'the clinician’s claim';
     case 'supplier':
-      return 'the other supplier’s claim';
+      return 'another supplier’s claim';
     default:
       return '';
   }

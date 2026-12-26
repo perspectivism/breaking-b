@@ -907,6 +907,11 @@ export class WorksheetPage {
     );
   }
 
+  /** Whether a field of the line already says this, as after Price claim refuses it. */
+  protected said(line: string, text: string): boolean {
+    return this.shown().some((p) => p.line === line && p.message === text);
+  }
+
   protected describedBy(
     field: FieldProblem['field'],
     line: string | null,

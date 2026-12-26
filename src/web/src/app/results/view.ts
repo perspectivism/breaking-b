@@ -73,13 +73,17 @@ const years = (dates: readonly string[]) => [...new Set(dates.map((d) => d.slice
 
 /**
  * What was entered for the Part B deductible of each year the dates fall in, said once above the amounts as the
- * unknown deductible is (ADJ-07). An entered balance is drawn by the lines in date order (ENG-09).
+ * unknown deductible is (ADJ-07). An entered balance is drawn by the lines in date order (ENG-09), those of a facility's
+ * claim before the others' where there are several claims (PS-04).
  */
 export function enteredDeductibles(
   dates: readonly string[],
   entered: Readonly<Record<string, Deductible>>,
+  first = '',
 ): string[] {
-  const order = 'The lines pay it first, in date order.';
+  const order = first
+    ? `The lines on the ${first}’s claim pay it first, then the others, each in date order.`
+    : 'The lines pay it first, in date order.';
   return years(dates).flatMap((year) => {
     const d = entered[year] as Deductible | undefined;
     switch (d?.status) {
@@ -95,6 +99,18 @@ export function enteredDeductibles(
         return [];
     }
   });
+}
+
+/** Whose claim takes the deductible before the others: "hospital" or "surgery center"; empty where there is one claim (PS-04). */
+export function deductibleFirst(group: Group): string {
+  const first = group.entries.filter(({ estimate }) =>
+    estimate.facts.defaults.some((d) => d.reason === 'default_deductible_payee'),
+  );
+  return first.length === 0
+    ? ''
+    : first.some(({ line }) => line.input.setting === 'asc')
+      ? 'surgery center'
+      : 'hospital';
 }
 
 /** The first year the dates fall in whose deductible was not entered, for Enter the deductible; null when none. */
@@ -776,6 +792,7 @@ export interface Segment {
 
 export interface Bar {
   readonly scenario: string | null;
+  /** "If the deductible is met"; empty for the only bar. */
   readonly name: string;
   readonly segments: readonly Segment[];
 }
@@ -825,7 +842,7 @@ export function bars(group: Group): Bar[] {
     });
     result.push({
       scenario,
-      name: scenarioName(scenario),
+      name: scenario === null ? '' : scenarioName(scenario),
       segments: [
         segment('medicare', 'Medicare pays', paid),
         segment('reduction', 'Federal cut', reduced),
@@ -903,10 +920,11 @@ function reduction(group: Group, scenario: string | null): bigint | null {
       return null;
     }
     for (const step of estimate.trace) {
+      // A line the deductible does not touch has one reduction, which counts in both cases.
       if (
         step.rule === sequestration &&
         step.operation === 'multiply' &&
-        (step.case ?? null) === scenario
+        (step.case == null || step.case === scenario)
       ) {
         const value = cents(step.result.value);
         if (value === null) {

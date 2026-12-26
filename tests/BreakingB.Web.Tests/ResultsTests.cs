@@ -938,6 +938,53 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // The hospital's claim comes to more than the patient's whole deductible, which was not entered: only its lines depend on
+    // it. The clinician's claim has one amount each for Medicare and the patient, and says nothing of two cases.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "RES-06")]
+    public async Task A_deductible_not_entered_splits_only_the_claim_it_can_reach()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync(1280);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (TestWorld.Mammogram, 1), (TestWorld.Therapy, 2), (Visit, 3) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.Locator("#price").ClickAsync();
+
+            var hospital = page.GetByRole(AriaRole.Region, new() { Name = "Hospital’s claim" });
+            var clinician = page.GetByRole(AriaRole.Region, new() { Name = "Clinician’s claim" });
+            await Expect(hospital).ToContainTextAsync("Depends on whether the patient’s Part B deductible is met.");
+            await Expect(clinician).ToContainTextAsync("$120.00");
+            await Expect(clinician).ToContainTextAsync("$94.08");
+            await Expect(clinician).ToContainTextAsync("$24.00");
+            await Expect(clinician).Not.ToContainTextAsync("deductible");
+            var claims = page.Locator("app-estimate-set .on-claim");
+            await Expect(claims.Nth(0)).ToContainTextAsync("If none of the deductible is paid");
+            await Expect(claims.Nth(1)).ToContainTextAsync("Assumes Medicare applies the deductible to the hospital's claim before anyone else's.");
+            await Expect(claims.Nth(1)).Not.ToContainTextAsync("both cases are shown");
+            await Expect(claims.Nth(1)).Not.ToContainTextAsync("If the deductible is met");
+
+            // On paper the estimate starts a sheet, so its heading is never alone at the foot of the one before.
+            await page.EmulateMediaAsync(new() { Media = Media.Print });
+            await Expect(page.Locator("app-results")).ToHaveCSSAsync("break-before", "page");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // The visit draws $60.00 or $62.00 of the balance by who the clinician is, so what the cane after it draws
     // is open: the claim's card leads to the question that decides it, and the reason names it.
     [Theory]
@@ -965,6 +1012,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.Locator("#price").ClickAsync();
 
             await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("Answer “Which one applies?” below to see what Medicare and the patient each pay.");
+            await Expect(page.Locator("app-claim-totals")).Not.ToContainTextAsync("The reason is below.");
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("How much of the deductible is left for this line depends on whether the clinician is a qualifying Alternative Payment Model participant.");
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)

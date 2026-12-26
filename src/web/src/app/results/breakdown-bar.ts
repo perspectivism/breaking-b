@@ -10,7 +10,9 @@ import { dollars, type Bar } from './view';
   styleUrl: './breakdown-bar.scss',
   template: `
     <figure>
-      <figcaption>{{ bar().name }}</figcaption>
+      @if (bar().name) {
+        <figcaption>{{ bar().name }}</figcaption>
+      }
       <div class="bar" aria-hidden="true">
         @for (s of bar().segments; track s.kind) {
           @if (s.share > 0) {

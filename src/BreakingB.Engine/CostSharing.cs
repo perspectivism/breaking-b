@@ -138,6 +138,13 @@ internal static class CostSharing
         DeductibleCase? when = null;
         if (entered.Status == DeductibleStatus.Unknown)
         {
+            if (most.Value == 0)
+            {
+                // Earlier lines take all of it, however much is left, so there is one amount, met or not.
+                Calculate(draft, allowed, share, null, null, months);
+                return [.. keys.Zip(available)];
+            }
+
             Calculate(draft, allowed, share, null, DeductibleCase.Met, months);
             when = DeductibleCase.NotMet;
         }
@@ -388,7 +395,7 @@ internal static class CostSharing
                     draft.Label(new Reason(ReasonCodes.DefaultDeductiblePayee, ("facility", draft.Line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
                 }
 
-                if (Entered(draft.Line, request).Status == DeductibleStatus.Unknown)
+                if (Entered(draft.Line, request).Status == DeductibleStatus.Unknown && draft.Medicare?.Status != AmountStatus.Available)
                 {
                     draft.Label(new Reason(ReasonCodes.DefaultDeductible, ("field", "deductible")));
                 }

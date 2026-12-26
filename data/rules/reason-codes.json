@@ -1108,7 +1108,7 @@
     },
     {
       "code": "rate_part_unknown",
-      "text": "The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier {modifiers}.",
+      "text": "The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier TC if it is for the test itself, or the professional component's modifier if it is for reading the results.",
       "summary": "The supplied rate was not used: the line does not say which part of the test it is for.",
       "appliesTo": ["rate"],
       "nextSteps": ["enterInput"]
