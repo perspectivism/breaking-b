@@ -697,11 +697,8 @@ public sealed class OppsTests
 
     [Fact]
     [Trait("Rule", "opps.modifiers")]
-    public void Device_credits_are_not_priced_and_other_modifiers_are_partly_checked()
+    public void Other_modifiers_are_partly_checked()
     {
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, modifiers: "FB")).Show()[0]);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Visit, modifiers: "PO")).Show()[0]);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Visit, modifiers: "PN")).Show()[0]);
         Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Procedure, modifiers: "KX")).Checks, c => c.Rule == "opps.modifiers").Status);
     }
 
@@ -1487,8 +1484,8 @@ public sealed class OppsTests
         var test = Price(Request(Done(LevelOne), Done(Lab, "2")), lab, new OppsSystem(), new LabSystem()).Requested.Estimate("2");
         Assert.Equal(("opps", ReasonCodes.LinkedLineUnavailable), (test.System, test.Show()[0]));
 
-        var credit = Encounter(Done(Primary, modifiers: "FB"), Done(Visit, "2"), Done(Drug, "3"));
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, credit.Estimate("1").Show()[0]);
+        var credit = Edited(Done(Primary, modifiers: Unread), Done(Visit, "2"), Done(Drug, "3"));
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, credit.Estimate("1").Show()[0]);
         Assert.Equal(ReasonCodes.LinkedLineUnavailable, credit.Estimate("2").Show()[1]);
         Assert.Equal(ReasonCodes.LinkedLineUnavailable, credit.Estimate("3").Show()[1]);
     }

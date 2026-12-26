@@ -66,6 +66,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
       "retrieved": "2026-12-12"
     },
+    "chapter-4-modifiers": {
+      "title": "Medicare Claims Processing Manual, chapter 4, 20.6.11 to 20.6.15: modifiers PO, PN, CT, FX and FY",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
+      "retrieved": "2026-12-26"
+    },
     "chapter-5": {
       "title": "Medicare Claims Processing Manual, chapter 5, 20.1",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
@@ -251,6 +256,12 @@
       "source": "insulin"
     },
     {
+      "name": "opps-computed-radiography-share",
+      "from": "2023-01-01",
+      "value": 0.9,
+      "source": "chapter-4-modifiers"
+    },
+    {
       "name": "opps-copayment-cap",
       "from": "2026-01-01",
       "until": "2027-01-01",
@@ -277,6 +288,12 @@
       "source": "opps-drug-add-on"
     },
     {
+      "name": "opps-film-xray-share",
+      "from": "2017-01-01",
+      "value": 0.8,
+      "source": "chapter-4-modifiers"
+    },
+    {
       "name": "opps-labor-share",
       "from": "2026-01-01",
       "value": 0.6,
@@ -287,6 +304,18 @@
       "from": "2008-01-01",
       "value": 0.5,
       "source": "chapter-4"
+    },
+    {
+      "name": "opps-off-campus-share",
+      "from": "2020-01-01",
+      "value": 0.4,
+      "source": "chapter-4-modifiers"
+    },
+    {
+      "name": "opps-older-scanner-share",
+      "from": "2017-01-01",
+      "value": 0.85,
+      "source": "chapter-4-modifiers"
     },
     {
       "name": "opps-remedy-offset",

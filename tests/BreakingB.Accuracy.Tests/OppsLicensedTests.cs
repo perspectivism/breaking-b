@@ -193,6 +193,73 @@ public sealed class OppsLicensedTests
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as {string.Join("; ", mismatched.Take(20))}");
     }
 
+    /// <summary>
+    /// The same files, for the modifiers of off-campus departments and older imaging equipment (MOD-03): every row paid by
+    /// APC on its own, Level I rows included, at the made-up hospital. The expected amount is the row's Addendum B Payment
+    /// Rate times CMS's share, rounded to the cent. For PN, the share is 40 percent (chapter 4, 20.6.12), or the whole rate for
+    /// a code the code editor pays in full; no estimate for radiation treatment paid through an APC no file names, or for an
+    /// emergency visit or critical care, which edit 101 returns. With PO, 40 percent for the clinic visit and drug
+    /// administration APCs, and the whole rate for the rest (20.6.11). With CT, FX and FY, 85, 80 and 90 percent for the codes
+    /// the code editor lists, and the whole rate for the rest (20.6.13 to 20.6.15). The code editor's lists are read as
+    /// Breaking B loads them, so this checks loading and the rules over every code, not CMS's own result. It reports counts
+    /// and row positions only.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "opps.off-campus")]
+    [Trait("Rule", "opps.older-imaging")]
+    public async Task Every_service_prices_at_the_share_its_off_campus_or_imaging_modifier_leaves()
+    {
+        LicensedFiles.Require(Path.Combine(Folder, Addendum), Path.Combine(Folder, CodeEditor));
+        var data = AtMadeUpHospital(await LoadAsync()) with { CodeEditor = (await LoadCodeEditorAsync()).CodeEditor };
+        string[] modifiers = ["CT", "FX", "FY", "PN", "PO"];
+        var published = data.Opps.Releases.Single().Data.Codes;
+
+        // Without addendum A, each APC takes the status indicator of a service paid under it, S where every one is conditional.
+        var groups = published.Values.Where(r => r is { Apc: not null, Rate: not null }).GroupBy(r => r.Apc!).ToFrozenDictionary(
+            g => g.Key,
+            g => new OppsApc(g.Key, "Made-up title", g.Select(r => r.Indicator).FirstOrDefault(i => i is "S" or "T" or "V") ?? "S", g.First().Rate, null, null, null, Sample.MadeUpRow));
+        data = data with { Codes = Sample.Codes(published.Keys, modifiers), OppsApc = Sample.MadeUp("opps-apc", groups) };
+        var lists = data.CodeEditor.On(Day)!.Data;
+        Assert.True(lists.ReadsModifierLists);
+
+        // A direct referral for observation (G0379) is packaged without the observation it leads to.
+        var rows = published.Where(r => r.Key != "G0379" && r.Value.Indicator is "J2" or "Q1" or "Q2" or "Q3" or "S" or "T" or "V" && r.Value.Rate is not null).ToList();
+        var mismatched = new List<string>();
+        var (ct, xray, inFull, administration, returned) = (0, 0, 0, 0, 0);
+        foreach (var (code, row) in rows)
+        {
+            var listed = lists.Code(code, Day);
+            var emergency = CodeShape.IsLevelOne(code) && row.Apc is "5021" or "5022" or "5023" or "5024" or "5025" or "5041";
+            var unsettled = code is "G0175" or "G0380" or "G0381" or "G0382" or "G0383" or "G0384";
+            var drugs = row.Apc is "5691" or "5692" or "5693" or "5694";
+            (ct, xray, inFull) = (ct + (listed?.CtScan == true ? 1 : 0), xray + (listed?.XRay == true ? 1 : 0), inFull + (listed?.OffCampusInFull == true ? 1 : 0));
+            (administration, returned) = (administration + (drugs ? 1 : 0), returned + (emergency ? 1 : 0));
+            foreach (var modifier in modifiers)
+            {
+                object expected = modifier switch
+                {
+                    "CT" => listed?.CtScan == true ? 0.85m : 1m,
+                    "FX" => listed?.XRay == true ? 0.8m : 1m,
+                    "FY" => listed?.XRay == true ? 0.9m : 1m,
+                    "PO" => code == "G0463" || drugs ? 0.4m : 1m,
+                    _ => emergency ? ReasonCodes.InputInvalid : unsettled || listed?.OtherOffCampusApc == true ? ReasonCodes.NotImplementedInRelease : listed?.OffCampusInFull == true ? 1m : 0.4m,
+                };
+                var line = new LineRequest { Id = "1", Code = code, Modifiers = [modifier], DateOfService = Day, Units = 1, Setting = OppsSystem.Setting, Ccn = Hospital };
+                var allowed = PriceAll(data, line)[0].Amounts[AmountKind.Allowed];
+                if (expected is decimal share ? allowed.Value != decimal.Round(row.Rate!.Value * share, 2, MidpointRounding.AwayFromZero) : allowed.Reason?.Code != (string)expected)
+                {
+                    mismatched.Add($"row {row.Row.Number}, {modifier}: {allowed.Reason?.Code ?? "amount differs"}");
+                }
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"OPPS modifiers: {rows.Count} rows, {ct} CT scans, {xray} X-rays, {inFull} paid in full off campus, {administration} drug administration, {returned} emergency; {mismatched.Count} differ");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count * modifiers.Length} differ, such as {string.Join("; ", mismatched.Take(20))}");
+        Assert.True(ct > 30 && xray > 300 && inFull > 0 && administration > 10 && returned > 5, $"{ct} CT scans, {xray} X-rays, {inFull} paid in full, {administration} drug administration, {returned} emergency");
+    }
+
     // A made-up hospital whose wage index is 1, which met quality reporting and is neither in addendum R nor rural, and
     // a claim no comprehensive, composite or complexity rule packages.
     private static Snapshot AtMadeUpHospital(Snapshot data) => data with

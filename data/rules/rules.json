@@ -1868,7 +1868,7 @@
       "system": "opps",
       "name": "National unadjusted OPPS rate by status indicator",
       "status": "partial",
-      "limits": "Priced in the outpatient hospital setting only. Status indicator N, and Q4 when the claim packages it, pay nothing separately; D, E1 and E2 nothing; B, C and M are not paid under the OPPS; F, H, H1 and L are paid at cost, which is not calculated; P and K1 are not priced, nor modifiers FB and FC. Until CMS's quarterly rates for January to March are loaded, the final rule's own rates price those months, with a label.",
+      "limits": "Priced in the outpatient hospital setting only. Status indicator N, and Q4 when the claim packages it, pay nothing separately; D, E1 and E2 nothing; B, C and M are not paid under the OPPS; F, H, H1 and L are paid at cost, which is not calculated; P and K1 are not priced. Until CMS's quarterly rates for January to March are loaded, the final rule's own rates price those months, with a label.",
       "evidence": "unverified",
       "sources": [
         {
@@ -2091,7 +2091,7 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b), and PT in the cost sharing; other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself (opps.cost-sharing). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
+      "limits": "CT, FX and FY are read (opps.older-imaging), and PO, PN and ER, which changes no payment (opps.off-campus). A line CMS returns the claim for has no estimate: two of ER, PN and PO, or two of CT, FX and FY (code editor edit 102), PN on an emergency visit or critical care (edit 101), and FB or FC, which hospitals replaced with value code FD in 2014. JG, TB and ND are read from 2027 (opps.drug-340b), and PT in the cost sharing; other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself (opps.cost-sharing). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {
@@ -2101,6 +2101,56 @@
         {
           "document": "jw-jz-faq",
           "section": "answers 21 and 23"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "edits 101 and 102"
+        }
+      ]
+    },
+    {
+      "id": "opps.off-campus",
+      "system": "opps",
+      "name": "40 percent of the rate in an off-campus department",
+      "status": "partial",
+      "limits": "With modifier PN (nonexcepted): every service with status indicator J1, J2, O1, Q1, Q2, Q3, S, T or V, apart from those the code editor lists as paid in full, without the quality reduction, the rural adjustment or an outlier payment, at 20 percent coinsurance without a cap. With modifier PO (excepted): the clinic visit, drug administration from 2026 and imaging without contrast from 2027, but nothing at a rural sole community hospital. Not priced: radiation treatment CMS pays a nonexcepted department through another APC; observation paid through APC 8011 for a clinic visit with PO; modifier PN at a hospital in Alaska or Hawaii from 2027, or on a Level II emergency visit, for which no source says what applies; and one composite payment for services with different department modifiers.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "20.6.11, 20.6.12, 20.6.18"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "5.24"
+        },
+        {
+          "document": "opps-rule-2027",
+          "section": "section X.A"
+        },
+        {
+          "document": "opps-pricer-2026"
+        }
+      ]
+    },
+    {
+      "id": "opps.older-imaging",
+      "system": "opps",
+      "name": "15, 20 and 10 percent less for imaging on older equipment (modifiers CT, FX and FY)",
+      "status": "partial",
+      "limits": "Only for the codes the code editor lists for the modifier; on any other code it changes nothing. A CT scan with modifier CT lowers the one payment of an imaging composite it is part of. One composite payment for X-rays with different modifiers is not priced: no source says which counts.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "20.6.13 to 20.6.15"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "5.19, 5.25"
+        },
+        {
+          "document": "opps-pricer-2026"
         }
       ]
     },

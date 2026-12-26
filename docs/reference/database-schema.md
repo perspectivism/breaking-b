@@ -989,6 +989,13 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `ct_scan` | text |  |  |
+| `film_xray` | text |  |  |
+| `section_603_exclusion` | text |  |  |
+| `section_603_override` | text |  |  |
+| `deductible_na` | text |  |  |
+| `deductible_coinsurance_na` | text |  |  |
+| `coinsurance_na` | text |  |  |
 
 - `PRIMARY KEY (release_id, code, lo_version)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
@@ -996,8 +1003,15 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((bilateral_conditional = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((bilateral_independent = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((bilateral_inherent = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((coinsurance_na = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((ct_scan = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((deductible_coinsurance_na = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((deductible_na = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((film_xray = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((hi_version >= lo_version))`
 - `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((section_603_exclusion = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((section_603_override = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((terminated_device = ANY (ARRAY['0'::text, '1'::text])))`
 
 ### ref.ioce_modifier

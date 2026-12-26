@@ -146,6 +146,13 @@ public sealed class LoadTarget
             new("bilateral_independent", ColumnKind.Text),
             new("bilateral_inherent", ColumnKind.Text),
             new("terminated_device", ColumnKind.Text),
+            new("ct_scan", ColumnKind.Text),
+            new("film_xray", ColumnKind.Text),
+            new("section_603_exclusion", ColumnKind.Text),
+            new("section_603_override", ColumnKind.Text),
+            new("deductible_na", ColumnKind.Text),
+            new("deductible_coinsurance_na", ColumnKind.Text),
+            new("coinsurance_na", ColumnKind.Text),
         ]),
         new("ioce_modifier",
         [

@@ -34,6 +34,12 @@ public sealed partial class SourceDefinition
     /// <summary>Raised with every change, so the newest of the built-in and the approved definitions wins.</summary>
     public required int Version { get; init; }
 
+    /// <summary>
+    /// A release in use that was read with an earlier version than this is read again at the next check, because the
+    /// definition now reads more of the same file.
+    /// </summary>
+    public int? ReadAgainBelow { get; init; }
+
     /// <summary>Other datasets needed to price with this one.</summary>
     public List<string> DependsOn { get; init; } = [];
 

@@ -11,6 +11,7 @@ How Medicare Part B pays hospitals for outpatient services under the Outpatient 
 - [Packaging](#packaging)
 - [Multiple procedures](#multiple-procedures)
 - [Cost sharing](#cost-sharing)
+- [Off-campus departments and older imaging equipment](#off-campus-departments-and-older-imaging-equipment)
 - [Changes in 2027](#changes-in-2027)
 - [How Breaking B prices it](#how-breaking-b-prices-it)
 - [Validation](#validation)
@@ -52,7 +53,7 @@ Retrieved 2026-12-12, and S12 to S14 on 2026-12-18.
 | `opsf` | The outpatient Provider Specific File (S5), about quarterly, in Parquet, from July 2025; each archive covers its month onward. January 2026's holds no outpatient file, so October 2025's covers those dates | Each provider's latest record: CCN, National Provider Identifier (NPI), effective and termination dates, provider type, the hospital quality indicator (`1` met or not required, blank not met), and what the wage index of a hospital the impact file leaves out is worked out from: the waiver and special payment indicators, the actual, wage index and payment CBSAs, the special wage index, the state and county codes, and the supplemental wage index and its flag, as S2 section 50.1 defines them. The CCN is kept as CMS writes it, 6 to 11 characters, though section 50.1 gives it 6 |
 | `ipps-wage-index` | Tables 3 and 4A of each IPPS final rule (S9), yearly | For a hospital the impact file leaves out: each CBSA's wage index and reclassified wage index in each state, each state's rural floor (its rural row) and imputed floor, and each county's out-migration adjustment. FY 2026's tables are the OPPS's for calendar year 2026 (S3, section II.C) |
 | `hospital-enrollments` | CMS's Hospital Enrollments (S10), monthly | The name of each enrolled hospital by CCN, for search and the estimate |
-| `ioce` | The IOCE quarterly data files (S11), quarterly; CMS serves them through its license page, so they load once an Admin accepts its terms ([ING-21](../../specs/02-application/spec.md#7-cms-data-ingestion)) | The versions and the dates each covers; each code's bilateral kind and whether it is a device-intensive procedure; and each modifier that keeps a line out of the multiple procedure discount. Each row gives the first and last version it applies to. Most code rows are Level I, so a release loaded without CPT content drops them (CPT-09) |
+| `ioce` | The IOCE quarterly data files (S11), quarterly; CMS serves them through its license page, so they load once an Admin accepts its terms ([ING-21](../../specs/02-application/spec.md#7-cms-data-ingestion)) | The versions and the dates each covers; each code's bilateral kind, whether it is a device-intensive procedure, and which [off-campus and imaging modifiers](#off-campus-departments-and-older-imaging-equipment) change its payment; and each modifier that keeps a line out of the multiple procedure discount. Each row gives the first and last version it applies to. Most code rows are Level I, so a release loaded without CPT content drops them (CPT-09) |
 
 A new year's final rule page is added as a landing page by an edit (ING-17). A new year's addenda change more than the default [publication limits](../data-pipeline.md) allow, so they wait for an Admin's approval. Dataset details are in the [dataset inventory](../reference/dataset-inventory.md).
 
@@ -75,7 +76,7 @@ From Addendum D1 and S2, 10.4 and 10.4.1:
 
 For each separately paid line (S2, 10.1.1 to 10.8; S3, sections II.E, II.H and XIV.E; S12, the same sections):
 
-1. **National rate:** Addendum B's rate for the code, or Addendum A's for the APC the claim assigns.
+1. **National rate:** Addendum B's rate for the code, or Addendum A's for the APC the claim assigns, at the share a [modifier for an off-campus department or older imaging equipment](#off-campus-departments-and-older-imaging-equipment) leaves.
 2. **Quality reporting:** a hospital whose quality indicator is blank did not meet the reporting requirements, and its rate is multiplied by the reporting ratio, 0.9805 for 2026 and 0.9804 for 2027, and rounded. This applies to SIs J1, J2, P, Q1, Q2, Q3, R, S, T, U and V, and not to New Technology APCs.
 3. **Rural sole community hospitals:** 7.1 percent more, rounded to the cent before the wage adjustment, as the OPPS Pricer computes it (S8), except SIs F, G, H, H1, K, K1 and U (S2, 10.6.1; S3, section II.E) and S1, which the Pricer leaves out (S8).
 4. **Wage adjustment:** 60 percent of the rate is labor-related and multiplied by the hospital's wage index: `rate × 0.6 × wage index + rate × 0.4`, for SIs J1, J2, O1, P, Q1, Q2, Q3, S, T and V. CMS's example for 2026: APC 5071 at $723.47 and a wage index of 1.3697 gives $883.95, or $866.71 at the reduced rate of $709.36 (S3, section II.H). For 2027: $796.21 and 1.4267 give $1,000.06, or $980.45 at $780.60 (S12, section II.H). In Alaska and Hawaii, the 40 percent also takes the [cost-of-living factor](#changes-in-2027).
@@ -137,6 +138,30 @@ From S2, 30.2, and S3, section II.I:
 - **Units** must be whole: each is one time a service was performed (S2, 20.4), and a drug's are rounded up.
 - A line paid at a composite or comprehensive APC takes Addendum A's copayment for that APC. A Q1 or Q2 line paid for one unit is one service.
 
+## Off-campus departments and older imaging equipment
+
+Each modifier leaves a share of the national rate, rounded to the cent before any other step, in the order below, as the Pricer applies them (S8, `PerformApcAdjustments2026`):
+
+| Modifier | Meaning | Rate |
+| --- | --- | --- |
+| PN | Service in a nonexcepted off-campus department, paid under the physician fee schedule (S2, 20.6.12) | 40 percent, for SIs J1, J2, O1, Q1, Q2, Q3, S, T and V |
+| PO | Service in an excepted off-campus department (S2, 20.6.11) | 40 percent for the clinic visit (G0463), for drug administration (APCs 5691 to 5694) from 2026, and for imaging without contrast (APCs 5521 to 5524, 8004, 8005 and 8007) from 2027 (S12, section X.A); otherwise in full. Always in full at a rural sole community hospital |
+| ER | Service in an off-campus emergency department (S2, 20.6.18) | In full |
+| CT | Computed tomography (CT) scan on equipment that does not meet the current standard (S2, 20.6.13) | 85 percent |
+| FX | X-ray on film (S2, 20.6.14) | 80 percent |
+| FY | X-ray by computed radiography (S2, 20.6.15) | 90 percent |
+
+- **CT, FX and FY** lower only the codes the IOCE lists for them (S11, 5.19 and 5.25). A listed scan with modifier CT lowers the one payment of the imaging composite it is part of, whichever line carries it (S11, 5.19.1).
+- **PN pays in full** what the IOCE lists: services the law excludes, preventive services, and a procedure on the date a colorectal screening became one (S11, under 5.24.1). Blood, brachytherapy sources and drugs (SIs G, K, R and U) keep their OPPS rates.
+- **PN leaves out** the quality reduction, the rural adjustment and outlier payments, and the patient pays 20 percent without the inpatient deductible as a cap (S8, `CalculateLineReimbursement2026`). The wage adjustment and the 340B remedy offset still apply.
+- **No estimate, because CMS returns the claim:** two of ER, PN and PO, or two of CT, FX and FY, on one line (S11, edit 102); PN on an emergency department visit or critical care (edit 101).
+- **No estimate, because no source settles it:** radiation treatment with PN, which CMS pays through an APC its files do not name; observation paid through APC 8011 for a clinic visit with PO; PN at a hospital in Alaska or Hawaii from 2027; PN on a Level II emergency visit; and one composite payment for services with different department or X-ray modifiers.
+- **Without the `ioce` dataset** for the date, a line that needs one of its lists has no estimate. Files loaded before Breaking B read those lists are read again at the next check for new files.
+
+On another fee schedule's line for the hospital, such as a laboratory test, PN, PO and ER change nothing (S2, 20.6.12).
+
+Hospitals stopped using the device credit modifiers FB and FC on January 1, 2014, and report the credit with value code FD (S2, 20.6.9 and 20.6.10), so a line with one has no estimate and the reason says what to do.
+
 ## Changes in 2027
 
 From S12, as [decision 0053](../adr/0053-opps-2027.md) applies it:
@@ -155,7 +180,7 @@ From S12, as [decision 0053](../adr/0053-opps-2027.md) applies it:
 - **Alaska and Hawaii** (section X.C): the hospital's cost-of-living factor, from the impact file, multiplies the 40 percent of the rate the wage index leaves alone, or the whole rate of a drug, blood product, brachytherapy source or skin substitute. A hospital there that the impact file leaves out has no estimate. An estimate by area leaves the factor out and says so.
 - **The 340B remedy offset** rises from about 0.5 to 2 percent for the hospitals in addendum R (step 5 of [Payment](#payment)).
 - **Software as a medical service** (section X.B): SI O1, paid in New Technology APCs.
-- **Imaging without contrast at excepted off-campus departments:** paid at a rate equivalent to the physician fee schedule. Lines with modifier PO are not priced, in any year.
+- **Imaging without contrast at excepted off-campus departments** (section X.A): 40 percent of the rate, [with modifier PO](#off-campus-departments-and-older-imaging-equipment).
 
 **Until CMS posts January's addenda,** the final rule's own rates price January 1 to March 31, 2027, labeled `opps_final_rule_rates`. January's drug rates will differ, since CMS updates them each quarter.
 
@@ -174,13 +199,13 @@ From S12, as [decision 0053](../adr/0053-opps-2027.md) applies it:
 - **Without a CCN:** with a CBSA, a labeled estimate from the area's wage index before reclassification (the ASC wage index), without the hospital's own adjustments, which are reported as skipped (PS-06). Without a CBSA, the one the ZIP code lies in, labeled `cbsa_from_zip`: the Census Bureau's ZIP Code Tabulation Area of the same digits, placed by CMS's county to CBSA crosswalk for the year, when all its counties are in one CBSA ([decision 0041](../adr/0041-zip-code-areas.md)). Without either, the line asks for the CCN. An 837I line waits for its CCN in review instead (EDI-02). Status indicators R, U and S1, paid without a wage adjustment, get the national rate either way, labeled `hospital_not_known`, without the hospital's own adjustments.
 - **Claims:** a request is one claim per hospital. A line that cannot be evaluated, such as one with a modifier the code set does not list, withholds every line whose payment depends on the claim, and the rest of the claim is priced (EDI-07). So does a line the plan cannot rate: a Level I code while CPT content is off, a code no file lists, or a service packaging decides by that has a payment-changing modifier or no rate. It could be a comprehensive service or an inpatient-only procedure, so every service on the claim is withheld, Q4, A and Y services included, apart from the comprehensive exclusions on dates other than its own and those of any inpatient-only procedure, unless the line carries modifier CA, which makes one payment for the whole claim, and items the OPPS never pays separately. An inpatient-only procedure that cannot be evaluated leaves nothing unpaid: every service it could leave unpaid, on any date, since its corrected modifiers could include CA, is withheld instead (MOD-03). A claim whose dates fall in two Addendum B quarters is not planned, apart from the services packaging leaves alone on dates without an inpatient-only procedure. Exclusions the rule describes only by kind, such as services on another claim, are reported as partly checked.
 - **Drugs and laboratory tests:** a line the OPPS pays gets the OPPS estimate alone, not a Part B drug or laboratory estimate as well.
-- **Modifiers:** modifiers that change what a line is paid (S2, 20.6.9 to 20.6.15) are not applied, so those lines are unpriced: the device credits FB and FC, the off-campus department modifiers PO and PN, and the imaging modifiers CT, FX and FY. JG, TB and ND are read [from 2027](#changes-in-2027); before that, and for other Level II modifiers, the estimate says they are only partly checked. JW and JZ are checked on a drug with status indicator G or K as for [Part B drugs](part-b-drugs.md#units-and-discarded-drugs), and need no check on a packaged one (N). PT changes the [cost sharing](#cost-sharing). Level I modifiers apply as [multiple procedures](#multiple-procedures) describes.
+- **Modifiers:** PO, PN, ER, CT, FX and FY are read as [above](#off-campus-departments-and-older-imaging-equipment). JG, TB and ND are read [from 2027](#changes-in-2027); before that, and for other Level II modifiers, the estimate says they are only partly checked. JW and JZ are checked on a drug with status indicator G or K as for [Part B drugs](part-b-drugs.md#units-and-discarded-drugs), and need no check on a packaged one (N). PT changes the [cost sharing](#cost-sharing). Level I modifiers apply as [multiple procedures](#multiple-procedures) describes.
 - **Not applied, and said so on the estimate:** outliers, National Correct Coding Initiative (NCCI) edits for hospital outpatient claims (S2, 20.6), payment for S1 at rural sole community hospitals, and a hospital's elected lower copayment.
 - **Channels:** the worksheet, the Representational State Transfer (REST) application programming interface (API), the Model Context Protocol (MCP) server, and 837I outpatient files ([bulk pricing](../bulk-and-edi.md#837i-files)). Hospital search is not an MCP tool.
 
 ## Validation
 
-Synthetic engine tests cover each rule with made-up rates and CMS's worked examples (`OppsTests`, `Opps2027Tests`), and each step of the wage index worked out for a hospital the impact file leaves out, with values worked by hand from the Pricer's rules. The local licensed tier (`OppsLicensedTests`) prices every row of the October 2026 Addendum B that the OPPS pays on its own, except J1 rows, at a made-up hospital whose wage index is 1, and on 2026-12-12 all 3,929 matched the published rate, drugs to the tenth of a cent. It does the same for the 2027 final rule's Addendum B, whose rows all matched on 2026-12-18. That checks loading and the rate steps, not the wage adjustment or packaging, since the expected amount comes from the file Breaking B reads. No comparison with an independent official reference has been run: CMS's OPPS Pricer was evaluated and its rules are cited, but its outputs are not compared ([open item 77](../open-items.md#decisions)), so OPPS accuracy is not verified (PS-07).
+Synthetic engine tests cover each rule with made-up rates and CMS's worked examples (`OppsTests`, `Opps2027Tests`), and each step of the wage index worked out for a hospital the impact file leaves out, with values worked by hand from the Pricer's rules. The shares for off-campus departments and older equipment have made-up rates too (`OppsModifierTests`). The local licensed tier (`OppsLicensedTests`) prices every row of the October 2026 Addendum B that the OPPS pays on its own, except J1 rows, at a made-up hospital whose wage index is 1, and on 2026-12-12 all 3,929 matched the published rate, drugs to the tenth of a cent. It does the same for the 2027 final rule's Addendum B, whose rows all matched on 2026-12-18. That checks loading and the rate steps, not the wage adjustment or packaging, since the expected amount comes from the file Breaking B reads. No comparison with an independent official reference has been run: CMS's OPPS Pricer was evaluated and its rules are cited, but its outputs are not compared ([open item 77](../open-items.md#decisions)), so OPPS accuracy is not verified (PS-07).
 
 ## Open questions
 

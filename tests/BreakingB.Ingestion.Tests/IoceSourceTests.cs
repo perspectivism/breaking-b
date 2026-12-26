@@ -71,12 +71,12 @@ public sealed class IoceSourceTests
     public void The_tables_keep_versions_flags_and_level_two_rows_and_skip_other_columns_and_internal_entries()
     {
         using var archive = new SourceArchive(new MemoryStream(Release(
-            Codes(["G0186", "104", "105", "1", "0", "0", "0"], ["C9758", "102", "105", "0", "0", "0", "1"], [L1, "100", "105", "1", "0", "0", "0"]),
+            Codes(["G0186", "104", "105", "1", "0", "0", "0"], ["C9758", "102", "105", "0", "0", "0", "1", "1", "0", "1", "0", "0", "1"], [L1, "100", "105", "1", "0", "0", "0"]),
             Modifiers(["RT", "100", "105", "0"], ["#0", "100", "105", "0"], [DigitFirst, "100", "105", "1"]))));
         var files = Definition().Files;
 
         Assert.Equal(["104|2026-07-01|2026-09-30|27.2.1", "105|2026-10-01|2036-09-30|27.3.0"], Read(archive, files[0]));
-        Assert.Equal(["G0186|104|105|1|0|0|0", "C9758|102|105|0|0|0|1"], Read(archive, files[1]));
+        Assert.Equal(["G0186|104|105|1|0|0|0|0|0|0|0|0|0|0", "C9758|102|105|0|0|0|1|1|0|1|0|0|1|0"], Read(archive, files[1]));
         Assert.Equal(["RT|100|105|0"], Read(archive, files[2]));
     }
 
@@ -102,10 +102,10 @@ public sealed class IoceSourceTests
         ("Report-Table-Difference/RTD_Data_HCPCS.txt", Encoding.UTF8.GetBytes("\"HCPCS\"\r\n")),
         ("padding", new byte[1_000_000]));
 
-    /// <summary>The code table: code, first and last version, then the conditional, independent and inherent bilateral and terminated device flags.</summary>
+    /// <summary>The code table: code, first and last version, then the conditional, independent and inherent bilateral and terminated device flags; then, 0 unless given, CT scan, X-ray, Section 603 exclusion and override, and the three cost-sharing flags.</summary>
     internal static string Codes(params string[][] rows) =>
-        "\"HCPCS\",\"LO_VERSION\",\"HI_VERSION\",\"DESCRIPTION\",\"STATUS_INDICATOR\",\"BILATERAL_CONDITIONAL\",\"BILATERAL_INDEPENDENT\",\"BILATERAL_INHERENT\",\"TERMINATED_DEVICE_PROCEDURE\",\"NEW_COLUMN_2027\"\r\n"
-        + string.Concat(rows.Select(r => $"\"{r[0]}\",\"{r[1]}\",\"{r[2]}\",\"Synthetic \"\"quoted\"\"\",\"T\",\"{r[3]}\",\"{r[4]}\",\"{r[5]}\",\"{r[6]}\",\"0\"\r\n"));
+        "\"HCPCS\",\"LO_VERSION\",\"HI_VERSION\",\"DESCRIPTION\",\"STATUS_INDICATOR\",\"BILATERAL_CONDITIONAL\",\"BILATERAL_INDEPENDENT\",\"BILATERAL_INHERENT\",\"TERMINATED_DEVICE_PROCEDURE\",\"NON_STANDARD_CT_SCAN\",\"FILM_XRAY\",\"SECTION603_EXCLUSION\",\"OVERRIDE_SECTION603\",\"DEDUCTIBLE_NA\",\"DEDUCTIBLE_COINS_NA\",\"COINS_NA\",\"NEW_COLUMN_2027\"\r\n"
+        + string.Concat(rows.Select(r => $"\"{r[0]}\",\"{r[1]}\",\"{r[2]}\",\"Synthetic \"\"quoted\"\"\",\"T\",\"{r[3]}\",\"{r[4]}\",\"{r[5]}\",\"{r[6]}\",{string.Join(",", Enumerable.Range(7, 7).Select(i => $"\"{r.ElementAtOrDefault(i) ?? "0"}\""))},\"0\"\r\n"));
 
     /// <summary>The modifier table: modifier, first and last version, and the flag that excludes a line from discounting.</summary>
     internal static string Modifiers(params string[][] rows) =>

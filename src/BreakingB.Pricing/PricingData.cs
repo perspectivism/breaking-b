@@ -200,20 +200,28 @@ public static class PricingData
             await FilteredAsync(connection, release));
     }
 
-    // Only codes the discount reads a flag of, and only modifiers that exclude a line from it: the rest says nothing.
+    private sealed record EditorCodeRow(
+        string Code, int Lo, int Hi, bool Conditional, bool Independent, bool Inherent, bool Device, bool CtScan, bool XRay, bool InFull, bool OtherApc,
+        Guid Artifact, string Member, int Number);
+
+    // Only codes with a flag pricing reads, and only modifiers that exclude a line from the discount: the rest says nothing.
     private static async Task<CodeEditorData> ReadCodeEditorAsync(NpgsqlConnection connection, Guid release)
     {
         var versions = await connection.QueryAsync<(decimal Version, DateOnly From, DateOnly To, string Name)>(
             "SELECT version, date_started, date_ended, version_id FROM ref.ioce_version WHERE release_id = @release ORDER BY version",
             new { release });
         var codeFiles = new SourceFiles("ioce_code");
-        var codes = await connection.QueryAsync<(string Code, decimal From, decimal To, string Conditional, string Independent, string Inherent, string Device, Guid Artifact, string Member, int Number)>(
+        var codes = await connection.QueryAsync<EditorCodeRow>(
             """
-            SELECT code, lo_version, hi_version, bilateral_conditional, bilateral_independent, bilateral_inherent, terminated_device, artifact_id, source_member, source_row
+            SELECT code AS Code, lo_version::int AS Lo, hi_version::int AS Hi, bilateral_conditional = '1' AS Conditional, bilateral_independent = '1' AS Independent,
+              bilateral_inherent = '1' AS Inherent, terminated_device = '1' AS Device, coalesce(ct_scan = '1', false) AS CtScan, coalesce(film_xray = '1', false) AS XRay,
+              coalesce('1' IN (section_603_exclusion, deductible_na, deductible_coinsurance_na, coinsurance_na), false) AS InFull, coalesce(section_603_override = '1', false) AS OtherApc,
+              artifact_id AS Artifact, source_member AS Member, source_row AS Number
             FROM ref.ioce_code
-            WHERE release_id = @release AND (bilateral_conditional = '1' OR bilateral_independent = '1' OR bilateral_inherent = '1' OR terminated_device = '1')
+            WHERE release_id = @release AND '1' IN (bilateral_conditional, bilateral_independent, bilateral_inherent, terminated_device, ct_scan, film_xray, section_603_exclusion, section_603_override, deductible_na, deductible_coinsurance_na, coinsurance_na)
             """,
             new { release });
+        var before = await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM ref.ioce_code WHERE release_id = @release AND ct_scan IS NULL)", new { release });
         var modifierFiles = new SourceFiles("ioce_modifier");
         var modifiers = await connection.QueryAsync<(string Modifier, decimal From, decimal To, Guid Artifact, string Member, int Number)>(
             "SELECT modifier, lo_version, hi_version, artifact_id, source_member, source_row FROM ref.ioce_modifier WHERE release_id = @release AND non_discount = '1'",
@@ -223,17 +231,26 @@ public static class PricingData
             codes.GroupBy(c => c.Code).ToFrozenDictionary(
                 g => g.Key,
                 g => g.Select(c => new EditorCode(
-                    (int)c.From,
-                    (int)c.To,
-                    c.Conditional == "1" ? BilateralKind.Conditional : c.Independent == "1" ? BilateralKind.Independent : c.Inherent == "1" ? BilateralKind.Inherent : BilateralKind.None,
-                    c.Device == "1",
-                    codeFiles.Row(c.Artifact, c.Member, c.Number))).ToArray(),
+                    c.Lo,
+                    c.Hi,
+                    c.Conditional ? BilateralKind.Conditional : c.Independent ? BilateralKind.Independent : c.Inherent ? BilateralKind.Inherent : BilateralKind.None,
+                    c.Device,
+                    codeFiles.Row(c.Artifact, c.Member, c.Number))
+                {
+                    CtScan = c.CtScan,
+                    XRay = c.XRay,
+                    OffCampusInFull = c.InFull,
+                    OtherOffCampusApc = c.OtherApc,
+                }).ToArray(),
                 StringComparer.Ordinal),
             modifiers.GroupBy(m => m.Modifier).ToFrozenDictionary(
                 g => g.Key,
                 g => g.Select(m => new EditorModifier((int)m.From, (int)m.To, true, modifierFiles.Row(m.Artifact, m.Member, m.Number))).ToArray(),
                 StringComparer.Ordinal),
-            await FilteredAsync(connection, release));
+            await FilteredAsync(connection, release))
+        {
+            ReadsModifierLists = !before,
+        };
     }
 
     private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)

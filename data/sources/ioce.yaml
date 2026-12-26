@@ -1,5 +1,7 @@
 dataset: ioce
-version: 1
+version: 2
+# Version 2 reads the lists of codes the imaging and off-campus modifiers apply to; releases read before lack them.
+readAgainBelow: 2
 title: Integrated Outpatient Code Editor data files
 landingPages:
   - https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files
@@ -41,7 +43,8 @@ files:
       date_ended: { column: DATE_ENDED, type: date }
       version_id: { column: VERSION_ID, type: text }
   # Bilateral kinds from the physician fee schedule, and the device-intensive procedures whose termination takes the
-  # device offset first (IOCE specification, section 5.3.1).
+  # device offset first (IOCE specification, section 5.3.1); the CT scans and X-rays whose payment older equipment lowers
+  # (5.19); and what a nonexcepted off-campus department is paid for in full or through another APC (under 5.24.1).
   - table: ioce_code
     member: 'Data_HCPCS\.txt'
     format: csv
@@ -74,6 +77,36 @@ files:
           type: choice,
           values: { "0": "0", "1": "1" },
         }
+      ct_scan:
+        {
+          column: NON_STANDARD_CT_SCAN,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      film_xray:
+        { column: FILM_XRAY, type: choice, values: { "0": "0", "1": "1" } }
+      section_603_exclusion:
+        {
+          column: SECTION603_EXCLUSION,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      section_603_override:
+        {
+          column: OVERRIDE_SECTION603,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      deductible_na:
+        { column: DEDUCTIBLE_NA, type: choice, values: { "0": "0", "1": "1" } }
+      deductible_coinsurance_na:
+        {
+          column: DEDUCTIBLE_COINS_NA,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      coinsurance_na:
+        { column: COINS_NA, type: choice, values: { "0": "0", "1": "1" } }
     ignoreLike: ["[A-Z0-9_]+"]
   # The modifiers that exclude a line from the multiple procedure discount (IOCE specification, section 5.3.1).
   - table: ioce_modifier

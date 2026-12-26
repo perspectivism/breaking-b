@@ -339,13 +339,6 @@ public sealed class Opps2027Tests
         Assert.DoesNotContain(Estimate(Done(Service)).Facts.Labels, l => l.Code == ReasonCodes.OppsFinalRuleRates);
     }
 
-    // The rule's change for imaging without contrast is only for excepted off-campus departments, which are not priced.
-    [Fact]
-    [Trait("Req", "MOD-03")]
-    [Trait("Rule", "opps.modifiers")]
-    public void An_excepted_off_campus_department_is_not_priced() =>
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Service, modifiers: "PO")).Show()[0]);
-
     private static CheckResult Drug340B(LineEstimate estimate) => Assert.Single(estimate.Checks, c => c.Rule == "opps.drug-340b");
 
     private static CodeEntry Named(string code) => Code(code) with

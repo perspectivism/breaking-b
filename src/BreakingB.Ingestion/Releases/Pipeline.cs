@@ -85,13 +85,14 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         // A file kept without its Level I rows is retrieved again once a license covers them (CPT-04). A published one is
         // also retrieved again when its dental rows, or rows not yet counted in a file that has codes, are published
         // otherwise than the ADA license now says (CPT-11), when it was read before Breaking B read descriptions of Level I
-        // codes from it (CPT-02), and when its archived copy was removed with them. A held
+        // codes from it (CPT-02), when its definition now reads more of it, and when its archived copy was removed with them. A held
         // release is left for its Admin: loading it again would take away what they are deciding on.
         var published = release.Status == ReleaseStatus.Published;
         var hasCodes = definition.Files.Any(f => f.Fields.Values.Any(v => v.Type == FieldType.Code));
         var again = licensed && artifact.FilteredSha256 is not null && !archive.Has(artifact.Sha256) ? "a license now covers its Level I rows"
             : published && hasCodes && (artifact.DentalRows ?? 1) > 0 && await store.KeepsDentalAsync() != artifact.DentalPublished ? "the ADA license changed what it keeps"
             : published && licensed && !artifact.LevelOneDescriptions && definition.Files.Any(f => f.Only == RowSet.LevelOne) ? "it was read without its descriptions of CPT codes"
+            : published && release.DefinitionVersion < definition.ReadAgainBelow ? "Breaking B now reads more of it"
             : published && !archive.Has(artifact.ArchivedSha256) ? "its archived copy was removed"
             : published && release.Replaces > 0 && startsOn is { } day && day != release.StartsOn
                 ? string.Create(CultureInfo.InvariantCulture, $"its page now says it takes effect on {day:yyyy-MM-dd}")

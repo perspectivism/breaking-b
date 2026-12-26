@@ -95,6 +95,9 @@ public abstract class PaymentSystem
     /// <summary>Whether only the code pair edits read the modifier: XE, XP, XS or XU, or a confirmed one that changes no rate.</summary>
     protected bool OnlyForEdits(LineContext line, string modifier) => CodingEdits.BypassFromEither.Contains(modifier) || IsNeutral(line, modifier);
 
+    /// <summary>Whether the modifier names the hospital's off-campus department, which changes nothing this system pays a hospital (chapter 4, 20.6.12).</summary>
+    protected static bool NamesDepartment(LineContext line, string modifier) => line.Line.Setting == OppsSystem.Setting && OppsModifiers.NamesDepartment(modifier);
+
     /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
     public virtual bool UsesUnits(LineContext line) => true;
 

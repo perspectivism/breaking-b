@@ -584,7 +584,7 @@ Integrated Outpatient Code Editor data files.
 | Terms | [Read 2026-12-17](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `Version_Range\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_version`. Service dates: from the quarter that the month its link names starts, until a later release.
 
@@ -606,6 +606,13 @@ Integrated Outpatient Code Editor data files.
 | `BILATERAL_INDEPENDENT` | `bilateral_independent` | choice | `0` is 0; `1` is 1 |
 | `BILATERAL_INHERENT` | `bilateral_inherent` | choice | `0` is 0; `1` is 1 |
 | `TERMINATED_DEVICE_PROCEDURE` | `terminated_device` | choice | `0` is 0; `1` is 1 |
+| `NON_STANDARD_CT_SCAN` | `ct_scan` | choice | `0` is 0; `1` is 1 |
+| `FILM_XRAY` | `film_xray` | choice | `0` is 0; `1` is 1 |
+| `SECTION603_EXCLUSION` | `section_603_exclusion` | choice | `0` is 0; `1` is 1 |
+| `OVERRIDE_SECTION603` | `section_603_override` | choice | `0` is 0; `1` is 1 |
+| `DEDUCTIBLE_NA` | `deductible_na` | choice | `0` is 0; `1` is 1 |
+| `DEDUCTIBLE_COINS_NA` | `deductible_coinsurance_na` | choice | `0` is 0; `1` is 1 |
+| `COINS_NA` | `coinsurance_na` | choice | `0` is 0; `1` is 1 |
 
 `Data_Modifier\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_modifier`. Service dates: from the quarter that the month its link names starts, until a later release.
 

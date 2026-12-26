@@ -137,7 +137,7 @@ public sealed class LabSystem : PaymentSystem
             draft.Check(BloodMatching, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the rule that some tests billed with blood products are taken to match the blood and are not paid on this fee schedule")), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => m != Waived && !OnlyForEdits(line, m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => m != Waived && !NamesDepartment(line, m) && !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
