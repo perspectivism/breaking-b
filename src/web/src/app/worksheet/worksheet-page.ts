@@ -327,6 +327,18 @@ export class WorksheetPage {
         this.notice.set('');
       });
     });
+    // What a refreshed page brings back unfinished says so at once: it holds back every rate, and nobody is typing it now.
+    effect(() => {
+      if (this.store.restored()) {
+        untracked(() => {
+          const ids = this.store
+            .problems()
+            .filter((p) => p.line === null)
+            .map((p) => this.id(p.field, null));
+          this.touched.update((t) => new Set([...t, ...ids]));
+        });
+      }
+    });
     // Files a press waited for are in: the button works again, so what it could not do is no longer so.
     effect(() => {
       const waits = this.rates.waitsFor();

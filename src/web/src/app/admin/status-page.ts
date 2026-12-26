@@ -71,8 +71,11 @@ const followEvery = 5000;
       <div class="card check-now">
         <p class="hint">
           Breaking B checks Medicare’s website for new files automatically, so you don’t need to do
-          anything here. To check right away instead of waiting, use the button. It takes several
-          minutes, and you can leave this page while it runs.
+          anything here.
+          <span class="screen-only"
+            >To check right away instead of waiting, use the button. It takes several minutes, and
+            you can leave this page while it runs.</span
+          >
         </p>
         <button type="button" class="steady" [attr.aria-disabled]="checking(s)" (click)="check(s)">
           <span [class.unshown]="checking(s)" [attr.aria-hidden]="checking(s) ? true : null"

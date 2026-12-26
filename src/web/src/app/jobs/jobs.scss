@@ -161,6 +161,7 @@ button.bar[aria-pressed="true"] {
   display: block;
   height: 100%;
   background: currentcolor;
+  print-color-adjust: exact;
 }
 
 .fill.info {

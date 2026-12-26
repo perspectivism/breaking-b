@@ -13,6 +13,7 @@ import {
   groups,
   labelsOf,
   lineNames,
+  numbers,
   linesOf,
   partial,
   percent,
@@ -136,6 +137,30 @@ describe('Amounts as text', () => {
     expect(roundedTo(step)).toBeNull();
     expect(roundedTo({ ...step, roundedToTenths: true })).toBe('one decimal');
     expect(roundedTo({ ...step, roundedToPlaces: 4 })).toBe('4 decimals');
+  });
+
+  it('writes the numbers of a step as the math shows them [EXP-01] [EXP-05]', () => {
+    const dollars = (value: string) => ({
+      name: 'Amount',
+      value,
+      format: 'dollars',
+      source: { kind: 'step' },
+    });
+    const step = {
+      ...reduction('3472.00', null),
+      inputs: [dollars('1736.00'), { ...dollars('2'), format: 'number' }],
+    };
+    expect(numbers(step)).toBe('$1,736.00 × 2 = $3,472.00, rounded to cents');
+    const lesser = {
+      ...step,
+      operation: 'lesserOf',
+      inputs: [dollars('20.00'), dollars('3472.00')],
+      result: dollars('20.00'),
+      roundedToCents: false,
+    };
+    expect(numbers(lesser)).toBe('lesser of $20.00 and $3,472.00 = $20.00');
+    // An amount only taken over is not said twice.
+    expect(numbers({ ...lesser, operation: 'take', inputs: [dollars('60.00')] })).toBe('$60.00');
   });
 
   it('copies how CMS sets a published amount once per step [EXP-01]', () => {

@@ -623,13 +623,15 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(kept).Not.ToContainTextAsync("nothing");
     }
 
-    // A file its publisher replaced has two rows of one name: the earlier copy says so and offers nothing, since no price uses it.
+    // A file its publisher replaced has two rows of one name: the earlier copy says so and offers nothing. Only an estimate priced
+    // as published before the newer one still uses it, and none does when both are the same file.
     [Theory]
-    [InlineData(1280)]
-    [InlineData(320)]
+    [InlineData(1280, "2026-11-04")]
+    [InlineData(320, "2026-11-04")]
+    [InlineData(1280, "2026-11-02")]
     [Trait("Req", "ADM-04")]
     [Trait("Req", "ING-22")]
-    public async Task A_copy_that_a_newer_one_replaced_says_so_and_has_nothing_to_decide(int width)
+    public async Task A_copy_that_a_newer_one_replaced_says_so_and_has_nothing_to_decide(int width, string newer)
     {
         await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
         {
@@ -637,9 +639,14 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                 """
                 INSERT INTO release.release (dataset_id, name, revision, year, landing_url, link, status, service_dates, publisher_date, published_at)
                 SELECT 'ambulance', '2031 Replaced', n, 2031, 'https://www.cms.gov/a', 'https://www.cms.gov/synthetic-2031.zip', 'published',
-                  '[2031-01-01,2032-01-01)', '2026-11-02', make_date(2026, 11, 10 + n)::timestamp AT TIME ZONE 'UTC' FROM generate_series(1, 2) n
+                  '[2031-01-01,2032-01-01)', CASE n WHEN 1 THEN '2026-11-02' ELSE @newer::date END, make_date(2026, 11, 10 + n)::timestamp AT TIME ZONE 'UTC'
+                FROM generate_series(1, 2) n
                 ON CONFLICT DO NOTHING
-                """);
+                """,
+                new { newer });
+            // What the page says is what an estimate priced as published on a day uses.
+            Assert.Equal(newer == "2026-11-02" ? 2 : 1, await connection.ExecuteScalarAsync<int>(
+                "SELECT r.revision FROM release.active_releases('2026-11-03') a JOIN release.release r USING (id) WHERE r.name = '2031 Replaced'"));
         }
 
         try
@@ -657,7 +664,9 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
                 await copy.Locator("summary").First.ClickAsync();
             }
 
-            await Expect(earlier).ToContainTextAsync("No price uses this copy any more");
+            await Expect(earlier).ToContainTextAsync(newer == "2026-11-02"
+                ? "No estimate uses this copy any more: the newer one has a row of its own here."
+                : "Only an estimate priced as published before 2026-11-04 still uses this one.");
             await Expect(now.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
             await Expect(earlier.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
             Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
@@ -672,10 +681,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
     // What a release changed the most, as the API gives it (AdminTests of the API cover that): synthetic amounts.
     [Theory]
-    [InlineData(1280, false, false, "in 2027 Synthetic are not in this file")]
-    [InlineData(320, false, false, "in 2027 Synthetic are not in this file")]
-    [InlineData(1280, false, true, "compared from 2027 Synthetic are in no file of this version")]
-    [InlineData(1280, true, false, "in the earlier copy of this file are not in the new one")]
+    [InlineData(1280, false, false, "in 2027 Synthetic were not in this file")]
+    [InlineData(320, false, false, "in 2027 Synthetic were not in this file")]
+    [InlineData(1280, false, true, "compared from 2027 Synthetic were in no file of this version")]
+    [InlineData(1280, true, false, "in the earlier copy of this file were not in the new one")]
     [Trait("Req", "ADM-04")]
     [Trait("Req", "RESP-01")]
     public async Task The_biggest_changes_of_a_release_show_before_and_now_and_what_is_left_out(int width, bool copy, bool part, string said)
@@ -686,11 +695,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         {
             ContentType = "application/json",
             Body = """
-                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"],"named":2,"fromNoPart":PART},"largest":[
+                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"],"pairs":PART,"altered":PART2,"fromNoPart":PART},"largest":[
                   {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
                   {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
                  "withoutCpt":true,"page":"https://www.cms.gov/a"}
-                """.Replace("PART", part ? "true" : "false", StringComparison.Ordinal).Replace("\"largest\"", $"\"comparedWithEarlierCopy\":{(copy ? "true" : "false")},\"comparedAsPart\":{(part ? "true" : "false")},\"largest\"", StringComparison.Ordinal),
+                """.Replace("PART2", part ? "3" : "0", StringComparison.Ordinal).Replace("PART", part ? "true" : "false", StringComparison.Ordinal).Replace("\"largest\"", $"\"comparedWithEarlierCopy\":{(copy ? "true" : "false")},\"comparedAsPart\":{(part ? "true" : "false")},\"largest\"", StringComparison.Ordinal),
         }));
         await page.ReloadAsync();
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });
@@ -710,7 +719,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
         await Expect(release.Locator("caption")).ToHaveTextAsync(copy ? "Biggest changes since the earlier copy of this file" : "Biggest changes since 2027 Synthetic");
         await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
-        await Expect(release).ToContainTextAsync($"12 of the 40 items {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more.");
+        await Expect(release).ToContainTextAsync(new Regex($"When this file was loaded on \\d{{4}}-\\d\\d-\\d\\d, 12 of the 40 {(part ? "code pairs" : "items")} {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more\\.{(part ? " 3 other pairs were there but changed, such as with an end date\\." : "")}"));
         Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());

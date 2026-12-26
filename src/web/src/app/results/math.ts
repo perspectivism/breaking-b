@@ -20,7 +20,7 @@ import { releaseText, sourceText } from '../shared/source-text';
 import { bringIntoView } from '../shared/bring-into-view';
 import { StepLinks } from './step-links';
 import { type Equation, type NumberToken, type Token, shortMath } from './short-math';
-import { roundedTo, scenarioName, shown } from './view';
+import { between, hasOutcome, phrase, roundedTo, scenarioName, shown } from './view';
 
 type Step = Schemas['StepBody'];
 type Value = Schemas['ValueBody'] | Schemas['FactBody'];
@@ -163,7 +163,7 @@ interface FileRow {
                     }"
                   />
                 }
-                @if (step.operation !== 'take' || step.roundedToCents || roundedTo(step)) {
+                @if (hasOutcome(step)) {
                   <!-- One flex item, so "=" never wraps away from the result. -->
                   <span class="outcome"
                     >=&nbsp;<strong class="result">{{ shown(step.result) }}</strong></span
@@ -426,19 +426,9 @@ export class TheMath {
     return links.find((l) => l.id === this.selected()) ?? null;
   }
 
-  /** The word before the numbers, for an operation written as a phrase. */
-  protected word(operation: string): string | null {
-    return operation === 'lesserOf' ? 'lesser of' : operation === 'greaterOf' ? 'greater of' : null;
-  }
-
-  /** What goes between two numbers, as the engine writes the formula with names (EXP-01). */
-  protected between(operation: string): string {
-    return (
-      ({ add: '+', subtract: '−', multiply: '×', divide: '÷' } as Record<string, string>)[
-        operation
-      ] ?? 'and'
-    );
-  }
+  protected readonly word = phrase;
+  protected readonly between = between;
+  protected readonly hasOutcome = hasOutcome;
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
 

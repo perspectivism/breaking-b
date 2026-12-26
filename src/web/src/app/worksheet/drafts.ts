@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { type Worksheet, emptyWorksheet, hasUploadMarks, newLine } from './model';
+import { type Worksheet, emptyWorksheet, hasUploadMarks, newLine, wholeDate } from './model';
 
 /** The tab's draft, in session storage (WS-07). */
 export const draftKey = 'breakingb.draft';
@@ -46,10 +46,13 @@ export class Drafts {
       this.clear();
       return null;
     }
-    // Drafts saved by an earlier version get the fields added since.
+    // Drafts saved by an earlier version get the fields added since. A date still being typed is none: it would hold back every
+    // rate from inside a closed section.
+    const { publishedAsOf } = draft.worksheet;
     return {
       ...emptyWorksheet,
       ...draft.worksheet,
+      publishedAsOf: wholeDate(publishedAsOf) ? publishedAsOf : '',
       lines: draft.worksheet.lines.map((l) => newLine(l)),
     };
   }

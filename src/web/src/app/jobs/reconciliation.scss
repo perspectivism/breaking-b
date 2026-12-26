@@ -11,6 +11,7 @@
   margin-block-end: var(--space-3);
   overflow: hidden;
   border-radius: var(--radius-control);
+  print-color-adjust: exact;
 
   span {
     flex-basis: 0;

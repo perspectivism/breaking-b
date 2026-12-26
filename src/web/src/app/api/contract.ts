@@ -8022,7 +8022,7 @@ export interface components {
       queued: boolean;
       /**
        * Format: date-time
-       * @description When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.
+       * @description When a newer copy of the same file took every date of this one, while that copy is in use: estimates use the newer one then. Null otherwise.
        */
       replacedAt?: null | string;
       /** Format: int32 */
@@ -8031,6 +8031,11 @@ export interface components {
       status: string;
       /** Format: date */
       to: null | string;
+      /**
+       * Format: date
+       * @description For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.
+       */
+      usedBefore?: null | string;
     };
     AdminStatus: {
       addresses: components['schemas']['Addresses'];
@@ -9951,23 +9956,25 @@ export interface components {
     RemovedBody: {
       /**
        * Format: int64
-       * @description How many rows of the release it is compared with are gone.
+       * @description How many pairs of codes are still there but not as they were, such as with a deletion date or another modifier indicator; 0 when rows are counted.
+       */
+      altered: number | string;
+      /**
+       * Format: int64
+       * @description How many rows of the release it is compared with are gone, or how many pairs of codes, when pairs is true.
        */
       count: number | string;
-      /** @description Whether this file was the last of several parts to come, so that the rows are in none of them. */
+      /** @description Whether this file was the last of several parts to come, so that what is gone is in none of them. */
       fromNoPart: boolean;
       /** @description At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). */
       items: string[];
       /**
        * Format: int64
-       * @description How many of the rows those items stand for: a pair of codes may have several.
-       */
-      named: number | string;
-      /**
-       * Format: int64
-       * @description How many rows of that release were compared: all, or those of the same part.
+       * @description How many rows, or pairs of codes, of that release were compared: all, or those of the same part.
        */
       of: number | string;
+      /** @description Whether pairs of codes are counted, each once however many rows it has, and gone only when none of its rows is left. */
+      pairs: boolean;
     };
     ReportedAdjustment: {
       amount: string;

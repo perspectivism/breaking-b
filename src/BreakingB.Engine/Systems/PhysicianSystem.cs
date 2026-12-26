@@ -429,8 +429,14 @@ public sealed class PhysicianSystem : PaymentSystem
     /// </summary>
     internal static PaymentFactor? MipsFactor(Draft draft, string rule)
     {
-        if (draft.Line.Line.MipsPercent is not { } percent || percent == 0 || draft.Qualifying == true)
+        if (draft.Line.Line.MipsPercent is not { } percent || percent == 0)
         {
+            return null;
+        }
+
+        if (draft.Qualifying == true)
+        {
+            draft.Label(new Reason(ReasonCodes.MipsNotApplied, ("percent", percent.ToString("0.##", CultureInfo.InvariantCulture))));
             return null;
         }
 

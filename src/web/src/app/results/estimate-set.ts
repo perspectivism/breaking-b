@@ -390,7 +390,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       <div class="lines">
         @for (entry of group.entries; track entry.line.id + entry.estimate.paymentSystem) {
           @if (changed(entry.line.id)) {
-            <p>
+            <p class="screen-only">
               <app-status kind="info"
                 >Line {{ entry.line.id }}: amount changed after repricing</app-status
               >

@@ -7417,7 +7417,8 @@
             "findingsOpen": false,
             "heldDetail": null,
             "queued": false,
-            "replacedAt": null
+            "replacedAt": null,
+            "usedBefore": null
           },
           {
             "id": "00000000-0000-4000-8000-000000000002",
@@ -7440,7 +7441,8 @@
             "findingsOpen": false,
             "heldDetail": "Publishing needs an Admin\u0027s approval.",
             "queued": false,
-            "replacedAt": null
+            "replacedAt": null,
+            "usedBefore": null
           }
         ]
       }

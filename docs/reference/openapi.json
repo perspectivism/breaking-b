@@ -8195,8 +8195,16 @@
               "null",
               "string"
             ],
-            "description": "When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.",
+            "description": "When a newer copy of the same file took every date of this one, while that copy is in use: estimates use the newer one then. Null otherwise.",
             "format": "date-time"
+          },
+          "usedBefore": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.",
+            "format": "date"
           }
         }
       },
@@ -15075,7 +15083,8 @@
           "count",
           "of",
           "items",
-          "named",
+          "pairs",
+          "altered",
           "fromNoPart"
         ],
         "type": "object",
@@ -15086,7 +15095,7 @@
               "integer",
               "string"
             ],
-            "description": "How many rows of the release it is compared with are gone.",
+            "description": "How many rows of the release it is compared with are gone, or how many pairs of codes, when pairs is true.",
             "format": "int64"
           },
           "of": {
@@ -15095,7 +15104,7 @@
               "integer",
               "string"
             ],
-            "description": "How many rows of that release were compared: all, or those of the same part.",
+            "description": "How many rows, or pairs of codes, of that release were compared: all, or those of the same part.",
             "format": "int64"
           },
           "items": {
@@ -15105,18 +15114,22 @@
             },
             "description": "At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10)."
           },
-          "named": {
+          "pairs": {
+            "type": "boolean",
+            "description": "Whether pairs of codes are counted, each once however many rows it has, and gone only when none of its rows is left."
+          },
+          "altered": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
               "string"
             ],
-            "description": "How many of the rows those items stand for: a pair of codes may have several.",
+            "description": "How many pairs of codes are still there but not as they were, such as with a deletion date or another modifier indicator; 0 when rows are counted.",
             "format": "int64"
           },
           "fromNoPart": {
             "type": "boolean",
-            "description": "Whether this file was the last of several parts to come, so that the rows are in none of them."
+            "description": "Whether this file was the last of several parts to come, so that what is gone is in none of them."
           }
         }
       },

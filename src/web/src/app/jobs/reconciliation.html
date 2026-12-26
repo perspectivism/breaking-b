@@ -2,6 +2,7 @@
   aria-labelledby="job-reconciliation"
   class="drop"
   [class.over]="over()"
+  [class.screen-only]="!summary()"
   (dragover)="dragOver($event)"
   (dragleave)="over.set(false)"
   (drop)="dropped($event)"
@@ -121,7 +122,8 @@
       @if (codes().length > 0) {
         <h3 id="codes-to-check">Codes to check</h3>
         <p class="hint">
-          The codes with the most money to check come first. Select a code to see its lines.
+          The codes with the most money to check come first.
+          <span class="screen-only">Select a code to see its lines.</span>
         </p>
         <div class="scroll codes cards" tabindex="0" role="region" aria-labelledby="codes-to-check">
           <table role="table">
@@ -196,8 +198,11 @@
           Only lines with code {{ chosen }}, the most money to check first.
           <button type="button" (click)="showEvery()">Show every line</button>
         } @else {
-          The most money to check first, then the lines not compared, then those that match. Select
-          {{ codes().length > 0 ? "a result or a code" : "a result" }} above to see only its lines.
+          The most money to check first, then the lines not compared, then those that match.
+          <span class="screen-only"
+            >Select {{ codes().length > 0 ? "a result or a code" : "a result" }} above to see only
+            its lines.</span
+          >
         }
         @if (pageNumber() > 1 || next() !== null) {
           <span class="position">{{ position() }}</span>
@@ -373,8 +378,8 @@
     }
 
     @if (s.state === "complete") {
-      <h3>Downloads</h3>
-      <div class="actions">
+      <h3 class="screen-only">Downloads</h3>
+      <div class="actions screen-only">
         <button type="button" (click)="download('reconciliation.csv')">Rows (CSV)</button>
         <button type="button" (click)="download('reconciliation-summary.csv')">
           Summary (CSV)
@@ -464,7 +469,7 @@
     </details>
 
     @if (s.state === "complete" || s.state === "failed") {
-      <details class="more" [open]="s.publishedAsOf !== null || s.state === 'failed'">
+      <details class="more screen-only" [open]="s.publishedAsOf !== null || s.state === 'failed'">
         <summary><h3>Compare with the rates of an earlier day</h3></summary>
         <label class="cutoff-label" for="cutoff"
           >Rates Medicare had published by (today or earlier)</label

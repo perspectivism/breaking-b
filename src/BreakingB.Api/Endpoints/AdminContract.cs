@@ -138,11 +138,12 @@ public sealed record ReleaseChangesResponse(
 
 /// <summary>What a release no longer has.</summary>
 public sealed record RemovedBody(
-    [property: Description("How many rows of the release it is compared with are gone.")] long Count,
-    [property: Description("How many rows of that release were compared: all, or those of the same part.")] long Of,
+    [property: Description("How many rows of the release it is compared with are gone, or how many pairs of codes, when pairs is true.")] long Count,
+    [property: Description("How many rows, or pairs of codes, of that release were compared: all, or those of the same part.")] long Of,
     [property: Description("At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10).")] IReadOnlyList<string> Items,
-    [property: Description("How many of the rows those items stand for: a pair of codes may have several.")] long Named,
-    [property: Description("Whether this file was the last of several parts to come, so that the rows are in none of them.")] bool FromNoPart);
+    [property: Description("Whether pairs of codes are counted, each once however many rows it has, and gone only when none of its rows is left.")] bool Pairs,
+    [property: Description("How many pairs of codes are still there but not as they were, such as with a deletion date or another modifier indicator; 0 when rows are counted.")] long Altered,
+    [property: Description("Whether this file was the last of several parts to come, so that what is gone is in none of them.")] bool FromNoPart);
 
 public sealed record AmountChangeBody(
     [property: Description("The code with its modifiers and place, or the payment group.")] string Item,

@@ -266,6 +266,18 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(groups).ToHaveCountAsync(2);
             await Expect(groups.Nth(0)).ToHaveAttributeAsync("open", string.Empty);
             await Expect(groups.Nth(1)).Not.ToHaveAttributeAsync("open", string.Empty);
+
+            // On paper, where nothing opens, both are whole.
+            await Expect(groups.Nth(1).Locator("app-line-result")).ToBeHiddenAsync();
+            await page.EmulateMediaAsync(new() { Media = Media.Print });
+            await Expect(groups.Nth(1).Locator("app-line-result")).ToBeVisibleAsync();
+            Assert.True(await groups.EvaluateAllAsync<bool>("all => all.every(g => { const [box, last] = [g.getBoundingClientRect(), g.querySelector('app-line-result').getBoundingClientRect()]; return last.height > 0 && last.bottom <= box.bottom + 1; })"), "A closed fee schedule is not drawn whole on paper.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.PdfAsync(new() { Path = System.IO.Path.Combine(folder, "print-groups.pdf"), Format = "Letter" });
+            }
+
+            await page.EmulateMediaAsync(new() { Media = Media.Screen });
             await groups.Nth(1).Locator("> summary").ClickAsync();
             await Expect(groups.Nth(1).Locator("app-line-result")).ToBeVisibleAsync();
         }
@@ -338,10 +350,13 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(estimate.GetByText("Allowed amount", new() { Exact = true }).First).ToBeVisibleAsync();
         await Expect(page.GetByLabel("Line 1 code")).ToBeVisibleAsync();
         await Expect(page.GetByText("Estimates only, not Medicare payments.", new() { Exact = false })).ToBeVisibleAsync();
-        foreach (var hidden in (string[])["header", "nav", "button:not(.term, .value)", "app-price-panel", "app-to-top", "app-code-search"])
+        foreach (var hidden in (string[])["header", "nav", "button:not(.term, .value, .mono)", ".screen-only", "app-price-panel", "app-to-top", "app-code-search"])
         {
             Assert.Empty(await page.EvaluateAsync<string[]>("s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length > 0).map(e => e.outerHTML.slice(0, 80))", hidden));
         }
+
+        // What the estimate assumes is said, though it is folded on the screen.
+        await Expect(page.GetByText("Assumes 1 unit.", new() { Exact = false }).First).ToBeVisibleAsync();
 
         // The math that was opened keeps its numbers, though each is a button on the screen.
         await Expect(numbers.First).ToBeVisibleAsync();

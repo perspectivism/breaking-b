@@ -40,11 +40,8 @@ import { GlossaryService, anchor } from '../core/glossary';
                 <li>
                   <a [href]="source.url" rel="noopener noreferrer" target="_blank">{{
                     source.title
-                  }}</a>
-                  @if (source.section) {
-                    , {{ source.section }}
-                  }
-                  <span class="hint">retrieved {{ source.retrieved }}</span>
+                  }}</a>{{ source.section ? ', ' + source.section : '' }}
+                  <span class="hint">(retrieved {{ source.retrieved }})</span>
                 </li>
               }
             </ul>

@@ -197,21 +197,35 @@ internal static class Validation
         // The part that comes last answers for its own range and for the rows that no part has.
         var isLast = part is { IsLast: true };
         var within = isLast ? $"{part!.Within()}" : "true";
-        var (added, removed, before, removedWithin, beforeWithin) = await connection.QuerySingleAsync<(long, long, long, long, long)>(
+        // By the release of the baseline that has the rows; those only in this one belong to none.
+        var counts = (await connection.QueryAsync<(Guid? From, long Added, long Removed, long Before, long RemovedWithin, long BeforeWithin)>(
             $"""
-            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL{(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}), count(o.release_id),
+            SELECT o.release_id, count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL{(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}), count(o.release_id),
               count(*) FILTER (WHERE n.release_id IS NULL AND {within}), count(o.release_id) FILTER (WHERE {within})
             FROM (SELECT {rowsOf} FROM {staged} s) n
             FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} o WHERE release_id = ANY(@baseline) {ofPart} {dental}) o ON {Same(target)}
+            GROUP BY o.release_id
             """,
             new { baseline, part?.Sisters, part?.Firsts, part?.Lasts, part?.First, part?.Last },
-            commandTimeout: 0);
+            commandTimeout: 0)).ToList();
+        var (added, removed, before) = (counts.Sum(c => c.Added), counts.Sum(c => c.Removed), counts.Sum(c => c.Before));
+        var (removedWithin, beforeWithin) = (counts.Sum(c => c.RemovedWithin), counts.Sum(c => c.BeforeWithin));
         var severity = Findings.ForRows(isLast ? removedWithin : removed, isLast ? beforeWithin : before, bounds.RowChangePercent, later);
-        if (isLast)
+        var cut = "";
+        if (counts.Where(c => c.Removed > c.RemovedWithin).ToDictionary(c => c.From!.Value, c => c.Removed - c.RemovedWithin) is { Count: > 0 } missing && isLast)
         {
-            // Those no part has may be another part's, cut short, so they are judged by the size of a part.
-            var size = await connection.ExecuteScalarAsync<long>($"SELECT count(*) FROM ref.{target.Table} WHERE release_id = ANY(@baseline)", new { baseline }, commandTimeout: 0) / baseline.Length;
-            severity = Findings.Worse(severity, Findings.ForRows(removed - removedWithin, Math.Min(before, size), bounds.RowChangePercent, later));
+            // Those no part has may be any part's, cut short, so they are judged by the size of the file that had them:
+            // the same whichever part comes last.
+            var sizes = await connection.QueryAsync<(Guid Id, string Name, long Rows)>(
+                $"SELECT r.id, r.name, (SELECT count(*) FROM ref.{target.Table} WHERE release_id = r.id {dental}) FROM release.release r WHERE r.id = ANY(@ids) ORDER BY r.name",
+                new { ids = missing.Keys.ToArray() },
+                commandTimeout: 0);
+            foreach (var (id, name, size) in sizes)
+            {
+                var ofFile = Findings.ForRows(missing[id], size, bounds.RowChangePercent, later);
+                severity = Findings.Worse(severity, ofFile);
+                cut += ofFile == Findings.Info || (missing[id], size) == (removed, before) ? "" : string.Create(CultureInfo.InvariantCulture, $" No file has {missing[id]:N0} of the {size:N0} in {name}.");
+            }
         }
 
         // A baseline with no rows here, such as one whose rows a license removal deleted (ADR 0047), has nothing to compare.
@@ -223,8 +237,8 @@ internal static class Validation
                 $"{target.Table}: rows",
                 true,
                 later
-                    ? string.Create(CultureInfo.InvariantCulture, $"Compared with the later release in use: {removed:N0} of its {before:N0} rows are not in this one, and {added:N0} are only in this one.")
-                    : string.Create(CultureInfo.InvariantCulture, $"{added:N0} rows added and {removed:N0} removed, of {before:N0}."),
+                    ? string.Create(CultureInfo.InvariantCulture, $"Compared with the later release in use: {removed:N0} of its {before:N0} rows are not in this one, and {added:N0} are only in this one.{cut}")
+                    : string.Create(CultureInfo.InvariantCulture, $"{added:N0} rows added and {removed:N0} removed, of {before:N0}.{cut}"),
                 severity);
         if (!target.Amounts.Any())
         {

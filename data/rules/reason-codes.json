@@ -588,6 +588,13 @@
       "nextSteps": []
     },
     {
+      "code": "mips_not_applied",
+      "text": "Leaves out the Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent entered: it does not apply to a Qualifying Alternative Payment Model (APM) participant.",
+      "summary": "Leaves out the Merit-based Incentive Payment System adjustment entered, which does not apply to a Qualifying Alternative Payment Model participant.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "missing_input",
       "text": "Enter {input}.",
       "summary": "An input that pricing needs is missing.",

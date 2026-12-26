@@ -102,6 +102,13 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GetByRole(AriaRole.Combobox, new() { Name = "Status" }).SelectOptionAsync("");
         await Expect(row).ToBeVisibleAsync();
 
+        // On paper: every count of the summary, though a press on one filters the table, and nothing about what only a screen can do.
+        await PrintedAsync(page, "print-job", ["1 line"], [page.Locator("button.bar"), row], [page.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), page.GetByRole(AriaRole.Heading, new() { Name = "Delete job" }), page.GetByText("Deletes the job's inputs", new() { Exact = false }), lines.Locator("th.screen-only"), page.GetByRole(AriaRole.Combobox, new() { Name = "Status" })]);
+
+        await page.GetByLabel("Show every column").CheckAsync();
+        await PrintedAsync(page, "print-job-wide", ["ZIP code", TestWorld.Zip], [row], []);
+        await page.GetByLabel("Show every column").UncheckAsync();
+
         // Downloads leave the job as it is; a cell a spreadsheet would run as a formula is escaped (BULK-11).
         var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Lines (CSV)" }).ClickAsync());
         var csv = await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken);
@@ -844,6 +851,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).Not.ToContainTextAsync("Medicare allowed");
         await Expect(reconciliation).ToContainTextAsync("No line was paid more than estimated.");
         await Expect(reconciliation.GetByRole(AriaRole.Button, new() { Name = "Denied", Exact = false })).ToHaveCountAsync(0);
+        await PrintedAsync(page, "print-check", ["50%", "$4.90"], [matches, under, rows], [page.GetByText("Deletes the job's inputs", new() { Exact = false }), reconciliation.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), reconciliation.GetByText("Compare with the rates of an earlier day")]);
 
         // The largest difference comes first, whichever claim it is on.
         await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("TESTCLAIM2");
@@ -1225,6 +1233,37 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
 
         cells.Add(cell.ToString());
         return [.. cells];
+    }
+
+    // What a report comes to is on its printed page, and its controls are not (DSN-05).
+    private static async Task PrintedAsync(IPage page, string name, string[] said, ILocator[] shown, ILocator[] hidden)
+    {
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        foreach (var part in shown)
+        {
+            await Expect(part.First).ToBeVisibleAsync();
+        }
+
+        foreach (var part in hidden)
+        {
+            await Expect(part.First).ToBeHiddenAsync();
+        }
+
+        // Every column of every table is on the page: a Letter sheet is 816 px wide, less a margin of 38 on each side.
+        var size = page.ViewportSize!;
+        await page.SetViewportSizeAsync(740, 980);
+        Assert.Empty(await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('main :is(th, td)')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 1 && b.right > document.documentElement.clientWidth + 1; }).map(e => e.outerHTML.slice(0, 120))"));
+        await page.SetViewportSizeAsync(size.Width, size.Height);
+
+        var text = await page.Locator("main").InnerTextAsync();
+        Assert.All(said, s => Assert.Contains(s, text, StringComparison.Ordinal));
+        Assert.Empty(await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('button:not(.term, .value, .box, .box button, .bar, .mono)')].filter(e => e.getClientRects().length > 0).map(e => e.outerHTML.slice(0, 80))"));
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.PdfAsync(new() { Path = Path.Combine(folder, $"{name}.pdf"), Format = "Letter" });
+        }
+
+        await page.EmulateMediaAsync(new() { Media = Media.Screen });
     }
 
     private async Task<IPage> OpenAsync(string identity) => await web.OpenAsync(identity: identity, roles: "User");

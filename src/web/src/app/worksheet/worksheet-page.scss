@@ -269,6 +269,14 @@ app-paste-rows {
   }
 }
 
+// On paper a long choice is not cut to fit beside the others.
+@media print {
+  .settings,
+  .clinician {
+    grid-template-columns: 1fr;
+  }
+}
+
 // Every box in the row starts at one height and fills its column.
 .settings .field select {
   width: 100%;

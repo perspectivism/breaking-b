@@ -98,6 +98,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `matches_estimate` | Matches estimate: the reported amounts are within one cent of the estimate. |  | reconciliation |  |
 | `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | Medicare does not pay for the service. | amount, charge, result |  |
 | `mips_entered` | Includes a Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent as entered, not verified. On an assigned claim it changes what Medicare pays, not what the patient pays. | Includes a Merit-based Incentive Payment System adjustment as entered, not verified. | label |  |
+| `mips_not_applied` | Leaves out the Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent entered: it does not apply to a Qualifying Alternative Payment Model (APM) participant. | Leaves out the Merit-based Incentive Payment System adjustment entered, which does not apply to a Qualifying Alternative Payment Model participant. | label |  |
 | `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
 | `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |

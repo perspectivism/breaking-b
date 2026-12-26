@@ -72,6 +72,9 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
         var all = await page.Locator(".entry").CountAsync();
         Assert.True(all > 10);
 
+        // A source reads as a sentence does: its section, a space, then when it was read.
+        Assert.All(await page.Locator(".sources li").AllInnerTextsAsync(), s => Assert.Matches(@"\S \(retrieved \d{4}-\d\d-\d\d\)$", s));
+        Assert.DoesNotContain(await page.Locator(".sources li").AllInnerTextsAsync(), s => s.Contains(" ,", StringComparison.Ordinal));
         await page.GetByLabel("Search the glossary").FillAsync("sequestration");
         await Expect(page.Locator(".entry")).ToHaveCountAsync(1);
         await Expect(page.Locator("#sequestration")).ToContainTextAsync("Sequestration");

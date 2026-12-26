@@ -12,10 +12,11 @@ namespace BreakingB.Ingestion.Storage;
 /// <param name="Title">The publisher's own name for it, where its table has one.</param>
 public sealed record AmountChange(string? Code, string Item, string? Title, string Amount, decimal Before, decimal Now);
 
-/// <summary>The rows of the release before that a release no longer has, and the first of them.</summary>
-/// <param name="Named">How many of the rows the items stand for: a pair of codes may have several.</param>
+/// <summary>What the release before had that a release no longer has, and the first of it: rows, or pairs of codes.</summary>
+/// <param name="Pairs">Whether pairs of codes are counted, each once however many rows it has.</param>
+/// <param name="Altered">The pairs that are still there but not as they were, such as with a deletion date.</param>
 /// <param name="FromNoPart">Whether the release was the last of several parts to come, so the rows are in none of them.</param>
-public sealed record RemovedRows(long Count, long Of, IReadOnlyList<string> Items, long Named, bool FromNoPart);
+public sealed record RemovedRows(long Count, long Of, IReadOnlyList<string> Items, bool Pairs, long Altered, bool FromNoPart);
 
 /// <summary>What a release in use changed, for the person deciding whether it looks right (ADM-04, ADR 0072).</summary>
 /// <param name="ComparedWith">The release it is compared with; null when there is none.</param>
@@ -74,13 +75,14 @@ public sealed record ReleaseChanges(
             var asked = new { release, before = before.Select(b => b.Id).ToArray(), levelOne, most = Most, rows?.Sisters, rows?.Firsts, rows?.Lasts, rows?.First, rows?.Last };
             var gone = (await connection.QueryAsync<Gone>(GoneSql(target, rows), asked, commandTimeout: 0)).ToList();
             var listed = gone.Where(g => g.Keys is not null).Take(Most - (removed?.Items.Count ?? 0)).ToList();
-            if (gone[0].Count > 0)
+            if (gone[0].Count + gone[0].Altered > 0)
             {
                 removed = new RemovedRows(
                     (removed?.Count ?? 0) + gone[0].Count,
                     (removed?.Of ?? 0) + gone[0].Of,
                     [.. removed?.Items ?? [], .. listed.Select(g => Item(target, Named(target), g.Keys!))],
-                    (removed?.Named ?? 0) + listed.Sum(g => g.Rows),
+                    IsPairs(target),
+                    (removed?.Altered ?? 0) + gone[0].Altered,
                     rows is { IsLast: true });
             }
         }
@@ -136,14 +138,21 @@ public sealed record ReleaseChanges(
             """;
     }
 
-    // The rows of the release before that this one has no more, as the row check counts them. Where the release before was loaded
-    // without CPT codes there are none of them to miss; dental codes are left out (CPT-11).
+    // The rows of the release before that this one has no more, as the row check counts them; of pairs of codes, the pairs with no
+    // row left and those left otherwise than they were. Where the release before was loaded without CPT codes there are none of
+    // them to miss; dental codes are left out (CPT-11).
     // Read once, and only those gone are sorted: a table of code pairs has millions of rows. Rows that differ only in where the release's own
     // window starts are one row, as in the check.
     private static string GoneSql(LoadTarget target, PartRows? part)
     {
         var levelOne = target.Columns.Where(c => c.Key && c.Kind is ColumnKind.Code or ColumnKind.Modifier).Select(c => $"coalesce(o.{c.Name}, '') ~ '^[0-9]'").DefaultIfEmpty("false");
         var distinct = target.Columns.Any(c => c.Window) ? $"DISTINCT ON ({Text(Keys(target))})" : "";
+        var pairs = IsPairs(target);
+        var named = string.Join(", ", Named(target).Select(c => $"o.{c.Name}"));
+        // A pair that another file of the version has is no more gone than one this file has.
+        var stands = pairs
+            ? $"EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = ANY ({(part is null ? "" : "@Sisters || ")}ARRAY[@release]) AND {string.Join(" AND ", Named(target).Select(c => $"n.{c.Name} = o.{c.Name}"))})"
+            : "false";
         return
             $"""
             WITH compared AS MATERIALIZED (
@@ -151,11 +160,13 @@ public sealed record ReleaseChanges(
               WHERE o.release_id = ANY (@before) {(target.Keys.Contains("code") ? "AND o.code !~ '^D[0-9]{4}$'" : "")}
                 {(part is null ? "" : $"AND {part.Compared()}")}),
             gone AS MATERIALIZED (
-              SELECT ARRAY[{Text(Named(target))}] AS item, {string.Join(" OR ", levelOne)} AS level_one FROM compared o
+              SELECT {(pairs ? "DISTINCT " : "")}{named}, {string.Join(" OR ", levelOne)} AS level_one FROM compared o
               WHERE NOT EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = @release AND {Validation.Same(target)})
                 {(part is null ? "" : $"AND NOT ({part.Elsewhere()})")}),
-            listed AS (SELECT item, count(*) AS rows FROM gone WHERE @levelOne OR NOT level_one GROUP BY item ORDER BY item LIMIT @most)
-            SELECT (SELECT count(*) FROM gone) AS Count, (SELECT count(*) FROM compared) AS Of, listed.item AS Keys, coalesce(listed.rows, 0) AS Rows
+            told AS MATERIALIZED (SELECT ARRAY[{Text(Named(target))}] AS item, level_one, {stands} AS stands FROM gone o),
+            listed AS (SELECT item FROM told WHERE NOT stands AND (@levelOne OR NOT level_one) ORDER BY item LIMIT @most)
+            SELECT (SELECT count(*) FROM told WHERE NOT stands) AS Count, (SELECT count(*) FROM told WHERE stands) AS Altered,
+              (SELECT count(*) FROM {(pairs ? $"(SELECT DISTINCT {named} FROM compared o) o" : "compared")}) AS Of, listed.item AS Keys
             FROM (VALUES (1)) one LEFT JOIN listed ON true ORDER BY listed.item
             """;
 
@@ -165,12 +176,10 @@ public sealed record ReleaseChanges(
     private static List<TargetColumn> Keys(LoadTarget target) => [.. target.Columns.Where(c => c is { Key: true, Window: false })];
 
     /// <summary>The columns that name a row to a person: a pair of codes is its two codes, whatever else tells its rows apart.</summary>
-    private static List<TargetColumn> Named(LoadTarget target)
-    {
-        var keys = Keys(target);
-        var codes = keys.Where(k => k.Kind == ColumnKind.Code).ToList();
-        return codes.Count > 1 ? codes : keys;
-    }
+    private static List<TargetColumn> Named(LoadTarget target) =>
+        IsPairs(target) ? [.. Keys(target).Where(k => k.Kind == ColumnKind.Code)] : Keys(target);
+
+    private static bool IsPairs(LoadTarget target) => Keys(target).Count(k => k.Kind == ColumnKind.Code) > 1;
 
     private static AmountChange Change(LoadTarget target, Row row) =>
         new(
@@ -183,7 +192,7 @@ public sealed record ReleaseChanges(
 
     // The code first, as a biller reads it, then its modifiers and where it applies.
     private static string Item(LoadTarget target, List<TargetColumn> columns, string[] keys) =>
-        string.Join(Named(target).Count(c => c.Kind == ColumnKind.Code) > 1 ? " with " : ", ", columns.Zip(keys).Where(k => k.Second.Length > 0 && !(k.First.Name == "note" && k.Second == "none"))
+        string.Join(IsPairs(target) ? " with " : ", ", columns.Zip(keys).Where(k => k.Second.Length > 0 && !(k.First.Name == "note" && k.Second == "none"))
             .OrderBy(k => k.First.Kind switch { ColumnKind.Code => 0, ColumnKind.Modifier => 1, _ => 2 })
             .Select(k => k.First.Kind switch
             {
@@ -204,9 +213,9 @@ public sealed record ReleaseChanges(
 
         public long Of { get; init; }
 
-        public string[]? Keys { get; init; }
+        public long Altered { get; init; }
 
-        public long Rows { get; init; }
+        public string[]? Keys { get; init; }
     }
 
     private sealed record Row

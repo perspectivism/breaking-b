@@ -132,11 +132,11 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
     [Trait("Req", "ADM-04")]
     [InlineData(1, 3, 1, 30, 1, 30, "7 removed, of 10.", "critical")]
     [InlineData(8, 10, 1, 30, 1, 30, "7 removed, of 10.", "critical")]
-    [InlineData(1, 10, 1, 8, 1, 8, "22 removed, of 32.", "critical")]
-    [InlineData(1, 10, 20, 30, 1, 11, "19 removed, of 29.", "critical")]
+    [InlineData(1, 10, 1, 8, 1, 8, "22 removed, of 32. No file has 22 of the 30 in Practitioner PTP Edits v330r0 part 2.", "critical")]
+    [InlineData(1, 10, 20, 30, 1, 11, "19 removed, of 29. No file has 19 of the 30 in Practitioner PTP Edits v330r0 part 2.", "critical")]
     [InlineData(1, 10, 1, 30, 1, 30, "0 removed, of 10.", "info")]
-    // The first part comes last, or the second: seven rows are then a third of a part's twenty.
-    [InlineData(1, 3, 1, 30, 2, 3, "7 removed, of 37.", "warning")]
+    // The same files with the second part last: as critical, since the rows are judged by the file that had them.
+    [InlineData(1, 3, 1, 30, 2, 3, "7 removed, of 37. No file has 7 of the 10 in Practitioner PTP Edits v330r0 part 1.", "critical")]
     [InlineData(1, 10, 1, 8, 2, 10, "22 removed, of 30.", "critical")]
     public async Task A_part_cut_short_at_an_end_is_noticed_once_every_part_is_in(int g, int toG, int j, int toJ, int lastPart, int first, string last, string severity)
     {
@@ -148,7 +148,7 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         // What Releases lists is what the check counted.
         var changes = await ChangesAsync(lastPart);
         Assert.Equal(("Practitioner PTP Edits v330r0", true, false), (changes.ComparedWith, changes.AsPart, changes.WithOwnEarlierCopy));
-        Assert.Equal(severity == "info" ? "" : last, changes.Removed is { } gone ? $"0 rows added and {gone.Count} removed, of {gone.Of}." : "");
+        Assert.Equal(severity == "info" ? "" : last.Split(" No file")[0], changes.Removed is { } gone ? $"0 rows added and {gone.Count} removed, of {gone.Of}." : "");
     }
 
     // What a file was compared with when it was loaded stays so, whatever becomes of the other files later (ADM-04).
@@ -171,9 +171,29 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         }
 
         var gone = (await ChangesAsync(2)).Removed!;
-        Assert.Equal((7, 37, 7, true), (gone.Count, gone.Of, gone.Named, gone.FromNoPart));
+        Assert.Equal((7, 37, true, 0, true), (gone.Count, gone.Of, gone.Pairs, gone.Altered, gone.FromNoPart));
         // A pair is named by its two codes.
         Assert.Equal(Enumerable.Range(4, 7).Select(i => string.Create(CultureInfo.InvariantCulture, $"G{i:0000} with J2001")), gone.Items);
+    }
+
+    // A pair may have several rows: it is gone when none is left, and changed when one is, such as with an end date (ADM-04).
+    [Theory]
+    [Trait("Req", "ADM-04")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_pair_is_gone_only_when_none_of_its_rows_is_left(int lastPart)
+    {
+        static string Row(int i, string deletion, string indicator) =>
+            CodingEditSourceTests.PtpRow(string.Create(CultureInfo.InvariantCulture, $"G{i:0000}"), "J2001", "", "20260101", deletion, indicator);
+
+        // Of each pair's two rows, G0001 and G0002 keep both, G0003 one, G0004 has an end date now, and the rest are gone.
+        string[] before = [.. Enumerable.Range(1, 10).SelectMany(i => new[] { Row(i, "*", "0"), Row(i, "*", "1") })];
+        await TwoVersionsAsync([.. before[..5], Row(4, "20270331", "0"), Row(4, "20270331", "1"), .. before[18..]], PartTwo(), before, lastPart);
+
+        Assert.StartsWith("2 rows added and 13 removed, of 20.", (await RowsAsync(1)).Detail, StringComparison.Ordinal);
+        var gone = (await ChangesAsync(1)).Removed!;
+        Assert.Equal((5, 10, true, 2), (gone.Count, gone.Of, gone.Pairs, gone.Altered));
+        Assert.Equal(Enumerable.Range(5, 5).Select(i => string.Create(CultureInfo.InvariantCulture, $"G{i:0000} with J2001")), gone.Items);
     }
 
     // Rows gone from the middle of a file are judged by that file's own size, whichever file comes last (ING-13).

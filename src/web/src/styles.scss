@@ -746,9 +746,9 @@ ul.tabs {
   color: var(--color-text-secondary);
 }
 
-// On paper (a printed estimate or its PDF): what is said and no controls, always in the light colors. A closed part of the
-// claim or below its estimate says nothing there; one the person opened is printed.
-// A term with its meaning and an amount with its source are buttons too, but they are what is said.
+// On paper (a printed estimate or its PDF): what is said and no controls, always in the light colors. A closed part says
+// nothing there, but one the person opened is printed, and so is what the estimate assumes.
+// A term, an amount with its source, and a result, count or code that filters a table are buttons too, but they are what is said.
 @media print {
   :root,
   :root[data-theme] {
@@ -763,16 +763,66 @@ ul.tabs {
   header.bar,
   .banner,
   .note[role="status"],
-  button:not(.term, .value, table button),
+  button:not(.term, .value, .box, .box button, .bar, .mono),
+  .screen-only,
   app-price-panel,
   app-to-top,
   app-help-panel,
   .entry :is(app-code-search, details:not([open])),
-  app-results :is(.which, details.below:not([open])) {
+  app-results :is(.which, details:is(.below, .badge, .files):not([open])),
+  app-reconciliation details:not([open]) {
     display: none !important;
   }
 
-  app-breakdown-bar {
+  // An estimate has every fee schedule on paper, also where the screen shows one at a time, and what it assumes.
+  details:is(.group, .assumed)::details-content {
+    content-visibility: visible;
+    block-size: auto;
+    overflow-y: visible;
+    opacity: 1;
+    transition: none;
+  }
+
+  details:is(.group, .assumed) > summary::before {
+    display: none;
+  }
+
+  // Nothing scrolls on paper: a wide table is set small enough to be whole, and one with every column is cards.
+  .scroll,
+  .results:not(.tablet-cards) {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .results thead th {
+    position: static;
+  }
+
+  .results:not(.wide, .tablet-cards) {
+    font-size: var(--font-size-print);
+
+    :is(th, td) {
+      padding-inline: var(--space-1);
+    }
+
+    .reason {
+      min-width: 0;
+    }
+  }
+
+  @include as-cards(".results.wide");
+
+  app-breakdown-bar,
+  .attention,
+  .box,
+  .bar,
+  .field,
+  .line,
+  tr {
     break-inside: avoid;
+  }
+
+  :is(h1, h2, h3, h4, legend, summary) {
+    break-after: avoid;
   }
 }

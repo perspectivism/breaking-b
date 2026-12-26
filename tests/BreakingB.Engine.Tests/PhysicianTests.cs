@@ -1708,7 +1708,12 @@ public sealed class PhysicianTests
         var estimates = Assert.IsType<Encounter>(Price(request).Requested).Line().Estimates;
         Assert.Equal(["108.00", "108.00", "82.98", "21.60"], estimates.Single(e => e.Qualifying == false).Show());
         Assert.Contains(ReasonCodes.MipsEntered, estimates.Single(e => e.Qualifying == false).Facts.Labels.Codes());
-        Assert.DoesNotContain(estimates.Single(e => e.Qualifying == true).Trace, s => s.Rule == "physician-fee-schedule.mips");
+        // For one the adjustment does not apply (42 CFR 414.1310(b)(1)(i)), and the estimate says that it was left out.
+        var qualifying = estimates.Single(e => e.Qualifying == true);
+        Assert.DoesNotContain(qualifying.Trace, s => s.Rule == "physician-fee-schedule.mips");
+        Assert.Contains(ReasonCodes.MipsNotApplied, qualifying.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.MipsEntered, qualifying.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.MipsNotApplied, Single(Service(Visit) with { MipsPercent = 0, Setting = "nonFacility", Qualifying = true }).Facts.Labels.Codes());
     }
 
     [Theory]

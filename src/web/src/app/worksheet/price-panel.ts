@@ -175,7 +175,12 @@ export class PricePanel {
     if (this.waiting()) {
       return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so you can choose Price claim once they are ready.';
     }
-    if (this.store.problems().length > 0 && this.rates.rates().size === lines) {
+    // Something wrong about the whole claim holds back rates, whichever lines still show the one from before.
+    const problems = this.store.problems();
+    if (
+      problems.some((p) => p.line === null) ||
+      (problems.length > 0 && this.rates.rates().size === lines)
+    ) {
       return 'Something above still needs an answer: Price claim shows where.';
     }
     const rated = [...this.rates.rates().values()].filter((r) => r.kind === 'rates').length;

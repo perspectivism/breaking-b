@@ -65,7 +65,8 @@ public sealed record AdminRelease(
     [property: Description("Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072).")] bool FindingsOpen,
     [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
     [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false,
-    [property: Description("When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.")] DateTimeOffset? ReplacedAt = null);
+    [property: Description("When a newer copy of the same file took every date of this one, while that copy is in use: estimates use the newer one then. Null otherwise.")] DateTimeOffset? ReplacedAt = null,
+    [property: Description("For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.")] DateOnly? UsedBefore = null);
 
 /// <summary>A held release whose file layout is not one Breaking B reads, with what differs.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
@@ -90,6 +91,9 @@ public static class Releases
     internal static async Task<string[]> LoadingAsync(NpgsqlConnection connection) =>
         [.. (await LoadProgress.DatasetsAsync(connection)).Where(d => !d.Done).Select(d => d.Id)];
 
+    /// <summary>The day a release counts from when prices are asked for as published on a day (<c>release.active_releases</c>).</summary>
+    private static string Known(string release) => $"coalesce({release}.publisher_date, ({release}.first_observed_at AT TIME ZONE 'UTC')::date)";
+
     /// <param name="findings">Only releases whose last checks found something critical or worth a warning.</param>
     public static async Task<IReadOnlyList<AdminRelease>> ListAsync(NpgsqlConnection connection, string? dataset, string? status, bool findings = false)
     {
@@ -108,9 +112,10 @@ public static class Releases
               (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id AND c.action <> 'keep'
                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending,
               EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND {Undismissed}) AS FindingsOpen,
-              CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail, newer.at AS ReplacedAt
+              CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail, newer.at AS ReplacedAt,
+              CASE WHEN newer.day > {Known("r")} THEN newer.day END AS UsedBefore
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
-              LEFT JOIN LATERAL (SELECT min(n.published_at) AS at FROM release.release n
+              LEFT JOIN LATERAL (SELECT min(n.published_at) AS at, min({Known("n")}) AS day FROM release.release n
                 WHERE (n.dataset_id, n.name) = (r.dataset_id, r.name) AND n.revision > r.revision AND n.status = 'published'
                   AND r.status = 'published' AND n.service_dates @> r.service_dates) newer ON true
             WHERE (@dataset::text IS NULL OR r.dataset_id = @dataset) AND (@status::text IS NULL OR r.status = @status)
@@ -131,7 +136,8 @@ public static class Releases
             r.FindingsOpen,
             r.HeldDetail,
             r.Status == "held" && r.HeldReason != "approval" && loading.Contains(r.Dataset),
-            Utc(r.ReplacedAt)))];
+            Utc(r.ReplacedAt),
+            r.UsedBefore))];
 
         static DateTimeOffset? Utc(DateTime? at) => at is { } t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null;
     }
@@ -256,5 +262,5 @@ public static class Releases
 
     private sealed record Row(
         Guid Id, string Dataset, string DatasetTitle, string Name, int Revision, string Status, string? HeldStage, string? HeldReason,
-        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen, string? HeldDetail, DateTime? ReplacedAt);
+        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen, string? HeldDetail, DateTime? ReplacedAt, DateOnly? UsedBefore);
 }

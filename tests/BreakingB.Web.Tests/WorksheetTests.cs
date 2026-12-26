@@ -1505,6 +1505,52 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(rate).ToContainTextAsync("$100.00");
     }
 
+    // A refresh brings back what was typed. A date half typed inside a closed section is none, so the rates come; a percentage that
+    // is wrong stays, says why, and the panel says that an answer is missing, not that rates are on their way (WS-07, WS-08).
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "WS-08")]
+    public async Task A_refresh_with_an_unfinished_answer_says_what_holds_the_rates_back(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await ReadyAsync(1, width);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, PhysicianService);
+            var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+            await Expect(rate).ToContainTextAsync("$100.00");
+            await page.GetByText("Advanced pricing", new() { Exact = true }).ClickAsync();
+            await page.GetByLabel("Price as published on a date").FillAsync("0002-12-01");
+            await Expect(rate).ToContainTextAsync("Rate before your change");
+            await page.ReloadAsync();
+            await Expect(page.GetByText("Your claim was restored")).ToBeVisibleAsync();
+            await Expect(rate).ToContainTextAsync("$100.00");
+            await Expect(rate).Not.ToContainTextAsync("before your change");
+
+            var mips = page.Locator("#worksheet-mipsPercent");
+            await mips.FillAsync("-2%%");
+            await page.ReloadAsync();
+            await Expect(page.GetByText("Your claim was restored")).ToBeVisibleAsync();
+            await Expect(mips).ToHaveValueAsync("-2%%");
+            await Expect(page.Locator("#worksheet-mipsPercent-error")).ToBeVisibleAsync();
+            if (width >= 1280)
+            {
+                await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Something above still needs an answer: Price claim shows where.");
+            }
+
+            await mips.FillAsync("-2");
+            await Expect(rate).ToContainTextAsync("$100.00");
+            await Expect(page.Locator("#worksheet-mipsPercent-error")).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
     // The next claim is usually at the same office: its place stays, the patient's deductible and lines go (WS-07).
     [Fact]
     [Trait("Req", "WS-07")]

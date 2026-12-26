@@ -291,6 +291,7 @@ public sealed class AnesthesiaTests
         var estimates = Assert.IsType<Encounter>(Price(request).Requested).Line().Estimates;
         Assert.Equal(["180.00", "180.00", "138.30", "36.00"], estimates.Single(e => e.Qualifying == false).Show());
         Assert.DoesNotContain(estimates.Single(e => e.Qualifying == true).Trace, s => s.Rule == "anesthesia.mips");
+        Assert.Contains(ReasonCodes.MipsNotApplied, estimates.Single(e => e.Qualifying == true).Facts.Labels.Codes());
     }
 
     [Theory]

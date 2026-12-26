@@ -452,8 +452,10 @@
           }
 
           <p class="hint">
-            Totals add allowed amounts only. Filter the table by reason code to see the lines a
-            total leaves out.
+            Totals add allowed amounts only.
+            <span class="screen-only"
+              >Filter the table by reason code to see the lines a total leaves out.</span
+            >
           </p>
 
           <div class="split">
@@ -505,12 +507,12 @@
           </div>
         </section>
 
-        <h2>Downloads</h2>
-        <p class="hint">
+        <h2 class="screen-only">Downloads</h2>
+        <p class="hint screen-only">
           Downloading doesn’t change the job. In a spreadsheet, import the code, modifier and ZIP
           code columns as text to keep leading zeros.
         </p>
-        <div class="actions">
+        <div class="actions screen-only">
           <button type="button" (click)="download('results.csv')">Lines (CSV)</button>
           <button type="button" (click)="download('summary.csv')">Summary (CSV)</button>
           <button type="button" (click)="download('results.json')">Full result (JSON)</button>
@@ -522,7 +524,12 @@
         </div>
 
         <h2 #linesHeading tabindex="-1">Lines</h2>
-        <div class="filters">
+        <div
+          class="filters"
+          [class.screen-only]="
+            !filter().status && !filter().reason && filter().flagged === undefined
+          "
+        >
           <label class="field"
             >Status
             <select (change)="filterBy($event, 'status')">
@@ -554,7 +561,7 @@
             </select>
           </label>
         </div>
-        <label class="check">
+        <label class="check screen-only">
           <input type="checkbox" [checked]="allColumns()" (change)="showAllColumns($event)" />
           Show every column
         </label>
@@ -616,7 +623,7 @@
                   <th role="columnheader" scope="col">Coverage indicator</th>
                   <th role="columnheader" scope="col">Attention</th>
                 }
-                <th role="columnheader" scope="col">Worksheet</th>
+                <th role="columnheader" scope="col" class="screen-only">Worksheet</th>
               </tr>
             </thead>
             <tbody role="rowgroup">
@@ -794,6 +801,7 @@
                   <!-- On the first row of each claim the page shows. -->
                   <td
                     role="cell"
+                    class="screen-only"
                     data-label="Worksheet"
                     [class.empty]="i !== 0 && rows()[i - 1].claim === r.claim"
                     [attr.rowspan]="described ? 2 : null"
@@ -907,8 +915,8 @@
   }
 
   @if (j.state !== "validating") {
-    <h2>Delete job</h2>
-    <p class="hint">
+    <h2 class="screen-only">Delete job</h2>
+    <p class="hint screen-only">
       Deletes the job's inputs and results now. Downloads you saved are not affected.
     </p>
     <button type="button" (click)="remove()">Delete job</button>

@@ -581,6 +581,38 @@ export function roundedTo(step: Schemas['StepBody']): string | null {
   return places == null ? null : places === 1 ? 'one decimal' : `${String(places)} decimals`;
 }
 
+/** The word before the numbers, for an operation written as a phrase. */
+export function phrase(operation: string): string | null {
+  return operation === 'lesserOf' ? 'lesser of' : operation === 'greaterOf' ? 'greater of' : null;
+}
+
+/** What goes between two numbers, as the engine writes the formula with names (EXP-01). */
+export function between(operation: string): string {
+  return (
+    ({ add: '+', subtract: '−', multiply: '×', divide: '÷' } as Record<string, string>)[
+      operation
+    ] ?? 'and'
+  );
+}
+
+/** Whether a step's line of numbers ends in "= result": one that only takes an amount over is that amount. */
+export function hasOutcome(step: Schemas['StepBody']): boolean {
+  return step.operation !== 'take' || step.roundedToCents || roundedTo(step) !== null;
+}
+
+/** A step's line of numbers as text, word for word what the math shows. */
+export function numbers(step: Schemas['StepBody']): string {
+  const word = phrase(step.operation);
+  const rounded = roundedTo(step);
+  return (
+    (word ? `${word} ` : '') +
+    step.inputs.map((value) => shown(value)).join(` ${between(step.operation)} `) +
+    (hasOutcome(step) ? ` = ${shown(step.result)}` : '') +
+    (step.roundedToCents ? ', rounded to cents' : '') +
+    (rounded ? `, rounded to ${rounded}` : '')
+  );
+}
+
 /** A value's text in the math: dollars, a percent or a number, as the trace formats it. */
 export function shown(value: Schemas['ValueBody'] | Schemas['FactBody']): string {
   const format = 'format' in value ? value.format : 'text';
@@ -664,10 +696,7 @@ export function calculation(
       out.push(`${String(step.step)}. ${ruleName(step.rule)}${scenario}`);
       const taken = step.operation === 'take' ? step.inputs.at(0)?.name : undefined;
       out.push(`   ${step.result.name} = ${taken ?? step.formula}`);
-      const rounded = roundedTo(step);
-      out.push(
-        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}${rounded ? `, rounded to ${rounded}` : ''}`,
-      );
+      out.push(`   ${numbers(step)}`);
       for (const value of [...step.inputs, ...step.facts]) {
         if (value.source.kind !== 'step') {
           out.push(`   ${value.name}: ${shown(value)} (${sourceText(value.source)})`);

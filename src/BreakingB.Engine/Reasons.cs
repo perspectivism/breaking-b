@@ -164,6 +164,7 @@ public static class ReasonCodes
     public const string MatchesEstimate = "matches_estimate";
     public const string MedicareDoesNotPay = "medicare_does_not_pay";
     public const string MipsEntered = "mips_entered";
+    public const string MipsNotApplied = "mips_not_applied";
     public const string MissingInput = "missing_input";
     public const string MixedDates = "mixed_dates";
     public const string MixedLocations = "mixed_locations";

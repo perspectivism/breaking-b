@@ -352,8 +352,14 @@ export function heldNext(release: Held): string {
             }
             @if (r.replacedAt) {
               <p>
-                No price uses this copy any more: the newer one has a row of its own here. There is
-                nothing to do.
+                @if (r.usedBefore) {
+                  Estimates use the newer copy, which has a row of its own here. Only an estimate
+                  priced as published before {{ r.usedBefore }} still uses this one. There is
+                  nothing to do.
+                } @else {
+                  No estimate uses this copy any more: the newer one has a row of its own here.
+                  There is nothing to do.
+                }
               </p>
             }
             @if (nextFor(r); as next) {
@@ -382,7 +388,7 @@ export function heldNext(release: Held): string {
                 } @else {
                   @if (c.removed; as gone) {
                     <p>
-                      {{ goneText(gone, c) }}
+                      {{ goneText(gone, c, r) }}
                     </p>
                   }
                   @if (c.largest.length > 0) {
@@ -436,7 +442,7 @@ export function heldNext(release: Held): string {
                     </div>
                   } @else if (c.comparedWith === null) {
                     <p>There is no earlier file to compare its amounts with.</p>
-                  } @else if (!c.withoutCpt) {
+                  } @else if (!c.withoutCpt && hasAmounts(r)) {
                     <p>
                       No single amount
                       {{ c.comparedWithLater ? 'is far from the one in' : 'moved far since' }}
@@ -705,13 +711,19 @@ export class ReleasesPage {
       : (changes.comparedWith ?? '');
   }
 
-  /** What is no longer in the file, by its first ten (ADM-04). */
+  /** Whether the file has amounts to compare; one of code pairs has none. */
+  protected hasAmounts(release: Release): boolean {
+    return release.checks.some((c) => c.name.endsWith(': extreme amounts'));
+  }
+
+  /** What was no longer in the file when it was loaded, by its first ten (ADM-04): other files loaded since may have it. */
   protected goneText(
     gone: Schemas['RemovedBody'],
     changes: Schemas['ReleaseChangesResponse'],
+    release: Release,
   ): string {
-    const [count, all] = [Number(gone.count), Number(gone.of)];
-    const more = count - Number(gone.named);
+    const [count, all, altered] = [Number(gone.count), Number(gone.of), Number(gone.altered)];
+    const more = count - gone.items.length;
     const where = gone.fromNoPart
       ? 'in no file of this version'
       : changes.comparedWithEarlierCopy
@@ -721,10 +733,16 @@ export class ReleasesPage {
           : 'not in this file';
     // An item has commas of its own: "A0428, contractor 01112, locality 05".
     const names = gone.items.join('; ');
-    return (
-      `${whole.format(count)} of the ${whole.format(all)} items ${changes.comparedAsPart ? 'compared from' : 'in'} ${this.before(changes)} ${count === 1 ? 'is' : 'are'} ${where}` +
-      (names === '' ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`)
-    );
+    const day = release.publishedAt?.slice(0, 10);
+    const of = `of the ${whole.format(all)} ${gone.pairs ? 'code pairs' : 'items'} ${changes.comparedAsPart ? 'compared from' : 'in'} ${this.before(changes)}`;
+    const parts = [
+      count > 0 &&
+        `${whole.format(count)} ${of} ${count === 1 ? 'was' : 'were'} ${where}` +
+          (names === '' ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`),
+      altered > 0 &&
+        `${whole.format(altered)} ${count > 0 ? (altered === 1 ? 'other pair' : 'other pairs') : of} ${altered === 1 ? 'was' : 'were'} there but changed, such as with an end date.`,
+    ].filter((part) => part !== false);
+    return `${day ? `When this file was loaded on ${day}, ` : ''}${parts.join(' ')}`;
   }
 
   /** Whether a file in use changed more than usual; one a newer copy replaced is no longer in use. */
