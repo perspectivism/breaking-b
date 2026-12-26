@@ -127,6 +127,8 @@ function inDialog(event: KeyboardEvent): boolean {
   templateUrl: './worksheet-page.html',
   styleUrls: ['./worksheet-page.scss', './claim-lines.scss'],
   host: {
+    // Set with the first values, so the frame before them, without the parts that depend on one, is not shown (DSN-04).
+    '[class.drawn]': 'true',
     '(document:click)': 'closeWhy($event.target)',
     '(document:keydown)': 'key($event)',
     '(focusout)': 'fieldLeft()',

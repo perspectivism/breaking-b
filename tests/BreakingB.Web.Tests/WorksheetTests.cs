@@ -2523,6 +2523,37 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
+    // The page is whole when it is first shown: Add a line, under the claim's parts, is where it stays, so a press on it as
+    // soon as it is there does not land beside it. A slowed browser paints the frames a fast one skips.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "DSN-04")]
+    public async Task The_worksheet_is_whole_when_it_is_first_shown(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"whole-{Guid.NewGuid():N}");
+        await page.Context.AddInitScriptAsync("""
+            window.__places = [];
+            const look = () => {
+              const add = document.getElementById('add-line');
+              if (add?.checkVisibility({ visibilityProperty: true })) window.__places.push(Math.round(add.getBoundingClientRect().top - document.querySelector('app-worksheet-page').getBoundingClientRect().top));
+              requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+            """);
+        var browser = await page.Context.NewCDPSessionAsync(page);
+        await browser.SendAsync("Emulation.setCPUThrottlingRate", new Dictionary<string, object> { ["rate"] = 6 });
+
+        // Whether a frame falls between is chance, so the page is opened several times.
+        for (var i = 0; i < 6; i++)
+        {
+            await page.GotoAsync("/");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Add a line" })).ToBeVisibleAsync();
+            await page.WaitForTimeoutAsync(400);
+            Assert.Single((await page.EvaluateAsync<int[]>("() => window.__places")).Distinct());
+        }
+    }
+
     // What the empty claim's text names, it does: each is a link to it, not only words about a button elsewhere.
     [Fact]
     [Trait("Req", "WS-01")]

@@ -3,6 +3,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+
+  &:not(.drawn) {
+    visibility: hidden;
+  }
 }
 
 // The claim and, beside it, its panel, which stays in view while the lines scroll; on a narrow window the panel stays
