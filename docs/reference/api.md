@@ -2685,7 +2685,7 @@ Response `200`:
       "heldSince": null,
       "releases": []
     },
-    "… 31 more"
+    "… 33 more"
   ]
 }
 ```
@@ -3344,7 +3344,7 @@ Response `200`:
         "heldSince": null,
         "releases": []
       },
-      "… 31 more"
+      "… 33 more"
     ]
   },
   "availablePricingDates": [

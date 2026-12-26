@@ -22,6 +22,7 @@ public sealed class CodingEditLicensedTests
 {
     private const string Base = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/";
     private const string Terms = "Made-up terms.";
+    private const string VisitComplexity = "G2211";
 
     private static readonly string Folder = Path.Combine(Repository.Root, "data", "licensed");
 
@@ -35,6 +36,7 @@ public sealed class CodingEditLicensedTests
     [Trait("Rule", "common.mue")]
     [InlineData("practitioner", "ncci-mue-practitioner", "Practitioner Services MUE Table (ZIP)")]
     [InlineData("dme-supplier", "ncci-mue-dme-supplier", "DME Supplier Services MUE Table (ZIP)")]
+    [InlineData("facility-outpatient-hospital", "ncci-mue-outpatient-hospital", "Facility Outpatient Hospital Services MUE Table (ZIP)")]
     public async Task Every_mue_denies_units_above_it_as_its_indicator_says(string setting, string dataset, string text)
     {
         var file = $"medicare-ncci-q1-2027-{setting}-services-mue-table.zip";
@@ -46,7 +48,7 @@ public sealed class CodingEditLicensedTests
         Serve(bench, file, await File.ReadAllBytesAsync(path, Cancel));
         var rows = MueRows(path).ToList();
         var data = await LoadAsync(bench, rows.Select(r => r.Code));
-        var system = new EveryCode(setting == "dme-supplier" ? EditSetting.Supplier : EditSetting.Practitioner);
+        var system = new EveryCode(setting switch { "dme-supplier" => EditSetting.Supplier, "practitioner" => EditSetting.Practitioner, _ => EditSetting.OutpatientHospital });
 
         var mismatched = new List<string>();
         foreach (var row in rows)
@@ -81,7 +83,8 @@ public sealed class CodingEditLicensedTests
         var system = new EveryCode(EditSetting.Practitioner);
 
         var mismatched = new List<string>();
-        foreach (var edits in rows.GroupBy(r => r.AddOn))
+        // CMS stopped paying the visit complexity code when 2027 began (91 FR 71098), though the table still lists it, so no line has it.
+        foreach (var edits in rows.Where(r => r.AddOn != VisitComplexity).GroupBy(r => r.AddOn))
         {
             var alone = Allowed(system, data, "1", Line("1", edits.Key, 1));
             var expected = edits.All(e => e.Type == 1) ? ReasonCodes.AddOnWithoutPrimary : ReasonCodes.AddOnContractorPrimary;
@@ -98,26 +101,28 @@ public sealed class CodingEditLicensedTests
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} add-on codes differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
-    [Fact]
+    [Theory]
     [Trait("Req", "TST-04")]
     [Trait("Req", "ENG-10")]
     [Trait("Rule", "common.ptp-edits")]
-    public async Task Ptp_edits_in_effect_deny_the_column_two_code_unless_a_modifier_bypasses_them()
+    [InlineData(EditSetting.Practitioner, "ncci-ptp-practitioner", "practitioner-ptp-edits-ccipra", "Practitioner PTP Edits")]
+    [InlineData(EditSetting.OutpatientHospital, "ncci-ptp-outpatient-hospital", "hospital-ptp-edits-ccioph", "Hospital PTP Edits")]
+    public async Task Ptp_edits_in_effect_deny_the_column_two_code_unless_a_modifier_bypasses_them(EditSetting setting, string dataset, string name, string text)
     {
-        var files = Enumerable.Range(1, 4).Select(p => $"medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f{p}.zip").ToList();
+        var files = Enumerable.Range(1, 4).Select(p => $"medicare-ncci-q1-2027-{name}-v330r0-f{p}.zip").ToList();
         LicensedFiles.Require(files.Select(f => Path.Combine(Folder, f)));
-        await using var bench = await Bench.CreateAsync("ncci-ptp-practitioner");
+        await using var bench = await Bench.CreateAsync(dataset);
         var links = new StringBuilder();
         foreach (var (file, part) in files.Select((f, i) => (f, i + 1)))
         {
-            links.Append(CultureInfo.InvariantCulture, $"<p><a href=\"/license/ama?file=/files/zip/{file}\">Practitioner PTP Edits v330r0 (1 Records) A/B -- C/D</a> - Effective January 1, 2027; Posted December 1, 2026</p>");
+            links.Append(CultureInfo.InvariantCulture, $"<p><a href=\"/license/ama?file=/files/zip/{file}\">{text} v330r0 (1 Records) A/B -- C/D</a> - Effective January 1, 2027; Posted December 1, 2026</p>");
             Serve(bench, file, await File.ReadAllBytesAsync(Path.Combine(Folder, file), Cancel));
         }
 
         bench.Cms.Page(Base + "medicare-ncci-procedure-procedure-ptp-edits", links.ToString());
         var rows = files.SelectMany(f => PtpRows(Path.Combine(Folder, f))).Where(r => r.Effective <= Day && (r.Deletion is not { } end || Day < end)).ToList();
         var data = await LoadAsync(bench, rows.SelectMany(r => new[] { r.One, r.Two }));
-        var system = new EveryCode(EditSetting.Practitioner);
+        var system = new EveryCode(setting);
 
         // A pair listed twice in effect could have two indicators; those are left out.
         var once = rows.GroupBy(r => (r.One, r.Two)).Where(g => g.Count() == 1).Select(g => g.Single()).ToList();
@@ -139,11 +144,13 @@ public sealed class CodingEditLicensedTests
             }
         }
 
+        TestContext.Current.SendDiagnosticMessage($"PTP {setting}: {rows.Count} edits in effect, {compared.Count} compared, {mismatched.Count} differ");
         Assert.True(compared.Count > 10000, $"{compared.Count} rows compared");
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
-    private static LineRequest Line(string id, string code, decimal units) => new() { Id = id, Code = code, DateOfService = Day, Units = units };
+    // In a hospital outpatient department, where only the hospital tables look.
+    private static LineRequest Line(string id, string code, decimal units) => new() { Id = id, Code = code, DateOfService = Day, Units = units, Setting = OppsSystem.Setting };
 
     // The target line's allowed amount, and what its edit checks found besides "no match".
     private static (decimal? Allowed, string Finding) Allowed(EveryCode system, Snapshot data, string target, params LineRequest[] lines)

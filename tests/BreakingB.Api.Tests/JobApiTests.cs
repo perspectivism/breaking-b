@@ -965,6 +965,57 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal("30.00", results[2].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
     }
 
+    // ENG-10, EDI-14: an 837I file's claims are tested against CMS's tables for hospitals, within a claim for code pairs and
+    // with the same patient's earlier claims for a day's units. The rates and edits are made up: the visit is $100.00, the
+    // drug $50.00 a unit with a limit of 3 units a day.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "EDI-14")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.ptp-edits")]
+    public async Task An_837I_files_lines_are_denied_by_the_hospital_edits_within_a_claim_and_by_a_days_units_across_claims()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForHospitalEdits);
+        try
+        {
+            var client = api.As("owner-837i-edits");
+            string[] drug(int line, string date = "20260801") => [.. Synthetic837.OutpatientLine(line, TestWorld.OutpatientDrug, units: "2", revenue: "0636", date: date)];
+            var body = (IEnumerable<string>)
+            [
+                // The visit is denied beside the drug; then a second claim takes the same patient's day to 4 units.
+                .. Synthetic837.Parties(), .. Synthetic837.Member(3, Synthetic837.Beneficiaries[0], "19400101"),
+                Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit), .. drug(2),
+                Synthetic837.InstitutionalClaim("TESTCLAIM2"), .. drug(1),
+                // The same patient on another day, where a modifier marks the visit as separate; and another patient.
+                Synthetic837.InstitutionalClaim("TESTCLAIM3"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit, modifiers: "XU", date: "20260802"), .. drug(2, "20260802"),
+                .. Synthetic837.Member(4, Synthetic837.Beneficiaries[1], "19400101"), Synthetic837.InstitutionalClaim("TESTCLAIM4"), .. drug(1),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional), "?priceAll=true")).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var lines = (await (await client.Get(location + "/results.json?trace=true")).JsonAsync()).GetProperty("lines").EnumerateArray()
+                .ToDictionary(l => (l.GetProperty("claim").GetInt32(), l.GetProperty("line").GetInt32()), l => l.GetProperty("requested").GetProperty("estimates")[0]);
+            string? Paid(int claim, int line) => lines[(claim, line)].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString();
+            JsonElement Found(int claim, int line, string rule) =>
+                lines[(claim, line)].GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("check").GetString() == rule).GetProperty("findings")[0];
+
+            Assert.All(lines.Values, e => Assert.Equal("opps", e.GetProperty("paymentSystem").GetString()));
+            Assert.Equal(("0.00", "100.00"), (Paid(1, 1), Paid(1, 2)));
+            Assert.Equal(ReasonCodes.PtpDeniedWithoutModifier, Found(1, 1, "common.ptp-edits").GetProperty("reason").GetString());
+            Assert.Equal("0.00", Paid(2, 1));
+            Assert.Equal(ReasonCodes.MueDayDeniedWithClaims, Found(2, 1, "common.mue").GetProperty("reason").GetString());
+            Assert.Contains("claim 1 line 2", Found(2, 1, "common.mue").GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.Equal(("100.00", "100.00"), (Paid(3, 1), Paid(3, 2)));
+            Assert.Equal("100.00", Paid(4, 1));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // EDI-07: a line held out of pricing, here a Level I code while CPT content is off, could be a comprehensive or
     // inpatient-only service, so the claim's hospital estimates that depend on it are withheld. The drug, which addendum B
     // does not list in this test world, is the drug fee schedule's, as when the claim is priced whole: 3 x $10.00, on

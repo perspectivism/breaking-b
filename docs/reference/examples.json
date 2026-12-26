@@ -4172,8 +4172,44 @@
             ]
           },
           {
+            "dataset": "ncci-mue-outpatient-hospital",
+            "title": "Synthetic ncci-mue-outpatient-hospital data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "dataset": "ncci-mue-practitioner",
             "title": "Synthetic ncci-mue-practitioner data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "ncci-ptp-outpatient-hospital",
+            "title": "Synthetic ncci-ptp-outpatient-hospital data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -6656,8 +6692,44 @@
               ]
             },
             {
+              "dataset": "ncci-mue-outpatient-hospital",
+              "title": "Synthetic ncci-mue-outpatient-hospital data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
               "dataset": "ncci-mue-practitioner",
               "title": "Synthetic ncci-mue-practitioner data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "dataset": "ncci-ptp-outpatient-hospital",
+              "title": "Synthetic ncci-ptp-outpatient-hospital data",
               "checkedAt": null,
               "heldSince": null,
               "releases": [
@@ -11830,8 +11902,44 @@
             ]
           },
           {
+            "dataset": "ncci-mue-outpatient-hospital",
+            "title": "Synthetic ncci-mue-outpatient-hospital data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "dataset": "ncci-mue-practitioner",
             "title": "Synthetic ncci-mue-practitioner data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "ncci-ptp-outpatient-hospital",
+            "title": "Synthetic ncci-ptp-outpatient-hospital data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [

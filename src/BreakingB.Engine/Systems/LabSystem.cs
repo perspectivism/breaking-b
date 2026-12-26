@@ -44,6 +44,9 @@ public sealed class LabSystem : PaymentSystem
         || TravelCodes.Contains(line.Line.Code)
         || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code))));
 
+    // A test on a hospital's outpatient claim is tested with the claim's other lines (IOCE specification, 4.1).
+    public override EditSetting? EditSettingOf(LineContext line) => line.Line.Setting == OppsSystem.Setting ? Engine.EditSetting.OutpatientHospital : EditSetting;
+
     // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).
     public override bool AssignmentRequired(LineContext line) => true;
 

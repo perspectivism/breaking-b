@@ -104,6 +104,14 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         Assert.Equal(('0', 9, null), (edit.Modifier, edit.Row.Number, edit.Deletion)); // The third row, after six title lines.
         Assert.Null(parts.Select(p => p.Data.Find("G0471", "J0003", day)).OfType<PairEdit>().FirstOrDefault());
 
+        // The next snapshot holds the same edits, not a second copy, until the release's rows change (ENG-08).
+        var again = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);
+        Assert.All(parts.Zip(again), p => Assert.Same(p.First.Data, p.Second.Data));
+        await _bench.ExecuteAsync("UPDATE release.artifact SET level_one_published = NOT level_one_published, filtered_sha256 = repeat('a', 64)");
+        var changed = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);
+        Assert.All(parts.Zip(changed), p => Assert.NotSame(p.First.Data, p.Second.Data));
+        await _bench.ExecuteAsync("UPDATE release.artifact SET level_one_published = NOT level_one_published, filtered_sha256 = NULL");
+
         // The next table: until its second part is published, the whole before it keeps pricing. Its first part matches
         // the earlier first part; compared with the whole earlier table, it would lose three rows in four.
         Parts("v331r0", "April 1, 2027", "v330r0");

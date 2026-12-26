@@ -658,6 +658,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 Drugs = Named(Repriced.Drugs),
                 Equipment = Named(Repriced.Equipment),
                 HospitalEnrollments = Named(Repriced.HospitalEnrollments),
+                HospitalPairs = Named(Repriced.HospitalPairs),
+                HospitalUnitLimits = Named(Repriced.HospitalUnitLimits),
                 IppsWageIndex = Named(Repriced.IppsWageIndex),
                 Places = Named(Repriced.Places),
                 Opps = Through2026(Named(Repriced.Opps)),
@@ -676,8 +678,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         /// <summary>The datasets the Status page shows as checked: the ones the synthetic world loads, and some it does not.</summary>
         private static readonly string[] Checked =
         [
-            "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "hospital-enrollments", "ipps-wage-index", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-practitioner",
-            "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
+            "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "hospital-enrollments", "ipps-wage-index", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-outpatient-hospital", "ncci-mue-practitioner",
+            "ncci-ptp-outpatient-hospital", "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
             "zip-locality",
         ];
 

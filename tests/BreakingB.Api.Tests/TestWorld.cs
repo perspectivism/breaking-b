@@ -123,6 +123,19 @@ public static class TestWorld
         }.ToFrozenDictionary()), Always),
     };
 
+    /// <summary>
+    /// <see cref="ForInpatientOnly"/> with made-up coding edits for hospitals: <see cref="Visit"/> is denied beside
+    /// <see cref="OutpatientDrug"/> unless a modifier says otherwise, and the drug has a limit of 3 units a day; on bundle 4,
+    /// which jobs can pin.
+    /// </summary>
+    public static readonly Snapshot ForHospitalEdits = ForInpatientOnly with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet([Code(Visit), Code(OutpatientDrug)], Modifiers.Append("XU").Select(m => Code(m))), Always),
+        HospitalPairs = Dataset("ncci-ptp-outpatient-hospital", new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [(OutpatientDrug, Visit, On("2026-01-01"), null, '1', "Synthetic rationale", 1)], false), Always),
+        HospitalUnitLimits = Dataset("ncci-mue-outpatient-hospital", new UnitLimits(new Dictionary<string, UnitLimit> { [OutpatientDrug] = new(3, 3, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
+    };
+
     /// <summary>A made-up taxonomy code that CMS's crosswalk would list for a nurse practitioner (specialty 50).</summary>
     public const string NurseTaxonomy = "SYN-NP-1";
 
@@ -338,6 +351,8 @@ public static class TestWorld
             new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
             Span("2026-01-01", drugsUntil)),
         Equipment = Dataset("dmepos", Equipment(100), Span("2026-01-01", equipmentUntil)),
+        HospitalPairs = Dataset("ncci-ptp-outpatient-hospital", new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [], false), Always),
+        HospitalUnitLimits = Dataset("ncci-mue-outpatient-hospital", new UnitLimits(FrozenDictionary<string, UnitLimit>.Empty, false), Always),
         PractitionerPairs = Dataset("ncci-ptp-practitioner", new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [], false), Always),
         PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(FrozenDictionary<string, UnitLimit>.Empty, false), Always),
         SupplierUnitLimits = Dataset("ncci-mue-dme-supplier", new UnitLimits(new Dictionary<string, UnitLimit> { [Cane] = CaneLimit }.ToFrozenDictionary(), false), Always),

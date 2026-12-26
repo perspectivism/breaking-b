@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace BreakingB.Engine;
 
@@ -55,6 +57,66 @@ internal static class CodingEdits
         public (Reason Reason, TraceValue Edit)? Denial { get; init; }
     }
 
+    // A line in one setting, with the other lines its edits see, and what they found.
+    private sealed record Tested(EditSetting Setting, LineContext Line, IReadOnlyList<LineContext> SameDay, IReadOnlyList<Draft> Drafts, IReadOnlyList<Outcome> Outcomes);
+
+    // Each line of a claim asks which of them the edits deny, which depends only on the claim, the data and the hospital.
+    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateBasis? Reference, string? Ccn), FrozenSet<string>>>> HospitalDenials = new();
+
+    /// <summary>
+    /// The lines of a hospital's claim that its edits deny. Packaging and the discount leave them out (IOCE specification,
+    /// 5.3, 5.4.1, 5.5 and 5.6.4), so they are known before any line has a rate.
+    /// </summary>
+    internal static IReadOnlySet<string> DeniedOnHospitalClaim(LineContext line) =>
+        line.Claim.Count == 0
+            ? HospitalDenied(line)
+            : HospitalDenials.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data)
+                .GetOrAdd((line.Basis.Provisional ? line.Basis : null, line.Line.Ccn), _ => HospitalDenied(line));
+
+    private static FrozenSet<string> HospitalDenied(LineContext line)
+    {
+        const EditSetting setting = EditSetting.OutpatientHospital;
+        var claim = OppsSystem.ClaimOf(line).Where(l => !OppsSystem.Invalid(line, l))
+            .Select(l => line with { Line = l, Basis = line.Basis.Provisional ? line.Basis : new DateBasis(l.DateOfService, false) }).ToList();
+        var tested = claim.ConvertAll(l =>
+        {
+            var sameDay = claim.Where(o => o != l && o.Line.DateOfService == l.Line.DateOfService).ToList();
+            return new Tested(setting, l, sameDay, [], [PairOutcome(setting, l, sameDay, line.Data), UnitOutcome(setting, l, sameDay, line.Data, false, false)]);
+        });
+        return Denied(tested, line.Data).Select(d => d.Line).ToFrozenSet();
+    }
+
+    // The lines an edit denies, by setting. An add-on code can be another's primary code, so a denial can lead to the next;
+    // each round denies at least one more line.
+    private static HashSet<(EditSetting Setting, string Line)> Denied(IReadOnlyList<Tested> lines, Snapshot data)
+    {
+        var denied = lines.Where(p => p.Outcomes.Any(o => o.Denial is not null)).Select(p => (p.Setting, p.Line.Line.Id)).ToHashSet();
+        var candidates = denied.Count == 0 ? [] : lines.Where(p => p.Setting != EditSetting.Supplier).ToList();
+        while (candidates.RemoveAll(p => AddOnOutcome(p.Line, p.SameDay, data, id => denied.Contains((p.Setting, id))).Denial is not null && denied.Add((p.Setting, p.Line.Line.Id))) > 0)
+        {
+        }
+
+        return denied;
+    }
+
+    // NCCI edits apply to one provider's services: an assistant's lines, or another practitioner type's, are another
+    // provider's, as they are for the reductions across lines. A hospital's are those of one claim.
+    private static bool SameProvider(EditSetting setting, LineContext a, LineContext b) => setting switch
+    {
+        EditSetting.AmbulatorySurgicalCenter => AscSystem.SameCenter(a, b),
+        EditSetting.OutpatientHospital => OppsSystem.SameClaim(a.Line, b.Line),
+        _ => PhysicianLines.SamePractitioner(a, b),
+    };
+
+    private static Dataset<PairEdits> PairsOf(EditSetting setting, Snapshot data) => setting == EditSetting.OutpatientHospital ? data.HospitalPairs : data.PractitionerPairs;
+
+    private static Dataset<UnitLimits> LimitsOf(EditSetting setting, Snapshot data) => setting switch
+    {
+        EditSetting.OutpatientHospital => data.HospitalUnitLimits,
+        EditSetting.Supplier => data.SupplierUnitLimits,
+        _ => data.PractitionerUnitLimits,
+    };
+
     /// <summary>Evaluates the edits for every line with an estimate, and denies what CMS denies.</summary>
     /// <param name="request">Its linked lines of other claims, for the date of service MUE (EDI-14).</param>
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data, PricingRequest request)
@@ -65,18 +127,18 @@ internal static class CodingEdits
             .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         // Whether an add-on code's primary code is paid is known only once every line's own edits are.
-        var pending = new List<(EditSetting Setting, LineContext Line, List<LineContext> SameDay, List<Draft> Drafts, Outcome[] Outcomes)>();
+        var pending = new List<Tested>();
         foreach (var line in lines.Where(l => l.Gap is null))
         {
             foreach (var setting in line.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().Distinct())
             {
                 var drafts = line.Drafts.Where(d => d.System.EditSettingOf(d.Line) == setting).ToList();
                 var context = drafts[0].Line;
-                // NCCI edits apply to one provider's services: an assistant's lines, or another practitioner type's, are
-                // another provider's, as they are for the reductions across lines.
+                // Every line on a hospital's claim is the hospital's, whichever fee schedule pays for it.
                 var sameDay = billed
-                    .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService && (b.Settings.Count == 0 || b.Settings.Contains(setting)))
-                    .Where(b => setting == EditSetting.AmbulatorySurgicalCenter ? AscSystem.SameCenter(b.Context, context) : PhysicianLines.SamePractitioner(b.Context, context))
+                    .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService
+                        && (b.Settings.Count == 0 || b.Settings.Contains(setting) || setting == EditSetting.OutpatientHospital))
+                    .Where(b => SameProvider(setting, b.Context, context))
                     .Select(b => b.Context)
                     .ToList();
                 var minutes = drafts[0].System.CountsMinutes && context.Line.CountsMinutes != false;
@@ -84,32 +146,25 @@ internal static class CodingEdits
                 // hospitals; DME MACs use only their MUEs, so for a supplier's line those families do not apply and are not
                 // listed (EXP-08).
                 Outcome[] outcomes = setting != EditSetting.Supplier
-                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, minutes)]
-                    : [UnitOutcome(setting, context, sameDay, request, data, minutes)];
+                    ? [PairOutcome(setting, context, sameDay, data), UnitOutcome(setting, context, sameDay, data, request.Unlinked, minutes)]
+                    : [UnitOutcome(setting, context, sameDay, data, request.Unlinked, minutes)];
                 if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
                 {
                     var units = Array.FindIndex(outcomes, o => o.Rule == Units);
-                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data, minutes));
+                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, data, request.Unlinked, minutes));
                 }
 
-                pending.Add((setting, context, sameDay, drafts, outcomes));
+                pending.Add(new Tested(setting, context, sameDay, drafts, outcomes));
             }
         }
 
-        var denied = pending.Where(p => p.Outcomes.Any(o => o.Denial is not null)).Select(p => (p.Setting, p.Line.Line.Id)).ToHashSet();
-        Outcome AddOn(EditSetting setting, LineContext line, List<LineContext> sameDay) => AddOnOutcome(line, sameDay, data, id => denied.Contains((setting, id)));
-
-        // An add-on code can be another's primary code, so a denial can lead to the next; each round denies at least one more line.
-        var candidates = denied.Count == 0 ? [] : pending.Where(p => p.Setting != EditSetting.Supplier).ToList();
-        while (candidates.RemoveAll(p => AddOn(p.Setting, p.Line, p.SameDay).Denial is not null && denied.Add((p.Setting, p.Line.Line.Id))) > 0)
-        {
-        }
-
+        var denied = Denied(pending, data);
         foreach (var (setting, line, sameDay, drafts, outcomes) in pending)
         {
-            foreach (var outcome in setting == EditSetting.Supplier ? outcomes : [.. outcomes, AddOn(setting, line, sameDay)])
+            IEnumerable<Outcome> all = setting == EditSetting.Supplier ? outcomes : [.. outcomes, AddOnOutcome(line, sameDay, data, id => denied.Contains((setting, id)))];
+            foreach (var (outcome, draft) in all.SelectMany(o => drafts.Select(d => (o, d))))
             {
-                drafts.ForEach(d => Record(d, outcome));
+                Record(draft, outcome);
             }
         }
     }
@@ -162,10 +217,10 @@ internal static class CodingEdits
         bool Confirmed(string role) => data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Count > 0;
     }
 
-    private static Outcome PairOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    private static Outcome PairOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {
         const string name = PairsName;
-        var dataset = data.PractitionerPairs;
+        var dataset = PairsOf(setting, data);
         var parts = dataset.AllOn(line.Day);
         if (parts.Count == 0)
         {
@@ -256,10 +311,10 @@ internal static class CodingEdits
         return null;
     }
 
-    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, PricingRequest request, Snapshot data, bool countsMinutes)
+    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data, bool unlinked, bool countsMinutes)
     {
         const string name = UnitsName;
-        var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
+        var dataset = LimitsOf(setting, data);
         if (dataset.On(line.Day) is not { } release)
         {
             return new Outcome(Units, name, CheckStatus.Skipped, [Missing(data, dataset.Id)], []) { Unevaluated = true };
@@ -313,15 +368,15 @@ internal static class CodingEdits
         // add more.
         var same = others.Where(o => o.Line.Code == line.Line.Code).Prepend(line).ToList();
         // An earlier claim's line is the same provider's as this one unless it marks an assistant at surgery.
-        var linked = request.Linked
+        var linked = line.Linked
             .Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService)
-            .Where(l => PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
+            .Where(l => setting == EditSetting.OutpatientHospital || PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
             .ToList();
         var own = same.Sum(l => l.Units);
         var total = own + linked.Sum(l => l.Units);
         (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", Reason.Lines(same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
         var day = Day(total);
-        Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. request.Unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
+        Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
         if (BothSides(own, same) is { } both)
         {
             return both;
@@ -334,10 +389,10 @@ internal static class CodingEdits
             return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
         }
 
-        if (total > limit.Units && setting == EditSetting.Supplier)
+        if (total > limit.Units && setting is EditSetting.OutpatientHospital or EditSetting.Supplier)
         {
-            // The units of the code on the current claim are denied (S2's questions and answers, MUE question 4). A DME
-            // supplier's claims name no rendering provider, so the billing provider is the supplier.
+            // The units of the code on the current claim are denied (S2's questions and answers, MUE question 4). A hospital's
+            // or a DME supplier's claims name no rendering provider, so the billing provider is the one the edit is for.
             var finding = new Reason(ReasonCodes.MueDayDeniedWithClaims, [.. day, ("linked", Lines(linked))]);
             return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
         }
@@ -437,13 +492,16 @@ internal static class CodingEdits
 
         // An ASC's claims use the practitioner tables, so beside a practitioner's they are listed once.
         var facts = new List<EditFact>();
+        settings = [.. settings];
         foreach (var setting in settings.Select(s => s == EditSetting.AmbulatorySurgicalCenter ? EditSetting.Practitioner : s).Distinct().Order())
         {
             facts.Add(UnitFact(code, day, setting, data));
-            if (setting == EditSetting.Practitioner)
-            {
-                facts.AddRange(AddOnFacts(code, day, data));
-            }
+        }
+
+        // One table for practitioners and hospitals.
+        if (settings.Any(s => s != EditSetting.Supplier))
+        {
+            facts.AddRange(AddOnFacts(code, day, data));
         }
 
         return facts;
@@ -451,7 +509,7 @@ internal static class CodingEdits
 
     private static EditFact UnitFact(string code, DateOnly day, EditSetting setting, Snapshot data)
     {
-        var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
+        var dataset = LimitsOf(setting, data);
         if (dataset.On(day) is not { } release)
         {
             return new EditFact(Units, dataset.Title, Missing(data, dataset.Id), null);

@@ -32,7 +32,7 @@ public sealed record LoadProgress(
     /// <summary>The datasets that load before the rules and edits.</summary>
     public static IReadOnlyList<string> LoadedFirst => First;
 
-    // The outpatient hospital pair edits, over a million rows a quarter, are read by no payment system yet, so nothing waits for them.
+    // The outpatient hospital pair edits, over a million rows a quarter, decide only a hospital's claims with several services.
     private const string Last = "ncci-ptp-outpatient-hospital";
 
     // How long each dataset took of one first load from CMS, in seconds (2026-12-23): only their proportions matter, since

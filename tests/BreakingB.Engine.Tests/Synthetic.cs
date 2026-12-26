@@ -112,13 +112,20 @@ internal static class Synthetic
         AddOnEdits = addOns is null ? data.AddOnEdits : Dataset(data.AddOnEdits.Id, Release(addOns, dates ?? Always)),
     };
 
+    /// <summary>The same for the tables of hospitals' outpatient claims.</summary>
+    public static Snapshot WithHospitalEdits(this Snapshot data, PairEdits? pairs = null, UnitLimits? limits = null) => data with
+    {
+        HospitalPairs = pairs is null ? data.HospitalPairs : Dataset(data.HospitalPairs.Id, Release(pairs, Always) with { Name = "Synthetic hospital PTP part 1" }),
+        HospitalUnitLimits = limits is null ? data.HospitalUnitLimits : Dataset(data.HospitalUnitLimits.Id, Release(limits, Always) with { Name = "Synthetic hospital MUEs" }),
+    };
+
     /// <summary>The NCCI edit datasets loaded, with no edit in them: every edit check runs and matches nothing.</summary>
-    public static Snapshot WithEmptyEdits(this Snapshot data) => data.WithEdits(Pairs(), Limits(), Limits(), AddOns());
+    public static Snapshot WithEmptyEdits(this Snapshot data) => data.WithEdits(Pairs(), Limits(), Limits(), AddOns()).WithHospitalEdits(Pairs(), Limits());
 
     /// <summary>Every NCCI edit dataset waits for its license to be accepted.</summary>
     public static Snapshot AwaitingLicense(this Snapshot data, bool cptContent) => data with
     {
-        AwaitingLicense = new HashSet<string> { data.AddOnEdits.Id, data.PractitionerPairs.Id, data.PractitionerUnitLimits.Id, data.SupplierUnitLimits.Id },
+        AwaitingLicense = new HashSet<string> { data.AddOnEdits.Id, data.HospitalPairs.Id, data.HospitalUnitLimits.Id, data.PractitionerPairs.Id, data.PractitionerUnitLimits.Id, data.SupplierUnitLimits.Id },
         CptContent = cptContent,
     };
 

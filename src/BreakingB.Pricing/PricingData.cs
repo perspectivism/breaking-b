@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Globalization;
 using BreakingB.Catalog;
@@ -87,6 +88,8 @@ public static class PricingData
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
+            HospitalPairs = await releases.EachAsync("ncci-ptp-outpatient-hospital", ReadPairEditsAsync),
+            HospitalUnitLimits = await releases.EachAsync("ncci-mue-outpatient-hospital", ReadUnitLimitsAsync),
             HospitalEnrollments = await releases.EachAsync("hospital-enrollments", ReadHospitalEnrollmentsAsync),
             IppsWageIndex = await releases.EachAsync("ipps-wage-index", ReadIppsWageIndexAsync),
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
@@ -156,20 +159,57 @@ public static class PricingData
             await FilteredAsync(connection, release));
     }
 
+    // The PTP edits held by a bundle in use, by release: there are millions, and most releases are in every bundle, so the
+    // next bundle and those kept for replay share them. A release's rows change only when its Level I rows are loaded or
+    // removed (CPT-06), which the state says.
+    private static readonly ConcurrentDictionary<Guid, (string State, WeakReference<PairEdits> Edits)> HeldPairs = new();
+
     // Only the edits in effect on some date the release is for: a row deleted on its effective date never is.
     private static async Task<PairEdits> ReadPairEditsAsync(NpgsqlConnection connection, Guid release)
     {
+        var state = await PairStateAsync(connection, release);
+        if (HeldPairs.TryGetValue(release, out var held) && held.State == state && held.Edits.TryGetTarget(out var same))
+        {
+            return same;
+        }
+
         var files = new SourceFiles("edit_ptp");
-        var rows = await connection.QueryAsync<(string One, string Two, DateOnly Effective, DateOnly? Deletion, string Modifier, string Rationale, Guid Artifact, string Member, int Number)>(
+        SourceFile? file = null;
+        var rows = new PairEdits.Builder();
+        await foreach (var r in connection.QueryUnbufferedAsync<(string One, string Two, DateOnly Effective, DateOnly? Deletion, string Modifier, string Rationale, Guid Artifact, string Member, int Number)>(
             """
             SELECT column_one, column_two, effective, deletion, modifier_indicator, rationale, artifact_id, source_member, source_row
             FROM ref.edit_ptp
             WHERE release_id = @release AND effective < upper(service_dates) AND (deletion IS NULL OR deletion > greatest(effective, lower(service_dates)))
             """,
-            new { release });
-        var file = rows.Select(r => files.Row(r.Artifact, r.Member, r.Number).File).FirstOrDefault() ?? new SourceFile(Guid.Empty, "edit_ptp", string.Empty);
-        return new PairEdits(file, rows.Select(r => (r.One, r.Two, r.Effective, r.Deletion, r.Modifier[0], r.Rationale, r.Number)), await FilteredAsync(connection, release));
+            new { release }))
+        {
+            file ??= files.Row(r.Artifact, r.Member, r.Number).File;
+            rows.Add(r.One, r.Two, r.Effective, r.Deletion, r.Modifier[0], r.Rationale, r.Number);
+        }
+
+        var edits = new PairEdits(file ?? new SourceFile(Guid.Empty, "edit_ptp", string.Empty), rows, await FilteredAsync(connection, release));
+        if (await PairStateAsync(connection, release) == state)
+        {
+            HeldPairs[release] = (state, new WeakReference<PairEdits>(edits));
+        }
+
+        foreach (var gone in HeldPairs.Where(h => !h.Value.Edits.TryGetTarget(out _)))
+        {
+            HeldPairs.TryRemove(gone);
+        }
+
+        return edits;
     }
+
+    // What decides the rows of a release: the copy of its files, whose Level I rows are loaded or not, and its dates.
+    private static Task<string> PairStateAsync(NpgsqlConnection connection, Guid release) =>
+        connection.QuerySingleAsync<string>(
+            $"""
+            SELECT concat_ws('|', r.service_dates, (SELECT string_agg(concat_ws(' ', a.id, {LevelOneLeftOut}), ',' ORDER BY a.id) FROM release.artifact a WHERE a.release_id = r.id))
+            FROM release.release r WHERE r.id = @release
+            """,
+            new { release });
 
     private static async Task<AscCodePairs> ReadAscCodePairsAsync(NpgsqlConnection connection, Guid release)
     {

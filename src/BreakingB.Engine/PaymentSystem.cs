@@ -60,10 +60,11 @@ public abstract class PaymentSystem
     public IReadOnlyList<string> Datasets =>
         [.. BaseDatasets.Append("hcpcs").Concat(OtherDatasets).Concat(EditDatasets(EditSetting)).Distinct().Order(StringComparer.Ordinal)];
 
-    // CMS publishes PTP and add-on code edits for practitioners and ASCs; DME MACs use only their MUEs (CodingEdits).
+    // CMS publishes PTP and add-on code edits for practitioners, ASCs and hospitals; DME MACs use only their MUEs (CodingEdits).
     private static string[] EditDatasets(EditSetting? setting) => setting switch
     {
         Engine.EditSetting.Practitioner or Engine.EditSetting.AmbulatorySurgicalCenter => ["ncci-add-on", "ncci-mue-practitioner", "ncci-ptp-practitioner"],
+        Engine.EditSetting.OutpatientHospital => ["ncci-add-on", "ncci-mue-outpatient-hospital", "ncci-ptp-outpatient-hospital"],
         Engine.EditSetting.Supplier => ["ncci-mue-dme-supplier"],
         _ => [],
     };

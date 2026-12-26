@@ -179,10 +179,14 @@ public sealed class OppsSystem : PaymentSystem
         : editor.Code(line.Line.Code, line.Day)?.Bilateral is BilateralKind.Conditional or BilateralKind.Independent;
 
     /// <summary>
-    /// Whether the code editor rejects the line, an inherently bilateral procedure billed more than once on its date without
-    /// a repeat procedure modifier (edit 17). Packaging and the discount ignore it (IOCE specification, 5.3, 5.4.1, 5.5).
+    /// Whether a coding edit denies the line, or the code editor rejects it: an inherently bilateral procedure billed more
+    /// than once on its date without a repeat procedure modifier (edit 17). Packaging and the discount ignore it (IOCE
+    /// specification, 5.3, 5.4.1, 5.5).
     /// </summary>
     internal static bool Rejected(LineContext line) =>
+        Engine.CodingEdits.DeniedOnHospitalClaim(line).Contains(line.Line.Id) || InherentlyBilateralTwice(line);
+
+    private static bool InherentlyBilateralTwice(LineContext line) =>
         EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent }
         && Repeated(line, RowOf(line))?.Code is ReasonCodes.LinesConflict or ReasonCodes.InputInvalid;
 
@@ -194,8 +198,7 @@ public sealed class OppsSystem : PaymentSystem
     // Packaging across the claim first, then the multiple procedure discount on what is still paid (chapter 4, 10.4, 10.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new OppsPackagingRule(1), new OppsMultipleProcedureRule(2)];
 
-    // The NCCI tables for outpatient hospital claims are not loaded; see Check.
-    public override EditSetting? EditSetting => null;
+    public override EditSetting? EditSetting => Engine.EditSetting.OutpatientHospital;
 
     // The CY 2027 final rule (91 FR 70284, sections V.C, X.A and X.C).
     private static readonly DateOnly CostOfLivingStart = new(2027, 1, 1);
@@ -289,17 +292,20 @@ public sealed class OppsSystem : PaymentSystem
 
     /// <summary>The lines of the line's claim to the same hospital, itself included, in the order entered.</summary>
     internal static IReadOnlyList<LineRequest> ClaimOf(LineContext line) =>
-        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => l.Setting == Setting && l.Ccn == line.Line.Ccn)];
+        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => SameClaim(l, line.Line with { Setting = Setting }))];
+
+    /// <summary>Whether two lines of a request are one hospital's outpatient claim.</summary>
+    internal static bool SameClaim(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && a.Ccn == b.Ccn;
 
     // Whether the line's claim has a comprehensive service (status indicator J1).
-    private static bool HasComprehensive(LineContext line) => ClaimOf(line).Any(l => RowOf(line, l.Code)?.Indicator == "J1");
+    private static bool HasComprehensive(LineContext line) => OppsClaim.Considered(line).Any(l => RowOf(line, l.Code)?.Indicator == "J1");
 
     // Whether another line of the claim on the line's date is an inpatient-only procedure.
     private static bool OnInpatientOnlyDate(LineContext line) =>
-        ClaimOf(line).Any(l => l.Id != line.Line.Id && l.DateOfService == line.Line.DateOfService && RowOf(line, l.Code)?.Indicator == OppsClaim.InpatientOnlyIndicator);
+        OppsClaim.Considered(line).Any(l => l.Id != line.Line.Id && l.DateOfService == line.Line.DateOfService && RowOf(line, l.Code)?.Indicator == OppsClaim.InpatientOnlyIndicator);
 
     // A valid service on the claim with a status indicator that packages a laboratory test with status indicator Q4.
-    private static bool PackagesLab(LineContext line) => ClaimOf(line).Any(l => PackagingLab(line, l) && !Invalid(line, l));
+    private static bool PackagesLab(LineContext line) => OppsClaim.Considered(line).Any(l => PackagingLab(line, l) && !Invalid(line, l));
 
     private static bool PackagingLab(LineContext line, LineRequest other) =>
         RowOf(line, other.Code)?.Indicator is "J1" or "J2" or "S" or "T" or "V" or "Q1" or "Q2" or "Q3";
@@ -903,13 +909,19 @@ public sealed class OppsSystem : PaymentSystem
             draft.Check(Outliers, CheckStatus.Skipped, new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the hospital's charges and cost-to-charge ratio, which decide an outlier payment")), Draft.AfterFee);
         }
 
-        // The outpatient hospital NCCI tables are not loaded (ENG-10). Without the code editor's files, nor is its edit on
-        // an inherently bilateral procedure billed more than once a day.
-        var repeated = row is not null && Priced.Contains(row.Indicator) && EditorOf(line).Problem is not null
-            && ClaimOf(line).Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).Sum(l => l.Units ?? 1) > 1;
-        draft.Check(CodingEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", repeated
-            ? "NCCI edits for outpatient hospital claims, and the code editor's edit on an inherently bilateral procedure billed more than once a day, whose files are not loaded for the date"
-            : "NCCI edits for outpatient hospital claims")), Draft.AfterFee);
+        // The code editor's own edit on an inherently bilateral procedure billed more than once a day needs its files.
+        if (row is not null && Priced.Contains(row.Indicator) && row.Indicator is not ("G" or "K" or "R" or "U")
+            && ClaimOf(line).Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).Sum(l => l.Units ?? 1) > 1)
+        {
+            if (EditorOf(line).Problem is not null)
+            {
+                draft.Check(CodingEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the code editor's edit on an inherently bilateral procedure billed more than once a day, whose files are not loaded for the date")), Draft.AfterFee);
+            }
+            else if (EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent })
+            {
+                draft.Check(CodingEdits, CheckStatus.Checked);
+            }
+        }
 
         if (CostShare(line).Unknown is { } unknownShare)
         {
@@ -1660,7 +1672,7 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
         }
 
         var seen = encounter.Select(l => l.Line.Id).ToHashSet();
-        var unseen = OppsSystem.ClaimOf(line).Where(l => !seen.Contains(l.Id) && Unpriced(line, l)).Select(l => l.Id).ToList();
+        var unseen = OppsClaim.Considered(line).Where(l => !seen.Contains(l.Id) && Unpriced(line, l)).Select(l => l.Id).ToList();
         return unseen.Count > 0 ? Reason.LinkedUnavailable(unseen) : null;
     }
 

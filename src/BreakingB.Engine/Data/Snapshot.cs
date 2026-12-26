@@ -115,6 +115,11 @@ public sealed record Snapshot
 
     public Dataset<UnitLimits> PractitionerUnitLimits { get; init; } = new("ncci-mue-practitioner", "Medically unlikely edits for practitioners", []);
 
+    /// <summary>The PTP edits for hospitals' outpatient claims, in the parts CMS publishes each quarter in (ENG-10).</summary>
+    public Dataset<PairEdits> HospitalPairs { get; init; } = new("ncci-ptp-outpatient-hospital", "Procedure-to-procedure edits for outpatient hospitals", []);
+
+    public Dataset<UnitLimits> HospitalUnitLimits { get; init; } = new("ncci-mue-outpatient-hospital", "Medically unlikely edits for outpatient hospitals", []);
+
     public Dataset<UnitLimits> SupplierUnitLimits { get; init; } = new("ncci-mue-dme-supplier", "Medically unlikely edits for DME suppliers", []);
 
     public Dataset<AddOnEdits> AddOnEdits { get; init; } = new("ncci-add-on", "Add-on code edits", []);
@@ -164,7 +169,7 @@ public sealed record Snapshot
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
         AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscCodePairs.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded, CovidVaccineAdministration.Loaded,
-        Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
+        Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, HospitalPairs.Loaded, HospitalUnitLimits.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, VaccineAdministration.Loaded, ZipCounties.Loaded,
     ];

@@ -379,9 +379,13 @@
       "system": "common",
       "name": "Procedure-to-procedure edits",
       "status": "partial",
-      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. An NCCI-associated modifier on either line bypasses an edit that allows one, except an anatomic one both lines have. The CPT ones are the lists an Admin confirmed (ADR 0021); until then a CPT modifier leaves the edit undetermined, and so does, before June 3, 2025, an associated one on the column one line only, other than those for a separate service. Those count on evaluation and management services too, where CMS ignores them. Only the lines of the request are seen.",
+      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers, and the outpatient hospital edits, for the lines of one hospital claim. An NCCI-associated modifier on either line bypasses an edit that allows one, except an anatomic one both lines have. The CPT ones are the lists an Admin confirmed (ADR 0021); until then a CPT modifier leaves the edit undetermined, and so does, before June 3, 2025, an associated one on the column one line only, other than those for a separate service. Those count on evaluation and management services too, where CMS ignores them. Only the lines of the request are seen.",
       "evidence": "unverified",
       "sources": [
+        {
+          "document": "ioce-specification",
+          "section": "4.1"
+        },
         {
           "document": "ptp-edits"
         },
@@ -409,7 +413,7 @@
       "system": "common",
       "name": "Medically unlikely edits",
       "status": "partial",
-      "limits": "The practitioner table, for practitioners and ambulatory surgical centers (ASCs), and the DME supplier table, for equipment and for insulin for a pump. Units of an ASC's surgical procedure up to twice the limit may be the two sides, which an ASC bills as two, so they are left undetermined. Other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. Outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
+      "limits": "The practitioner table, for practitioners and ambulatory surgical centers (ASCs), and the DME supplier table, for equipment and for insulin for a pump. Units of an ASC's surgical procedure up to twice the limit may be the two sides, which an ASC bills as two, so they are left undetermined. Other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. The outpatient hospital table, for hospitals. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's or a hospital's units are denied, since a practitioner's rendering provider is not read. Claims Breaking B cannot see are not counted.",
       "evidence": "unverified",
       "sources": [
         {
@@ -429,9 +433,13 @@
       "system": "common",
       "name": "Add-on code edits",
       "status": "partial",
-      "limits": "An add-on code whose listed primary codes on the claim are all denied by an edit is denied too, when CMS lists every acceptable one (type 1). Otherwise findings only: no amount changes. A primary code is looked for on the same date of service.",
+      "limits": "An add-on code whose listed primary codes on the claim are all denied by an edit is denied too, when CMS lists every acceptable one (type 1). Otherwise findings only: no amount changes, though the code editor denies some of a hospital's add-on codes without their primary code (edit 106). A primary code is looked for on the same date of service.",
       "evidence": "unverified",
       "sources": [
+        {
+          "document": "ioce-specification",
+          "section": "4.2"
+        },
         {
           "document": "add-on-edits"
         },
@@ -2193,14 +2201,14 @@
     {
       "id": "opps.coding-edits",
       "system": "opps",
-      "name": "NCCI edits for outpatient hospital claims",
-      "status": "not_implemented",
-      "limits": "The outpatient hospital edit tables are not loaded.",
+      "name": "Code editor edit on an inherently bilateral procedure billed more than once a day",
+      "status": "implemented",
+      "limits": "Edit 17 of the Integrated Outpatient Code Editor, from its quarterly files; without them the estimate says it was not checked. The NCCI edits on a hospital's claim are common.ptp-edits, common.mue and common.add-on-edits.",
       "evidence": "unverified",
       "sources": [
         {
-          "document": "chapter-4",
-          "section": "20.6"
+          "document": "ioce-specification",
+          "section": "5.3.1"
         }
       ]
     },

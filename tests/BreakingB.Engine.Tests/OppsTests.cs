@@ -261,19 +261,15 @@ public sealed class OppsTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "opps.quality-reporting").Status);
     }
 
-    // Chapter 4, 10.7 and 20.6: an outlier payment needs the hospital's charges and cost-to-charge ratio, and the outpatient
-    // hospital NCCI tables are not loaded; each estimate says so.
+    // Chapter 4, 10.7: an outlier payment needs the hospital's charges and cost-to-charge ratio, and each estimate says so.
     [Fact]
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "opps.outliers")]
-    [Trait("Rule", "opps.coding-edits")]
-    public void Outlier_payments_and_coding_edits_are_said_not_to_be_worked_out()
+    public void Outlier_payments_are_said_not_to_be_worked_out()
     {
         var checks = Estimate(Done(Procedure, ccn: Plain)).Checks;
         var outliers = Assert.Single(checks, c => c.Rule == "opps.outliers");
         Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (outliers.Status, Assert.Single(outliers.Reasons).Code));
-        var edits = Assert.Single(checks, c => c.Rule == "opps.coding-edits");
-        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (edits.Status, Assert.Single(edits.Reasons).Code));
     }
 
     // Without a Provider Specific File record, the hospital is taken to have met the requirements, and the check says so.
@@ -1205,6 +1201,7 @@ public sealed class OppsTests
     // 5000 x 1.12 each.
     [Fact]
     [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.coding-edits")]
     [Trait("Rule", "opps.multiple-procedures")]
     public void The_code_editor_rejects_an_inherently_bilateral_procedure_billed_twice_without_a_repeat_modifier()
     {
@@ -1228,8 +1225,9 @@ public sealed class OppsTests
         // Without the editor's files, the edit is not made, and the check says so.
         var unloaded = Price(Request(Done(Costly) with { Units = 2 }), Editing with { CodeEditor = Dataset<CodeEditorData>("ioce") }, new OppsSystem()).Requested.Estimate();
         var edits = Assert.Single(unloaded.Checks, c => c.Rule == "opps.coding-edits");
-        Assert.Contains("inherently bilateral", edits.Reasons[0].Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("inherently bilateral", Assert.Single(Edited(Done(Costly)).Estimate().Checks, c => c.Rule == "opps.coding-edits").Reasons[0].Text, StringComparison.Ordinal);
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (edits.Status, Assert.Single(edits.Reasons).Code));
+        Assert.Equal(CheckStatus.Checked, Assert.Single(Edited(Done(Costly, modifiers: Repeated) with { Units = 2 }).Estimate().Checks, c => c.Rule == "opps.coding-edits").Status);
+        Assert.DoesNotContain(Edited(Done(Costly)).Estimate().Checks, c => c.Rule == "opps.coding-edits");
     }
 
     // IOCE specification v27.3, 5.5: a procedure discontinued before anesthesia or reduced is no composite candidate, so

@@ -14,6 +14,9 @@ public enum EditSetting
     /// </summary>
     AmbulatorySurgicalCenter,
 
+    /// <summary>A hospital's claims for outpatient services: tables of their own, applied within one claim (IOCE specification, 4.1).</summary>
+    OutpatientHospital,
+
     /// <summary>Claims to a Durable Medical Equipment (DME) MAC.</summary>
     Supplier,
 }
@@ -42,46 +45,73 @@ public sealed record PairEdit(string ColumnOne, string ColumnTwo, DateOnly Effec
 /// </summary>
 public sealed class PairEdits
 {
-    private readonly Dictionary<string, int> _codes;
-    private readonly string[] _rationales;
-    private readonly long[] _pairs;
-    private readonly int[] _effective;
-    private readonly int[] _deletion;
-    private readonly byte[] _modifier;
-    private readonly byte[] _rationale;
+    private readonly FrozenDictionary<string, ushort> _codes;
+    private readonly Terms[] _terms;
+    private readonly uint[] _pairs;
+    private readonly int[] _termsOf;
     private readonly int[] _rows;
     private readonly SourceFile _file;
 
     /// <param name="rows">Column one, column two, effective, deletion (none: still in effect), indicator, rationale and row number.</param>
     /// <param name="filtered">Whether the release was loaded without its Level I rows (CPT-09).</param>
     public PairEdits(SourceFile file, IEnumerable<(string One, string Two, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int Row)> rows, bool filtered)
+        : this(file, Collect(rows), filtered)
+    {
+    }
+
+    /// <param name="filtered">Whether the release was loaded without its Level I rows (CPT-09).</param>
+    public PairEdits(SourceFile file, Builder rows, bool filtered)
     {
         _file = file;
         Filtered = filtered;
-        _codes = [];
-        var rationales = new Dictionary<string, byte>();
-        var list = new List<(long Pair, int Effective, int Deletion, byte Modifier, byte Rationale, int Row)>();
+        (_codes, _terms, _pairs, _termsOf, _rows) = rows.Sorted();
+    }
+
+    private static Builder Collect(IEnumerable<(string One, string Two, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int Row)> rows)
+    {
+        var builder = new Builder();
         foreach (var r in rows)
         {
-            if (!rationales.TryGetValue(r.Rationale, out var rationale))
-            {
-                rationale = rationales.Count < byte.MaxValue ? (byte)rationales.Count : throw new InvalidDataException("Too many PTP rationales.");
-                rationales[r.Rationale] = rationale;
-            }
-
-            list.Add((Pair(Code(r.One), Code(r.Two)), r.Effective.DayNumber, r.Deletion?.DayNumber ?? int.MaxValue, (byte)r.Modifier, rationale, r.Row));
+            builder.Add(r.One, r.Two, r.Effective, r.Deletion, r.Modifier, r.Rationale, r.Row);
         }
 
-        list.Sort((a, b) => a.Pair != b.Pair ? a.Pair.CompareTo(b.Pair) : a.Effective.CompareTo(b.Effective));
-        (_pairs, _effective, _deletion, _modifier, _rationale, _rows) =
-            ([.. list.Select(x => x.Pair)], [.. list.Select(x => x.Effective)], [.. list.Select(x => x.Deletion)], [.. list.Select(x => x.Modifier)], [.. list.Select(x => x.Rationale)], [.. list.Select(x => x.Row)]);
-        _rationales = [.. rationales.OrderBy(r => r.Value).Select(r => r.Key)];
+        return builder;
+    }
 
-        int Code(string code)
+    // What many edits have in common: CMS changes a table once a quarter, with one of a few rationales.
+    internal readonly record struct Terms(DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale);
+
+    /// <summary>Takes a release's edits one at a time, so its rows are never all held as text.</summary>
+    public sealed class Builder
+    {
+        private readonly Dictionary<string, ushort> _codes = [];
+        private readonly Dictionary<Terms, int> _terms = [];
+        private readonly List<(uint Pair, int Terms, int Row)> _edits = [];
+
+        public void Add(string one, string two, DateOnly effective, DateOnly? deletion, char modifier, string rationale, int row)
+        {
+            var terms = new Terms(effective, deletion, modifier, rationale);
+            if (!_terms.TryGetValue(terms, out var index))
+            {
+                _terms[terms] = index = _terms.Count;
+            }
+
+            _edits.Add((Pair(Code(one), Code(two)), index, row));
+        }
+
+        internal (FrozenDictionary<string, ushort> Codes, PairEdits.Terms[] Terms, uint[] Pairs, int[] TermsOf, int[] Rows) Sorted()
+        {
+            PairEdits.Terms[] terms = [.. _terms.OrderBy(t => t.Value).Select(t => t.Key)];
+            _edits.Sort((a, b) => a.Pair != b.Pair ? a.Pair.CompareTo(b.Pair) : terms[a.Terms].Effective.CompareTo(terms[b.Terms].Effective));
+            return (_codes.ToFrozenDictionary(), terms, [.. _edits.Select(e => e.Pair)], [.. _edits.Select(e => e.Terms)], [.. _edits.Select(e => e.Row)]);
+        }
+
+        // Two codes make one 32-bit key: CMS's tables name about 20,000, and there are fewer than 65,536 numbers.
+        private ushort Code(string code)
         {
             if (!_codes.TryGetValue(code, out var index))
             {
-                _codes[code] = index = _codes.Count;
+                _codes[code] = index = _codes.Count <= ushort.MaxValue ? (ushort)_codes.Count : throw new InvalidDataException("Too many codes in the PTP edits.");
             }
 
             return index;
@@ -112,21 +142,19 @@ public sealed class PairEdits
             i--;
         }
 
-        var number = day.DayNumber;
         for (; i < _pairs.Length && _pairs[i] == pair; i++)
         {
-            if (_effective[i] <= number && number < _deletion[i])
+            var terms = _terms[_termsOf[i]];
+            if (terms.Effective <= day && (terms.Deletion is not { } end || day < end))
             {
-                return new PairEdit(
-                    one, two, DateOnly.FromDayNumber(_effective[i]), _deletion[i] == int.MaxValue ? null : DateOnly.FromDayNumber(_deletion[i]),
-                    (char)_modifier[i], _rationales[_rationale[i]], new FileRow(_file, _rows[i]));
+                return new PairEdit(one, two, terms.Effective, terms.Deletion, terms.Modifier, terms.Rationale, new FileRow(_file, _rows[i]));
             }
         }
 
         return null;
     }
 
-    private static long Pair(int one, int two) => ((long)one << 32) | (uint)two;
+    private static uint Pair(ushort one, ushort two) => ((uint)one << 16) | two;
 }
 
 /// <summary>An add-on code edit: the add-on code is paid only with one of its primary codes.</summary>
