@@ -242,6 +242,7 @@ public static class ReasonCodes
     public const string RateMismatch = "rate_mismatch";
     public const string RateNotNeeded = "rate_not_needed";
     public const string RateNotTraceable = "rate_not_traceable";
+    public const string RatePartUnknown = "rate_part_unknown";
     public const string RateRulesMissing = "rate_rules_missing";
     public const string ReferenceAmount = "reference_amount";
     public const string ReferenceDateNotEligible = "reference_date_not_eligible";

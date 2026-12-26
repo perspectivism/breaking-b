@@ -44,6 +44,14 @@ import { type Claim, claimsText, lineNames, spanText, totalMeans } from './view'
                     <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
                   }
                 </div>
+              } @else {
+                <p class="hint">
+                  {{
+                    c.choice
+                      ? 'Answer “Which one applies?” below to see what Medicare and the patient each pay.'
+                      : 'What Medicare and the patient each pay is not certain yet. The reason is below.'
+                  }}
+                </p>
               }
             }
           </section>

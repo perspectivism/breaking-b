@@ -284,7 +284,7 @@ public sealed class PricingEngine
         // A rate for a service the facility and the clinician each bill a part of does not say whose part it is.
         if (system.Parts(context) is not [var part])
         {
-            return new Reason(ReasonCodes.RateMismatch, ("what", "part of the service"));
+            return PhysicianSystem.PartUnknown(context);
         }
 
         if (system.Refuses(rate, part) is { } refused)

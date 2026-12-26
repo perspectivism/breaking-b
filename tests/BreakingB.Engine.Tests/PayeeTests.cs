@@ -243,7 +243,7 @@ public sealed class PayeeTests
     [Trait("Req", "PS-04")]
     public void A_supplied_rate_is_for_a_service_one_side_bills()
     {
-        var priced = Release(new PhysicianRelease([.. Tested(Mammogram).Append((Therapy, "", Rate(1))).Select(r => (r.Item1, r.Item2, r.Item3 with { Status = "C" }))], [], []));
+        var priced = Release(new PhysicianRelease([.. Tested(Mammogram).Concat(Tested(Scan)).Append((Therapy, "", Rate(1))).Select(r => (r.Item1, r.Item2, r.Item3 with { Status = "C" }))], [], []));
         PricingResult With(string code, string? setting) => PricingEngine.Standard.Price(
             Request(At(OppsSystem.Setting, code, "1") with { SuppliedRate = new SuppliedRate { Amount = 41, System = "physician-fee-schedule", Setting = setting } }),
             World with { Physician = Dataset("physician-fee-schedule", priced) });
@@ -253,12 +253,44 @@ public sealed class PayeeTests
             Assert.Equal((Payee.Facility, "41.00"), (estimate.Payee, estimate.Amounts[AmountKind.Allowed].Show()));
         }
 
-        Assert.Equal(ReasonCodes.RateMismatch, With(Mammogram, null).RefusedRates["1"].Code);
+        var refused = With(Mammogram, null).RefusedRates["1"];
+        Assert.Equal(ReasonCodes.RatePartUnknown, refused.Code);
+        Assert.Equal(
+            $"The supplied rate was not used: the hospital and the clinician are each paid for a part of this test. Add modifier TC if it is for the test itself, or {Reading} if it is for reading the results.",
+            refused.Text);
+
+        // Where the OPPS pays the hospital for the test, the rate is the clinician's, for reading it.
+        Assert.Contains(ReasonCodes.ProfessionalComponentOnly, Labels(Assert.Single(With(Scan, "facility").Supplied!.Line("1").Estimates, e => e.Payee == Payee.Clinician)));
     }
 
-    // The patient has one deductible for the year, whoever bills. Of the $100 left, the hospital's $60 for the test takes
-    // 60 and the clinician's 30 for reading it takes 30; the next line's hospital amount takes the last 10, and its
-    // clinician's none, so the patient owes 20 percent of the rest: 10 + (100 - 10) x 20% = 28, and 30 x 20% = 6.
+    // PC/TC indicator 6: a physician's interpretation of a laboratory test, which is on the clinician's claim alone; the test
+    // itself is the hospital's.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    public void An_interpretation_of_a_laboratory_test_is_the_clinicians_alone()
+    {
+        var release = Release(new PhysicianRelease([(Test, "", Rate(0) with { Status = "X", Pctc = "9" }), (Test, Reading, Rate(1) with { Pctc = "6" })], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]));
+        var result = Priced(World with { Physician = Dataset("physician-fee-schedule", release) }, At(OppsSystem.Setting, Test, "1", Reading), At(OppsSystem.Setting, Visit, "2"));
+        Assert.Equal([("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
+    }
+
+    // PC/TC indicator 4: one amount for the whole test, which has other codes for its parts. Neither the hospital nor the
+    // clinician at a surgery center that is paid for the test may be paid all of it, so the estimate says it is too much.
+    [Theory]
+    [InlineData(OppsSystem.Setting, Mammogram, Payee.Facility, "For a hospital's patient, Medicare pays the hospital only the technical component,")]
+    [InlineData(AscSystem.Setting, Scan, Payee.Clinician, "For a surgery center's patient, Medicare pays a practitioner only the professional component,")]
+    [Trait("Req", "PS-04")]
+    public void An_amount_for_a_whole_test_says_it_is_more_than_one_side_is_paid(string setting, string code, Payee payee, string says)
+    {
+        var release = Release(new PhysicianRelease([(code, "", Rate(3) with { Pctc = "4" })], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]));
+        var estimate = Assert.Single(Priced(World with { Physician = Dataset("physician-fee-schedule", release) }, At(setting, code, "1")).Line("1").Estimates, e => e.System == "physician-fee-schedule");
+        Assert.Equal((payee, "90.00"), (estimate.Payee, estimate.Amounts[AmountKind.Allowed].Show()));
+        Assert.StartsWith(says, Assert.Single(estimate.Facts.Labels, l => l.Code == ReasonCodes.HospitalPatient).Text, StringComparison.Ordinal);
+    }
+
+    // The patient has one deductible for the year, whoever bills, and Medicare processes a claim whole. Of the $100 left, the
+    // hospital's claim takes 60 for the first test and 40 for the second, so the patient owes 40 + (100 - 40) x 20% = 52 of
+    // that one; the clinician's claim takes none, so the patient owes 30 x 20% = 6 for each reading.
     [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "PS-04")]
@@ -268,16 +300,31 @@ public sealed class PayeeTests
         var request = Request(At(OppsSystem.Setting, Mammogram, "1"), At(OppsSystem.Setting, Scan, "2")).With(DeductibleStatus.NotMet);
         var result = PricingEngine.Standard.Price(request, World).Requested!;
         (Payee?, string)[] Owed(string line) => [.. result.Line(line).Estimates.Select(e => (e.Payee, e.Amounts[AmountKind.PatientResponsibility].Show()))];
-        Assert.Equal([(Payee.Facility, "60.00"), (Payee.Clinician, "30.00")], Owed("1"));
-        Assert.Equal([(Payee.Facility, "28.00"), (Payee.Clinician, "6.00")], Owed("2"));
-        Assert.Contains(ReasonCodes.DefaultDeductiblePayee, Labels(result.Line("1").Estimates[1]));
+        Assert.Equal([(Payee.Facility, "60.00"), (Payee.Clinician, "6.00")], Owed("1"));
+        Assert.Equal([(Payee.Facility, "52.00"), (Payee.Clinician, "6.00")], Owed("2"));
+        Assert.All(result.Lines.SelectMany(l => l.Estimates), e => Assert.Contains(ReasonCodes.DefaultDeductiblePayee, Labels(e)));
 
-        // What is left to the clinician's part is a step of the hospital's, on the same line.
-        var (hospital, clinician) = (result.Line("1").Estimates[0], result.Line("1").Estimates[1]);
+        // What is left to the clinician's claim is a step of the hospital's last line.
+        var (hospital, clinician) = (result.Line("2").Estimates[0], result.Line("1").Estimates[1]);
         var left = Assert.Single(clinician.Trace, s => s.Result.Name == "Deductible applied").Inputs[1];
         var source = Assert.IsType<StepSource>(left.Source);
-        Assert.Equal(("1", new EstimateKey("physician-fee-schedule", Payee.Facility, null, null)), (source.Line, source.Of));
+        Assert.Equal(("2", new EstimateKey("opps", Payee.Facility, null, null)), (source.Line, source.Of));
         Assert.Equal(left.Value, Assert.Single(hospital.Trace, s => s.Number == source.Step).Result.Value);
+    }
+
+    // Whether the clinician is a qualifying APM participant is not known: the reading takes 30 or 33 of the deductible, but
+    // only of what the hospital's claim leaves, so the hospital's later therapy keeps its split: 60, then 40 + 20 x 20% = 44.
+    [Theory]
+    [InlineData(DeductibleStatus.NotMet, "44.00")]
+    [InlineData(DeductibleStatus.Unknown, "met 12.00, not met 44.00")]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "common.deductible")]
+    public void An_open_question_about_the_clinician_leaves_the_hospitals_claim_whole(DeductibleStatus status, string owed)
+    {
+        var lines = new[] { At(OppsSystem.Setting, Mammogram, "1"), At(OppsSystem.Setting, Therapy, "2", "GP") }.Select(l => l with { Qualifying = null });
+        var result = PricingEngine.Standard.Price(Request([.. lines]).With(status), World).Requested!;
+        Assert.Equal(owed, Assert.Single(result.Line("2").Estimates).Amounts[AmountKind.PatientResponsibility].Show());
     }
 
     // Not known, every line still has both cases: the hospital's visit takes the whole deductible, so what the lines after it

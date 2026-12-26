@@ -153,7 +153,7 @@ export function startsInView(
   );
 }
 
-/** Moves focus to an element and brings it into view, as a step or a result asks. */
+/** Moves focus to an element and brings it into view, as a step or a result asks; what it is folded in opens first. */
 export function bringIntoView(
   target: HTMLElement | null | undefined,
   block: ScrollLogicalPosition = 'center',
@@ -161,7 +161,18 @@ export function bringIntoView(
   if (!target) {
     return;
   }
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ block });
-  pageMoved();
+  const show = (): void => {
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block });
+    pageMoved();
+  };
+  const folded = target.closest('details:not([open])');
+  if (!folded) {
+    show();
+    return;
+  }
+  for (let box: Element | null = folded; box; box = box.parentElement?.closest('details') ?? null) {
+    (box as HTMLDetailsElement).open = true;
+  }
+  afterLayout(show);
 }

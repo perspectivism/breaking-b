@@ -29,9 +29,9 @@ Option 1.
 - **The hospital's part** is priced at the non-facility rate, without the practitioner type, participation, Merit-based Incentive Payment System (MIPS) adjustment and Alternative Payment Model (APM) status entered, and follows the hospital's coding edits. Its rules across lines, such as the therapy reduction, see only the hospital's lines.
 - **A test with both components** entered without a modifier is two parts: technical to the facility, professional to the clinician. The label on each says so.
 - **An implanted device** the surgical center is paid for, on its own or within the procedure, has no equipment estimate.
-- **One deductible.** The patient has one for the year, whoever bills: what the facility's part of a line takes is not left to the clinician's. Which claim Medicare processes first is not known, so the facility's part comes first, and a label says so.
+- **One deductible.** The patient has one for the year, whoever bills: what the facility's claim takes is not left to the others. Which claim Medicare processes first is not known, so the facility's whole claim comes first, and a label says so. No answer about the clinician then changes what the facility's claim comes to.
 - **Without CPT content**, the professional component's row is not loaded, so the clinician's part has no amount rather than the whole test's.
-- **The conversion factor** for a hospital is the standard one. No CMS document read says which applies; the higher one is for qualifying APM participants, which a hospital is not (open item 104 in [open items](../open-items.md)).
+- **The conversion factor** for a hospital is the standard one. The higher one is only for what a qualifying APM participant furnishes ([42 U.S.C. 1395w-4(d)(1)(A)](https://www.law.cornell.edu/uscode/text/42/1395w-4)), always a clinician or a group of them ([42 U.S.C. 1395l(z)](https://www.law.cornell.edu/uscode/text/42/1395l)). A hospital cannot be one.
 
 ### Consequences
 

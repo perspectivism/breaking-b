@@ -217,8 +217,12 @@ export class LineRates {
           clearTimeout(next);
         };
       };
-      const timer = setTimeout(() => {
-        const subscription = this.api.previewPrice(body).subscribe({
+      // A line the server refuses has its reason, and the others are asked for without it.
+      const send = (
+        lines: readonly Schemas['LineBody'][],
+        refused: ReadonlyMap<string, LineRate>,
+      ): void => {
+        const subscription = this.api.previewPrice({ ...body, lines: [...lines] }).subscribe({
           next: (response) => {
             last = text;
             wait(response.notes.find((n) => n.reason === stillLoading)?.text ?? '');
@@ -227,14 +231,23 @@ export class LineRates {
               new Map(
                 [...ids].flatMap(([key, id]) => {
                   const line = byId.get(id);
-                  return line
-                    ? [[key, { ...asking(key), code: codeOf(line), rate: ratesOf(line) }] as const]
+                  const rate = refused.get(id) ?? (line ? ratesOf(line) : null);
+                  return rate
+                    ? [[key, { ...asking(key), code: line ? codeOf(line) : '', rate }] as const]
                     : [];
                 }),
               ),
             );
           },
           error: (error: unknown) => {
+            const wrong = refusedLines(error, lines);
+            if (wrong.size > 0 && wrong.size < lines.length) {
+              send(
+                lines.filter((l) => !wrong.has(l.id ?? '')),
+                new Map([...refused, ...wrong]),
+              );
+              return;
+            }
             // A single line with no price says why (RES-04), and so does an input the server refuses. Any other
             // failure says the rate could not be read, never that there is none, and is asked again until it is.
             const why = refusal(error);
@@ -249,13 +262,21 @@ export class LineRates {
               askAgain();
             }
             this.answers.set(
-              new Map([...ids.keys()].map((key) => [key, { ...asking(key), code: '', rate }])),
+              new Map(
+                [...ids].map(([key, id]) => [
+                  key,
+                  { ...asking(key), code: '', rate: refused.get(id) ?? wrong.get(id) ?? rate },
+                ]),
+              ),
             );
           },
         });
         stop = () => {
           subscription.unsubscribe();
         };
+      };
+      const timer = setTimeout(() => {
+        send(body.lines ?? [], new Map());
       }, pause);
       let stop = (): void => {
         clearTimeout(timer);
@@ -424,6 +445,28 @@ export function refusal(error: unknown): string | null {
   const message: unknown =
     typeof first === 'object' && first !== null && 'message' in first ? first.message : first;
   return typeof message === 'string' ? message : null;
+}
+
+/** The lines a refused request (400) names, by ID, each with its first reason. */
+function refusedLines(
+  error: unknown,
+  lines: readonly Schemas['LineBody'][],
+): ReadonlyMap<string, LineRate> {
+  const refused = new Map<string, LineRate>();
+  const errors: unknown =
+    error instanceof HttpErrorResponse && error.status === 400
+      ? (error.error as { errors?: unknown } | null)?.errors
+      : null;
+  for (const { field, message } of (Array.isArray(errors) ? errors : []) as Partial<
+    Record<'field' | 'message', unknown>
+  >[]) {
+    const index = /^lines\[(\d+)\]/.exec(String(field))?.[1];
+    const id = index === undefined ? undefined : lines.at(Number(index))?.id;
+    if (id && typeof message === 'string' && !refused.has(id)) {
+      refused.set(id, { kind: 'none', text: message });
+    }
+  }
+  return refused;
 }
 
 /** The code of the reason the server gives no price at all (422). */

@@ -212,6 +212,11 @@ public sealed class CostSharingTests
         var result = Price(Request(Line("1", A), Line("2", B)).With(DeductibleStatus.NotMet), Data(), rates).Requested;
         Assert.Equal(["120.00", "50.00"], result.Line("1").Estimates.Select(e => e.Amounts[AmountKind.PatientResponsibility].Show()));
         Assert.Equal(["100.00", "100.00", ReasonCodes.DeductibleNotTheSame, ReasonCodes.DeductibleNotTheSame], result.Estimate("2").Show());
+        Assert.Equal("How much of the deductible is left for this line depends on where the patient was seen.", result.Estimate("2").Amounts[AmountKind.MedicarePayment].Reason!.Text);
+
+        // Line 2 has no step that shows what it leaves, so a later line cites the rule, not line 1's step with another amount.
+        var third = Price(Request(Line("1", A), Line("2", B), Line("3", A)).With(DeductibleStatus.NotMet), Data(), rates).Requested!.Line("3").Estimates;
+        Assert.All(third, e => Assert.IsType<StatedByRule>(Assert.Single(e.Trace, s => s.Result.Name == "Deductible applied").Inputs[1].Source));
 
         // It makes no difference once nothing is left either way.
         var little = Price(Request(Line("1", A), Line("2", B)).With(DeductibleStatus.PartlyMet, 50), Data(), rates).Requested;

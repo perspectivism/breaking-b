@@ -55,13 +55,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
 | `cost_report_payments` | Hospital {ccn} is {kind}: Medicare also pays it {what} through its cost report, which this estimate leaves out. | Leaves out what Medicare pays the hospital through its cost report. | label |  |
 | `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check, fact |  |
-| `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. |  | amount |  |
+| `deductible_not_the_same` | How much of the deductible is left for this line depends on {what}. | How much of the deductible is left for this line is not certain. | amount |  |
 | `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | The remaining deductible is more than the annual deductible. | request | Enter |
 | `default_assignment` | Assumes the supplier or provider accepts assignment. |  | label | Enter |
 | `default_charge` | Fee schedule amount; assumes the charge is at least this amount. |  | label | Enter |
 | `default_deductible` | Medicare pays only after the patient's yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown. |  | label | Enter |
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
-| `default_deductible_payee` | Assumes Medicare applies the deductible to the {facility}'s part of a line before the clinician's. | Assumes Medicare applies the deductible to the facility's part of a line before the clinician's. | label |  |
+| `default_deductible_payee` | Assumes Medicare applies the deductible to the {facility}'s claim before anyone else's. | Assumes Medicare applies the deductible to the facility's claim before anyone else's. | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
 | `denied` | Denied: Medicare allowed nothing and paid nothing for this line. The adjustment codes on the remittance say why. |  | reconciliation |  |
@@ -78,7 +78,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `facility_list_only` | Breaking B has no fee schedule amount to estimate for {code}. {statuses} | A facility payment system lists the code without a fee schedule amount. | result | Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
-| `hospital_patient` | For a hospital's patient, {what}. | Medicare pays a practitioner less, or nothing, for a hospital's patient. | label |  |
+| `hospital_patient` | For {whose} patient, {what}. | Medicare pays less, or nothing, for this service to a facility's patient. | label |  |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
 | `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
@@ -89,7 +89,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
 | `insulin_limit_shared` | {claims} in this file also had insulin for a pump in {month}. The part of the monthly coinsurance limit used there is not taken off this line, so the patient may owe less and Medicare pay more. | Other claims in this file also had insulin for a pump that month, and the part of the monthly coinsurance limit they used is not taken off. | check |  |
 | `level_i_not_served` | CPT codes are left out here because CPT content is not enabled for this channel. |  | fact |  |
-| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, charge, check, fact |  |
+| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. An Admin can enable them on the CPT content page. |  | amount, charge, check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
 | `line_not_balanced` | The line's adjustments do not add up to its charge less its payment, so its amounts are not compared. |  | reconciliation |  |
 | `line_unavailable` | {lines}: unavailable. | A line is unavailable. | total |  |
@@ -176,6 +176,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | The supplied rate was not used: it does not match the line. | rate | Enter |
 | `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. |  | rate |  |
 | `rate_not_traceable` | The supplied rate was not used: it cannot be traced to its source. |  | rate | Look up |
+| `rate_part_unknown` | The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier {modifiers}. | The supplied rate was not used: the line does not say which part of the test it is for. | rate | Enter |
 | `rate_rules_missing` | The supplied rate was not used: {what} | The supplied rate was not used: the rules it needs are missing. | rate | Enter |
 | `reference_amount` | CMS reference amount · Medicare does not pay for this service · Reference only, excluded from Medicare totals |  | reference |  |
 | `reference_date_not_eligible` | {reference} can no longer be used for this estimate. | The reference date can no longer be used for this estimate. | amount, result | Reference date |

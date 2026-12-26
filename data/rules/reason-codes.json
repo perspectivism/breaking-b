@@ -308,7 +308,8 @@
     },
     {
       "code": "deductible_not_the_same",
-      "text": "How much of the deductible other lines leave to this one is not certain.",
+      "text": "How much of the deductible is left for this line depends on {what}.",
+      "summary": "How much of the deductible is left for this line is not certain.",
       "appliesTo": ["amount"],
       "nextSteps": []
     },
@@ -345,8 +346,8 @@
     },
     {
       "code": "default_deductible_payee",
-      "text": "Assumes Medicare applies the deductible to the {facility}'s part of a line before the clinician's.",
-      "summary": "Assumes Medicare applies the deductible to the facility's part of a line before the clinician's.",
+      "text": "Assumes Medicare applies the deductible to the {facility}'s claim before anyone else's.",
+      "summary": "Assumes Medicare applies the deductible to the facility's claim before anyone else's.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
@@ -456,8 +457,8 @@
     },
     {
       "code": "hospital_patient",
-      "text": "For a hospital's patient, {what}.",
-      "summary": "Medicare pays a practitioner less, or nothing, for a hospital's patient.",
+      "text": "For {whose} patient, {what}.",
+      "summary": "Medicare pays less, or nothing, for this service to a facility's patient.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
@@ -529,7 +530,7 @@
     },
     {
       "code": "level_i_rows_filtered",
-      "text": "Breaking B left out the parts of the file that need a CPT license.",
+      "text": "Breaking B left out the parts of the file that need a CPT license. An Admin can enable them on the CPT content page.",
       "appliesTo": ["amount", "charge", "check", "fact"],
       "nextSteps": []
     },
@@ -1104,6 +1105,13 @@
       "text": "The supplied rate was not used: it cannot be traced to its source.",
       "appliesTo": ["rate"],
       "nextSteps": ["lookUp"]
+    },
+    {
+      "code": "rate_part_unknown",
+      "text": "The supplied rate was not used: the {facility} and the clinician are each paid for a part of this test. Add modifier {modifiers}.",
+      "summary": "The supplied rate was not used: the line does not say which part of the test it is for.",
+      "appliesTo": ["rate"],
+      "nextSteps": ["enterInput"]
     },
     {
       "code": "rate_rules_missing",

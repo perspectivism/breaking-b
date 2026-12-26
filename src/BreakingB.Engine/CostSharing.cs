@@ -26,11 +26,13 @@ internal static class CostSharing
         var drawn = new Dictionary<int, HashSet<(string Line, Payee? Payee)>>();
         var months = new Dictionary<MonthKey, TraceValue>();
 
-        // The assumed order: by date of service, then as entered. A line paid to a facility and to a clinician is on the
-        // claims of both, and the patient has one deductible for the year: what the facility's part takes, the clinician's
-        // does not. The estimates of one payee are alternatives, which draw on the same balance.
-        foreach (var (line, own) in lines.OrderBy(l => l.Request.DateOfService).SelectMany(l => l.Drafts
-            .GroupBy(d => d.System.PayeeOf(d.Line)).OrderBy(g => g.Key == Payee.Facility ? 0 : 1).ThenBy(g => g.Key).Select(g => (Line: l, Own: g.ToList()))))
+        // The assumed order: the facility's claim, then the others, each by date of service, then as entered. Medicare
+        // processes a claim whole, and the patient has one deductible for the year: what the facility's claim takes is not
+        // left to the others, and no answer about the clinician changes what the facility's claim comes to. The estimates of
+        // one payee are alternatives, which draw on the same balance.
+        foreach (var (line, _, own) in lines.OrderBy(l => l.Request.DateOfService)
+            .SelectMany(l => l.Drafts.GroupBy(d => d.System.PayeeOf(d.Line)).OrderBy(g => g.Key).Select(g => (Line: l, Payee: g.Key, Own: g.ToList())))
+            .OrderBy(o => o.Payee == Payee.Facility ? 0 : 1))
         {
             var left = new Dictionary<Key, List<Balance>>();
             foreach (var draft in own)
@@ -129,7 +131,7 @@ internal static class CostSharing
         var (least, most) = (available.Select(b => b.Least).MinBy(v => v.Value)!, available.Select(b => b.Most).MaxBy(v => v.Value)!);
         if (Math.Min(allowed.Value, least.Value) != Math.Min(allowed.Value, most.Value))
         {
-            draft.Medicare = draft.Patient = Amount.None(new Reason(ReasonCodes.DeductibleNotTheSame));
+            draft.Medicare = draft.Patient = Amount.None(new Reason(ReasonCodes.DeductibleNotTheSame, ("what", Undecided(keys, available))));
             return [.. keys.Zip(available, (k, b) => (k, new Balance(Less(b.Least), Less(b.Most))))];
         }
 
@@ -144,8 +146,23 @@ internal static class CostSharing
         var shown = left with { Source = Elsewhere(draft, left) };
         return [.. keys.Zip(available, (k, b) => (k, new Balance(Same(b.Least), Same(b.Most))))];
 
-        TraceValue Less(TraceValue balance) => balance with { Value = Math.Max(0, balance.Value - allowed.Value) };
+        // No step of the line shows it, since the line has no split.
+        TraceValue Less(TraceValue balance) => balance with { Value = Math.Max(0, balance.Value - allowed.Value), Source = new StatedByRule(CommonRules.Deductible) };
         TraceValue Same(TraceValue balance) => shown with { Value = Math.Max(0, balance.Value - allowed.Value) };
+    }
+
+    /// <summary>What decides how much is left: the answers that leave different amounts, or else an earlier line's own share.</summary>
+    private static string Undecided(List<Key> keys, List<Balance> available)
+    {
+        var all = keys.Zip(available).ToList();
+        string[] what =
+        [
+            .. Differ(k => k with { Setting = null }) ? ["where the patient was seen"] : Array.Empty<string>(),
+            .. Differ(k => k with { Qualifying = null }) ? ["whether the clinician is a qualifying Alternative Payment Model participant"] : Array.Empty<string>(),
+        ];
+        return what.Length > 0 ? string.Join(" and ", what) : "an earlier line whose cost sharing is not certain";
+
+        bool Differ(Func<Key, Key> without) => all.GroupBy(o => without(o.First)).Any(g => g.Select(o => (o.Second.Least.Value, o.Second.Most.Value)).Distinct().Count() > 1);
     }
 
     /// <summary>A value's step, as another estimate cites it.</summary>
@@ -353,6 +370,7 @@ internal static class CostSharing
         {
             var leftOut = Reason.Lines(year.Where(l => l.LeftOut).Select(l => l.Request.Id));
             var draws = drawn.GetValueOrDefault(year.Key) ?? [];
+            var facilityFirst = draws.Any(d => d.Payee == Payee.Facility) && draws.Any(d => d.Payee != Payee.Facility);
             foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && draws.Any(o => o.Line == d.Line.Line.Id)))
             {
                 if (leftOut.Length > 0)
@@ -365,7 +383,7 @@ internal static class CostSharing
                     draft.Label(new Reason(ReasonCodes.DefaultDeductibleOrder));
                 }
 
-                if (draws.Count(d => d.Line == draft.Line.Line.Id) > 1)
+                if (facilityFirst)
                 {
                     draft.Label(new Reason(ReasonCodes.DefaultDeductiblePayee, ("facility", draft.Line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
                 }

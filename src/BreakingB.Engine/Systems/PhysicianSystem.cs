@@ -180,11 +180,22 @@ public sealed class PhysicianSystem : PaymentSystem
         && line.Line.Modifiers.Any(m => release.Data.Find(line.Line.Code, m) is { Pctc: "6" } row && Own.Contains(row.Status));
 
     /// <summary>
-    /// Whether the line's modifier names the professional component of a test: the clinician's to bill, never the facility's
-    /// (chapter 13, 20.1 and 20.2.1).
+    /// Whether the line's modifier names the professional component of a test, or the interpretation of a laboratory test (PC/TC
+    /// indicator 6): the clinician's to bill, never the facility's (chapter 13, 20.1 and 20.2.1).
     /// </summary>
     internal static bool ReadsOnly(LineRequest line, Snapshot data, DateOnly day) =>
-        line.Modifiers.Count > 0 && data.Physician.On(day) is { } release && release.Data.Professional(line.Code) is { } reading && line.Modifiers.Contains(reading);
+        line.Modifiers.Count > 0 && data.Physician.On(day) is { } release && line.Modifiers.Any(m => m == release.Data.Professional(line.Code) || release.Data.Find(line.Code, m) is { Pctc: "6" });
+
+    /// <summary>Why a rate for a test that the facility and the clinician each bill a part of is refused: whose part it is comes from the modifier.</summary>
+    internal static Reason PartUnknown(LineContext line)
+    {
+        var reading = line.Data.Physician.On(line.Day)?.Data.Professional(line.Line.Code);
+        return new Reason(
+            ReasonCodes.RatePartUnknown,
+            ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital"),
+            ("modifiers", reading is null ? $"{TechnicalComponent} if it is for the test itself" : $"{TechnicalComponent} if it is for the test itself, or {reading} if it is for reading the results"),
+            ("field", "modifiers"));
+    }
 
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
@@ -241,7 +252,7 @@ public sealed class PhysicianSystem : PaymentSystem
         && release.Data.Find(place, line.Line.Code, Find(line).Modifier, false)?.Par != fee.Par;
 
     // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10). A hospital is
-    // no such participant, so it is paid at the other (docs/open-items.md, item 104).
+    // no such participant, so it is paid at the other (42 U.S.C. 1395w-4(d)(1)(A)).
     public override IReadOnlyList<bool?> Qualifying(LineContext line) =>
         line.ForHospital || Find(line) is not { Release: { } release, Rate: { } rate } || !Priced.Contains(rate.Status) || !release.Data.HasQualifying ? [null]
         : line.Line.Qualifying is { } entered ? [entered]
@@ -284,13 +295,7 @@ public sealed class PhysicianSystem : PaymentSystem
                 return null;
             }
 
-            draft.Label(new Reason(ReasonCodes.HospitalPatient, ("what", patient.Why)));
-        }
-
-        if (line.Component != ServiceComponent.AsEntered && Find(line).Modifier.Length > 0)
-        {
-            draft.Label(new Reason(line.Component == ServiceComponent.Technical ? ReasonCodes.TechnicalComponentOnly : ReasonCodes.ProfessionalComponentOnly,
-                ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
+            draft.Label(new Reason(ReasonCodes.HospitalPatient, ("whose", line.Line.Setting == AscSystem.Setting ? "a surgery center's" : "a hospital's"), ("what", patient.Why)));
         }
 
         if (row.ContractorPriced)
@@ -345,6 +350,14 @@ public sealed class PhysicianSystem : PaymentSystem
     internal static (bool Unpaid, string Why)? HospitalPatient(LineContext line, string? setting)
     {
         var (_, rate, modifier, _) = Find(line);
+
+        // The amount of a code for the whole test, which has other codes for its parts, is too much for either side.
+        if (rate?.Pctc == "4" && (line.ForHospital || AscSystem.PaidToCenter(line)))
+        {
+            return (false, line.ForHospital
+                ? "Medicare pays the hospital only the technical component, which has a code of its own, and this amount includes the professional one"
+                : "Medicare pays a practitioner only the professional component, which has a code of its own, and this amount includes the technical one");
+        }
 
         // An interpretation of an abnormal smear is paid for a hospital's inpatients alone.
         var outpatient = line.Line.Setting == OppsSystem.Setting;
@@ -482,6 +495,13 @@ public sealed class PhysicianSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
+        // Which part of a test the amount is for, whether its rate is found or supplied.
+        if (line.Component != ServiceComponent.AsEntered && Find(line) is { Modifier.Length: > 0, Rate: { } row } && !NeverPaid(row))
+        {
+            draft.Label(new Reason(line.Component == ServiceComponent.Technical ? ReasonCodes.TechnicalComponentOnly : ReasonCodes.ProfessionalComponentOnly,
+                ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
+        }
+
         // Of the modifiers for a separate service, only the CPT one is in CMS's instruction on imaging sessions.
         var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
         if (unknown.Count == 0)

@@ -275,6 +275,15 @@ app-paste-rows {
 
 // On paper a long choice is not cut to fit beside the others.
 @media print {
+  // Not a grid: a sheet could then end between a heading and what follows it.
+  :host {
+    display: block;
+  }
+
+  :host > * + * {
+    margin-block-start: var(--space-4);
+  }
+
   .settings,
   .clinician {
     grid-template-columns: 1fr;

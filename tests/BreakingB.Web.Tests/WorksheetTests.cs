@@ -2554,6 +2554,64 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
+    // A restored claim shows once its lines have their fields and descriptions, so none grows and moves what is below it; a
+    // server that does not answer holds it for a second at most.
+    [Theory]
+    [InlineData(320, 300)]
+    [InlineData(1280, 300)]
+    [InlineData(1280, 4000)]
+    [Trait("Req", "DSN-04")]
+    [Trait("Req", "WS-07")]
+    public async Task A_restored_claim_is_whole_when_it_is_first_shown(int width, int answersIn)
+    {
+        var page = await ReadyAsync(2, width);
+        await page.Context.AddInitScriptAsync("""
+            window.__places = [];
+            const look = () => {
+              const add = document.getElementById('add-line');
+              if (add?.checkVisibility({ visibilityProperty: true })) window.__places.push(Math.round(add.getBoundingClientRect().top - document.querySelector('app-worksheet-page').getBoundingClientRect().top));
+              requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+            """);
+        foreach (var path in new[] { "**/api/v1/required-inputs", "**/api/v1/codes/search*" })
+        {
+            await page.RouteAsync(path, async route =>
+            {
+                await Task.Delay(answersIn);
+                await route.ContinueAsync();
+            });
+        }
+
+        await page.ReloadAsync();
+        await Expect(Code(page, 2)).ToBeVisibleAsync(new() { Timeout = 3500 });
+        if (answersIn < 1000)
+        {
+            await Expect(page.GetByLabel("Line 2 charge")).ToBeVisibleAsync();
+            await page.WaitForTimeoutAsync(1200);
+            Assert.Single((await page.EvaluateAsync<int[]>("() => window.__places")).Distinct());
+        }
+
+        await page.UnrouteAllAsync(new() { Behavior = UnrouteBehavior.IgnoreErrors });
+    }
+
+    // One line the server refuses says why, and the others keep their rates.
+    [Fact]
+    [Trait("Req", "WS-08")]
+    public async Task A_refused_line_leaves_the_other_lines_rates()
+    {
+        var page = await ReadyAsync();
+        var lines = page.Locator(".line");
+        await Expect(lines.First).ToContainTextAsync("$100.00");
+        await AddLineAsync(page);
+        await Code(page, 2).FillAsync(Unlisted);
+        await page.GetByLabel("Line 2 date of service").FillAsync("2026-05-01");
+        await Expect(lines.Nth(1)).ToContainTextAsync("CPT codes and modifiers are not enabled here.");
+        await Expect(lines.First).ToContainTextAsync("$100.00");
+        await Expect(lines.First).Not.ToContainTextAsync("No Medicare rate");
+        await Expect(lines.First).Not.ToContainTextAsync("CPT codes");
+    }
+
     // What the empty claim's text names, it does: each is a link to it, not only words about a button elsewhere.
     [Fact]
     [Trait("Req", "WS-01")]

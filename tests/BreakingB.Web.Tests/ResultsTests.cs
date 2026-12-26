@@ -817,6 +817,10 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
             {
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"payees-{width}.png"), FullPage = true });
+                foreach (var format in new[] { "A4", "Letter" })
+                {
+                    await page.PdfAsync(new() { Path = Path.Combine(folder, $"payees-{width}-{format}.pdf"), Format = format });
+                }
             }
         }
         finally
@@ -881,33 +885,42 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
-    // The patient has one deductible: the hospital's $90 leaves $10 of it to the clinician's part of the same line, and the
-    // number leads to the step of the hospital's math it came from, which opens.
-    [Fact]
+    // The patient has one deductible, which the hospital's claim draws on first: nothing is left to the clinician's, and that
+    // number leads to the step of the hospital's math it came from. The fee schedule it is in is folded, and opens.
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "EXP-10")]
     [Trait("Req", "PS-04")]
-    public async Task What_the_hospitals_part_leaves_of_the_deductible_leads_to_its_step()
+    public async Task What_the_hospitals_claim_leaves_of_the_deductible_leads_to_its_step(int width)
     {
         web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
         try
         {
-            var page = await OpenAsync();
+            var page = await OpenAsync(width);
             await page.GetByLabel("ZIP code").FillAsync(Zip);
-            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
-            await page.GetByLabel("Line 1 code").FillAsync(TestWorld.Mammogram);
-            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            foreach (var (code, line) in new[] { (Visit, 1), (TestWorld.Mammogram, 2) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
             await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
             await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
             await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
             await page.Locator("#price").ClickAsync();
 
-            var clinician = page.Locator("app-line-result").Nth(1);
+            var claims = page.Locator("app-estimate-set .on-claim");
+            var folded = claims.Nth(0).Locator("details.group").Filter(new() { HasText = "Physician fee schedule" });
+            await Expect(folded).Not.ToHaveAttributeAsync("open", "");
+            var clinician = claims.Nth(1).Locator("app-line-result").First;
             await clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("math", RegexOptions.IgnoreCase) }).First.ClickAsync();
             await clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Show every step") }).ClickAsync();
             var numbers = clinician.Locator("app-math .steps button.value[aria-expanded]");
             await Expect(numbers.First).ToBeVisibleAsync();
-            var go = clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Go to step \\d+ of the facility’s part of this line$") });
+            var go = clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Go to step \\d+ of line 2 on the hospital’s claim$") });
             for (var i = 0; i < await numbers.CountAsync() && await go.CountAsync() == 0; i++)
             {
                 await numbers.Nth(i).ClickAsync();
@@ -915,8 +928,49 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             }
 
             await go.ClickAsync();
-            await Expect(page.Locator("app-line-result").First.Locator("app-math li:focus")).ToBeInViewportAsync();
-            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("Assumes Medicare applies the deductible to the hospital's part of a line before the clinician's.");
+            await Expect(folded).ToHaveAttributeAsync("open", "");
+            await Expect(folded.Locator("app-math li:focus")).ToBeInViewportAsync();
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("Assumes Medicare applies the deductible to the hospital's claim before anyone else's.");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // The visit draws $60.00 or $62.00 of the balance by who the clinician is, so what the cane after it draws
+    // is open: the claim's card leads to the question that decides it, and the reason names it.
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "RES-06")]
+    public async Task What_an_open_answer_leaves_of_the_deductible_names_the_question(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (TestWorld.PhysicianService, 1), (Cane, 2) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.GetByLabel("Line 2 modifiers", new() { Exact = false }).FillAsync("NU");
+            await page.Locator("#setting").SelectOptionAsync("nonFacility");
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
+            await page.Locator("#price").ClickAsync();
+
+            await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("Answer “Which one applies?” below to see what Medicare and the patient each pay.");
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("How much of the deductible is left for this line depends on whether the clinician is a qualifying Alternative Payment Model participant.");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"open-{width}.png"), FullPage = true });
+            }
         }
         finally
         {

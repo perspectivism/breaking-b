@@ -31,12 +31,19 @@ type State =
   | { readonly kind: 'done'; readonly comparison: Comparison }
   | { readonly kind: 'failed'; readonly message: string };
 
-/** What tells one of a payment system's estimates or totals from the others: who is paid, and which rate it is. */
-export function apart(all: readonly PointTotal[], one: PointTotal): string[] {
-  const own = all.filter((o) => o.payee === one.payee);
+/**
+ * What tells one of a payment system's estimates or totals from the others: who is paid, where it pays two sides of the
+ * claim, and which rate it is, where a line or a total has several.
+ */
+export function apart(
+  all: readonly PointTotal[],
+  one: PointTotal,
+  beside: readonly PointTotal[] = all,
+): string[] {
+  const own = beside.filter((o) => o.payee === one.payee);
   return [
     // Only the physician fee schedule pays two sides, and the facility it pays is a hospital (PS-04).
-    own.length < all.length && one.payee
+    all.some((o) => o.payee !== one.payee) && one.payee
       ? `paid to the ${one.payee === 'facility' ? 'hospital' : one.payee}`
       : '',
     own.length > 1 ? rateName(one.setting, one.qpStatus) : '',
@@ -232,7 +239,10 @@ export class CompareDates {
     const lines = c.points.flatMap((p) => p.lines);
     // One line can have an estimate for each payment system, each part of a test, and each answer left open (PS-04, ADJ-10).
     const keys = new Map(lines.map((l) => [estimateKey(l), l]));
-    const several = new Set(lines.map((l) => l.line)).size < keys.size;
+    const all = [...keys.values()];
+    const several =
+      new Set(all.map((l) => l.line)).size < all.length ||
+      new Set(all.map((l) => l.payee)).size > 1;
     return [...keys].map(([key, k]) => {
       const difference = c.differences.find((d) => estimateKey(d) === key);
       return {
@@ -241,10 +251,9 @@ export class CompareDates {
           `Line ${k.line}`,
           ...(several && k.paymentSystem ? [systemName(k.paymentSystem)] : []),
           ...apart(
-            [...keys.values()].filter(
-              (o) => o.line === k.line && o.paymentSystem === k.paymentSystem,
-            ),
+            all.filter((o) => o.paymentSystem === k.paymentSystem),
             k,
+            all.filter((o) => o.line === k.line && o.paymentSystem === k.paymentSystem),
           ),
         ].join(', '),
         cells: c.points.map((p) => {

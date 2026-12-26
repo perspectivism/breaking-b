@@ -18,7 +18,7 @@ import { Citation } from './citation';
 import { type CitationState, RuleNames, Sources } from './sources';
 import { releaseText, sourceText } from '../shared/source-text';
 import { bringIntoView } from '../shared/bring-into-view';
-import { estimateOf, StepLinks } from './step-links';
+import { claimOf, estimateOf, StepLinks } from './step-links';
 import { type Equation, type NumberToken, type Token, shortMath } from './short-math';
 import { between, hasOutcome, phrase, roundedTo, scenarioName, shown } from './view';
 
@@ -535,15 +535,14 @@ export class TheMath {
     this.show(step);
   }
 
-  /** Whose math a step is in, when not this one's: a line's, or on this line the part another payee bills (PS-04). */
+  /** Whose math a step is in, when not this one's: a line's, and the claim it is on when that is another (PS-04). */
   protected whose(source: Schemas['SourceBody']): string {
     if (!source.line) {
       return '';
     }
-    const payee = source.estimate?.payee;
-    return payee && source.line === this.line()
-      ? ` of the ${payee}’s part of this line`
-      : ` of line ${source.line}`;
+    const claim = source.estimate ? claimOf(source.estimate) : '';
+    const other = claim !== '' && source.estimate?.payee !== this.of().split('|')[1];
+    return ` of line ${source.line}${other ? ` on ${claim}` : ''}`;
   }
 
   private show(step: string): void {

@@ -21,6 +21,8 @@ describe('compare dates', () => {
     expect(apart([facility], facility)).toEqual([]);
     expect(apart([hospital, facility], hospital)).toEqual(['paid to the hospital']);
     expect(apart([hospital, facility], facility)).toEqual(['paid to the clinician']);
+    // On another line than the hospital's, whose it is still has to be said.
+    expect(apart([hospital, facility], facility, [facility])).toEqual(['paid to the clinician']);
     const [first, second] = [office, facility].map((o) => apart([office, facility], o));
     expect([first.length, second.length]).toEqual([1, 1]);
     expect(first).not.toEqual(second);

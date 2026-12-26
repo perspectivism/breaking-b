@@ -121,6 +121,8 @@ export class WorksheetStore {
   /** Moves on when an answer could not be priced because a field is wrong, so the page shows which. */
   readonly blocked = signal(0);
   readonly restored = signal(false);
+  /** A restored claim's lines still wait for their descriptions and fields, for a moment at most: shown before, each would grow (DSN-04). */
+  readonly opening = signal(false);
   /** An estimate a Price asked to show has arrived: the results bring it into view and take it (WS-07). */
   readonly revealPending = signal(false);
   private revealNext = false;
@@ -245,6 +247,12 @@ export class WorksheetStore {
           const draft = this.drafts.restore(state.id);
           this.reset(draft ?? emptyWorksheet);
           this.restored.set(!!draft);
+          if (draft) {
+            this.opening.set(true);
+            setTimeout(() => {
+              this.opening.set(false);
+            }, openWithin);
+          }
         } else if (state.kind === 'signedOut') {
           this.restoredFor = null;
           this.reset(emptyWorksheet);
@@ -263,6 +271,13 @@ export class WorksheetStore {
     });
     effect(() => {
       this.describe(this.worksheet().lines);
+    });
+    // After both lookups above, so a claim that asks nothing opens at once.
+    effect(() => {
+      this.worksheet();
+      if (this.opening()) {
+        this.opened();
+      }
     });
     // What each line needs may differ with data loaded on any page: every line asks again, keeping the fields shown
     // until the answers come.
@@ -746,10 +761,12 @@ export class WorksheetStore {
           next: (found) => {
             this.asking.delete(asked);
             this.answer(asked, found);
+            this.opened();
           },
           error: () => {
             this.asking.delete(asked);
             this.answer(asked, 'failed');
+            this.opened();
           },
         }),
       );
@@ -833,13 +850,22 @@ export class WorksheetStore {
           next: (r) => {
             this.describing.delete(key);
             keep(r.items.find((i) => i.code === code) ?? none);
+            this.opened();
           },
           error: () => {
             this.describing.delete(key);
             keep(none);
+            this.opened();
           },
         }),
       );
+    }
+  }
+
+  /** Shows a restored claim once no line waits for an answer. */
+  private opened(): void {
+    if (this.asking.size === 0 && this.describing.size === 0) {
+      this.opening.set(false);
     }
   }
 
@@ -868,6 +894,9 @@ export class WorksheetStore {
 
 /** How many lines are asked about in one request, which takes 50: each is asked about twice when a setting is chosen (WS-02). */
 const questionsAtOnce = 25;
+
+/** The longest a restored claim waits for its lines to be whole, in milliseconds. */
+const openWithin = 1000;
 
 /** Ends the lookups that nothing wants any more, and says which. */
 function ended(lookups: Map<string, Subscription>, wanted: ReadonlySet<string>): string[] {
