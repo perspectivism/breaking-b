@@ -41,13 +41,17 @@ internal sealed class PartRows
     /// <param name="rows">Its rows, as they follow FROM.</param>
     public static async Task<PartRows?> ReadAsync(NpgsqlConnection connection, Guid release, LoadTarget target, string rows)
     {
-        // The other parts as they were when this one was published, or as they are now.
+        // The other parts as they were when this one was published, or as they are now: one listed or rolled back since
+        // changes nothing about what this one was compared with.
         var parts = (await connection.QueryAsync<(string Name, Guid? Id)>(
             """
-            SELECT DISTINCT ON (s.name) s.name, CASE WHEN s.status = 'published' AND s.published_at <= coalesce(t.published_at, 'infinity') THEN s.id END
+            SELECT DISTINCT ON (s.name) s.name, CASE WHEN used.in_use THEN s.id END
             FROM release.release t JOIN release.release s ON (s.dataset_id, s.part_of) = (t.dataset_id, t.part_of)
-            WHERE t.id = @release
-            ORDER BY s.name, (s.status = 'published' AND s.published_at <= coalesce(t.published_at, 'infinity')) DESC NULLS LAST, s.revision DESC
+              CROSS JOIN LATERAL (SELECT coalesce(t.published_at, 'infinity') AS at) checked
+              CROSS JOIN LATERAL (SELECT s.published_at <= checked.at AND NOT EXISTS (
+                SELECT FROM release.release_event e WHERE e.release_id = s.id AND e.to_status = 'rolled_back' AND e.at <= checked.at) AS in_use) used
+            WHERE t.id = @release AND s.created_at <= checked.at
+            ORDER BY s.name, used.in_use DESC NULLS LAST, s.revision DESC
             """,
             new { release })).ToList();
         if (parts.Count == 0)
@@ -83,8 +87,11 @@ internal sealed class PartRows
     public string Compared() =>
         _places.Length > 0 ? $"({string.Join(", ", _places.Select(p => $"o.{p}"))}) IN (SELECT {string.Join(", ", _places)} FROM {_rows})"
         // At the ends of another part's range, where a code's rows may be split between two, only the rows it has are its own.
-        : IsLast ? $"NOT EXISTS (SELECT FROM unnest(@Firsts, @Lasts) p(first, last) WHERE (o.{Key} > p.first AND o.{Key} < p.last) OR (o.{Key} IN (p.first, p.last) AND {InSister()}))"
-        : $"o.{Key} BETWEEN @First AND @Last";
+        : IsLast ? $"{string.Concat(Enumerable.Range(1, Firsts.Length).Select(i => $"NOT (o.{Key} > (@Firsts)[{i}] AND o.{Key} < (@Lasts)[{i}]) AND "))}NOT (o.{Key} = ANY (@Firsts || @Lasts) AND {InSister()})"
+        : Within();
+
+    /// <summary>Whether a row <c>o</c> is in this part's own range.</summary>
+    public string Within() => $"o.{Key} BETWEEN @First AND @Last";
 
     /// <summary>
     /// Whether a row <c>o</c> to compare with that this part lacks may be in another part: it is there, or it has this part's

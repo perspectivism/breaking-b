@@ -18,6 +18,9 @@ figcaption {
   border: 1px solid var(--color-control);
   border-radius: var(--radius-control);
   transform-origin: left;
+
+  // Browsers leave backgrounds out of a printed page, and here they are the segments.
+  print-color-adjust: exact;
   animation: draw var(--motion-bar) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -67,6 +70,7 @@ li {
   width: var(--space-3);
   height: var(--space-3);
   border: 1px solid var(--color-control);
+  print-color-adjust: exact;
 }
 
 .amount {

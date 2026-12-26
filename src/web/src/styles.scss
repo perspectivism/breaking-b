@@ -745,3 +745,34 @@ ul.tabs {
   margin: 0 0 var(--space-3);
   color: var(--color-text-secondary);
 }
+
+// On paper (a printed estimate or its PDF): what is said and no controls, always in the light colors. A closed part of the
+// claim or below its estimate says nothing there; one the person opened is printed.
+// A term with its meaning and an amount with its source are buttons too, but they are what is said.
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
+
+  body {
+    background: none;
+  }
+
+  .skip,
+  header.bar,
+  .banner,
+  .note[role="status"],
+  button:not(.term, .value, table button),
+  app-price-panel,
+  app-to-top,
+  app-help-panel,
+  .entry :is(app-code-search, details:not([open])),
+  app-results :is(.which, details.below:not([open])) {
+    display: none !important;
+  }
+
+  app-breakdown-bar {
+    break-inside: avoid;
+  }
+}

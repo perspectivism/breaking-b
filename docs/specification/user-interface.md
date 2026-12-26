@@ -641,7 +641,7 @@ Desktop, with the mapping screen open:
 | Screen | Content | Actions |
 | --- | --- | --- |
 | Status | What waits for an Admin, dataset versions, available pricing dates, last and next check, AI state, how to connect a program (REST API) or an AI assistant and open Grafana, job queue | Check for new files now, copy an address |
-| Releases | Each release, its state, its checks and, when more changed than usual, its biggest changes with a link to the publisher's page | Approve, reject (confirmed), dismiss a note about large changes, roll back (confirmed), import a file |
+| Releases | Each release, its state, its checks and, when more changed than usual, its biggest changes with a link to the publisher's page; a copy a newer one replaced, with the day | Approve, reject (confirmed), dismiss a note about large changes, roll back (confirmed), import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
 | CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
 | Settings | A row each for data updates, bulk jobs, AI features, and export and import, showing what is saved and whether a change is not | One **Save changes** for every section, export, import |

@@ -35,6 +35,10 @@ public static class Findings
         : !later && missing * 100 > before * rowChangePercent ? Warning
         : Info;
 
+    /// <summary>The worse of two severities.</summary>
+    public static string Worse(string one, string other) =>
+        one == Critical || other == Critical ? Critical : one == Warning || other == Warning ? Warning : Info;
+
     /// <summary>The severity of a share of amounts: <paramref name="above"/> when more than <paramref name="share"/> percent, otherwise info.</summary>
     public static string ForShare(long count, long total, decimal share, string above) => count * 100 > total * share ? above : Info;
 }
@@ -60,7 +64,8 @@ public sealed record AdminRelease(
     string? Pending,
     [property: Description("Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072).")] bool FindingsOpen,
     [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
-    [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false);
+    [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false,
+    [property: Description("When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.")] DateTimeOffset? ReplacedAt = null);
 
 /// <summary>A held release whose file layout is not one Breaking B reads, with what differs.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
@@ -103,10 +108,13 @@ public static class Releases
               (SELECT c.action FROM ops.release_command c WHERE c.release_id = r.id AND c.action <> 'keep'
                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY c.requested_at DESC LIMIT 1) AS Pending,
               EXISTS (SELECT FROM release.notice n WHERE n.release_id = r.id AND {Undismissed}) AS FindingsOpen,
-              CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail
+              CASE WHEN r.status = 'held' THEN r.held_detail END AS HeldDetail, newer.at AS ReplacedAt
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
+              LEFT JOIN LATERAL (SELECT min(n.published_at) AS at FROM release.release n
+                WHERE (n.dataset_id, n.name) = (r.dataset_id, r.name) AND n.revision > r.revision AND n.status = 'published'
+                  AND r.status = 'published' AND n.service_dates @> r.service_dates) newer ON true
             WHERE (@dataset::text IS NULL OR r.dataset_id = @dataset) AND (@status::text IS NULL OR r.status = @status)
-              AND (NOT @findings OR EXISTS (
+              AND (NOT @findings OR newer.at IS NULL AND EXISTS (
                 SELECT FROM (SELECT DISTINCT ON (check_name) severity FROM release.validation_result
                              WHERE release_id = r.id ORDER BY check_name, id DESC) v WHERE v.severity IN ('critical', 'warning')))
             ORDER BY d.title, r.first_observed_at DESC NULLS LAST, r.name, r.revision DESC
@@ -115,14 +123,17 @@ public static class Releases
         return [.. rows.Select(r => new AdminRelease(
             r.Id, r.Dataset, r.DatasetTitle, r.Name, r.Revision, r.Status, r.HeldStage, r.HeldReason,
             r.FromDay, r.ToDay,
-            r.PublishedAt is { } p ? new DateTimeOffset(DateTime.SpecifyKind(p, DateTimeKind.Utc)) : null,
+            Utc(r.PublishedAt),
             r.LastEvent, r.Sha256, r.LicenseSha256,
             r.Checks is null ? [] : JsonSerializer.Deserialize<List<ReleaseCheck>>(r.Checks, SettingsSections.Strict) ?? [],
             r.LayoutDiff is null ? null : JsonDocument.Parse(r.LayoutDiff).RootElement.Clone(),
             r.Pending,
             r.FindingsOpen,
             r.HeldDetail,
-            r.Status == "held" && r.HeldReason != "approval" && loading.Contains(r.Dataset)))];
+            r.Status == "held" && r.HeldReason != "approval" && loading.Contains(r.Dataset),
+            Utc(r.ReplacedAt)))];
+
+        static DateTimeOffset? Utc(DateTime? at) => at is { } t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null;
     }
 
     /// <summary>
@@ -245,5 +256,5 @@ public static class Releases
 
     private sealed record Row(
         Guid Id, string Dataset, string DatasetTitle, string Name, int Revision, string Status, string? HeldStage, string? HeldReason,
-        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen, string? HeldDetail);
+        DateOnly? FromDay, DateOnly? ToDay, DateTime? PublishedAt, long? LastEvent, string? Sha256, string? LicenseSha256, string? Checks, string? LayoutDiff, string? Pending, bool FindingsOpen, string? HeldDetail, DateTime? ReplacedAt);
 }

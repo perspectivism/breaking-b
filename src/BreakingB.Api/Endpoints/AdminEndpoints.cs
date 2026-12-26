@@ -401,7 +401,7 @@ public static class AdminEndpoints
             changes.AsPart,
             [.. changes.Largest.Select(c => new AmountChangeBody(
                 c.Item, c.Title ?? (c.Code is { } code ? described.GetValueOrDefault((code, day))?.Text : null), c.Amount, Dollars(c.Before), Dollars(c.Now)))],
-            changes.Removed is { } removed ? new RemovedBody(removed.Count, removed.Of, removed.Items) : null,
+            changes.Removed is { } removed ? new RemovedBody(removed.Count, removed.Of, removed.Items, removed.Named, removed.FromNoPart) : null,
             changes.WithoutLevelOne,
             Uri.TryCreate(changes.Page, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps ? page : null));
 

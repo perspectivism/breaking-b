@@ -193,6 +193,11 @@ describe('The request', () => {
       'mipsPercent',
     ]);
     expect(problems({ ...sheet(cane), mipsPercent: '-2.25' })).toEqual([]);
+    // A date field holds a year still being typed as 0002, 0020 and 0202.
+    expect(problems({ ...sheet(cane), publishedAsOf: '0202-12-15' }).map((p) => p.field)).toEqual([
+      'publishedAsOf',
+    ]);
+    expect(problems({ ...sheet(cane), publishedAsOf: '2026-12-15' })).toEqual([]);
   });
 
   it('prices by the state chosen for a ZIP code CMS does not list, never by that ZIP code (GEO-04)', () => {

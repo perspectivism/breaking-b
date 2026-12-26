@@ -3875,7 +3875,8 @@ Response `200`:
       "pending": "load",
       "findingsOpen": false,
       "heldDetail": null,
-      "queued": false
+      "queued": false,
+      "replacedAt": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -3897,7 +3898,8 @@ Response `200`:
       "pending": null,
       "findingsOpen": false,
       "heldDetail": "Publishing needs an Admin's approval.",
-      "queued": false
+      "queued": false,
+      "replacedAt": null
     }
   ]
 }
@@ -6542,6 +6544,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `findingsOpen` | boolean | yes | Whether far more of the published release changed than usual, and no Admin has dismissed the note that says so or rolled it back (ADR 0072). |
 | `heldDetail` | string |  | What went wrong, in a sentence, while the release is held; null otherwise. |
 | `queued` | boolean |  | Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do. |
+| `replacedAt` | string (date-time) |  | When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise. |
 
 ### AdminStatus
 
@@ -8275,6 +8278,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `count` | integer | yes | How many rows of the release it is compared with are gone. |
 | `of` | integer | yes | How many rows of that release were compared: all, or those of the same part. |
 | `items` | string[] | yes | At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). |
+| `named` | integer | yes | How many of the rows those items stand for: a pair of codes may have several. |
+| `fromNoPart` | boolean | yes | Whether this file was the last of several parts to come, so that the rows are in none of them. |
 
 ### ReportedAdjustment
 

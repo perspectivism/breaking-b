@@ -7416,7 +7416,8 @@
             "pending": "load",
             "findingsOpen": false,
             "heldDetail": null,
-            "queued": false
+            "queued": false,
+            "replacedAt": null
           },
           {
             "id": "00000000-0000-4000-8000-000000000002",
@@ -7438,7 +7439,8 @@
             "pending": null,
             "findingsOpen": false,
             "heldDetail": "Publishing needs an Admin\u0027s approval.",
-            "queued": false
+            "queued": false,
+            "replacedAt": null
           }
         ]
       }

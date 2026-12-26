@@ -30,6 +30,8 @@ export type LineRate =
       readonly kind: 'loading';
       /** The rates of the same code before the last change, shown dimmed so that nothing moves meanwhile. */
       readonly before: Rates | null;
+      /** Whether a rate is on its way; false while an answer about the claim is not whole, so none is asked for. */
+      readonly asking: boolean;
     }
   | Rates
   | {
@@ -44,8 +46,9 @@ export type LineRate =
 interface Answer {
   readonly line: string;
   readonly settings: string;
-  /** The settings but for the clinician's percentage. */
+  /** The settings but for the clinician's percentage and the date of publication. */
   readonly claim: string;
+  readonly published: string;
   readonly code: string;
   readonly rate: LineRate;
 }
@@ -148,6 +151,7 @@ export class LineRates {
     const asks = { ...body.body, include: [] };
     return {
       claim: claimOf(asks),
+      published: asks.publishedAsOf ?? '',
       ids: body.ids,
       body: asks,
       settings: JSON.stringify([asks.settings, asks.publishedAsOf]),
@@ -156,6 +160,20 @@ export class LineRates {
   });
 
   constructor() {
+    // Why a line has no rate, said for another date of publication, goes for good once nothing can be asked: it does not come
+    // back for the moment between the last keystroke and the answer.
+    effect(() => {
+      const asks = this.unfinished();
+      const answers = untracked(this.answers);
+      const outdated = [...asks].filter(([key, a]) => {
+        const answer = answers.get(key);
+        return answer?.rate.kind === 'none' && !stillOf(answer, a);
+      });
+      if (outdated.length > 0) {
+        const keys = new Set(outdated.map(([key]) => key));
+        this.answers.set(new Map([...answers].filter(([key]) => !keys.has(key))));
+      }
+    });
     let last = '';
     effect((cleanup) => {
       const { ids, body, loaded } = this.asked();
@@ -168,7 +186,8 @@ export class LineRates {
         return;
       }
       const wants = untracked(() => this.signatures());
-      const asking = (key: string) => wants.get(key) ?? { line: '', settings: '', claim: '' };
+      const asking = (key: string) =>
+        wants.get(key) ?? { line: '', settings: '', claim: '', published: '' };
       // Asked again by itself while files come in, so the rate and Price claim are there as soon as they can be.
       const wait = (what: string): void => {
         this.waitsFor.set(what);
@@ -244,24 +263,33 @@ export class LineRates {
 
   /** What each line is asked for, to tell an answer for the line as it was from one for the line as it is. */
   private readonly signatures = computed(() => {
-    const { ids, body, settings, claim, loaded } = this.asked();
+    const { ids, body, settings, claim, published, loaded } = this.asked();
     const lines = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
     return new Map(
       [...ids].map(([key, id]) => {
         const line = { ...lines.get(id), id: '' };
-        return [key, { line: JSON.stringify(line) + String(loaded), settings, claim }];
+        return [key, { line: JSON.stringify(line) + String(loaded), settings, claim, published }];
       }),
     );
   });
 
-  /** What each line would be asked for but for the clinician's percentage, which is not whole yet. */
+  /**
+   * What each line would be asked for but for the clinician's percentage or the date of publication, while one of them is not
+   * whole; a date that is not is null.
+   */
   private readonly unfinished = computed(() => {
     const ws = this.store.worksheet();
-    if (problems({ ...ws, lines: [], deductible: {} }).every((p) => p.field !== 'mipsPercent')) {
-      return new Map<string, Pick<Answer, 'line' | 'claim'>>();
+    const wrong = new Set(problems({ ...ws, lines: [], deductible: {} }).map((p) => p.field));
+    const [percent, date] = [wrong.has('mipsPercent'), wrong.has('publishedAsOf')];
+    if (!percent && !date) {
+      return new Map<string, Unfinished>();
     }
-    const lines = asLines({ ...ws, mipsPercent: '' });
-    const { ids, body } = request({ ...ws, lines, deductible: {} });
+    const whole = {
+      ...ws,
+      mipsPercent: percent ? '' : ws.mipsPercent,
+      publishedAsOf: date ? '' : ws.publishedAsOf,
+    };
+    const { ids, body } = request({ ...whole, lines: asLines(whole), deductible: {} });
     const byId = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
     return new Map(
       [...ids].map(([key, id]) => [
@@ -269,6 +297,7 @@ export class LineRates {
         {
           line: JSON.stringify({ ...byId.get(id), id: '' }) + String(this.loads.loaded()),
           claim: claimOf(body),
+          published: date ? null : (body.publishedAsOf ?? ''),
         },
       ]),
     );
@@ -286,16 +315,19 @@ export class LineRates {
       const answer = answers.get(key);
       return answer?.rate.kind === 'none' && !answer.rate.waiting && answer.line === line;
     };
-    // Nothing is asked while the percentage is typed, so what was said stands only for the claim as it was: a rate is dimmed.
+    // Nothing is asked while one of the claim's answers is typed, so what was said stands only for the claim as it was: a rate
+    // is dimmed.
     const unfinished = [...this.unfinished()].flatMap(([key, asks]): [string, LineRate][] => {
       const answer = answers.get(key);
-      if (answer?.line !== asks.line || answer.claim !== asks.claim) {
+      if (!answer || !stillOf(answer, asks)) {
         return [];
       }
       return [
         [
           key,
-          answer.rate.kind === 'rates' ? { kind: 'loading', before: answer.rate } : answer.rate,
+          answer.rate.kind === 'rates'
+            ? { kind: 'loading', before: answer.rate, asking: false }
+            : answer.rate,
         ],
       ];
     });
@@ -316,15 +348,29 @@ export class LineRates {
           ];
         }
         const same = answer?.rate.kind === 'rates' && answer.code === codes.get(key);
-        return [key, { kind: 'loading', before: same ? answer.rate : null }];
+        return [key, { kind: 'loading', before: same ? answer.rate : null, asking: true }];
       }),
     ]);
   });
 }
 
-/** What a claim's answers say but for the clinician's percentage. */
+/** A line's request while one of the claim's answers is not whole; the date of publication is null when it is that one. */
+interface Unfinished extends Pick<Answer, 'line' | 'claim'> {
+  readonly published: string | null;
+}
+
+/** Whether an answer was for the line and the claim as they are, but for the answer that is not whole. */
+function stillOf(answer: Answer, asks: Unfinished): boolean {
+  return (
+    answer.line === asks.line &&
+    answer.claim === asks.claim &&
+    (asks.published === null || answer.published === asks.published)
+  );
+}
+
+/** What a claim's answers say but for the clinician's percentage and the date of publication. */
 function claimOf(body: Schemas['PriceRequestBody']): string {
-  return JSON.stringify([{ ...body.settings, mipsPercent: undefined }, body.publishedAsOf]);
+  return JSON.stringify({ ...body.settings, mipsPercent: undefined });
 }
 
 /** The lines that can be priced as they stand, with what decides Medicare's rate and nothing else. */

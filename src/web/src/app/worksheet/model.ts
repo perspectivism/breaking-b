@@ -461,6 +461,10 @@ export function problems(ws: Worksheet): FieldProblem[] {
   ) {
     add(null, 'ccn', inputShapes.ccn.message);
   }
+  // A date field holds a year still being typed as 0002, 0020 and so on.
+  if (ws.publishedAsOf !== '' && !wholeDate(ws.publishedAsOf)) {
+    add(null, 'publishedAsOf', 'Enter the whole date, or clear it.');
+  }
   if (ws.mipsPercent.trim() !== '' && !holds(inputShapes.mipsPercent, ws.mipsPercent)) {
     add(null, 'mipsPercent', inputShapes.mipsPercent.message);
   }

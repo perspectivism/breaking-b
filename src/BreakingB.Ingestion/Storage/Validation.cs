@@ -194,18 +194,26 @@ internal static class Validation
         var rowsOf = target.Columns.Any(c => c.Window)
             ? $"DISTINCT ON ({string.Join(", ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c => c.Name))}) *"
             : "*";
-        var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
+        // The part that comes last answers for its own range and for the rows that no part has.
+        var isLast = part is { IsLast: true };
+        var within = isLast ? $"{part!.Within()}" : "true";
+        var (added, removed, before, removedWithin, beforeWithin) = await connection.QuerySingleAsync<(long, long, long, long, long)>(
             $"""
-            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL{(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}), count(o.release_id)
+            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL{(part is null ? "" : $" AND NOT ({part.Elsewhere()})")}), count(o.release_id),
+              count(*) FILTER (WHERE n.release_id IS NULL AND {within}), count(o.release_id) FILTER (WHERE {within})
             FROM (SELECT {rowsOf} FROM {staged} s) n
             FULL JOIN (SELECT {rowsOf} FROM ref.{target.Table} o WHERE release_id = ANY(@baseline) {ofPart} {dental}) o ON {Same(target)}
             """,
             new { baseline, part?.Sisters, part?.Firsts, part?.Lasts, part?.First, part?.Last },
             commandTimeout: 0);
-        // The rows the last part of a whole lacks may be another part's, cut short, so they are judged by the size of a part.
-        var size = part is { IsLast: true }
-            ? Math.Min(before, await connection.ExecuteScalarAsync<long>($"SELECT count(*) FROM ref.{target.Table} WHERE release_id = ANY(@baseline)", new { baseline }, commandTimeout: 0) / baseline.Length)
-            : before;
+        var severity = Findings.ForRows(isLast ? removedWithin : removed, isLast ? beforeWithin : before, bounds.RowChangePercent, later);
+        if (isLast)
+        {
+            // Those no part has may be another part's, cut short, so they are judged by the size of a part.
+            var size = await connection.ExecuteScalarAsync<long>($"SELECT count(*) FROM ref.{target.Table} WHERE release_id = ANY(@baseline)", new { baseline }, commandTimeout: 0) / baseline.Length;
+            severity = Findings.Worse(severity, Findings.ForRows(removed - removedWithin, Math.Min(before, size), bounds.RowChangePercent, later));
+        }
+
         // A baseline with no rows here, such as one whose rows a license removal deleted (ADR 0047), has nothing to compare.
         // Added rows are new codes or a fuller file, and are reported only; removed rows may be codes CMS ended or a file
         // read wrong, so the share removed sets the severity.
@@ -217,7 +225,7 @@ internal static class Validation
                 later
                     ? string.Create(CultureInfo.InvariantCulture, $"Compared with the later release in use: {removed:N0} of its {before:N0} rows are not in this one, and {added:N0} are only in this one.")
                     : string.Create(CultureInfo.InvariantCulture, $"{added:N0} rows added and {removed:N0} removed, of {before:N0}."),
-                Findings.ForRows(removed, size, bounds.RowChangePercent, later));
+                severity);
         if (!target.Amounts.Any())
         {
             return [rows];

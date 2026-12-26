@@ -623,11 +623,58 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(kept).Not.ToContainTextAsync("nothing");
     }
 
+    // A file its publisher replaced has two rows of one name: the earlier copy says so and offers nothing, since no price uses it.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "ADM-04")]
+    [Trait("Req", "ING-22")]
+    public async Task A_copy_that_a_newer_one_replaced_says_so_and_has_nothing_to_decide(int width)
+    {
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.release (dataset_id, name, revision, year, landing_url, link, status, service_dates, publisher_date, published_at)
+                SELECT 'ambulance', '2031 Replaced', n, 2031, 'https://www.cms.gov/a', 'https://www.cms.gov/synthetic-2031.zip', 'published',
+                  '[2031-01-01,2032-01-01)', '2026-11-02', make_date(2026, 11, 10 + n)::timestamp AT TIME ZONE 'UTC' FROM generate_series(1, 2) n
+                ON CONFLICT DO NOTHING
+                """);
+        }
+
+        try
+        {
+            var page = await OpenAsync("/admin/releases", width);
+            await page.GetByLabel("Show").SelectOptionAsync("published");
+            var copies = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2031 Replaced" });
+            await Expect(copies).ToHaveCountAsync(2);
+            var (now, earlier) = (copies.Nth(0), copies.Nth(1));
+            await Expect(now).ToContainTextAsync("Published");
+            await Expect(earlier).ToContainTextAsync("Replaced by a newer copy on 2026-11-12");
+            await Expect(earlier).Not.ToContainTextAsync("Published");
+            foreach (var copy in (ILocator[])[now, earlier])
+            {
+                await copy.Locator("summary").First.ClickAsync();
+            }
+
+            await Expect(earlier).ToContainTextAsync("No price uses this copy any more");
+            await Expect(now.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
+            await Expect(earlier.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+            Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
+            await LookAsync(page, $"replaced-{width}.png");
+        }
+        finally
+        {
+            await using var connection = await web.Database.Source.OpenConnectionAsync(CancellationToken.None);
+            await connection.ExecuteAsync("DELETE FROM release.release WHERE name = '2031 Replaced'");
+        }
+    }
+
     // What a release changed the most, as the API gives it (AdminTests of the API cover that): synthetic amounts.
     [Theory]
     [InlineData(1280, false, false, "in 2027 Synthetic are not in this file")]
     [InlineData(320, false, false, "in 2027 Synthetic are not in this file")]
-    [InlineData(1280, false, true, "compared from 2027 Synthetic are not in this version")]
+    [InlineData(1280, false, true, "compared from 2027 Synthetic are in no file of this version")]
     [InlineData(1280, true, false, "in the earlier copy of this file are not in the new one")]
     [Trait("Req", "ADM-04")]
     [Trait("Req", "RESP-01")]
@@ -639,11 +686,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         {
             ContentType = "application/json",
             Body = """
-                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"]},"largest":[
+                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"],"named":2,"fromNoPart":PART},"largest":[
                   {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
                   {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
                  "withoutCpt":true,"page":"https://www.cms.gov/a"}
-                """.Replace("\"largest\"", $"\"comparedWithEarlierCopy\":{(copy ? "true" : "false")},\"comparedAsPart\":{(part ? "true" : "false")},\"largest\"", StringComparison.Ordinal),
+                """.Replace("PART", part ? "true" : "false", StringComparison.Ordinal).Replace("\"largest\"", $"\"comparedWithEarlierCopy\":{(copy ? "true" : "false")},\"comparedAsPart\":{(part ? "true" : "false")},\"largest\"", StringComparison.Ordinal),
         }));
         await page.ReloadAsync();
         var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2028 Synthetic" });

@@ -449,7 +449,7 @@
                     <!-- While a change is being priced, the rates before it stand dimmed, so nothing moves. -->
                     <p class="caption">
                       @if (rate?.kind === "loading") {
-                        Finding the rate…
+                        {{ rate?.asking ? "Finding the rate…" : "Rate before your change" }}
                       } @else {
                         {{ shown.national ? "National Medicare rate" : "Medicare rate"
                         }}{{ forUnits(line) }}

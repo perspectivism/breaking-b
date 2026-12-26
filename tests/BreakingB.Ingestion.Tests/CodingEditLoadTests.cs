@@ -146,10 +146,47 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         Assert.Equal(($"0 rows added and 0 removed, of {first}.", "info"), await RowsAsync(3 - lastPart));
         Assert.Equal((last, severity), await RowsAsync(lastPart));
         // What Releases lists is what the check counted.
-        await using var connection = await _bench!.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        var changes = (await ReleaseChanges.ReadAsync(connection, await _bench.QueryAsync<Guid>($"SELECT id FROM release.release WHERE name = '{NewPart} {lastPart}'"), levelOne: false))!;
+        var changes = await ChangesAsync(lastPart);
         Assert.Equal(("Practitioner PTP Edits v330r0", true, false), (changes.ComparedWith, changes.AsPart, changes.WithOwnEarlierCopy));
         Assert.Equal(severity == "info" ? "" : last, changes.Removed is { } gone ? $"0 rows added and {gone.Count} removed, of {gone.Of}." : "");
+    }
+
+    // What a file was compared with when it was loaded stays so, whatever becomes of the other files later (ADM-04).
+    [Theory]
+    [Trait("Req", "ADM-04")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_a_part_lacked_stays_named_when_another_part_is_rolled_back_or_listed_later(bool rolledBack)
+    {
+        await TwoVersionsAsync(PartOne()[..3], PartTwo(), later: 2);
+        if (rolledBack)
+        {
+            Assert.Equal("Done.", await _bench!.CommandAsync("roll_back", $"{NewPart} 1"));
+        }
+        else
+        {
+            await _bench!.ExecuteAsync(
+                "INSERT INTO release.release (dataset_id, name, year, landing_url, link, part_of) SELECT dataset_id, 'A third part', year, landing_url, link, part_of FROM release.release WHERE name = @name",
+                new { name = $"{NewPart} 1" });
+        }
+
+        var gone = (await ChangesAsync(2)).Removed!;
+        Assert.Equal((7, 37, 7, true), (gone.Count, gone.Of, gone.Named, gone.FromNoPart));
+        // A pair is named by its two codes.
+        Assert.Equal(Enumerable.Range(4, 7).Select(i => string.Create(CultureInfo.InvariantCulture, $"G{i:0000} with J2001")), gone.Items);
+    }
+
+    // Rows gone from the middle of a file are judged by that file's own size, whichever file comes last (ING-13).
+    [Theory]
+    [Trait("Req", "ING-13")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Pairs_gone_inside_a_part_have_one_severity_in_any_order(int lastPart)
+    {
+        await TwoVersionsAsync(PartOne(), [PartTwo()[0], .. PartTwo()[14..]], later: lastPart);
+        Assert.Equal(("0 rows added and 13 removed, of 30.", "warning"), await RowsAsync(2));
+        Assert.Equal(("0 rows added and 0 removed, of 10.", "info"), await RowsAsync(1));
+        Assert.Equal(lastPart == 2, (await ChangesAsync(2)).Removed!.FromNoPart);
     }
 
     // The split may move, even inside one code's pairs: they are then in the other part, and missing from none.
@@ -199,6 +236,12 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         await _bench.CheckAsync();
         await AcceptAsync("Third terms.");
         await _bench.CheckAsync();
+    }
+
+    private async Task<ReleaseChanges> ChangesAsync(int part)
+    {
+        await using var connection = await _bench!.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        return (await ReleaseChanges.ReadAsync(connection, await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @name", new { name = $"{NewPart} {part}" }), levelOne: false))!;
     }
 
     private Task<(string Detail, string Severity)> RowsAsync(int part) => _bench!.QueryAsync<(string, string)>(

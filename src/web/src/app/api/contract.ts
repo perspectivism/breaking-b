@@ -8020,6 +8020,11 @@ export interface components {
        * @default false
        */
       queued: boolean;
+      /**
+       * Format: date-time
+       * @description When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.
+       */
+      replacedAt?: null | string;
       /** Format: int32 */
       revision: number | string;
       sha256: null | string;
@@ -9949,8 +9954,15 @@ export interface components {
        * @description How many rows of the release it is compared with are gone.
        */
       count: number | string;
+      /** @description Whether this file was the last of several parts to come, so that the rows are in none of them. */
+      fromNoPart: boolean;
       /** @description At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10). */
       items: string[];
+      /**
+       * Format: int64
+       * @description How many of the rows those items stand for: a pair of codes may have several.
+       */
+      named: number | string;
       /**
        * Format: int64
        * @description How many rows of that release were compared: all, or those of the same part.

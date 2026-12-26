@@ -8189,6 +8189,14 @@
             "type": "boolean",
             "description": "Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.",
             "default": false
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When a newer copy of the same file took every date of this one, while that copy is in use: nothing is priced with this one then. Null otherwise.",
+            "format": "date-time"
           }
         }
       },
@@ -15066,7 +15074,9 @@
         "required": [
           "count",
           "of",
-          "items"
+          "items",
+          "named",
+          "fromNoPart"
         ],
         "type": "object",
         "properties": {
@@ -15094,6 +15104,19 @@
               "type": "string"
             },
             "description": "At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10)."
+          },
+          "named": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "How many of the rows those items stand for: a pair of codes may have several.",
+            "format": "int64"
+          },
+          "fromNoPart": {
+            "type": "boolean",
+            "description": "Whether this file was the last of several parts to come, so that the rows are in none of them."
           }
         }
       },

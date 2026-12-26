@@ -321,6 +321,40 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    // A printed estimate, or its PDF, has what was entered and what it came to, and none of the page's controls.
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    [Trait("Req", "DSN-05")]
+    public async Task A_printed_estimate_has_the_claim_and_the_amounts_and_no_controls(ColorScheme scheme)
+    {
+        var page = await PricedAsync(charge: "80", scheme: scheme);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
+        var numbers = page.Locator("app-math button.value");
+        await Expect(numbers.First).ToBeVisibleAsync();
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+
+        var estimate = page.GetByRole(AriaRole.Region, new() { Name = "Estimate", Exact = true });
+        await Expect(estimate.GetByText("Allowed amount", new() { Exact = true }).First).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Estimates only, not Medicare payments.", new() { Exact = false })).ToBeVisibleAsync();
+        foreach (var hidden in (string[])["header", "nav", "button:not(.term, .value)", "app-price-panel", "app-to-top", "app-code-search"])
+        {
+            Assert.Empty(await page.EvaluateAsync<string[]>("s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length > 0).map(e => e.outerHTML.slice(0, 80))", hidden));
+        }
+
+        // The math that was opened keeps its numbers, though each is a button on the screen.
+        await Expect(numbers.First).ToBeVisibleAsync();
+
+        // Always on white, with the segments of who pays drawn.
+        Assert.Equal("light", await page.EvaluateAsync<string>("() => getComputedStyle(document.documentElement).colorScheme"));
+        Assert.Equal("exact", await page.Locator("app-breakdown-bar .bar").First.EvaluateAsync<string>("e => getComputedStyle(e).printColorAdjust"));
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.PdfAsync(new() { Path = System.IO.Path.Combine(folder, $"print-{scheme}.pdf"), Format = "Letter" });
+        }
+    }
+
     [Fact]
     [Trait("Req", "EXP-05")]
     public async Task Copy_calculation_copies_the_math_labels_and_citations()
@@ -338,6 +372,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.Contains("Assumes 1 unit.", text, StringComparison.Ordinal);
         Assert.Contains("The math", text, StringComparison.Ordinal);
         Assert.Contains("lesser of $100.00 and $80.00 = $80.00", text, StringComparison.Ordinal);
+        // Each step names what it works out, since later steps use that name.
+        Assert.Contains("   Lesser of the charge and the fee schedule amount = lesser of ", text, StringComparison.Ordinal);
         Assert.Contains("Published amount: $100.00 (Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1)", text, StringComparison.Ordinal);
         Assert.Contains($"CMS Synthetic dmepos data, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
         Assert.Contains($"SHA-256 {App.Checksum}", text, StringComparison.Ordinal);

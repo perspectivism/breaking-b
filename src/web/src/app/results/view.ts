@@ -662,7 +662,8 @@ export function calculation(
     for (const step of estimate.trace) {
       const scenario = step.case ? ` (${scenarioName(step.case)})` : '';
       out.push(`${String(step.step)}. ${ruleName(step.rule)}${scenario}`);
-      out.push(`   ${step.formula}`);
+      const taken = step.operation === 'take' ? step.inputs.at(0)?.name : undefined;
+      out.push(`   ${step.result.name} = ${taken ?? step.formula}`);
       const rounded = roundedTo(step);
       out.push(
         `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}${rounded ? `, rounded to ${rounded}` : ''}`,

@@ -140,7 +140,9 @@ public sealed record ReleaseChangesResponse(
 public sealed record RemovedBody(
     [property: Description("How many rows of the release it is compared with are gone.")] long Count,
     [property: Description("How many rows of that release were compared: all, or those of the same part.")] long Of,
-    [property: Description("At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10).")] IReadOnlyList<string> Items);
+    [property: Description("At most ten of them, in order: the code with its modifiers and place, or the payment group. CPT codes are left out when this caller is not shown them (CPT-10).")] IReadOnlyList<string> Items,
+    [property: Description("How many of the rows those items stand for: a pair of codes may have several.")] long Named,
+    [property: Description("Whether this file was the last of several parts to come, so that the rows are in none of them.")] bool FromNoPart);
 
 public sealed record AmountChangeBody(
     [property: Description("The code with its modifiers and place, or the payment group.")] string Item,

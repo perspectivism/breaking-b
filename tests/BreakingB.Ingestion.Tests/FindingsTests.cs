@@ -219,6 +219,17 @@ public sealed class FindingsTests : IAsyncLifetime
         await _bench.CheckAsync();
         Assert.Equal("published", await _bench.StatusAsync(Cy2027, revision: 2));
         Assert.Empty(await _bench.NoticesAsync());
+
+        // The earlier copy says that it was replaced, and is no longer among those in use that changed more than usual (ADM-04).
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        async Task<IEnumerable<(int, bool)>> CopiesAsync(bool findings) =>
+            (await Admin.Releases.ListAsync(connection, "ambulance", "published", findings)).Where(r => r.Name == Cy2027).Select(r => (r.Revision, r.ReplacedAt is not null));
+        Assert.Equal([(2, false), (1, true)], await CopiesAsync(findings: false));
+        Assert.DoesNotContain((1, true), await CopiesAsync(findings: true));
+
+        // Once the newer copy is rolled back, the earlier one is in use again.
+        Assert.Equal("Done.", await _bench.CommandAsync("roll_back", Cy2027, revision: 2));
+        Assert.Equal([(1, false)], await CopiesAsync(findings: true));
     }
 
     private Task<IReadOnlyList<string>> FindingsNoticesAsync() =>

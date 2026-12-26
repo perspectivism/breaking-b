@@ -1448,11 +1448,61 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(early.First).ToBeVisibleAsync();
             await published.FillAsync("");
             await Expect(early).ToHaveCountAsync(0);
+
+            // Nor does it come back for the moment until the answer for the whole percentage is there.
+            await page.EvaluateAsync(
+                "() => { window.back = 0; new MutationObserver(() => { if (document.body.textContent.includes('published by 2020-01-01')) window.back++; }).observe(document.body, { childList: true, characterData: true, subtree: true }); }");
+            await mips.FillAsync("-2");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$");
+            await Expect(why).ToBeVisibleAsync();
+            Assert.Equal(0, await page.EvaluateAsync<int>("() => window.back"));
         }
         finally
         {
             web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
         }
+    }
+
+    // While an answer about the claim is not whole, or is wrong and left so, no rate is on its way: the line does not say one is,
+    // and keeps the last, dimmed, so that nothing moves (WS-08, DSN-09).
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-08")]
+    public async Task A_rate_is_said_to_be_on_its_way_only_while_it_is(int width)
+    {
+        var page = await ReadyAsync(width: width);
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("$100.00");
+        await page.GetByText("Advanced pricing", new() { Exact = true }).ClickAsync();
+        var published = page.GetByLabel("Price as published on a date");
+        var line = page.Locator(".line").First;
+        var height = await line.EvaluateAsync<double>("e => e.getBoundingClientRect().height");
+        var asked = Count(page, "/api/v1/price");
+        foreach (var year in (string[])["0002", "0020", "0202"])
+        {
+            await published.FillAsync(year + "-12-01");
+            await page.WaitForTimeoutAsync(500);
+            await Expect(rate).ToContainTextAsync("Rate before your change");
+            await Expect(rate).ToContainTextAsync("$100.00");
+            Assert.Equal(height, await line.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), 1.0);
+        }
+
+        Assert.Equal(0, asked());
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await line.ScreenshotAsync(new() { Path = System.IO.Path.Combine(folder, $"before-{width}.png") });
+        }
+
+        // Left so, the field says what to do, and Price claim leads to it.
+        await page.Locator("#price").ClickAsync();
+        await Expect(published).ToBeFocusedAsync();
+        await Expect(page.Locator("#worksheet-publishedAsOf-error")).ToHaveTextAsync("Enter the whole date, or clear it.");
+        Assert.Equal(0, asked());
+        await published.FillAsync("");
+        await Expect(rate).Not.ToContainTextAsync("before your change");
+        await Expect(rate).ToContainTextAsync("$100.00");
     }
 
     // The next claim is usually at the same office: its place stays, the patient's deductible and lines go (WS-07).

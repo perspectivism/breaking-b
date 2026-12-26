@@ -310,9 +310,14 @@ export function heldNext(release: Held): string {
             (openChange)="fold(r.id, $event)"
           >
             <ng-container answer>
-              <app-status [kind]="statusKinds[r.status] ?? 'info'">{{
-                (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
+              <app-status [kind]="r.replacedAt ? 'muted' : (statusKinds[r.status] ?? 'info')">{{
+                r.replacedAt
+                  ? 'Replaced'
+                  : (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
               }}</app-status>
+              @if (r.replacedAt; as at) {
+                by a newer copy on {{ at.slice(0, 10) }}
+              }
               @if (r.heldReason) {
                 {{ why(r) }}
               }
@@ -345,6 +350,12 @@ export function heldNext(release: Held): string {
                 <p class="hint">Technical detail: {{ detail }}</p>
               }
             }
+            @if (r.replacedAt) {
+              <p>
+                No price uses this copy any more: the newer one has a row of its own here. There is
+                nothing to do.
+              </p>
+            }
             @if (nextFor(r); as next) {
               <p class="hint">
                 {{ next }}
@@ -353,7 +364,7 @@ export function heldNext(release: Held): string {
                 }
               </p>
             }
-            @if (r.status === 'published' && warned(r)) {
+            @if (warned(r)) {
               <h3>What changed</h3>
               <p>
                 {{ noted(r) ? 'Far more' : 'More' }} of this file changed than usual. Breaking B
@@ -576,7 +587,7 @@ export function heldNext(release: Held): string {
                   Retry
                 </button>
               }
-              @if (r.status === 'published') {
+              @if (r.status === 'published' && !r.replacedAt) {
                 @if (noted(r)) {
                   <button
                     type="button"
@@ -699,17 +710,28 @@ export class ReleasesPage {
     gone: Schemas['RemovedBody'],
     changes: Schemas['ReleaseChangesResponse'],
   ): string {
-    const [count, all, named] = [Number(gone.count), Number(gone.of), gone.items.length];
-    const more = count - named;
+    const [count, all] = [Number(gone.count), Number(gone.of)];
+    const more = count - Number(gone.named);
+    const where = gone.fromNoPart
+      ? 'in no file of this version'
+      : changes.comparedWithEarlierCopy
+        ? 'not in the new one'
+        : changes.comparedAsPart
+          ? 'not in this version'
+          : 'not in this file';
     // An item has commas of its own: "A0428, contractor 01112, locality 05".
     const names = gone.items.join('; ');
     return (
-      `${whole.format(count)} of the ${whole.format(all)} items ${changes.comparedAsPart ? 'compared from' : 'in'} ${this.before(changes)} ${count === 1 ? 'is' : 'are'} not in ${changes.comparedWithEarlierCopy ? 'the new one' : changes.comparedAsPart ? 'this version' : 'this file'}` +
-      (named === 0 ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`)
+      `${whole.format(count)} of the ${whole.format(all)} items ${changes.comparedAsPart ? 'compared from' : 'in'} ${this.before(changes)} ${count === 1 ? 'is' : 'are'} ${where}` +
+      (names === '' ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`)
     );
   }
 
+  /** Whether a file in use changed more than usual; one a newer copy replaced is no longer in use. */
   protected warned(release: Release): boolean {
+    if (release.status !== 'published' || release.replacedAt) {
+      return false;
+    }
     return release.checks.some((c) => c.severity === 'warning' || c.severity === 'critical');
   }
 
@@ -910,7 +932,7 @@ export class ReleasesPage {
 
   protected fold(id: string, open: boolean): void {
     const release = this.listed().find((r) => r.id === id);
-    if (open && release?.status === 'published' && this.warned(release)) {
+    if (open && release && this.warned(release)) {
       const known = this.changes().get(id);
       if (known === undefined || known === 'failed') {
         this.readChanges(id);
