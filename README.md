@@ -133,7 +133,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 <!-- x-release-please-start-version -->
 
 ```bash
-curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/deploy.sh | bash
+curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.2.0/deploy.sh | bash
 ```
 
 <!-- x-release-please-end -->
@@ -219,7 +219,7 @@ In the same kind of terminal:
 <!-- x-release-please-start-version -->
 
 ```bash
-curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/teardown.sh | bash
+curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.2.0/teardown.sh | bash
 ```
 
 <!-- x-release-please-end -->
