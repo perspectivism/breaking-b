@@ -436,7 +436,7 @@
                                       ]
                                     },
                                     "step": {
-                                      "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                      "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                       "type": [
                                         "integer",
                                         "null"
@@ -446,6 +446,41 @@
                                       "type": [
                                         "string",
                                         "null"
+                                      ]
+                                    },
+                                    "estimate": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "paymentSystem": {
+                                          "type": "string"
+                                        },
+                                        "payee": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "setting": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "qpStatus": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "paymentSystem",
+                                        "payee",
+                                        "setting",
+                                        "qpStatus"
                                       ]
                                     },
                                     "name": {
@@ -594,7 +629,7 @@
                                       ]
                                     },
                                     "step": {
-                                      "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                      "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                       "type": [
                                         "integer",
                                         "null"
@@ -605,6 +640,9 @@
                                         "string",
                                         "null"
                                       ]
+                                    },
+                                    "estimate": {
+                                      "$ref": "#/properties/lines/items/properties/estimates/items/properties/trace/items/properties/inputs/items/properties/source/properties/estimate"
                                     },
                                     "name": {
                                       "description": "For policy and rule: the parameter or rule.",
@@ -1428,7 +1466,7 @@
                               ]
                             },
                             "step": {
-                              "description": "For step: the step number, and the line when it is another line\u0027s.",
+                              "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                               "type": [
                                 "integer",
                                 "null"
@@ -1438,6 +1476,41 @@
                               "type": [
                                 "string",
                                 "null"
+                              ]
+                            },
+                            "estimate": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "paymentSystem": {
+                                  "type": "string"
+                                },
+                                "payee": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "setting": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "qpStatus": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "paymentSystem",
+                                "payee",
+                                "setting",
+                                "qpStatus"
                               ]
                             },
                             "name": {
@@ -1656,7 +1729,7 @@
                         ]
                       },
                       "step": {
-                        "description": "For step: the step number, and the line when it is another line\u0027s.",
+                        "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                         "type": [
                           "integer",
                           "null"
@@ -1667,6 +1740,9 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "estimate": {
+                        "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/estimate"
                       },
                       "name": {
                         "description": "For policy and rule: the parameter or rule.",
@@ -1821,7 +1897,7 @@
                           ]
                         },
                         "step": {
-                          "description": "For step: the step number, and the line when it is another line\u0027s.",
+                          "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                           "type": [
                             "integer",
                             "null"
@@ -1832,6 +1908,9 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "estimate": {
+                          "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/estimate"
                         },
                         "name": {
                           "description": "For policy and rule: the parameter or rule.",
@@ -2845,7 +2924,7 @@
                             ]
                           },
                           "step": {
-                            "description": "For step: the step number, and the line when it is another line\u0027s.",
+                            "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                             "type": [
                               "integer",
                               "null"
@@ -2855,6 +2934,41 @@
                             "type": [
                               "string",
                               "null"
+                            ]
+                          },
+                          "estimate": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "paymentSystem": {
+                                "type": "string"
+                              },
+                              "payee": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "setting": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "qpStatus": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "paymentSystem",
+                              "payee",
+                              "setting",
+                              "qpStatus"
                             ]
                           },
                           "name": {
@@ -2998,7 +3112,7 @@
                         ]
                       },
                       "step": {
-                        "description": "For step: the step number, and the line when it is another line\u0027s.",
+                        "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                         "type": [
                           "integer",
                           "null"
@@ -3009,6 +3123,9 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "estimate": {
+                        "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/estimate"
                       },
                       "name": {
                         "description": "For policy and rule: the parameter or rule.",
@@ -3589,7 +3706,7 @@
                                     ]
                                   },
                                   "step": {
-                                    "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                    "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                     "type": [
                                       "integer",
                                       "null"
@@ -3600,6 +3717,9 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "estimate": {
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/estimate"
                                   },
                                   "name": {
                                     "description": "For policy and rule: the parameter or rule.",
@@ -3825,7 +3945,7 @@
                                           ]
                                         },
                                         "step": {
-                                          "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                          "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                           "type": [
                                             "integer",
                                             "null"
@@ -3836,6 +3956,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "estimate": {
+                                          "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/estimate"
                                         },
                                         "name": {
                                           "description": "For policy and rule: the parameter or rule.",
@@ -3964,7 +4087,7 @@
                                           ]
                                         },
                                         "step": {
-                                          "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                          "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                           "type": [
                                             "integer",
                                             "null"
@@ -3975,6 +4098,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "estimate": {
+                                          "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/estimate"
                                         },
                                         "name": {
                                           "description": "For policy and rule: the parameter or rule.",
@@ -4193,7 +4319,7 @@
                                           ]
                                         },
                                         "step": {
-                                          "description": "For step: the step number, and the line when it is another line\u0027s.",
+                                          "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
                                           "type": [
                                             "integer",
                                             "null"
@@ -4204,6 +4330,9 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "estimate": {
+                                          "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/estimate"
                                         },
                                         "name": {
                                           "description": "For policy and rule: the parameter or rule.",
@@ -4709,6 +4838,14 @@
                                 "null"
                               ],
                               "default": null
+                            },
+                            "payee": {
+                              "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
@@ -4823,6 +4960,14 @@
                           "null"
                         ],
                         "default": null
+                      },
+                      "payee": {
+                        "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
                       }
                     },
                     "required": [
@@ -4861,6 +5006,14 @@
                       },
                       "qpStatus": {
                         "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "payee": {
+                        "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).",
                         "type": [
                           "string",
                           "null"

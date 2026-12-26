@@ -18,7 +18,7 @@ import { Citation } from './citation';
 import { type CitationState, RuleNames, Sources } from './sources';
 import { releaseText, sourceText } from '../shared/source-text';
 import { bringIntoView } from '../shared/bring-into-view';
-import { StepLinks } from './step-links';
+import { estimateOf, StepLinks } from './step-links';
 import { type Equation, type NumberToken, type Token, shortMath } from './short-math';
 import { between, hasOutcome, phrase, roundedTo, scenarioName, shown } from './view';
 
@@ -312,12 +312,9 @@ interface FileRow {
             }
           }
           @case ('step') {
-            <p>
-              Calculated in step {{ source.step
-              }}{{ source.line ? ' of line ' + source.line : '' }}.
-            </p>
+            <p>Calculated in step {{ source.step }}{{ whose(source) }}.</p>
             <button type="button" (click)="goToStep(source)">
-              Go to step {{ source.step }}{{ source.line ? ' of line ' + source.line : '' }}
+              Go to step {{ source.step }}{{ whose(source) }}
             </button>
           }
           @case ('policy') {
@@ -344,7 +341,7 @@ export class TheMath {
   /** Unique on the page: prefixes every ID. */
   readonly key = input.required<string>();
   readonly label = input.required<string>();
-  /** The line, and the payment system, setting and status, that a number of another line may lead to. */
+  /** The line, and which of its estimates, that a number of another estimate may lead to. */
   readonly line = input('');
   readonly of = input('');
   /** Where the entries came from. */
@@ -528,10 +525,25 @@ export class TheMath {
   protected goToStep(source: Schemas['SourceBody']): void {
     const step = String(source.step ?? '');
     if (source.line) {
-      this.steps.asked.set({ line: source.line, of: this.of(), step });
+      this.steps.asked.set({
+        line: source.line,
+        of: source.estimate ? estimateOf(source.estimate) : this.of(),
+        step,
+      });
       return;
     }
     this.show(step);
+  }
+
+  /** Whose math a step is in, when not this one's: a line's, or on this line the part another payee bills (PS-04). */
+  protected whose(source: Schemas['SourceBody']): string {
+    if (!source.line) {
+      return '';
+    }
+    const payee = source.estimate?.payee;
+    return payee && source.line === this.line()
+      ? ` of the ${payee}’s part of this line`
+      : ` of line ${source.line}`;
   }
 
   private show(step: string): void {

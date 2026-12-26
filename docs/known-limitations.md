@@ -9,8 +9,10 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - Percentages are rounded to the cent on each line, because no source states how Medicare rounds.
 - Prices go back only as far as files the Centers for Medicare & Medicaid Services (CMS) still lists.
 - Ambulance amounts come from files CMS calls informational.
+- A hospital's own services under the physician fee schedule, such as therapy, use the standard conversion factor, because no CMS document read says which of the two applies (open item 104 in [open items](open-items.md)).
 - Whether a facility other than a hospital outpatient department is a hospital is not known, so the technical component and other services Medicare pays a hospital for, not a practitioner, are priced there with a label ([hospital patients](payment-systems/physician-fee-schedule.md#hospital-patients)). The yearly blood deductible is labeled, not applied ([OPPS cost sharing](payment-systems/opps.md#cost-sharing)).
 - One contractor's schedule: First Coast's 2026 fees for Florida, once an Admin accepts its terms, with Level I codes only with the AMA license too ([contractor fees](payment-systems/contractor-fees.md)); other contractor-priced services stay unpriced.
+- The fee a site bills for hosting a telehealth patient (Q3014) is not priced. On the worksheet a telehealth visit has the rate of the place of service you choose; in an 837P file, place of service 02 has the facility rate and 10 the non-facility one.
 - Dental codes, under the ADA confirmation: CMS gives them no physician fee schedule amount, so a practitioner's dental service is left to the contractor; outpatient and ASC rates are priced ([dental content](data-licensing.md#dental-content)).
 - Uploaded files are read for pricing, not checked for conformance.
 - A ZIP code CMS does not list is reported and never replaced by another one. You can price by state, typed as its two-letter abbreviation; nearby ZIP codes are not offered. A county, found by name, sets only the core-based statistical area (CBSA) of an ambulatory surgical center or hospital outpatient department.

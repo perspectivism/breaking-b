@@ -80,6 +80,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0072: Large changes are a note, not a decision](0072-large-changes-are-a-note.md) | Accepted | ING-13, ADM-04, ADM-06; amends [ADR 0060](0060-change-checks-report.md) |
 | [0073: Everyday names find codes through Medicare's service groups](0073-medicare-service-groups.md) | Accepted | SRCH-01, SRCH-02, SRCH-04, CPT-02, CPT-06, CPT-09, ING-20 |
 | [0074: The worksheet shows one total for the claim](0074-claim-total.md) | Accepted | ENG-09, PS-04, RES-06, WS-09 |
+| [0075: Each side of a facility's patient is priced for what it bills](0075-parts-of-a-service.md) | Accepted | ADJ-07, ADJ-10, ENG-09, PS-04, PS-08 |
 
 ## Related
 

@@ -86,13 +86,20 @@ export function ratesOf(line: Line): LineRate {
   }
   const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
   const national = found.every((o) => isNational(o.estimate));
-  const systems = [...new Set(found.map((o) => o.estimate.paymentSystem))];
-  const rates = systems.flatMap((system): Rate[] => {
-    const own = found.filter((o) => o.estimate.paymentSystem === system);
+  // One fee schedule can pay a hospital and the clinician a part each (PS-04).
+  const key = (e: Line['estimates'][number]) => `${e.paymentSystem}|${e.payee ?? ''}`;
+  const systems = [...new Set(found.map((o) => key(o.estimate)))];
+  const rates = systems.flatMap((paid): Rate[] => {
+    const own = found.filter((o) => key(o.estimate) === paid);
+    const { paymentSystem: system, payee } = own[0].estimate;
+    const shared = found.some(
+      (o) => o.estimate.paymentSystem === system && key(o.estimate) !== paid,
+    );
     const values = [...new Set(own.map((o) => o.value))];
     const name = (...parts: string[]) =>
       [
         systems.length > 1 ? systemName(system) : '',
+        shared && payee ? `paid to the ${payee === 'facility' ? 'hospital' : payee}` : '',
         ...parts,
         !national && own.every((o) => isNational(o.estimate)) ? 'national rate' : '',
       ]

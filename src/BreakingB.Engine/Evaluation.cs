@@ -77,12 +77,13 @@ internal sealed class Evaluation
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
         CodingEdits.Apply(evaluation.Lines, data, request);
         var refused = evaluation.Refused();
-        foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => d.System))
+        foreach (var claim in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => (d.System, d.Line.ForHospital)))
         {
-            Adjust([.. system], evaluation.Encounter(system.Key), [.. refused.Where(system.Key.Applies)]);
+            var (system, hospital) = claim.Key;
+            Adjust([.. claim], evaluation.Encounter(system, hospital), [.. refused.Where(system.Applies).SelectMany(system.Parts).Where(l => l.ForHospital == hospital)]);
         }
 
-        foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && d.System is not PhysicianSystem))
+        foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && (d.System is not PhysicianSystem || d.Line.ForHospital)))
         {
             if (request.Withheld.TryGetValue(draft.Line.Line.Id, out var why))
             {
@@ -150,7 +151,7 @@ internal sealed class Evaluation
         var set = Lines.ToDictionary(l => l.Request.Id, l => l.Request.Id);
         foreach (var group in Groups())
         {
-            var all = Encounter(group[0].System);
+            var all = Encounter(group[0].System, group[0].Line.ForHospital);
             foreach (var adjustment in group[0].System.Adjustments)
             {
                 foreach (var linked in all.Select(l => (l.Line.Id, Key: adjustment.Link(l, all))).Where(l => l.Key is not null).GroupBy(l => l.Key))
@@ -296,12 +297,14 @@ internal sealed class Evaluation
             .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
             .Select(l => new LineContext(l.Request, l.Basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut })];
 
-    // Every line one payment system prices, once each, that no coding edit denies.
-    private List<LineContext> Encounter(PaymentSystem system) =>
-        [.. Lines.SelectMany(l => l.Drafts).Where(d => d.System == system && d.Denied is null).Select(d => d.Line).DistinctBy(l => l.Line.Id)];
+    // Every line one payment system prices, once each, that no coding edit denies. What it pays a hospital and what it pays
+    // the clinician are on two claims, whose rules never see each other's lines (PS-04).
+    private List<LineContext> Encounter(PaymentSystem system, bool hospital) =>
+        [.. Lines.SelectMany(l => l.Drafts).Where(d => d.System == system && d.Line.ForHospital == hospital && d.Denied is null).Select(d => d.Line).DistinctBy(l => l.Line.Id)];
 
     // The estimates that adjustments see together.
-    private IEnumerable<IReadOnlyList<Draft>> Groups() => Lines.SelectMany(l => l.Drafts).GroupBy(d => (d.System, d.Setting, d.Qualifying)).Select(g => g.ToList());
+    private IEnumerable<IReadOnlyList<Draft>> Groups() =>
+        Lines.SelectMany(l => l.Drafts).GroupBy(d => (d.System, d.Line.ForHospital, d.Setting, d.Qualifying)).Select(g => g.ToList());
 
     private EvaluatedLine Start(LineRequest request)
     {
@@ -340,16 +343,13 @@ internal sealed class Evaluation
     private void Estimate(EvaluatedLine line, LineContext context)
     {
         var supplied = _options.Supplied.Contains(context.Line.Id) ? context.Line.SuppliedRate : null;
-        foreach (var system in _systems.Where(s => s.Id == supplied?.System || s.Applies(context)))
-        {
-            foreach (var setting in system.Settings(context))
-            {
-                foreach (var qualifying in system.Qualifying(context))
-                {
-                    line.Drafts.Add(Estimate(system, setting, qualifying, context, system.Id == supplied?.System ? supplied : null));
-                }
-            }
-        }
+        line.Drafts.AddRange(
+            from system in _systems
+            where system.Id == supplied?.System || system.Applies(context)
+            from part in system.Parts(context)
+            from setting in system.Settings(part)
+            from qualifying in system.Qualifying(part)
+            select Estimate(system, setting, qualifying, part, system.Id == supplied?.System ? supplied : null));
 
         if (line.Drafts.Count == 0)
         {

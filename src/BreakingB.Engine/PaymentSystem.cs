@@ -17,11 +17,33 @@ public sealed record LineContext(LineRequest Line, DateBasis Basis, Snapshot Dat
     /// <summary>In an uploaded file, the claim's lines held out of pricing: on the claim, never priced (EDI-07).</summary>
     public IReadOnlyList<HeldLine> HeldOut { get; init; } = [];
 
+    /// <summary>
+    /// Whether it is what a hospital bills of a service the physician fee schedule pays it for (<see cref="PaymentSystem.Parts"/>):
+    /// what was entered about the clinician is not in <see cref="Line"/> then.
+    /// </summary>
+    public bool ForHospital { get; init; }
+
+    /// <summary>The component billed where a facility and a clinician each bill theirs, and the line names neither.</summary>
+    public ServiceComponent Component { get; init; }
+
     /// <summary>The code, as the code set for <see cref="Day"/> has it.</summary>
     public CodeEntry? Code => Data.Codes.On(Day)?.Data.Codes.GetValueOrDefault(Line.Code);
 
     /// <summary>The units, for a trace.</summary>
     public TraceValue UnitsValue => new("Units", Units, new EntrySource("units"), ValueFormat.Number);
+}
+
+/// <summary>What part of a service with a technical and a professional component is billed.</summary>
+public enum ServiceComponent
+{
+    /// <summary>As the line's modifiers say: both, or the one they name.</summary>
+    AsEntered,
+
+    /// <summary>The test itself: the equipment, the staff and the supplies.</summary>
+    Technical,
+
+    /// <summary>The clinician's reading of the results.</summary>
+    Professional,
 }
 
 /// <summary>How one Medicare payment system pays (ENG-03).</summary>
@@ -90,6 +112,12 @@ public abstract class PaymentSystem
 
     /// <summary>Whether it pays for the code. Without data for the day, whether it does on any other.</summary>
     public abstract bool Applies(LineContext line);
+
+    /// <summary>
+    /// What it pays for of a line it applies to, each part billed on a claim of its own and priced apart (PS-04): the line
+    /// itself, unless a facility and a clinician each bill a part of it.
+    /// </summary>
+    public virtual IReadOnlyList<LineContext> Parts(LineContext line) => [line];
 
     /// <summary>
     /// Whether it decides on Level I modifiers itself, from its own files and confirmed rules (ADR 0021). Elsewhere a line

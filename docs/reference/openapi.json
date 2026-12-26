@@ -9021,6 +9021,13 @@
               "string"
             ],
             "description": "qp or notQp, when the status changes the amount (ADJ-10)."
+          },
+          "payee": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04)."
           }
         }
       },
@@ -10054,6 +10061,13 @@
               "string"
             ],
             "description": "qp or notQp, when the status changes the amount (ADJ-10)."
+          },
+          "payee": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04)."
           }
         }
       },
@@ -10303,6 +10317,38 @@
             "items": {
               "$ref": "#/components/schemas/CheckBody"
             }
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EstimateKeyBody": {
+        "required": [
+          "paymentSystem",
+          "payee",
+          "setting",
+          "qpStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "payee": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "qpStatus": {
             "type": [
@@ -13514,6 +13560,13 @@
               "string"
             ],
             "description": "qp or notQp, when the status changes the amount (ADJ-10)."
+          },
+          "payee": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04)."
           }
         }
       },
@@ -16041,13 +16094,23 @@
               "integer",
               "string"
             ],
-            "description": "For step: the step number, and the line when it is another line\u0027s.",
+            "description": "For step: the step number, and the line and which of its estimates when it is in another one\u0027s trace.",
             "format": "int32"
           },
           "line": {
             "type": [
               "null",
               "string"
+            ]
+          },
+          "estimate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EstimateKeyBody"
+              }
             ]
           },
           "name": {

@@ -59,6 +59,43 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         Assert.False(await page.OverflowsAsync());
     }
 
+    // A claim's 50 lines, each its own question, are asked about 25 at a time: one request each would use up most of the
+    // requests a person has in a minute, and the rates and the estimate would wait (API-03). Where the server cannot read one
+    // line, it answers none of them, so each is then asked about alone.
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 52)]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "API-03")]
+    public async Task Fifty_pasted_lines_are_asked_about_together(bool refused, int expected)
+    {
+        var page = await OpenAsync();
+        var asked = 0;
+        await page.RouteAsync("**/api/v1/required-inputs", async route =>
+        {
+            asked++;
+            var several = System.Text.Json.JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("lines").GetArrayLength() > 1;
+            if (refused && several)
+            {
+                await route.FulfillAsync(new() { Status = 400, ContentType = "application/problem+json", Body = "{}" });
+            }
+            else
+            {
+                await route.ContinueAsync();
+            }
+        });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+        var rows = Enumerable.Range(0, 50).Select(i => $"{Cane}\tNU\t{new DateOnly(2026, 5, 1).AddDays(i):yyyy-MM-dd}\t{Zip}");
+        await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync("HCPCS\tMod\tDOS\tZIP\n" + string.Join('\n', rows) + "\n");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 50 of 50 lines" }).ClickAsync();
+        await Expect(page.Locator(".line")).ToHaveCountAsync(50);
+        await Expect(page.GetByLabel("Line 1 charge", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Line 50 charge", new() { Exact = false })).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(500);
+        Assert.Equal(expected, asked);
+    }
+
     // What rows should look like shows before any are chosen or pasted, and can be downloaded, on the worksheet and for a job.
     [Theory]
     [InlineData(1280)]

@@ -9,6 +9,7 @@ function line(
     readonly system?: string;
     readonly basis?: string;
     readonly why?: string;
+    readonly payee?: string;
   }[],
   unavailable?: string,
 ): Line {
@@ -16,6 +17,7 @@ function line(
     estimates: estimates.map((e) => ({
       paymentSystem: e.system ?? 'physician-fee-schedule',
       setting: e.setting ?? null,
+      payee: e.payee ?? null,
       facts: { geographicBasis: e.basis ?? 'local' },
       amounts: {
         feeSchedule: { value: e.value, reason: e.why ? { reason: 'x', text: e.why } : null },
@@ -66,6 +68,19 @@ describe('ratesOf [WS-08]', () => {
       ['500.00', undefined],
     ]);
     expect(rate.kind === 'rates' && rate.rates.every((r) => r.label !== '')).toBe(true);
+  });
+
+  it('says who is paid each rate where one fee schedule pays a hospital and the clinician [PS-04]', () => {
+    const rate = ratesOf(
+      line([
+        { value: '90.00', payee: 'facility' },
+        { value: '60.00', payee: 'clinician', setting: 'facility' },
+      ]),
+    );
+    expect(rate.kind === 'rates' && rate.rates.map((r) => [r.label, r.value])).toEqual([
+      ['Physician fee schedule, paid to the hospital', '90.00'],
+      ['Physician fee schedule, paid to the clinician', '60.00'],
+    ]);
   });
 
   it('says a national rate is national, never as if it were local [WS-01]', () => {

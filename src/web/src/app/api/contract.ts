@@ -8282,6 +8282,8 @@ export interface components {
     };
     ChangeBody: {
       line: string;
+      /** @description clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). */
+      payee?: null | string;
       paymentSystem: string;
       /** @description qp or notQp, when the status changes the amount (ADJ-10). */
       qpStatus?: null | string;
@@ -8589,6 +8591,8 @@ export interface components {
       difference: string;
       from: string;
       line: string;
+      /** @description clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). */
+      payee?: null | string;
       paymentSystem: string;
       /** @description The change as a percentage of the first amount, to one decimal place; null when that is 0. */
       percent: null | string;
@@ -8658,6 +8662,12 @@ export interface components {
       checks: components['schemas']['CheckBody'][];
       paymentSystem: string;
       qpStatus?: null | string;
+      setting: null | string;
+    };
+    EstimateKeyBody: {
+      payee: null | string;
+      paymentSystem: string;
+      qpStatus: null | string;
       setting: null | string;
     };
     EstimateSteps: {
@@ -9513,6 +9523,8 @@ export interface components {
       /** @description The allowed amount; null when unavailable, never 0. */
       allowed: null | string;
       line: string;
+      /** @description clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). */
+      payee?: null | string;
       /** @description Null when the line has no estimate at all. */
       paymentSystem: null | string;
       /** @description qp or notQp, when the status changes the amount (ADJ-10). */
@@ -10226,6 +10238,7 @@ export interface components {
     SourceBody: {
       dataset?: null | string;
       effective?: null | components['schemas']['DateRangeBody'];
+      estimate?: null | components['schemas']['EstimateKeyBody'];
       /** @description The loaded field. */
       field?: null | string;
       /** @description The file, or the member of an archive. */
@@ -10256,7 +10269,7 @@ export interface components {
       sourceId?: null | string;
       /**
        * Format: int32
-       * @description For step: the step number, and the line when it is another line's.
+       * @description For step: the step number, and the line and which of its estimates when it is in another one's trace.
        */
       step?: null | number | string;
       /** @description For file: the dataset's name. For policy: the source document's title. */

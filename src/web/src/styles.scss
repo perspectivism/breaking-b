@@ -833,11 +833,16 @@ ul.tabs {
     break-after: avoid;
   }
 
-  // The footer takes the end of what it follows with it to a new sheet, whole lines of it, rather than be there alone.
-  // So does the place in a table of several pages.
-  footer.bar,
+  // The place in a table of several pages takes the end of the table with it to a new sheet, rather than be there alone.
   .actions:has(> span) {
     break-before: avoid;
+  }
+
+  // The name of what follows, in a block of its own, stays with the first of it.
+  .breakdown,
+  .top:has(> h2),
+  .top:has(> h2) + .loading {
+    break-after: avoid;
   }
 
   // A heading and its sentence stay with the table they are about.

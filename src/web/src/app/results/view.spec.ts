@@ -21,6 +21,7 @@ import {
   numbers,
   linesOf,
   partial,
+  partText,
   percent,
   pricedOnly,
   rateText,
@@ -252,6 +253,17 @@ describe('The estimated total of a claim (WS-09)', () => {
     );
     expect(found?.allowed.low).toBe('85.00');
     expect(found?.deductible).toBe(true);
+    // Where an earlier claim takes all of it, the amounts are the same either way, so nothing is said to depend on it.
+    const taken = claimTotal(
+      [cane],
+      [
+        total('allowed', available('80.00')),
+        total('medicarePayment', scenarios('62.72', '62.72')),
+        total('patientResponsibility', scenarios('16.00', '16.00')),
+      ],
+    );
+    expect(taken?.split.map((p) => spanText(p))).not.toContain('$0.00 to $62.72');
+    expect(taken?.deductible).toBe(false);
     expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
       ['Medicare pays', '$4.90 to $67.62'],
       ['Federal cut', '$0.10 to $1.38'],
@@ -303,6 +315,46 @@ describe('The estimated total of a claim (WS-09)', () => {
       ['Hospital’s claim', '$130.00', ['1', '2'], 2],
       ['Clinician’s claim', '$60.00', ['1'], 1],
     ]);
+  });
+
+  it('says which part of a test each side is paid for [PS-04]', () => {
+    const part = (id: string, payee: string, reason?: string) => {
+      const own = lineOf(id, 'physician-fee-schedule');
+      own.input.setting = 'outpatientHospital';
+      own.estimates[0].payee = payee;
+      own.estimates[0].facts = {
+        ...own.estimates[0].facts,
+        defaults: reason ? [{ reason, text: 'The part.' }] : [],
+      };
+      return own;
+    };
+    const only = (...lines: Schemas['LineBodyResult'][]) =>
+      groups(lines, [
+        {
+          ...totalOf(
+            'physician-fee-schedule',
+            '90.00',
+            lines.map((l) => l.id),
+          ),
+          payee: lines[0].estimates[0].payee,
+        },
+      ])[0];
+    const reading = part('1', 'clinician', 'professional_component_only');
+    const test = part('1', 'facility', 'technical_component_only');
+    expect(partText(only(reading))).toBe(
+      'This amount is for reading the results only. The hospital is paid for the test itself.',
+    );
+    expect(partText(only(reading, part('2', 'clinician')))).toBe(
+      'The amount for line 1 is for reading the results only. The hospital is paid for the test itself.',
+    );
+    expect(partText(only(test))).toBe(
+      'This amount is for the test itself. The clinician bills for reading the results.',
+    );
+    expect(partText(only(part('1', 'clinician')))).toBe('');
+    expect(facts(only(test)).defaults).toEqual([]);
+    // Only a service that is all the hospital's has no part for the clinician.
+    expect(hospitalPaidText(only(test))).not.toContain('the clinician is not');
+    expect(hospitalPaidText(only(part('1', 'facility')))).toContain('the clinician is not');
   });
 
   it('is the only claim where one payee, or none, is named', () => {

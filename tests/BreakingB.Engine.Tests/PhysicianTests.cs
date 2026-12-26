@@ -1811,7 +1811,8 @@ public sealed class PhysicianTests
         string Paid(string setting) => In(setting) is var estimate && estimate.Show() is var shown && shown[1] == ReasonCodes.MedicareDoesNotPay ? shown[2] : shown[1];
         Assert.Equal([office ?? "30.00", facility, hospital], [Paid("nonFacility"), Paid("facility"), Paid("outpatientHospital")]);
         Assert.Contains(ReasonCodes.HospitalPatient, In("facility").Facts.Labels.Codes());
-        Assert.Equal(hospital != "0.00", In("outpatientHospital").Facts.Labels.Codes().Contains(ReasonCodes.HospitalPatient));
+        // What the hospital bills itself (status indicator A) is not a practitioner's service.
+        Assert.Equal(hospital != "0.00" && indicator != "A", In("outpatientHospital").Facts.Labels.Codes().Contains(ReasonCodes.HospitalPatient));
         Assert.DoesNotContain(ReasonCodes.HospitalPatient, In("nonFacility").Facts.Labels.Codes().Concat(In("asc").Facts.Labels.Codes()));
     }
 

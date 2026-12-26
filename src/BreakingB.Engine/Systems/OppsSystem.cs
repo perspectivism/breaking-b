@@ -222,7 +222,7 @@ public sealed class OppsSystem : PaymentSystem
     /// <summary>Whether the OPPS pays the line, so no other system pays the hospital for it.</summary>
     public static bool Pays(LineContext line)
     {
-        if (line.Line.Setting != Setting)
+        if (line.Line.Setting != Setting || PhysicianSystem.ReadsOnly(line.Line, line.Data, line.Day))
         {
             return false;
         }
@@ -290,9 +290,12 @@ public sealed class OppsSystem : PaymentSystem
     internal static bool Prices(LineContext context, LineRequest line, OppsRate? row) =>
         row is { Rate: not null } && Priced.Contains(row.Indicator) && UnreadLevelOne(context.Data, line, context.Day) is null;
 
-    /// <summary>The lines of the line's claim to the same hospital, itself included, in the order entered.</summary>
+    /// <summary>
+    /// The lines of the line's claim to the same hospital, itself included, in the order entered. A line for reading a test's
+    /// results is on the clinician's claim.
+    /// </summary>
     internal static IReadOnlyList<LineRequest> ClaimOf(LineContext line) =>
-        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => SameClaim(l, line.Line with { Setting = Setting }))];
+        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => SameClaim(l, line.Line with { Setting = Setting }) && !PhysicianSystem.ReadsOnly(l, line.Data, l.DateOfService))];
 
     /// <summary>Whether two lines of a request are one hospital's outpatient claim.</summary>
     internal static bool SameClaim(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && a.Ccn == b.Ccn;

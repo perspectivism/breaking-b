@@ -42,6 +42,7 @@ import {
   ownLabels,
   hospitalPaidText,
   partial,
+  partText,
   rateName,
   reduces,
   sharedLabels,
@@ -262,6 +263,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       @let items = attention(group);
       @let drawn = bars(group);
       @if (hospitalPaidText(group); as text) {
+        <p class="paid-to">{{ text }}</p>
+      }
+      @if (partText(group); as text) {
         <p class="paid-to">{{ text }}</p>
       }
       <div class="first">
@@ -514,6 +518,7 @@ export class EstimateSet {
   protected readonly sharedLabels = sharedLabels;
   protected readonly partial = partial;
   protected readonly hospitalPaidText = hospitalPaidText;
+  protected readonly partText = partText;
   protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));

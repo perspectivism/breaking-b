@@ -35,8 +35,12 @@ public sealed record RowSource(string Dataset, Guid Release, string ReleaseName,
 public sealed record EntrySource(string Input) : ValueSource;
 
 /// <summary>The result of a step.</summary>
-/// <param name="Line">The line whose trace it is in, when it is another one's.</param>
-public sealed record StepSource(int Step, string? Line = null) : ValueSource;
+/// <param name="Line">The line whose trace it is in, when it is in another estimate's.</param>
+/// <param name="Of">Which of that line's estimates.</param>
+public sealed record StepSource(int Step, string? Line = null, EstimateKey? Of = null) : ValueSource;
+
+/// <summary>Tells a line's estimates apart.</summary>
+public sealed record EstimateKey(string System, Payee? Payee, string? Setting, bool? Qualifying);
 
 /// <summary>An amount or percentage from law or CMS policy.</summary>
 public sealed record PolicySource(PolicyParameter Parameter) : ValueSource;

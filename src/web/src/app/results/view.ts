@@ -281,7 +281,11 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
           t.paymentSystem === estimate.paymentSystem &&
           (t.payee ?? null) === (estimate.payee ?? null),
       );
-      const own = line.estimates.filter((o) => o.paymentSystem === estimate.paymentSystem);
+      const own = line.estimates.filter(
+        (o) =>
+          o.paymentSystem === estimate.paymentSystem &&
+          (o.payee ?? null) === (estimate.payee ?? null),
+      );
       const values = (of: (o: Of) => string | null | undefined) => {
         const found = [...new Set(system.map((t) => of(t) ?? null).filter((v) => v !== null))];
         return found.length > 0 ? found : [null];
@@ -441,12 +445,15 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
       }
     }
   }
+  const shares = whole ? [...split].map(([name, values]) => ({ name, ...span(values) })) : [];
   return {
     allowed: span(sums),
     schedules: schedules.size,
     choice: new Set(sums).size > 1,
-    deductible: whole && claims.flat().some((g) => bars(g).length > 1),
-    split: whole ? [...split].map(([name, values]) => ({ name, ...span(values) })) : [],
+    // An earlier claim may leave none of it, whether it was met before or not.
+    deductible:
+      shares.some((s) => s.low !== s.high) && claims.flat().some((g) => bars(g).length > 1),
+    split: shares,
     without: lines.map((l) => l.id).filter((id) => !included.has(id)),
   };
 }
@@ -572,8 +579,47 @@ export function hospitalPaidText(group: Group): string {
   if (group.payee !== 'facility' || !list) {
     return '';
   }
-  const several = new Set(group.entries.map((e) => e.line.id)).size > 1;
-  return `Medicare uses ${list} to price ${several ? 'these services' : 'this service'} for hospitals too. The hospital bills ${several ? 'them' : 'it'} and is paid this amount${group.system === 'physician-fee-schedule' ? '; the clinician is not' : ''}.`;
+  const several = linesWith(group).length > 1;
+  const alone =
+    group.system === 'physician-fee-schedule' && linesWith(group, testOnly).length === 0;
+  return `Medicare uses ${list} to price ${several ? 'these services' : 'this service'} for hospitals too. The hospital bills ${several ? 'them' : 'it'} and is paid this amount${alone ? '; the clinician is not' : ''}.`;
+}
+
+// A test that a facility and a clinician each bill a part of: the test itself, and reading its results.
+const testOnly = 'technical_component_only';
+const readingOnly = 'professional_component_only';
+
+/** Which part of a test the group's amounts are for, where a facility and a clinician each bill one; empty otherwise (PS-04). */
+export function partText(group: Group): string {
+  const reading = group.payee === 'clinician';
+  const ids = linesWith(group, reading ? readingOnly : testOnly);
+  if (ids.length === 0) {
+    return '';
+  }
+  const one = ids.length === 1;
+  const what =
+    ids.length === linesWith(group).length
+      ? one
+        ? 'This amount is'
+        : 'These amounts are'
+      : `The ${one ? 'amount' : 'amounts'} for ${lineNames(ids).toLowerCase()} ${one ? 'is' : 'are'}`;
+  const facility = group.entries.some((e) => e.line.input.setting === 'asc')
+    ? 'surgery center'
+    : 'hospital';
+  return reading
+    ? `${what} for reading the results only. The ${facility} is paid for the test itself.`
+    : `${what} for the test itself. The clinician bills for reading the results.`;
+}
+
+/** The group's lines, or those whose estimate has a label. */
+function linesWith(group: Group, reason?: string): string[] {
+  return [
+    ...new Set(
+      group.entries
+        .filter((e) => !reason || e.estimate.facts.defaults.some((d) => d.reason === reason))
+        .map((e) => e.line.id),
+    ),
+  ];
 }
 
 function capital(text: string): string {
@@ -642,7 +688,10 @@ export function facts(group: Group): Facts {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
     geography: unique(group.entries.map((e) => placeOf(e.estimate))),
-    defaults: [...defaults.values()].filter((d) => d.reason !== unknownDeductible),
+    // What an amount is part of is said above it (partText).
+    defaults: [...defaults.values()].filter(
+      (d) => ![unknownDeductible, testOnly, readingOnly].includes(d.reason),
+    ),
     deductible: defaults.get(unknownDeductible) ?? null,
   };
 }

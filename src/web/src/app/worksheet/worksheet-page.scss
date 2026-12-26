@@ -276,6 +276,11 @@ app-paste-rows {
     grid-template-columns: 1fr;
   }
 
+  // A grid that ends inside a sheet can print the heading after it over its last line.
+  .work {
+    display: block;
+  }
+
   // Whole: a heading after a card split between two sheets prints over it.
   .clinician {
     break-inside: avoid;

@@ -20,7 +20,7 @@ internal static class Totals
         // (PS-04). Each alternative of a payment system (each setting with each status, ADJ-10, PS-04) has its own totals. An
         // estimate counts in each alternative its line has no estimate for, as cost sharing draws it: one for which the
         // setting or status does not matter, or a line whose setting or status was entered.
-        var alternatives = estimates.GroupBy(e => e.Estimate.System).ToDictionary(
+        var alternatives = estimates.GroupBy(e => (e.Estimate.System, e.Estimate.Payee)).ToDictionary(
             g => g.Key,
             g =>
             {
@@ -29,8 +29,8 @@ internal static class Totals
             });
         var groups =
             from e in estimates
-            let own = estimates.Where(o => o.Id == e.Id && o.Estimate.System == e.Estimate.System).ToList()
-            let alternative = alternatives[e.Estimate.System]
+            let own = estimates.Where(o => o.Id == e.Id && o.Estimate.System == e.Estimate.System && o.Estimate.Payee == e.Estimate.Payee).ToList()
+            let alternative = alternatives[(e.Estimate.System, e.Estimate.Payee)]
             from setting in alternative.Settings
             where Alternatives.Fits(e, own, o => o.Estimate.Setting, setting)
             from status in alternative.Statuses

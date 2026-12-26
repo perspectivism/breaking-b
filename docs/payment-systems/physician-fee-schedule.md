@@ -48,7 +48,7 @@ Retrieved 2026-12-08.
 | S15 | [Transmittal R14071OTN](https://www.cms.gov/files/document/r14071otn.pdf), change request 14517 (2026-12-07; retrieved 2026-12-16): the same-day visit reduction |
 | S16 | 42 CFR [410.152(l)](https://www.ecfr.gov/current/title-42/section-410.152) and [410.160(b)](https://www.ecfr.gov/current/title-42/section-410.160) (retrieved 2026-12-18): preventive services |
 | S17 | [Medicare Preventive Services](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/mps-quickreferencechart-1.html) (MLN006559; retrieved 2026-12-18) and [Transmittal R13910OTN](https://www.cms.gov/files/document/r13910otn.pdf), change request 14464 (2026-08-14; retrieved 2026-12-18) |
-| S18 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 60.1.1 (retrieved 2026-12-18) |
+| S18 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), sections 60.1.1 (retrieved 2026-12-18) and 20.3 (retrieved 2026-12-26) |
 | S19 | [Transmittal R11772OTN](https://www.cms.gov/files/document/r11772otn.pdf) (2022-12-29; retrieved 2026-12-19): coinsurance of procedures beyond a planned colorectal screening |
 | S20 | [Medicare Claims Processing Manual, chapter 13](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf) (retrieved 2026-12-19): the technical component for hospital patients |
 | S21 | [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), as enrolled (retrieved 2026-12-17): payment from January 1 to March 31, 2027 |
@@ -95,21 +95,27 @@ H.R. 1520 raises payment for services from January 1 to March 31, 2027 by 1.864 
 
 The place of service on the claim sets the rate; S2 (20.4.2) lists the settings for each. Exceptions:
 
-- Hospital inpatients and outpatients: always the facility rate.
-- Outpatient therapy and comprehensive outpatient rehabilitation facility services: always the non-facility rate.
+- A clinician's service to a hospital's inpatients and outpatients: always the facility rate.
+- What a hospital bills itself, such as outpatient therapy: always the non-facility rate, which contractors pay "on institutional claims for services performed in the provider's facility" (S8, 10).
 - The professional component of diagnostic tests: both rates are the same.
 
 ### Hospital patients
 
-Some services are the hospital's to bill, whoever furnishes them: the technical component of a test for its inpatients and outpatients (S20, 20.2.1), and a service incident to a physician's (the relative value file's layout, PC/TC indicator 5). Breaking B decides by the setting, the modifier and the professional and technical component (PC/TC) indicator:
+Medicare pays the hospital and the clinician separately, each for what it bills ([decision 0075](../adr/0075-parts-of-a-service.md)). Some services are the hospital's to bill, whoever furnishes them: the technical component of a test for its inpatients and outpatients (S20, 20.2.1), and a service incident to a physician's (the relative value file's layout, PC/TC indicator 5). Breaking B decides by the setting, the modifier and the professional and technical component (PC/TC) indicator:
 
 | Service | Hospital outpatient department | A facility that may not be a hospital |
 | --- | --- | --- |
 | Technical component (TC, or indicator 3); incident to a physician's (5) | Paid nothing, when the OPPS pays or packages the code | Priced, labeled `hospital_patient` |
-| Both components in one amount (1 without a modifier, or 4); therapy (7) | Priced, labeled | Priced, labeled |
+| Both components, billed without a modifier (1) | The clinician is paid the professional component; the hospital the technical one, under the OPPS or, for status indicator A, here | Priced, labeled |
+| Both components in one amount (4) | Priced, labeled | Priced, labeled |
+| Therapy (7) | The hospital's own (status indicator A) | Priced, labeled |
 | Interpretation of an abnormal smear (8), paid for inpatients only | Paid nothing | Priced, labeled |
 
-Where [addendum B](opps.md#release-files) leaves a code to this fee schedule (status indicator A), the hospital itself is paid the amount, so it stays. Indicator 8 is also paid nothing outside a facility and in an ambulatory surgical center.
+Where [addendum B](opps.md#release-files) leaves a code to this fee schedule (status indicator A), the hospital itself is paid the amount, at the non-facility rate and the standard conversion factor (open item 104 in [open items](../open-items.md)). The practitioner type, participation, Merit-based Incentive Payment System (MIPS) adjustment and Alternative Payment Model (APM) status entered are the clinician's and do not change it. A service with both components may not be billed whole in a hospital's outpatient department (S18, 20.3), so it is priced as two parts. The professional component has a row with a CPT modifier: without CPT content, the clinician's part has no amount (`level_i_rows_filtered`), and the hospital's is still priced.
+
+In an ambulatory surgical center, the same holds for a service on the center's lists: contractors deny its technical component, and the service billed whole, from anyone but the center ([Medicare Claims Processing Manual, chapter 14](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf), 60.2, retrieved 2026-12-26). The clinician is paid the professional component.
+
+Indicator 8 is also paid nothing outside a facility and in an ambulatory surgical center.
 
 ## Policy indicators
 

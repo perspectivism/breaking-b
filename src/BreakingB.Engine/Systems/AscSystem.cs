@@ -83,8 +83,14 @@ public sealed class AscSystem : PaymentSystem
     /// may be, because the lists for the date are not loaded or leave out Level I codes. The ASC then says what is missing.
     /// </summary>
     internal static bool Takes(LineContext line) =>
-        line.Line.Setting == Setting && (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not null
+        line.Line.Setting == Setting && !PhysicianSystem.ReadsOnly(line.Line, line.Data, line.Day) && (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not null
             || (CodeShape.IsLevelOne(line.Line.Code) && line.Data.WithoutLevelOne.Contains(release.Release)));
+
+    /// <summary>
+    /// Whether the ASC is paid for the line, on its own or within the procedure it goes with. Medicare then denies anyone else's
+    /// claim for its technical component, for the service billed whole and for an implanted device (chapter 14, 60.2).
+    /// </summary>
+    internal static bool PaidToCenter(LineContext line) => line.Line.Setting == Setting && ListedRate(line) is { } row && !NotPayable.Contains(row.Indicator);
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
@@ -309,7 +315,7 @@ public sealed class AscSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
         var drug = RateOf(line)?.Indicator is "K2" or "N1";
-        var unknown = line.Line.Modifiers.Where(m => !Credits.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !Credits.Contains(m) && m != ScreeningBecameDiagnostic && m != PhysicianSystem.TechnicalComponent && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

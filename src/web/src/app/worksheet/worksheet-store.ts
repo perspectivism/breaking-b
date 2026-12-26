@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import type { Subscription } from 'rxjs';
+import { catchError, map, type Observable, share, type Subscription, throwError } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { inputShapes } from '../core/input-shapes';
@@ -706,6 +706,7 @@ export class WorksheetStore {
     if (stale) {
       ended(this.asking, new Set());
     }
+    const questions = new Map<string, readonly Schemas['LineBody'][]>();
     for (const line of lines) {
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
       const asked = [line.code, modifiers.join(' '), line.dateOfService, setting].join('|');
@@ -725,8 +726,8 @@ export class WorksheetStore {
         asked,
         inputs: typeof had?.inputs === 'object' ? had.inputs : 'loading',
       });
-      // Lines asking the same thing, such as pasted rows, share one request, so their answers come together.
-      if (this.asking.has(asked)) {
+      // Lines asking the same thing, such as pasted rows, share one answer.
+      if (this.asking.has(asked) || questions.has(asked)) {
         continue;
       }
       const free = {
@@ -735,25 +736,64 @@ export class WorksheetStore {
         modifiers: modifiers.map((m) => normalize(inputShapes.modifier, m)),
         dateOfService: line.dateOfService,
       };
-      this.asking.set(
-        asked,
-        this.api
-          .requiredInputs({ lines: setting ? [free, { ...free, id: '2', setting }] : [free] })
-          .subscribe({
-            next: (response) => {
-              const [any, chosen] = [response.lines.at(0), response.lines.at(1)];
-              this.asking.delete(asked);
-              this.answer(asked, any === undefined ? 'failed' : inSetting(any, chosen));
-            },
-            error: () => {
-              this.asking.delete(asked);
-              this.answer(asked, 'failed');
-            },
-          }),
-      );
+      questions.set(asked, setting ? [free, { ...free, setting }] : [free]);
     }
     this.needs.set(next);
+    for (const [asked, inputs] of this.inputsOf(questions)) {
+      this.asking.set(
+        asked,
+        inputs.subscribe({
+          next: (found) => {
+            this.asking.delete(asked);
+            this.answer(asked, found);
+          },
+          error: () => {
+            this.asking.delete(asked);
+            this.answer(asked, 'failed');
+          },
+        }),
+      );
+    }
     ended(this.asking, new Set([...next.values()].map((n) => n.asked)));
+  }
+
+  // Asks for many lines at once, so that a pasted claim does not use up the requests a person has in a minute (API-03). A
+  // request ends once no line wants any of its answers. One with a line that cannot be read answers none of them, so each
+  // is then asked for alone.
+  private inputsOf(
+    questions: ReadonlyMap<string, readonly Schemas['LineBody'][]>,
+  ): Map<string, Observable<LineNeeds['inputs']>> {
+    const found = new Map<string, Observable<LineNeeds['inputs']>>();
+    const all = [...questions];
+    for (let start = 0; start < all.length; start += questionsAtOnce) {
+      const together = all.slice(start, start + questionsAtOnce);
+      const lines = together
+        .flatMap(([, asks]) => asks)
+        .map((line, i) => ({ ...line, id: String(i + 1) }));
+      const response = this.api.requiredInputs({ lines }).pipe(share());
+      let first = 0;
+      for (const [asked, asks] of together) {
+        const at = first;
+        first += asks.length;
+        found.set(
+          asked,
+          response.pipe(
+            map(({ lines: answers }) => {
+              const any = answers.at(at);
+              return any === undefined
+                ? 'failed'
+                : inSetting(any, asks.length > 1 ? answers.at(at + 1) : undefined);
+            }),
+            catchError((error: unknown) =>
+              together.length > 1 && error instanceof HttpErrorResponse && error.status === 400
+                ? (this.inputsOf(new Map([[asked, asks]])).get(asked) ?? throwError(() => error))
+                : throwError(() => error),
+            ),
+          ),
+        );
+      }
+    }
+    return found;
   }
 
   // Descriptions for codes typed into a line rather than chosen from search (DESC-01).
@@ -825,6 +865,9 @@ export class WorksheetStore {
     });
   }
 }
+
+/** How many lines are asked about in one request, which takes 50: each is asked about twice when a setting is chosen (WS-02). */
+const questionsAtOnce = 25;
 
 /** Ends the lookups that nothing wants any more, and says which. */
 function ended(lookups: Map<string, Subscription>, wanted: ReadonlySet<string>): string[] {

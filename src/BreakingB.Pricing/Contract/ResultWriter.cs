@@ -128,7 +128,13 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Method = row.Method,
         },
         EntrySource entry => new SourceBody { Kind = "input", Input = entry.Input },
-        StepSource step => new SourceBody { Kind = "step", Step = step.Step, Line = step.Line },
+        StepSource step => new SourceBody
+        {
+            Kind = "step",
+            Step = step.Step,
+            Line = step.Line,
+            Estimate = step.Of is { } of ? new EstimateKeyBody(of.System, PayeeName(of.Payee), of.Setting, QpStatus(of.Qualifying)) : null,
+        },
         PolicySource policy => new SourceBody
         {
             Kind = "policy",

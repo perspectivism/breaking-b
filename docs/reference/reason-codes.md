@@ -61,6 +61,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_charge` | Fee schedule amount; assumes the charge is at least this amount. |  | label | Enter |
 | `default_deductible` | Medicare pays only after the patient's yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown. |  | label | Enter |
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
+| `default_deductible_payee` | Assumes Medicare applies the deductible to the {facility}'s part of a line before the clinician's. | Assumes Medicare applies the deductible to the facility's part of a line before the clinician's. | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
 | `denied` | Denied: Medicare allowed nothing and paid nothing for this line. The adjustment codes on the remittance say why. |  | reconciliation |  |
@@ -161,6 +162,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
 | `priced_lines_only` | For priced lines only. Not included: {lines}. | For priced lines only. | label |  |
+| `professional_component_only` | The clinician is paid for reading the results only (the professional component). The {facility} is paid for the test itself. | The clinician is paid for reading the results only; the facility is paid for the test itself. | label |  |
 | `provisional` | Estimate with earlier rates, as of {reference}, not your date of service {date}. | Estimate with earlier rates, not those of the date of service. | label |  |
 | `psf_wage_index` | CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out. | The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
@@ -203,6 +205,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |
+| `technical_component_only` | The {facility} is paid for the test itself (the technical component). The clinician bills for reading the results. | The facility is paid for the test itself; the clinician bills for reading the results. | label |  |
 | `units_differ` | The remittance reports {billed} billed, and the claim's line has {claimed}. The estimate prices the claim's. | The remittance reports other units than the claim's line. | reconciliation |  |
 | `unmatched` | Unmatched: listed for review, with no comparison. |  | reconciliation |  |
 | `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |

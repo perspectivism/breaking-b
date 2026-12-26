@@ -277,6 +277,7 @@ Response `200`:
         "input": null,
         "step": null,
         "line": null,
+        "estimate": null,
         "name": null,
         "title": "Synthetic hcpcs data",
         "effective": {
@@ -582,6 +583,7 @@ Response `422`:
       "input": null,
       "step": null,
       "line": null,
+      "estimate": null,
       "name": null,
       "title": "Synthetic hcpcs data",
       "effective": {
@@ -672,6 +674,7 @@ Response `200`:
           "input": null,
           "step": null,
           "line": null,
+          "estimate": null,
           "name": null,
           "title": "Synthetic hcpcs data",
           "effective": {
@@ -696,6 +699,7 @@ Response `200`:
         "input": null,
         "step": null,
         "line": null,
+        "estimate": null,
         "name": null,
         "title": "Synthetic hcpcs data",
         "effective": {
@@ -945,6 +949,7 @@ Response `200`:
             "input": null,
             "step": null,
             "line": null,
+            "estimate": null,
             "name": null,
             "title": "Synthetic hcpcs data",
             "effective": {
@@ -969,6 +974,7 @@ Response `200`:
           "input": null,
           "step": null,
           "line": null,
+          "estimate": null,
           "name": null,
           "title": "Synthetic hcpcs data",
           "effective": {
@@ -1267,6 +1273,7 @@ Response `200`:
         "input": null,
         "step": null,
         "line": null,
+        "estimate": null,
         "name": null,
         "title": "Synthetic hcpcs data",
         "effective": {
@@ -1493,7 +1500,8 @@ Response `200`:
               "Synthetic release"
             ],
             "setting": null,
-            "qpStatus": null
+            "qpStatus": null,
+            "payee": null
           }
         ],
         "totals": [
@@ -1522,7 +1530,8 @@ Response `200`:
             },
             "releases": [],
             "setting": null,
-            "qpStatus": null
+            "qpStatus": null,
+            "payee": null
           }
         ],
         "totals": [
@@ -1629,6 +1638,7 @@ Response `200`:
         "input": null,
         "step": null,
         "line": null,
+        "estimate": null,
         "name": null,
         "title": "Synthetic hcpcs data",
         "effective": {
@@ -1855,7 +1865,8 @@ Response `200`:
               "Synthetic release"
             ],
             "setting": null,
-            "qpStatus": null
+            "qpStatus": null,
+            "payee": null
           }
         ],
         "totals": [
@@ -1884,7 +1895,8 @@ Response `200`:
             },
             "releases": [],
             "setting": null,
-            "qpStatus": null
+            "qpStatus": null,
+            "payee": null
           }
         ],
         "totals": [
@@ -2013,6 +2025,7 @@ Response `200`:
             "input": null,
             "step": null,
             "line": null,
+            "estimate": null,
             "name": null,
             "title": "Synthetic ncci-mue-dme-supplier data",
             "effective": {
@@ -2175,6 +2188,7 @@ Response `200`:
                     "input": null,
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": "Synthetic dmepos data",
                     "effective": {
@@ -2203,6 +2217,7 @@ Response `200`:
                     "input": null,
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": "Synthetic zip-locality data",
                     "effective": {
@@ -2231,6 +2246,7 @@ Response `200`:
                   "input": null,
                   "step": 1,
                   "line": null,
+                  "estimate": null,
                   "name": null,
                   "title": null,
                   "effective": null,
@@ -2267,6 +2283,7 @@ Response `200`:
                     "input": null,
                     "step": 1,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": null,
                     "effective": null,
@@ -2291,6 +2308,7 @@ Response `200`:
                     "input": "units",
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": null,
                     "effective": null,
@@ -2317,6 +2335,7 @@ Response `200`:
                   "input": null,
                   "step": 2,
                   "line": null,
+                  "estimate": null,
                   "name": null,
                   "title": null,
                   "effective": null,
@@ -2380,6 +2399,7 @@ Response `200`:
     "input": null,
     "step": null,
     "line": null,
+    "estimate": null,
     "name": null,
     "title": null,
     "effective": null,
@@ -5614,6 +5634,7 @@ Response `200`:
             "input": null,
             "step": null,
             "line": null,
+            "estimate": null,
             "name": null,
             "title": "Synthetic hcpcs data",
             "effective": {
@@ -5638,6 +5659,7 @@ Response `200`:
           "input": null,
           "step": null,
           "line": null,
+          "estimate": null,
           "name": null,
           "title": "Synthetic hcpcs data",
           "effective": {
@@ -5954,6 +5976,7 @@ Response `200`:
             "input": null,
             "step": null,
             "line": null,
+            "estimate": null,
             "name": null,
             "title": "Synthetic hcpcs data",
             "effective": {
@@ -5978,6 +6001,7 @@ Response `200`:
           "input": null,
           "step": null,
           "line": null,
+          "estimate": null,
           "name": null,
           "title": "Synthetic hcpcs data",
           "effective": {
@@ -6194,6 +6218,7 @@ Response `200`:
           "input": null,
           "step": null,
           "line": null,
+          "estimate": null,
           "name": null,
           "title": "Synthetic hcpcs data",
           "effective": {
@@ -6374,7 +6399,7 @@ One line per row as newline-delimited JSON, with traces when trace=true.
 Response `200`:
 
 ```json
-"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"countsMinutes\":null,\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"providerType\":null,\"ccn\":null},\"description\":null,\"descriptionSource\":null,\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"payee\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_deductible\",\"text\":\"Medicare pays only after the patient\\u0027s yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"countsMinutes\":null,\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"providerType\":null,\"ccn\":null},\"description\":\"Synthetic cane, any material\",\"descriptionSource\":\"CMS\",\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null,\"cbsa\":null,\"ccn\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"payee\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Medicare pays only after the patient\\u0027s yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[{\"reason\":\"requires_claim_history\",\"text\":\"Not checked: Breaking B cannot see this patient\\u0027s earlier claims.\",\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"nextSteps\":[],\"checks\":[\"dmepos.rental-history\"]}],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.rental-history\",\"status\":\"skipped\",\"reasons\":[{\"reason\":\"requires_claim_history\",\"text\":\"Not checked: Breaking B cannot see this patient\\u0027s earlier claims.\"}],\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
+"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"countsMinutes\":null,\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"providerType\":null,\"ccn\":null},\"description\":null,\"descriptionSource\":null,\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"estimate\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"estimate\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"payee\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_deductible\",\"text\":\"Medicare pays only after the patient\\u0027s yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"countsMinutes\":null,\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"providerType\":null,\"ccn\":null},\"description\":\"Synthetic cane, any material\",\"descriptionSource\":\"CMS\",\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null,\"cbsa\":null,\"ccn\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"estimate\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"method\":null,\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"payee\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Medicare pays only after the patient\\u0027s yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[{\"reason\":\"requires_claim_history\",\"text\":\"Not checked: Breaking B cannot see this patient\\u0027s earlier claims.\",\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"nextSteps\":[],\"checks\":[\"dmepos.rental-history\"]}],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.rental-history\",\"status\":\"skipped\",\"reasons\":[{\"reason\":\"requires_claim_history\",\"text\":\"Not checked: Breaking B cannot see this patient\\u0027s earlier claims.\"}],\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
 ```
 
 ### POST `/api/v1/jobs/{id}/remittances`
@@ -6773,6 +6798,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `text` | string | yes | From the two estimates' math, never from AI. |
 | `setting` | string |  | The setting, when the payment system has several (PS-04). |
 | `qpStatus` | string |  | qp or notQp, when the status changes the amount (ADJ-10). |
+| `payee` | string |  | clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). |
 
 ### ChargeReviewBody
 
@@ -7052,6 +7078,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `percent` | string | yes | The change as a percentage of the first amount, to one decimal place; null when that is 0. |
 | `setting` | string |  | The setting, when the payment system has several (PS-04). |
 | `qpStatus` | string |  | qp or notQp, when the status changes the amount (ADJ-10). |
+| `payee` | string |  | clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). |
 
 ### DocumentBody
 
@@ -7114,6 +7141,15 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `setting` | string | yes |  |
 | `checks` | [CheckBody](#checkbody)[] | yes |  |
 | `qpStatus` | string |  |  |
+
+### EstimateKeyBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paymentSystem` | string | yes |  |
+| `payee` | string | yes |  |
+| `setting` | string | yes |  |
+| `qpStatus` | string | yes |  |
 
 ### EstimateSteps
 
@@ -7935,6 +7971,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `releases` | string[] | yes | The releases its math used. |
 | `setting` | string |  | The setting, when the payment system has several (PS-04). |
 | `qpStatus` | string |  | qp or notQp, when the status changes the amount (ADJ-10). |
+| `payee` | string |  | clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). |
 
 ### PointTotal
 
@@ -8537,8 +8574,9 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `row` | integer |  | The record's number in the file, from 1. |
 | `field` | string |  | The loaded field. |
 | `input` | string |  | For input: the request member. |
-| `step` | integer |  | For step: the step number, and the line when it is another line's. |
+| `step` | integer |  | For step: the step number, and the line and which of its estimates when it is in another one's trace. |
 | `line` | string |  |  |
+| `estimate` | [EstimateKeyBody](#estimatekeybody) |  |  |
 | `name` | string |  | For policy and rule: the parameter or rule. |
 | `title` | string |  | For file: the dataset's name. For policy: the source document's title. |
 | `effective` | [DateRangeBody](#daterangebody) |  | For file: the dates of service the release is effective for, around the one priced. |

@@ -35,4 +35,5 @@ Option 1, asked for by the maintainer.
 
 - [Decision 0038: ASC pricing](0038-asc-pricing.md)
 - [Decision 0039: OPPS pricing](0039-opps-pricing.md)
+- [Decision 0075: Each side is priced for what it bills](0075-parts-of-a-service.md)
 - [Reading the result](../pricing-explanations.md#reading-the-result)

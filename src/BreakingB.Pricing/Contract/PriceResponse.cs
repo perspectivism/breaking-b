@@ -286,6 +286,9 @@ public sealed record ValueBody(string Name, string Value, [property: Description
 
 public sealed record FactBody(string Name, string Value, SourceBody Source);
 
+/// <summary>Tells a line's estimates apart.</summary>
+public sealed record EstimateKeyBody(string PaymentSystem, string? Payee, string? Setting, string? QpStatus);
+
 /// <summary>Where a value came from (EXP-03, EXP-09).</summary>
 public sealed record SourceBody
 {
@@ -313,10 +316,12 @@ public sealed record SourceBody
     [Description("For input: the request member.")]
     public string? Input { get; init; }
 
-    [Description("For step: the step number, and the line when it is another line's.")]
+    [Description("For step: the step number, and the line and which of its estimates when it is in another one's trace.")]
     public int? Step { get; init; }
 
     public string? Line { get; init; }
+
+    public EstimateKeyBody? Estimate { get; init; }
 
     [Description("For policy and rule: the parameter or rule.")]
     public string? Name { get; init; }

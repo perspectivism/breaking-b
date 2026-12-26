@@ -118,9 +118,56 @@ public sealed class PhysicianSystem : PaymentSystem
             return (release, release.Data.Find(code, modifier), modifier, null);
         }
 
-        return line.Line.Modifiers.Contains(TechnicalComponent) || release.Data.Find(code) is null
-            ? (release, null, string.Empty, new Reason(ReasonCodes.ModifiersNotPublished, ("code", code), ("modifiers", string.Join(" ", line.Line.Modifiers.DefaultIfEmpty("no modifier"))), ("field", "modifiers")))
+        if (line.Line.Modifiers.Contains(TechnicalComponent) || release.Data.Find(code) is null)
+        {
+            return (release, null, string.Empty, new Reason(ReasonCodes.ModifiersNotPublished, ("code", code), ("modifiers", string.Join(" ", line.Line.Modifiers.DefaultIfEmpty("no modifier"))), ("field", "modifiers")));
+        }
+
+        var component = line.Component switch
+        {
+            ServiceComponent.Technical => TechnicalComponent,
+            ServiceComponent.Professional => release.Data.Professional(code),
+            _ => string.Empty,
+        };
+
+        // Without the professional component's row, which a release loaded without its Level I rows leaves out, the whole
+        // service's amount would be too much.
+        return component is null && line.Data.WithoutLevelOne.Contains(release.Release)
+            ? (release, null, string.Empty, new Reason(ReasonCodes.LevelOneRowsFiltered))
+            : component is { Length: > 0 } && release.Data.Find(code, component) is { } row ? (release, row, component, null)
             : (release, release.Data.Find(code), string.Empty, null);
+    }
+
+    /// <summary>
+    /// At a hospital outpatient department, a service the OPPS leaves to this fee schedule (status indicator A), such as therapy
+    /// or a screening mammogram, is the hospital's to bill (chapter 4, 10.1 and 10.1.1), and what was entered about the
+    /// clinician changes nothing the hospital is paid. Where Medicare pays the hospital or the ASC for a test with both
+    /// components, billing it whole is not allowed: the facility bills the technical component, here or under its own payment
+    /// system, and the clinician the professional one (chapter 13, 20.2.1; chapter 14, 60.2; chapter 18, 20.3).
+    /// </summary>
+    public override IReadOnlyList<LineContext> Parts(LineContext line)
+    {
+        var hospital = line.Line.Setting == OppsSystem.Setting;
+        if (!hospital && !AscSystem.PaidToCenter(line))
+        {
+            return [line];
+        }
+
+        var (_, rate, modifier, _) = Find(line);
+        var both = rate?.Pctc == "1" && modifier.Length == 0;
+        var clinician = both ? line with { Component = ServiceComponent.Professional } : line;
+        if (!hospital || OppsSystem.RowOf(line) is not { Indicator: "A" } || OppsSystem.Pays(line) || modifier is not ("" or TechnicalComponent) || rate?.Pctc is "2" or "6" or "8")
+        {
+            return [clinician];
+        }
+
+        var own = line with
+        {
+            ForHospital = true,
+            Component = both ? ServiceComponent.Technical : ServiceComponent.AsEntered,
+            Line = line.Line with { MipsPercent = null, Participation = null, ProviderType = null, Qualifying = null },
+        };
+        return both ? [own, clinician] : [own];
     }
 
     /// <summary>
@@ -132,27 +179,24 @@ public sealed class PhysicianSystem : PaymentSystem
         line.Data.Physician.On(line.Day) is { } release
         && line.Line.Modifiers.Any(m => release.Data.Find(line.Line.Code, m) is { Pctc: "6" } row && Own.Contains(row.Status));
 
+    /// <summary>
+    /// Whether the line's modifier names the professional component of a test: the clinician's to bill, never the facility's
+    /// (chapter 13, 20.1 and 20.2.1).
+    /// </summary>
+    internal static bool ReadsOnly(LineRequest line, Snapshot data, DateOnly day) =>
+        line.Modifiers.Count > 0 && data.Physician.On(day) is { } release && release.Data.Professional(line.Code) is { } reading && line.Modifiers.Contains(reading);
+
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
 
-    /// <summary>
-    /// The clinician, except for a service the OPPS leaves to this fee schedule (status indicator A), such as therapy or a
-    /// screening mammogram, which it pays the hospital for (chapter 4, 10.1 and 10.1.1); the professional component stays
-    /// the clinician's.
-    /// </summary>
-    public override Payee? PayeeOf(LineContext line)
-    {
-        if (base.PayeeOf(line) is null)
-        {
-            return null;
-        }
+    /// <summary>The clinician, except for what the hospital bills (<see cref="Parts"/>).</summary>
+    public override Payee? PayeeOf(LineContext line) => base.PayeeOf(line) is null ? null : line.ForHospital ? Payee.Facility : Payee.Clinician;
 
-        var (_, rate, modifier, _) = Find(line);
-        return line.Line.Setting == OppsSystem.Setting && OppsSystem.RowOf(line) is { Indicator: "A" } && !OppsSystem.Pays(line)
-            && modifier is "" or TechnicalComponent && rate?.Pctc is not ("2" or "6" or "8")
-            ? Payee.Facility
-            : Payee.Clinician;
-    }
+    // Every line on a hospital's claim is tested with the claim's other lines (IOCE specification, 4.1).
+    public override EditSetting? EditSettingOf(LineContext line) => line.ForHospital ? Engine.EditSetting.OutpatientHospital : EditSetting;
+
+    // A hospital takes assignment; participation is the clinician's.
+    public override bool AssignmentRequired(LineContext line) => line.ForHospital;
 
     public override bool Applies(LineContext line)
     {
@@ -167,6 +211,12 @@ public sealed class PhysicianSystem : PaymentSystem
 
     public override IReadOnlyList<string?> Settings(LineContext line)
     {
+        // The hospital has one rate, which no setting of the clinician's excludes.
+        if (line.ForHospital)
+        {
+            return [null];
+        }
+
         if (SettingOf(line) is { } entered)
         {
             return [entered];
@@ -190,9 +240,10 @@ public sealed class PhysicianSystem : PaymentSystem
         Contractor(line, Facility) is { Release: { } release, Fee: { Facility: true } fee, Place: { } place }
         && release.Data.Find(place, line.Line.Code, Find(line).Modifier, false)?.Par != fee.Par;
 
-    // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10).
+    // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10). A hospital is
+    // no such participant, so it is paid at the other (docs/open-items.md, item 104).
     public override IReadOnlyList<bool?> Qualifying(LineContext line) =>
-        Find(line) is not { Release: { } release, Rate: { } rate } || !Priced.Contains(rate.Status) || !release.Data.HasQualifying ? [null]
+        line.ForHospital || Find(line) is not { Release: { } release, Rate: { } rate } || !Priced.Contains(rate.Status) || !release.Data.HasQualifying ? [null]
         : line.Line.Qualifying is { } entered ? [entered]
         : [false, true];
 
@@ -234,6 +285,12 @@ public sealed class PhysicianSystem : PaymentSystem
             }
 
             draft.Label(new Reason(ReasonCodes.HospitalPatient, ("what", patient.Why)));
+        }
+
+        if (line.Component != ServiceComponent.AsEntered && Find(line).Modifier.Length > 0)
+        {
+            draft.Label(new Reason(line.Component == ServiceComponent.Technical ? ReasonCodes.TechnicalComponentOnly : ReasonCodes.ProfessionalComponentOnly,
+                ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
         }
 
         if (row.ContractorPriced)
@@ -298,7 +355,15 @@ public sealed class PhysicianSystem : PaymentSystem
                 : (false, "Medicare pays this interpretation only when a physician reads an inpatient's abnormal smear");
         }
 
-        if (setting != Facility || line.Line.Setting == AscSystem.Setting)
+        // Chapter 14, 60.2: denied when anyone but the ASC bills it for a service on the ASC's lists.
+        if (line.Line.Setting == AscSystem.Setting)
+        {
+            return AscSystem.PaidToCenter(line) && (modifier == TechnicalComponent || (rate?.Pctc == "3" && modifier.Length == 0))
+                ? (true, "the technical component at a surgery center, which Medicare pays the center for")
+                : null;
+        }
+
+        if (setting != Facility)
         {
             return null;
         }
@@ -338,7 +403,7 @@ public sealed class PhysicianSystem : PaymentSystem
             draft.Label(new Reason(ReasonCodes.SeparateImagingSession, ("modifier", session)));
         }
 
-        if (line.Line.ProviderType is null && !line.Line.Modifiers.Contains(AssistantModifier))
+        if (line.Line.ProviderType is null && !line.ForHospital && !line.Line.Modifiers.Contains(AssistantModifier))
         {
             draft.Label(new Reason(ReasonCodes.DefaultPractitioner, ("field", "providerType")));
         }
@@ -474,7 +539,7 @@ public sealed class PhysicianSystem : PaymentSystem
     public override IEnumerable<BonusRule> Bonuses(Draft draft)
     {
         var line = draft.Line;
-        if (draft.PaysNothing is not null || draft.Fee is null || PractitionerRule.Of(line) != ProviderType.Physician || Find(line) is not { Rate: { } rate } found)
+        if (line.ForHospital || draft.PaysNothing is not null || draft.Fee is null || PractitionerRule.Of(line) != ProviderType.Physician || Find(line) is not { Rate: { } rate } found)
         {
             yield break;
         }
@@ -518,7 +583,7 @@ public sealed class PhysicianSystem : PaymentSystem
                 };
             }
 
-            if (rate.Pctc is "1" or "6" && release.Data.Find(line.Line.Code, TechnicalComponent) is not null)
+            if (rate.Pctc is "1" or "6" && line.Component == ServiceComponent.AsEntered && release.Data.Find(line.Line.Code, TechnicalComponent) is not null)
             {
                 yield return new InputNeed("modifiers", false, "The technical component alone has its own amount.", [TechnicalComponent])
                 {
@@ -549,17 +614,27 @@ public sealed class PhysicianSystem : PaymentSystem
             yield return new InputNeed("qpStatus", false, "Qualifying Alternative Payment Model participants have a different conversion factor.", ["qp", "notQp"]) { Rule = QualifyingRule };
         }
 
+        if (line.ForHospital)
+        {
+            yield break;
+        }
+
         yield return new InputNeed("providerType", false, "Other practitioners are paid a share of the physician amount.", [.. Enum.GetValues<ProviderType>().Select(ProviderName)]) { Rule = Practitioner };
         yield return new InputNeed("participation", false, "A provider who does not participate is paid less, and can charge up to the limiting charge.", ["participating", "nonParticipating", "nonAssigned"]) { Rule = ParticipationRule };
     }
 
+    // The hospital has one rate, so one given for any setting fits.
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
-        base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+        base.Refuses(line.ForHospital ? rate with { Setting = null } : rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
 
-    /// <summary>The rate's setting as entered: an ambulatory surgical center (place of service 24) and a hospital outpatient department take the facility rate.</summary>
-    public override string? EnteredSetting(LineContext line) => SettingOf(line);
+    /// <summary>
+    /// The rate's setting as entered: a clinician's at an ambulatory surgical center (place of service 24) or a hospital
+    /// outpatient department is the facility rate. The hospital's own is the non-facility rate, which contractors pay "on
+    /// institutional claims for services performed in the provider's facility" (chapter 5, 10).
+    /// </summary>
+    public override string? EnteredSetting(LineContext line) => line.ForHospital ? null : SettingOf(line);
 
-    internal static string? SettingOf(LineContext line) => line.Line.Setting is AscSystem.Setting or OppsSystem.Setting ? Facility : line.Line.Setting;
+    internal static string? SettingOf(LineContext line) => line.ForHospital ? NonFacility : line.Line.Setting is AscSystem.Setting or OppsSystem.Setting ? Facility : line.Line.Setting;
 
     /// <summary>How the API names a practitioner type.</summary>
     public static string ProviderName(ProviderType type) => JsonNamingPolicyLike(type.ToString());

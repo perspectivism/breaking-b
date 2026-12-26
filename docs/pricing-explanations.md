@@ -95,7 +95,7 @@ These are estimates of published prices, not payments: Medicare decides those fr
 
 The percentages, each year's deductible and the limit on insulin's coinsurance are dated and cited in `data/rules/policy.json`. Sequestration never changes what the patient owes. [Some drugs](payment-systems/part-b-drugs.md#payment-formula) have a lower coinsurance, a limit on it, or no deductible. [Preventive services](payment-systems/physician-fee-schedule.md#preventive-services) have neither.
 
-When you do not say how much of the deductible is left, both cases are shown. What you enter counts for its calendar year only. Across lines, each year's balance is drawn down by date of service, then in the order entered. Medicare uses the order in which it processes claims, which no estimate can know, so the order is labeled as assumed.
+When you do not say how much of the deductible is left, both cases are shown. What you enter counts for its calendar year only. Across lines, each year's balance is drawn down by date of service, then in the order entered, and a line that is paid to a facility and a clinician draws on it for the facility first: the patient has one deductible, whoever bills. Medicare uses the order in which it processes claims, which no estimate can know, so the order is labeled as assumed.
 
 ## Step-by-step math
 

@@ -21,7 +21,8 @@ public sealed record PointLine(
     ReasonBody? Reason,
     [property: Description("The releases its math used.")] IReadOnlyList<string> Releases,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null);
+    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
 
 public sealed record PointTotal(
     string PaymentSystem,
@@ -35,14 +36,16 @@ public sealed record DifferenceBody(
     string Line, string PaymentSystem, string From, string To, string Difference,
     [property: Description("The change as a percentage of the first amount, to one decimal place; null when that is 0.")] string? Percent,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null);
+    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
 
 public sealed record ChangeBody(
     string Line,
     string PaymentSystem,
     [property: Description("From the two estimates' math, never from AI.")] string Text,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null);
+    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
 
 /// <summary>The same inputs priced on other dates (EXP-07), from the data the request was priced with.</summary>
 internal static class History
@@ -120,7 +123,8 @@ internal static class History
                 allowed.Reason is { } why && Value(allowed) is null ? ResultWriter.Reason(why) : null,
                 [.. Sources(estimate).Select(s => s.ReleaseName).Distinct().Order(StringComparer.Ordinal)],
                 estimate.Setting,
-                ResultWriter.QpStatus(estimate.Qualifying));
+                ResultWriter.QpStatus(estimate.Qualifying),
+                ResultWriter.PayeeName(estimate.Payee));
         }
     }
 
@@ -135,7 +139,7 @@ internal static class History
         where a.Line.Id == b.Line.Id
         from ea in a.Estimates
         from eb in b.Estimates
-        where ea.System == eb.System && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
+        where ea.System == eb.System && ea.Payee == eb.Payee && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
         let d = pick(a.Line.Id, ea.System, ea, eb)
         where d is not null
         select d;
@@ -144,7 +148,7 @@ internal static class History
         a.Amounts[AmountKind.Allowed].Value is { } from && b.Amounts[AmountKind.Allowed].Value is { } to
             ? new DifferenceBody(line, system, ResultWriter.Money(from), ResultWriter.Money(to), ResultWriter.Money(to - from),
                 from == 0 ? null : decimal.Round((to - from) / from * 100, 1, MidpointRounding.AwayFromZero).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
-                a.Setting, ResultWriter.QpStatus(a.Qualifying))
+                a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee))
             : null)];
 
     // Each named input whose value or release differs between the two estimates' math.
@@ -157,7 +161,7 @@ internal static class History
             where x.Line.Id == y.Line.Id
             from ea in x.Estimates
             from eb in y.Estimates
-            where ea.System == eb.System && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
+            where ea.System == eb.System && ea.Payee == eb.Payee && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
             select (x.Line.Id, ea.System, ea, eb))
         {
             var before = Inputs(a);
@@ -169,7 +173,7 @@ internal static class History
                 }
 
                 var replaced = old.Release is not null && after.Release is not null && old.Release != after.Release ? $"{after.Release} replaced {old.Release}: " : string.Empty;
-                changes.Add(new ChangeBody(line, system, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, ResultWriter.QpStatus(a.Qualifying)));
+                changes.Add(new ChangeBody(line, system, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee)));
             }
         }
 
@@ -198,7 +202,7 @@ internal static class History
         public static readonly LineComparer Instance = new();
 
         public bool Equals(PointLine? x, PointLine? y) =>
-            x is not null && y is not null && x.Line == y.Line && x.PaymentSystem == y.PaymentSystem && x.Setting == y.Setting && x.QpStatus == y.QpStatus
+            x is not null && y is not null && x.Line == y.Line && x.PaymentSystem == y.PaymentSystem && x.Payee == y.Payee && x.Setting == y.Setting && x.QpStatus == y.QpStatus
             && x.Status == y.Status && x.Allowed == y.Allowed
             && x.Reason?.Reason == y.Reason?.Reason && x.Releases.SequenceEqual(y.Releases);
 

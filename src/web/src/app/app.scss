@@ -78,11 +78,23 @@ main:focus {
   outline: none;
 }
 
-// On paper that height would put the footer on a sheet of its own.
+// On paper that height would add a sheet. The footer's words come first there: what follows a card that ends near the foot
+// of a sheet goes to the next, and would be there alone.
 @media print {
   :host,
   main {
     min-height: 0;
+  }
+
+  main {
+    padding-block-end: 0;
+  }
+
+  footer.bar {
+    order: -1;
+    padding-block-start: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--color-line);
   }
 }
 

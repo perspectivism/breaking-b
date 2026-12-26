@@ -90,12 +90,22 @@ public sealed class PhysicianRelease(
     private readonly FrozenDictionary<(string, string), Gpci> _indices = indices.ToFrozenDictionary(g => (g.Contractor, g.Locality), g => g.Gpci);
 
     private FrozenSet<string>? _codes;
+    private FrozenDictionary<string, string>? _professional;
 
     /// <summary>Every code with a row, with any modifier.</summary>
     public FrozenSet<string> Codes => _codes ??= _rates.Keys.Select(k => k.Item1).ToFrozenSet();
 
     /// <summary>A modifier is empty for the global service.</summary>
     public PhysicianRate? Find(string code, string modifier = "") => _rates.GetValueOrDefault((code, modifier));
+
+    /// <summary>
+    /// The modifier of the professional component's row: for a code with both components (PC/TC indicator 1), the one beside
+    /// the technical component's. Null when the release has none, as when it was loaded without its Level I rows.
+    /// </summary>
+    public string? Professional(string code) =>
+        (_professional ??= _rates.Where(r => r.Key.Item2 is not ("" or PhysicianSystem.TechnicalComponent) && r.Value.Pctc == "1")
+            .GroupBy(r => r.Key.Item1, r => r.Key.Item2).Where(g => g.Count() == 1).ToFrozenDictionary(g => g.Key, g => g.Single()))
+        .GetValueOrDefault(code);
 
     public QpRate? Qualifying(string code, string modifier = "") => _qualifying.GetValueOrDefault((code, modifier));
 

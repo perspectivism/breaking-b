@@ -344,6 +344,13 @@
       "nextSteps": []
     },
     {
+      "code": "default_deductible_payee",
+      "text": "Assumes Medicare applies the deductible to the {facility}'s part of a line before the clinician's.",
+      "summary": "Assumes Medicare applies the deductible to the facility's part of a line before the clinician's.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "default_practitioner",
       "text": "Priced as a physician's service. Enter the practitioner type if someone else provided it.",
       "appliesTo": ["label"],
@@ -1004,6 +1011,13 @@
       "nextSteps": []
     },
     {
+      "code": "professional_component_only",
+      "text": "The clinician is paid for reading the results only (the professional component). The {facility} is paid for the test itself.",
+      "summary": "The clinician is paid for reading the results only; the facility is paid for the test itself.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "provisional",
       "text": "Estimate with earlier rates, as of {reference}, not your date of service {date}.",
       "summary": "Estimate with earlier rates, not those of the date of service.",
@@ -1275,6 +1289,13 @@
     {
       "code": "surgeons_first_claim",
       "text": "CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "technical_component_only",
+      "text": "The {facility} is paid for the test itself (the technical component). The clinician bills for reading the results.",
+      "summary": "The facility is paid for the test itself; the clinician bills for reading the results.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

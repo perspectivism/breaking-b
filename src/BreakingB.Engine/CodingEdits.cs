@@ -121,10 +121,11 @@ internal static class CodingEdits
     /// <param name="request">Its linked lines of other claims, for the date of service MUE (EDI-14).</param>
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data, PricingRequest request)
     {
-        // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it.
+        // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it. Another line
+        // is seen as entered, not as the part of it one side bills.
         var billed = lines
             .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
-            .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
+            .Select(l => (Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         // Whether an add-on code's primary code is paid is known only once every line's own edits are.
         var pending = new List<Tested>();

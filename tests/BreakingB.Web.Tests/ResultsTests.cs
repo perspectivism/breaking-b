@@ -825,6 +825,105 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // Of a test the physician fee schedule pays both sides for, each claim has its part and says which: the test itself,
+    // $90, to the hospital, and reading its results, $60, to the clinician. The line names both rates, and two dates
+    // compare each part with itself.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-08")]
+    [Trait("Req", "EXP-07")]
+    [Trait("Req", "DSN-05")]
+    public async Task A_test_is_the_hospitals_and_reading_it_the_clinicians(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(TestWorld.Mammogram);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await Expect(page.Locator(".line").First).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"paid to the hospital[\s\S]*\$90\.00|\$90\.00[\s\S]*paid to the hospital"));
+            await Expect(page.Locator(".line").First).ToContainTextAsync("paid to the clinician");
+            await page.Locator("#price").ClickAsync();
+
+            var results = page.Locator("app-estimate-set");
+            var claims = results.Locator(".on-claim");
+            await Expect(claims).ToHaveCountAsync(2);
+            await Expect(claims.Nth(0)).ToContainTextAsync("$90.00");
+            await Expect(claims.Nth(1)).ToContainTextAsync("$60.00");
+            await Expect(claims.Nth(0).GetByText("This amount is for the test itself. The clinician bills for reading the results.")).ToBeVisibleAsync();
+            await Expect(claims.Nth(1).GetByText("This amount is for reading the results only. The hospital is paid for the test itself.")).ToBeVisibleAsync();
+            await Expect(results).Not.ToContainTextAsync("$150.00");
+            await Expect(results).Not.ToContainTextAsync("the clinician is not");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+
+            await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
+            await page.GetByLabel("First date").FillAsync(Day);
+            await page.GetByLabel("Second date").FillAsync("2026-08-01");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+            var table = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" });
+            await Expect(table.GetByRole(AriaRole.Row).Filter(new() { HasText = "paid to the hospital" })).ToContainTextAsync("$90.00");
+            await Expect(table.GetByRole(AriaRole.Row).Filter(new() { HasText = "paid to the clinician" })).ToContainTextAsync("$60.00");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"parts-{width}.png"), FullPage = true });
+                await page.PdfAsync(new() { Path = Path.Combine(folder, $"parts-{width}.pdf"), Format = "Letter" });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // The patient has one deductible: the hospital's $90 leaves $10 of it to the clinician's part of the same line, and the
+    // number leads to the step of the hospital's math it came from, which opens.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "EXP-10")]
+    [Trait("Req", "PS-04")]
+    public async Task What_the_hospitals_part_leaves_of_the_deductible_leads_to_its_step()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync();
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(TestWorld.Mammogram);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
+            await page.Locator("#price").ClickAsync();
+
+            var clinician = page.Locator("app-line-result").Nth(1);
+            await clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("math", RegexOptions.IgnoreCase) }).First.ClickAsync();
+            await clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Show every step") }).ClickAsync();
+            var numbers = clinician.Locator("app-math .steps button.value[aria-expanded]");
+            await Expect(numbers.First).ToBeVisibleAsync();
+            var go = clinician.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Go to step \\d+ of the facility’s part of this line$") });
+            for (var i = 0; i < await numbers.CountAsync() && await go.CountAsync() == 0; i++)
+            {
+                await numbers.Nth(i).ClickAsync();
+                await Expect(numbers.Nth(i)).ToHaveAttributeAsync("aria-expanded", "true");
+            }
+
+            await go.ClickAsync();
+            await Expect(page.Locator("app-line-result").First.Locator("app-math li:focus")).ToBeInViewportAsync();
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("Assumes Medicare applies the deductible to the hospital's part of a line before the clinician's.");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // CMS's own file names are long, and a hospital's calculation has the most sources. Every part of it is opened here: it
     // stays inside its card at every width, and on a wide screen it takes the width of the page.
     [Theory]

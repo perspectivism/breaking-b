@@ -454,7 +454,7 @@
       "system": "common",
       "name": "Annual deductible",
       "status": "implemented",
-      "limits": "Lines draw on it by date of service, then in the order entered. Medicare uses the order in which it processes claims.",
+      "limits": "Lines draw on it by date of service, then in the order entered, a facility's part of a line before the clinician's. Medicare uses the order in which it processes claims.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1078,12 +1078,24 @@
       "system": "physician-fee-schedule",
       "name": "What a practitioner is not paid for a hospital's patient",
       "status": "implemented",
-      "limits": "Decided only in a hospital outpatient department (setting outpatientHospital) for a service the OPPS pays or packages: a technical component and an incident-to service are paid nothing. Where the facility may be a hospital or not, as from an 837P, the estimate stays and says so; so does a service with both components, whose amount includes the technical one, and a therapy service, as Breaking B has no therapist in independent practice among its practitioner types.",
+      "limits": "Decided only in a hospital outpatient department (setting outpatientHospital) or an ambulatory surgical center paid for the service. Of a service with both components, the facility is paid the technical one and the clinician the professional one; a technical component is paid the clinician nothing, nor, in a hospital, is an incident-to service. What the schedule pays the hospital itself (status indicator A) is at the non-facility rate, whatever was entered about the clinician. Where the facility may be a hospital or not, as from an 837P, the estimate stays and says so; so does a code whose one amount has both components.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-13",
           "section": "20.2.1"
+        },
+        {
+          "document": "chapter-14",
+          "section": "60.2"
+        },
+        {
+          "document": "chapter-18",
+          "section": "20.3"
+        },
+        {
+          "document": "chapter-5",
+          "section": "10"
         },
         {
           "document": "rvu-layout",

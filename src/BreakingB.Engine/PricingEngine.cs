@@ -145,15 +145,17 @@ public sealed class PricingEngine
         var evaluated = Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data).Lines[0];
         var systems = evaluated.Drafts.Select(d => d.System).Distinct().ToList();
         var context = new LineContext(line, basis, data);
+        var parts = systems.SelectMany(s => s.Parts(context).Select(p => (System: s, Line: p))).ToList();
         InputNeed[] common =
         [
             new("units", false, "The number of units of service.", []) { Default = "1" },
             .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", []) { Rule = systems.SelectMany(s => s.Adjustments.OfType<ChargeCap>()).First().Rule }] : Array.Empty<InputNeed>(),
-            .. systems.Any(s => s.CostShare(context).Deductible)
+            .. parts.Any(p => p.System.CostShare(p.Line).Deductible)
                 ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "notMet", "partlyMet"]) { Rule = "common.deductible" }]
                 : Array.Empty<InputNeed>(),
         ];
-        var own = systems.SelectMany(s => s.Inputs(context)).ToList();
+        // What a facility and the clinician are each asked for the same reason is asked once.
+        var own = parts.SelectMany(p => p.System.Inputs(p.Line)).DistinctBy(i => (i.Input, i.Rule, i.Reason)).ToList();
         if (line.Setting is null && own.All(o => o.Input != "setting") && FacilitySettings(context) is { Length: > 0 } settings)
         {
             own.Add(new InputNeed("setting", false, "An ambulatory surgical center or a hospital outpatient department is paid an amount of its own.", settings));
@@ -162,7 +164,7 @@ public sealed class PricingEngine
         return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap ?? Refused(evaluated), available)
         {
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
-            Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSettingOf(context)).OfType<EditSetting>(), data),
+            Edits = CodingEdits.Facts(line.Code, line.DateOfService, parts.Select(p => p.System.EditSettingOf(p.Line)).OfType<EditSetting>(), data),
         };
     }
 
@@ -279,7 +281,13 @@ public sealed class PricingEngine
             return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
         }
 
-        if (system.Refuses(rate, context) is { } refused)
+        // A rate for a service the facility and the clinician each bill a part of does not say whose part it is.
+        if (system.Parts(context) is not [var part])
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "part of the service"));
+        }
+
+        if (system.Refuses(rate, part) is { } refused)
         {
             return refused;
         }
@@ -298,8 +306,8 @@ public sealed class PricingEngine
             return new Reason(ReasonCodes.RateRulesMissing, ("what", why.Text), ("field", why.Details.GetValueOrDefault("field", "suppliedRate")));
         }
 
-        return system.Settings(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
-            : system.Qualifying(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "qualifying Alternative Payment Model participant status"))
+        return system.Settings(part).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
+            : system.Qualifying(part).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "qualifying Alternative Payment Model participant status"))
             : Evaluation.Unimplemented(system, line) is { } change ? new Reason(ReasonCodes.RateRulesMissing, ("what", change.Text))
             : null;
     }

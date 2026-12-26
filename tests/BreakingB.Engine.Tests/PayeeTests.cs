@@ -20,13 +20,19 @@ public sealed class PayeeTests
     private const string Equipment = "E0100";
     private const string Brace = "L1830";
     private const string Test = "G0306";
+    private const string Mammogram = "G0279";
+    private const string Scan = "G0288";
+    private const string Implant = "L8699";
+
+    // The row of the professional component has a modifier the CPT license covers, so a made-up one stands for it.
+    private const string Reading = "0" + "Y";
 
     // A made-up urban area, built at run time.
     private static readonly string Area = new('7', 5);
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(new[] { Surgery, Visit, Therapy, Interpretation, Equipment, Brace, Test }.Select(c => Code(c)), [Code("NU")]))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(new[] { Surgery, Visit, Therapy, Interpretation, Equipment, Brace, Test, Mammogram, Scan, Implant }.Select(c => Code(c)), [Code("NU"), Code("TC"), Code("GP")]))),
         Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>
         {
             [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)),
@@ -35,17 +41,29 @@ public sealed class PayeeTests
             [Equipment] = new("Y", null, null, null, null, null, Row("rate_opps", 4)),
             [Brace] = new("A", null, null, null, null, null, Row("rate_opps", 5)),
             [Test] = new("A", null, null, null, null, null, Row("rate_opps", 6)),
+            [Mammogram] = new("A", null, null, null, null, null, Row("rate_opps", 7)),
+            [Scan] = new("S", "5522", 100, null, 20, null, Row("rate_opps", 8)),
         }.ToFrozenDictionary()))),
-        OppsApc = Dataset("opps-apc", Release(new Dictionary<string, OppsApc> { ["5012"] = new("5012", "Synthetic Visits", "V", 100, null, 20, null, Row("opps_apc", 1)) }.ToFrozenDictionary())),
+        OppsApc = Dataset("opps-apc", Release(new Dictionary<string, OppsApc> { ["5012"] = new("5012", "Synthetic Visits", "V", 100, null, 20, null, Row("opps_apc", 1)), ["5522"] = new("5522", "Synthetic Imaging", "S", 100, null, 20, null, Row("opps_apc", 2)) }.ToFrozenDictionary())),
         OppsRule = Dataset("opps-rule", Release(new OppsRule(
             FrozenDictionary<string, OppsRank>.Empty, FrozenDictionary<(string, string), OppsComplexity>.Empty, FrozenDictionary<string, OppsComposite>.Empty, FrozenDictionary<string, FileRow>.Empty))),
         OppsHospitals = Dataset("opps-hospitals", Release(new[] { Hospital }.ToFrozenDictionary(c => c, c => new OppsHospital(c, "Synthetic hospital", new('9', 5), false, 1, false, Row("opps_hospital", 1))))),
-        Asc = Dataset("asc", Release(new AscRelease(new Dictionary<string, AscRate> { [Surgery] = new(true, "A2", "none", 1000, true, null, Row("rate_asc", 1)) }.ToFrozenDictionary()))),
+        Asc = Dataset("asc", Release(new AscRelease(new Dictionary<string, AscRate>
+        {
+            [Surgery] = new(true, "A2", "none", 1000, true, null, Row("rate_asc", 1)),
+            [Scan] = new(false, "Z2", "none", 80, false, null, Row("rate_asc", 2)),
+            [Implant] = new(false, "N1", "none", null, false, null, Row("rate_asc", 3)),
+        }.ToFrozenDictionary()))),
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
-            [(Surgery, "", Rate(5)), (Visit, "", Rate(2)), (Therapy, "", Rate(1)), (Interpretation, "", Rate(3) with { Pctc = "2" })], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]))),
+            [
+                (Surgery, "", Rate(5)), (Visit, "", Rate(2)), (Therapy, "", Rate(1) with { PeNonfacility = 1, PeFacility = 0.5m, Pctc = "7" }), (Interpretation, "", Rate(3) with { Pctc = "2" }),
+                .. Tested(Mammogram), .. Tested(Scan),
+            ],
+            [(Visit, "", Qualifying), (Therapy, "", Qualifying), (Mammogram, "", Qualifying), (Mammogram, "TC", Qualifying), (Mammogram, Reading, Qualifying)],
+            [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]))),
         Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate> { [(Test, string.Empty)] = new(On("2025-01-01"), "N", 12, Row("rate_lab", 1)) }.ToFrozenDictionary()))),
         Equipment = Dataset("dmepos", Release(new EquipmentRelease(
-            new EquipmentRates(new[] { Equipment, Brace }.ToFrozenDictionary(c => c, _ => new Dictionary<string, EquipmentPrices>
+            new EquipmentRates(new[] { Equipment, Brace, Implant }.ToFrozenDictionary(c => c, _ => new Dictionary<string, EquipmentPrices>
             {
                 [EquipmentRates.Key(EquipmentRates.Split("NU"))] = new() { Category = "IN", States = FrozenDictionary<string, EquipmentPrice>.Empty, Areas = FrozenDictionary<string, EquipmentPrice>.Empty },
             }.ToFrozenDictionary())),
@@ -60,10 +78,23 @@ public sealed class PayeeTests
             Parameter("opps-multiple-procedure", 0.5m),
             Parameter("opps-reporting-ratio", 0.9805m),
             Parameter("opps-rural-adjustment", 1.071m),
+            Parameter("pfs-nonparticipating", 0.95m),
+            Parameter("pfs-practitioner-npp", 0.85m),
         ]),
     }.WithEmptyEdits();
 
     private static PolicyParameter Parameter(string name, decimal value) => new(name, On("2006-01-01"), null, null, value, Source);
+
+    // Qualifying participants' factor is 33.
+    private static QpRate Qualifying => new(33, new OppsValues(0, 0, 0), Row("rate_pfs_qp", 1));
+
+    // A test with both components: a technical one of 2 in practice expense and a professional one of 1 in work, 3 in all.
+    private static IEnumerable<(string, string, PhysicianRate)> Tested(string code) =>
+    [
+        (code, "", Rate(1) with { PeNonfacility = 2, PeFacility = 2, Pctc = "1" }),
+        (code, "TC", Rate(0) with { PeNonfacility = 2, PeFacility = 2, Pctc = "1" }),
+        (code, Reading, Rate(1) with { Pctc = "1" }),
+    ];
 
     // The work alone, so the amount is its relative value times the conversion factor of 30.
     private static PhysicianRate Rate(decimal work) => new()
@@ -89,11 +120,13 @@ public sealed class PayeeTests
     };
 
     private static LineRequest At(string? setting, string code, string id, params string[] modifiers) =>
-        Line(id, code, modifiers: modifiers) with { Setting = setting, Ccn = setting == OppsSystem.Setting ? Hospital : null, Cbsa = setting == AscSystem.Setting ? Area : null };
+        Line(id, code, modifiers: modifiers) with { Qualifying = false, Setting = setting, Ccn = setting == OppsSystem.Setting ? Hospital : null, Cbsa = setting == AscSystem.Setting ? Area : null };
 
-    private static Encounter Priced(params LineRequest[] lines)
+    private static Encounter Priced(params LineRequest[] lines) => Priced(World, lines);
+
+    private static Encounter Priced(Snapshot world, params LineRequest[] lines)
     {
-        var result = PricingEngine.Standard.Price(Request(lines), World);
+        var result = PricingEngine.Standard.Price(Request([.. lines]), world);
         Invariants.Hold(result);
         return Assert.IsType<Encounter>(result.Requested);
     }
@@ -103,19 +136,189 @@ public sealed class PayeeTests
     private static (string System, Payee? Payee, string Allowed)[] Totals(Encounter result) =>
         [.. result.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => (t.System, t.Payee, t.Amount.Show())).OrderBy(t => t.Payee).ThenBy(t => t.System, StringComparer.Ordinal)];
 
+    private static string[] Labels(LineEstimate estimate) => [.. estimate.Facts.Labels.Select(l => l.Code)];
+
     // The visit is paid to both. Therapy, which the OPPS leaves to the physician fee schedule, is the hospital's, so the two
-    // amounts of that fee schedule are never one total: 2 x 30 and 1 x 30.
+    // amounts of that fee schedule are never one total: 2 x 30, and (1 + 1) x 30 at the non-facility rate, which contractors
+    // pay "on institutional claims for services performed in the provider's facility" (chapter 5, 10).
     [Fact]
     [Trait("Req", "PS-04")]
     [Trait("Req", "ENG-09")]
     public void What_a_fee_schedule_pays_the_hospital_and_the_clinician_are_two_totals()
     {
-        var result = Priced(At(OppsSystem.Setting, Visit, "1"), At(OppsSystem.Setting, Therapy, "2"));
+        var result = Priced(At(OppsSystem.Setting, Visit, "1") with { Qualifying = false }, At(OppsSystem.Setting, Therapy, "2"));
         Assert.Equal([("opps", Payee.Facility), ("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
         Assert.Equal([("physician-fee-schedule", Payee.Facility)], Paid(result, "2"));
         Assert.Equal(
-            [("physician-fee-schedule", Payee.Clinician, "60.00"), ("opps", Payee.Facility, "100.00"), ("physician-fee-schedule", Payee.Facility, "30.00")],
+            [("physician-fee-schedule", Payee.Clinician, "60.00"), ("opps", Payee.Facility, "100.00"), ("physician-fee-schedule", Payee.Facility, "60.00")],
             Totals(result));
+    }
+
+    // Who the clinician is, whether they participate and their payment adjustments change what the clinician is paid, not what
+    // the hospital is: the visit is 2 x 33 x 85% x 95% = 53.30, and the therapy (1 + 1) x 30 whatever was entered.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    public void What_was_entered_about_the_clinician_never_changes_what_the_hospital_is_paid()
+    {
+        LineRequest By(LineRequest line) => line with { ProviderType = ProviderType.NursePractitioner, Participation = Participation.NonParticipating, MipsPercent = 9, Qualifying = true };
+        var plain = Priced(At(OppsSystem.Setting, Visit, "1") with { Qualifying = null }, At(OppsSystem.Setting, Therapy, "2") with { Qualifying = null });
+        var entered = Priced(By(At(OppsSystem.Setting, Visit, "1")), By(At(OppsSystem.Setting, Therapy, "2")));
+        var (before, after) = (Assert.Single(plain.Line("2").Estimates), Assert.Single(entered.Line("2").Estimates));
+        Assert.Equal(("60.00", "60.00"), (before.Amounts[AmountKind.Allowed].Show(), after.Amounts[AmountKind.Allowed].Show()));
+        Assert.Equal((null, null), (after.Setting, after.Qualifying));
+        Assert.DoesNotContain(ReasonCodes.DefaultPractitioner, Labels(before));
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, Labels(before));
+        Assert.Equal("53.30", entered.Line("1").Estimates.Single(e => e.Payee == Payee.Clinician).Amounts[AmountKind.Allowed].Show());
+
+        // Nor is the reader asked for them: only the clinician's visit needs them.
+        string[] Asked(string code) => [.. PricingEngine.Standard.Inputs(At(OppsSystem.Setting, code, "1") with { Qualifying = null }, World, false).Inputs.Select(i => i.Input)];
+        Assert.Empty(Asked(Therapy).Intersect(["providerType", "participation", "qpStatus", "setting"]));
+        Assert.Contains("providerType", Asked(Visit));
+    }
+
+    // Chapter 18, 20.3: a service with both components may not be billed whole in a hospital's outpatient department. The
+    // hospital is paid the technical component, 2 x 30, and the clinician the professional one, 1 x 30, less 15 percent for a
+    // nurse practitioner.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    public void A_test_the_fee_schedule_pays_a_hospital_for_is_split_between_it_and_the_clinician()
+    {
+        var result = Priced(At(OppsSystem.Setting, Mammogram, "1") with { ProviderType = ProviderType.NursePractitioner });
+        Assert.Equal([("physician-fee-schedule", Payee.Facility), ("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
+        Assert.Equal([("physician-fee-schedule", Payee.Clinician, "25.50"), ("physician-fee-schedule", Payee.Facility, "60.00")], Totals(result));
+        Assert.Contains(ReasonCodes.TechnicalComponentOnly, Labels(result.Line("1").Estimates[0]));
+        Assert.Contains(ReasonCodes.ProfessionalComponentOnly, Labels(result.Line("1").Estimates[1]));
+
+        // With the technical component named, only the hospital bills it.
+        Assert.Equal([("physician-fee-schedule", Payee.Facility)], Paid(Priced(At(OppsSystem.Setting, Mammogram, "1", "TC")), "1"));
+    }
+
+    // A release loaded without its Level I rows has no professional row: the clinician's part then has no amount, rather than
+    // the whole service's.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "CPT-09")]
+    public void Without_the_professional_row_the_clinicians_part_has_no_amount()
+    {
+        var release = Release(new PhysicianRelease([.. Tested(Mammogram).Where(r => r.Item2 != Reading)], [], []));
+        var result = Priced(World with { Physician = Dataset("physician-fee-schedule", release), WithoutLevelOne = new HashSet<Guid> { release.Release } }, At(OppsSystem.Setting, Mammogram, "1"));
+        Assert.Equal([("physician-fee-schedule", Payee.Clinician, ReasonCodes.LineUnavailable), ("physician-fee-schedule", Payee.Facility, "60.00")], Totals(result));
+        Assert.Equal(ReasonCodes.LevelOneRowsFiltered, result.Line("1").Estimates[1].Amounts[AmountKind.Allowed].Show());
+    }
+
+    // Where the hospital or the ASC is paid for the test under its own payment system, the clinician's claim has the reading
+    // alone (chapter 13, 20.2.1; chapter 14, 60.2). Anywhere else the clinician bills it whole: 3 x 30.
+    [Theory]
+    [InlineData(OppsSystem.Setting, "30.00")]
+    [InlineData(AscSystem.Setting, "30.00")]
+    [InlineData("nonFacility", "90.00")]
+    [InlineData("facility", "90.00")]
+    [Trait("Req", "PS-04")]
+    public void The_clinician_is_paid_for_reading_a_test_the_facility_is_paid_for(string setting, string expected)
+    {
+        var estimate = Priced(At(setting, Scan, "1")).Line("1").Estimates.Single(e => e.System == "physician-fee-schedule");
+        Assert.Equal(expected, estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(expected == "30.00", Labels(estimate).Contains(ReasonCodes.ProfessionalComponentOnly));
+        Assert.DoesNotContain(setting == "facility" ? ReasonCodes.ProfessionalComponentOnly : ReasonCodes.HospitalPatient, Labels(estimate));
+    }
+
+    // With the professional component named, only the clinician bills it, so the facility has no estimate for the line and
+    // none that asks an Admin about the modifier.
+    [Theory]
+    [InlineData(OppsSystem.Setting, Scan)]
+    [InlineData(OppsSystem.Setting, Mammogram)]
+    [InlineData(AscSystem.Setting, Scan)]
+    [Trait("Req", "PS-04")]
+    public void A_reading_entered_with_its_modifier_is_the_clinicians_alone(string setting, string code)
+    {
+        var result = Priced(At(setting, code, "1", Reading), At(setting, code, "2", "TC"));
+        Assert.Equal([("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
+        Assert.Equal("30.00", Assert.Single(result.Line("1").Estimates).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(Payee.Facility, result.Line("2").Estimates[0].Payee);
+    }
+
+    // A rate given for the hospital's own service is the hospital's. One for a test both bill a part of does not say whose
+    // part it is, so it is refused.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    public void A_supplied_rate_is_for_a_service_one_side_bills()
+    {
+        var priced = Release(new PhysicianRelease([.. Tested(Mammogram).Append((Therapy, "", Rate(1))).Select(r => (r.Item1, r.Item2, r.Item3 with { Status = "C" }))], [], []));
+        PricingResult With(string code, string? setting) => PricingEngine.Standard.Price(
+            Request(At(OppsSystem.Setting, code, "1") with { SuppliedRate = new SuppliedRate { Amount = 41, System = "physician-fee-schedule", Setting = setting } }),
+            World with { Physician = Dataset("physician-fee-schedule", priced) });
+        foreach (var setting in new[] { null, "facility", "nonFacility" })
+        {
+            var estimate = Assert.Single(With(Therapy, setting).Supplied!.Line("1").Estimates);
+            Assert.Equal((Payee.Facility, "41.00"), (estimate.Payee, estimate.Amounts[AmountKind.Allowed].Show()));
+        }
+
+        Assert.Equal(ReasonCodes.RateMismatch, With(Mammogram, null).RefusedRates["1"].Code);
+    }
+
+    // The patient has one deductible for the year, whoever bills. Of the $100 left, the hospital's $60 for the test takes
+    // 60 and the clinician's 30 for reading it takes 30; the next line's hospital amount takes the last 10, and its
+    // clinician's none, so the patient owes 20 percent of the rest: 10 + (100 - 10) x 20% = 28, and 30 x 20% = 6.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "common.deductible")]
+    public void One_deductible_is_shared_by_the_hospitals_and_the_clinicians_claims()
+    {
+        var request = Request(At(OppsSystem.Setting, Mammogram, "1"), At(OppsSystem.Setting, Scan, "2")).With(DeductibleStatus.NotMet);
+        var result = PricingEngine.Standard.Price(request, World).Requested!;
+        (Payee?, string)[] Owed(string line) => [.. result.Line(line).Estimates.Select(e => (e.Payee, e.Amounts[AmountKind.PatientResponsibility].Show()))];
+        Assert.Equal([(Payee.Facility, "60.00"), (Payee.Clinician, "30.00")], Owed("1"));
+        Assert.Equal([(Payee.Facility, "28.00"), (Payee.Clinician, "6.00")], Owed("2"));
+        Assert.Contains(ReasonCodes.DefaultDeductiblePayee, Labels(result.Line("1").Estimates[1]));
+
+        // What is left to the clinician's part is a step of the hospital's, on the same line.
+        var (hospital, clinician) = (result.Line("1").Estimates[0], result.Line("1").Estimates[1]);
+        var left = Assert.Single(clinician.Trace, s => s.Result.Name == "Deductible applied").Inputs[1];
+        var source = Assert.IsType<StepSource>(left.Source);
+        Assert.Equal(("1", new EstimateKey("physician-fee-schedule", Payee.Facility, null, null)), (source.Line, source.Of));
+        Assert.Equal(left.Value, Assert.Single(hospital.Trace, s => s.Number == source.Step).Result.Value);
+    }
+
+    // Not known, every line still has both cases: the hospital's visit takes the whole deductible, so what the lines after it
+    // owe is certain.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    public void An_unknown_deductible_leaves_every_line_of_both_claims_with_both_cases()
+    {
+        var result = Priced(At(OppsSystem.Setting, Visit, "1"), At(OppsSystem.Setting, Therapy, "2", "GP"), At(OppsSystem.Setting, Mammogram, "3"));
+        Assert.All(result.Lines.SelectMany(l => l.Estimates), e => Assert.Null(e.Amounts[AmountKind.MedicarePayment].Reason));
+        Assert.Equal("met 12.00, not met 12.00", result.Line("1").Estimates[1].Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Equal("met 12.00, not met 12.00", result.Line("2").Estimates[0].Amounts[AmountKind.PatientResponsibility].Show());
+    }
+
+    // The hospital's therapy is tested against the hospital's coding edits, beside its other lines: here the visit's (NCCI
+    // Policy Manual, introduction). The clinician's visit is not on that claim.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void The_hospitals_therapy_is_tested_against_the_hospitals_edits()
+    {
+        var pairs = new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [(Visit, Therapy, On("2026-01-01"), null, '0', "Synthetic rationale", 1)], false);
+        var (visit, therapy) = (At(OppsSystem.Setting, Visit, "1"), At(OppsSystem.Setting, Therapy, "2", "GP"));
+        var hospital = Priced(World.WithHospitalEdits(pairs), visit, therapy);
+        Assert.Equal("0.00", Assert.Single(hospital.Line("2").Estimates).Amounts[AmountKind.Allowed].Show());
+        Assert.All(hospital.Line("1").Estimates, e => Assert.NotEqual("0.00", e.Amounts[AmountKind.Allowed].Show()));
+        Assert.Equal("60.00", Assert.Single(Priced(World.WithEdits(pairs), visit, therapy).Line("2").Estimates).Amounts[AmountKind.Allowed].Show());
+    }
+
+    // Chapter 14, 60.2: contractors deny the technical component of a service on the ASC's lists billed by anyone but the ASC,
+    // and separately billed implantable devices.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "PS-08")]
+    public void At_a_surgical_center_its_tests_and_implants_are_paid_to_nobody_else()
+    {
+        var result = Priced(At(AscSystem.Setting, Scan, "1", "TC"), At(AscSystem.Setting, Implant, "2", "NU"));
+        Assert.Equal([("asc", Payee.Facility), ("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
+        Assert.Equal("0.00", result.Line("1").Estimates[1].Amounts[AmountKind.MedicarePayment].Show());
+        Assert.Equal([("asc", Payee.Facility)], Paid(result, "2"));
     }
 
     // A professional component stays the clinician's where the OPPS leaves the code to the fee schedule. A laboratory test

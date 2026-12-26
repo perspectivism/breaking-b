@@ -592,6 +592,24 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00", change.GetProperty("text").GetString());
     }
 
+    // PS-04: one fee schedule pays the hospital for the test and the clinician for reading it, so each has its own amount and
+    // its own difference, and neither is compared with the other.
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    [Trait("Req", "PS-04")]
+    public async Task Two_dates_compare_the_hospitals_and_the_clinicians_part_each_with_its_own()
+    {
+        api.Use(ForPayees);
+        var lines = new[] { new { id = "1", code = Mammogram, dateOfService = "2026-05-01", zip = Zip, setting = "outpatientHospital", ccn = GeneralCcn } };
+        var comparison = (await PriceAsync(new { lines, compareDates = AcrossJuly })).GetProperty("comparison");
+        Assert.All(comparison.GetProperty("points").EnumerateArray(), p => Assert.Equal(
+            [("clinician", "60.00"), ("facility", "90.00")],
+            p.GetProperty("lines").EnumerateArray().Select(l => (l.GetProperty("payee").GetString(), l.GetProperty("allowed").GetString())).Order()));
+        Assert.Equal(
+            [("clinician", "60.00", "0.00"), ("facility", "90.00", "0.00")],
+            comparison.GetProperty("differences").EnumerateArray().Select(d => (d.GetProperty("payee").GetString(), d.GetProperty("to").GetString(), d.GetProperty("difference").GetString())).Order());
+    }
+
     // Synthetic: the cane is priced to June 30, the drug from its code's start on July 1 to September 30, 2026.
     [Fact]
     [Trait("Req", "EXP-07")]

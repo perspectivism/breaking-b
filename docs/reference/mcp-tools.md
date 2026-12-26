@@ -101,6 +101,7 @@ Structured result:
                     "input": null,
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": "Synthetic dmepos data",
                     "effective": {
@@ -129,6 +130,7 @@ Structured result:
                     "input": null,
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": "Synthetic zip-locality data",
                     "effective": {
@@ -157,6 +159,7 @@ Structured result:
                   "input": null,
                   "step": 1,
                   "line": null,
+                  "estimate": null,
                   "name": null,
                   "title": null,
                   "effective": null,
@@ -193,6 +196,7 @@ Structured result:
                     "input": null,
                     "step": 1,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": null,
                     "effective": null,
@@ -217,6 +221,7 @@ Structured result:
                     "input": "units",
                     "step": null,
                     "line": null,
+                    "estimate": null,
                     "name": null,
                     "title": null,
                     "effective": null,
@@ -243,6 +248,7 @@ Structured result:
                   "input": null,
                   "step": 2,
                   "line": null,
+                  "estimate": null,
                   "name": null,
                   "title": null,
                   "effective": null,
@@ -512,6 +518,7 @@ Structured result:
             "input": null,
             "step": null,
             "line": null,
+            "estimate": null,
             "name": null,
             "title": "Synthetic ncci-mue-dme-supplier data",
             "effective": {
@@ -719,6 +726,7 @@ Structured result:
         "input": null,
         "step": null,
         "line": null,
+        "estimate": null,
         "name": null,
         "title": "Synthetic hcpcs data",
         "effective": {

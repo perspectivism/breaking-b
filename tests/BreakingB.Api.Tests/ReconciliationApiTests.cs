@@ -587,6 +587,39 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // PS-04: of a test billed without a modifier, the hospital is paid the technical component, so $90.00 allowed answers its
+    // remittance, (90 - 18) x 0.98 = $70.56 paid; the whole test's $150.00 does not.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "RCN-02")]
+    public async Task A_hospitals_test_is_compared_with_its_part_of_the_physician_fee_schedule_amount()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForPayees);
+        try
+        {
+            var client = api.As("owner-reconcile-test");
+            var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Mammogram)];
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            await AttachAsync(client, location, Synthetic835.File(70.56m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 100m, 70.56m, 18m),
+                .. Synthetic835.Line(TestWorld.Mammogram, 100m, 70.56m, 90m, [new("CO", "45", 10m), new("PR", "2", 18m), new("CO", "253", 1.44m)]),
+            ]));
+            await api.RunJobsAsync();
+
+            var row = Assert.Single(await RowsAsync(client, location));
+            Assert.Equal("matches_estimate", Status(row));
+            Assert.Equal(90m, Assert.Single(row.GetProperty("comparisons").EnumerateArray()).GetProperty("estimatedAllowed").GetMoney());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // A place of service, 18 (place of employment), that chapter 12 (20.4.2) lists for neither the facility nor the non-facility rate.
     private const string WorkSite = "18";
 

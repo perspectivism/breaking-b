@@ -130,6 +130,7 @@ public static class ReasonCodes
     public const string DefaultCharge = "default_charge";
     public const string DefaultDeductible = "default_deductible";
     public const string DefaultDeductibleOrder = "default_deductible_order";
+    public const string DefaultDeductiblePayee = "default_deductible_payee";
     public const string DefaultPractitioner = "default_practitioner";
     public const string DefaultUnits = "default_units";
     public const string DependsOnLines = "depends_on_lines";
@@ -227,6 +228,7 @@ public static class ReasonCodes
     public const string PricedClaimUnanswered = "priced_claim_unanswered";
     public const string PricedLineUnmatched = "priced_line_unmatched";
     public const string PricedLinesOnly = "priced_lines_only";
+    public const string ProfessionalComponentOnly = "professional_component_only";
     public const string Provisional = "provisional";
     public const string PsfWageIndex = "psf_wage_index";
     public const string PtpBypassed = "ptp_bypassed";
@@ -269,6 +271,7 @@ public static class ReasonCodes
     public const string SuppliedRate = "supplied_rate";
     public const string SuppliedRateTotal = "supplied_rate_total";
     public const string SurgeonsFirstClaim = "surgeons_first_claim";
+    public const string TechnicalComponentOnly = "technical_component_only";
     public const string UnitsDiffer = "units_differ";
     public const string Unmatched = "unmatched";
     public const string UnusualServices = "unusual_services";

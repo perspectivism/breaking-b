@@ -6,15 +6,42 @@ import { FieldChecks } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { request, type Worksheet } from '../worksheet/model';
 import { type Span, StepChart } from './step-chart';
-import { dollars, systemName } from './view';
+import { dollars, rateName, systemName } from './view';
 
 type Comparison = Schemas['ComparisonBody'];
+/** What a comparison's lines and totals both say. */
+type PointTotal = Pick<Schemas['PointTotal'], 'payee' | 'setting' | 'qpStatus'>;
+
+/** Which of a comparison's estimates or totals one is: a line's, by payment system, payee and the answer it is for. */
+function estimateKey(of: {
+  readonly line?: string;
+  readonly paymentSystem: string | null;
+  readonly payee?: string | null;
+  readonly setting?: string | null;
+  readonly qpStatus?: string | null;
+}): string {
+  return [of.line, of.paymentSystem, of.payee, of.setting, of.qpStatus]
+    .map((v) => v ?? '')
+    .join('|');
+}
 
 type State =
   | { readonly kind: 'idle' }
   | { readonly kind: 'running' }
   | { readonly kind: 'done'; readonly comparison: Comparison }
   | { readonly kind: 'failed'; readonly message: string };
+
+/** What tells one of a payment system's estimates or totals from the others: who is paid, and which rate it is. */
+export function apart(all: readonly PointTotal[], one: PointTotal): string[] {
+  const own = all.filter((o) => o.payee === one.payee);
+  return [
+    // Only the physician fee schedule pays two sides, and the facility it pays is a hospital (PS-04).
+    own.length < all.length && one.payee
+      ? `paid to the ${one.payee === 'facility' ? 'hospital' : one.payee}`
+      : '',
+    own.length > 1 ? rateName(one.setting, one.qpStatus) : '',
+  ].filter((n) => n !== '');
+}
 
 /**
  * Historical comparison (EXP-07): the last priced inputs on two dates, with the difference, the percentage change
@@ -202,22 +229,26 @@ export class CompareDates {
     if (!c) {
       return [];
     }
-    const keys = new Map<string, { line: string; system: string | null }>();
-    for (const p of c.points) {
-      for (const l of p.lines) {
-        keys.set(`${l.line}|${l.paymentSystem ?? ''}`, { line: l.line, system: l.paymentSystem });
-      }
-    }
-    const several = new Set([...keys.values()].map((k) => k.line)).size < keys.size;
+    const lines = c.points.flatMap((p) => p.lines);
+    // One line can have an estimate for each payment system, each part of a test, and each answer left open (PS-04, ADJ-10).
+    const keys = new Map(lines.map((l) => [estimateKey(l), l]));
+    const several = new Set(lines.map((l) => l.line)).size < keys.size;
     return [...keys].map(([key, k]) => {
-      const difference = c.differences.find(
-        (d) => d.line === k.line && d.paymentSystem === k.system,
-      );
+      const difference = c.differences.find((d) => estimateKey(d) === key);
       return {
         key,
-        name: `Line ${k.line}${several && k.system ? `, ${systemName(k.system)}` : ''}`,
+        name: [
+          `Line ${k.line}`,
+          ...(several && k.paymentSystem ? [systemName(k.paymentSystem)] : []),
+          ...apart(
+            [...keys.values()].filter(
+              (o) => o.line === k.line && o.paymentSystem === k.paymentSystem,
+            ),
+            k,
+          ),
+        ].join(', '),
         cells: c.points.map((p) => {
-          const l = p.lines.find((x) => `${x.line}|${x.paymentSystem ?? ''}` === key);
+          const l = p.lines.find((x) => estimateKey(x) === key);
           return l?.allowed
             ? dollars(l.allowed)
             : `No estimate${l?.reason ? `: ${l.reason.text}` : ''}`;
@@ -235,18 +266,18 @@ export class CompareDates {
       return [];
     }
     const totals = c.points.flatMap((p) => p.totals);
-    const kinds = new Map(
-      totals.map((t) => [
-        `${t.paymentSystem}|${t.payee ?? ''}`,
-        [t.paymentSystem, t.payee ?? null],
-      ]),
-    );
-    const several = (system: string | null) =>
-      [...kinds.values()].filter(([s]) => s === system).length > 1;
-    return [...kinds.values()].map(([system, payee]) => ({
-      label: `Allowed amount, ${systemName(system ?? '')}${several(system) && payee ? `, paid to the ${payee}` : ''}`,
+    const kinds = new Map(totals.map((t) => [estimateKey(t), t]));
+    return [...kinds].map(([key, k]) => ({
+      label: [
+        'Allowed amount',
+        systemName(k.paymentSystem),
+        ...apart(
+          [...kinds.values()].filter((o) => o.paymentSystem === k.paymentSystem),
+          k,
+        ),
+      ].join(', '),
       spans: c.points.map((p): Span => {
-        const t = p.totals.find((x) => x.paymentSystem === system && (x.payee ?? null) === payee);
+        const t = p.totals.find((x) => estimateKey(x) === key);
         return { from: p.from, to: p.to, amount: t?.status === 'complete' ? t.allowed : null };
       }),
     }));

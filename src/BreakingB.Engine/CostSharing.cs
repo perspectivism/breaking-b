@@ -23,25 +23,28 @@ internal static class CostSharing
         var settings = Alternatives.Settings(byLine, d => d.Setting);
         var statuses = Alternatives.Statuses(byLine, d => d.Qualifying);
         var balances = new Dictionary<Key, Balance>();
-        var drawn = new Dictionary<int, HashSet<string>>();
+        var drawn = new Dictionary<int, HashSet<(string Line, Payee? Payee)>>();
         var months = new Dictionary<MonthKey, TraceValue>();
 
-        // The assumed order: by date of service, then as entered.
-        foreach (var line in lines.OrderBy(l => l.Request.DateOfService))
+        // The assumed order: by date of service, then as entered. A line paid to a facility and to a clinician is on the
+        // claims of both, and the patient has one deductible for the year: what the facility's part takes, the clinician's
+        // does not. The estimates of one payee are alternatives, which draw on the same balance.
+        foreach (var (line, own) in lines.OrderBy(l => l.Request.DateOfService).SelectMany(l => l.Drafts
+            .GroupBy(d => d.System.PayeeOf(d.Line)).OrderBy(g => g.Key == Payee.Facility ? 0 : 1).ThenBy(g => g.Key).Select(g => (Line: l, Own: g.ToList()))))
         {
             var left = new Dictionary<Key, List<Balance>>();
-            foreach (var draft in line.Drafts)
+            foreach (var draft in own)
             {
                 // A line without an estimate for an alternative draws on its balance with those it has.
                 var keys = (from s in settings
-                            where Alternatives.Fits(draft, line.Drafts, d => d.Setting, s)
+                            where Alternatives.Fits(draft, own, d => d.Setting, s)
                             from q in statuses
-                            where Alternatives.Fits(draft, line.Drafts, d => d.Qualifying, q)
+                            where Alternatives.Fits(draft, own, d => d.Qualifying, q)
                             select new Key(line.Request.DateOfService.Year, draft.Line.Day.Year, s, q)).ToList();
                 foreach (var (key, balance) in Split(draft, request, keys, balances, months))
                 {
                     (left.TryGetValue(key, out var found) ? found : left[key] = []).Add(balance);
-                    (drawn.TryGetValue(key.Year, out var ids) ? ids : drawn[key.Year] = []).Add(line.Request.Id);
+                    (drawn.TryGetValue(key.Year, out var ids) ? ids : drawn[key.Year] = []).Add((line.Request.Id, draft.System.PayeeOf(draft.Line)));
                 }
             }
 
@@ -138,12 +141,16 @@ internal static class CostSharing
         }
 
         var left = Calculate(draft, allowed, share, least, when, months)!;
-        var shown = left with { Source = new StepSource(((StepSource)left.Source).Step, draft.Line.Line.Id) };
+        var shown = left with { Source = Elsewhere(draft, left) };
         return [.. keys.Zip(available, (k, b) => (k, new Balance(Same(b.Least), Same(b.Most))))];
 
         TraceValue Less(TraceValue balance) => balance with { Value = Math.Max(0, balance.Value - allowed.Value) };
         TraceValue Same(TraceValue balance) => shown with { Value = Math.Max(0, balance.Value - allowed.Value) };
     }
+
+    /// <summary>A value's step, as another estimate cites it.</summary>
+    private static StepSource Elsewhere(Draft draft, TraceValue value) =>
+        new(((StepSource)value.Source).Step, draft.Line.Line.Id, new EstimateKey(draft.System.Id, draft.System.PayeeOf(draft.Line), draft.Setting, draft.Qualifying));
 
     private static Balance? Start(LineContext line, Deductible entered)
     {
@@ -242,7 +249,7 @@ internal static class CostSharing
     private static void Count(Draft draft, CoinsuranceCap cap, TraceValue coinsurance, List<MonthKey> keys, Dictionary<MonthKey, TraceValue> months, DeductibleCase? when)
     {
         var trace = draft.Trace;
-        TraceValue Mark(TraceValue total) => total with { Source = new StepSource(((StepSource)total.Source).Step, draft.Line.Line.Id) };
+        TraceValue Mark(TraceValue total) => total with { Source = Elsewhere(draft, total) };
         if (keys.Count == 1)
         {
             var earlier = months.GetValueOrDefault(keys[0]);
@@ -339,22 +346,28 @@ internal static class CostSharing
     private static Reason NoParameter(string name, DateOnly day) => new(ReasonCodes.NoDataForDate, ("source", name), ("date", Reason.Day(day)));
 
 
-    private static void Label(IReadOnlyList<EvaluatedLine> lines, PricingRequest request, Dictionary<int, HashSet<string>> drawn)
+    private static void Label(IReadOnlyList<EvaluatedLine> lines, PricingRequest request, Dictionary<int, HashSet<(string Line, Payee? Payee)>> drawn)
     {
         // Each year's balance names the lines left out of it; the totals and the estimate name every line (Presentation).
         foreach (var year in lines.GroupBy(l => l.Request.DateOfService.Year))
         {
             var leftOut = Reason.Lines(year.Where(l => l.LeftOut).Select(l => l.Request.Id));
-            foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && drawn.GetValueOrDefault(year.Key)?.Contains(d.Line.Line.Id) == true))
+            var draws = drawn.GetValueOrDefault(year.Key) ?? [];
+            foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && draws.Any(o => o.Line == d.Line.Line.Id)))
             {
                 if (leftOut.Length > 0)
                 {
                     draft.Label(new Reason(ReasonCodes.PricedLinesOnly, ("lines", leftOut)));
                 }
 
-                if (drawn[year.Key].Count > 1)
+                if (draws.DistinctBy(d => d.Line).Count() > 1)
                 {
                     draft.Label(new Reason(ReasonCodes.DefaultDeductibleOrder));
+                }
+
+                if (draws.Count(d => d.Line == draft.Line.Line.Id) > 1)
+                {
+                    draft.Label(new Reason(ReasonCodes.DefaultDeductiblePayee, ("facility", draft.Line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
                 }
 
                 if (Entered(draft.Line, request).Status == DeductibleStatus.Unknown)
