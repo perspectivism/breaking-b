@@ -29,6 +29,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string Status = "physician-fee-schedule.status";
     internal const string TherapyAssistant = "physician-fee-schedule.therapy-assistant";
     internal const string TherapyThreshold = "physician-fee-schedule.therapy-threshold";
+    internal const string VisitComplexity = "physician-fee-schedule.visit-complexity";
 
     public const string Facility = "facility";
     public const string NonFacility = "nonFacility";
@@ -82,16 +83,17 @@ public sealed class PhysicianSystem : PaymentSystem
         // Multiple surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.10), so before the shares of
         // split care and of two surgeons, which each surgeon is paid of that amount (40.4, 40.8.C).
         new MultipleProcedureRule(3),
-        new GlobalShareRule(4),
-        new CoSurgeryRule(5),
-        new ImagingCapRule(6),
-        new AssistantRule(7),
-        new PractitionerRule(8),
-        new ParticipationRule(9),
+        new VisitComplexityRule(4),
+        new GlobalShareRule(5),
+        new CoSurgeryRule(6),
+        new ImagingCapRule(7),
+        new AssistantRule(8),
+        new PractitionerRule(9),
+        new ParticipationRule(10),
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
-        new ChargeCap(LesserOf, 10, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
-        new TherapyThresholdRule(11),
+        new ChargeCap(LesserOf, 11, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
+        new TherapyThresholdRule(12),
     ];
 
     /// <summary>The release and the row that price the line, or why there is none.</summary>
@@ -397,7 +399,7 @@ public sealed class PhysicianSystem : PaymentSystem
     public override void Check(LineContext line, Draft draft)
     {
         // Of the modifiers for a separate service, only the CPT one is in CMS's instruction on imaging sessions.
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -680,7 +682,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         // A modifier the code's indicators rule out, or one entered with another it excludes.
-        if ((Engine.AssistantRule.Invalid(line) ?? Engine.BilateralRule.Invalid(line) ?? GlobalShareRule.Invalid(line) ?? CoSurgeryRule.Invalid(line)) is { } invalid)
+        if ((Engine.AssistantRule.Invalid(line) ?? Engine.BilateralRule.Invalid(line) ?? GlobalShareRule.Invalid(line) ?? CoSurgeryRule.Invalid(line) ?? VisitComplexityRule.Invalid(line)) is { } invalid)
         {
             return invalid;
         }

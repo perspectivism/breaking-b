@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using BreakingB.Engine;
+using BreakingB.Ingestion.Reading;
 using BreakingB.Ingestion.Tests;
 using BreakingB.Pricing;
 using Xunit;
@@ -336,6 +337,54 @@ public sealed class PhysicianLicensedTests
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Every visit with modifier B1 and B2 against the relative values CMS published for each with the 2027 final rule
+    /// (updated 12/08/2026, retrieved 2026-12-26 from
+    /// https://www.cms.gov/medicare/payment/fee-schedules/physician/federal-regulation-notices/cms-1848-f): its total relative
+    /// value unit with the modifier times the conversion factor, nationally, outside a facility. Breaking B raises the amount
+    /// already rounded to the cent, so a cent of rounding is allowed. CMS's file also lists the visits, which must be those
+    /// read from Transmittal R13753CP. Reports counts, never a code.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.visit-complexity")]
+    public async Task The_visit_complexity_modifiers_pay_the_relative_values_CMS_published()
+    {
+        var quarter = Quarters.Single(q => q.Name == "27A");
+        var (relative, adjusted) = (Path.Combine(LicensedFiles.Folder, quarter.RelativeValues), Path.Combine(LicensedFiles.Folder, "cy-2027-pfs-final-rule-mod-b1-b2-adjusted-rvus-updated-12-08-2026.zip"));
+        LicensedFiles.Require(relative, adjusted);
+        var read = PaymentModifierLicensedTests.Read("transmittal-14447", "r13753cp.pdf", sections: false).ToDictionary(r => r.Role, r => r.Modifiers);
+        var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
+        var (data, _) = await LoadAsync(quarter, relative, zips, levelOne: true, dental: false);
+        data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, ["B1", "B2"]), PaymentModifiers = read };
+
+        using var archive = ZipFile.OpenRead(adjusted);
+        await using var member = archive.Entries.Single(e => e.Name.EndsWith("RVUs.xlsx", StringComparison.Ordinal)).Open();
+        using var workbook = new MemoryStream();
+        await member.CopyToAsync(workbook, TestContext.Current.CancellationToken);
+        workbook.Position = 0;
+        var rows = Workbook.Read(workbook, "adjusted.xlsx").Where(r => r.Length > 6 && CodeShape.IsLevelOne(r[0])).ToList();
+        Assert.Equal(read["visit-complexity-codes"].Order(StringComparer.Ordinal), rows.Select(r => r[0]).Order(StringComparer.Ordinal));
+
+        var (compared, wrong) = (0, 0);
+        foreach (var row in rows)
+        {
+            foreach (var (modifiers, total) in new[] { (Array.Empty<string>(), row[4]), (["B1"], row[5]), (["B2"], row[6]) })
+            {
+                var line = new LineRequest { Id = "1", Code = row[0], Modifiers = modifiers, DateOfService = quarter.Service, Setting = PhysicianSystem.NonFacility, Qualifying = false };
+                var allowed = Sample.Price(line, data).Amounts[AmountKind.Allowed].Value;
+                var factor = data.Physician.Releases.Single().Data.Find(row[0])!.ConversionFactor;
+                var expected = decimal.Round(decimal.Parse(total, NumberStyles.Float, CultureInfo.InvariantCulture) * factor, 2, MidpointRounding.AwayFromZero);
+                compared++;
+                wrong += allowed is { } amount && Math.Abs(amount - expected) <= 0.01m ? 0 : 1;
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"visit complexity: {compared} amounts compared, {wrong} differ by more than a cent");
+        Assert.Equal((51, 0), (compared, wrong));
     }
 
     private static async Task<(Snapshot Data, int Descriptions)> LoadAsync(

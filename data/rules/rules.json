@@ -290,6 +290,11 @@
       "url": "https://www.cms.gov/newsroom/fact-sheets/calendar-year-cy-2027-medicare-physician-fee-schedule-final-rule",
       "retrieved": "2026-12-08"
     },
+    "pfs-2027-b1-b2": {
+      "title": "CY 2027 Physician Fee Schedule final rule, modifier B1 and B2 adjusted relative values, updated 12/08/2026",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/federal-regulation-notices/cms-1848-f",
+      "retrieved": "2026-12-26"
+    },
     "pfs-2027-rule": {
       "title": "CY 2027 Physician Fee Schedule final rule",
       "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
@@ -334,6 +339,11 @@
       "title": "CMS Transmittal R11772OTN: coinsurance of additional procedures during a colorectal cancer screening",
       "url": "https://www.cms.gov/files/document/r11772otn.pdf",
       "retrieved": "2026-12-19"
+    },
+    "transmittal-14447": {
+      "title": "CMS Transmittal R13753CP, change request 14447",
+      "url": "https://www.cms.gov/files/document/r13753cp.pdf",
+      "retrieved": "2026-12-26"
     },
     "transmittal-14517": {
       "title": "CMS Transmittal R14071OTN, change request 14517",
@@ -1565,12 +1575,18 @@
       "id": "physician-fee-schedule.visit-complexity",
       "system": "physician-fee-schedule",
       "name": "Visit complexity modifiers B1 and B2, from 2027",
-      "status": "not_implemented",
-      "limits": "Lines with them are priced without the increase, and the modifier check reports them as not evaluated.",
-      "evidence": "unverified",
+      "status": "implemented",
+      "limits": "The visits, and the services that keep the increase on a visit billed as separate, are CPT lists an Admin confirms (ADR 0021). Only services on the same request count as given that day. That the practitioner takes part in an Accountable Care Organization (B2), and is the patient's continuing source of care, is taken as billed.",
+      "evidence": "licensed_tier",
       "sources": [
         {
-          "document": "pfs-2027"
+          "document": "pfs-2027-rule"
+        },
+        {
+          "document": "pfs-2027-b1-b2"
+        },
+        {
+          "document": "transmittal-14447"
         }
       ]
     },

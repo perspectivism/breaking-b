@@ -71,6 +71,7 @@ public static class JobLines
         ReasonCodes.ModifierNotYet,
         ReasonCodes.ModifierUnknown,
         ReasonCodes.ModifiersConflict,
+        ReasonCodes.VisitComplexityReplaced,
     };
 
     /// <summary>The fields a line's inputs came from, so results and worksheets opened from them stay upload-marked (WS-05).</summary>

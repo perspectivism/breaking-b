@@ -59,6 +59,10 @@ public static partial class PaymentModifierReader
         ["terminated-after-anesthesia"] = Defined("Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure after administration of anesthesia"),
         ["terminated-before-anesthesia"] = Defined("Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure prior to the administration of anesthesia"),
         ["unusual-services"] = Quoted("significantly greater than usually required may be billed with the {0} modifier"),
+
+        // Transmittal R13753CP names the visits as codes and ranges, and lists the services in a table to its end.
+        ["visit-complexity-codes"] = new(@"(?<words>may be reported with any O/O E/M visit level \(CPT codes (?<mixed>[0-9A-Z ,–-]{5,120})\) and home or residence E/M visit level \(CPT codes (?<mixed>[0-9A-Z ,–-]{5,120})\))", RegexOptions.CultureInvariant),
+        ["visit-complexity-services"] = new(@"(?<words>Short or Long Descriptor)(?<table>.*)", RegexOptions.CultureInvariant),
     };
 
     /// <summary>The roles the reader has words for, so a test can hold it to the list of roles.</summary>
@@ -96,10 +100,19 @@ public static partial class PaymentModifierReader
 
     private static List<string> Modifiers(Match match) =>
         match.Groups["ranges"].Success ? Expand(match.Groups["ranges"].Value)
+        : match.Groups["mixed"].Success ? [.. Mixed(string.Join(',', match.Groups["mixed"].Captures.Select(c => c.Value))).Distinct()]
+        : match.Groups["table"].Success ? [.. TableCode().Matches(match.Groups["table"].Value).Select(m => m.Groups["code"].Value).Distinct()]
         : match.Groups["codes"].Success ? [.. ListedCode().Matches(match.Groups["codes"].Value).Select(m => m.Groups["code"].Value).Distinct()]
         : match.Groups["named"].Success ? [.. match.Groups["named"].Captures.Select(c => c.Value).Distinct()]
         : match.Groups["modifier"].Success ? [match.Groups["modifier"].Value]
         : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
+
+    // Codes and ranges of codes, separated by commas; nothing when a range is a misread.
+    private static List<string> Mixed(string list)
+    {
+        var parts = list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(part => Range().IsMatch(part) ? Expand(part) : SingleCode().IsMatch(part) ? [part] : []).ToList();
+        return parts.Any(p => p.Count == 0) ? [] : [.. parts.SelectMany(p => p)];
+    }
 
     // Every code of each range, in order; nothing when a range runs backwards, mixes endings or passes 100 codes, which no list of visits
     // does, so a misread is reported as not found.
@@ -158,6 +171,13 @@ public static partial class PaymentModifierReader
     // A Level I code and the dash before its description; a code mentioned in a note has none.
     [GeneratedRegex("(?<![0-9A-Za-z])(?<code>[0-9]{4}[0-9A-Z]) ?—", RegexOptions.CultureInvariant)]
     private static partial Regex ListedCode();
+
+    // A Level I code that heads a row of a table, before its descriptor.
+    [GeneratedRegex("(?<![0-9A-Za-z.])(?<code>[0-9]{4}[0-9A-Z]) (?=[A-Za-z])", RegexOptions.CultureInvariant)]
+    private static partial Regex TableCode();
+
+    [GeneratedRegex("^[0-9]{4}[0-9A-Z]$", RegexOptions.CultureInvariant)]
+    private static partial Regex SingleCode();
 
     // A modifier in a list: on its own, after a hyphen, or in quotes, never inside a longer word.
     [GeneratedRegex(@"(?<![0-9A-Za-z])-?(?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z])", RegexOptions.CultureInvariant)]

@@ -37,6 +37,8 @@ internal static class PaymentModifierRoles
     public const string TerminatedAfterAnesthesia = "terminated-after-anesthesia";
     public const string TerminatedBeforeAnesthesia = "terminated-before-anesthesia";
     public const string UnusualServices = "unusual-services";
+    public const string VisitComplexityCodes = "visit-complexity-codes";
+    public const string VisitComplexityServices = "visit-complexity-services";
 
     /// <summary>The modifier on the line that an Admin confirmed for the role, if any.</summary>
     public static string? On(LineContext line, string role) =>

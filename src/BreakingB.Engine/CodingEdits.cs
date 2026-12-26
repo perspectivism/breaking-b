@@ -42,6 +42,7 @@ internal static class CodingEdits
     private static readonly FrozenSet<string> Invalid = new[]
     {
         ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown,
+        ReasonCodes.VisitComplexityReplaced,
     }.ToFrozenSet();
 
     // What an edit family found for a line.

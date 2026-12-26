@@ -98,6 +98,8 @@ public static partial class PaymentModifiers
         new("terminated-after-anesthesia", "Hospital outpatient procedure discontinued after anesthesia", "opps.multiple-procedures", "claims-manual-04", "20.6.4"),
         new("terminated-before-anesthesia", "Hospital outpatient procedure discontinued before anesthesia", "opps.multiple-procedures", "claims-manual-04", "20.6.4"),
         new("unusual-services", "Unusual services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
+        new("visit-complexity-codes", "Visits that can have the visit complexity increase, from 2027 (codes)", "physician-fee-schedule.visit-complexity", "transmittal-14447", null, Several: true, Codes: true),
+        new("visit-complexity-services", "Preventive services and vaccines that keep the visit complexity increase on a separate visit, from 2027 (codes)", "physician-fee-schedule.visit-complexity", "transmittal-14447", null, Several: true, Codes: true),
     ];
 
     /// <summary>

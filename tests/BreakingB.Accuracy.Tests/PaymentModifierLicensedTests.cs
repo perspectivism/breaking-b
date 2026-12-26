@@ -18,7 +18,7 @@ namespace BreakingB.Accuracy.Tests;
 /// served them (chapters 12 and 23 on 2026-12-12), and Transmittal R14071OTN (change request 14517, 2026-12-07) as
 /// https://www.cms.gov/files/document/r14071otn.pdf served it on 2026-12-16 (ADR 0021), Transmittal R13910OTN (change request 14464, 2026-08-14) as
 /// https://www.cms.gov/files/document/r13910otn.pdf served it on 2026-12-18, and seven pages of CMS's preventive services guide (MLN006559, the addresses in
-/// data/documents/documents.yaml), as served on 2026-12-18 (ADR 0052), and booklet MLN1783722 (April 2026) at the address there, as served on 2026-12-26. The chapters quote CPT modifiers and the pages list CPT codes, so the copies live in
+/// data/documents/documents.yaml), as served on 2026-12-18 (ADR 0052), booklet MLN1783722 (April 2026) and Transmittal R13753CP (change request 14447, 2026-05-07) at the addresses there, as served on 2026-12-26. The chapters quote CPT modifiers and the pages list CPT codes, so the copies live in
 /// data/licensed/manuals/ and this is skipped where they are not, as in CI. It reports roles and counts, never a
 /// modifier: an Admin confirms what is read.
 /// </summary>
@@ -60,6 +60,8 @@ public sealed class PaymentModifierLicensedTests
         ["terminated-after-anesthesia"] = 1,
         ["terminated-before-anesthesia"] = 1,
         ["unusual-services"] = 1,
+        ["visit-complexity-codes"] = 17,
+        ["visit-complexity-services"] = 80,
     };
 
     [Theory]
@@ -70,6 +72,7 @@ public sealed class PaymentModifierLicensedTests
     [InlineData("claims-manual-23", "clm104c23.pdf", true)]
     [InlineData("mln-1783722", "mln1783722.pdf", false)]
     [InlineData("transmittal-12656", "r11772otn.pdf", false)]
+    [InlineData("transmittal-14447", "r13753cp.pdf", false)]
     [InlineData("transmittal-14464", "r13910otn.pdf", false)]
     [InlineData("transmittal-14517", "r14071otn.pdf", false)]
     [InlineData("preventive-aortic-aneurysm", "preventive-ULTRASOUND.html", false)]
@@ -145,7 +148,7 @@ public sealed class PaymentModifierLicensedTests
         Assert.Empty(marked.Except(listed).Select(c => paid[c]));
     }
 
-    private static IReadOnlyList<PaymentModifierReading> Read(string document, string file, bool sections)
+    internal static IReadOnlyList<PaymentModifierReading> Read(string document, string file, bool sections)
     {
         var path = Path.Combine(Folder, file);
         LicensedFiles.Require(path);

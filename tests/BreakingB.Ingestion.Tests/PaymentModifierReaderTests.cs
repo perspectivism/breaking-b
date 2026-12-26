@@ -67,6 +67,32 @@ public sealed class PaymentModifierReaderTests
 
     [Fact]
     [Trait("Req", "DOC-01")]
+    public void The_visit_complexity_transmittal_gives_its_visits_and_the_services_of_its_table()
+    {
+        // Synthetic: chapter 12, 30.6.19, and attachment 1 of Transmittal R13753CP, with codes built at run time. The visits
+        // are codes and ranges; the table has Level II codes too, which the engine knows, and quantities in descriptors.
+        static string Code(int last) => new string('9', 4) + last.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var other = new string('8', 5);
+        Chunk[] chunks =
+        [
+            new(null, null, null, 5, 5, $"G2211 may be reported with any O/O E/M visit level (CPT codes {Code(0)}-{Code(2)}, {Code(4)}-{Code(5)}) and\nhome or residence E/M visit level (CPT codes {Code(6)}, {Code(7)}, {other[..4]}0-\n{other[..4]}2). HCPCS"),
+            new(null, null, null, 6, 6, $"HCPCS/CPT Short or Long Descriptor Status\nCode Code\n{Code(8)} Made up vaccine 0.5 ml im X\nG0444 Depression screen annual A"),
+            new(null, null, null, 7, 7, $"{Code(9)} Made up screening A\nG0445 High inten beh couns std 30m A"),
+        ];
+
+        var read = PaymentModifierReader.Read("transmittal-14447", chunks).ToDictionary(r => r.Role);
+        Assert.Equal([Code(0), Code(1), Code(2), Code(4), Code(5), Code(6), Code(7), other[..4] + "0", other[..4] + "1", other[..4] + "2"], read["visit-complexity-codes"].Modifiers);
+        Assert.Equal(5, read["visit-complexity-codes"].Page);
+        Assert.Equal([Code(8), Code(9)], read["visit-complexity-services"].Modifiers);
+        Assert.Equal((6, "Short or Long Descriptor"), (read["visit-complexity-services"].Page, read["visit-complexity-services"].Words));
+
+        // A range that runs backwards is a misread: no visit is taken from the sentence.
+        Chunk[] backwards = [new(null, null, null, 5, 5, $"may be reported with any O/O E/M visit level (CPT codes {Code(5)}-{Code(2)}) and home or residence E/M visit level (CPT codes {Code(6)}).")];
+        Assert.Empty(PaymentModifierReader.Read("transmittal-14447", backwards).Single(r => r.Role == "visit-complexity-codes").Modifiers);
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
     public void Codes_named_in_a_sentence_are_read_from_it()
     {
         // Synthetic: the words of chapter 12, section 50, and of Transmittal R11772OTN, with codes built at run time.

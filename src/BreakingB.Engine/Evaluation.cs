@@ -103,6 +103,11 @@ internal sealed class Evaluation
     /// </remarks>
     public static Reason? Invalid(LineRequest line, CodeSet codes, DateOnly day, bool dental)
     {
+        if (VisitComplexityRule.Replaced(line.Code, day) is { } replaced)
+        {
+            return replaced;
+        }
+
         var check = codes.Check(line.Code, day);
         if (check == CodeValidity.Unknown && CodeShape.IsDental(line.Code))
         {

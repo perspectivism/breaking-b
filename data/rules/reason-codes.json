@@ -1305,6 +1305,20 @@
       "nextSteps": []
     },
     {
+      "code": "visit_complexity_not_paid",
+      "text": "Medicare does not pay the increase of modifier {modifier} on a visit billed with modifier {separate}, unless the same practitioner also gave a vaccine or a preventive service that day. This estimate leaves the increase out. If there was one, add its line.",
+      "summary": "The visit complexity increase is not paid on a visit billed as separate from another service.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "visit_complexity_replaced",
+      "text": "Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit.",
+      "summary": "The visit complexity add-on became a modifier of the visit in 2027.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
       "code": "zip_needs_plus_four",
       "text": "ZIP code {zip} spans more than one locality. Enter all nine digits.",
       "summary": "The ZIP code spans more than one locality.",

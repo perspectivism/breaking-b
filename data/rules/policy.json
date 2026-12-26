@@ -136,6 +136,11 @@
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc",
       "retrieved": "2026-12-18"
     },
+    "pfs-2027-rule": {
+      "title": "CY 2027 Physician Fee Schedule final rule, 91 FR 71098 to 71104, modifiers B1 and B2",
+      "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
+      "retrieved": "2026-12-26"
+    },
     "preventive-services": {
       "title": "Medicare Preventive Services (MLN006559, October 2026)",
       "url": "https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/mps-quickreferencechart-1.html",
@@ -456,6 +461,18 @@
       "from": "2026-01-01",
       "value": 0.5,
       "source": "rvu-layout"
+    },
+    {
+      "name": "pfs-visit-complexity",
+      "from": "2027-01-01",
+      "value": 1.16,
+      "source": "pfs-2027-rule"
+    },
+    {
+      "name": "pfs-visit-complexity-aco",
+      "from": "2027-01-01",
+      "value": 1.32,
+      "source": "pfs-2027-rule"
     },
     {
       "name": "pharmacy-fee-g0333",

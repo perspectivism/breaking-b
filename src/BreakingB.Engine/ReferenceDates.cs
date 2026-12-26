@@ -14,6 +14,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     {
         ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ContractorPriced, ReasonCodes.ModifierEnded,
         ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown, ReasonCodes.NotImplementedInRelease,
+        ReasonCodes.VisitComplexityReplaced,
     }.ToFrozenSet();
 
     /// <summary>The dates of service that have every base input of the line.</summary>

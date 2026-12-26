@@ -34,6 +34,7 @@ const manualNames: Readonly<Record<string, string>> = {
   'preventive-tobacco': 'Medicare Preventive Services, Counseling to Prevent Tobacco Use',
   'transmittal-12656': 'Transmittal R11772OTN',
   'transmittal-14464': 'Transmittal R13910OTN',
+  'transmittal-14447': 'Transmittal R13753CP',
   'transmittal-14517': 'Transmittal R14071OTN',
 };
 

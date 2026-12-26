@@ -25,9 +25,11 @@ internal static class PreventiveServices
         EmbeddedData.Read<PreventiveFile>("preventive.json").Services.SelectMany(s => s.Codes).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Whether CMS lists the line's code; null when an Admin has not confirmed every list it could be in.</summary>
-    public static bool? Lists(LineContext line)
+    public static bool? Lists(LineContext line) => Lists(line, line.Line.Code);
+
+    /// <summary>The same, for the code of another line of the claim.</summary>
+    public static bool? Lists(LineContext line, string code)
     {
-        var code = line.Line.Code;
         if (!CodeShape.IsLevelOne(code))
         {
             return LevelTwo.Contains(code);
