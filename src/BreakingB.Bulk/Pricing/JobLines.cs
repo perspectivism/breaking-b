@@ -11,22 +11,16 @@ namespace BreakingB.Bulk.Pricing;
 public static class JobLines
 {
     /// <summary>
-    /// The physician fee schedule's ID: in a hospital outpatient department it prices the practitioner's service, which
-    /// the hospital's claim does not decide.
-    /// </summary>
-    public const string Practitioner = "physician-fee-schedule";
-
-    /// <summary>
     /// A hospital line whose estimates a line held out of its claim could change (EDI-07), or that waits for its CCN
     /// (EDI-02): every estimate but the practitioner's keeps its payment system and loses its amounts, the labels that
     /// describe them and its math, each amount unavailable with the reason; with no practitioner's estimate, the line
     /// has none.
     /// </summary>
     public static LineBodyResult WithholdHospital(LineBodyResult result, ReasonBody reason) =>
-        result.Estimates.Any(e => e.PaymentSystem == Practitioner)
+        result.Estimates.Any(e => e.Payee == ResultWriter.Clinician)
             ? result with
             {
-                Estimates = [.. result.Estimates.Select(e => e.PaymentSystem == Practitioner ? e : e with
+                Estimates = [.. result.Estimates.Select(e => e.Payee == ResultWriter.Clinician ? e : e with
                 {
                     Amounts = e.Amounts.ToDictionary(a => a.Key, a => new AmountBody { Status = "unavailable", Reason = reason, BeforeEdits = [] }),
                     Bonuses = [],
@@ -39,10 +33,12 @@ public static class JobLines
     /// <summary>
     /// The one estimate a line's row and the job's totals report. A file gives no setting or qualifying APM participant
     /// status (open item 56), so where they change the amount, the non-facility rate for a clinician who is not a
-    /// qualifying participant, named in the row's own columns; the worksheet shows every alternative.
+    /// qualifying participant, named in the row's own columns; the worksheet shows every alternative. On a hospital's claim,
+    /// what the hospital is paid, never the clinician's amount where it has one (PS-04).
     /// </summary>
     public static EstimateBody? Shown(IReadOnlyList<EstimateBody>? estimates) =>
         estimates is null or [] ? null
+        : estimates.Any(e => e.Payee is not (null or ResultWriter.Clinician)) && estimates.Any(e => e.Payee == ResultWriter.Clinician) ? Shown([.. estimates.Where(e => e.Payee != ResultWriter.Clinician)])
         : estimates.FirstOrDefault(e => e.Setting is null or "nonFacility" && e.QpStatus is null or "notQp") ?? estimates[0];
 
     /// <summary>

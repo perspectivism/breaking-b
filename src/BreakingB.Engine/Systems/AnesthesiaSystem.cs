@@ -64,6 +64,9 @@ public sealed class AnesthesiaSystem : PaymentSystem
     /// <summary>The payment modifiers on the line.</summary>
     internal static IReadOnlyList<string> PaymentModifiers(LineContext line) => [.. line.Line.Modifiers.Where(Payment.Contains).Distinct()];
 
+    // An anesthesiologist's or anesthetist's service is billed apart from the facility's (chapter 14, 10.4).
+    public override Payee? PayeeOf(LineContext line) => base.PayeeOf(line) is null ? null : Payee.Clinician;
+
     public override bool Applies(LineContext line)
     {
         var code = line.Line.Code;

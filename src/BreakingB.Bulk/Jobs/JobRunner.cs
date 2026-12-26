@@ -248,7 +248,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         }
 
         // The engine has withheld these estimates before cost sharing; what is left of them, their labels and math, goes too.
-        bool Withheld(KeyValuePair<string, LineBodyResult> entry) => withheld.ContainsKey(entry.Key) && entry.Value.Estimates.Any(e => e.PaymentSystem != JobLines.Practitioner);
+        bool Withheld(KeyValuePair<string, LineBodyResult> entry) => withheld.ContainsKey(entry.Key) && entry.Value.Estimates.Any(e => e.Payee != ResultWriter.Clinician);
         foreach (var (id, result) in requested.Where(Withheld).ToList())
         {
             requested[id] = JobLines.WithholdHospital(result, withheld[id].Shown);

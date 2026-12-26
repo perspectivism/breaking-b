@@ -7,11 +7,14 @@ import {
   bars,
   calculation,
   cents,
+  claims,
+  claimsText,
   claimTotal,
   dollars,
   enteredDeductibles,
   facts,
   groups,
+  hospitalPaidText,
   labelsOf,
   lineNames,
   numbers,
@@ -262,18 +265,54 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(found?.without).toEqual(['2']);
   });
 
-  it('is none where the facility and the clinician are paid apart, or a line has two payments', () => {
+  it('is none for a line with two payments', () => {
     const both = [
       totalOf('asc', '500.00', ['1']),
       totalOf('physician-fee-schedule', '80.00', ['1']),
     ];
     expect(claimTotal([lineOf('1', 'asc', 'physician-fee-schedule')], both)).toBeNull();
+  });
+
+  it('is one for each payee at a facility, with the lines paid to it [PS-04]', () => {
+    const [visit, therapy] = [lineOf('1', 'opps', 'physician-fee-schedule'), lineOf('2', 'x')];
+    visit.estimates[0].payee = 'facility';
+    visit.estimates[1].payee = 'clinician';
+    therapy.estimates = [
+      { ...therapy.estimates[0], paymentSystem: 'physician-fee-schedule', payee: 'facility' },
+    ];
+    const found = claims(
+      [visit, therapy],
+      [
+        { ...totalOf('opps', '100.00', ['1']), payee: 'facility' },
+        { ...totalOf('physician-fee-schedule', '60.00', ['1']), payee: 'clinician' },
+        { ...totalOf('physician-fee-schedule', '30.00', ['2']), payee: 'facility' },
+      ],
+    );
+    expect(claimsText(found)).toBe(
+      'The hospital and the clinician each bill Medicare for their own part and are paid separately, so these totals are not added together. A line that is paid to both is on both claims.',
+    );
+    expect(found.flatMap((c) => c.groups).map((g) => hospitalPaidText(g) !== '')).toEqual([
+      false,
+      true,
+      false,
+    ]);
     expect(
-      claimTotal(
-        [lineOf('1', 'opps'), lineOf('2', 'anesthesia')],
-        [totalOf('opps', '500.00', ['1']), totalOf('anesthesia', '80.00', ['2'])],
-      ),
-    ).toBeNull();
+      found.map((c) => [c.name, c.total && spanText(c.total.allowed), c.lines, c.groups.length]),
+    ).toEqual([
+      ['Hospital’s claim', '$130.00', ['1', '2'], 2],
+      ['Clinician’s claim', '$60.00', ['1'], 1],
+    ]);
+  });
+
+  it('is the only claim where one payee, or none, is named', () => {
+    const drug = lineOf('1', 'opps');
+    drug.estimates[0].payee = 'facility';
+    const [only, ...others] = claims(
+      [drug],
+      [{ ...totalOf('opps', '50.00', ['1']), payee: 'facility' }],
+    );
+    expect(others).toEqual([]);
+    expect([only.name, only.total && spanText(only.total.allowed)]).toEqual(['', '$50.00']);
   });
 
   it('is none for national and local amounts together', () => {

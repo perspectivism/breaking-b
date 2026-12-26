@@ -28,7 +28,8 @@ public sealed record PointTotal(
     [property: Description("complete, subtotal or unavailable.")] string Status,
     string? Allowed,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null);
+    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
 
 public sealed record DifferenceBody(
     string Line, string PaymentSystem, string From, string To, string Difference,
@@ -97,7 +98,8 @@ internal static class History
             t.Amount.Status == AmountStatus.Unavailable ? "unavailable" : t.Lines.Included.Count == t.Lines.Of ? "complete" : "subtotal",
             Value(t.Amount),
             t.Setting,
-            ResultWriter.QpStatus(t.Qualifying)))]);
+            ResultWriter.QpStatus(t.Qualifying),
+            ResultWriter.PayeeName(t.Payee)))]);
 
     private static IEnumerable<PointLine> Lines(LineResult line)
     {

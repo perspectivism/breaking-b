@@ -12,6 +12,7 @@
 }
 
 // Several payment systems sit side by side where each column has room; otherwise one below another (RESP-02).
+.columns,
 .systems.several {
   @media (width >= 60rem) {
     display: grid;
@@ -22,7 +23,8 @@
 }
 
 // An open calculation takes the width of the page: a column leaves it cramped beside empty space.
-.group:has(app-math) {
+.group:has(app-math),
+.on-claim:has(app-math) {
   grid-column: 1 / -1;
 }
 
@@ -98,6 +100,25 @@
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
+}
+
+// What the hospital and the clinician are each paid, beside each other where there is room (PS-04).
+.claims {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0 var(--space-4);
+
+  .claim {
+    align-items: flex-start;
+  }
+}
+
+.separately {
+  margin: 0 0 var(--space-4);
+}
+
+.paid-to {
+  margin: 0 0 var(--space-3);
 }
 
 // The one question that leaves one amount, before the amounts.

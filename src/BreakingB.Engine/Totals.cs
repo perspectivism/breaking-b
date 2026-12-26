@@ -16,7 +16,8 @@ internal static class Totals
     {
         var estimates = lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, Estimate: e))).ToList();
 
-        // Each alternative of a payment system (each setting with each status, ADJ-10, PS-04) has its own totals. An
+        // What the physician fee schedule pays a hospital, such as for therapy, is no part of what it pays the clinician
+        // (PS-04). Each alternative of a payment system (each setting with each status, ADJ-10, PS-04) has its own totals. An
         // estimate counts in each alternative its line has no estimate for, as cost sharing draws it: one for which the
         // setting or status does not matter, or a line whose setting or status was entered.
         var alternatives = estimates.GroupBy(e => e.Estimate.System).ToDictionary(
@@ -34,13 +35,13 @@ internal static class Totals
             where Alternatives.Fits(e, own, o => o.Estimate.Setting, setting)
             from status in alternative.Statuses
             where Alternatives.Fits(e, own, o => o.Estimate.Qualifying, status)
-            group (e.Id, e.Estimate) by (e.Estimate.System, Setting: setting, Status: status);
+            group (e.Id, e.Estimate) by (e.Estimate.System, e.Estimate.Payee, Setting: setting, Status: status);
         var unavailable = lines.Where(l => l.Unavailable is not null).ToList();
         return
         [
             .. from g in groups
                from kind in Enum.GetValues<AmountKind>()
-               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable, pricedOnly) with { Qualifying = g.Key.Status },
+               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable, pricedOnly) with { Payee = g.Key.Payee, Qualifying = g.Key.Status },
         ];
     }
 

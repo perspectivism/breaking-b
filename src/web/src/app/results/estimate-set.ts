@@ -27,7 +27,8 @@ import {
   amountText,
   attention,
   bars,
-  claimTotal,
+  claims,
+  claimsText,
   dataText,
   dollars,
   enteredDeductibles,
@@ -39,7 +40,7 @@ import {
   linesOf,
   listing,
   ownLabels,
-  paidApart,
+  hospitalPaidText,
   partial,
   rateName,
   reduces,
@@ -82,36 +83,49 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   styleUrl: './estimate-set.scss',
   template: `
     <!-- The claim's total first, since the page comes to rest here after Price claim (WS-07, WS-09). -->
-    @if (claim(); as c) {
-      <section class="claim" [attr.aria-labelledby]="prefix() + 'claim-total'">
-        <div>
-          <h3 [id]="prefix() + 'claim-total'">Estimated total</h3>
-          <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
-            {{ spanText(c.allowed) }}
-          </p>
-          <p class="hint">{{ totalMeans(c) }}</p>
-        </div>
-        @if (c.split.length > 0) {
-          <div class="shares">
-            <dl>
-              @for (part of c.split; track part.name) {
-                <div>
-                  <dt>{{ part.name }}</dt>
-                  <dd>{{ spanText(part) }}</dd>
+    <div [class.claims]="apart()">
+      @for (claim of claims(); track claim.key) {
+        @if (claim.total || apart()) {
+          <section class="claim" [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'">
+            <div>
+              <h3 [id]="prefix() + claim.key + 'claim-total'">
+                {{ claim.name || 'Estimated total' }}
+              </h3>
+              @if (claim.total; as c) {
+                <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
+                  {{ spanText(c.allowed) }}
+                </p>
+                <p class="hint">{{ totalMeans(c) }}</p>
+                @if (apart() && c.without.length > 0) {
+                  <p class="hint">Without {{ lineNames(c.without).toLowerCase() }}: no amount</p>
+                }
+              } @else {
+                <p class="hint">No total yet. The reason is below.</p>
+              }
+            </div>
+            @if (claim.total; as c) {
+              @if (c.split.length > 0) {
+                <div class="shares">
+                  <dl>
+                    @for (part of c.split; track part.name) {
+                      <div>
+                        <dt>{{ part.name }}</dt>
+                        <dd>{{ spanText(part) }}</dd>
+                      </div>
+                    }
+                  </dl>
+                  @if (c.deductible) {
+                    <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
+                  }
                 </div>
               }
-            </dl>
-            @if (c.deductible) {
-              <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
             }
-          </div>
+          </section>
         }
-      </section>
-    } @else if (apart()) {
-      <p>
-        The facility and the clinician are paid separately, so there is no one total. Each has its
-        own amount below.
-      </p>
+      }
+    </div>
+    @if (apart()) {
+      <p class="separately">{{ claimsText(claims()) }}</p>
     }
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
@@ -211,37 +225,50 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         }
       </div>
     }
-    <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
-    <div class="systems" [class.several]="groups().length > 1 && !accordion()">
-      @for (group of groups(); track group.slot) {
-        @if (accordion()) {
-          <details class="group" [open]="$first">
-            <summary>
-              <ng-container
-                [ngTemplateOutlet]="heading"
-                [ngTemplateOutletContext]="{ $implicit: group }"
-              />
-              @if (allowed(group); as amount) {
-                <span class="amount">{{ amount }}</span>
+    <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). Where a facility and a
+      clinician are each paid, under the claim they are on (PS-04). -->
+    <div [class.columns]="beside()">
+      @for (claim of claims(); track claim.key) {
+        <div class="on-claim">
+          @if (apart()) {
+            <div class="breakdown">
+              <h3>{{ claim.name }}</h3>
+              <p class="hint">{{ lineNames(claim.lines) }}</p>
+            </div>
+          }
+          <div class="systems" [class.several]="claim.groups.length > 1 && !accordion()">
+            @for (group of claim.groups; track group.slot) {
+              @if (accordion()) {
+                <details class="group" [open]="$first">
+                  <summary>
+                    <ng-container
+                      [ngTemplateOutlet]="heading"
+                      [ngTemplateOutletContext]="{ $implicit: group }"
+                    />
+                    @if (allowed(group); as amount) {
+                      <span class="amount">{{ amount }}</span>
+                    }
+                  </summary>
+                  <ng-container
+                    [ngTemplateOutlet]="body"
+                    [ngTemplateOutletContext]="{ $implicit: group }"
+                  />
+                </details>
+              } @else {
+                <section class="group" [attr.aria-labelledby]="prefix() + group.key + '-heading'">
+                  <ng-container
+                    [ngTemplateOutlet]="heading"
+                    [ngTemplateOutletContext]="{ $implicit: group }"
+                  />
+                  <ng-container
+                    [ngTemplateOutlet]="body"
+                    [ngTemplateOutletContext]="{ $implicit: group }"
+                  />
+                </section>
               }
-            </summary>
-            <ng-container
-              [ngTemplateOutlet]="body"
-              [ngTemplateOutletContext]="{ $implicit: group }"
-            />
-          </details>
-        } @else {
-          <section class="group" [attr.aria-labelledby]="prefix() + group.key + '-heading'">
-            <ng-container
-              [ngTemplateOutlet]="heading"
-              [ngTemplateOutletContext]="{ $implicit: group }"
-            />
-            <ng-container
-              [ngTemplateOutlet]="body"
-              [ngTemplateOutletContext]="{ $implicit: group }"
-            />
-          </section>
-        }
+            }
+          </div>
+        </div>
       }
     </div>
     <!-- The modifier a line lacks, added and priced in one press (RES-04). -->
@@ -269,12 +296,19 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         @if (rateName(group.setting, group.qpStatus); as rate) {
           <span class="setting">{{ rate }}</span>
         }
+        <!-- Such as a hospital's therapy, which this fee schedule pays the hospital for (PS-04). -->
+        @if (hospitalPaidText(group)) {
+          <span class="setting">Paid to the hospital</span>
+        }
       </h3>
     </ng-template>
     <ng-template #body let-group>
       @let f = facts(group);
       @let items = attention(group);
       @let drawn = bars(group);
+      @if (hospitalPaidText(group); as text) {
+        <p class="paid-to">{{ text }}</p>
+      }
       <div class="first">
         <div class="summary">
           @let entered = enteredDeductibles(f.dates, deductibles());
@@ -525,6 +559,8 @@ export class EstimateSet {
   protected readonly sharedLabels = sharedLabels;
   protected readonly partial = partial;
   protected readonly spanText = spanText;
+  protected readonly claimsText = claimsText;
+  protected readonly hospitalPaidText = hospitalPaidText;
   protected readonly totalMeans = totalMeans;
   protected readonly shownValue = shownValue;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
@@ -542,16 +578,22 @@ export class EstimateSet {
   private readonly injector = inject(Injector);
   private readonly narrow = narrowWindow();
 
-  /** What the whole claim comes to; null where there is no one total. */
-  protected readonly claim = computed(() => claimTotal(this.lines(), this.totals()));
-  protected readonly apart = computed(() => paidApart(this.lines()));
+  /** The claims the lines are paid on, each with what it comes to: one, or one for each payee (PS-04). */
+  protected readonly claims = computed(() => claims(this.lines(), this.totals()));
+  protected readonly apart = computed(() => this.claims().length > 1);
+  /** Whether the claims have room beside each other: one fee schedule in each. */
+  protected readonly beside = computed(
+    () => this.apart() && !this.accordion() && this.claims().every((c) => c.groups.length === 1),
+  );
 
   protected readonly systems = computed(() => [...new Set(this.groups().map((g) => g.system))]);
 
   /** What several parts are: the claim's fee schedules, or one's amounts for each answer; empty for one part. */
   protected readonly breakdown = computed(() =>
     this.systems().length > 1
-      ? 'Breakdown by fee schedule'
+      ? this.apart()
+        ? 'What is on each claim'
+        : 'Breakdown by fee schedule'
       : this.groups().length > 1
         ? 'The amount for each answer'
         : '',

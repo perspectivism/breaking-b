@@ -48,6 +48,19 @@ public abstract class PaymentSystem
     public virtual EditSetting? OtherEditSetting(LineContext line) => null;
 
     /// <summary>
+    /// Who is paid for a line at a facility with a claim of its own; null in any other setting, where one claim is priced
+    /// (PS-04). A hospital bills its outpatients' laboratory tests, drugs, prosthetics and ambulance trips beside its OPPS
+    /// services (chapter 4, 10.1 and 10.1.1, status indicator A). At an ASC, equipment, laboratory tests and ambulance trips
+    /// are a supplier's, which the ASC may itself enroll as (chapter 14, 10.3 and 10.4).
+    /// </summary>
+    public virtual Payee? PayeeOf(LineContext line) => line.Line.Setting switch
+    {
+        AscSystem.Setting => Payee.Supplier,
+        OppsSystem.Setting => Payee.Facility,
+        _ => null,
+    };
+
+    /// <summary>
     /// The datasets beyond its base amount inputs and edit tables that some of its lines read (ENG-11 tiers 2 and 3),
     /// such as a hospital's wage index or a shortage area's bonus.
     /// </summary>

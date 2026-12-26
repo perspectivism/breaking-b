@@ -71,12 +71,28 @@ public sealed record DateBasis(DateOnly Day, bool Provisional)
     internal DateOnly? ReferenceDate => Provisional ? Day : null;
 }
 
+/// <summary>Who Medicare pays for a facility's patient, each on a claim of its own (PS-04).</summary>
+public enum Payee
+{
+    /// <summary>The physician or other practitioner.</summary>
+    Clinician,
+
+    /// <summary>The hospital or the ambulatory surgical center.</summary>
+    Facility,
+
+    /// <summary>A supplier of equipment, a laboratory or an ambulance: another provider, or the facility enrolled as one.</summary>
+    Supplier,
+}
+
 /// <summary>One payment system's estimate of a line, in the order it is read (RES-06).</summary>
 public sealed record LineEstimate
 {
     public required string System { get; init; }
 
     public string? Setting { get; init; }
+
+    /// <summary>Who is paid it, for a line at a facility with a claim of its own; null for any other line (PS-04).</summary>
+    public Payee? Payee { get; init; }
 
     /// <summary>Whether it is for a qualifying APM participant; null when that does not matter (ADJ-10).</summary>
     public bool? Qualifying { get; init; }
@@ -258,13 +274,16 @@ public sealed record BonusAmount(string Rule, Reason Label, Amount Amount);
 /// <param name="Calculated">Whether a formula CMS documents for the purpose gave it.</param>
 public sealed record ReferenceAmount(Reason Label, string Status, decimal? Amount, bool Calculated, ValueSource? Source);
 
-/// <summary>The sum of one amount over an encounter's lines in one payment system, setting and qualifying APM participant status.</summary>
+/// <summary>The sum of one amount over an encounter's lines in one payment system, setting and qualifying APM participant status, for one payee.</summary>
 /// <param name="Amount">Unavailable when a line is missing or the lines do not add up.</param>
 /// <param name="Subtotals">When it is unavailable, of the lines that do.</param>
 public sealed record Total(string System, string? Setting, AmountKind Kind, Amount Amount, LinesIncluded Lines, IReadOnlyList<Subtotal> Subtotals, IReadOnlyList<Reason> Labels)
 {
     /// <summary>Whether it is for a qualifying APM participant; null when that does not matter (ADJ-10).</summary>
     public bool? Qualifying { get; init; }
+
+    /// <summary>Who is paid it, for lines at a facility with a claim of its own: payments to two payees never add up (PS-04).</summary>
+    public Payee? Payee { get; init; }
 }
 
 public sealed record Subtotal(Amount Amount, DateBasis? DateBasis, Geography Geography, LinesIncluded Lines, IReadOnlyList<Reason> Labels);

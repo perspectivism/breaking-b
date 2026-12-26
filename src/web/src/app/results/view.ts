@@ -215,28 +215,37 @@ export function lineNames(ids: readonly string[]): string {
 }
 
 /**
- * One payment system, with the setting and qualifying APM participant status where they change the amount: its totals
- * and the line estimates under it (RES-06, ADJ-10).
+ * One payment system's payments to one payee, with the setting and qualifying APM participant status where they change
+ * the amount: its totals and the line estimates under it (RES-06, ADJ-10, PS-04).
  */
 export interface Group {
   readonly key: string;
   /** Its place among its payment system's groups, so an answer that swaps one rate for another changes the amounts in place. */
   readonly slot: string;
   readonly system: string;
+  /** Who is paid at a facility with a claim of its own: clinician, facility or supplier; null elsewhere. */
+  readonly payee: string | null;
   readonly setting: string | null;
   readonly qpStatus: string | null;
   readonly totals: ReadonlyMap<string, Total>;
   readonly entries: readonly { readonly line: Line; readonly estimate: Estimate }[];
 }
 
-/** Estimates grouped by payment system, setting and qualifying status, in the order the totals come. */
+/** Estimates grouped by payment system, payee, setting and qualifying status, in the order the totals come. */
 export function groups(lines: readonly Line[], totals: readonly Total[]): Group[] {
-  type Of = { paymentSystem: string; setting?: string | null; qpStatus?: string | null };
-  const key = (of: Of) => `${of.paymentSystem}|${of.setting ?? ''}|${of.qpStatus ?? ''}`;
+  type Of = {
+    paymentSystem: string;
+    payee?: string | null;
+    setting?: string | null;
+    qpStatus?: string | null;
+  };
+  const key = (of: Of) =>
+    [of.paymentSystem, of.payee, of.setting, of.qpStatus].map((v) => v ?? '').join('|');
   const found = new Map<
     string,
     {
       system: string;
+      payee: string | null;
       setting: string | null;
       qpStatus: string | null;
       totals: Map<string, Total>;
@@ -249,6 +258,7 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
     if (!g) {
       g = {
         system: of.paymentSystem,
+        payee: of.payee ?? null,
         setting: of.setting ?? null,
         qpStatus: of.qpStatus ?? null,
         totals: new Map(),
@@ -266,7 +276,11 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
       // Each setting with each status of a payment system has its own group. An estimate belongs with each its line
       // has no estimate for: one for which the setting or status does not matter, or a line whose setting or status
       // was entered, as the totals count it (ADJ-10, PS-04).
-      const system = totals.filter((t) => t.paymentSystem === estimate.paymentSystem);
+      const system = totals.filter(
+        (t) =>
+          t.paymentSystem === estimate.paymentSystem &&
+          (t.payee ?? null) === (estimate.payee ?? null),
+      );
       const own = line.estimates.filter((o) => o.paymentSystem === estimate.paymentSystem);
       const values = (of: (o: Of) => string | null | undefined) => {
         const found = [...new Set(system.map((t) => of(t) ?? null).filter((v) => v !== null))];
@@ -314,13 +328,10 @@ export interface ClaimTotal {
   readonly without: readonly string[];
 }
 
-const facilities: readonly string[] = ['asc', 'opps'];
-const professionals: readonly string[] = ['anesthesia', 'physician-fee-schedule'];
-
 /**
  * The claim's estimated total (WS-09): each line's allowed amount once, across payment systems. Null where there is no
- * one total: a facility and a clinician are paid apart, each on a claim of its own (PS-04); a line that two systems pay
- * has two amounts; and amounts of different dates, or national and local ones, are never added (ENG-09).
+ * one total: a line that two systems pay has two amounts; and amounts of different dates, or national and local ones,
+ * are never added (ENG-09).
  */
 export function claimTotal(lines: readonly Line[], totals: readonly Total[]): ClaimTotal | null {
   const parts = groups(lines, totals);
@@ -329,7 +340,6 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   const places = new Set(estimates.map((e) => e.facts.geographicBasis));
   if (
     lines.some((l) => new Set(l.estimates.map((e) => e.paymentSystem)).size > 1) ||
-    paidApart(lines) ||
     (places.has('national') && places.has('local')) ||
     new Set(
       estimates.map(({ facts: { dateBasis: d } }) => (d.kind === 'referenceDate' ? d.date : '')),
@@ -427,12 +437,118 @@ export function totalMeans(total: ClaimTotal): string {
   return `What Medicare allows for this claim${total.schedules > 1 ? `, from ${String(total.schedules)} fee schedules` : ''}`;
 }
 
-/** Whether a facility and a clinician are both paid for these lines, each on a claim of its own (PS-04). */
-export function paidApart(lines: readonly Line[]): boolean {
-  const systems = lines.flatMap((l) => l.estimates.map((e) => e.paymentSystem));
-  return (
-    systems.some((s) => facilities.includes(s)) && systems.some((s) => professionals.includes(s))
+/** One claim of an estimate: the only one, or one payee's where a facility, a clinician or a supplier is each paid. */
+export interface Claim {
+  readonly key: string;
+  /** "Hospital’s claim"; empty where there is only one claim. */
+  readonly name: string;
+  /** The lines it has a payment for. */
+  readonly lines: readonly string[];
+  readonly groups: readonly Group[];
+  readonly total: ClaimTotal | null;
+}
+
+const payees = ['facility', 'clinician', 'supplier', null];
+
+/**
+ * The claims the lines are paid on (PS-04): one, or, at a facility with a claim of its own, one for each payee, the
+ * facility's first. A line paid to two of them is on both, with each one's amount; their totals are never added.
+ */
+export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[] {
+  const parts = groups(lines, totals);
+  const paid = payees.filter((p) => parts.some((g) => g.payee === p));
+  if (paid.length < 2) {
+    return [
+      {
+        key: '',
+        name: '',
+        lines: lines.map((l) => l.id),
+        groups: parts,
+        total: claimTotal(lines, totals),
+      },
+    ];
+  }
+  return paid.map((payee) => {
+    const own = lines
+      .map((l) => ({ ...l, estimates: l.estimates.filter((e) => (e.payee ?? null) === payee) }))
+      .filter((l) => l.estimates.length > 0);
+    return {
+      key: payee ?? 'other',
+      name: claimName(payee, lines),
+      lines: own.map((l) => l.id),
+      groups: parts.filter((g) => g.payee === payee),
+      total: claimTotal(
+        own,
+        totals.filter((t) => (t.payee ?? null) === payee),
+      ),
+    };
+  });
+}
+
+function claimName(payee: string | null, lines: readonly Line[]): string {
+  switch (payee) {
+    case 'facility':
+      return lines.some((l) => l.input.setting === 'asc')
+        ? 'Surgery center’s claim'
+        : 'Hospital’s claim';
+    case 'clinician':
+      return 'Clinician’s claim';
+    case 'supplier':
+      return 'Another supplier’s claim';
+    default:
+      return 'Other services';
+  }
+}
+
+/** Why the panel has several totals and no sum of them; the estimate says more. */
+export const paidSeparately = 'Medicare pays each one separately, so they are not added together.';
+
+/** Who bills what, for someone new to it: under the totals of several claims (PS-04). */
+export function claimsText(of: readonly Claim[]): string {
+  const who = of.map((c) => billers[c.name] ?? 'another provider');
+  const shared = of.some((c) =>
+    c.lines.some((id) => of.some((o) => o !== c && o.lines.includes(id))),
   );
+  return `${capital(listing(who))} each bill Medicare for their own part and are paid separately, so these totals are not added together.${
+    !shared
+      ? ''
+      : of.length === 2
+        ? ' A line that is paid to both is on both claims.'
+        : ' A line that is paid to more than one of them is on each of their claims.'
+  }`;
+}
+
+const billers: Readonly<Record<string, string>> = {
+  'Another supplier’s claim': 'another supplier',
+  'Clinician’s claim': 'the clinician',
+  'Hospital’s claim': 'the hospital',
+  'Surgery center’s claim': 'the surgery center',
+};
+
+const priceLists: Readonly<Record<string, string>> = {
+  ambulance: 'the ambulance fee schedule',
+  'clinical-lab': 'the laboratory fee schedule',
+  dmepos: 'the equipment and supplies fee schedule',
+  'part-b-drugs': 'the Part B drug prices',
+  'physician-fee-schedule': 'the physician fee schedule',
+  'vaccine-administration': 'the vaccine administration rates',
+};
+
+/**
+ * Why a hospital's amount comes from a price list that is not its own, such as therapy from the physician fee schedule
+ * (OPPS status indicator A); empty for any other group (PS-04).
+ */
+export function hospitalPaidText(group: Group): string {
+  const list = priceLists[group.system];
+  if (group.payee !== 'facility' || !list) {
+    return '';
+  }
+  const several = new Set(group.entries.map((e) => e.line.id)).size > 1;
+  return `Medicare uses ${list} to price ${several ? 'these services' : 'this service'} for hospitals too. The hospital bills ${several ? 'them' : 'it'} and is paid this amount${group.system === 'physician-fee-schedule' ? '; the clinician is not' : ''}.`;
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** "$72.33", or "$72.33 to $105.13". */

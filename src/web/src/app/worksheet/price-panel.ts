@@ -1,9 +1,10 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
   amountText,
-  claimTotal,
+  claims,
   groups,
   lineNames,
+  paidSeparately,
   partial,
   shownValue,
   spanText,
@@ -53,8 +54,20 @@ import { WorksheetStore } from './worksheet-store';
             }
           </div>
         }
-        <!-- Payments that are not one total, such as the facility's beside the clinician's, each with its own amount and
-             two at most, so the panel never covers the claim (PS-04, ENG-09). -->
+        <!-- The hospital's claim beside the clinician's, each with its own total (PS-04). -->
+        @if (apart().length > 0) {
+          @for (c of apart(); track c.key) {
+            <p class="fade">
+              <span class="caption">{{ c.name }}</span>
+              <span class="total small">{{
+                c.total ? spanText(c.total.allowed) : 'No total yet'
+              }}</span>
+            </p>
+          }
+          <p class="caption more">{{ paidSeparately }}</p>
+        }
+        <!-- Payments that are not one total, such as amounts of two dates, each with its own amount and two at most, so the
+             panel never covers the claim (ENG-09). -->
         @for (figure of totals().length > 2 ? [] : totals(); track figure.key) {
           <p class="fade">
             <span class="caption">Medicare allows{{ figure.name ? ', ' + figure.name : '' }}</span>
@@ -75,7 +88,7 @@ import { WorksheetStore } from './worksheet-store';
             <span class="caption more">Each has its own amount below.</span>
           </p>
         }
-        @if (!claim() && totals().length === 0) {
+        @if (!claim() && apart().length === 0 && totals().length === 0) {
           <p class="heading">{{ heading() }}</p>
           <p class="caption progress">{{ progress() }}</p>
         }
@@ -132,21 +145,31 @@ export class PricePanel {
   readonly canceled = output();
 
   protected readonly spanText = spanText;
+  protected readonly paidSeparately = paidSeparately;
   protected readonly totalMeans = totalMeans;
   protected readonly lineNames = lineNames;
 
+  private readonly claims = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    return outcome?.kind === 'priced' ? claims(outcome.result.lines, outcome.result.totals) : [];
+  });
+
   /** The claim's one total, where it has one. */
   protected readonly claim = computed(() => {
-    const outcome = this.store.priced()?.outcome;
-    return outcome?.kind === 'priced'
-      ? claimTotal(outcome.result.lines, outcome.result.totals)
-      : null;
+    const found = this.claims();
+    return found.length === 1 ? found[0].total : null;
+  });
+
+  /** The claims of a facility's patient, one for each payee; none where there is one claim, or none has an amount. */
+  protected readonly apart = computed(() => {
+    const found = this.claims();
+    return found.length > 1 && found.some((c) => c.total) ? found : [];
   });
 
   /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */
   protected readonly totals = computed(() => {
     const outcome = this.store.priced()?.outcome;
-    if (outcome?.kind !== 'priced' || this.claim()) {
+    if (outcome?.kind !== 'priced' || this.claim() || this.apart().length > 0) {
       return [];
     }
     const systems = new Map<string, { value: string; amount: string; partial: boolean }[]>();

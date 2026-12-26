@@ -135,6 +135,25 @@ public sealed class PhysicianSystem : PaymentSystem
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
 
+    /// <summary>
+    /// The clinician, except for a service the OPPS leaves to this fee schedule (status indicator A), such as therapy or a
+    /// screening mammogram, which it pays the hospital for (chapter 4, 10.1 and 10.1.1); the professional component stays
+    /// the clinician's.
+    /// </summary>
+    public override Payee? PayeeOf(LineContext line)
+    {
+        if (base.PayeeOf(line) is null)
+        {
+            return null;
+        }
+
+        var (_, rate, modifier, _) = Find(line);
+        return line.Line.Setting == OppsSystem.Setting && OppsSystem.RowOf(line) is { Indicator: "A" } && !OppsSystem.Pays(line)
+            && modifier is "" or TechnicalComponent && rate?.Pctc is not ("2" or "6" or "8")
+            ? Payee.Facility
+            : Payee.Clinician;
+    }
+
     public override bool Applies(LineContext line)
     {
         var code = line.Line.Code;

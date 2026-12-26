@@ -48,7 +48,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("1", result.GetProperty("bundleId").GetString());
         Assert.Equal("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.", result.GetProperty("note").GetString());
         var estimate = Estimate(result.GetProperty("lines"));
-        Assert.Equal(["amounts", "attention", "bonuses", "checks", "facts", "paymentSystem", "qpStatus", "references", "setting", "trace"], estimate.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["amounts", "attention", "bonuses", "checks", "facts", "payee", "paymentSystem", "qpStatus", "references", "setting", "trace"], estimate.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(JsonValueKind.Null, estimate.GetProperty("trace").ValueKind);
 
         // Deductible unknown: $100.00 allowed; met, Medicare pays 80 percent less 2 percent sequestration.

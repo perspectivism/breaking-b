@@ -534,7 +534,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         // The hospital's estimate answers an 837I line, as the remittance answers the hospital's claim (EDI-02).
         var hospital = line.Fields.Setting == OppsSystem.Setting;
-        var estimates = (priced.Requested?.Estimates ?? []).Where(e => !hospital || e.PaymentSystem != JobLines.Practitioner).ToList();
+        var estimates = (priced.Requested?.Estimates ?? []).Where(e => !hospital || e.Payee != ResultWriter.Clinician).ToList();
         // A known $0 (ENG-09) has no allowed amount, and its Medicare payment is compared against $0 like any amount. A
         // line Medicare never pays apart was not denied: paid nothing, it matches.
         var comparable = priced.Status != "priced" ? [] : estimates.Where(e => Value(e, "allowed") is not null || KnownZero(e)).ToList();

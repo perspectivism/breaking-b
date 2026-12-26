@@ -234,11 +234,19 @@ export class CompareDates {
     if (!c) {
       return [];
     }
-    const systems = [...new Set(c.points.flatMap((p) => p.totals.map((t) => t.paymentSystem)))];
-    return systems.map((system) => ({
-      label: `Allowed amount, ${systemName(system)}`,
+    const totals = c.points.flatMap((p) => p.totals);
+    const kinds = new Map(
+      totals.map((t) => [
+        `${t.paymentSystem}|${t.payee ?? ''}`,
+        [t.paymentSystem, t.payee ?? null],
+      ]),
+    );
+    const several = (system: string | null) =>
+      [...kinds.values()].filter(([s]) => s === system).length > 1;
+    return [...kinds.values()].map(([system, payee]) => ({
+      label: `Allowed amount, ${systemName(system ?? '')}${several(system) && payee ? `, paid to the ${payee}` : ''}`,
       spans: c.points.map((p): Span => {
-        const t = p.totals.find((x) => x.paymentSystem === system);
+        const t = p.totals.find((x) => x.paymentSystem === system && (x.payee ?? null) === payee);
         return { from: p.from, to: p.to, amount: t?.status === 'complete' ? t.allowed : null };
       }),
     }));

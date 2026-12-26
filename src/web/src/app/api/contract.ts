@@ -8643,6 +8643,8 @@ export interface components {
       bonuses?: components['schemas']['BonusBody'][];
       checks: components['schemas']['CheckBody'][];
       facts: components['schemas']['FactsBody'];
+      /** @description At a hospital outpatient department or an ambulatory surgical center, who Medicare pays this to, each on a claim of its own: clinician, facility, or supplier for equipment, or for other items at a surgical center (PS-04). Null in other settings. */
+      payee?: null | string;
       paymentSystem: string;
       /** @description qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount. */
       qpStatus?: null | string;
@@ -9525,6 +9527,8 @@ export interface components {
     };
     PointTotal: {
       allowed: null | string;
+      /** @description clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). */
+      payee?: null | string;
       paymentSystem: string;
       /** @description qp or notQp, when the status changes the amount (ADJ-10). */
       qpStatus?: null | string;
@@ -10421,6 +10425,8 @@ export interface components {
       linesIncluded: string[];
       /** Format: int32 */
       linesTotal: number | string;
+      /** @description At a hospital outpatient department or an ambulatory surgical center, who Medicare pays this to, each on a claim of its own: clinician, facility, or supplier for equipment, or for other items at a surgical center (PS-04). Null in other settings. */
+      payee?: null | string;
       paymentSystem: string;
       /** @description qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount. */
       qpStatus?: null | string;

@@ -62,6 +62,10 @@ public sealed class EquipmentSystem : PaymentSystem
     /// <summary>DMEPOS claims go to a DME MAC, which tests them against the DME supplier MUEs (ENG-10).</summary>
     public override EditSetting? EditSetting => Engine.EditSetting.Supplier;
 
+    // A hospital bills prosthetics, orthotics and take-home dressings (status indicator A) on its own claim (chapter 4,
+    // 10.1; chapter 20, 10); equipment that is not implanted (Y) is a supplier's, billed to a DME MAC.
+    public override Payee? PayeeOf(LineContext line) => OppsSystem.RowOf(line) is { Indicator: "Y" } && base.PayeeOf(line) is not null ? Payee.Supplier : base.PayeeOf(line);
+
     // In a hospital outpatient department, an item the OPPS decides, such as one a comprehensive service packages, is the hospital's.
     public override bool Applies(LineContext line) => !OppsSystem.Pays(line) && (line.Data.Equipment.On(line.Day) is { } release
         ? release.Data.Rates.Items.ContainsKey(line.Line.Code)

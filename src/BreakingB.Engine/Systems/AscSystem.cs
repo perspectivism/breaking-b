@@ -74,6 +74,8 @@ public sealed class AscSystem : PaymentSystem
     public static bool Lists(LineContext line) =>
         line.Data.Asc.On(line.Day) is { } release ? release.Data.Find(line.Line.Code) is not null : line.Data.Asc.Releases.Any(r => r.Data.Find(line.Line.Code) is not null);
 
+    public override Payee? PayeeOf(LineContext line) => line.Line.Setting == Setting ? Payee.Facility : base.PayeeOf(line);
+
     public override bool Applies(LineContext line) => Takes(line);
 
     /// <summary>

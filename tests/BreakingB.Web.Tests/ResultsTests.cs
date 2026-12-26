@@ -763,6 +763,68 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         return page;
     }
 
+    // The visit is paid to both, $100 to the hospital and $60 to the clinician; the drug and the therapy, which comes from
+    // the physician fee schedule, are the hospital's: $100 + $50 + $30. Each claim has its own total, in the panel and with
+    // the estimate, its own lines, and no sum of the two anywhere.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-09")]
+    [Trait("Req", "RES-06")]
+    public async Task The_hospitals_and_the_clinicians_claims_each_have_a_total_and_their_lines(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (Visit, 1), (TestWorld.OutpatientDrug, 2), (TestWorld.Therapy, 3) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.Locator("#price").ClickAsync();
+
+            var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
+            await Expect(panel).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Hospital’s claim\s*\$180\.00\s*Clinician’s claim\s*\$60\.00"));
+            var hospital = page.GetByRole(AriaRole.Region, new() { Name = "Hospital’s claim" });
+            var clinician = page.GetByRole(AriaRole.Region, new() { Name = "Clinician’s claim" });
+            await Expect(hospital).ToContainTextAsync("$180.00");
+            await Expect(clinician).ToContainTextAsync("$60.00");
+            var results = page.Locator("app-estimate-set");
+            await Expect(results).ToContainTextAsync("The hospital and the clinician each bill Medicare for their own part and are paid separately, so these totals are not added together. A line that is paid to both is on both claims.");
+            await Expect(results).Not.ToContainTextAsync("$240.00");
+            await Expect(results).Not.ToContainTextAsync("Estimated total");
+
+            var lines = results.Locator(".on-claim");
+            await Expect(lines).ToHaveCountAsync(2);
+            await Expect(lines.Nth(0)).ToContainTextAsync("Lines 1, 2 and 3");
+            await Expect(lines.Nth(0).Locator(".group")).ToHaveCountAsync(2);
+            await Expect(lines.Nth(0)).ToContainTextAsync("Paid to the hospital");
+            await Expect(lines.Nth(1)).Not.ToContainTextAsync("Paid to the hospital");
+            var therapy = lines.Nth(0).Locator(".group").Filter(new() { HasText = "Physician fee schedule" });
+            await therapy.Locator("summary").First.ClickAsync();
+            await Expect(therapy.GetByText("Medicare uses the physician fee schedule to price this service for hospitals too. The hospital bills it and is paid this amount; the clinician is not.")).ToBeVisibleAsync();
+            await Expect(lines.Nth(1).Locator(".breakdown")).ToContainTextAsync("Line 1");
+            await Expect(lines.Nth(1).Locator("app-line-result")).ToHaveCountAsync(1);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"payees-{width}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // CMS's own file names are long, and a hospital's calculation has the most sources. Every part of it is opened here: it
     // stays inside its card at every width, and on a wide screen it takes the width of the page.
     [Theory]

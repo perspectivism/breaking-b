@@ -551,6 +551,42 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // PS-04: Medicare pays a hospital for therapy from the physician fee schedule, so that estimate answers the hospital's
+    // remittance: $30.00 allowed, and (30 - 6) x 0.98 = $23.52 paid. The clinician's $60.00 for the visit never does.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "RCN-02")]
+    public async Task A_hospitals_therapy_is_compared_with_the_physician_fee_schedule_and_its_visit_with_the_outpatient_rate()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForPayees);
+        try
+        {
+            var client = api.As("owner-reconcile-therapy");
+            var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit), .. Synthetic837.OutpatientLine(2, TestWorld.Therapy)];
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            await AttachAsync(client, location, Synthetic835.File(101.92m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 200m, 101.92m, 26m),
+                .. Synthetic835.Line(TestWorld.Visit, 100m, 78.40m, 100m, [new("PR", "2", 20m), new("CO", "253", 1.60m)]),
+                .. Synthetic835.Line(TestWorld.Therapy, 100m, 23.52m, 30m, [new("CO", "45", 70m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
+            ]));
+            await api.RunJobsAsync();
+
+            var rows = await RowsAsync(client, location);
+            Assert.Equal(2, rows.Count(r => r.GetProperty("kind").GetString() == "matched"));
+            Assert.All(rows, r => Assert.Equal("matches_estimate", Status(r)));
+            Assert.Equal(["opps", "physician-fee-schedule"], rows.Select(r => Assert.Single(r.GetProperty("comparisons").EnumerateArray()).GetProperty("paymentSystem").GetString()).Order());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // A place of service, 18 (place of employment), that chapter 12 (20.4.2) lists for neither the facility nor the non-facility rate.
     private const string WorkSite = "18";
 

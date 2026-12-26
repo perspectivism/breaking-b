@@ -86,6 +86,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         {
             System = draft.System.Id,
             Setting = draft.Setting,
+            Payee = draft.System.PayeeOf(draft.Line),
             Qualifying = draft.Qualifying,
             Amounts = amounts,
             Facts = new EstimateFacts

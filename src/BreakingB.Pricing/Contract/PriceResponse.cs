@@ -107,6 +107,9 @@ public sealed record EstimateBody
 
     public string? Setting { get; init; }
 
+    [Description("At a hospital outpatient department or an ambulatory surgical center, who Medicare pays this to, each on a claim of its own: clinician, facility, or supplier for equipment, or for other items at a surgical center (PS-04). Null in other settings.")]
+    public string? Payee { get; init; }
+
     [Description("qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.")]
     public string? QpStatus { get; init; }
 
@@ -337,6 +340,9 @@ public sealed record TotalBody
     public required string PaymentSystem { get; init; }
 
     public string? Setting { get; init; }
+
+    [Description("At a hospital outpatient department or an ambulatory surgical center, who Medicare pays this to, each on a claim of its own: clinician, facility, or supplier for equipment, or for other items at a surgical center (PS-04). Null in other settings.")]
+    public string? Payee { get; init; }
 
     [Description("qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.")]
     public string? QpStatus { get; init; }

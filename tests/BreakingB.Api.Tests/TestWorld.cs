@@ -173,6 +173,49 @@ public static class TestWorld
             .ToFrozenDictionary(z => z, z => (IReadOnlyList<ZctaCounty>)[new ZctaCounty(County, Row("zcta_county", 1))]), Always),
     };
 
+    /// <summary>A therapy service the OPPS leaves to the physician fee schedule, status indicator A (synthetic).</summary>
+    public const string Therapy = "G0283";
+
+    /// <summary>
+    /// <see cref="ForInpatientOnly"/> where the hospital and the clinician are each paid (PS-04): <see cref="Visit"/> is
+    /// $100.00 to the hospital and $60.00 to the clinician, and <see cref="Therapy"/> is $30.00 to the hospital.
+    /// </summary>
+    public static readonly Snapshot ForPayees = ForInpatientOnly with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet([Code(Visit), Code(OutpatientDrug), Code(Therapy)], Modifiers.Select(m => Code(m))), Always),
+        Opps = Dataset("opps", new OppsRelease(new Dictionary<string, OppsRate>
+        {
+            [OutpatientDrug] = new("G", "9002", 50, null, 10, null, Row("rate_opps", 3)),
+            [Therapy] = new("A", null, null, null, null, null, Row("rate_opps", 2)),
+            [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)),
+        }.ToFrozenDictionary()), Always),
+        Physician = Dataset("physician-fee-schedule", new PhysicianRelease([(Visit, "", Work(2)), (Therapy, "", Work(1))], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]), Always),
+    };
+
+    // A made-up service of so many relative value units of work, at $30.00 each.
+    private static PhysicianRate Work(decimal units) => new()
+    {
+        Status = "A",
+        Work = units,
+        PeNonfacility = 0,
+        NonfacilityNa = false,
+        PeFacility = 0,
+        FacilityNa = false,
+        Malpractice = 0,
+        Pctc = "0",
+        GlobalDays = "XXX",
+        MultipleProcedure = "0",
+        Bilateral = "0",
+        Assistant = "0",
+        CoSurgeons = "0",
+        Team = "0",
+        ImagingFamily = "99",
+        ConversionFactor = 30,
+        Opps = new OppsValues(0, 0, 0),
+        Row = Row("rate_pfs", 1),
+    };
+
     /// <summary>A device whose OPPS payment is packaged, status indicator N: a known $0 Medicare payment (synthetic).</summary>
     public const string Packaged = "C1889";
 

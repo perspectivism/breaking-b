@@ -1092,7 +1092,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
         var requested = JsonSerializer.Deserialize<LineBodyResult>(line.GetProperty("requested").GetRawText(), ApiFactory.Json)!;
         var hospital = Assert.Single(requested.Estimates);
-        var practitioner = hospital with { PaymentSystem = Bulk.Pricing.JobLines.Practitioner };
+        var practitioner = hospital with { PaymentSystem = "physician-fee-schedule", Payee = ResultWriter.Clinician };
         var reason = ResultWriter.Reason(Reason.LinkedUnavailable(["2"]));
 
         var withheld = Bulk.Pricing.JobLines.WithholdHospital(requested with { Estimates = [hospital, practitioner] }, reason);
@@ -1100,6 +1100,10 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.All(withheld.Estimates[0].Amounts.Values, a => Assert.Equal(("unavailable", null, reason), (a.Status, a.Value, a.Reason)));
         Assert.Equal("opps", withheld.Estimates[0].PaymentSystem);
         Assert.Same(practitioner, withheld.Estimates[1]);
+
+        // The line's row and the job's totals show what the hospital is paid, whichever estimate comes first (PS-04).
+        Assert.Equal("facility", hospital.Payee);
+        Assert.Same(hospital, Bulk.Pricing.JobLines.Shown([practitioner, hospital]));
 
         var alone = Bulk.Pricing.JobLines.WithholdHospital(requested, reason);
         Assert.Equal(reason, alone.Unavailable);

@@ -1,6 +1,6 @@
 # Ambulatory surgical center payment system (PS-ASC)
 
-How Medicare Part B pays ambulatory surgical centers (ASCs) for their facility services, and how Breaking B prices it. The ASC's payment is separate from the physician's: an ASC line gets both estimates, side by side, never added ([PS-04](../../specs/02-application/spec.md#4-payment-systems), [decision 0038](../adr/0038-asc-pricing.md)).
+How Medicare Part B pays ambulatory surgical centers (ASCs) for their facility services, and how Breaking B prices it. The ASC's payment is separate from the physician's: an ASC line gets both estimates, each on its own claim with its own total, never added ([PS-04](../../specs/02-application/spec.md#4-payment-systems), [decision 0038](../adr/0038-asc-pricing.md)).
 
 ## Contents
 

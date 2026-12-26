@@ -163,6 +163,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     {
         PaymentSystem = total.System,
         Setting = total.Setting,
+        Payee = PayeeName(total.Payee),
         QpStatus = QpStatus(total.Qualifying),
         Amount = Kind(total.Kind),
         Value = Amount(total.Amount),
@@ -178,6 +179,18 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             [.. s.Labels.Select(Reason)]))],
         Labels = [.. total.Labels.Select(Reason)],
     };
+
+    /// <summary>How the API names who is paid (PS-04).</summary>
+    public static string? PayeeName(Payee? payee) => payee switch
+    {
+        Payee.Clinician => Clinician,
+        Payee.Facility => "facility",
+        Payee.Supplier => "supplier",
+        _ => null,
+    };
+
+    /// <summary>What <see cref="PayeeName"/> calls the clinician.</summary>
+    public const string Clinician = "clinician";
 
     /// <summary>How the API names a qualifying APM participant status (ADJ-10).</summary>
     public static string? QpStatus(bool? qualifying) => qualifying switch
@@ -221,6 +234,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     {
         PaymentSystem = estimate.System,
         Setting = estimate.Setting,
+        Payee = PayeeName(estimate.Payee),
         QpStatus = QpStatus(estimate.Qualifying),
         Amounts = estimate.Amounts.OrderBy(a => a.Key).ToDictionary(a => Kind(a.Key), a => Amount(a.Value)),
         Facts = new FactsBody
