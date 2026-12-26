@@ -120,6 +120,9 @@ public sealed class AnesthesiaFactors(IEnumerable<(string Contractor, string Loc
 {
     private readonly FrozenDictionary<(string, string), AnesthesiaFactor> _factors = factors.ToFrozenDictionary(f => (f.Contractor, f.Locality), f => f.Factor);
 
+    /// <summary>Whether the year has separate factors for qualifying APM participants.</summary>
+    public bool HasQualifying { get; } = factors.Any(f => f.Factor.Qualifying is not null);
+
     public AnesthesiaFactor? Find(Place place) => _factors.GetValueOrDefault((place.Contractor, place.Locality));
 }
 

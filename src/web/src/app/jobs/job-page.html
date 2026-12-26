@@ -1,5 +1,5 @@
 <app-leave [unsaved]="unsaved()" />
-<p><a routerLink="/jobs">All jobs</a></p>
+<p class="screen-only"><a routerLink="/jobs">All jobs</a></p>
 <h1 id="job-title" tabindex="-1">
   {{ missing() ? "Job not found" : checking() ? "Payment check" : "Bulk job" }}
 </h1>
@@ -844,13 +844,15 @@
             </tbody>
           </table>
         </div>
-        <div class="actions">
-          <button type="button" [disabled]="pageNumber() === 1" (click)="previousPage()">
-            Previous page
-          </button>
-          <span>Page {{ pageNumber() }}</span>
-          <button type="button" [disabled]="!next()" (click)="nextPage()">Next page</button>
-        </div>
+        @if (pageNumber() > 1 || next()) {
+          <div class="actions">
+            <button type="button" [disabled]="pageNumber() === 1" (click)="previousPage()">
+              Previous page
+            </button>
+            <span>{{ position() }}</span>
+            <button type="button" [disabled]="!next()" (click)="nextPage()">Next page</button>
+          </div>
+        }
       }
     }
     @default {

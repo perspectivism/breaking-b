@@ -8203,7 +8203,7 @@
               "null",
               "string"
             ],
-            "description": "For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.",
+            "description": "For a replaced copy, the day its publisher published the newer one, or Breaking B first saw it where the publisher gives no day: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.",
             "format": "date"
           }
         }
@@ -11546,7 +11546,8 @@
       "JobResultsBody": {
         "required": [
           "lines",
-          "next"
+          "next",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -11562,6 +11563,16 @@
               "string"
             ],
             "description": "Send as after for the next page; null on the last."
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "How many lines match the filters, on every page together. Given with the first page; null with the others.",
+            "format": "int64"
           }
         }
       },
@@ -15085,7 +15096,8 @@
           "items",
           "pairs",
           "altered",
-          "fromNoPart"
+          "fromNoPart",
+          "withoutCpt"
         ],
         "type": "object",
         "properties": {
@@ -15130,6 +15142,10 @@
           "fromNoPart": {
             "type": "boolean",
             "description": "Whether this file was the last of several parts to come, so that what is gone is in none of them."
+          },
+          "withoutCpt": {
+            "type": "boolean",
+            "description": "Whether CPT codes are among them: they are counted and not named, since this caller is not shown them (CPT-10)."
           }
         }
       },

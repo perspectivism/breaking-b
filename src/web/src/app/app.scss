@@ -78,6 +78,14 @@ main:focus {
   outline: none;
 }
 
+// On paper that height would put the footer on a sheet of its own.
+@media print {
+  :host,
+  main {
+    min-height: 0;
+  }
+}
+
 // Where one row does not hold them, the name and the tools share the first, and the screens have the second.
 @media (width < 73rem) {
   .brand {

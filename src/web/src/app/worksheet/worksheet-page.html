@@ -70,16 +70,19 @@
                     : "Where the service is given."
                 }}</span>
               }
-              <button
-                type="button"
-                class="link hint"
-                [attr.aria-disabled]="locked()"
-                (click)="useNational(!store.national())"
-              >
-                {{
-                  store.national() ? "Use a ZIP code instead" : "No ZIP code? Use national rates"
-                }}
-              </button>
+              <!-- Not beside a ZIP code being typed: it would go as the lookup starts, with the keyboard on it. -->
+              @if (store.national() || worksheet().zip === "") {
+                <button
+                  type="button"
+                  class="link hint"
+                  [attr.aria-disabled]="locked()"
+                  (click)="useNational(!store.national())"
+                >
+                  {{
+                    store.national() ? "Use a ZIP code instead" : "No ZIP code? Use national rates"
+                  }}
+                </button>
+              }
             }
             <div id="zip-where" aria-live="polite">
               @switch (located().kind) {

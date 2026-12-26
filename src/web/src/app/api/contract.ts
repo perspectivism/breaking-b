@@ -8033,7 +8033,7 @@ export interface components {
       to: null | string;
       /**
        * Format: date
-       * @description For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.
+       * @description For a replaced copy, the day its publisher published the newer one, or Breaking B first saw it where the publisher gives no day: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.
        */
       usedBefore?: null | string;
     };
@@ -8997,6 +8997,11 @@ export interface components {
       lines: components['schemas']['JobLineResult'][];
       /** @description Send as after for the next page; null on the last. */
       next: null | string;
+      /**
+       * Format: int64
+       * @description How many lines match the filters, on every page together. Given with the first page; null with the others.
+       */
+      total: null | number | string;
     };
     JobReviewBody: {
       /** @description Claims to change, each with the lines whose fields replace the stored ones. */
@@ -9975,6 +9980,8 @@ export interface components {
       of: number | string;
       /** @description Whether pairs of codes are counted, each once however many rows it has, and gone only when none of its rows is left. */
       pairs: boolean;
+      /** @description Whether CPT codes are among them: they are counted and not named, since this caller is not shown them (CPT-10). */
+      withoutCpt: boolean;
     };
     ReportedAdjustment: {
       amount: string;

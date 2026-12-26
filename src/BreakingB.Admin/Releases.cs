@@ -66,7 +66,7 @@ public sealed record AdminRelease(
     [property: Description("What went wrong, in a sentence, while the release is held; null otherwise.")] string? HeldDetail = null,
     [property: Description("Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do.")] bool Queued = false,
     [property: Description("When a newer copy of the same file took every date of this one, while that copy is in use: estimates use the newer one then. Null otherwise.")] DateTimeOffset? ReplacedAt = null,
-    [property: Description("For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.")] DateOnly? UsedBefore = null);
+    [property: Description("For a replaced copy, the day its publisher published the newer one, or Breaking B first saw it where the publisher gives no day: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file.")] DateOnly? UsedBefore = null);
 
 /// <summary>A held release whose file layout is not one Breaking B reads, with what differs.</summary>
 public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);

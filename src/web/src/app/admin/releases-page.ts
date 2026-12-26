@@ -741,6 +741,8 @@ export class ReleasesPage {
           (names === '' ? '.' : `: ${names}${more > 0 ? `; and ${whole.format(more)} more` : ''}.`),
       altered > 0 &&
         `${whole.format(altered)} ${count > 0 ? (altered === 1 ? 'other pair' : 'other pairs') : of} ${altered === 1 ? 'was' : 'were'} there but changed, such as with an end date.`,
+      gone.withoutCpt &&
+        'CPT codes among them are listed once the CPT license is accepted for this app.',
     ].filter((part) => part !== false);
     return `${day ? `When this file was loaded on ${day}, ` : ''}${parts.join(' ')}`;
   }

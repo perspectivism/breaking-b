@@ -7,9 +7,10 @@ import { GlossaryService, anchor } from '../core/glossary';
   styleUrl: './glossary.scss',
   template: `
     <h1>Glossary</h1>
-    <label for="glossary-search">Search the glossary</label>
+    <label for="glossary-search" [class.screen-only]="query() === ''">Search the glossary</label>
     <input
       id="glossary-search"
+      [class.screen-only]="query() === ''"
       type="search"
       autocomplete="off"
       [value]="query()"

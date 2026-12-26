@@ -695,7 +695,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         {
             ContentType = "application/json",
             Body = """
-                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"],"pairs":PART,"altered":PART2,"fromNoPart":PART},"largest":[
+                {"comparedWith":"2027 Synthetic","comparedWithLater":false,"removed":{"count":12,"of":40,"items":["A0426, contractor 00001, locality 01","A0432, contractor 00001, locality 01"],"pairs":PART,"altered":PART2,"withoutCpt":PART,"fromNoPart":PART},"largest":[
                   {"item":"A0430, contractor 00001, locality 01","description":"Synthetic air transport","amount":"Rural","before":"1200.00","now":"5400.50"},
                   {"item":"A0428, contractor 00001, locality 01","description":"Synthetic ground transport","amount":"Urban","before":"250.00","now":"80.00"}],
                  "withoutCpt":true,"page":"https://www.cms.gov/a"}
@@ -719,7 +719,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(row.GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$1,200.00", "$5,400.50"]);
         await Expect(release.Locator("caption")).ToHaveTextAsync(copy ? "Biggest changes since the earlier copy of this file" : "Biggest changes since 2027 Synthetic");
         await Expect(release).ToContainTextAsync("CPT codes changed as much too.");
-        await Expect(release).ToContainTextAsync(new Regex($"When this file was loaded on \\d{{4}}-\\d\\d-\\d\\d, 12 of the 40 {(part ? "code pairs" : "items")} {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more\\.{(part ? " 3 other pairs were there but changed, such as with an end date\\." : "")}"));
+        await Expect(release).ToContainTextAsync(new Regex($"When this file was loaded on \\d{{4}}-\\d\\d-\\d\\d, 12 of the 40 {(part ? "code pairs" : "items")} {said}: A0426, contractor 00001, locality 01; A0432, contractor 00001, locality 01; and 10 more\\.{(part ? " 3 other pairs were there but changed, such as with an end date\\. CPT codes among them are listed once the CPT license is accepted for this app\\." : "")}"));
         Assert.False(await page.OverflowsAsync(), $"The page scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());

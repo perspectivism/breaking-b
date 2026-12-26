@@ -357,6 +357,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var amounts = lines.Locator("td[data-label='Allowed']");
         await Expect(amounts).ToHaveCountAsync(10);
         await Expect(amounts.First).ToHaveTextAsync("$3,000.00");
+        // Which lines these are, on paper too, where the others are not.
+        await PrintedAsync(page, "print-job-paged", ["1 to 10 of 12 lines"], [lines], []);
         var names = lines.GetByRole(AriaRole.Columnheader);
         foreach (var width in new[] { 768, 1024, 1280, 1920 })
         {
@@ -406,6 +408,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.True(await lines.EvaluateAsync<double>("r => r.scrollTop") > 100);
         await page.GetByRole(AriaRole.Button, new() { Name = "Next page" }).PressAsync("Enter");
         await Expect(amounts).ToHaveCountAsync(2);
+        await Expect(page.GetByText("11 to 12 of 12 lines", new() { Exact = true })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Previous page" }).PressAsync("Enter");
         await Expect(amounts).ToHaveCountAsync(10);
         await lines.EvaluateAsync("r => r.scrollTo(0, r.scrollHeight)");
@@ -786,7 +789,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await web.RunJobsAsync();
         await page.ReloadAsync();
         var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
-        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("2 of 2 lines compared.");
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("2 of the 2 lines compared match.");
         await Expect(page.Locator("#job-summary")).ToBeVisibleAsync();
         Assert.True(await page.EvaluateAsync<bool>("() => document.getElementById('job-reconciliation').getBoundingClientRect().top < document.getElementById('job-summary').getBoundingClientRect().top"));
         await page.GetByRole(AriaRole.Link, new() { Name = "All jobs" }).ClickAsync();
@@ -819,11 +822,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var claims = Synthetic837.File(
             [.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug)]);
         var remittance = Synthetic835.File(
-            43.12m,
+            40m,
             [
                 .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
                 .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
-            ]);
+            ],
+            [Synthetic835.ProviderAdjustment("WO", 3.12m)]);
         await CheckPaymentAsync(
             page,
             new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
@@ -831,7 +835,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Waiting to compare");
         var files = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Attached 835 files" });
-        await Expect(files).ToContainTextAsync("$43.12");
+        await Expect(files).ToContainTextAsync("$40.00");
 
         await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
         await web.RunJobsAsync();
@@ -844,14 +848,17 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         // What the report comes to: half matches, $24.50 - $19.60 = $4.90 less was paid, and nothing more or denied.
         var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
         await Expect(matches).ToContainTextAsync("50%");
-        await Expect(matches).ToContainTextAsync("1 of 2 lines compared.");
+        await Expect(matches).ToContainTextAsync("1 of the 2 lines compared matches.");
         var under = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false });
         await Expect(under).ToContainTextAsync("$4.90");
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Medicare allowed $25.00 for this service, $5.00 less than the estimated $30.00.");
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).Not.ToContainTextAsync("Medicare allowed");
         await Expect(reconciliation).ToContainTextAsync("No line was paid more than estimated.");
         await Expect(reconciliation.GetByRole(AriaRole.Button, new() { Name = "Denied", Exact = false })).ToHaveCountAsync(0);
-        await PrintedAsync(page, "print-check", ["50%", "$4.90"], [matches, under, rows], [page.GetByText("Deletes the job's inputs", new() { Exact = false }), reconciliation.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), reconciliation.GetByText("Compare with the rates of an earlier day")]);
+        // What Medicare took back apart from any claim is folded on the screen and said on paper.
+        var apart = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Provider-level adjustments" });
+        await Expect(apart).ToBeHiddenAsync();
+        await PrintedAsync(page, "print-check", ["50%", "$4.90", "1 provider-level adjustment", "$3.12"], [matches, under, rows, reconciliation.Locator(".apart")], [page.GetByText("Deletes the job's inputs", new() { Exact = false }), reconciliation.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), reconciliation.GetByText("Compare with the rates of an earlier day")]);
 
         // The largest difference comes first, whichever claim it is on.
         await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("TESTCLAIM2");
@@ -891,8 +898,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await web.RunJobsAsync();
         await page.ReloadAsync();
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
-        await reconciliation.GetByText("1 835 file, no provider-level adjustments").ClickAsync();
-        await Expect(files).ToContainTextAsync("$43.12");
+        await reconciliation.GetByText("1 835 file, 1 provider-level adjustment").ClickAsync();
+        await Expect(files).ToContainTextAsync("$40.00");
     }
 
     // RCN-05: a long report is paged, the most money to check on its first page, with its columns in view on a desktop

@@ -567,7 +567,9 @@ public static class JobEndpoints
         var (rows, more) = Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, flaggedFirst: true, levelOne), size);
         var next = more ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
         var lines = await new LineDescriptions(connection, levelOne).AddAsync([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))]);
-        return TypedResults.Ok(new JobResultsBody(lines, next));
+        // Every page has the same number, and counting reads every line of the job, so the first page says it.
+        long? total = cursor is not null ? null : more ? await JobStore.CountResultsAsync(connection, id, status, flagged, reason, levelOne) : rows.Count;
+        return TypedResults.Ok(new JobResultsBody(lines, next, total));
     }
 
     private static async Task<IResult> SummaryCsvAsync(Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock)
@@ -733,4 +735,5 @@ public sealed record JobInputLine(
 
 public sealed record JobResultsBody(
     IReadOnlyList<JobLineResult> Lines,
-    [property: Description("Send as after for the next page; null on the last.")] string? Next);
+    [property: Description("Send as after for the next page; null on the last.")] string? Next,
+    [property: Description("How many lines match the filters, on every page together. Given with the first page; null with the others.")] long? Total);

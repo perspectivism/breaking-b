@@ -142,7 +142,7 @@ describe('reconciliation view', () => {
         status: 'matches_estimate',
         lines: 184,
         figure: '92%',
-        details: ['184 of 200 lines compared.'],
+        details: ['184 of the 200 lines compared match.'],
       },
       {
         status: 'potential_underpayment',

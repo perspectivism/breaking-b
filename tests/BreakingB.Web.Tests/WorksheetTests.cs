@@ -791,7 +791,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
         release.SetResult();
         await page.WaitForTimeoutAsync(500);
-        await Expect(page.GetByText("Add a line and choose Price to see the estimate.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Choose Price claim to see the estimate.")).ToBeVisibleAsync();
         await Expect(page.Locator("#estimate-heading")).Not.ToBeFocusedAsync();
     }
 
@@ -2009,6 +2009,27 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         // The next claim asks for its ZIP code again.
         await page.GetByRole(AriaRole.Button, new() { Name = "New claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "No ZIP code? Use national rates" })).ToBeVisibleAsync();
+    }
+
+    // National rates are for want of a ZIP code: beside one being typed the button would vanish as the lookup starts, and take the
+    // keyboard with it (WS-01, A11Y-01).
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "A11Y-01")]
+    public async Task Tab_right_after_a_ZIP_code_goes_to_the_next_field()
+    {
+        var page = await OpenAsync();
+        var zip = page.GetByLabel("ZIP code");
+        var national = page.GetByRole(AriaRole.Button, new() { Name = "No ZIP code? Use national rates" });
+        await Expect(national).ToBeVisibleAsync();
+        await zip.FocusAsync();
+        await page.Keyboard.TypeAsync(Zip);
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(page.Locator("#setting")).ToBeFocusedAsync();
+        await Expect(page.GetByText($"State {State}", new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(page.Locator("#setting")).ToBeFocusedAsync();
+        await zip.FillAsync("");
+        await Expect(national).ToBeVisibleAsync();
     }
 
     // The ZIP code field is described by its resting hint, outside the live region (WS-06).

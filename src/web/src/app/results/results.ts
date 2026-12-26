@@ -355,7 +355,13 @@ import { bringIntoView } from '../shared/bring-into-view';
           <p class="note">{{ r.note }}</p>
         }
       } @else {
-        <p class="empty">Add a line and choose Price to see the estimate.</p>
+        <p class="empty">
+          {{
+            store.worksheet().lines.length > 0
+              ? 'Choose Price claim to see the estimate.'
+              : 'Add a line, then choose Price claim to see the estimate.'
+          }}
+        </p>
       }
     </section>
   `,

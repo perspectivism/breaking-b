@@ -223,7 +223,8 @@ public sealed class AnesthesiaSystem : PaymentSystem
             : new InputNeed("units", true, "The anesthesia time in minutes; Medicare counts a time unit for each 15.", []) { Rule = TimeUnits };
         yield return new InputNeed("participation", false, "Only payment to a provider who participates is implemented for anesthesia.", ["participating"]) { Rule = Formula };
 
-        if (line.Line.Qualifying is null && Qualifying(line).Count > 1)
+        // Asked with the first answers, before a location picks the factor.
+        if (line.Line.Qualifying is null && (Factor(line) is { } factor ? factor.Qualifying is not null : line.Data.Anesthesia.On(line.Day)?.Data.HasQualifying == true))
         {
             yield return new InputNeed("qpStatus", false, "Qualifying Alternative Payment Model participants have a different anesthesia conversion factor.", ["qp", "notQp"]) { Rule = QualifyingRule };
         }

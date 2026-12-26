@@ -5752,7 +5752,8 @@ Response `200`:
       "bundleId": "1"
     }
   ],
-  "next": "0.1.1"
+  "next": "0.1.1",
+  "total": 2
 }
 ```
 
@@ -6547,7 +6548,7 @@ One report row per line as newline-delimited JSON, with each estimate's steps wh
 | `heldDetail` | string |  | What went wrong, in a sentence, while the release is held; null otherwise. |
 | `queued` | boolean |  | Whether a held release waits its turn: Breaking B checks it again by itself, as after a license is accepted, and an Admin has nothing to do. |
 | `replacedAt` | string (date-time) |  | When a newer copy of the same file took every date of this one, while that copy is in use: estimates use the newer one then. Null otherwise. |
-| `usedBefore` | string (date) |  | For a replaced copy, the day its publisher published the newer one: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file. |
+| `usedBefore` | string (date) |  | For a replaced copy, the day its publisher published the newer one, or Breaking B first saw it where the publisher gives no day: an estimate priced as published before that day still uses this copy. Null when no estimate does, as when both are the same file. |
 
 ### AdminStatus
 
@@ -7414,6 +7415,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `lines` | [JobLineResult](#joblineresult)[] | yes |  |
 | `next` | string | yes | Send as after for the next page; null on the last. |
+| `total` | integer | yes | How many lines match the filters, on every page together. Given with the first page; null with the others. |
 
 ### JobReviewBody
 
@@ -8284,6 +8286,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `pairs` | boolean | yes | Whether pairs of codes are counted, each once however many rows it has, and gone only when none of its rows is left. |
 | `altered` | integer | yes | How many pairs of codes are still there but not as they were, such as with a deletion date or another modifier indicator; 0 when rows are counted. |
 | `fromNoPart` | boolean | yes | Whether this file was the last of several parts to come, so that what is gone is in none of them. |
+| `withoutCpt` | boolean | yes | Whether CPT codes are among them: they are counted and not named, since this caller is not shown them (CPT-10). |
 
 ### ReportedAdjustment
 

@@ -1516,6 +1516,8 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         while (next is not null)
         {
             var page = await (await client.Get(next)).JsonAsync();
+            // How many there are in all comes with the first page.
+            Assert.Equal(pages == 0 ? "3" : "null", page.GetProperty("total").GetRawText());
             seen.AddRange(page.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("claim").GetInt32()));
             next = page.GetProperty("next").GetString() is { } after ? $"{location}/results?count=1&after={after}" : null;
             pages++;
@@ -1523,6 +1525,13 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
         Assert.Equal(3, pages);
         Assert.Equal([3, 1, 2], seen);
+
+        // Of those a filter leaves, also when they all fit.
+        foreach (var (filter, count) in new[] { ("status=priced&count=1", 2), ("flagged=true", 1), ("status=priced&flagged=true", 0), ("count=3", 3) })
+        {
+            Assert.Equal(count, (await (await client.Get($"{location}/results?{filter}")).JsonAsync()).GetProperty("total").GetInt32());
+        }
+
         Assert.Equal(HttpStatusCode.BadRequest, (await client.Get(location + "/results?after=TESTVALUE")).StatusCode);
     }
 

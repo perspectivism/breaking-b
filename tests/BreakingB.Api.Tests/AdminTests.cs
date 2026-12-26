@@ -717,11 +717,17 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await connection.ExecuteAsync(
             """
             INSERT INTO release.validation_result (release_id, check_name, passed, detail, severity) VALUES (@second, 'rate_drug: rows', true, 'Synthetic.', 'critical');
-            DELETE FROM ref.rate_drug WHERE release_id = @second AND (code IN ('J9001', 'J9002') OR code = @dental);
+            DELETE FROM ref.rate_drug WHERE release_id = @second AND (code IN ('J9001', 'J9002', @levelOne) OR code = @dental);
             """,
-            new { second, dental });
+            new { second, dental, levelOne = Code(1) });
         var removed = (await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"))).GetProperty("removed");
-        Assert.Equal((2, 14, "J9001,J9002"), (removed.GetProperty("count").GetInt32(), removed.GetProperty("of").GetInt32(), string.Join(',', removed.GetProperty("items").EnumerateArray().Select(i => i.GetString()))));
+        string Named() => string.Join(',', removed.GetProperty("items").EnumerateArray().Select(i => i.GetString()));
+        Assert.Equal((3, 14, $"{Code(1)},J9001,J9002", false), (removed.GetProperty("count").GetInt32(), removed.GetProperty("of").GetInt32(), Named(), removed.GetProperty("withoutCpt").GetBoolean()));
+
+        // A CPT code the web app does not show is counted, and said to be among them.
+        await Ok(await Put("/cpt/channels", new { web = false }));
+        removed = (await Ok(await _admin.Get($"{Admin}/releases/{second}/changes"))).GetProperty("removed");
+        Assert.Equal((3, "J9001,J9002", true), (removed.GetProperty("count").GetInt32(), Named(), removed.GetProperty("withoutCpt").GetBoolean()));
         Assert.True((await Ok(await _admin.Get($"{Admin}/releases/{first}/changes"))).GetProperty("comparedWithLater").GetBoolean());
 
         // One that is not in use has none to show, and only an Admin may ask.

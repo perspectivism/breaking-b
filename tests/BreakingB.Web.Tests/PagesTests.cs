@@ -75,6 +75,11 @@ public sealed class PagesTests(WebApp web) : IClassFixture<WebApp>
         // A source reads as a sentence does: its section, a space, then when it was read.
         Assert.All(await page.Locator(".sources li").AllInnerTextsAsync(), s => Assert.Matches(@"\S \(retrieved \d{4}-\d\d-\d\d\)$", s));
         Assert.DoesNotContain(await page.Locator(".sources li").AllInnerTextsAsync(), s => s.Contains(" ,", StringComparison.Ordinal));
+        // On paper the empty search box says nothing, and the footer takes no sheet of its own.
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        await Expect(page.GetByLabel("Search the glossary")).ToBeHiddenAsync();
+        Assert.Equal("0px", await page.Locator("main").EvaluateAsync<string>("e => getComputedStyle(e).minHeight"));
+        await page.EmulateMediaAsync(new() { Media = Media.Screen });
         await page.GetByLabel("Search the glossary").FillAsync("sequestration");
         await Expect(page.Locator(".entry")).ToHaveCountAsync(1);
         await Expect(page.Locator("#sequestration")).ToContainTextAsync("Sequestration");

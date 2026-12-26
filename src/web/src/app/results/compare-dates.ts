@@ -25,7 +25,7 @@ type State =
   imports: [Status, StepChart],
   styleUrl: './compare-dates.scss',
   template: `
-    <form (submit)="$event.preventDefault(); compare()">
+    <form [class.screen-only]="comparison() === null" (submit)="$event.preventDefault(); compare()">
       <fieldset>
         <legend>Compare</legend>
         <label>

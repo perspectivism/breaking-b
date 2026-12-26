@@ -224,7 +224,7 @@ internal static class Validation
             {
                 var ofFile = Findings.ForRows(missing[id], size, bounds.RowChangePercent, later);
                 severity = Findings.Worse(severity, ofFile);
-                cut += ofFile == Findings.Info || (missing[id], size) == (removed, before) ? "" : string.Create(CultureInfo.InvariantCulture, $" No file has {missing[id]:N0} of the {size:N0} in {name}.");
+                cut += ofFile == Findings.Info || (size == before && counts.Count(c => c.Before > 0) == 1) ? "" : string.Create(CultureInfo.InvariantCulture, $" No file has {missing[id]:N0} of the {size:N0} in {name}.");
             }
         }
 
@@ -274,6 +274,8 @@ internal static class Validation
 
     // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;
     // as text, so the join stays one PostgreSQL can hash or merge.
-    internal static string Same(LoadTarget target, string n = "n") => string.Join(" AND ", target.Columns.Where(c => c is { Key: true, Window: false }).Select(c =>
+    internal static string Same(LoadTarget target, string n = "n") => Same(target.Columns.Where(c => c is { Key: true, Window: false }), n);
+
+    internal static string Same(IEnumerable<TargetColumn> columns, string n = "n") => string.Join(" AND ", columns.Select(c =>
         c.Optional ? $"coalesce({n}.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"{n}.{c.Name} = o.{c.Name}"));
 }

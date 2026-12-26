@@ -332,6 +332,22 @@ public sealed class AnesthesiaTests
         Assert.False(engine.Inputs(Line("1", Anesthesia, on: Day) with { Modifiers = ["AD"] }, World).Inputs.Single(n => n.Input == "units").Required);
     }
 
+    // Asked with the first answers, as for the physician fee schedule: before the ZIP code picks the factor.
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "anesthesia.qualifying")]
+    public void It_asks_about_a_qualifying_participant_where_the_year_has_a_factor_for_one()
+    {
+        var line = Case(60, "AA") with { Qualifying = null };
+        bool Asks(LineRequest asked) => new PricingEngine([new AnesthesiaSystem()]).Inputs(asked, World).Inputs.Any(n => n.Input == "qpStatus");
+        Assert.True(Asks(line));
+        Assert.True(Asks(line with { Zip = null }));
+        Assert.False(Asks(line with { Zip = null, Qualifying = true }));
+        Assert.False(Asks(line with { DateOfService = On("2025-08-10") }));
+        Assert.False(Asks(line with { Zip = null, DateOfService = On("2025-08-10") }));
+    }
+
     [Fact]
     [Trait("Req", "CODE-02")]
     public void The_level_two_code_set_does_not_decide_level_one_codes()

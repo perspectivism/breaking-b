@@ -8,12 +8,12 @@ import { drawWhole } from '../shell/draw';
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   styleUrl: './admin-layout.scss',
   template: `
-    <p class="section-intro">
+    <p class="section-intro screen-only">
       Administration keeps Medicare’s data up to date and holds the settings for everyone here. Not
       sure where to go? Start with <a routerLink="/admin/status">Status</a>: it lists anything that
       needs you.
     </p>
-    <nav aria-label="Administration">
+    <nav class="screen-only" aria-label="Administration">
       <ul class="groups">
         @for (group of groups; track group.id) {
           <li>

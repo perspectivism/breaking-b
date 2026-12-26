@@ -27,7 +27,8 @@ import { when } from '../shared/when';
 import { holds, matches } from '../worksheet/model';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { Reconciliation } from './reconciliation';
-import { type Download, JobsApi, type ResultFilter } from './jobs-api';
+import { type Download, JobsApi, type ResultFilter, resultsPage } from './jobs-api';
+import { positionText } from './reconciliation-view';
 import {
   chargeReviewName,
   type Choice,
@@ -171,6 +172,13 @@ export class JobPage implements OnInit {
   private readonly cursors = signal<readonly (string | null)[]>([null]);
   protected readonly next = signal<string | null>(null);
   protected readonly pageNumber = computed(() => this.cursors().length);
+  /** How many lines the filter leaves, as its first page says. */
+  private readonly matching = signal(0);
+  /** Which of them the page shows, "1 to 10 of 137 lines": on paper too, where the rest are not. */
+  protected readonly position = computed(() => {
+    const first = (this.pageNumber() - 1) * resultsPage + 1;
+    return `${positionText(first, this.found().length, this.matching())} lines`;
+  });
 
   protected readonly when = when;
   protected readonly stateName = stateName;
@@ -317,6 +325,9 @@ export class JobPage implements OnInit {
       const page = await firstValueFrom(this.api.results(this.id(), after, this.filter()));
       this.found.set(page.lines);
       this.next.set(page.next);
+      if (page.total !== null) {
+        this.matching.set(Number(page.total));
+      }
       this.lines.set('read');
       // Where the table scrolls in a box, other lines start at their first.
       this.linesBox()?.nativeElement.scrollTo({ top: 0, behavior: 'instant' });

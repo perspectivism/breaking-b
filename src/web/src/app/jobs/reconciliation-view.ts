@@ -154,7 +154,7 @@ export function outcomes(totals: Totals): Outcome[] {
       details: [
         compared === 0
           ? 'No line could be compared.'
-          : `${matches.toLocaleString('en-US')} of ${linesText(compared)} compared.`,
+          : `${matches.toLocaleString('en-US')} of the ${linesText(compared)} compared ${matches === 1 ? 'matches' : 'match'}.`,
       ],
     },
     difference('potential_underpayment', totals.underpaid, 'less'),

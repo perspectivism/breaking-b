@@ -770,12 +770,13 @@ ul.tabs {
   app-help-panel,
   .entry :is(app-code-search, details:not([open])),
   app-results :is(.which, details:is(.below, .badge, .files):not([open])),
-  app-reconciliation details:not([open]) {
+  details.below:has(app-compare-dates form.screen-only) {
     display: none !important;
   }
 
-  // An estimate has every fee schedule on paper, also where the screen shows one at a time, and what it assumes.
-  details:is(.group, .assumed)::details-content {
+  // An estimate has every fee schedule on paper, also where the screen shows one at a time, and what it assumes;
+  // a payment check has its files and the adjustments apart from any claim, which may have taken money back.
+  details:is(.group, .assumed, .attached)::details-content {
     content-visibility: visible;
     block-size: auto;
     overflow-y: visible;
@@ -783,7 +784,7 @@ ul.tabs {
     transition: none;
   }
 
-  details:is(.group, .assumed) > summary::before {
+  details:is(.group, .assumed, .attached) > summary::before {
     display: none;
   }
 

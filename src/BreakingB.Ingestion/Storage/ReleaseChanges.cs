@@ -14,9 +14,10 @@ public sealed record AmountChange(string? Code, string Item, string? Title, stri
 
 /// <summary>What the release before had that a release no longer has, and the first of it: rows, or pairs of codes.</summary>
 /// <param name="Pairs">Whether pairs of codes are counted, each once however many rows it has.</param>
+/// <param name="WithoutLevelOne">Whether CPT codes are among them and are counted but not named, since they are not shown to the caller.</param>
 /// <param name="Altered">The pairs that are still there but not as they were, such as with a deletion date.</param>
 /// <param name="FromNoPart">Whether the release was the last of several parts to come, so the rows are in none of them.</param>
-public sealed record RemovedRows(long Count, long Of, IReadOnlyList<string> Items, bool Pairs, long Altered, bool FromNoPart);
+public sealed record RemovedRows(long Count, long Of, IReadOnlyList<string> Items, bool Pairs, long Altered, bool FromNoPart, bool WithoutLevelOne);
 
 /// <summary>What a release in use changed, for the person deciding whether it looks right (ADM-04, ADR 0072).</summary>
 /// <param name="ComparedWith">The release it is compared with; null when there is none.</param>
@@ -83,7 +84,8 @@ public sealed record ReleaseChanges(
                     [.. removed?.Items ?? [], .. listed.Select(g => Item(target, Named(target), g.Keys!))],
                     IsPairs(target),
                     (removed?.Altered ?? 0) + gone[0].Altered,
-                    rows is { IsLast: true });
+                    rows is { IsLast: true },
+                    removed?.WithoutLevelOne == true || gone[0].Unnamed);
             }
         }
 
@@ -151,7 +153,7 @@ public sealed record ReleaseChanges(
         var named = string.Join(", ", Named(target).Select(c => $"o.{c.Name}"));
         // A pair that another file of the version has is no more gone than one this file has.
         var stands = pairs
-            ? $"EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = ANY ({(part is null ? "" : "@Sisters || ")}ARRAY[@release]) AND {string.Join(" AND ", Named(target).Select(c => $"n.{c.Name} = o.{c.Name}"))})"
+            ? $"EXISTS (SELECT FROM ref.{target.Table} n WHERE n.release_id = ANY ({(part is null ? "" : "@Sisters || ")}ARRAY[@release]) AND {Validation.Same(Named(target))})"
             : "false";
         return
             $"""
@@ -166,6 +168,7 @@ public sealed record ReleaseChanges(
             told AS MATERIALIZED (SELECT ARRAY[{Text(Named(target))}] AS item, level_one, {stands} AS stands FROM gone o),
             listed AS (SELECT item FROM told WHERE NOT stands AND (@levelOne OR NOT level_one) ORDER BY item LIMIT @most)
             SELECT (SELECT count(*) FROM told WHERE NOT stands) AS Count, (SELECT count(*) FROM told WHERE stands) AS Altered,
+              EXISTS (SELECT FROM told WHERE NOT stands AND level_one AND NOT @levelOne) AS Unnamed,
               (SELECT count(*) FROM {(pairs ? $"(SELECT DISTINCT {named} FROM compared o) o" : "compared")}) AS Of, listed.item AS Keys
             FROM (VALUES (1)) one LEFT JOIN listed ON true ORDER BY listed.item
             """;
@@ -214,6 +217,8 @@ public sealed record ReleaseChanges(
         public long Of { get; init; }
 
         public long Altered { get; init; }
+
+        public bool Unnamed { get; init; }
 
         public string[]? Keys { get; init; }
     }

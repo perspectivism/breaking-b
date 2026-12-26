@@ -506,12 +506,18 @@ public static class JobStore
             $"""
             {Served}
             SELECT r.claim, r.line, r.claim_flagged, r.result::text FROM r
-            WHERE {cursor} AND (@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged)
-              AND (@reason::text IS NULL OR r.reason = @reason)
+            WHERE {cursor} AND {Matching}
             ORDER BY {order} LIMIT @count
             """,
             new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason })];
     }
+
+    /// <summary>How many results the same filters leave.</summary>
+    public static Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, bool levelOne) =>
+        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason });
+
+    private const string Matching =
+        "(@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged) AND (@reason::text IS NULL OR r.reason = @reason)";
 
     /// <summary>
     /// A job's stored results as they may be served now (CPT-10), as <c>r</c>: while exports do not serve CPT content, a

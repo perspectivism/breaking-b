@@ -129,6 +129,7 @@ h4 {
 
 // Each total spans two rows of the list, so headings that wrap still leave the amounts beside each other aligned.
 .total {
+  break-inside: avoid;
   display: grid;
   grid-row: span 2;
   grid-template-rows: subgrid;
