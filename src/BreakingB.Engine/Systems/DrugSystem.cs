@@ -213,7 +213,7 @@ public sealed class DrugSystem : PaymentSystem
             draft.Check(PharmacyFees, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

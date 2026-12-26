@@ -5,7 +5,7 @@
 # section whose latest revision is listed, unless it is excepted, is free of it; in another, the file
 # with this checksum is. Everything else counts as holding it. The search was for code-shaped text,
 # mentions of CPT, and words that descriptions of procedures use; the chapters were not read whole.
-version: 5
+version: 6
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
   quote: It is a public domain web site.
@@ -89,6 +89,9 @@ documents:
         on: 2026-12-08,
         sha256: 6f30f5bd231e3acaf3f32907d60a30aa679e6e31a8d6c43f6d9fccf4003a8191,
       }
+  - id: mln-1783722
+    title: CMS booklet MLN1783722, modifiers for distinct services
+    url: https://www.cms.gov/files/document/mln1783722-proper-use-modifiers-59-xe-xp-xs-xu.pdf
   - id: mln-mm14683
     title: "Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027"
     url: https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf

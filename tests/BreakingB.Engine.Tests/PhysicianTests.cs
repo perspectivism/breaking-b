@@ -832,15 +832,17 @@ public sealed class PhysicianTests
     }
 
     // ADR 0021: a modifier an Admin confirmed only for a role chapter 4 gives the hospital outpatient system, such as a
-    // discontinued or repeat procedure's, is not a physician payment rule, so the physician line is not priced.
+    // discontinued or repeat procedure's, is not a physician payment rule, nor is one that can bypass a code pair edit, so
+    // the physician line is not priced.
     [Theory]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.modifiers")]
+    [InlineData("edit-associated")]
     [InlineData("repeat-by-other-practitioner")]
     [InlineData("repeat-by-same-practitioner")]
     [InlineData("terminated-after-anesthesia")]
     [InlineData("terminated-before-anesthesia")]
-    public void A_modifier_confirmed_only_for_the_hospital_outpatient_system_leaves_a_physician_line_unpriced(string role)
+    public void A_modifier_confirmed_only_for_the_hospital_outpatient_system_or_the_edits_leaves_a_physician_line_unpriced(string role)
     {
         var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { [role] = [LevelOneShaped] } };
         var estimate = Assert.IsType<Encounter>(Price(Request(Surgical(MajorSurgery, "1", LevelOneShaped)), world).Requested).Estimate();
@@ -1478,6 +1480,45 @@ public sealed class PhysicianTests
         // Different sessions reduce nothing.
         var apart = Price(Request(Imaged(Imaging, "1") with { Session = "a" }, Imaged(LargeImaging, "2") with { Session = "b" })).Requested;
         Assert.Equal(["37.50", "78.00"], apart!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    // Change request 7747, requirement 7747.4: services of one day are taken as one session "unless the provider has used"
+    // the modifier for a distinct service "to indicate multiple sessions, in which case the reduction does not apply".
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Imaging_with_the_confirmed_modifier_for_a_distinct_service_is_not_reduced_and_says_so()
+    {
+        var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { ["distinct-service"] = [LevelOneShaped] } };
+        var marked = Price(Request(Imaged(Imaging, "1", LevelOneShaped), Imaged(LargeImaging, "2")), world).Requested!;
+        Assert.Equal(["37.50", "78.00"], marked.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.Contains(ReasonCodes.SeparateImagingSession, marked.Estimate("1").Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.SeparateImagingSession, marked.Estimate("2").Facts.Labels.Codes());
+
+        // The services without it are still one session: with a third, the lesser two of them rank as before.
+        var three = Price(Request(Imaged(Imaging, "1"), Imaged(LargeImaging, "2"), Imaged(Imaging, "3", LevelOneShaped)), world).Requested!;
+        Assert.Equal(["23.07", "78.00", "37.50"], three.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // A surgery with it ranks with the day's others (chapter 12, 40.6.A), priced and without the label.
+        var surgeries = Price(Request(Surgical(SmallSurgery, "1", LevelOneShaped), Surgical(MajorSurgery, "2")), world).Requested!;
+        Assert.Equal(Allowed(Surgical(SmallSurgery, "1"), Surgical(MajorSurgery, "2")), surgeries.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.DoesNotContain(ReasonCodes.SeparateImagingSession, surgeries.Estimate("1").Facts.Labels.Codes());
+        Assert.Equal(CheckStatus.Checked, Assert.Single(surgeries.Estimate("1").Checks, c => c.Rule == "physician-fee-schedule.modifiers").Status);
+    }
+
+    // XE, XP, XS and XU only answer a code pair edit, which the edits check reads. For imaging, change request 7747 does not
+    // name them, so whether the service was in a session of its own is said to be unchecked.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    [InlineData(MajorSurgery, CheckStatus.Checked)]
+    [InlineData(Imaging, CheckStatus.PartiallyChecked)]
+    public void A_level_ii_modifier_for_a_separate_service_leaves_the_modifiers_checked_except_for_imaging(string code, CheckStatus expected)
+    {
+        var codes = World.Codes.Releases[0].Data;
+        var world = World with { Codes = Dataset("hcpcs", Release(new CodeSet(codes.Codes.Values, [.. codes.Modifiers.Values, Code("XS")]))) };
+        var estimate = Price(Request(Imaged(code, "1", "XS")), world).Requested!.Estimate();
+        Assert.Equal(expected, Assert.Single(estimate.Checks, c => c.Rule == "physician-fee-schedule.modifiers").Status);
     }
 
     // A line refused for its input is still billed: CR 7442 ranks every imaging service of the session, so a line whose

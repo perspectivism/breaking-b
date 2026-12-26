@@ -24,6 +24,9 @@ public static partial class PaymentModifierReader
         ["assistant-at-surgery"] = Field("Assistant at Surgery"),
         ["bilateral"] = Field("Bilateral Surgery Indicator"),
         ["co-surgeons"] = Field("Co-Surgeons"),
+        // Booklet MLN1783722 quotes the definition, and lists the others that are not anatomic.
+        ["distinct-service"] = new(@"(?<words>defines modifier (?<modifier>[0-9A-Z]{2}) as: Distinct Procedural Service)", RegexOptions.CultureInvariant),
+        ["edit-associated"] = new(@"(?<words>more specific NCCI PTP-associated modifiers ?[-–—] ?in other words, (?<list>[^.]{1,120})\.)", RegexOptions.CultureInvariant),
         ["multiple-procedures"] = Field("Multiple Procedure"),
         ["no-adjustment"] = new(@"(?<words>CPT modifiers (?<list>(?:-[0-9A-Z]{2} \([^)]{1,60}\)[,;]? ?(?:and )?)+))", RegexOptions.CultureInvariant),
         ["postoperative-only"] = Field("Postoperative Percentage"),

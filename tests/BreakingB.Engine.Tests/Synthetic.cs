@@ -187,6 +187,11 @@ internal sealed class SyntheticSystem(params (string Code, decimal Rate, DateRan
     /// <summary>The NCCI edit tables its lines are tested against; none unless a test sets them.</summary>
     public EditSetting? Edits { get; init; }
 
+    /// <summary>Whether it prices a line whatever Level I modifiers it has.</summary>
+    public bool LevelOneModifiers { get; init; }
+
+    public override bool ReadsLevelOneModifiers => LevelOneModifiers;
+
     public List<MethodChange> Methods { get; init; } = [];
 
     /// <summary>Says what is special about a line. Returns whether that settles its rate.</summary>

@@ -116,6 +116,21 @@ public sealed class LabTests
     public void Modifiers_other_than_qw_are_not_read(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Assert.Single(Estimate(Ordered(Waivable, modifier)).Checks, c => c.Rule == "clinical-lab.modifiers").Status);
 
+    // Chapter 16, 100.5.1: two CPT modifiers "indicate that a test was performed more than once on the same day", so each
+    // such line is a test at its rate. Synthetic modifiers, listed as an Admin confirms them (ADR 0021).
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "clinical-lab.modifiers")]
+    [InlineData("distinct-service", "12.34")]
+    [InlineData("edit-associated", "12.34")]
+    [InlineData("no-adjustment", ReasonCodes.ModifierRuleUnconfirmed)]
+    public void A_test_repeated_that_day_is_paid_at_its_rate_once_its_modifier_is_confirmed(string role, string expected)
+    {
+        var estimate = Estimate(Ordered(Test, "9Z"), data: World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>> { [role] = ["9Z"] } });
+        Assert.Equal(expected, estimate.Show()[0]);
+        Assert.Equal(expected == "12.34", estimate.Checks.Any(c => c.Rule == "clinical-lab.modifiers" && c.Status == CheckStatus.Checked));
+    }
+
     // Chapter 16, 90.1.1 to 90.3: the panel edit is not applied; tests on several lines are each priced alone. The panels
     // and their parts are Level I codes, so a Level I test says the rule was skipped, with the amounts it could change; a
     // Level II test is never part of one.

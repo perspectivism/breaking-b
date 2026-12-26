@@ -18,6 +18,8 @@ internal static partial class CptModifiers
         ["assistant-at-surgery"] = "Assistant at surgery",
         ["bilateral"] = "Bilateral procedure",
         ["co-surgeons"] = "Two surgeons",
+        ["distinct-service"] = "Distinct procedural service",
+        ["edit-associated"] = "Separate service: can bypass a code pair edit",
         ["multiple-procedures"] = "Multiple procedures",
         ["no-adjustment"] = "Does not change the fee schedule amount",
         ["postoperative-only"] = "Postoperative care only",
@@ -39,7 +41,7 @@ internal static partial class CptModifiers
     internal const string Discontinued = "Procedure started but stopped early";
 
     // Roles that say little of one modifier, since they list several: another role's name, or the manual's, comes first.
-    private static readonly string[] General = ["no-adjustment", "separate-payment"];
+    private static readonly string[] General = ["no-adjustment", "separate-payment", "edit-associated"];
 
     // A modifier's rows in the fee schedule for the date; the professional component is the one beside a technical one.
     private const string FeeScheduleSql =

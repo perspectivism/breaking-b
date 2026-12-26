@@ -23,7 +23,7 @@ internal static class CodingEdits
         new Dictionary<string, string> { [AddOns] = AddOnsName, [Pairs] = PairsName, [Units] = UnitsName }.ToFrozenDictionary();
 
     // The NCCI PTP-associated modifiers that are HCPCS Level II (Medicare NCCI Policy Manual, 2027, chapter I, section
-    // E). The others are CPT modifiers, whose rules an Admin confirms (ADR 0021).
+    // E). The others are CPT modifiers, read from CMS's booklet into two lists an Admin confirms (ADR 0021).
     private static readonly FrozenSet<string> Bypass = new[]
     {
         "E1", "E2", "E3", "E4", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "FA", "LC", "LD", "LM", "LT", "RC", "RI", "RT",
@@ -31,7 +31,7 @@ internal static class CodingEdits
     }.ToFrozenSet();
 
     // Of those, the ones that bypass an edit from either line, for dates of service from July 1, 2019 (Transmittal 2259).
-    private static readonly FrozenSet<string> BypassFromEither = new[] { "XE", "XP", "XS", "XU" }.ToFrozenSet();
+    internal static readonly FrozenSet<string> BypassFromEither = new[] { "XE", "XP", "XS", "XU" }.ToFrozenSet();
     private static readonly DateOnly EitherFrom = new(2019, 7, 1);
 
     // From this date of service, an associated modifier on either code bypasses an edit, except an anatomic one that both
@@ -137,12 +137,28 @@ internal static class CodingEdits
         }
     }
 
-    // The Level II modifier that bypasses an edit whose indicator allows one, if either line has one.
-    private static string? Bypassing(LineRequest two, LineRequest one)
+    // The modifier that bypasses an edit whose indicator allows one, if either line has one. Only an anatomic one, all of
+    // them Level II, does not when both lines have it.
+    private static string? Bypassing(LineRequest two, LineRequest one, Snapshot data)
     {
-        return two.Modifiers.FirstOrDefault(Counts) ?? one.Modifiers.FirstOrDefault(m => Counts(m) && two.DateOfService >= (BypassFromEither.Contains(m) ? EitherFrom : AnyFromEither));
+        return two.Modifiers.FirstOrDefault(Counts) ?? one.Modifiers.FirstOrDefault(m => Counts(m) && two.DateOfService >= (Separate(m) ? EitherFrom : AnyFromEither));
 
-        bool Counts(string m) => Bypass.Contains(m) && (BypassFromEither.Contains(m) || !(one.Modifiers.Contains(m) && two.Modifiers.Contains(m)));
+        bool Separate(string m) => BypassFromEither.Contains(m) || PaymentModifierRoles.Listed(data, m, PaymentModifierRoles.DistinctService);
+
+        bool Counts(string m) => Associated(data, m) && (!Bypass.Contains(m) || Separate(m) || !(one.Modifiers.Contains(m) && two.Modifiers.Contains(m)));
+    }
+
+    private static bool Associated(Snapshot data, string modifier) =>
+        Bypass.Contains(modifier) || PaymentModifierRoles.Listed(data, modifier, PaymentModifierRoles.DistinctService, PaymentModifierRoles.EditAssociated);
+
+    // Whether what the modifier does to an edit is not known: a CPT one until an Admin confirmed both lists, or, before the
+    // manual settled it, an associated one on the column one line or an anatomic one on both.
+    private static bool Unsettled(Snapshot data, string modifier, DateOnly day)
+    {
+        return Associated(data, modifier) ? day < AnyFromEither
+            : CodeShape.IsLevelOneModifier(modifier) && !(Confirmed(PaymentModifierRoles.DistinctService) && Confirmed(PaymentModifierRoles.EditAssociated));
+
+        bool Confirmed(string role) => data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Count > 0;
     }
 
     private static Outcome PairOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
@@ -179,13 +195,12 @@ internal static class CodingEdits
                 reason = new Reason(ReasonCodes.PtpDenied, details);
                 denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 0, source, ValueFormat.Number));
             }
-            else if (Bypassing(line.Line, other.Line) is { } modifier)
+            else if (Bypassing(line.Line, other.Line, data) is { } modifier)
             {
                 reason = new Reason(ReasonCodes.PtpBypassed, [.. details, ("modifier", modifier)]);
             }
-            else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) || (line.Line.DateOfService < AnyFromEither && Bypass.Contains(m))) is { } open)
+            else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => Unsettled(data, m, line.Line.DateOfService)) is { } open)
             {
-                // A CPT modifier, or, before the manual settled it, an anatomic one on the column one line or on both.
                 reason = new Reason(ReasonCodes.PtpUndetermined, [.. details, ("modifier", open)]);
                 unsettled ??= open;
             }

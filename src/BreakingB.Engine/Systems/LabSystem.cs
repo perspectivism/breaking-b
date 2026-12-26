@@ -88,6 +88,10 @@ public sealed class LabSystem : PaymentSystem
         return draft.Trace.Add(Rate, "Amount for one test", Operation.Take, [new TraceValue("Fee schedule rate", rate.Rate, Source(line, release, rate.Row, "rate"))]);
     }
 
+    // CMS names two CPT modifiers for a test done more than once in a day, each paid as a test (chapter 16, 100.5.1): the
+    // one for a distinct service, and one of those that can bypass a code pair edit. No other of these changes a test's rate.
+    protected override IReadOnlyList<string> NeutralRoles { get; } = [PaymentModifierRoles.DistinctService, PaymentModifierRoles.EditAssociated];
+
     public override void Calculate(LineContext line, Draft draft, TraceValue rate) =>
         draft.Found(draft.Trace.Add(Rate, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
 
@@ -133,7 +137,7 @@ public sealed class LabSystem : PaymentSystem
             draft.Check(BloodMatching, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the rule that some tests billed with blood products are taken to match the blood and are not paid on this fee schedule")), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => m != Waived).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => m != Waived && !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

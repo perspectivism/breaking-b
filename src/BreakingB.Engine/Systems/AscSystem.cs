@@ -260,7 +260,7 @@ public sealed class AscSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
         var drug = RateOf(line)?.Indicator is "K2" or "N1";
-        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

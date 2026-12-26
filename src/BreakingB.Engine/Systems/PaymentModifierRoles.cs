@@ -10,6 +10,8 @@ internal static class PaymentModifierRoles
     public const string AssistantAtSurgery = "assistant-at-surgery";
     public const string Bilateral = "bilateral";
     public const string CoSurgeons = "co-surgeons";
+    public const string DistinctService = "distinct-service";
+    public const string EditAssociated = "edit-associated";
     public const string MultipleProcedures = "multiple-procedures";
     public const string NoAdjustment = "no-adjustment";
     public const string PostoperativeOnly = "postoperative-only";
@@ -40,6 +42,20 @@ internal static class PaymentModifierRoles
     public static string? On(LineContext line, string role) =>
         line.Data.PaymentModifiers.TryGetValue(role, out var modifiers) ? line.Line.Modifiers.FirstOrDefault(modifiers.Contains) : null;
 
+    /// <summary>Whether an Admin confirmed the modifier for one of the roles.</summary>
+    public static bool Listed(Snapshot data, string modifier, params ReadOnlySpan<string> roles)
+    {
+        foreach (var role in roles)
+        {
+            if (data.PaymentModifiers.TryGetValue(role, out var modifiers) && modifiers.Contains(modifier))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether the line has a modifier an Admin confirmed for the role.</summary>
     public static bool Has(LineContext line, string role) => On(line, role) is not null;
 
@@ -56,7 +72,10 @@ internal static class PaymentModifierRoles
         RepeatByOtherPractitioner, RepeatBySamePractitioner, TerminatedAfterAnesthesia, TerminatedBeforeAnesthesia,
     };
 
-    /// <summary>Whether an Admin confirmed the modifier for a role the physician fee schedule reads.</summary>
+    /// <summary>
+    /// Whether an Admin confirmed the modifier for a role the physician fee schedule reads. That a modifier can bypass a code
+    /// pair edit says nothing of what it does to a fee.
+    /// </summary>
     public static bool Confirmed(LineContext line, string modifier) =>
-        line.Data.PaymentModifiers.Any(p => !HospitalOutpatient.Contains(p.Key) && p.Value.Contains(modifier));
+        line.Data.PaymentModifiers.Any(p => p.Key != EditAssociated && !HospitalOutpatient.Contains(p.Key) && p.Value.Contains(modifier));
 }

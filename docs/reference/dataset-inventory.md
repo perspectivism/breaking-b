@@ -1387,6 +1387,7 @@ What answers can cite, and where each is [treated as holding](../data-pipeline.m
 | [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf) | Not reviewed, so treated as yes |
 | Equipment fee schedule background: `DMEBACK \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
 | Equipment fee schedule readme: `DMEREAD \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
+| [CMS booklet MLN1783722, modifiers for distinct services](https://www.cms.gov/files/document/mln1783722-proper-use-modifiers-59-xe-xp-xs-xu.pdf) | Not reviewed, so treated as yes |
 | [Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027](https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Learning Network article MM14697: equipment fee schedule for 2027](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Preventive Services (MLN006559): Ultrasound Abdominal Aortic Aneurysm (AAA) Screening](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/ULTRASOUND.html) | Not reviewed, so treated as yes |

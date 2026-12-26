@@ -176,7 +176,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -278,14 +278,11 @@ public sealed class AnesthesiaSystem : PaymentSystem
         }
 
         // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021). Of those,
-        // anesthesia takes only the ones that change no amount (chapter 12, 20.5).
-        return line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !NoAdjustment(line, m)) is { } levelOne
+        // anesthesia takes only the ones that change no amount (chapter 12, 20.5) and the one for a distinct service.
+        return line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !PaymentModifierRoles.Listed(line.Data, m, PaymentModifierRoles.NoAdjustment, PaymentModifierRoles.DistinctService)) is { } levelOne
             ? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", levelOne), ("field", "modifiers"))
             : null;
     }
-
-    private static bool NoAdjustment(LineContext line, string modifier) =>
-        line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.NoAdjustment, out var modifiers) && modifiers.Contains(modifier);
 }
 
 /// <summary>

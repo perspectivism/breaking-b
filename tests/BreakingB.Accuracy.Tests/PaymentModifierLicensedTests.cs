@@ -18,7 +18,7 @@ namespace BreakingB.Accuracy.Tests;
 /// served them (chapters 12 and 23 on 2026-12-12), and Transmittal R14071OTN (change request 14517, 2026-12-07) as
 /// https://www.cms.gov/files/document/r14071otn.pdf served it on 2026-12-16 (ADR 0021), Transmittal R13910OTN (change request 14464, 2026-08-14) as
 /// https://www.cms.gov/files/document/r13910otn.pdf served it on 2026-12-18, and seven pages of CMS's preventive services guide (MLN006559, the addresses in
-/// data/documents/documents.yaml), as served on 2026-12-18 (ADR 0052). The chapters quote CPT modifiers and the pages list CPT codes, so the copies live in
+/// data/documents/documents.yaml), as served on 2026-12-18 (ADR 0052), and booklet MLN1783722 (April 2026) at the address there, as served on 2026-12-26. The chapters quote CPT modifiers and the pages list CPT codes, so the copies live in
 /// data/licensed/manuals/ and this is skipped where they are not, as in CI. It reports roles and counts, never a
 /// modifier: an Admin confirms what is read.
 /// </summary>
@@ -33,6 +33,8 @@ public sealed class PaymentModifierLicensedTests
         ["assistant-at-surgery"] = 4,
         ["bilateral"] = 1,
         ["co-surgeons"] = 1,
+        ["distinct-service"] = 1,
+        ["edit-associated"] = 8,
         ["multiple-procedures"] = 1,
         ["no-adjustment"] = 5,
         ["postoperative-only"] = 1,
@@ -66,6 +68,7 @@ public sealed class PaymentModifierLicensedTests
     [InlineData("claims-manual-04", "clm104c04.pdf", true)]
     [InlineData("claims-manual-12", "clm104c12.pdf", true)]
     [InlineData("claims-manual-23", "clm104c23.pdf", true)]
+    [InlineData("mln-1783722", "mln1783722.pdf", false)]
     [InlineData("transmittal-12656", "r11772otn.pdf", false)]
     [InlineData("transmittal-14464", "r13910otn.pdf", false)]
     [InlineData("transmittal-14517", "r14071otn.pdf", false)]
@@ -86,6 +89,27 @@ public sealed class PaymentModifierLicensedTests
         Assert.True(missing.Count == 0, $"Not found: {string.Join(", ", missing)}.");
         Assert.All(readings, r => Assert.Contains(r.Modifiers, PaymentModifiers.Roles.Single(x => x.Role == r.Role).Codes ? CodeShape.IsLevelOne : CodeShape.IsLevelOneModifier));
         Assert.All(readings, r => Assert.Equal(Counts[r.Role], r.Modifiers.Count));
+    }
+
+    /// <summary>
+    /// The two lists read from booklet MLN1783722 hold every CPT modifier that CMS's outpatient code editor (version 27.3)
+    /// marks as an NCCI modifier, and no other: an independent CMS source. Reports counts, never a modifier.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void The_edit_modifiers_are_those_the_outpatient_code_editor_marks()
+    {
+        var editor = Path.Combine(LicensedFiles.Folder, "i-oce-quarterly-data-files-v273-r0.zip");
+        LicensedFiles.Require(editor);
+        var read = Read("mln-1783722", "mln1783722.pdf", sections: false).SelectMany(r => r.Modifiers).ToHashSet();
+        var rows = Records(editor, "Data_Modifier.txt").ToList();
+        int Column(string name) => Array.IndexOf(rows[0], name);
+        var (modifier, high, edits) = (Column("MODIFIER"), Column("HI_VERSION"), Column("NCCI"));
+        var current = rows.Skip(1).Max(r => int.Parse(r[high], CultureInfo.InvariantCulture));
+        var marked = rows.Skip(1).Where(r => r[edits] == "1" && int.Parse(r[high], CultureInfo.InvariantCulture) == current && CodeShape.IsLevelOneModifier(r[modifier])).Select(r => r[modifier]).ToHashSet();
+        Assert.Equal((9, 0, 0), (marked.Count, marked.Except(read).Count(), read.Except(marked).Count()));
     }
 
     /// <summary>

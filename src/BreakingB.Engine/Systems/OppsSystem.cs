@@ -114,20 +114,22 @@ public sealed class OppsSystem : PaymentSystem
 
     public override string Id => "opps";
 
-    // The Level I modifiers it reads: those an Admin confirmed for a role the outpatient discount applies (ADR 0021), and
-    // those the code editor excludes from the discount. Any other leaves the line unpriced, as elsewhere.
+    // The Level I modifiers it reads: those an Admin confirmed for a role the outpatient discount applies (ADR 0021) or as
+    // able to bypass a code pair edit, which changes no rate (IOCE specification, 4.1; beside critical care one does, and
+    // that packaging is not priced), and those the code editor excludes from the discount. Any other leaves the line
+    // unpriced, as elsewhere.
     public override bool ReadsLevelOneModifiers => true;
 
     private static readonly string[] OwnRoles =
     [
-        PaymentModifierRoles.Bilateral, PaymentModifierRoles.ReducedServices, PaymentModifierRoles.RepeatByOtherPractitioner, PaymentModifierRoles.RepeatBySamePractitioner,
+        PaymentModifierRoles.Bilateral, PaymentModifierRoles.DistinctService, PaymentModifierRoles.EditAssociated, PaymentModifierRoles.ReducedServices, PaymentModifierRoles.RepeatByOtherPractitioner, PaymentModifierRoles.RepeatBySamePractitioner,
         PaymentModifierRoles.TerminatedAfterAnesthesia, PaymentModifierRoles.TerminatedBeforeAnesthesia,
     ];
 
     /// <summary>A Level I modifier on the line that the system does not read on the day, if any.</summary>
     internal static string? UnreadLevelOne(Snapshot data, LineRequest line, DateOnly day) =>
         line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m)
-            && !OwnRoles.Any(role => data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Contains(m))
+            && !PaymentModifierRoles.Listed(data, m, OwnRoles)
             && data.CodeEditor.On(day)?.Data.Modifier(m, day) is not { NonDiscount: true });
 
     /// <summary>
@@ -905,7 +907,7 @@ public sealed class OppsSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with status indicator G or K, not to packaged ones (N), and change no rate.
         var drug = RowOf(line)?.Indicator is "G" or "K" or "N";
-        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !PaymentChanging.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

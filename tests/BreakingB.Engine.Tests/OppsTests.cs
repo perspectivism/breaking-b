@@ -1397,6 +1397,20 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.LevelOneRowsFiltered, Price(Request(Done(LevelOne, modifiers: Bilaterally)), filtered, new OppsSystem()).Requested.Estimate().Show()[1]);
     }
 
+    // IOCE specification v27.3, 4.1: the modifiers that can bypass a code pair edit, which change neither the rate nor the
+    // discount: 1000 x 1.12 in full, 500 x 1.12 x 0.5 for the second procedure. One in no list leaves its line unpriced.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    [InlineData("distinct-service", "280.00")]
+    [InlineData("edit-associated", "280.00")]
+    [InlineData("no-adjustment", ReasonCodes.ModifierRuleUnconfirmed)]
+    public void A_modifier_that_can_bypass_an_edit_changes_no_hospital_rate(string role, string expected)
+    {
+        var data = Editing with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Editing.PaymentModifiers) { [role] = [Unread] } };
+        Assert.Equal(expected, Price(Request(Done(Procedure), Done(Smaller, "2", modifiers: Unread)), data, new OppsSystem()).Requested.Estimate("2").Show()[expected == "280.00" ? 1 : 0]);
+    }
+
     // ENG-13: a supplied rate stands in for a missing rate, not for a rule: a date no addendum B release reaches takes one,
     // but not with a modifier the system does not read, or billed as the code editor returns it.
     [Fact]

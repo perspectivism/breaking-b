@@ -277,7 +277,14 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         PhysicianLines.Indicated(line) ?? (PhysicianSystem.RateOf(line) is { ContractorPriced: true, MultipleProcedure: "2" or "3" } rate ? rate : null);
 
     private static string Key(LineContext line, string category) =>
-        $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}";
+        $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category != Imaging ? string.Empty : OwnSession(line) is null ? $"|{line.Line.Session}" : $"|{line.Line.Session}|{line.Line.Id}")}";
+
+    /// <summary>
+    /// The modifier that says an imaging service was in a session of its own: CMS takes the services of one day as one
+    /// session "unless the provider has used" it, "in which case the reduction does not apply" (change request 7747).
+    /// </summary>
+    internal static string? OwnSession(LineContext line) =>
+        PhysicianSystem.RateOf(line) is { } rate && Category(rate) == Imaging ? PaymentModifierRoles.On(line, PaymentModifierRoles.DistinctService) : null;
 
     /// <summary>
     /// From 2027, an office or outpatient visit, by the codes and modifier an Admin confirmed from CMS's instruction
@@ -787,7 +794,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var earlier = Earlier(line0, category);
         if (category == Imaging)
         {
-            if (earlier.Count > 0)
+            if (earlier.Count > 0 && OwnSession(line0) is null)
             {
                 var unseen = new Reason(ReasonCodes.ImagingLinkedUndetermined, ("lines", Named(earlier, true)));
                 foreach (var draft in linked)

@@ -114,6 +114,63 @@ public sealed class CodingEditTests
         Assert.Equal(undetermined ? ["Procedure-to-procedure edits"] : [], estimate.Amounts[AmountKind.Allowed].BeforeEdits);
     }
 
+    // Chapter 23, 20.9.1, part 1: the CPT modifiers among the associated ones bypass an edit as the others do, the same one
+    // on both codes too, since none is anatomic; one that is not associated does not. The one for a distinct service
+    // counts from either code from July 1, 2019 (Transmittal 2259 and MLN1783722). Here each is a synthetic modifier
+    // in a shape no real one has, listed as an Admin confirms it (ADR 0021).
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData("2026-07-01", null, Distinct, ReasonCodes.PtpBypassed)]
+    [InlineData("2026-07-01", Distinct, null, ReasonCodes.PtpBypassed)]
+    [InlineData("2026-07-01", Distinct, Distinct, ReasonCodes.PtpBypassed)]
+    [InlineData("2019-07-01", Distinct, null, ReasonCodes.PtpBypassed)]
+    [InlineData("2019-06-30", Distinct, null, ReasonCodes.PtpUndetermined)]
+    [InlineData("2019-06-30", null, Distinct, ReasonCodes.PtpBypassed)]
+    [InlineData("2026-07-01", null, Associated, ReasonCodes.PtpBypassed)]
+    [InlineData("2026-07-01", Associated, Associated, ReasonCodes.PtpBypassed)]
+    [InlineData("2025-06-03", Associated, null, ReasonCodes.PtpBypassed)]
+    [InlineData("2025-06-02", Associated, null, ReasonCodes.PtpUndetermined)]
+    [InlineData("2026-07-01", null, NotAssociated, ReasonCodes.PtpDeniedWithoutModifier)]
+    [InlineData("2026-07-01", NotAssociated, null, ReasonCodes.PtpDeniedWithoutModifier)]
+    public void A_confirmed_cpt_modifier_bypasses_an_edit_and_one_cms_does_not_list_does_not(string day, string? one, string? two, string expected)
+    {
+        var check = PairCheck(Listed, day, one, two);
+        Assert.Equal(expected, Assert.Single(check.Findings).Reason.Code);
+        Assert.Equal(expected == ReasonCodes.PtpUndetermined ? CheckStatus.PartiallyChecked : CheckStatus.Checked, check.Status);
+    }
+
+    // Until an Admin confirmed both lists, whether a CPT modifier in neither bypasses an edit is not known.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData("distinct-service")]
+    [InlineData("edit-associated")]
+    public void A_cpt_modifier_leaves_an_edit_undetermined_until_both_lists_are_confirmed(string missing)
+    {
+        var lists = Listed.Where(l => l.Key != missing).ToDictionary();
+        Assert.Equal(ReasonCodes.PtpUndetermined, Assert.Single(PairCheck(lists, "2026-07-01", null, NotAssociated).Findings).Reason.Code);
+        lists[missing] = [];
+        Assert.Equal(ReasonCodes.PtpUndetermined, Assert.Single(PairCheck(lists, "2026-07-01", null, NotAssociated).Findings).Reason.Code);
+    }
+
+    private const string Distinct = "9P";
+    private const string Associated = "9R";
+    private const string NotAssociated = "9S";
+
+    private static readonly Dictionary<string, IReadOnlyList<string>> Listed = new() { ["distinct-service"] = [Distinct], ["edit-associated"] = [Associated] };
+
+    // The pair check of the column two line, on a system that prices whatever its modifiers.
+    private static CheckResult PairCheck(IReadOnlyDictionary<string, IReadOnlyList<string>> lists, string day, string? one, string? two)
+    {
+        var years = Span("2018-01-01", "2028-01-01");
+        var pairs = new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "ptp.txt"), [(A, B, years.From, null, '1', "Synthetic rationale", 1)], false);
+        var data = Data(codes: years, policy: Policy(years)).WithEdits(pairs, NoLimits, NoLimits, NoAddOns, years) with { PaymentModifiers = lists };
+        var rates = new SyntheticSystem((A, 100, years), (B, 200, years)) { Edits = EditSetting.Practitioner, LevelOneModifiers = true };
+        var request = Request(Line("1", A, On(day), modifiers: one is null ? [] : [one]), Line("2", B, On(day), modifiers: two is null ? [] : [two]));
+        return Assert.Single(Price(request, data, rates).Requested.Estimate("2").Checks, c => c.Rule == "common.ptp-edits");
+    }
+
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Req", "ENG-10")]

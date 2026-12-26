@@ -83,6 +83,18 @@ public abstract class PaymentSystem
     /// </summary>
     public virtual bool ReadsLevelOneModifiers => false;
 
+    /// <summary>
+    /// The roles whose confirmed modifiers change none of its rates: the one for a distinct service answers a code pair
+    /// edit (MLN1783722), and the edits read it.
+    /// </summary>
+    protected virtual IReadOnlyList<string> NeutralRoles { get; } = [PaymentModifierRoles.DistinctService];
+
+    /// <summary>Whether an Admin confirmed the modifier for a role that changes none of its rates.</summary>
+    internal bool IsNeutral(LineContext line, string modifier) => PaymentModifierRoles.Listed(line.Data, modifier, [.. NeutralRoles]);
+
+    /// <summary>Whether only the code pair edits read the modifier: XE, XP, XS or XU, or a confirmed one that changes no rate.</summary>
+    protected bool OnlyForEdits(LineContext line, string modifier) => CodingEdits.BypassFromEither.Contains(modifier) || IsNeutral(line, modifier);
+
     /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
     public virtual bool UsesUnits(LineContext line) => true;
 

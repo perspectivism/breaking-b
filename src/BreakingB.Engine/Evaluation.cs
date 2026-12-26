@@ -405,7 +405,7 @@ internal sealed class Evaluation
         {
             draft.Unavailable(change);
         }
-        else if (!system.ReadsLevelOneModifiers && context.Line.Modifiers.FirstOrDefault(CodeShape.IsLevelOneModifier) is { } modifier)
+        else if (!system.ReadsLevelOneModifiers && context.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !system.IsNeutral(context, m)) is { } modifier)
         {
             draft.Unavailable(new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers")));
         }

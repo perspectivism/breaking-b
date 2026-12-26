@@ -260,11 +260,12 @@ public sealed class AnesthesiaTests
     [Trait("Rule", "anesthesia.formula")]
     public void Of_the_confirmed_payment_modifiers_anesthesia_takes_only_those_that_change_no_amount()
     {
-        // Synthetic: a Level I-shaped modifier an Admin confirmed as changing no amount, and one confirmed for another rule (ADR 0021).
-        var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>> { ["no-adjustment"] = [LevelOneShaped], ["unusual-services"] = ["9Y"] } };
+        // Synthetic: Level I-shaped modifiers an Admin confirmed as changing no amount, for a distinct service, and for another rule (ADR 0021).
+        var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>> { ["distinct-service"] = ["9X"], ["no-adjustment"] = [LevelOneShaped], ["unusual-services"] = ["9Y"] } };
         LineEstimate Priced(params string[] modifiers) =>
             Assert.IsType<Encounter>(Synthetic.Price(Request(Case(60, modifiers)), world, new AnesthesiaSystem()).Requested).Estimate();
         Assert.Equal("180.00", Priced("AA", LevelOneShaped).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal("180.00", Priced("AA", "9X").Amounts[AmountKind.FeeSchedule].Show());
         Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Priced("AA", "9Y").Amounts[AmountKind.FeeSchedule].Show());
     }
 

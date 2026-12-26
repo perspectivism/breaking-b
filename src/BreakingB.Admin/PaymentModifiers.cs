@@ -71,6 +71,8 @@ public static partial class PaymentModifiers
         new("assistant-at-surgery", "Assistant at surgery", "physician-fee-schedule.assistant", "claims-manual-23", "50.6", Several: true),
         new("bilateral", "Bilateral procedure", "physician-fee-schedule.bilateral", "claims-manual-23", "50.6"),
         new("co-surgeons", "Two surgeons", "physician-fee-schedule.co-surgeons", "claims-manual-23", "50.6"),
+        new("distinct-service", "Distinct procedural service", "common.ptp-edits", "mln-1783722", null),
+        new("edit-associated", "Others that can bypass a code pair edit", "common.ptp-edits", "mln-1783722", null, Several: true),
         new("multiple-procedures", "Multiple procedures", "physician-fee-schedule.multiple-procedures", "claims-manual-23", "50.6"),
         new("no-adjustment", "No change to the fee schedule amount", "physician-fee-schedule.modifiers", "claims-manual-12", "20.5", Several: true),
         new("postoperative-only", "Postoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
@@ -137,9 +139,12 @@ public static partial class PaymentModifiers
         })];
     }
 
-    /// <summary>Two or more roles that share a modifier, other than those the manual shares.</summary>
+    /// <summary>
+    /// Two or more roles that share a modifier, other than those the manual shares. One that can bypass a code pair edit
+    /// may also change a payment, as those paid apart from the global package do.
+    /// </summary>
     public static IReadOnlyList<string> Warnings(IReadOnlyDictionary<string, IReadOnlyList<string>> modifiers) =>
-        [.. modifiers.SelectMany(m => m.Value.Select(v => (Modifier: v, Role: m.Key)))
+        [.. modifiers.Where(m => m.Key != "edit-associated").SelectMany(m => m.Value.Select(v => (Modifier: v, Role: m.Key)))
             .GroupBy(p => p.Modifier)
             .Select(g => g.Select(p => p.Role).Order(StringComparer.Ordinal).ToList())
             .Where(roles => roles.Count > 1 && !(roles.Count == 2 && Shared.Contains((roles[0], roles[1]))))

@@ -114,7 +114,7 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
             draft.Check(CostSharing, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "cost sharing for dates before the earliest one its rules record")));
         }
 
-        var unknown = line.Line.Modifiers.Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

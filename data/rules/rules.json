@@ -230,6 +230,11 @@
       "url": "https://www.cms.gov/files/document/2019-mips-payment-adjustment-fact-sheet2018-11-29pdf",
       "retrieved": "2026-12-11"
     },
+    "mln-1783722": {
+      "title": "CMS booklet MLN1783722: modifiers for distinct services",
+      "url": "https://www.cms.gov/files/document/mln1783722-proper-use-modifiers-59-xe-xp-xs-xu.pdf",
+      "retrieved": "2026-12-26"
+    },
     "mln-insulin": {
       "title": "MLN4443820, Billing Medicare Part B for Insulin with New Limits on Patient Monthly Coinsurance",
       "url": "https://www.cms.gov/files/document/mln4443820-billing-medicare-part-b-insulin-new-limits-patient-monthly-coinsurance.pdf",
@@ -315,6 +320,11 @@
       "url": "https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf",
       "retrieved": "2026-12-09"
     },
+    "transmittal-1104": {
+      "title": "CMS Transmittal 1104, change request 7747: imaging reduction across a group practice",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1104otn.pdf",
+      "retrieved": "2026-12-26"
+    },
     "transmittal-1149": {
       "title": "CMS Transmittal 1149, change request 7848: multiple procedure payment reduction on the technical component of diagnostic cardiovascular and ophthalmology procedures",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf",
@@ -359,7 +369,7 @@
       "system": "common",
       "name": "Procedure-to-procedure edits",
       "status": "partial",
-      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on either line bypasses an edit that allows one, except an anatomic one both lines have; a CPT modifier leaves the edit undetermined, and so does, before June 3, 2025, an anatomic one on the column one line. XE, XP, XS and XU count on evaluation and management services too, where CMS ignores them. Only the lines of the request are seen.",
+      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. An NCCI-associated modifier on either line bypasses an edit that allows one, except an anatomic one both lines have. The CPT ones are the lists an Admin confirmed (ADR 0021); until then a CPT modifier leaves the edit undetermined, and so does, before June 3, 2025, an associated one on the column one line only, other than those for a separate service. Those count on evaluation and management services too, where CMS ignores them. Only the lines of the request are seen.",
       "evidence": "unverified",
       "sources": [
         {
@@ -372,6 +382,9 @@
         {
           "document": "chapter-23",
           "section": "20.9.1, part 1"
+        },
+        {
+          "document": "mln-1783722"
         },
         {
           "document": "transmittal-2259"
@@ -1124,7 +1137,7 @@
       "system": "physician-fee-schedule",
       "name": "Multiple procedure reductions",
       "status": "implemented",
-      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it. A diagnostic test with more than one unit in its family that CMS's file does not split into components, a global-only service (PC/TC indicator 4) or a global row with no TC row, leaves the family's allowed amounts unestimated, as its technical component is not published; a professional-only line under indicators 6 and 7 is paid in full and still estimated. In a bulk file, a cardiovascular or ophthalmology technical component ranks with earlier linked claims on its date; one that outranks them is estimated in full, as the earlier claims were estimated before it. Imaging on earlier linked claims is reported, not ranked, since the file does not give the session. A line refused for a modifier leaves the lines it would rank with unestimated.",
+      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it. A diagnostic test with more than one unit in its family that CMS's file does not split into components, a global-only service (PC/TC indicator 4) or a global row with no TC row, leaves the family's allowed amounts unestimated, as its technical component is not published; a professional-only line under indicators 6 and 7 is paid in full and still estimated. In a bulk file, a cardiovascular or ophthalmology technical component ranks with earlier linked claims on its date; one that outranks them is estimated in full, as the earlier claims were estimated before it. Imaging on earlier linked claims is reported, not ranked, since the file does not give the session. Imaging with the confirmed modifier for a distinct service is a session of its own; XE, XP, XS and XU are not read as one. A line refused for a modifier leaves the lines it would rank with unestimated.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1134,6 +1147,10 @@
         {
           "document": "rvu-layout",
           "section": "multiple procedure indicator"
+        },
+        {
+          "document": "transmittal-1104",
+          "section": "requirement 7747.4"
         },
         {
           "document": "transmittal-1149",
@@ -1324,7 +1341,7 @@
       "system": "physician-fee-schedule",
       "name": "Physician fee schedule modifiers",
       "status": "partial",
-      "limits": "Of the Level I modifiers, those an Admin confirmed (ADR 0021): those that change no amount, unusual services at the fee schedule amount, labeled, and reduced services, priced by report. Others are reported, not evaluated; chapter 12 sets no physician fee schedule payment for discontinued procedures.",
+      "limits": "Of the Level I modifiers, those an Admin confirmed (ADR 0021): those that change no amount, the one for a distinct service, unusual services at the fee schedule amount, labeled, and reduced services, priced by report. Others are reported, not evaluated; chapter 12 sets no physician fee schedule payment for discontinued procedures.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1766,7 +1783,7 @@
       "system": "clinical-lab",
       "name": "Waived tests (QW) and other modifiers",
       "status": "partial",
-      "limits": "QW uses the row the file lists for it, or the code's own row where the file lists none; whether the test is waived for the laboratory is not checked. Other modifiers are not read.",
+      "limits": "QW uses the row the file lists for it, or the code's own row where the file lists none; whether the test is waived for the laboratory is not checked. The modifiers that can bypass a code pair edit, those for a repeated test among them, change no rate; whether the repeat was needed is not checked. Other modifiers are not read.",
       "evidence": "unverified",
       "sources": [
         {

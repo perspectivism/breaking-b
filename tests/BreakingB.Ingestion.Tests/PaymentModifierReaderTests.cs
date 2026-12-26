@@ -119,6 +119,28 @@ public sealed class PaymentModifierReaderTests
         Assert.Equal(["QN"], read["repeat-by-other-practitioner"].Modifiers);
     }
 
+    // Synthetic: the words of booklet MLN1783722, with letter-first modifiers, broken across lines.
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    [Trait("Req", "ENG-10")]
+    public void The_booklet_gives_the_modifier_for_a_distinct_service_and_the_others_that_bypass_an_edit()
+    {
+        Chunk[] chunks =
+        [
+            new(null, null, null, 3, 3, "Definition of Modifiers QA, XE, XP, XS, XU\nThe CPT Professional Codebook defines modifier QA as:\nDistinct Procedural Service: Under certain circumstances"),
+            new(null, null, null, 4, 4, "Can’t be described by 1 of the more specific anatomic NCCI PTP-associated modifiers—in other\nwords, RT, LT, E1–E4, or RI. Review Examples 1 and 2."),
+            new(null, null, null, 5, 5, "that can’t be described by 1 of the more specific NCCI PTP-associated modifiers—in other words, QB,\nQC, QD, or QE. Review Example 7."),
+        ];
+
+        var read = PaymentModifierReader.Read("mln-1783722", chunks).ToDictionary(r => r.Role);
+        Assert.Equal((3, "QA"), (read["distinct-service"].Page, Assert.Single(read["distinct-service"].Modifiers)));
+        Assert.Equal(5, read["edit-associated"].Page);
+        Assert.Equal(["QB", "QC", "QD", "QE"], read["edit-associated"].Modifiers);
+
+        // Mentioned without the definition, it is not found.
+        Assert.Empty(PaymentModifierReader.Read("mln-1783722", [new(null, null, null, 1, 1, "Modifier QA is an important NCCI PTP-associated modifier")]).Single(r => r.Role == "distinct-service").Modifiers);
+    }
+
     // Synthetic: requirement 2.1 of Transmittal R13910OTN, with codes built at run time that end in a letter CMS's do not.
     [Theory]
     [Trait("Req", "ADJ-06")]

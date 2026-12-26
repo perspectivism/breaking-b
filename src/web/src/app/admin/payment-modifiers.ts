@@ -23,6 +23,7 @@ const manualNames: Readonly<Record<string, string>> = {
   'claims-manual-04': 'Claims Processing Manual, chapter 4',
   'claims-manual-12': 'Claims Processing Manual, chapter 12',
   'claims-manual-23': 'Claims Processing Manual, chapter 23',
+  'mln-1783722': 'Booklet MLN1783722, modifiers for distinct services',
   'preventive-aortic-aneurysm':
     'Medicare Preventive Services, Ultrasound Abdominal Aortic Aneurysm (AAA) Screening',
   'preventive-bone-mass': 'Medicare Preventive Services, Bone Mass Measurement',
