@@ -565,7 +565,7 @@ public sealed class LoadingTests(LoadingTests.Factory api) : IClassFixture<Loadi
         var result = await client.CallToolAsync("price", new Dictionary<string, object?> { ["lines"] = new[] { line } }, cancellationToken: Http.Cancel);
         Assert.True(result.IsError);
         Assert.Equal("unavailable", result.StructuredContent!.Value.GetProperty("error").GetString());
-        Assert.Equal(5, result.StructuredContent!.Value.GetProperty("retryAfterSeconds").GetInt32());
+        Assert.Equal(2, result.StructuredContent!.Value.GetProperty("retryAfterSeconds").GetInt32());
     }
 
     public sealed class Factory : ApiFactory

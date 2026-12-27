@@ -3073,7 +3073,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByLabel("Line 1 units").FillAsync("50");
         await Expect(rate).ToContainTextAsync("Denied");
         await Expect(rate).Not.ToContainTextAsync("$");
-        await Expect(page.Locator(".line").First).ToContainTextAsync("Medicare denies all");
+        await Expect(page.Locator(".line").First).ToContainTextAsync("Medicare denies every unit");
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
             await page.Locator(".line").First.ScreenshotAsync(new() { Path = Path.Combine(folder, $"denied-{width}.png") });
