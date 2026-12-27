@@ -30,17 +30,17 @@ import { WorksheetStore } from './worksheet-store';
   styleUrl: './price-panel.scss',
   template: `
     <aside class="panel" aria-label="Claim summary">
-      <div
-        class="figures"
-        [class.dim]="store.markers().pending"
-        [appKeepsHeight]="store.decided().size > 0 || choice() ? 'claim' : null"
-      >
+      <div class="figures" [class.dim]="store.markers().pending" [appKeepsHeight]="keeps()">
         <!-- The claim's total, or its range where an answer decides (WS-09). -->
         @if (claim(); as c) {
           <div class="fade">
             <p>
               <span class="caption">Estimated total</span>
-              <span class="total" [class.small]="c.allowed.low !== c.allowed.high">
+              <span
+                class="total"
+                [class.small]="c.allowed.low !== c.allowed.high"
+                [style.--all]="spanText(c.allowed).length"
+              >
                 <ng-container
                   [ngTemplateOutlet]="amount"
                   [ngTemplateOutletContext]="{ $implicit: c.allowed }"
@@ -63,7 +63,7 @@ import { WorksheetStore } from './worksheet-store';
                   </div>
                 }
               </dl>
-              @if (c.unassigned) {
+              @if (c.exceeds) {
                 <p class="caption more">{{ unassignedText }}</p>
               }
             }
@@ -74,7 +74,10 @@ import { WorksheetStore } from './worksheet-store';
           @for (c of apart(); track c.key) {
             <p class="fade">
               <span class="caption">{{ c.name }}</span>
-              <span class="total small">
+              <span
+                class="total small"
+                [style.--all]="c.total ? spanText(c.total.allowed).length : null"
+              >
                 @if (c.total; as t) {
                   <ng-container
                     [ngTemplateOutlet]="amount"
@@ -171,6 +174,8 @@ export class PricePanel {
   private readonly watch = inject(DataWatch);
   /** Why Price did nothing, and what to do. */
   readonly notice = input('');
+  /** Whether all that is wrong on the lines is in a field being typed in. */
+  readonly typing = input(false);
   readonly price = output();
   readonly canceled = output();
 
@@ -178,10 +183,13 @@ export class PricePanel {
   protected readonly paidSeparately = paidSeparately;
   protected readonly totalMeans = totalMeans;
   protected readonly spanParts = spanParts;
-  /** Whether an answer decides an amount here: the panel keeps its height, so an answer moves nothing (RES-06). */
-  protected readonly choice = computed(() =>
-    [this.claim(), ...this.apart().map((c) => c.total)].some((t) => t?.choice),
-  );
+  /** The claim priced, while an answer decides an amount here: the panel keeps its height, so an answer moves nothing (RES-06). */
+  protected readonly keeps = computed(() => {
+    const choice = [this.claim(), ...this.apart().map((c) => c.total)].some((t) => t?.choice);
+    return choice || this.store.decided().size > 0
+      ? (this.store.priced()?.worksheet.lines ?? []).map((l) => `${l.key} ${l.code}`).join()
+      : null;
+  });
   protected readonly unassignedText = unassignedText;
   protected readonly withoutText = withoutText;
 
@@ -292,9 +300,12 @@ export class PricePanel {
     const rates = [...this.rates.rates().values()];
     if (
       problems.some((p) => p.line === null) ||
-      (problems.length > 0 && rates.length === lines && !rates.some((r) => 'typing' in r))
+      (problems.length > 0 &&
+        !this.typing() &&
+        rates.length === lines &&
+        !rates.some((r) => 'typing' in r))
     ) {
-      return 'Something above still needs an answer: Price claim shows where.';
+      return 'Something above needs an answer or a correction: Price claim shows where.';
     }
     // One that stands while a change is typed or priced counts, so the words here do not come and go.
     const rated = rates.filter(

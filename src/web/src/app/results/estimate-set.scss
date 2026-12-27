@@ -47,6 +47,27 @@
     margin: 0;
   }
 
+  // In the corner beside the heading, or on the smallest phones above it, where nothing else is: it moves nothing.
+  position: relative;
+
+  .pricing {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-5);
+    font-size: var(--font-size-small);
+    line-height: calc(1.5 * var(--font-size-large));
+
+    @media (width < 24rem) {
+      top: 0;
+      line-height: 1.2;
+    }
+  }
+
+  // Takes no room until it says something.
+  .failed {
+    display: contents;
+  }
+
   [role="group"] {
     display: flex;
     flex-wrap: wrap;
@@ -160,6 +181,7 @@ h4 {
 }
 
 .total dd {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -170,6 +192,14 @@ h4 {
   font-size: var(--font-size-amount);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+// An amount with no room for its size is smaller: a character takes at most 0.63 of the font's size.
+.total dd > .amount {
+  --fits: min(var(--font-size-amount), calc(100cqi / (var(--chars) * 0.63)));
+
+  font-size: var(--fits);
+  white-space: nowrap;
 }
 
 .scenario {

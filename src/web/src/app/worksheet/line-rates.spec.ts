@@ -89,6 +89,21 @@ describe('ratesOf [WS-08]', () => {
     });
   });
 
+  it('says that Medicare denies a line, never its rate, where every estimate is denied [WS-08]', () => {
+    const over = line([
+      { value: '1000.00', setting: 'facility' },
+      { value: '1200.00', setting: 'nonFacility' },
+    ]);
+    const deny = (e: Line['estimates'][number]) => {
+      e.facts.defaults = [{ reason: 'mue_line_denied', text: 'Too many units.' }];
+      e.amounts['allowed'] = { status: 'available', value: '0.00', beforeEdits: [] };
+    };
+    deny(over.estimates[0]);
+    expect(ratesOf(over)).toMatchObject({ kind: 'rates' });
+    deny(over.estimates[1]);
+    expect(ratesOf(over)).toEqual({ kind: 'none', text: 'Too many units.', denied: true });
+  });
+
   it('says why there is no rate, never zero', () => {
     expect(ratesOf(line([], 'Not in the code set.'))).toEqual({
       kind: 'none',

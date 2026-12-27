@@ -24,7 +24,7 @@ import {
           <section
             class="claim"
             [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'"
-            [appKeepsHeight]="keeps() ? claim.lines.join() : null"
+            [appKeepsHeight]="keeps() ? codesOf(claim) : null"
           >
             <div class="what">
               <h3 [id]="prefix() + claim.key + 'claim-total'">
@@ -121,6 +121,13 @@ export class ClaimTotals {
     return total.split.find((part) => part.name === name);
   }
 
+  /** The lines a claim's card is about: with others it takes its own height again. */
+  protected codesOf(claim: Claim): string {
+    return claim.groups
+      .flatMap((g) => g.entries.map(({ line }) => `${line.id} ${line.input.code ?? ''}`))
+      .join();
+  }
+
   /** The most the hint can say once the question is answered, which keeps its room. */
   protected longest(total: ClaimTotal): string {
     return `${total.unassigned ? `${unassignedText} ` : ''}${this.onDeductible}`;
@@ -129,7 +136,7 @@ export class ClaimTotals {
   /** Why who pays is a range, or not known yet; empty where there is nothing to say. */
   protected hint(total: ClaimTotal): string {
     return total.split.length > 0
-      ? [total.unassigned ? unassignedText : '', total.deductible ? this.onDeductible : '']
+      ? [total.exceeds ? unassignedText : '', total.deductible ? this.onDeductible : '']
           .filter((text) => text !== '')
           .join(' ')
       : total.choice || this.asks()

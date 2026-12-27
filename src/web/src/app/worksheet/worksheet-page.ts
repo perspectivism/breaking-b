@@ -924,6 +924,12 @@ export class WorksheetPage {
     );
   }
 
+  /** Whether every problem is in a field being typed in, which says nothing until it is left. */
+  protected readonly unfinished = computed(() => {
+    const quiet = this.quiet();
+    return this.store.problems().every((p) => quiet.has(this.id(p.field, p.line)));
+  });
+
   /** Whether a field of the line already says this, as after Price claim refuses it. */
   protected said(line: string, text: string): boolean {
     return this.shown().some((p) => p.line === line && p.message === text);
@@ -1105,6 +1111,40 @@ export class WorksheetPage {
     return this.store.decided().size > 0 || (!!shown && this.ranged(shown))
       ? [line.code, ...line.modifiers, line.dateOfService, line.units].join()
       : null;
+  }
+
+  /**
+   * Whether the place or the clinician decides a line's rate: its rates then have a column of their own, as wide for one as
+   * for two, so an answer does not wrap the description beside them anew (RES-06).
+   */
+  protected decides(line: LineDraft): boolean {
+    const shown = this.shownRates(this.views().get(line.key)?.rate);
+    return (
+      (!!shown && (shown.rates.length > 1 || this.ranged(shown))) ||
+      (this.store.decided().size > 0 &&
+        (!!this.need(line.key, 'setting') || !!this.need(line.key, 'qpStatus')))
+    );
+  }
+
+  /** Whether a line's rates have six digits, which take more rows on the smallest phones. */
+  protected long(line: LineDraft): boolean {
+    const shown = this.shownRates(this.views().get(line.key)?.rate);
+    return !!shown?.rates.some((r) => Number(r.to ?? r.value) >= 100_000);
+  }
+
+  /**
+   * What a line needs before its rate can show. Once a field that is wrong is left, that is what to correct, not what the
+   * line lacked before it was typed in.
+   */
+  protected wanted(line: LineDraft): string {
+    const view = this.views().get(line.key);
+    const stands = !view?.wants && !!this.shownRates(view?.rate);
+    return !stands &&
+      line.code.trim() !== '' &&
+      this.rates.pending().has(line.key) &&
+      this.shown().some((p) => p.line === line.key)
+      ? 'Correct what is marked below to see the rate'
+      : (view?.wants ?? '');
   }
 
   /** Whether a rate shown is a range, for want of what decides it. */

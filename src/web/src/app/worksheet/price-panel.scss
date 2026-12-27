@@ -179,12 +179,54 @@ p {
     font-size: var(--font-size-small);
   }
 
+  // One line, as high for a range as for one amount, so an answer changes no height (RES-06).
+  .total,
+  .total.small {
+    --row: calc(1.15 * var(--font-size-heading));
+
+    line-height: var(--row);
+
+    &:has(.part) {
+      white-space: nowrap;
+    }
+  }
+
   .total {
     font-size: var(--font-size-heading);
   }
 
   .total.small {
     font-size: var(--font-size-large);
+  }
+
+  .part {
+    --fits: min(1em, calc(100cqi / (var(--all) * 0.63)));
+
+    line-height: 1;
+  }
+
+  // Beside the button on a phone a range takes two lines, in the room one amount has too.
+  @container (width < 15rem) {
+    .total {
+      --row: 2.5rem;
+    }
+
+    .total.small {
+      --row: 1.25rem;
+
+      min-height: 2.5rem;
+      font-size: var(--font-size-lead);
+
+      &:has(.part) {
+        white-space: normal;
+      }
+    }
+
+    .part {
+      --fits: min(1em, calc(100cqi / (var(--chars) * 0.63)));
+
+      line-height: inherit;
+    }
   }
 
   .state {
@@ -206,6 +248,8 @@ p {
 
   .total,
   .total.small {
+    --row: calc(1.15 * var(--font-size-large));
+
     font-size: var(--font-size-large);
   }
 }

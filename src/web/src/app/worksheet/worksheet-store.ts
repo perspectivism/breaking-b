@@ -116,6 +116,16 @@ export class WorksheetStore {
   readonly inFlight = signal(false);
   /** Whether what is being priced is an answer chosen beside the estimate: only the amounts change, once it arrives (RES-06). */
   private readonly answering = signal(false);
+  /** Whether an answer is being priced now, which its question says. */
+  readonly pricingAnswer = computed(() => this.inFlight() && this.answering());
+  /** Why the last answer could not be priced, said with its question; the answer before it is marked again. */
+  readonly answerFailure = signal<string | null>(null);
+  /** The answers the amounts on screen are for, while another is priced. */
+  private before:
+    | (Pick<Worksheet, 'setting' | 'qpStatus'> & {
+        readonly decided: ReadonlySet<'setting' | 'qpStatus'>;
+      })
+    | null = null;
   /** Why the last request failed; the draft is kept. */
   readonly failure = signal<string | null>(null);
   /** Errors the server named, by line key (or null) and field. */
@@ -312,6 +322,7 @@ export class WorksheetStore {
     }
     this.sheet.set(after);
     this.restored.set(false);
+    this.answerFailure.set(null);
     this.serverProblems.set([]);
     this.undone.set(false);
     // A ZIP code or setting typed after New claim keeps its Undo; a line added ends it.
@@ -561,6 +572,7 @@ export class WorksheetStore {
     const id = ++this.requests;
     this.inFlight.set(true);
     this.failure.set(null);
+    this.answerFailure.set(null);
     this.serverProblems.set([]);
     const done = (outcome: Outcome | null, failure: string | null, named: FieldProblem[] = []) => {
       if (this.request?.id !== id) {
@@ -594,8 +606,14 @@ export class WorksheetStore {
         );
         this.priced.set({ worksheet, outcome, ids });
         this.restored.set(false);
+        this.before = null;
       }
-      this.failure.set(failure);
+      if (answered && failure !== null) {
+        // The amounts are for the answer before, so that is the one marked.
+        this.takeBack();
+        this.answerFailure.set(`Your answer was not priced, so nothing changed. ${failure}`);
+      }
+      this.failure.set(answered ? null : failure);
       this.serverProblems.set(named);
     };
     const subscription = this.api.price(body).subscribe({
@@ -630,10 +648,25 @@ export class WorksheetStore {
       this.blocked.update((n) => n + 1);
       return;
     }
-    this.decided.update((d) => new Set([...d, field]));
+    const { setting, qpStatus } = this.worksheet();
+    const before = this.before ?? { setting, qpStatus, decided: this.decided() };
+    this.before = null;
     this.cancel();
+    this.decided.update((d) => new Set([...d, field]));
     this.edit((ws) => ({ ...ws, [field]: value }));
     this.answering.set(this.price());
+    this.before = this.answering() ? before : null;
+  }
+
+  /** Marks the answers the amounts on screen are for again, after one that was not priced. */
+  private takeBack(): void {
+    const before = this.before;
+    this.before = null;
+    if (before) {
+      const { decided, ...answers } = before;
+      this.edit((ws) => ({ ...ws, ...answers }));
+      this.decided.set(decided);
+    }
   }
 
   /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
@@ -683,6 +716,7 @@ export class WorksheetStore {
     this.request = null;
     this.inFlight.set(false);
     this.answering.set(false);
+    this.takeBack();
   }
 
   private reset(worksheet: Worksheet): void {
@@ -697,6 +731,8 @@ export class WorksheetStore {
     this.national.set(false);
     this.changedAmounts.set(new Set());
     this.failure.set(null);
+    this.answerFailure.set(null);
+    this.before = null;
     this.serverProblems.set([]);
     this.restored.set(false);
   }

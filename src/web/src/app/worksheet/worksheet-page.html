@@ -393,7 +393,7 @@
           @for (line of worksheet().lines; track line.key) {
             @let n = position(line.key);
             <li class="line enter" [class.added]="added(line.key)">
-              <div class="line-head">
+              <div class="line-head" [class.decides]="decides(line)" [class.long]="long(line)">
                 <div class="what">
                   <h3>
                     Line {{ n }}
@@ -419,7 +419,7 @@
                 >
                   @let view = views().get(line.key);
                   @let rate = view?.rate;
-                  @let wanting = view?.wants;
+                  @let wanting = wanted(line);
                   @if (wanting) {
                     <p class="wants">{{ wanting }}</p>
                   } @else if (shownRates(rate); as shown) {
@@ -458,6 +458,9 @@
                     <p class="hint">
                       The rate could not be read just now. Breaking B keeps trying.
                     </p>
+                  } @else if (rate?.kind === "none" && rate?.denied) {
+                    <p><app-status kind="critical">Denied</app-status></p>
+                    <p class="hint">Medicare pays nothing for this line. The reason is below.</p>
                   } @else if (rate?.kind === "none") {
                     <p class="hint">
                       {{
@@ -1038,7 +1041,12 @@
     }
   </div>
   <!-- The panel stays in view, so the way to the next claim does too (WS-07, WS-09). -->
-  <app-price-panel [notice]="notice()" (price)="price()" (canceled)="cancel()">
+  <app-price-panel
+    [notice]="notice()"
+    [typing]="unfinished()"
+    (price)="price()"
+    (canceled)="cancel()"
+  >
     @if (!narrow()) {
       <div class="next on-panel"><ng-container [ngTemplateOutlet]="newClaim" /></div>
     }

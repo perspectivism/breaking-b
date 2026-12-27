@@ -276,13 +276,14 @@ const noRate = new Set([
   'paid_at_cost',
   'priced_by_report',
 ]);
+const notSeparate = new Set(['no_separate_payment']);
 const notLoaded = new Set([
   'no_data_for_date',
   'no_dataset_for_date_or_setting',
   'source_held',
   'still_loading',
 ]);
-const notPaid = new Set(['drug_not_payable', 'medicare_does_not_pay']);
+const notPaid = new Set(['drug_not_payable', 'medicare_does_not_pay', 'opps_not_paid']);
 
 /** Why a line has no amount: CMS's own label first (CODE-06), then the reason and whether an entry changes it (RES-04). */
 export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
@@ -295,7 +296,12 @@ export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
     return because('No published rate');
   }
   if (notLoaded.has(reason)) {
-    return because('Prices not loaded');
+    return because(
+      line.data?.outcome === 'notPublishedYet' ? 'Not published yet' : 'Prices not loaded',
+    );
+  }
+  if (notSeparate.has(reason)) {
+    return because('Not paid separately');
   }
   if (notPaid.has(reason)) {
     return because('Not paid');
@@ -465,10 +471,12 @@ export interface ClaimTotal {
   readonly deductible: boolean;
   /** The lines it leaves out, because they have no amount, and why. */
   readonly without: readonly { readonly id: string; readonly why: NoAmount }[];
-  /** The shares there are, known yet or not: not assigned, the federal cut is no share of its own. */
+  /** The shares there are, known yet or not: where every line is not assigned, the federal cut is no share of its own. */
   readonly names: readonly string[];
   /** Whether the claim is not assigned, so the patient can owe more than Medicare allows. */
   readonly unassigned: boolean;
+  /** Whether Medicare and the patient together pay more than Medicare allows, as on such a claim. */
+  readonly exceeds: boolean;
 }
 
 /**
@@ -545,9 +553,11 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   const sums: bigint[] = [];
   const split = new Map<string, bigint[]>();
   let whole = true;
-  // Not assigned, the patient bears the federal cut, so it is no share of its own.
+  // On a line that is not assigned the patient bears the federal cut, so it is no share of its own.
   const billed = parts.some(unassigned);
-  const names = billed ? [shareNames[0], shareNames[2]] : shareNames;
+  const cut = !billed || parts.some((g) => hasAmount(g) && !paysNothing(g) && assigned(g).size > 0);
+  const names = cut ? shareNames : [shareNames[0], shareNames[2]];
+  let exceeds = false;
   for (const claim of claims) {
     let sum: bigint | null = null;
     for (const total of claim.flatMap((g) => g.totals.get('allowed') ?? [])) {
@@ -581,6 +591,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
         const segments = drawn.flatMap(
           (b) => (b.find((x) => x.scenario === scenario) ?? b[0]).segments,
         );
+        exceeds ||= segments.reduce((n, x) => n + (cents(x.value) ?? 0n), 0n) > sum;
         for (const name of names.filter((n) => segments.some((x) => x.name === n))) {
           const amount = segments
             .filter((x) => x.name === name)
@@ -601,6 +612,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     split: shares,
     names,
     unassigned: billed,
+    exceeds: whole && exceeds,
     without: lines
       .filter((l) => !included.has(l.id))
       .map((l) => ({ id: l.id, why: whyNoAmount(l, l.estimates.at(0)) })),
@@ -655,11 +667,19 @@ function sameLines(group: Group): ReadonlySet<string> | null {
 
 const limitingCharge = 'limiting_charge';
 
-/** Whether a fee schedule has a line of a claim that is not assigned, whose patient can owe more than Medicare allows. */
+/** Whether a line's estimate is priced as not assigned, so its patient can owe more than Medicare allows. */
+function billedInFull(estimate: Estimate): boolean {
+  return estimate.facts.defaults.some((d) => d.reason === limitingCharge);
+}
+
+/** Whether a fee schedule has a line of a claim that is not assigned. */
 function unassigned(group: Group): boolean {
-  return group.entries.some((e) =>
-    e.estimate.facts.defaults.some((d) => d.reason === limitingCharge),
-  );
+  return group.entries.some((e) => billedInFull(e.estimate));
+}
+
+/** The lines of a fee schedule that are priced as assigned, as some are on a claim that is not. */
+function assigned(group: Group): ReadonlySet<string> {
+  return new Set(group.entries.filter((e) => !billedInFull(e.estimate)).map((e) => e.line.id));
 }
 
 interface Share {
@@ -668,8 +688,9 @@ interface Share {
 }
 
 /**
- * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned, the two amounts alone, which do
- * not add up to what Medicare allows. Empty where they are not known.
+ * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned, what Medicare and the patient pay,
+ * which can come to more than Medicare allows, with the federal cut of any line that is assigned. Empty where they are not
+ * known.
  */
 function sharesOf(group: Group): readonly Share[] {
   const drawn = bars(group);
@@ -677,19 +698,23 @@ function sharesOf(group: Group): readonly Share[] {
     group.totals.get('medicarePayment'),
     group.totals.get('patientResponsibility'),
   ];
-  if (drawn.length > 0 || !unassigned(group) || !sameLines(group) || !medicare || !patient) {
+  const lines = sameLines(group);
+  if (drawn.length > 0 || !unassigned(group) || !lines || !medicare || !patient) {
     return drawn;
   }
   const [paid, owed] = [shownValue(medicare), shownValue(patient)];
   const cases = [paid, owed].find((a) => a.status === 'scenarios')?.scenarios;
+  const others = new Set([...assigned(group)].filter((id) => lines.has(id)));
   const found = (cases?.map((s) => s.deductible) ?? [null]).map((scenario) => {
     const [m, p] = [cents(scenarioValue(paid, scenario)), cents(scenarioValue(owed, scenario))];
-    return m === null || p === null
+    const cut = reduction(group, others, scenario);
+    return m === null || p === null || cut === null
       ? null
       : {
           scenario,
           segments: [
             { name: shareNames[0], value: format(m) },
+            ...(others.size > 0 ? [{ name: shareNames[1], value: format(cut) }] : []),
             { name: shareNames[2], value: format(p) },
           ],
         };
@@ -706,7 +731,7 @@ function span(values: readonly bigint[]): Span {
   return { low: format(low), high: format(high) };
 }
 
-/** Why who pays what does not add up to the total on a claim that is not assigned (ADJ-02). */
+/** Why who pays what comes to more than the total on a claim that is not assigned (ADJ-02). */
 export const unassignedText =
   'The claim is not assigned, so the patient can owe more than Medicare allows.';
 
@@ -986,16 +1011,34 @@ export function facts(group: Group): Facts {
   }
   const all = new Set(group.entries.map((e) => e.line.id)).size;
   const dateBases = unique(group.entries.map((e) => e.estimate.facts.dateBasis.text));
+  // What Medicare denies is no assumption: it is said once, under Attention.
+  const said = new Set(attention(group).map((item) => item.text));
   return {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases,
     geography: unique(group.entries.map((e) => placeOf(e.estimate))),
     defaults: [...defaults.values()]
-      .filter((d) => d.reason !== unknownDeductible && !dateBases.includes(d.text))
+      .filter(
+        (d) =>
+          d.reason !== unknownDeductible &&
+          !dateBases.includes(d.text) &&
+          !(denials.has(d.reason) && said.has(d.text)),
+      )
       .map((d) => (d.lines.length === all ? { ...d, lines: [] } : d)),
     deductible: [...defaults.values()].find((d) => d.reason === unknownDeductible) ?? null,
   };
 }
+
+/** Why Medicare denies a line, by a coding edit (ENG-10). */
+export const denials: ReadonlySet<string> = new Set([
+  'add_on_primary_denied',
+  'mue_day_denied',
+  'mue_day_denied_with_claims',
+  'mue_line_denied',
+  'ptp_denied',
+  'ptp_denied_same_modifier',
+  'ptp_denied_without_modifier',
+]);
 
 /** An attention item, with the lines it applies to (RES-06). */
 export interface Attention {

@@ -649,7 +649,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     }
 
     // A line without an amount, here equipment without a ZIP code, is left out of the claim's total and named, and its fee
-    // schedule is not counted (WS-09). "Not sure" stays to be pressed again when its request fails (RES-06).
+    // schedule is not counted (WS-09). An answer whose request fails says so beside its question, with the answer the amounts
+    // are for marked again, so that a press on the other tries again (RES-06).
     [Fact]
     [Trait("Req", "WS-09")]
     [Trait("Req", "RES-06")]
@@ -698,9 +699,50 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(first).ToContainTextAsync("$60.00");
             await page.RouteAsync("**/api/v1/price", route => route.FulfillAsync(new() { Status = 500 }));
             await unsure.ClickAsync();
-            await Expect(page.Locator("app-price-panel").GetByRole(AriaRole.Alert)).Not.ToBeEmptyAsync();
-            await Expect(office).ToBeVisibleAsync();
+            await Expect(which.GetByRole(AriaRole.Alert)).ToContainTextAsync("Your answer was not priced, so nothing changed.");
+            await Expect(office).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(unsure).ToHaveAttributeAsync("aria-pressed", "false");
+            await Expect(first).ToContainTextAsync("$60.00");
+            await Expect(page.GetByText("Changes pending")).ToHaveCountAsync(0);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } failed)
+            {
+                await which.ScreenshotAsync(new() { Path = Path.Combine(failed, "answer-failed.png") });
+            }
+
+            // Pressed again once Breaking B answers, it is priced. A canceled answer is taken back too, and while one is priced
+            // its question says so.
+            await page.UnrouteAsync("**/api/v1/price");
+            await unsure.ClickAsync();
+            await Expect(first).ToHaveTextAsync(new Regex(@"^\s*\$45\.00\s+to \$62\.00\s*$"));
+            await Expect(which.GetByText("Your answer was not priced", new() { Exact = false })).ToHaveCountAsync(0);
+            var release = new TaskCompletionSource();
+            await page.RouteAsync("**/api/v1/price", async route =>
+            {
+                await release.Task;
+                await route.AbortAsync();
+            });
+            await office.ClickAsync();
+            await Expect(which.GetByRole(AriaRole.Status)).ToContainTextAsync("Pricing…");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } pricing)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(pricing, "answer-pricing.png") });
+                foreach (var width in new[] { 320, 390 })
+                {
+                    await page.SetViewportSizeAsync(width, 800);
+                    await which.ScreenshotAsync(new() { Path = Path.Combine(pricing, $"answer-pricing-{width}.png") });
+                }
+
+                await page.SetViewportSizeAsync(1280, 800);
+                await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+                await which.ScreenshotAsync(new() { Path = Path.Combine(pricing, "answer-pricing-dark.png") });
+                await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+            }
+
+            await page.Locator("app-price-panel").GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
             await Expect(unsure).ToHaveAttributeAsync("aria-pressed", "true");
+            await Expect(which.GetByRole(AriaRole.Status)).ToBeEmptyAsync();
+            release.SetResult();
 
             // On paper the card of who provided the services is whole, so no heading prints over it (DSN-05).
             await page.EmulateMediaAsync(new() { Media = Media.Print });
@@ -1524,11 +1566,19 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     [InlineData(375, 2)]
     [InlineData(390, 2)]
     [InlineData(412, 2)]
+    [InlineData(700, 2)]
     [InlineData(768, 2)]
+    [InlineData(1024, 2)]
+    [InlineData(1100, 2)]
     [InlineData(1280, 2)]
+    [InlineData(320, 2, "25")]
     [InlineData(320, 2, "250")]
+    [InlineData(320, 2, "2500")]
+    [InlineData(375, 2, "2500")]
     [InlineData(390, 2, "250")]
     [InlineData(768, 2, "250")]
+    [InlineData(430, 3)]
+    [InlineData(600, 3)]
     [Trait("Req", "RES-06")]
     [Trait("Req", "DSN-09")]
     public async Task Choosing_an_answer_moves_nothing(int width, int lines, string units = "")
@@ -1540,10 +1590,17 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.GetByLabel("ZIP code").FillAsync(Zip);
             await AddLineAsync(page);
             await FillLineAsync(page, 1, PhysicianService);
-            if (lines == 2)
+            if (lines >= 2)
             {
                 await AddLineAsync(page);
                 await FillLineAsync(page, 2, Cane, "NU");
+            }
+
+            // A line with no amount, which the panel names under the total.
+            if (lines == 3)
+            {
+                await AddLineAsync(page);
+                await FillLineAsync(page, 3, Cane);
             }
 
             if (units.Length > 0)
@@ -1564,6 +1621,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)
             {
                 await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"answers-{width}-{lines}{units}.png"), FullPage = false });
+                await page.Locator(".claim-lines").ScreenshotAsync(new() { Path = Path.Combine(look, $"lines-{width}-{lines}{units}.png") });
+                await page.Locator("app-price-panel").ScreenshotAsync(new() { Path = Path.Combine(look, $"panel-{width}-{lines}{units}.png") });
             }
 
             // Every answer is in view, so no press has to scroll to one.
@@ -1573,13 +1632,15 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.EvaluateAsync("""
                 () => {
                   document.documentElement.style.overflowAnchor = 'none';
-                  const seen = { below: new Set(), tops: new Set(), pending: 0, dimmed: 0, words: new Set() };
+                  const seen = { below: new Set(), panel: new Set(), tops: new Set(), pending: 0, dimmed: 0, words: new Set(), errors: 0 };
                   window.seen = seen;
+                  window.addEventListener('error', () => seen.errors++);
                   const look = () => {
                     const box = document.querySelector('.which');
                     seen.tops.add(box ? Math.round(box.getBoundingClientRect().top) : 'gone');
                     seen.below.add(box ? ['app-claim-lines', '.group'].map((s) => document.querySelector(s)).map((e) => (e ? Math.round(e.getBoundingClientRect().top + scrollY) : '')).join(' ') : 'gone');
-                    seen.words.add(box ? box.querySelector('h3 + p').textContent.trim() + ' ' + Math.round(box.getBoundingClientRect().height) : 'gone');
+                    seen.words.add(box ? box.querySelector(':scope > p').textContent.trim() + ' ' + Math.round(box.getBoundingClientRect().height) : 'gone');
+                    seen.panel.add(Math.round(document.querySelector('app-price-panel .panel').getBoundingClientRect().height));
                     if (document.querySelector('app-results .pending')) seen.pending++;
                     if ([...document.querySelectorAll('app-results button, #price')].some((b) => Number(getComputedStyle(b).opacity) < 1)) seen.dimmed++;
                     requestAnimationFrame(look);
@@ -1595,18 +1656,20 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
                 await page.WaitForTimeoutAsync(900);
             }
 
-            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
-            {
-                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"answered-{width}-{lines}{units}.png"), FullPage = false });
-            }
-
             var seen = await page.EvaluateAsync<string>("""
                 () => {
                   const one = (set, what) => (set.size === 1 ? `one ${what}` : JSON.stringify([...set]));
-                  return `${one(seen.tops, 'place')}, ${one(seen.below, 'place below')}, ${seen.pending} pending, ${seen.dimmed} dimmed, ${one(seen.words, 'text')}`;
+                  return `${one(seen.tops, 'place')}, ${one(seen.below, 'place below')}, ${seen.pending} pending, ${seen.dimmed} dimmed, ${one(seen.words, 'text')}, ${one(seen.panel, 'panel height')}, ${seen.errors} errors`;
                 }
                 """);
-            Assert.Equal("one place, one place below, 0 pending, 0 dimmed, one text", seen);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"answered-{width}-{lines}{units}.png"), FullPage = false });
+                await page.Locator(".claim-lines").ScreenshotAsync(new() { Path = Path.Combine(folder, $"lines-{width}-{lines}{units}-answered.png") });
+                await page.Locator("app-price-panel").ScreenshotAsync(new() { Path = Path.Combine(folder, $"panel-{width}-{lines}{units}-answered.png") });
+            }
+
+            Assert.Equal("one place, one place below, 0 pending, 0 dimmed, one text, one panel height, 0 errors", seen);
         }
         finally
         {
@@ -1819,7 +1882,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(page.Locator("#worksheet-mipsPercent-error")).ToBeVisibleAsync();
             if (width >= 1280)
             {
-                await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Something above still needs an answer: Price claim shows where.");
+                await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Something above needs an answer or a correction: Price claim shows where.");
             }
 
             await mips.FillAsync("-2");
@@ -2610,8 +2673,106 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.GetByLabel("Line 1 modifiers", new() { Exact = false }).PressSequentiallyAsync("n");
             await page.WaitForTimeoutAsync(500);
             await Expect(first).ToContainTextAsync("Add modifier NU to see the rate");
+            await Expect(page.Locator("app-price-panel")).Not.ToContainTextAsync("Something above");
             await page.GetByLabel("Line 1 modifiers", new() { Exact = false }).PressSequentiallyAsync("u");
             await Expect(first).ToContainTextAsync("$100.00");
+
+            // Left with half a modifier after it, the line says what is wrong now, not what it lacked before.
+            await page.GetByLabel("Line 1 modifiers", new() { Exact = false }).FillAsync("");
+            await Expect(first).ToContainTextAsync("Add modifier NU to see the rate");
+            await page.GetByLabel("Line 1 modifiers", new() { Exact = false }).PressSequentiallyAsync("nu r");
+            await page.GetByLabel("Line 1 units").FocusAsync();
+            await Expect(first).ToContainTextAsync("Correct what is marked below to see the rate");
+            await Expect(first).Not.ToContainTextAsync("Add modifier");
+            await page.GetByLabel("Line 1 modifiers", new() { Exact = false }).FillAsync("nu");
+            await Expect(first).ToContainTextAsync("$100.00");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // Units over Medicare's limit are denied, all of them, so the line says that and why, never a rate for them (WS-08, ENG-10).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-08")]
+    [Trait("Req", "ENG-10")]
+    public async Task A_line_Medicare_denies_for_its_units_says_so_instead_of_a_rate(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("$100.00");
+        await page.GetByLabel("Line 1 units").FillAsync("50");
+        await Expect(rate).ToContainTextAsync("Denied");
+        await Expect(rate).Not.ToContainTextAsync("$");
+        await Expect(page.Locator(".line").First).ToContainTextAsync("Medicare denies all");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator(".line").First.ScreenshotAsync(new() { Path = Path.Combine(folder, $"denied-{width}.png") });
+        }
+
+        await page.GetByLabel("Line 1 units").FillAsync("1");
+        await Expect(rate).ToContainTextAsync("$100.00");
+    }
+
+    // A phone held sideways, and a small tablet: every field of a line and its buttons are on the page (RESP-01).
+    [Theory]
+    [InlineData(640)]
+    [InlineData(667)]
+    [InlineData(703)]
+    [InlineData(704)]
+    [Trait("Req", "RESP-01")]
+    public async Task A_line_fits_a_phone_held_sideways(int width)
+    {
+        var page = await ReadyAsync(1, width);
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+        var beyond = await page.Locator(".line").First.EvaluateAsync<double>("e => e.getBoundingClientRect().right - e.closest('ol').getBoundingClientRect().right");
+        Assert.True(beyond <= 0.5, $"The line is {beyond} px wider than its list at {width} px.");
+        var inside = await page.Locator(".line").First.EvaluateAsync<bool>("e => { const r = e.getBoundingClientRect().right; return [...e.querySelectorAll('input, button')].every((x) => x.getBoundingClientRect().right <= r); }");
+        Assert.True(inside, $"A field leaves the line at {width} px.");
+    }
+
+    // The panel keeps its height for the claim an answer is about; with lines removed and priced again it has no empty room.
+    [Fact]
+    [Trait("Req", "RES-06")]
+    public async Task The_panel_takes_its_own_height_again_once_the_claim_has_other_lines()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(390);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, PhysicianService);
+            foreach (var n in new[] { 2, 3, 4 })
+            {
+                await AddLineAsync(page);
+                await FillLineAsync(page, n, Cane);
+            }
+
+            await page.Locator("#price").ClickAsync();
+            var figures = page.Locator("app-price-panel .figures");
+            await Expect(figures).ToContainTextAsync("needs a modifier");
+            var tall = await figures.EvaluateAsync<double>("e => e.getBoundingClientRect().height");
+            foreach (var n in new[] { 4, 3, 2 })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = $"Remove line {n}" }).ClickAsync();
+                await Expect(page.Locator(".claim-lines > .line")).ToHaveCountAsync(n - 1);
+                // A second press at the same place so soon is taken for a double one.
+                await page.WaitForTimeoutAsync(600);
+            }
+
+            await page.Locator("#price").ClickAsync();
+            await Expect(figures).Not.ToContainTextAsync("needs a modifier");
+            await Expect(page.Locator(".which")).ToBeVisibleAsync();
+            var heights = await figures.EvaluateAsync<double[]>("e => { const kept = e.getBoundingClientRect().height; e.style.minHeight = ''; return [kept, e.getBoundingClientRect().height]; }");
+            Assert.Equal(heights[1], heights[0], 1.0);
+            Assert.True(heights[0] < tall, $"{heights[0]} px after {tall} px.");
         }
         finally
         {

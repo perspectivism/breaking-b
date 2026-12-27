@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { Loads } from '../core/loads';
-import { type Line, rateName, systemName } from '../results/view';
+import { denials, type Line, rateName, systemName } from '../results/view';
 import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
 import { inputShapes } from '../core/input-shapes';
 import { WorksheetStore } from './worksheet-store';
@@ -41,6 +41,8 @@ export type LineRate =
       readonly text: string;
       /** Its files are still coming in, so there is no saying yet that it has no rate (ENG-14). */
       readonly waiting?: boolean;
+      /** Medicare denies the line, such as for too many units, so its fee schedule amount is not what it pays. */
+      readonly denied?: boolean;
     }
   | { readonly kind: 'failed' };
 
@@ -68,6 +70,14 @@ const again = 6000;
 const loadingText =
   'Still loading Medicare’s files for this code. Its rate appears here when they are ready.';
 
+/** Why Medicare denies all of an estimate, by its coding edits; null where it does not. */
+function denialOf(estimate: Line['estimates'][number]): string | null {
+  const { allowed } = estimate.amounts as Partial<Line['estimates'][number]['amounts']>;
+  return allowed?.status === 'available' && Number(allowed.value) === 0
+    ? (estimate.facts.defaults.find((d) => denials.has(d.reason))?.text ?? null)
+    : null;
+}
+
 /** A line's rates in a price response: its fee schedule amounts, each value once. */
 export function ratesOf(line: Line): LineRate {
   const amounts = line.estimates.map((estimate) => ({
@@ -84,6 +94,10 @@ export function ratesOf(line: Line): LineRate {
     }
     const why = amounts.map((a) => a.amount?.reason?.text).find((t) => t);
     return { kind: 'none', text: line.unavailable?.text ?? why ?? '' };
+  }
+  const denied = found.map(({ estimate }) => denialOf(estimate));
+  if (denied.every((text) => text !== null)) {
+    return { kind: 'none', text: denied[0] ?? '', denied: true };
   }
   const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
   const national = found.every((o) => isNational(o.estimate));

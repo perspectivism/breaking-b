@@ -1031,6 +1031,23 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
                 await page.Locator("app-estimate-set").ScreenshotAsync(new() { Path = Path.Combine(folder, $"unassigned-{width}.png") });
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"unassigned-page-{width}.png"), FullPage = true });
             }
+
+            // A charge under the rate is what Medicare allows, and the two shares add up to it, so nothing is said of more:
+            // $40.00 is 80 percent less the 2 percent cut, $31.36, and the rest, $8.64.
+            await page.GetByLabel("Line 1 charge").FillAsync("40");
+            await page.Locator("#price").ClickAsync();
+            await Expect(total).ToContainTextAsync("$40.00");
+            await Expect(total.Locator("dl > div")).ToHaveTextAsync([new Regex(@"Medicare pays\s*\$31\.36"), new Regex(@"Patient pays\s*\$8\.64")]);
+            await Expect(total).Not.ToContainTextAsync("more than Medicare allows");
+            await Expect(page.Locator("app-price-panel")).Not.ToContainTextAsync("more than Medicare allows");
+            await page.GetByLabel("Line 1 charge").FillAsync("");
+
+            // Equipment is priced as assigned, so its federal cut has a row: 2 percent of $80.00.
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 2 code").FillAsync(Cane);
+            await page.GetByLabel("Line 2 modifiers", new() { Exact = false }).FillAsync("NU");
+            await page.Locator("#price").ClickAsync();
+            await Expect(total.Locator("dl > div")).ToHaveTextAsync([new Regex(@"Medicare pays\s*\$123\.09"), new Regex(@"Federal cut\s*\$1\.60"), new Regex(@"Patient pays\s*\$40\.86")]);
         }
         finally
         {

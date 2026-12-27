@@ -120,6 +120,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     @if (questions()) {
       <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
         <h3 [id]="prefix() + 'which'">Which one applies?</h3>
+        <!-- What an answer does is said with its question: the panel's own words can be out of view. -->
+        <div role="status" class="pricing screen-only">
+          @if (store.pricingAnswer()) {
+            <span class="delayed hint">Pricing…</span>
+          }
+        </div>
         <!-- The same words before and after an answer, so nothing below them moves. -->
         <p>
           What Medicare pays depends on this. Choose an answer to see only the amount that applies.
@@ -185,6 +191,13 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </button>
           </div>
         }
+        <div role="alert" class="failed screen-only">
+          @if (store.answerFailure(); as text) {
+            <p>
+              <app-status kind="critical">{{ text }}</app-status>
+            </p>
+          }
+        </div>
       </section>
     }
     <!-- One claim line by line, before the same amounts by fee schedule. -->
@@ -343,7 +356,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                     @let shown = shownValue(total);
                     @switch (shown.status) {
                       @case ('available') {
-                        <span class="amount">{{ amountText(shown) }}</span>
+                        <span class="amount" [style.--chars]="amountText(shown).length">{{
+                          amountText(shown)
+                        }}</span>
                       }
                       @case ('scenarios') {
                         @for (s of shown.scenarios ?? []; track s.deductible) {

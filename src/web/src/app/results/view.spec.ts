@@ -334,6 +334,60 @@ describe('The estimated total of a claim (WS-09)', () => {
     ]);
     expect(found?.names).toEqual(['Medicare pays', 'Patient pays']);
     expect(found?.unassigned).toBe(true);
+    expect(found?.exceeds).toBe(true);
+    // A charge under the rate: the two add up to it, so there is nothing to explain.
+    const low = claimTotal(
+      [visit],
+      [
+        total('allowed', available('40.00')),
+        total('medicarePayment', available('31.36')),
+        total('patientResponsibility', available('8.64')),
+      ],
+    );
+    expect(low?.exceeds).toBe(false);
+  });
+
+  it('keeps the federal cut of a line that is assigned on a claim that is not [ADJ-02]', () => {
+    const visit = line('1', [reduction('0.91', null)]);
+    visit.estimates[0].facts.defaults = [{ reason: 'limiting_charge', text: 'Not assigned.' }];
+    const cane = lineOf('2', 'dmepos');
+    cane.estimates[0].trace = [reduction('1.60', null)];
+    const equipment = (amount: string, value: string) => ({
+      ...total(amount, available(value), ['2']),
+      paymentSystem: 'dmepos',
+    });
+    const visitAs = (amount: string, value: string) => ({
+      ...total(amount, available(value)),
+      paymentSystem: 'physician-fee-schedule',
+    });
+    visit.estimates[0].paymentSystem = 'physician-fee-schedule';
+    const found = claimTotal(
+      [visit, cane],
+      [
+        visitAs('allowed', '57.00'),
+        visitAs('medicarePayment', '44.69'),
+        visitAs('patientResponsibility', '20.86'),
+        equipment('allowed', '100.00'),
+        equipment('medicarePayment', '78.40'),
+        equipment('patientResponsibility', '20.00'),
+      ],
+    );
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$123.09'],
+      ['Federal cut', '$1.60'],
+      ['Patient pays', '$40.86'],
+    ]);
+    expect(found?.exceeds).toBe(true);
+  });
+
+  it('says a denial once, under attention, never as an assumption [RES-06]', () => {
+    const denied = line('1', []);
+    const why = { reason: 'mue_line_denied', text: 'Too many units.' };
+    denied.estimates[0].facts.defaults = [why, { reason: 'other', text: 'Other.' }];
+    denied.estimates[0].attention = [{ ...why, affects: [], nextSteps: [] }];
+    const group = groups([denied], [])[0];
+    expect(facts(group).defaults.map((d) => d.text)).toEqual(['Other.']);
+    expect(attention(group).map((a) => a.text)).toEqual(['Too many units.']);
   });
 
   it('names the lines an assumption is about, unless it is about every line [RES-06]', () => {
