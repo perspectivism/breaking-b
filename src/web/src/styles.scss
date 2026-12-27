@@ -805,7 +805,8 @@ ul.tabs {
     position: static;
   }
 
-  .results:not(.wide, .tablet-cards) {
+  .results:not(.wide, .tablet-cards),
+  app-compare-dates .scroll {
     font-size: var(--font-size-print);
 
     :is(th, td) {
@@ -818,14 +819,22 @@ ul.tabs {
   }
 
   @include as-cards(".results.wide");
+  @include as-cards(".scroll.many");
 
   app-breakdown-bar,
+  app-compare-dates .scroll:not(.many),
+  app-line-result > article,
+  app-step-chart,
+  section:has(> dl),
   .attention,
   .box,
   .bar,
   .field,
   .line,
+  .who-pays,
   dd,
+  dl > .entry,
+  summary,
   tr {
     break-inside: avoid;
   }

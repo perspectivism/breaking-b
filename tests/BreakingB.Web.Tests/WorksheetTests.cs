@@ -1502,13 +1502,18 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
     // Choosing an answer changes the amounts and nothing else: the question stays where it is on every frame, nothing says
     // that changes are pending, no button dims, and an open calculation stays open (RES-06, DSN-09).
+    // With a second line, an answer settles who pays the whole claim, and the total above the question gains those amounts.
     [Theory]
-    [InlineData(320)]
-    [InlineData(768)]
-    [InlineData(1280)]
+    [InlineData(320, 1)]
+    [InlineData(768, 1)]
+    [InlineData(1280, 1)]
+    [InlineData(320, 2)]
+    [InlineData(375, 2)]
+    [InlineData(768, 2)]
+    [InlineData(1280, 2)]
     [Trait("Req", "RES-06")]
     [Trait("Req", "DSN-09")]
-    public async Task Choosing_an_answer_moves_nothing(int width)
+    public async Task Choosing_an_answer_moves_nothing(int width, int lines)
     {
         web.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
         try
@@ -1517,6 +1522,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.GetByLabel("ZIP code").FillAsync(Zip);
             await AddLineAsync(page);
             await FillLineAsync(page, 1, PhysicianService);
+            if (lines == 2)
+            {
+                await AddLineAsync(page);
+                await FillLineAsync(page, 2, Cane, "NU");
+            }
+
             await page.Locator("#price").ClickAsync();
             var which = page.GetByRole(AriaRole.Region, new() { Name = "Which one applies?" });
             await Expect(which).ToBeVisibleAsync();
@@ -1529,7 +1540,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.WaitForTimeoutAsync(800);
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)
             {
-                await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"answers-{width}.png"), FullPage = false });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, $"answers-{width}-{lines}.png"), FullPage = false });
             }
 
             // Every answer is in view, so no press has to scroll to one.
@@ -1560,7 +1571,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
             {
-                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"answered-{width}.png"), FullPage = false });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"answered-{width}-{lines}.png"), FullPage = false });
             }
 
             var seen = await page.EvaluateAsync<string>("""

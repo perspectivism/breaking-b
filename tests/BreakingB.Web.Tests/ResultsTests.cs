@@ -868,7 +868,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var rows = table.Locator("tbody").GetByRole(AriaRole.Row);
         await Expect(rows).ToHaveCountAsync(10);
         await Expect(rows.First).ToContainTextAsync("$100.00");
-        await Expect(table.Locator("tfoot")).ToHaveTextAsync(new Regex(@"^\s*Total of all 12 lines\s*\$1,100\.00\s*$"));
+        await Expect(table.Locator("tfoot")).ToHaveTextAsync(new Regex(@"^\s*Total of 11 of 12 lines\s*\$1,100\.00\s*$"));
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
@@ -879,12 +879,31 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.EmulateMediaAsync(new() { Media = Media.Print });
         await Expect(rows).ToHaveCountAsync(12);
         await Expect(rows.First).ToContainTextAsync(Cane);
+        // One total for the list, not one at the foot of each sheet.
+        await Expect(table.Locator("tfoot")).ToHaveCSSAsync("display", "table-row-group");
         await page.EmulateMediaAsync(new() { Media = Media.Screen });
-        await page.GetByRole(AriaRole.Button, new() { Name = "Show all 12" }).ClickAsync();
+        var toggle = page.Locator("app-claim-lines button.more");
+        await toggle.ClickAsync();
         await Expect(rows).ToHaveCountAsync(12);
         await Expect(rows.Last).ToContainTextAsync("No estimate");
+        await Expect(toggle).ToHaveTextAsync("Show the first 10");
+        // Closing the list leaves its reader at its end, not where the page used to be.
+        await toggle.ClickAsync();
+        await Expect(rows).ToHaveCountAsync(10);
+        await Expect(toggle).ToBeInViewportAsync();
+        // A press within half a second of the page moving counts as the end of a double click and does nothing (DSN-09).
+        await page.WaitForTimeoutAsync(600);
+        await toggle.ClickAsync();
+        await Expect(rows).ToHaveCountAsync(12);
         await rows.Last.GetByRole(AriaRole.Button).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = $"Line 12 {Unpriced}" })).ToBeFocusedAsync();
+        // A line's own heading is not left against the window's edge.
+        await page.WaitForTimeoutAsync(600);
+        await rows.First.GetByRole(AriaRole.Button).ClickAsync();
+        var heading = page.Locator("app-line-result h3").First;
+        await Expect(heading).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(700);
+        Assert.InRange(await heading.EvaluateAsync<double>("e => e.getBoundingClientRect().top"), 8, 200);
     }
 
     // Of a test the physician fee schedule pays both sides for, each claim has its part and says which: the test itself,
@@ -1069,7 +1088,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
             await page.Locator("#price").ClickAsync();
 
-            await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("Answer “Which one applies?” below to see what Medicare and the patient each pay.");
+            await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("Answer “Which one applies?” below to see what each pays.");
             await Expect(page.Locator("app-claim-totals")).Not.ToContainTextAsync("The reason is below.");
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("How much of the deductible is left for this line depends on whether the clinician is a qualifying Alternative Payment Model participant.");
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");

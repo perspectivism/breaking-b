@@ -442,8 +442,11 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
       return null;
     }
     sums.push(sum);
-    const drawn = claim.map(bars);
+    const drawn = claim.filter((g) => hasAmount(g) && !paysNothing(g)).map(bars);
     whole &&= drawn.every((b) => b.length > 0);
+    if (whole && drawn.length === 0) {
+      shareNames.forEach((name) => split.set(name, [...(split.get(name) ?? []), 0n]));
+    }
     if (whole) {
       for (const scenario of new Set(drawn.flatMap((b) => b.map((x) => x.scenario)))) {
         if (scenario === null && drawn.some((b) => b[0].scenario !== null)) {
@@ -472,6 +475,40 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     split: shares,
     without: lines.map((l) => l.id).filter((id) => !included.has(id)),
   };
+}
+
+/** Whether a fee schedule has an allowed amount; one with none is in neither the claim's total nor who pays it. */
+function hasAmount(group: Group): boolean {
+  const allowed = group.totals.get('allowed');
+  return !!allowed && cents(shownValue(allowed).value) !== null;
+}
+
+/** Whether every priced line of a fee schedule is denied: no one pays anything of it, so it adds nothing to who pays what. */
+function paysNothing(group: Group): boolean {
+  return (
+    sameLines(group) !== null &&
+    totalKinds.every((kind) => {
+      const total = group.totals.get(kind);
+      const value = total && shownValue(total);
+      return value?.status === 'available' && cents(value.value) === 0n;
+    })
+  );
+}
+
+/** The lines the allowed, Medicare and patient amounts shown all cover; null where they are not for the same lines. */
+function sameLines(group: Group): ReadonlySet<string> | null {
+  const covers = totalKinds.map((kind) => {
+    const total = group.totals.get(kind);
+    const of = total && (partial(total) ? total.subtotals[0] : total);
+    const whole =
+      total && (partial(total) || of?.linesIncluded.length === Number(total.linesTotal));
+    return new Set(whole ? of?.linesIncluded : []);
+  });
+  const [first, ...others] = covers;
+  return first.size > 0 &&
+    others.every((o) => o.size === first.size && [...o].every((id) => first.has(id)))
+    ? first
+    : null;
 }
 
 function span(values: readonly bigint[]): Span {
@@ -734,11 +771,14 @@ export function facts(group: Group): Facts {
       defaults.set(d.reason, d);
     }
   }
+  const dateBases = unique(group.entries.map((e) => e.estimate.facts.dateBasis.text));
   return {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
-    dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
+    dateBases,
     geography: unique(group.entries.map((e) => placeOf(e.estimate))),
-    defaults: [...defaults.values()].filter((d) => d.reason !== unknownDeductible),
+    defaults: [...defaults.values()].filter(
+      (d) => d.reason !== unknownDeductible && !dateBases.includes(d.text),
+    ),
     deductible: defaults.get(unknownDeductible) ?? null,
   };
 }
@@ -828,35 +868,39 @@ export interface Bar {
   readonly segments: readonly Segment[];
 }
 
+/** Who gets what of an allowed amount, in the order shown. */
+export const shareNames = ['Medicare pays', 'Federal cut', 'Patient pays'] as const;
+
 const sequestration = 'common.sequestration';
 
 /**
  * The Medicare and patient breakdown, one bar per deductible scenario, only where the Medicare payment, its
  * reduction (sequestration, from the trace) and the patient responsibility add up to the displayed allowed amount
- * for the same lines (DSN-08). Otherwise no bar: the labeled amounts and the math stay.
+ * for the same lines, all of them or those that could be priced (DSN-08). Otherwise no bar: the labeled amounts and the
+ * math stay.
  */
 export function bars(group: Group): Bar[] {
   const allowed = group.totals.get('allowed');
   const medicare = group.totals.get('medicarePayment');
   const patient = group.totals.get('patientResponsibility');
-  const whole = (t: Total | undefined): t is Total =>
-    !!t && t.linesIncluded.length === Number(t.linesTotal) && t.value.status !== 'unavailable';
-  if (!whole(allowed) || !whole(medicare) || !whole(patient)) {
+  const lines = sameLines(group);
+  if (!allowed || !medicare || !patient || !lines) {
     return [];
   }
-  const allowedCents = cents(allowed.value.value);
+  const [medicareValue, patientValue] = [shownValue(medicare), shownValue(patient)];
+  const allowedCents = cents(shownValue(allowed).value);
   if (allowedCents === null || allowedCents <= 0n) {
     return [];
   }
   const scenarios: (string | null)[] =
-    medicare.value.status === 'scenarios'
-      ? (medicare.value.scenarios ?? []).map((s) => s.deductible)
+    medicareValue.status === 'scenarios'
+      ? (medicareValue.scenarios ?? []).map((s) => s.deductible)
       : [null];
   const result: Bar[] = [];
   for (const scenario of scenarios) {
-    const paid = cents(scenarioValue(medicare.value, scenario));
-    const owed = cents(scenarioValue(patient.value, scenario));
-    const reduced = reduction(group, scenario);
+    const paid = cents(scenarioValue(medicareValue, scenario));
+    const owed = cents(scenarioValue(patientValue, scenario));
+    const reduced = reduction(group, lines, scenario);
     if (
       paid === null ||
       owed === null ||
@@ -875,9 +919,9 @@ export function bars(group: Group): Bar[] {
       scenario,
       name: scenario === null ? '' : scenarioName(scenario),
       segments: [
-        segment('medicare', 'Medicare pays', paid),
-        segment('reduction', 'Federal cut', reduced),
-        segment('patient', 'Patient pays', owed),
+        segment('medicare', shareNames[0], paid),
+        segment('reduction', shareNames[1], reduced),
+        segment('patient', shareNames[2], owed),
       ],
     });
   }
@@ -944,9 +988,16 @@ export function reduces(drawn: readonly Bar[]): boolean {
 }
 
 // The sequestration reduction across the group's lines in one scenario; null without the trace.
-function reduction(group: Group, scenario: string | null): bigint | null {
+function reduction(
+  group: Group,
+  lines: ReadonlySet<string>,
+  scenario: string | null,
+): bigint | null {
   let sum = 0n;
-  for (const { estimate } of group.entries) {
+  for (const { line, estimate } of group.entries) {
+    if (!lines.has(line.id)) {
+      continue;
+    }
     if (!estimate.trace) {
       return null;
     }

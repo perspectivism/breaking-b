@@ -98,6 +98,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       [prefix]="prefix()"
       [said]="pricedOnlySaid()"
       [asks]="open().place || open().status"
+      [keeps]="asked().place || asked().status"
     />
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {

@@ -1,5 +1,14 @@
 import { Component, computed, input } from '@angular/core';
-import { type Claim, claimsText, lineNames, spanText, totalMeans } from './view';
+import {
+  type Claim,
+  claimsText,
+  type ClaimTotal,
+  lineNames,
+  shareNames,
+  type Span,
+  spanText,
+  totalMeans,
+} from './view';
 
 /** What each claim of an estimate comes to and who pays it, above everything else in the estimate (WS-09, PS-04). */
 @Component({
@@ -30,27 +39,36 @@ import { type Claim, claimsText, lineNames, spanText, totalMeans } from './view'
               }
             </div>
             @if (claim.total; as c) {
-              @if (c.split.length > 0) {
+              @if (c.split.length > 0 || keeps()) {
                 <div class="shares">
                   <dl>
-                    @for (part of c.split; track part.name) {
+                    @for (name of shareNames; track name) {
                       <div>
-                        <dt>{{ part.name }}</dt>
-                        <dd>{{ spanText(part) }}</dd>
+                        <dt>{{ name }}</dt>
+                        @if (share(c, name); as part) {
+                          <dd>{{ spanText(part) }}</dd>
+                        } @else {
+                          <dd>
+                            <span aria-hidden="true">—</span>
+                            <span class="visually-hidden">not known yet</span>
+                          </dd>
+                        }
                       </div>
                     }
                   </dl>
-                  @if (c.deductible) {
-                    <p class="hint">Depends on whether the patient’s Part B deductible is met.</p>
+                  @if (keeps() || hint(c)) {
+                    <!-- With the question on the page, the card is as high before an answer as after it (RES-06). -->
+                    <div class="slot">
+                      @if (keeps()) {
+                        <p class="hint room" aria-hidden="true">{{ onDeductible }}</p>
+                      }
+                      <p class="hint">{{ hint(c) }}</p>
+                    </div>
                   }
                 </div>
               } @else {
                 <p class="hint">
-                  {{
-                    c.choice || asks()
-                      ? 'Answer “Which one applies?” below to see what Medicare and the patient each pay.'
-                      : 'What Medicare and the patient each pay is not certain yet. The reason is below.'
-                  }}
+                  What Medicare and the patient each pay is not certain yet. The reason is below.
                 </p>
               }
             }
@@ -70,6 +88,9 @@ export class ClaimTotals {
   /** Whether the estimate already names the lines left out of its one claim. */
   readonly said = input(false);
 
+  /** Whether “Which one applies?” is on the page, answered or not. */
+  readonly keeps = input(false);
+
   /** Whether “Which one applies?” is still open: another claim's answer can decide what this one's patient pays. */
   readonly asks = input(false);
 
@@ -77,6 +98,24 @@ export class ClaimTotals {
   protected readonly spanText = spanText;
   protected readonly claimsText = claimsText;
   protected readonly totalMeans = totalMeans;
+
+  protected readonly shareNames = shareNames;
+  protected readonly onDeductible = 'Depends on whether the patient’s Part B deductible is met.';
+
+  protected share(total: ClaimTotal, name: string): Span | undefined {
+    return total.split.find((part) => part.name === name);
+  }
+
+  /** Why who pays is a range, or not known yet; empty where there is nothing to say. */
+  protected hint(total: ClaimTotal): string {
+    return total.split.length > 0
+      ? total.deductible
+        ? this.onDeductible
+        : ''
+      : total.choice || this.asks()
+        ? 'Answer “Which one applies?” below to see what each pays.'
+        : 'Not certain yet. The reason is below.';
+  }
 
   protected without(claim: Claim): string {
     const ids = this.said() && !this.apart() ? [] : (claim.total?.without ?? []);

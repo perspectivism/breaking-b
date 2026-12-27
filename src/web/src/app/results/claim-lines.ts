@@ -1,5 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DOCUMENT, inject, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DOCUMENT,
+  inject,
+  Injector,
+  input,
+  signal,
+} from '@angular/core';
 import type { Schemas } from '../api/api';
 import { bringIntoView } from '../shared/bring-into-view';
 import { type Claim, claimLines, type ClaimLine, spanText, systemName } from './view';
@@ -19,6 +28,12 @@ const first = 10;
     <h3 [id]="id() + '-heading'">{{ claim().name || 'The claim' }}, line by line</h3>
     <p class="hint screen-only">Select a code to see its details.</p>
     <table [id]="id()" [attr.aria-labelledby]="id() + '-heading'">
+      <colgroup>
+        <col class="number" />
+        <col class="codes" />
+        <col class="from" />
+        <col class="allows" [style.--whole]="digits().whole" [style.--part]="digits().part" />
+      </colgroup>
       <thead>
         <tr>
           <th scope="col">Line</th>
@@ -64,9 +79,7 @@ const first = 10;
         <tfoot>
           <tr>
             <th scope="row" colspan="2">
-              {{
-                rows().length > first ? 'Total of all ' + claim().lines.length + ' lines' : 'Total'
-              }}
+              {{ rows().length > first ? totalOf(total.without.length) : 'Total' }}
             </th>
             <td class="from"></td>
             <td class="amount">
@@ -91,7 +104,7 @@ const first = 10;
         class="more"
         [attr.aria-expanded]="all()"
         [attr.aria-controls]="id()"
-        (click)="all.set(!all())"
+        (click)="toggle($event)"
       >
         {{ all() ? 'Show the first ' + first : 'Show all ' + rows().length }}
       </button>
@@ -112,6 +125,40 @@ export class ClaimLines {
   protected readonly id = computed(() => `${this.prefix()}${this.claim().key}claim-lines`);
   protected readonly rows = computed(() => claimLines(this.claim(), this.lines()));
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+
+  /** The characters of the widest amount and range the column can hold, so none leaves it. */
+  protected readonly digits = computed(() => {
+    const spans = [...this.rows().map((r) => r.allowed), this.claim().total?.allowed ?? null];
+    const texts = spans.flatMap((s) => (s ? [spanText(s)] : []));
+    const longest = (all: readonly string[]) => Math.max(0, ...all.map((text) => text.length));
+    return {
+      whole: longest(texts),
+      part: longest(texts.flatMap((text) => text.split(/ (?=to )/))),
+    };
+  });
+
+  /** "Total of 12 lines", since not all are in view; the lines with no amount are not in it. */
+  protected totalOf(without: number): string {
+    const lines = this.claim().lines.length;
+    return without > 0
+      ? `Total of ${String(lines - without)} of ${String(lines)} lines`
+      : `Total of all ${String(lines)} lines`;
+  }
+
+  /** Closing the list takes the page's end up with it, so the button is brought back to where it can be seen. */
+  protected toggle(event: Event): void {
+    this.all.update((all) => !all);
+    if (!this.all()) {
+      const button = event.currentTarget as HTMLElement;
+      afterNextRender(
+        () => {
+          bringIntoView(button);
+        },
+        { injector: this.injector },
+      );
+    }
+  }
 
   /** Moves focus to the line's own amounts and math, or to why it has none. */
   protected show(row: ClaimLine): void {

@@ -45,6 +45,7 @@
 
   .shares {
     flex: 0 1 22rem;
+    container-type: inline-size;
 
     .hint {
       margin-top: var(--space-1);
@@ -63,6 +64,26 @@
     flex-wrap: wrap;
     gap: 0 var(--space-4);
     justify-content: space-between;
+  }
+
+  // Every amount under its name where a range has no room beside it, so one amount is as high as a range.
+  @container (width < 19rem) {
+    dl div {
+      flex-direction: column;
+    }
+  }
+
+  // The words shown lie over the longest there can be, which keeps their room.
+  .slot {
+    display: grid;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+
+    .room {
+      visibility: hidden;
+    }
   }
 
   dt {

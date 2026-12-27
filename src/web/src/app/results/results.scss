@@ -64,6 +64,12 @@ p {
   margin-bottom: var(--space-5);
   padding-top: var(--space-3);
   border-top: 2px solid var(--color-line);
+
+  // Another estimate, so a sheet of its own as well.
+  @media print {
+    break-before: page;
+    border-top: 0;
+  }
 }
 
 .below {

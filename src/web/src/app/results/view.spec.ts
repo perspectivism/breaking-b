@@ -589,17 +589,59 @@ describe('The breakdown bar (DSN-08)', () => {
     expect(bars(groups([untraced], totals)[0])).toEqual([]);
   });
 
-  it('draws nothing for a total that leaves a line out', () => {
-    const partial = [
-      total('allowed', available('80.00'), ['1']),
-      { ...total('medicarePayment', scenarios('62.72', '0.00')), linesTotal: 2 },
-      total('patientResponsibility', scenarios('16.00', '80.00')),
+  it('draws the priced lines where another has no amount, and nothing where the amounts are for different lines', () => {
+    const some = (amount: string, value: Amount, lines: string[]): Schemas['TotalBody'] => ({
+      ...total(amount, { status: 'unavailable', beforeEdits: [] }, lines),
+      linesTotal: 2,
+      subtotals: [
+        {
+          value,
+          linesIncluded: lines,
+          labels: [],
+          basisDate: null,
+          dateBasis: null,
+          geographicBasis: 'local',
+        },
+      ],
+    });
+    const priced = line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')]);
+    const none = line('2', []);
+    const [paid, owed] = [scenarios('62.72', '0.00'), scenarios('16.00', '80.00')];
+    const same = [
+      some('allowed', available('80.00'), ['1']),
+      some('medicarePayment', paid, ['1']),
+      some('patientResponsibility', owed, ['1']),
     ];
-    expect(
-      bars(
-        groups([line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')])], partial)[0],
-      ),
-    ).toEqual([]);
+    expect(bars(groups([priced, none], same)[0])).toHaveLength(2);
+    expect(claimTotal([priced, none], same)?.split.map((s) => spanText(s))).toEqual([
+      '$0.00 to $62.72',
+      '$0.00 to $1.28',
+      '$16.00 to $80.00',
+    ]);
+    const differ = [total('allowed', available('80.00'), ['1', '2']), ...same.slice(1)];
+    expect(bars(groups([priced, none], differ)[0])).toEqual([]);
+  });
+
+  it('splits a claim with a denied line, for which no one pays anything', () => {
+    const cane = line('1', [reduction('1.28', null)]);
+    const denied = line('2', []);
+    denied.estimates[0].paymentSystem = 'clinical-lab';
+    const of = (paymentSystem: string, id: string, values: string[]) =>
+      ['allowed', 'medicarePayment', 'patientResponsibility'].map((kind, i) => ({
+        ...total(kind, available(values[i]), [id]),
+        paymentSystem,
+      }));
+    const lab = of('clinical-lab', '2', ['0.00', '0.00', '0.00']);
+    const found = claimTotal(
+      [cane, denied],
+      [...of('dmepos', '1', ['80.00', '62.72', '16.00']), ...lab],
+    );
+    expect(found?.split.map((s) => spanText(s))).toEqual(['$62.72', '$1.28', '$16.00']);
+    expect(claimTotal([denied], lab)?.split.map((s) => spanText(s))).toEqual([
+      '$0.00',
+      '$0.00',
+      '$0.00',
+    ]);
   });
 });
 

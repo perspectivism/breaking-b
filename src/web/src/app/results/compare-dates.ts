@@ -169,7 +169,13 @@ export function apart(
         @for (chart of charts(); track chart.label) {
           <app-step-chart [spans]="chart.spans" [label]="chart.label" />
         }
-        <div class="scroll" tabindex="0" role="region" aria-label="Allowed amount over the range">
+        <div
+          class="scroll"
+          [class.many]="rows().length > 4"
+          tabindex="0"
+          role="region"
+          aria-label="Allowed amount over the range"
+        >
           <table>
             <caption class="visually-hidden">
               Allowed amount over the range
@@ -187,12 +193,12 @@ export function apart(
             <tbody>
               @for (p of c.points; track p.from; let i = $index) {
                 <tr>
-                  <td class="date">{{ p.from }}</td>
-                  <td class="date">{{ p.to }}</td>
+                  <td class="date" data-label="From">{{ p.from }}</td>
+                  <td class="date" data-label="To">{{ p.to }}</td>
                   @for (row of rows(); track row.key) {
-                    <td class="amount">{{ row.cells[i] }}</td>
+                    <td class="amount" [attr.data-label]="row.name">{{ row.cells[i] }}</td>
                   }
-                  <td>{{ releases(p) }}</td>
+                  <td data-label="Releases">{{ releases(p) }}</td>
                 </tr>
               }
             </tbody>

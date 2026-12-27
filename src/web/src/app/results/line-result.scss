@@ -15,6 +15,9 @@ h3 {
   align-items: baseline;
   margin: 0 0 var(--space-1);
   font-size: var(--font-size-body);
+
+  // A code in the claim's list leads here: room above for its focus ring.
+  scroll-margin-top: var(--space-4);
 }
 
 .code {

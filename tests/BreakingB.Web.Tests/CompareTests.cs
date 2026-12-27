@@ -68,6 +68,32 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // On a sheet, which nobody can scroll, every column of the comparison is there: a few lines as a table, more as cards.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    [Trait("Req", "EXP-07")]
+    public async Task A_date_range_fits_on_paper(int lines)
+    {
+        var page = await ComparingAsync(1280, lines);
+        await page.GetByLabel("Date range").CheckAsync();
+        await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
+        await page.GetByLabel("To, up to ten years later").FillAsync("2027-03-31");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+        var box = page.GetByRole(AriaRole.Region, new() { Name = "Allowed amount over the range" });
+        await Expect(box).ToBeVisibleAsync();
+
+        // The width a Letter sheet leaves between its margins.
+        await page.SetViewportSizeAsync(720, 900);
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        Assert.True(await box.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth"), "Cut off at the right.");
+        await Expect(box).ToContainTextAsync("Synthetic equipment July 2026");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.PdfAsync(new() { Path = Path.Combine(folder, $"range-{lines}.pdf"), Format = "Letter" });
+        }
+    }
+
     [Fact]
     [Trait("Req", "DSN-09")]
     [Trait("Req", "EXP-07")]
@@ -93,16 +119,20 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
     }
 
     /// <summary>The cane with NU priced on 2026-05-01 in state XX, with Compare dates open.</summary>
-    private async Task<IPage> ComparingAsync(int width)
+    private async Task<IPage> ComparingAsync(int width, int lines = 1)
     {
         var page = await web.OpenAsync(width, identity: $"compare-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
         await page.GetByLabel("ZIP code").FillAsync(Zip);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
-        await page.GetByLabel("Line 1 code").FillAsync(Cane);
-        await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
-        await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
+        for (var line = 1; line <= lines; line++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel($"Line {line} code").FillAsync(Cane);
+            await page.GetByLabel($"Line {line} modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel($"Line {line} date of service").FillAsync("2026-05-01");
+        }
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
         await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
