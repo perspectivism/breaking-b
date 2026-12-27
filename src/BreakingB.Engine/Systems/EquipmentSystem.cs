@@ -76,6 +76,14 @@ public sealed class EquipmentSystem : PaymentSystem
     private static readonly FrozenSet<string> PricingIndicators =
         new[] { "31", "32", "33", "34", "35", "36", "37", "38", NutritionIndicator, "40", "45", "46", "55", "56" }.ToFrozenSet();
 
+    // Fees that CMS's list of who takes each DMEPOS code (October 2026) leaves out, so an A/B MAC alone takes them, though
+    // the supplier table has a limit for them or no row: implants, parts of heart pumps, a vaginal insert and a sling.
+    private static readonly FrozenSet<string> NotSuppliers = new[]
+    {
+        "A4563", "A4565", "E0782", "E0783", "E0785", "E0786", "L8603", "L8605", "L8606", "L8607", "L8625", "L8627", "L8628",
+        "L8629", "L8678", "L8679", "L8694", "Q0477", "Q0481", "Q0506",
+    }.ToFrozenSet();
+
     // They say which side an item is for, or that its documentation is on file (HCPCS file), and the fee file has no amount by them.
     private static readonly FrozenSet<string> Stated = new[] { "KX", "LT", "RT" }.ToFrozenSet();
 
@@ -96,12 +104,13 @@ public sealed class EquipmentSystem : PaymentSystem
         ["ncci-add-on", "ncci-mue-outpatient-hospital", "ncci-mue-practitioner", "ncci-ptp-outpatient-hospital", "ncci-ptp-practitioner"];
 
     /// <summary>
-    /// A hospital's own claim is held to the hospital tables. A supplier limit of none on an item that practitioners may
-    /// bill, such as a cast, a pessary or a lens, says that no DME MAC takes it: the practitioner's A/B MAC does.
+    /// A hospital's own claim is held to the hospital tables, and so is a critical access hospital's (chapter 20, 110.2:
+    /// type of bill 85X goes to the A/B MAC). A supplier limit of none on an item that practitioners may bill, such as a
+    /// cast, a pessary or a lens, says that no DME MAC takes it: the practitioner's A/B MAC does, as it does an implant.
     /// </summary>
     public override EditSetting? EditSettingOf(LineContext line) =>
-        PayeeOf(line) == Payee.Facility ? Engine.EditSetting.OutpatientHospital
-        : ForPractitioners(line) ? Engine.EditSetting.Practitioner
+        PayeeOf(line) == Payee.Facility || (CriticalAccess.At(line) && !IsSuppliers(line)) ? Engine.EditSetting.OutpatientHospital
+        : ForPractitioners(line) || NotSuppliers.Contains(line.Line.Code) ? Engine.EditSetting.Practitioner
         : Engine.EditSetting.Supplier;
 
     // Without a place of service, a supplier may be the one billing.
@@ -114,7 +123,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     // A hospital bills prosthetics, orthotics and take-home dressings (status indicator A) on its own claim (chapter 4,
     // 10.1; chapter 20, 10); equipment that is not implanted (Y) is a supplier's, billed to a DME MAC.
-    public override Payee? PayeeOf(LineContext line) => OppsSystem.RowOf(line) is { Indicator: "Y" } && base.PayeeOf(line) is not null ? Payee.Supplier : base.PayeeOf(line);
+    public override Payee? PayeeOf(LineContext line) => IsSuppliers(line) && base.PayeeOf(line) is not null ? Payee.Supplier : base.PayeeOf(line);
+
+    private static bool IsSuppliers(LineContext line) => OppsSystem.RowOf(line) is { Indicator: "Y" };
 
     // In a hospital outpatient department, an item the OPPS decides, such as one a comprehensive service packages, is the
     // hospital's. An implanted device on the ASC's lists is the ASC's: Medicare denies one billed apart (chapter 14, 10.4).

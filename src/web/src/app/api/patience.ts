@@ -47,17 +47,7 @@ export class Patience {
       defer(() => {
         const began = Date.now();
         return source.pipe(
-          tap({
-            next: () => {
-              this.release();
-            },
-            error: (error: unknown) => {
-              // A refusal is an answer too: Breaking B is ready.
-              if (![0, 429, 503].includes(statusOf(error))) {
-                this.release();
-              }
-            },
-          }),
+          this.answered(),
           retry({
             delay: (error: unknown, times: number) => {
               const fail = () => throwError(() => error);
@@ -74,6 +64,42 @@ export class Patience {
           }),
         );
       });
+  }
+
+  /**
+   * Sends an upload again while Breaking B is still starting, which it says before it reads any of it, and for nothing
+   * else: any other failure is the person's to see (BULK-01).
+   */
+  untilStarted<T>(): MonoTypeOperatorFunction<T> {
+    return (source) =>
+      defer(() => {
+        const until = Date.now() + background;
+        return source.pipe(
+          this.answered(),
+          retry({
+            delay: (error: unknown) => {
+              const again = this.again(error, false);
+              return again && isStarting(error) && Date.now() < until
+                ? again
+                : throwError(() => error);
+            },
+          }),
+        );
+      });
+  }
+
+  private answered<T>(): MonoTypeOperatorFunction<T> {
+    return tap({
+      next: () => {
+        this.release();
+      },
+      error: (error: unknown) => {
+        // A refusal is an answer too: Breaking B is ready.
+        if (![0, 429, 503].includes(statusOf(error))) {
+          this.release();
+        }
+      },
+    });
   }
 
   /** When to send it again; null for a failure that asking again does not change. */

@@ -93,6 +93,11 @@ export class Reconciliation implements OnInit {
   protected readonly only = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly qualifying = qualifyingChoices;
+  /** The answer chosen and not yet sent; null for none. */
+  private readonly pickedAnswer = signal<string | null>(null);
+  protected readonly chosen = computed(() => this.pickedAnswer() ?? this.qpStatus() ?? '');
+  /** The question was used here, so it stays, whatever was answered and whether or not there is a payment. */
+  protected readonly asked = signal(false);
   protected readonly answering = signal(false);
   protected readonly repricing = signal(false);
   protected readonly over = signal(false);
@@ -306,9 +311,17 @@ export class Reconciliation implements OnInit {
     bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
-  /** Prices the job and compares its payments again with the answer (ADJ-10); one that is refused goes back. */
+  protected choose(answer: string): void {
+    this.asked.set(true);
+    this.pickedAnswer.set(answer);
+  }
+
+  /** Prices the job and compares its payments again with the answer (ADJ-10); one that is refused stays chosen. */
   protected async answer(field: HTMLSelectElement): Promise<void> {
-    const before = this.qpStatus() ?? '';
+    if (this.answering()) {
+      return;
+    }
+    const answer = this.chosen();
     this.notice.set(null);
     this.answering.set(true);
     try {
@@ -316,19 +329,20 @@ export class Reconciliation implements OnInit {
         this.api.review(this.id(), {
           claims: null,
           priceAll: null,
-          qpStatus: field.value === '' ? 'unknown' : field.value,
+          qpStatus: answer === '' ? 'unknown' : answer,
         }),
       );
+      // The button goes with the answer sent, so the keyboard goes back to the choice.
+      field.focus();
       this.repricing.set(true);
       this.showAll();
       this.answered.emit();
       await this.read();
     } catch (error) {
-      field.value = before;
       this.notice.set(
         error instanceof HttpErrorResponse && error.status === 409
-          ? 'The job is being priced, so your answer was not saved. Choose it again once it is complete.'
-          : 'Your answer was not saved. Try again.',
+          ? 'The job is being priced, so your answer was not saved. Choose “Price again with this answer” once it is complete.'
+          : 'Your answer was not saved. Choose “Price again with this answer” to try again.',
       );
     } finally {
       this.answering.set(false);

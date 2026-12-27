@@ -633,7 +633,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
-        await Expect(page.GetByText("Breaking B is still starting. Your location follows.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Looking up this ZIP code… Breaking B is still starting.")).ToBeVisibleAsync();
         await page.LookAsync("starting");
         await page.WaitForTimeoutAsync(1000);
         // One request at a time asks again, so the page does not use up the person's requests before the first answer (API-03).

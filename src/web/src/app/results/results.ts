@@ -31,6 +31,7 @@ import {
   dataText,
   dollars,
   fillsText,
+  anyAllowed,
   pricedOnly,
   signed,
   systemName,
@@ -653,11 +654,9 @@ export class Results {
     labels: readonly Schemas['ReasonBody'][];
   }): Schemas['ReasonBody'][] {
     const said = pricedOnly(set).length > 0;
-    const priced = set.lines.some((l) =>
-      l.estimates.some((e) => e.amounts['allowed'].status !== 'unavailable'),
-    );
-    return set.labels.filter(
-      (l) => (!said || l.reason !== 'priced_lines_only') && (priced || l.reason !== 'before_edits'),
+    const priced = anyAllowed(set);
+    return set.labels.filter((l) =>
+      l.reason === 'priced_lines_only' ? priced && !said : priced || l.reason !== 'before_edits',
     );
   }
 

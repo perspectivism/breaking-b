@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
@@ -388,6 +389,64 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
 
             await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
             await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    // BULK-01: a file dropped while Breaking B starts waits for it, says so, and is then read, once.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task A_file_added_while_Breaking_B_starts_waits_for_it()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        var (starting, keys) = (true, new ConcurrentBag<string>());
+        await page.RouteAsync(url => new Uri(url).AbsolutePath == "/api/v1/jobs", async route =>
+        {
+            if (route.Request.Method != "POST")
+            {
+                await route.ContinueAsync();
+                return;
+            }
+
+            keys.Add(route.Request.Headers["idempotency-key"]);
+            if (starting)
+            {
+                await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Headers = new Dictionary<string, string> { ["Retry-After"] = "1" }, Body = """{"type":"/problems/unavailable","reason":"starting","detail":"Breaking B is still starting. Try again in a few seconds."}""" });
+                return;
+            }
+
+            await route.ContinueAsync();
+        });
+        await page.GotoAsync("/jobs");
+        await page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "claims.csv", MimeType = "text/csv", Buffer = Encoding.UTF8.GetBytes($"claim,code,modifiers,units,date,zip\n1,{TestWorld.Cane},NU,1,2026-05-01,{TestWorld.Zip}\n") });
+        await Expect(page.GetByText("Breaking B is still starting. It reads your file as soon as it is ready…")).ToBeVisibleAsync();
+        await page.LookAsync("upload-starting");
+        starting = false;
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        Assert.Single(keys.Distinct());
+    }
+
+    // A stimulator is tried for two months before it is bought, so its rental months are its own (chapter 20, 30.1.2).
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "WS-02")]
+    public async Task Review_offers_the_rental_months_of_a_stimulator()
+    {
+        var snapshots = web.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReview);
+        try
+        {
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            await AddAsync(page, $"claim,code,modifiers,units,date,charge,zip\n1,{TestWorld.Stimulator},RR KI,1,2026-05-01,90,{TestWorld.Zip}\n");
+            var claim = page.GetByRole(AriaRole.Region, new() { NameRegex = new Regex("^Claim 1\\b") });
+            await Expect(claim).ToContainTextAsync("Needs the rental month", new() { Timeout = 15_000 });
+            await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+            var month = claim.GetByLabel("Line 1 rental month");
+            await Expect(month.Locator("option")).ToHaveTextAsync(["Choose", "Month 1", "Month 2", "After month 2"]);
         }
         finally
         {
@@ -1363,11 +1422,30 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await Expect(matches).ToContainTextAsync("line compared matches");
 
             // On the job's page the answer can change: the job is priced and compared again, with the page left where it is.
+            // Moving through the choices with the keyboard prices nothing until the button is pressed.
+            var again = report.GetByRole(AriaRole.Button, new() { Name = "Price again with this answer" });
+            await Expect(again).ToHaveCountAsync(0);
+            await answer.FocusAsync();
+            await answer.PressAsync("ArrowUp");
+            await Expect(again).ToBeVisibleAsync();
+            await Expect(matches).ToBeVisibleAsync();
+            foreach (var width in Pages.Widths)
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+                await page.LookAsync($"job-qp-picked-{width}");
+            }
+
+            await page.SetViewportSizeAsync(1280, 800);
+            await answer.FocusAsync();
+            await answer.PressAsync("ArrowDown");
+            await Expect(again).ToHaveCountAsync(0);
             var pricing = report.GetByText("Pricing and comparing again with your answer…");
             foreach (var (choice, kept) in new[] { ("Yes, all of them", "qp"), ("No, none of them", "notQp") })
             {
                 await answer.FocusAsync();
                 await answer.SelectOptionAsync(choice);
+                await again.PressAsync("Enter");
                 await Expect(pricing).ToBeVisibleAsync();
                 await Expect(matches).ToHaveCountAsync(0);
                 await web.RunJobsAsync();

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
   amountText,
+  claimPaysNothing,
   claims,
   groups,
   paidSeparately,
@@ -32,6 +33,10 @@ const finals = {
   nothing: {
     heading: 'Medicare pays nothing',
     text: 'Medicare pays nothing for this claim. The reasons are below.',
+  },
+  both: {
+    heading: 'Nothing to estimate',
+    text: 'Medicare pays this hospital its cost for some lines and nothing for the others. The reasons are below.',
   },
 } as const;
 
@@ -100,7 +105,7 @@ const finals = {
                     [ngTemplateOutletContext]="{ $implicit: t.allowed }"
                   />
                 } @else {
-                  No total yet
+                  {{ claimPaysNothing(c) ? 'Medicare pays nothing' : 'No total yet' }}
                 }
               </span>
             </p>
@@ -200,6 +205,7 @@ export class PricePanel {
   readonly price = output();
   readonly canceled = output();
 
+  protected readonly claimPaysNothing = claimPaysNothing;
   protected readonly spanText = spanText;
   protected readonly paidSeparately = paidSeparately;
   protected readonly totalMeans = totalMeans;
@@ -313,7 +319,9 @@ export class PricePanel {
         ? finals.cost
         : lines.every(paysNoPart)
           ? finals.nothing
-          : null;
+          : lines.every((l) => paidAtCost(l) || paysNoPart(l))
+            ? finals.both
+            : null;
   });
 
   protected readonly heading = computed(() => {

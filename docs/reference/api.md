@@ -5448,7 +5448,8 @@ Response `200`:
           "flag": {
             "reason": "missing_input",
             "text": "Needs modifier NU. Medicare's rate depends on which one applies.",
-            "input": "modifiers"
+            "input": "modifiers",
+            "rule": null
           },
           "restriction": null
         }
@@ -7673,6 +7674,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `reason` | string | yes |  |
 | `text` | string | yes |  |
 | `input` | string |  |  |
+| `rule` | string |  |  |
 
 ### LineInputs
 

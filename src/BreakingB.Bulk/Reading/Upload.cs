@@ -73,7 +73,8 @@ public sealed record LineFields
 
 /// <summary>Why a line waits for review before pricing (EDI-07): its reason code and plain text, never a value from the file.</summary>
 /// <param name="Input">The pricing input the line still needs, such as rentalMonth or patients, when that is the reason; unitBasis when the line counts minutes and its code is not paid by them, or the reverse.</param>
-public sealed record LineFlag(string Reason, string Text, string? Input = null);
+/// <param name="Rule">The rule that asks for the rental month, when that is the input: it says how many months Medicare pays for.</param>
+public sealed record LineFlag(string Reason, string Text, string? Input = null, string? Rule = null);
 
 /// <summary>A service line as read, before any check against the catalogs.</summary>
 /// <param name="Places">For 837P: the line's own service facility and pickup ZIP codes, which take precedence over the claim's.</param>

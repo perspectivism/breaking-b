@@ -2,6 +2,7 @@ import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { Patience } from '../api/patience';
 
 /** How many reconciliation lines a page shows: a screen or two, the most money to check on the first (RCN-05). */
 export const reconciliationPage = 10;
@@ -34,6 +35,7 @@ export type ReconciliationDownload =
 @Injectable({ providedIn: 'root' })
 export class JobsApi {
   private readonly http = inject(HttpClient);
+  private readonly patience = inject(Patience);
 
   list(): Observable<Schemas['JobListBody']> {
     return this.http.get<Schemas['JobListBody']>(jobs);
@@ -59,17 +61,20 @@ export class JobsApi {
       ...(qpStatus === '' ? [] : [`qpStatus=${qpStatus}`]),
       ...files.map((f) => `fileSize=${String(f.size)}`),
     ];
-    return this.http.post<Schemas['JobBody']>(
-      `${jobs}?${query.join('&')}`,
-      files.length === 1 ? files[0] : new Blob([...files]),
-      {
-        headers: {
-          // The server reads the format from the bytes; browsers name the same file differently.
-          'Content-Type': 'application/octet-stream',
-          'Idempotency-Key': key,
+    // The key makes sending the same files again safe.
+    return this.http
+      .post<Schemas['JobBody']>(
+        `${jobs}?${query.join('&')}`,
+        files.length === 1 ? files[0] : new Blob([...files]),
+        {
+          headers: {
+            // The server reads the format from the bytes; browsers name the same file differently.
+            'Content-Type': 'application/octet-stream',
+            'Idempotency-Key': key,
+          },
         },
-      },
-    );
+      )
+      .pipe(this.patience.untilStarted());
   }
 
   review(id: string, body: Schemas['JobReviewBody']): Observable<Schemas['JobBody']> {

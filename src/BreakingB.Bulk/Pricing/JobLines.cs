@@ -233,7 +233,7 @@ public static class JobLines
                 : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(needs.PaymentSystems, fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
                 : missing.Input == "modifiers" && ModifierChoices.ToAdd(missing.Choices, []) is { Count: > 0 } ways ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs modifier {ModifierChoices.Words(ways)}. {missing.Reason}", missing.Input))
                 : missing.Choices.Count > 0 ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs one of these {missing.Input}: {string.Join(", ", missing.Choices)}. {missing.Reason}", missing.Input))
-                : (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}: {missing.Reason}", missing.Input));
+                : (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}: {missing.Reason}", missing.Input, missing.Input == "rentalMonth" ? missing.Rule : null));
         })];
     }
 

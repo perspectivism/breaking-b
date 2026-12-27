@@ -1283,10 +1283,19 @@ describe('A total that leaves out a line with no estimate (ENG-09)', () => {
       text: 'For priced lines only. Not included: lines 2 and 4.',
     };
     const unpriced = (id: string) => ({ ...line(id, []), estimates: [] });
-    const lines = [line('1', []), unpriced('2'), unpriced('4')];
+    const priced = line('1', []);
+    const [estimate] = priced.estimates;
+    const amounts = { ...estimate.amounts, allowed: available('10.00') };
+    const lines = [
+      { ...priced, estimates: [{ ...estimate, amounts }] },
+      unpriced('2'),
+      unpriced('4'),
+    ];
     expect(pricedOnly({ lines, labels: [label, label, supplied] })).toEqual([label.text]);
     expect(pricedOnly({ lines, labels: [supplied] })).toEqual([]);
     expect(pricedOnly({ lines: [line('1', [])], labels: [label] })).toEqual([]);
+    // With no amount on any line, none is priced, and each line's reason says why.
+    expect(pricedOnly({ lines: [unpriced('2'), unpriced('4')], labels: [label] })).toEqual([]);
   });
 
   it('keeps its own amount when several subtotals cannot be added', () => {

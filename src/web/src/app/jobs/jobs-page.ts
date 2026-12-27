@@ -3,6 +3,7 @@ import { Component, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { Patience } from '../api/patience';
 import { CsvExample } from '../shared/csv-example';
 import { jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
@@ -93,7 +94,11 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             <span class="hint">or drop it here</span>
           }
           @if (sending()) {
-            <span role="status">Reading the file…</span>
+            <span role="status">{{
+              starting()
+                ? 'Breaking B is still starting. It reads your file as soon as it is ready…'
+                : 'Reading the file…'
+            }}</span>
           }
         </div>
         @if (failure(); as text) {
@@ -168,6 +173,7 @@ export class JobsPage {
   protected readonly listFailed = signal(false);
   protected readonly provisional = signal(false);
   protected readonly sending = signal(false);
+  protected readonly starting = inject(Patience).starting;
   protected readonly over = signal(false);
   protected readonly failure = signal<string | null>(null);
   /** Whether the last upload can be sent again as it was: it stopped before the server answered. */

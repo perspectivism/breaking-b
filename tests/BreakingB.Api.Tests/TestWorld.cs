@@ -339,15 +339,18 @@ public static class TestWorld
     /// <summary>A made-up ZIP code in <see cref="RuralState"/>.</summary>
     public static readonly string RuralStateZip = 11.ToString("D5", CultureInfo.InvariantCulture);
 
+    /// <summary>A nerve stimulator with a monthly rent, which Medicare pays for two months.</summary>
+    public const string Stimulator = "E0720";
+
     /// <summary>
-    /// <see cref="WithAmbulance"/> with what review asks for: a capped rental, the shared-trip and first-month modifiers,
+    /// <see cref="WithAmbulance"/> with what review asks for: a capped rental, a stimulator's rent, the shared-trip and first-month modifiers,
     /// and a cane with a rural amount in <see cref="RuralState"/> (all synthetic).
     /// </summary>
     public static readonly Snapshot ForReview = WithAmbulance with
     {
         Codes = Dataset("hcpcs", new CodeSet(
-            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Ambulance), Code(Bed, pricing: "36")],
-            Modifiers.Concat(["GM", "KH"]).Select(m => Code(m))), Always),
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Ambulance), Code(Bed, pricing: "36"), Code(Stimulator, pricing: "32")],
+            Modifiers.Concat(["GM", "KH", "KI"]).Select(m => Code(m))), Always),
         Equipment = Dataset("dmepos", Equipment(100, rural: true), Span("2026-01-01", "2026-07-01")),
         Places = Dataset(
             "zip-locality",
@@ -533,6 +536,15 @@ public static class TestWorld
                         {
                             Category = "CR",
                             States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 50, null, false, Row("rate_dme", 3)) }.ToFrozenDictionary(),
+                            Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
+                        },
+                    }.ToFrozenDictionary(),
+                    [Stimulator] = new Dictionary<string, EquipmentPrices>
+                    {
+                        [EquipmentRates.Key(EquipmentRates.Split("RR"))] = new()
+                        {
+                            Category = "TE",
+                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 30, null, false, Row("rate_dme", 4)) }.ToFrozenDictionary(),
                             Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
                         },
                     }.ToFrozenDictionary(),

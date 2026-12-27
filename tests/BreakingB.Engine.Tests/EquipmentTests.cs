@@ -21,6 +21,7 @@ public sealed class EquipmentTests
     private const string Strips = "A4253";
     private const string Lens = "V2630";
     private const string Stimulator = "E0720";
+    private const string Implant = "L8606";
     private const string Ventilator = "E0465";
     private const string KneeMotion = "E0935";
     private const string Formula = "B4150";
@@ -70,6 +71,7 @@ public sealed class EquipmentTests
         Item(Strips, "NU", "SU", 3),
         Item(Strips, "KL NU", "SU", null, mail: 2),
         Item(Lens, string.Empty, "IL", 105, same: true),
+        Item(Implant, string.Empty, "PO", 200),
         Item(Stimulator, "NU", "TE", 100, 300, area: 80.55m),
         Item("E0110", "NU", "IN", null, gapFill: true),
         Item("E0601", "MS", "CR", 30),
@@ -348,6 +350,43 @@ public sealed class EquipmentTests
         }
 
         Assert.Equal(assumed, mue.Reasons.Any(r => r.Code == ReasonCodes.MueTableAssumed));
+    }
+
+    // CMS's list of who takes each code leaves an implant out, so no DME MAC does, though the supplier table has no row for it.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData("nonFacility", 4, null)]
+    [InlineData("nonFacility", 5, "5 units of L8606 on one line are more than the 4 allowed")]
+    [InlineData(null, 5, "5 units of L8606 on one line are more than the 4 allowed")]
+    public void An_implant_no_supplier_bills_is_held_to_the_practitioner_limit(string? setting, int units, string? denied)
+    {
+        var data = World.WithEdits(practitioner: Limits(false, (Implant, 4, 1)), supplier: Limits(false, (Cane, 1, 1)));
+        var estimate = Estimate(Item(Implant) with { Setting = setting, Units = units }, data);
+        var mue = Check(estimate, "common.mue");
+        Assert.Equal(denied is not null, estimate.Show()[1] == "0.00");
+        Assert.Contains(denied ?? "No published edit", Assert.Single(mue.Findings).Reason.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(mue.Reasons, r => r.Code == ReasonCodes.MueTableAssumed);
+    }
+
+    // Chapter 20, 110.2: a hospital's claim, 85X included, goes to an A/B MAC, which has the hospital limits. Equipment that is
+    // not implanted (status indicator Y) goes to a DME MAC whoever supplies it.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData(null, 2, null)]
+    [InlineData(null, 3, "3 units of V2630 on one line are more than the 2 allowed")]
+    [InlineData("A", 3, "3 units of V2630 on one line are more than the 2 allowed")]
+    [InlineData("Y", 3, null)]
+    [InlineData("Y", 5, "5 units of V2630 on one line are more than the 4 allowed")]
+    public void An_item_from_a_critical_access_hospital_is_held_to_the_hospital_limit(string? indicator, int units, string? denied)
+    {
+        var data = (World with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease((indicator is null ? [] : new Dictionary<string, OppsRate> { [Lens] = new(indicator, null, null, null, null, null, Row("rate_opps", 2)) }).ToFrozenDictionary()))),
+        }).WithEdits(practitioner: Limits(false, (Lens, 1, 1)), supplier: Limits(false, (Lens, 4, 1))).WithHospitalEdits(limits: Limits(false, (Lens, 2, 1)));
+        var estimate = Estimate(Item(Lens) with { Setting = "criticalAccessHospital", Units = units }, data);
+        Assert.Contains(denied ?? "No published edit", Assert.Single(Check(estimate, "common.mue").Findings).Reason.Text, StringComparison.Ordinal);
     }
 
     // CMS publishes these fees in some of a year's releases: with none loaded, the estimate says which data is missing.

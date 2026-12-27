@@ -9195,6 +9195,7 @@ export interface components {
     LineFlag: {
       input?: null | string;
       reason: string;
+      rule?: null | string;
       text: string;
     };
     LineInputs: {

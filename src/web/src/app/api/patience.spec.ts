@@ -65,6 +65,43 @@ describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
     expect(patience.starting()).toBe(false);
   });
 
+  it('sends an upload again only while Breaking B is starting (BULK-01)', () => {
+    const upload = () => {
+      const got = { answer: '', failed: false };
+      running.push(
+        new Observable<string>((to) => {
+          sent.push('file');
+          return (ready ? of('file') : throwError(refused)).subscribe(to);
+        })
+          .pipe(patience.untilStarted())
+          .subscribe({ next: (v) => (got.answer = v), error: () => (got.failed = true) }),
+      );
+      return got;
+    };
+    why = { reason: 'starting' };
+    const waits = upload();
+    expect(patience.starting()).toBe(true);
+    vi.advanceTimersByTime(120_000);
+    expect(waits).toEqual({ answer: '', failed: false });
+    ready = true;
+    vi.advanceTimersByTime(5000);
+    expect([waits.answer, patience.starting()]).toEqual(['file', false]);
+
+    // Busy, a lost connection and a refusal are for the person, who may have sent the file already.
+    [ready, why] = [false, null];
+    for (status of [0, 422, 429, 503]) {
+      const before = sent.length;
+      expect(upload().failed).toBe(true);
+      vi.advanceTimersByTime(60_000);
+      expect([sent.length, patience.starting()]).toEqual([before + 1, false]);
+    }
+    // One that starts for too long is told so.
+    [status, why] = [503, { reason: 'starting' }];
+    const never = upload();
+    vi.advanceTimersByTime(310_000);
+    expect(never.failed).toBe(true);
+  });
+
   it('sends what a person waits for first, and says it failed after half a minute', () => {
     ask('line');
     const price = ask('price', false);

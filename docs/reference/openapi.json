@@ -12381,6 +12381,12 @@
               "null",
               "string"
             ]
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

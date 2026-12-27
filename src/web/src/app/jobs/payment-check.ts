@@ -3,6 +3,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
+import { Patience } from '../api/patience';
 import { bringIntoView } from '../shared/bring-into-view';
 import { jobMostBytes, mostPayments } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
@@ -127,7 +128,11 @@ interface Chosen {
           Compare payments
         </button>
         @if (sending(); as text) {
-          <span role="status">{{ text }}</span>
+          <span role="status">{{
+            starting()
+              ? 'Breaking B is still starting. It reads your files as soon as it is ready…'
+              : text
+          }}</span>
         } @else if (chosen().length === 0) {
           <span class="hint">or drop all the files here, and Breaking B sorts them</span>
         }
@@ -171,6 +176,7 @@ export class PaymentCheck {
   private qpStatus = '';
   protected readonly over = signal(false);
   protected readonly sending = signal<string | null>(null);
+  protected readonly starting = inject(Patience).starting;
   protected readonly problem = signal<string | null>(null);
 
   // The claim files' key: the same files sent again are the same job (API-03), so a payment that was refused can be

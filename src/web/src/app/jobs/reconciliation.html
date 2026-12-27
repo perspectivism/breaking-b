@@ -38,7 +38,7 @@
       what Medicare paid under Bulk jobs, with these claim files and the 835.
     </p>
   }
-  @if (summary() || qpStatus()) {
+  @if (summary() || qpStatus() || asked()) {
     <div class="qualify">
       <h3 id="job-qp">
         Are the clinicians qualifying Alternative Payment Model (APM) participants?
@@ -55,19 +55,30 @@
       </p>
       <div class="actions">
         <select
+          #answered
           aria-labelledby="job-qp"
           aria-describedby="job-qp-hint"
-          (change)="answer($any($event.target))"
+          (change)="choose(answered.value)"
         >
           @for (choice of qualifying; track choice.value) {
-            <option [value]="choice.value" [selected]="choice.value === (qpStatus() ?? '')">
+            <option [value]="choice.value" [selected]="choice.value === chosen()">
               {{ choice.name }}
             </option>
           }
         </select>
+        <!-- A button, not the choice itself, prices again: the arrow keys pass every choice on their way. -->
+        @if (chosen() !== (qpStatus() ?? "")) {
+          <button
+            type="button"
+            [attr.aria-disabled]="answering() ? true : null"
+            (click)="answer(answered)"
+          >
+            Price again with this answer
+          </button>
+        }
         <span role="status">
           @if (answering() || (repricing() && (!priced() || summary()))) {
-            Pricing and comparing again with your answer…
+            {{ summary() ? "Pricing and comparing" : "Pricing" }} again with your answer…
           }
         </span>
       </div>

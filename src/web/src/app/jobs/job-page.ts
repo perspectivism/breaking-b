@@ -66,12 +66,14 @@ interface EditLine {
   state: string;
   charge: string;
   rentalMonth: string;
+  /** The rule that asks for the month, which gives the choices. */
+  readonly rentalRule: string | null;
   patients: string;
   /** The hospital's CCN, for an 837I line (EDI-02). */
   ccn: string;
 }
 
-type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService'>;
+type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService' | 'rentalRule'>;
 
 /** Why a typed cell breaks the rule the server applies to it (LineShapes), with its message; null when it holds. */
 export function cellProblem(field: CellField, text: string): string | null {
@@ -444,6 +446,7 @@ export class JobPage implements OnInit {
         state: l.fields.state ?? '',
         charge: l.fields.charge ?? '',
         rentalMonth: l.fields.rentalMonth?.toString() ?? '',
+        rentalRule: l.flag?.rule ?? null,
         patients: l.fields.patients?.toString() ?? '',
         ccn: l.fields.ccn ?? '',
       })),
@@ -483,7 +486,11 @@ export class JobPage implements OnInit {
     });
   }
 
-  protected type(line: EditLine, field: keyof Omit<EditLine, 'line'>, event: Event): void {
+  protected type(
+    line: EditLine,
+    field: keyof Omit<EditLine, 'line' | 'rentalRule'>,
+    event: Event,
+  ): void {
     line[field] = (event.target as HTMLInputElement).value;
     this.typed.set(JSON.stringify(this.editing()?.lines) !== this.asOpened);
     if (field !== 'dateOfService') {
@@ -493,7 +500,7 @@ export class JobPage implements OnInit {
 
   /** How to ask for a line's rental month (BULK-01). */
   protected rental(line: EditLine): RentalMonth {
-    return rentalMonth(line.rentalMonth, line.modifiers.split(/[\s,]+/));
+    return rentalMonth(line.rentalMonth, line.modifiers.split(/[\s,]+/), line.rentalRule);
   }
 
   protected cellId(line: EditLine, field: CellField): string {

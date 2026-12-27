@@ -47,6 +47,7 @@ In [`data/rules/policy.json`](../../data/rules/policy.json), add an entry for ea
 
 | Value | What it is | Where to find it |
 | --- | --- | --- |
+| `clfs-mileage-rate` | The laboratory travel allowance's rate per mile | CMS's Medicare Learning Network article or transmittal on travel allowance fees for collection of specimens, usually published in January |
 | `deductible` | The yearly Part B deductible | The Federal Register notice of Part B premiums and deductible |
 | `opps-copayment-cap` | The most a patient pays for one outpatient service: the inpatient deductible | CMS's Medicare Learning Network article on the year's deductible, coinsurance and premium rates |
 | `opps-remedy-offset` | The factor on outpatient payments that recovers the 340B remedy | The final rule's addendum B notes |

@@ -47,11 +47,12 @@ test("landing pages are read from a source definition (CI-11)", () => {
   assert.deepEqual(readSource(text), { dataset: "a", pages: ["https://a", "https://b"] });
 });
 
-// 2027's entries stay in the files, and no year as late as 2100 will be there, so neither check goes stale.
+// 2026's values and 2027's pages stay in the files, and no year as late as 2100 will be there, so neither check goes
+// stale. A year's values are not all there when it begins: CMS sets the laboratory mileage rate in January.
 test("the repository's own values and pages are found (CI-11)", () => {
   const { parameters, sources } = readRepository();
   assert.ok(sources.every((s) => s.pages.length > 0));
-  assert.deepEqual([missingValues(parameters, 2027), missingPages(sources, 2027)], [[], []]);
+  assert.deepEqual([missingValues(parameters, 2026), missingPages(sources, 2027)], [[], []]);
   assert.ok(missingValues(parameters, 2100).includes("deductible"));
   assert.ok(missingPages(sources, 2100).includes("opps-rule"));
 });

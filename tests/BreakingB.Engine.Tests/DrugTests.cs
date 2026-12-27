@@ -449,7 +449,7 @@ public sealed class DrugTests
         // differ, the check says which it took.
         Assert.Equal(CheckStatus.PartiallyChecked, mue.Status);
         Assert.Equal(
-            "Checked against the practitioner table, as for a claim to an A/B MAC. A supplier's claim to a DME MAC, such as one for a drug given at home, is checked against the DME supplier table, which would allow these units.",
+            "Checked against the practitioner table, as for a claim to an A/B MAC. A supplier's claim to a DME MAC is checked against the DME supplier table, which would allow these units.",
             Assert.Single(mue.Reasons, r => r.Code == ReasonCodes.MueTableAssumed).Text);
 
         // Where both tables decide alike, it is checked.

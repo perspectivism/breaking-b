@@ -1461,15 +1461,21 @@ export function sharedLabels(group: Group): Schemas['ReasonBody'][] {
   );
 }
 
+/** Whether any line of a set has an amount Medicare allows. */
+export function anyAllowed(set: { lines: readonly Schemas['LineBodyResult'][] }): boolean {
+  return set.lines.some((l) => l.estimates.some(allows));
+}
+
 /**
  * "For priced lines only. Not included: lines 2 and 3." where a line has no estimate: the engine names every line left
- * out, in any year, so the estimate set says it once, with the way to each line's reason (ENG-09).
+ * out, in any year, so the estimate set says it once, with the way to each line's reason (ENG-09). Where no line has an
+ * amount, none is priced, and each line's own reason says it all.
  */
 export function pricedOnly(set: {
   lines: readonly Schemas['LineBodyResult'][];
   labels: readonly Schemas['ReasonBody'][];
 }): string[] {
-  return set.lines.some((l) => l.estimates.length === 0)
+  return anyAllowed(set) && set.lines.some((l) => l.estimates.length === 0)
     ? [...new Set(set.labels.filter((l) => l.reason === 'priced_lines_only').map((l) => l.text))]
     : [];
 }

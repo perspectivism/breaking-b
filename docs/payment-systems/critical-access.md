@@ -9,6 +9,7 @@ How Medicare Part B pays a critical access hospital for its outpatients, and wha
 - [Payment for the clinicians](#payment-for-the-clinicians)
 - [Who provided the service](#who-provided-the-service)
 - [What is paid at cost](#what-is-paid-at-cost)
+- [Equipment, braces and supplies](#equipment-braces-and-supplies)
 - [How Breaking B prices it](#how-breaking-b-prices-it)
 - [Inputs, limits and validation](#inputs-limits-and-validation)
 - [Open questions](#open-questions)
@@ -26,6 +27,7 @@ Read on 2026-12-27.
 | S4 | [National Correct Coding Initiative (NCCI) policy manual](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-policy-manual), chapter 1, V |
 | S5 | [Medicare Learning Network (MLN) Matters MM14342](https://www.cms.gov/files/document/mm14342-method-ii-critical-access-hospital-professional-billing-requirements-emergency-department.pdf): emergency department claims |
 | S6 | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 190.6.1: telehealth |
+| S7 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), 110.2: equipment, prosthetics and orthotics on a hospital's claim |
 
 ## Who bills
 
@@ -63,6 +65,10 @@ These have no published price, so no estimate: the line says that Medicare pays 
 - Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2). For a code that no fee schedule lists, this is said where the hospital outpatient list has it as a hospital's service, packaged or not.
 - Outpatients' laboratory tests (S2).
 - Drugs, vaccines, and giving a vaccine when the hospital's own staff does. A vaccine a clinician gives is paid at the [locality rate](vaccine-administration.md#who-is-paid-another-way) (S3).
+
+## Equipment, braces and supplies
+
+Prosthetics, orthotics and equipment on type of bill 85x are "subject to fee schedule" (S7), so they are priced from the [equipment fee schedule](dmepos.md), not at cost. The claim goes to an A/B MAC, so the hospital unit limits apply. Equipment that is not implanted (hospital outpatient status indicator Y) is billed to a DME MAC, whoever supplies it, and keeps the DME supplier limits ([which table](coding-edits.md#how-breaking-b-applies-them)).
 
 ## How Breaking B prices it
 

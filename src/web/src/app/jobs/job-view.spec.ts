@@ -147,6 +147,15 @@ describe('job view', () => {
       flag: { reason: 'needs-input', text: 'Needs the ZIP code.' },
     };
     expect(resultRow(flagged, (rule) => rule).reason).toBe('Synthetic denial. Needs the ZIP code.');
+    // The flag asks for the entry the line lacks, so it is said once.
+    const lacking = {
+      ...flagged,
+      reason: { reason: 'missing_input', text: 'Enter the ZIP code.' },
+    };
+    expect(resultRow(lacking, (rule) => rule).reason).toBe('Needs the ZIP code.');
+    expect(resultRow({ ...lacking, flag: null }, (rule) => rule).reason).toBe(
+      'Enter the ZIP code.',
+    );
     const own = resultRow(
       { ...line, status: 'unavailable', reason: { reason: 'cost_based', text: 'At cost.' } },
       (rule) => rule,

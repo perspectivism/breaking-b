@@ -271,8 +271,10 @@ export function resultRow(
   ruleName: (rule: string) => string,
 ): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
-  // What decided a priced line comes before what its claim was flagged for, which would not have changed it.
-  const decided = line.status === 'unavailable' ? undefined : line.reason?.text;
+  // What decided a priced line comes before what its claim was flagged for, which would not have changed it. An input the
+  // line lacks is what the flag asks for, and says better.
+  const lacks = line.flag != null && line.reason?.reason === 'missing_input';
+  const decided = line.status === 'unavailable' || lacks ? undefined : line.reason?.text;
   const texts = decided
     ? [decided, line.flag?.text]
     : [line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text];

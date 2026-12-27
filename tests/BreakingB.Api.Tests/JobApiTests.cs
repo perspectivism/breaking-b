@@ -1971,18 +1971,23 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
                 $"TESTCLAIM3,{TestWorld.Ambulance},GM,1,2026-05-01,{zip},", // a shared trip without its patients
                 $"TESTCLAIM4,{TestWorld.Cane},NU,1,2026-05-01,,{TestWorld.RuralState}", // the state has a rural amount
                 $"TESTCLAIM5,{TestWorld.Cane},NU,1,2026-05-01,,{TestWorld.State}", // the state alone prices it
+                $"TESTCLAIM6,{TestWorld.Stimulator},RR KI,1,2026-05-01,{zip},", // KI is month 2, which is paid, or 3, which is not
                 string.Empty);
             var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
             var flagged = (await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()
-                .ToDictionary(c => c.GetProperty("claim").GetInt32(), c => c.GetProperty("lines").EnumerateArray().First().GetProperty("flag").GetProperty("input").GetString());
-            Assert.Equal(new Dictionary<int, string?> { [1] = "rentalMonth", [3] = "patients", [4] = "zip" }, flagged);
+                .ToDictionary(c => c.GetProperty("claim").GetInt32(), c => c.GetProperty("lines").EnumerateArray().First().GetProperty("flag"));
+            Assert.Equal(new Dictionary<int, string?> { [1] = "rentalMonth", [3] = "patients", [4] = "zip", [6] = "rentalMonth" }, flagged.ToDictionary(f => f.Key, f => f.Value.GetProperty("input").GetString()));
+
+            // The rule that asks says which months there are to choose from.
+            Assert.Equal([(1, "dmepos.capped-rental"), (6, "dmepos.tens-rental")], flagged.Where(f => f.Value.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.String).Select(f => (f.Key, f.Value.GetProperty("rule").GetString()!)));
 
             // Both lines of claim 1 are sent back; only the first changes.
             var bed = new { line = 1, fields = (object)new { code = TestWorld.Bed, modifiers = new[] { "RR" }, units = "1", dateOfService = "2026-05-01", zip, rentalMonth = 2 } };
             var cane = new { line = 2, fields = (object)new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", zip } };
             var trip = new { line = 1, fields = (object)new { code = TestWorld.Ambulance, modifiers = new[] { "GM" }, units = "1", dateOfService = "2026-05-01", zip, patients = 2 } };
             var rural = new { line = 1, fields = (object)new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.State } };
-            var edit = new { claims = new[] { new { claim = 1, lines = new[] { bed, cane } }, new { claim = 3, lines = new[] { trip } }, new { claim = 4, lines = new[] { rural } } } };
+            var stimulator = new { line = 1, fields = (object)new { code = TestWorld.Stimulator, modifiers = new[] { "RR", "KI" }, units = "1", dateOfService = "2026-05-01", zip, rentalMonth = 2 } };
+            var edit = new { claims = new[] { new { claim = 1, lines = new[] { bed, cane } }, new { claim = 3, lines = new[] { trip } }, new { claim = 4, lines = new[] { rural } }, new { claim = 6, lines = new[] { stimulator } } } };
             var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
             Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
 
