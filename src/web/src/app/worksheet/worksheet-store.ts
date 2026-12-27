@@ -57,6 +57,8 @@ export interface Priced {
 export interface LineNeeds {
   readonly asked: string;
   readonly inputs: Schemas['LineInputs'] | 'loading' | 'failed';
+  /** Asked for again: these are the ones from before, until the answer comes. */
+  readonly settling?: boolean;
 }
 
 interface FieldError {
@@ -740,6 +742,7 @@ export class WorksheetStore {
       next.set(line.key, {
         asked,
         inputs: typeof had?.inputs === 'object' ? had.inputs : 'loading',
+        settling: true,
       });
       // Lines asking the same thing, such as pasted rows, share one answer.
       if (this.asking.has(asked) || questions.has(asked)) {

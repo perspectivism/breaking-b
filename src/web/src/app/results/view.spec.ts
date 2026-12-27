@@ -17,6 +17,7 @@ import {
   facts,
   groups,
   hospitalPaidText,
+  inTwo,
   labelsOf,
   lineNames,
   numbers,
@@ -33,6 +34,8 @@ import {
   shownValue,
   spanText,
   unknownDeductibleYear,
+  whyNoAmount,
+  withoutText,
 } from './view';
 
 // Amounts are synthetic and arithmetic (labeled synthetic): no CMS value is asserted here.
@@ -213,7 +216,7 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(found?.allowed).toEqual({ low: '25.05', high: '25.05' });
     expect(found?.schedules).toBe(2);
     expect(found?.choice).toBe(false);
-    expect(found?.without).toEqual([]);
+    expect(found?.without.map((l) => l.id)).toEqual([]);
   });
 
   it('is a range where an answer decides one of them', () => {
@@ -271,11 +274,84 @@ describe('The estimated total of a claim (WS-09)', () => {
     ]);
   });
 
+  it('splits it where one line is packaged into another, for which Medicare pays nothing more', () => {
+    const packaged = line('2', []);
+    packaged.estimates[0].amounts = { medicarePayment: available('0.00') };
+    const visit = line('1', [reduction('2.50', null)]);
+    const some = (amount: string, value: string): Schemas['TotalBody'] => ({
+      ...total(amount, { status: 'unavailable', beforeEdits: [] }, ['1']),
+      linesTotal: 2,
+      subtotals: [
+        {
+          value: available(value),
+          linesIncluded: ['1'],
+          labels: [],
+          basisDate: null,
+          dateBasis: null,
+          geographicBasis: 'local',
+        },
+      ],
+    });
+    const found = claimTotal(
+      [visit, packaged],
+      [
+        some('allowed', '156.00'),
+        total('medicarePayment', available('122.30'), ['1', '2']),
+        some('patientResponsibility', '31.20'),
+      ],
+    );
+    expect(found?.split.map((s) => spanText(s))).toEqual(['$122.30', '$2.50', '$31.20']);
+    expect(found?.without.map((l) => l.id)).toEqual(['2']);
+    // A line Medicare does pay something for is not left out in silence.
+    packaged.estimates[0].amounts = { medicarePayment: available('5.00') };
+    expect(
+      claimTotal(
+        [visit, packaged],
+        [
+          some('allowed', '156.00'),
+          total('medicarePayment', available('127.30'), ['1', '2']),
+          some('patientResponsibility', '31.20'),
+        ],
+      )?.split,
+    ).toEqual([]);
+  });
+
+  // CMS's formula: Medicare pays 80 percent of 95 percent of the rate; the patient owes the limiting charge less that.
+  it('says what a claim that is not assigned leaves the patient, which is more than Medicare allows [ADJ-02]', () => {
+    const visit = line('1', [reduction('0.91', null)]);
+    visit.estimates[0].facts.defaults = [{ reason: 'limiting_charge', text: 'Not assigned.' }];
+    const found = claimTotal(
+      [visit],
+      [
+        total('allowed', available('57.00')),
+        total('medicarePayment', available('44.69')),
+        total('patientResponsibility', available('20.86')),
+      ],
+    );
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$44.69'],
+      ['Patient pays', '$20.86'],
+    ]);
+    expect(found?.names).toEqual(['Medicare pays', 'Patient pays']);
+    expect(found?.unassigned).toBe(true);
+  });
+
+  it('names the lines an assumption is about, unless it is about every line [RES-06]', () => {
+    const [first, second] = [line('1', []), line('2', [])];
+    const both = { reason: 'both', text: 'Both.' };
+    first.estimates[0].facts.defaults = [both, { reason: 'one', text: 'One.' }];
+    second.estimates[0].facts.defaults = [both];
+    expect(facts(groups([first, second], [])[0]).defaults.map((d) => [d.text, d.lines])).toEqual([
+      ['Both.', []],
+      ['One.', ['1']],
+    ]);
+  });
+
   it('names the lines it leaves out', () => {
     const none = line('2', []);
     none.estimates = [];
     const found = claimTotal([lineOf('1', 'dmepos'), none], [totalOf('dmepos', '20.00', ['1'])]);
-    expect(found?.without).toEqual(['2']);
+    expect(found?.without.map((l) => l.id)).toEqual(['2']);
   });
 
   it('is none for a line with two payments', () => {
@@ -355,6 +431,102 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(hospitalPaidText(only(part('1', 'facility')))).toContain('the clinician is not');
   });
 
+  it('says in a few words why a line has no amount [CODE-06, RES-04]', () => {
+    type Line = Schemas['LineBodyResult'];
+    const system = 'physician-fee-schedule';
+    const label = (line: Line, notCovered: boolean): Line => ({
+      ...line,
+      coverage: { label: 'Synthetic label', text: 'Synthetic text', notCovered, source: null },
+    });
+    const entry = [{ action: 'enterInput', fills: [], parameter: 'zip' }];
+    // A line with no estimate, and one whose fee schedule has no amount, each with its reason.
+    const without = (id: string, reason: string, nextSteps: Schemas['NextStepBody'][] = []) => ({
+      ...lineOf(id),
+      unavailable: { reason, text: 'Synthetic' },
+      attention: [{ reason, text: 'Synthetic', affects: [], nextSteps, checks: [] }],
+    });
+    const unavailable = (id: string, reason: string) => {
+      const line = lineOf(id, system);
+      line.estimates[0].amounts = {
+        allowed: { status: 'unavailable', reason: { reason, text: 'Synthetic' }, beforeEdits: [] },
+      };
+      return line;
+    };
+    const paid = lineOf('1', system);
+    paid.estimates[0].amounts = { allowed: available('100.00') };
+    const lines = [
+      label(paid, true),
+      label(without('2', 'contractor_priced'), true),
+      label(without('3', 'no_payment_system'), false),
+      without('4', 'missing_input', entry),
+      without('5', 'no_data_for_date'),
+      unavailable('6', 'contractor_priced'),
+      unavailable('7', 'medicare_does_not_pay'),
+      // Another modifier can change it, but it is Medicare that publishes no amount.
+      without('8', 'modifiers_not_published', entry),
+      label(unavailable('9', 'no_data_for_date'), true),
+    ];
+    const totals = [totalOf(system, '100.00', ['1'])];
+    const [claim] = claims(lines, totals);
+    expect(claimLines(claim, lines).map((r) => r.why?.text ?? null)).toEqual([
+      null,
+      'Not covered',
+      'No amount',
+      'Needs a ZIP code',
+      'Prices not loaded',
+      'No published rate',
+      'Not paid',
+      'No published rate',
+      'Not covered',
+    ]);
+    const total = claimTotal(lines, totals);
+    expect(total && withoutText(total)).toBe(
+      'Without lines 2 and 9: not covered. Without line 3: no amount. Without line 4: needs a ZIP code. ' +
+        'Without line 5: prices not loaded. Without lines 6 and 8: no published rate. Without line 7: not paid',
+    );
+    expect(withoutText({ without: [] })).toBe('');
+    // What is missing is named; what is there but wrong is to be checked, not entered.
+    const says = (reason: string, field: string) =>
+      whyNoAmount(without('1', reason, [{ action: 'enterInput', fills: [], parameter: field }]));
+    expect(
+      (
+        [
+          ['missing_input', 'modifiers'],
+          ['missing_input', 'rentalMonth'],
+          ['setting_needed', 'setting'],
+          ['zip_needs_plus_four', 'zip'],
+          ['discarded_drug_unpaired', 'modifiers'],
+          ['modifiers_conflict', 'modifiers'],
+          ['input_invalid', 'units'],
+          ['setting_not_listed', 'setting'],
+          ['zip_unknown', 'zip'],
+          ['code_unknown', 'code'],
+        ] as const
+      ).map(([reason, field]) => says(reason, field)),
+    ).toEqual(
+      [
+        'Needs a modifier',
+        'Needs the rental month',
+        'Needs place of service',
+        'Needs full ZIP code',
+        'Needs another line',
+        'Check the modifiers',
+        'Check the units',
+        'Check place of service',
+        'Check the ZIP code',
+        'Check the code',
+      ].map((text) => ({ text, mark: 'caution' })),
+    );
+  });
+
+  it('breaks a reason once, near its middle', () => {
+    expect(
+      ['Needs place of service', 'Check the modifiers', 'Not covered', 'None'].map((t) =>
+        inTwo(t).replaceAll('\u00a0', '_'),
+      ),
+    ).toEqual(['Needs_place of_service', 'Check_the modifiers', 'Not covered', 'None']);
+  });
+
   it('lists each claim line by line, and the lines add up to its total [PS-04]', () => {
     const paid = (id: string, ...of: [string, string, string | null][]) => {
       const line = lineOf(id, ...of.map(([system]) => system));
@@ -428,7 +600,7 @@ describe('The estimated total of a claim (WS-09)', () => {
     };
     const found = claimTotal([cane, national], [none, totalOf('clinical-lab', '4.95', ['2'])]);
     expect(found?.allowed.low).toBe('4.95');
-    expect(found?.without).toEqual(['1']);
+    expect(found?.without.map((l) => l.id)).toEqual(['1']);
     expect(found?.schedules).toBe(1);
   });
 
@@ -457,8 +629,8 @@ describe('The deductible choice (ADJ-07)', () => {
     const unit = { reason: 'default_units', text: 'Assumes 1 unit.' };
     priced.estimates[0].facts.defaults = [unit, unknown];
     const shown = facts(groups([priced], [])[0]);
-    expect(shown.deductible).toEqual(unknown);
-    expect(shown.defaults).toEqual([unit]);
+    expect(shown.deductible).toMatchObject(unknown);
+    expect(shown.defaults).toMatchObject([unit]);
   });
 });
 

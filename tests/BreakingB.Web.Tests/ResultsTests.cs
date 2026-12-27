@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using BreakingB.Api.Tests;
+using BreakingB.Engine;
 using BreakingB.Ingestion.Releases;
 using BreakingB.Pricing;
 using Dapper;
@@ -840,6 +841,88 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // The list says in a few words why a line has no amount, with the worksheet's mark where Medicare does not cover the code or
+    // the person can do something about it; the note beside the total says the same (CODE-06, RES-04).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(375)]
+    [InlineData(768)]
+    [InlineData(1280)]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "RESP-01")]
+    public async Task The_list_says_why_a_line_has_no_amount(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        (string Code, string Day, string Modifier, string Says, string? Mark)[] lines =
+        [
+            (Cane, Day, "NU", "$100.00", null),
+            (Unpriced, Day, "NU", "Not covered", "critical"),
+            (Cane, Day, "", "Needs a modifier", "caution"),
+            (Cane, "2019-05-01", "NU", "Prices not loaded", null),
+        ];
+        for (var i = 0; i < lines.Length; i++)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel($"Line {i + 1} code").FillAsync(lines[i].Code);
+            await page.GetByLabel($"Line {i + 1} date of service").FillAsync(lines[i].Day);
+            if (lines[i].Modifier != "")
+            {
+                await page.GetByLabel($"Line {i + 1} modifiers", new() { Exact = false }).FillAsync(lines[i].Modifier);
+            }
+        }
+
+        await page.Locator("#price").ClickAsync();
+        var table = page.GetByRole(AriaRole.Table, new() { Name = "The claim, line by line" });
+        var amounts = table.Locator("tbody td.amount");
+        await Expect(amounts).ToHaveCountAsync(lines.Length);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator("app-claim-lines").ScreenshotAsync(new() { Path = Path.Combine(folder, $"why-{width}.png") });
+            await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+            await page.Locator("app-results").ScreenshotAsync(new() { Path = Path.Combine(folder, $"why-{width}-dark.png") });
+        }
+
+        await Expect(amounts).ToHaveTextAsync([.. lines.Select(l => l.Says)]);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            await Expect(amounts.Nth(i).Locator("app-status")).ToHaveCountAsync(lines[i].Mark is null ? 0 : 1);
+            if (lines[i].Mark is { } mark)
+            {
+                await Expect(amounts.Nth(i).Locator("app-status")).ToHaveClassAsync(new Regex($@"\b{mark}\b"));
+            }
+        }
+
+        await Expect(page.Locator("app-price-panel")).ToContainTextAsync(
+            "Without line 2: not covered. Without line 3: needs a modifier. Without line 4: prices not loaded");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+
+        // The longest reasons there are take two lines on a phone too, and stay in their column.
+        foreach (var longest in new[] { "Check\u00a0place of\u00a0service", "Check\u00a0the assignment", "Needs\u00a0the patient\u00a0count", "Needs\u00a0the rental\u00a0month" })
+        {
+            var fits = await amounts.Nth(2).EvaluateAsync<string>("""
+                (cell, text) => {
+                  const status = cell.querySelector('app-status');
+                  const words = [...status.childNodes].find((n) => n.textContent.trim().startsWith('Needs') || n.textContent.trim().startsWith('Check'));
+                  words.textContent = text;
+                  const [a, b, code] = [cell.getBoundingClientRect(), status.getBoundingClientRect(), cell.parentElement.querySelector('button').getBoundingClientRect()];
+                  const lines = Math.round(b.height / parseFloat(getComputedStyle(status).lineHeight));
+                  return lines <= 2 && b.left >= code.right && b.right <= a.right + 1 && status.scrollWidth <= status.clientWidth + 1
+                    ? 'fits' : `${lines} lines, cell ${a.left} to ${a.right}, words ${b.left} to ${b.right}, code to ${code.right}`;
+                }
+                """, longest);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } place)
+            {
+                await page.Locator("app-claim-lines").ScreenshotAsync(new() { Path = Path.Combine(place, $"longest-{width}-{longest.Length}{longest[0]}.png") });
+            }
+
+            Assert.Equal("fits", fits);
+        }
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
     // A claim of many lines lists the first ten, with the total of all, and the rest when asked; paper has every one. A line
     // with no estimate is in the list too, and its code leads to the reason.
     [Theory]
@@ -885,7 +968,11 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var toggle = page.Locator("app-claim-lines button.more");
         await toggle.ClickAsync();
         await Expect(rows).ToHaveCountAsync(12);
-        await Expect(rows.Last).ToContainTextAsync("No estimate");
+        // CMS's file says Medicare does not cover it, so the list and the panel say that, in the line's own words and mark.
+        await Expect(rows.Last.Locator("app-status.critical")).ToHaveTextAsync("Not covered");
+        await Expect(rows.Last).Not.ToContainTextAsync("No estimate");
+        Assert.Equal(1, await rows.Last.Locator("app-status span").EvaluateAsync<int>("e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; }"));
+        await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Without line 12: not covered");
         await Expect(toggle).ToHaveTextAsync("Show the first 10");
         // Closing the list leaves its reader at its end, not where the page used to be.
         await toggle.ClickAsync();
@@ -904,6 +991,51 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(heading).ToBeFocusedAsync();
         await page.WaitForTimeoutAsync(700);
         Assert.InRange(await heading.EvaluateAsync<double>("e => e.getBoundingClientRect().top"), 8, 200);
+    }
+
+    // A claim that is not assigned (Claims Processing Manual, chapter 1, 30.3.12): of a $60 rate the provider is allowed 95
+    // percent, $57. Medicare pays 80 percent of it less 2 percent, $44.69, and the patient owes the rest of the limiting
+    // charge, 115 percent of $57: $65.55 less $44.69. The total says both, and why they are more than $57.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Req", "WS-09")]
+    public async Task A_claim_that_is_not_assigned_says_what_the_patient_owes(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus with
+        {
+            Policy = new Policy([.. TestWorld.Snapshot.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name is "pfs-limiting-charge" or "pfs-nonparticipating")]),
+        });
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(TestWorld.PhysicianService);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.Locator("#setting").SelectOptionAsync("nonFacility");
+            await page.Locator("#deductible-2026").SelectOptionAsync("met");
+            await page.Locator("#participation").SelectOptionAsync("nonAssigned");
+            await page.Locator("#qp-status").SelectOptionAsync("notQp");
+            await page.Locator("#price").ClickAsync();
+
+            var total = page.Locator("app-claim-totals .claim");
+            await Expect(total).ToContainTextAsync("$57.00");
+            await Expect(total.Locator("dl > div")).ToHaveTextAsync([new Regex(@"Medicare pays\s*\$44\.69"), new Regex(@"Patient pays\s*\$20\.86")]);
+            await Expect(total).ToContainTextAsync("The claim is not assigned, so the patient can owe more than Medicare allows.");
+            await Expect(total).Not.ToContainTextAsync("not certain");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.Locator("app-estimate-set").ScreenshotAsync(new() { Path = Path.Combine(folder, $"unassigned-{width}.png") });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"unassigned-page-{width}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     // Of a test the physician fee schedule pays both sides for, each claim has its part and says which: the test itself,

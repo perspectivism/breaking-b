@@ -490,10 +490,12 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             {
                 await DefinitionStore.SavePackAsync(connection, pack, settings.ApplyMappingPacks);
             }
+
+            await DefinitionStore.PackReadAsync(connection);
         }
         catch (Exception e) when (e is not (Npgsql.NpgsqlException or OperationCanceledException))
         {
-            await DefinitionStore.NoticePackAsync(connection, $"The newest mapping pack cannot be used: {e.Message}");
+            await DefinitionStore.NoticePackAsync(connection, $"{DefinitionStore.PackRefused} {e.Message}");
         }
     }
 

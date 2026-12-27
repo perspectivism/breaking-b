@@ -218,7 +218,6 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | County: the core-based statistical area (CBSA) it lies in | `location.cbsa` | `location.cbsa` |
 | Price by state instead | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |
-| Price as published on a date | `publishedAsOf` | `publishedAsOf` |
 | Other descriptions | `descriptions` | `descriptions` |
 | CMS coverage indicator, Not covered | `coverage`, `coverage.notCovered` | `coverage`, `coverage.notCovered` |
 | Allowed amount | `amounts.allowed` | `amounts.allowed` |

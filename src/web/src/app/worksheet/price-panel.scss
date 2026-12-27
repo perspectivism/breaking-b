@@ -21,6 +21,8 @@ p {
   min-width: 0;
   display: grid;
   gap: var(--space-3);
+  align-content: start;
+  container-type: inline-size;
   transition: opacity var(--motion-small) var(--motion-easing);
 }
 
@@ -54,6 +56,14 @@ p {
   overflow-wrap: normal;
 }
 
+// An amount never breaks in two: where it has no room it is smaller, and a range breaks before "to".
+.part {
+  --fits: min(1em, calc(100cqi / (var(--chars) * 0.63)));
+
+  font-size: var(--fits);
+  white-space: nowrap;
+}
+
 // Who pays the total: a name and its amount on each row.
 .split {
   display: grid;
@@ -78,6 +88,10 @@ p {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
+}
+
+.split + .caption {
+  margin-top: var(--space-2);
 }
 
 #price {

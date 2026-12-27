@@ -108,7 +108,7 @@ Desktop:
 | +--------------------------------------------------+ +---------------------+ |
 | | ZIP [    ] Place of service [v] Deductible [v]   | | Estimated total     | |
 | | <state, locality, contractor>                    | | $<amount>           | |
-| | > Advanced pricing                               | | Medicare pays <amt> | |
+| | > Display options                                | | Medicare pays <amt> | |
 | +--------------------------------------------------+ | Patient pays  <amt> | |
 | [ Search for a code or a service                   ] | [  Price claim  ]   | |
 | +--------------------------------------------------+ | Changes pending     | |

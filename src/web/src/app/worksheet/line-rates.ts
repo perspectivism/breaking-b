@@ -30,8 +30,10 @@ export type LineRate =
       readonly kind: 'loading';
       /** The rates of the same code before the last change, shown dimmed so that nothing moves meanwhile. */
       readonly before: Rates | null;
-      /** Whether a rate is on its way; false while an answer about the claim is not whole, so none is asked for. */
+      /** Whether a rate is on its way; false while an answer about the claim or the line is not whole, so none is asked for. */
       readonly asking: boolean;
+      /** The line itself is not whole, such as a modifier half typed. */
+      readonly typing?: boolean;
     }
   | Rates
   | {
@@ -46,9 +48,8 @@ export type LineRate =
 interface Answer {
   readonly line: string;
   readonly settings: string;
-  /** The settings but for the clinician's percentage and the date of publication. */
+  /** The settings but for the clinician's percentage. */
   readonly claim: string;
-  readonly published: string;
   readonly code: string;
   readonly rate: LineRate;
 }
@@ -160,17 +161,16 @@ export class LineRates {
     const asks = { ...body.body, include: [] };
     return {
       claim: claimOf(asks),
-      published: asks.publishedAsOf ?? '',
       ids: body.ids,
       body: asks,
-      settings: JSON.stringify([asks.settings, asks.publishedAsOf]),
+      settings: JSON.stringify(asks.settings),
       loaded: this.loads.loaded(),
     };
   });
 
   constructor() {
-    // Why a line has no rate, said for another date of publication, goes for good once nothing can be asked: it does not come
-    // back for the moment between the last keystroke and the answer.
+    // Why a line has no rate, said for other answers about the claim, goes for good once nothing can be asked: it does not
+    // come back for the moment between the last keystroke and the answer.
     effect(() => {
       const asks = this.unfinished();
       const answers = untracked(this.answers);
@@ -200,8 +200,7 @@ export class LineRates {
         return;
       }
       const wants = untracked(() => this.signatures());
-      const asking = (key: string) =>
-        wants.get(key) ?? { line: '', settings: '', claim: '', published: '' };
+      const asking = (key: string) => wants.get(key) ?? { line: '', settings: '', claim: '' };
       // Asked again by itself while files come in, so the rate and Price claim are there as soon as they can be.
       const wait = (what: string): void => {
         this.waitsFor.set(what);
@@ -227,13 +226,13 @@ export class LineRates {
             last = text;
             wait(response.notes.find((n) => n.reason === stillLoading)?.text ?? '');
             const byId = new Map(response.lines.map((l) => [l.input.id ?? '', l]));
-            this.answers.set(
+            this.keep(
               new Map(
                 [...ids].flatMap(([key, id]) => {
                   const line = byId.get(id);
                   const rate = refused.get(id) ?? (line ? ratesOf(line) : null);
                   return rate
-                    ? [[key, { ...asking(key), code: line ? codeOf(line) : '', rate }] as const]
+                    ? [[key, { ...asking(key), code: codeOf(line, body, id), rate }] as const]
                     : [];
                 }),
               ),
@@ -261,11 +260,15 @@ export class LineRates {
             if (rate.kind === 'failed') {
               askAgain();
             }
-            this.answers.set(
+            this.keep(
               new Map(
                 [...ids].map(([key, id]) => [
                   key,
-                  { ...asking(key), code: '', rate: refused.get(id) ?? wrong.get(id) ?? rate },
+                  {
+                    ...asking(key),
+                    code: codeOf(undefined, body, id),
+                    rate: refused.get(id) ?? wrong.get(id) ?? rate,
+                  },
                 ]),
               ),
             );
@@ -304,32 +307,23 @@ export class LineRates {
 
   /** What each line is asked for, to tell an answer for the line as it was from one for the line as it is. */
   private readonly signatures = computed(() => {
-    const { ids, body, settings, claim, published, loaded } = this.asked();
+    const { ids, body, settings, claim, loaded } = this.asked();
     const lines = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
     return new Map(
       [...ids].map(([key, id]) => {
         const line = { ...lines.get(id), id: '' };
-        return [key, { line: JSON.stringify(line) + String(loaded), settings, claim, published }];
+        return [key, { line: JSON.stringify(line) + String(loaded), settings, claim }];
       }),
     );
   });
 
-  /**
-   * What each line would be asked for but for the clinician's percentage or the date of publication, while one of them is not
-   * whole; a date that is not is null.
-   */
+  /** What each line would be asked for but for the clinician's percentage, while that is not whole. */
   private readonly unfinished = computed(() => {
     const ws = this.store.worksheet();
-    const wrong = new Set(problems({ ...ws, lines: [], deductible: {} }).map((p) => p.field));
-    const [percent, date] = [wrong.has('mipsPercent'), wrong.has('publishedAsOf')];
-    if (!percent && !date) {
+    if (!problems({ ...ws, lines: [], deductible: {} }).some((p) => p.field === 'mipsPercent')) {
       return new Map<string, Unfinished>();
     }
-    const whole = {
-      ...ws,
-      mipsPercent: percent ? '' : ws.mipsPercent,
-      publishedAsOf: date ? '' : ws.publishedAsOf,
-    };
+    const whole = { ...ws, mipsPercent: '' };
     const { ids, body } = request({ ...whole, lines: asLines(whole), deductible: {} });
     const byId = new Map((body.lines ?? []).map((l) => [l.id ?? '', l]));
     return new Map(
@@ -338,13 +332,41 @@ export class LineRates {
         {
           line: JSON.stringify({ ...byId.get(id), id: '' }) + String(this.loads.loaded()),
           claim: claimOf(body),
-          published: date ? null : (body.publishedAsOf ?? ''),
         },
       ]),
     );
   });
 
-  /** Each line's rate by key; a line that cannot be asked about yet has none. */
+  /** The lines whose rate is still to come, or that are not whole, so that nothing is asked for them. */
+  readonly pending = computed((): ReadonlySet<string> => {
+    const ws = this.store.worksheet();
+    const asked = this.signatures();
+    const answers = this.answers();
+    return new Set(
+      ws.lines
+        .filter((line) => {
+          const now = asked.get(line.key);
+          const answer = answers.get(line.key);
+          return now
+            ? answer?.line !== now.line || answer.settings !== now.settings
+            : problems({ ...ws, lines: [line], deductible: {} }).length > 0;
+        })
+        .map((l) => l.key),
+    );
+  });
+
+  /**
+   * Takes the answers of the lines asked about. A line that is not whole now was not one of them, and keeps its last
+   * until it is.
+   */
+  private keep(found: ReadonlyMap<string, Answer>): void {
+    const lines = new Set(untracked(this.store.worksheet).lines.map((l) => l.key));
+    this.answers.update(
+      (before) => new Map([...[...before].filter(([key]) => lines.has(key)), ...found]),
+    );
+  }
+
+  /** Each line's rate by key; a line that cannot be asked about yet has its last, or none. */
   readonly rates = computed((): ReadonlyMap<string, LineRate> => {
     const answers = this.answers();
     const codes = new Map(
@@ -372,7 +394,20 @@ export class LineRates {
         ],
       ];
     });
+    // Nor is a line asked about while something on it is half typed, such as a modifier: the rate of its code stands dimmed,
+    // and so does why it has none, so the line keeps its height (DSN-09).
+    const typing = [...codes].flatMap(([key, code]): [string, LineRate][] => {
+      const answer = answers.get(key);
+      return answer?.code !== code || code === ''
+        ? []
+        : answer.rate.kind === 'rates'
+          ? [[key, { kind: 'loading', before: answer.rate, asking: false, typing: true }]]
+          : answer.rate.kind === 'none'
+            ? [[key, answer.rate]]
+            : [];
+    });
     return new Map<string, LineRate>([
+      ...typing,
       ...unfinished,
       ...[...this.signatures()].map(([key, asked]): [string, LineRate] => {
         const answer = answers.get(key);
@@ -388,28 +423,27 @@ export class LineRates {
               : answer.rate,
           ];
         }
-        const same = answer?.rate.kind === 'rates' && answer.code === codes.get(key);
-        return [key, { kind: 'loading', before: same ? answer.rate : null, asking: true }];
+        const same = answer && answer.code !== '' && answer.code === codes.get(key);
+        // Why the code has no rate stands too until the answer is there, so the line is not short for a moment.
+        if (same && answer.rate.kind === 'none') {
+          return [key, answer.rate];
+        }
+        const before = same && answer.rate.kind === 'rates' ? answer.rate : null;
+        return [key, { kind: 'loading', before, asking: true }];
       }),
     ]);
   });
 }
 
-/** A line's request while one of the claim's answers is not whole; the date of publication is null when it is that one. */
-interface Unfinished extends Pick<Answer, 'line' | 'claim'> {
-  readonly published: string | null;
-}
+/** A line's request while the clinician's percentage is not whole. */
+type Unfinished = Pick<Answer, 'line' | 'claim'>;
 
 /** Whether an answer was for the line and the claim as they are, but for the answer that is not whole. */
 function stillOf(answer: Answer, asks: Unfinished): boolean {
-  return (
-    answer.line === asks.line &&
-    answer.claim === asks.claim &&
-    (asks.published === null || answer.published === asks.published)
-  );
+  return answer.line === asks.line && answer.claim === asks.claim;
 }
 
-/** What a claim's answers say but for the clinician's percentage and the date of publication. */
+/** What a claim's answers say but for the clinician's percentage. */
 function claimOf(body: Schemas['PriceRequestBody']): string {
   return JSON.stringify({ ...body.settings, mipsPercent: undefined });
 }
@@ -427,8 +461,13 @@ function asLines(ws: Worksheet): LineDraft[] {
     .filter((l) => ready(ws, l));
 }
 
-function codeOf(line: Line): string {
-  return line.input.code?.toUpperCase() ?? '';
+/** The code a line was asked about with, whether it has a rate or is refused. */
+function codeOf(
+  line: Line | undefined,
+  body: Pick<Schemas['PriceRequestBody'], 'lines'>,
+  id: string,
+): string {
+  return (line?.input ?? body.lines?.find((l) => l.id === id))?.code?.toUpperCase() ?? '';
 }
 
 /** Why the server gives no rate: the line has none (422), or an input is refused (400) with its first reason. */

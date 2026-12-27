@@ -70,6 +70,109 @@ public sealed class ModifierTests(ModifierTests.App web) : IClassFixture<Modifie
         await Expect(field).ToHaveValueAsync("NU RT ");
     }
 
+    // A modifier typed whole and then chosen, by mouse, touch or keyboard, is added, never taken out again; once it is in the
+    // field, choosing it does take it out.
+    [Theory]
+    [InlineData(1280, "mouse")]
+    [InlineData(320, "mouse")]
+    [InlineData(1280, "keys")]
+    [Trait("Req", "MOD-02")]
+    public async Task A_modifier_typed_whole_and_then_chosen_is_added(int width, string by)
+    {
+        var page = await web.OpenAsync(width, identity: $"modifiers-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Cane);
+        var field = page.GetByRole(AriaRole.Combobox, new() { Name = "Line 1 modifiers, separated by spaces" });
+        var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Modifiers for line 1" });
+        async Task ChooseAsync(string modifier)
+        {
+            var option = list.GetByRole(AriaRole.Option).Filter(new() { HasText = modifier });
+            await Expect(option).ToHaveCountAsync(1);
+            if (by == "mouse")
+            {
+                await option.ClickAsync();
+                return;
+            }
+
+            var at = await option.EvaluateAsync<int>("e => [...e.parentElement.children].indexOf(e)");
+            for (var i = 0; i <= at; i++)
+            {
+                await field.PressAsync("ArrowDown");
+            }
+
+            await field.PressAsync("Enter");
+        }
+
+        // The one the line recommends, then one found by the search; the list stays open, with both marked.
+        await field.ClickAsync();
+        await field.PressSequentiallyAsync("nu");
+        await Expect(list.GetByRole(AriaRole.Option, new() { Selected = true })).ToHaveCountAsync(0);
+        await ChooseAsync("NU");
+        await Expect(field).ToHaveValueAsync("NU ");
+        await field.PressSequentiallyAsync("rt");
+        await ChooseAsync("RT");
+        await Expect(field).ToHaveValueAsync("NU RT ");
+        await Expect(list).ToBeVisibleAsync();
+        await Expect(list.GetByRole(AriaRole.Option, new() { Selected = true })).ToHaveCountAsync(2);
+
+        // Typed again, it is in the field once.
+        await field.PressSequentiallyAsync("rt");
+        await ChooseAsync("RT");
+        await Expect(field).ToHaveValueAsync("NU RT ");
+
+        // Typed and left without choosing, it is kept, and the list then marks it and takes it out.
+        await field.FillAsync("");
+        await field.PressSequentiallyAsync("nu");
+        await page.GetByLabel("Line 1 units").ClickAsync();
+        await Expect(field).ToHaveValueAsync("NU");
+        await field.ClickAsync();
+        await Expect(list.GetByRole(AriaRole.Option, new() { Selected = true })).ToHaveCountAsync(1);
+        await ChooseAsync("NU");
+        await Expect(field).ToHaveValueAsync("");
+    }
+
+    // An option marked before the search answers stays marked when its matches join the list, so Enter chooses it (MOD-02).
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    public async Task A_late_search_answer_leaves_the_marked_modifier_marked()
+    {
+        var page = await web.OpenAsync(1280, identity: $"modifiers-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Cane);
+        var field = page.GetByRole(AriaRole.Combobox, new() { Name = "Line 1 modifiers, separated by spaces" });
+        var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Modifiers for line 1" }).GetByRole(AriaRole.Option);
+        var marked = page.Locator("app-modifier-picker li.active");
+        await field.ClickAsync();
+        await Expect(options.Filter(new() { HasText = "NU" })).ToHaveCountAsync(1);
+        var answer = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/modifiers/search**", async route =>
+        {
+            await answer.Task;
+            await route.ContinueAsync();
+        });
+        var asked = page.WaitForRequestAsync("**/api/v1/modifiers/search**");
+        await field.PressSequentiallyAsync("n");
+        await asked;
+        await field.PressAsync("ArrowDown");
+        await Expect(marked).ToHaveCountAsync(1);
+        var code = await marked.Locator(".code").InnerTextAsync();
+        var said = page.Locator("app-modifier-picker [role=status]");
+        await Expect(said).Not.ToContainTextAsync("in the list.");
+        answer.SetResult();
+        await Expect(said).ToContainTextAsync("in the list.");
+        await Expect(marked.Locator(".code")).ToHaveTextAsync(code);
+        await field.PressAsync("Enter");
+        await Expect(field).ToHaveValueAsync($"{code} ");
+
+        // Up from nothing marked goes to the last.
+        await field.PressAsync("ArrowUp");
+        await Expect(options.Last).ToHaveClassAsync("active");
+    }
+
     // CMS's code file has no CPT modifiers, so those Breaking B prices with come from its lists; and a modifier in no list is never
     // called misspelled. Synthetic modifiers, in a shape no real one has, built here (MOD-02, CPT-10).
     [Fact]

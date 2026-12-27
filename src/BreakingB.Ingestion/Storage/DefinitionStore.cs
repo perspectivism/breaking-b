@@ -274,6 +274,19 @@ public static class DefinitionStore
         return stored;
     }
 
+    /// <summary>What the Admins are told of a pack that is refused, before why.</summary>
+    internal const string PackRefused =
+        "Breaking B could not use an update to how it reads Medicare's files, so it keeps reading them as it does now. Your prices are not affected. Details:";
+
+    /// <summary>A pack was read, or there is none, so an earlier refusal no longer stands.</summary>
+    internal static Task PackReadAsync(NpgsqlConnection connection) =>
+        connection.ExecuteAsync(
+            """
+            UPDATE release.notice SET resolved_at = now()
+            WHERE kind = 'mapping_pack' AND resolved_at IS NULL AND (starts_with(message, @PackRefused) OR starts_with(message, 'The newest mapping pack cannot be used:'))
+            """,
+            new { PackRefused });
+
     /// <summary>Replaces what the Admins were last told about packs.</summary>
     internal static Task NoticePackAsync(NpgsqlConnection connection, string message, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(

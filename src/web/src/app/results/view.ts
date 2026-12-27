@@ -230,6 +230,125 @@ export function lineNames(ids: readonly string[]): string {
   return `${ids.length === 1 ? 'Line' : 'Lines'} ${listing(ids)}`;
 }
 
+/** Why a line has no amount, in a few words; its details say more, and how to change it. */
+export interface NoAmount {
+  readonly text: string;
+  /** Not covered, or something the person can enter or correct; null for the rest. */
+  readonly mark: 'critical' | 'caution' | null;
+}
+
+const because = (text: string, mark: NoAmount['mark'] = null): NoAmount => ({ text, mark });
+
+/** What a line lacks, by the field that takes it. */
+const needs: ReadonlyMap<string, string> = new Map([
+  ['cbsa', 'Needs a location'],
+  ['ccn', 'Needs the CCN'],
+  ['lines', 'Needs another line'],
+  ['modifiers', 'Needs a modifier'],
+  ['patients', 'Needs the patient count'],
+  ['rentalMonth', 'Needs the rental month'],
+  ['setting', 'Needs place of service'],
+  ['units', 'Needs the units'],
+  ['zip', 'Needs a ZIP code'],
+]);
+/** What to check when it is not something missing but something entered that leaves a line without an amount. */
+const checks: ReadonlyMap<string, string> = new Map([
+  ['cbsa', 'Check the CBSA'],
+  ['ccn', 'Check the CCN'],
+  ['code', 'Check the code'],
+  ['dateOfService', 'Check the date'],
+  ['modifiers', 'Check the modifiers'],
+  ['participation', 'Check the assignment'],
+  ['rentalMonth', 'Check the rental month'],
+  ['setting', 'Check place of service'],
+  ['units', 'Check the units'],
+  ['zip', 'Check the ZIP code'],
+]);
+
+const noRate = new Set([
+  'by_report',
+  'contractor_priced',
+  'individual_consideration',
+  'location_not_published',
+  'modifiers_not_published',
+  'no_amount_published',
+  'no_rate_listed',
+  'paid_at_cost',
+  'priced_by_report',
+]);
+const notLoaded = new Set([
+  'no_data_for_date',
+  'no_dataset_for_date_or_setting',
+  'source_held',
+  'still_loading',
+]);
+const notPaid = new Set(['drug_not_payable', 'medicare_does_not_pay']);
+
+/** Why a line has no amount: CMS's own label first (CODE-06), then the reason and whether an entry changes it (RES-04). */
+export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
+  if (line.coverage?.notCovered) {
+    return because('Not covered', 'critical');
+  }
+  const { allowed } = (estimate?.amounts ?? {}) as Partial<Estimate['amounts']>;
+  const reason = (estimate ? allowed?.reason : line.unavailable)?.reason ?? '';
+  if (noRate.has(reason)) {
+    return because('No published rate');
+  }
+  if (notLoaded.has(reason)) {
+    return because('Prices not loaded');
+  }
+  if (notPaid.has(reason)) {
+    return because('Not paid');
+  }
+  const items = [...line.attention, ...(estimate?.attention ?? [])];
+  const entry = items
+    .filter((item) => item.reason === reason)
+    .flatMap((item) => item.nextSteps)
+    .find((step) => step.action === 'enterInput');
+  return entry
+    ? because(entryText(reason, entry.parameter ?? ''), 'caution')
+    : because('No amount');
+}
+
+/** "Needs a modifier", "Check the modifiers": what to enter or correct for a line to have an amount. */
+function entryText(reason: string, field: string): string {
+  switch (reason) {
+    case 'missing_input':
+    case 'setting_needed':
+      return needs.get(field) ?? 'Needs more details';
+    case 'zip_needs_plus_four':
+      return 'Needs full ZIP code';
+    // Its field is the modifier that says so, but what it lacks is the line for the amount given.
+    case 'discarded_drug_unpaired':
+      return 'Needs another line';
+    default:
+      return checks.get(field) ?? 'Check the line';
+  }
+}
+
+/** Words that can break only once, near their middle, so that on a phone they take two lines and no more. */
+export function inTwo(text: string): string {
+  const words = text.split(' ');
+  const halves = words.map((_, i) =>
+    [words.slice(0, i), words.slice(i)].map((w) => w.join('\u00a0')),
+  );
+  const longer = ([a, b]: string[]) => Math.max(a.length, b.length);
+  return halves
+    .reduce((best, half) => (longer(half) < longer(best) ? half : best))
+    .filter((half) => half !== '')
+    .join(' ');
+}
+
+/** "Without line 2: not covered. Without line 3: needs a ZIP code": the lines a claim's total leaves out, and why; empty for none. */
+export function withoutText(total: Pick<ClaimTotal, 'without'>): string {
+  return [...new Set(total.without.map((l) => l.why.text))]
+    .map((why) => {
+      const ids = total.without.filter((l) => l.why.text === why).map((l) => l.id);
+      return `Without ${lineNames(ids).toLowerCase()}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+    })
+    .join('. ');
+}
+
 /**
  * One payment system's payments to one payee, with the setting and qualifying APM participant status where they change
  * the amount: its totals and the line estimates under it (RES-06, ADJ-10, PS-04).
@@ -344,8 +463,12 @@ export interface ClaimTotal {
   readonly split: readonly (Span & { readonly name: string })[];
   /** Whether the split is a range because the Part B deductible was not entered. */
   readonly deductible: boolean;
-  /** The lines it leaves out, because they have no amount. */
-  readonly without: readonly string[];
+  /** The lines it leaves out, because they have no amount, and why. */
+  readonly without: readonly { readonly id: string; readonly why: NoAmount }[];
+  /** The shares there are, known yet or not: not assigned, the federal cut is no share of its own. */
+  readonly names: readonly string[];
+  /** Whether the claim is not assigned, so the patient can owe more than Medicare allows. */
+  readonly unassigned: boolean;
 }
 
 /**
@@ -422,6 +545,9 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   const sums: bigint[] = [];
   const split = new Map<string, bigint[]>();
   let whole = true;
+  // Not assigned, the patient bears the federal cut, so it is no share of its own.
+  const billed = parts.some(unassigned);
+  const names = billed ? [shareNames[0], shareNames[2]] : shareNames;
   for (const claim of claims) {
     let sum: bigint | null = null;
     for (const total of claim.flatMap((g) => g.totals.get('allowed') ?? [])) {
@@ -442,10 +568,10 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
       return null;
     }
     sums.push(sum);
-    const drawn = claim.filter((g) => hasAmount(g) && !paysNothing(g)).map(bars);
+    const drawn = claim.filter((g) => hasAmount(g) && !paysNothing(g)).map(sharesOf);
     whole &&= drawn.every((b) => b.length > 0);
     if (whole && drawn.length === 0) {
-      shareNames.forEach((name) => split.set(name, [...(split.get(name) ?? []), 0n]));
+      names.forEach((name) => split.set(name, [...(split.get(name) ?? []), 0n]));
     }
     if (whole) {
       for (const scenario of new Set(drawn.flatMap((b) => b.map((x) => x.scenario)))) {
@@ -455,7 +581,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
         const segments = drawn.flatMap(
           (b) => (b.find((x) => x.scenario === scenario) ?? b[0]).segments,
         );
-        for (const name of new Set(segments.map((x) => x.name))) {
+        for (const name of names.filter((n) => segments.some((x) => x.name === n))) {
           const amount = segments
             .filter((x) => x.name === name)
             .reduce((n, x) => n + (cents(x.value) ?? 0n), 0n);
@@ -471,9 +597,13 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     choice: new Set(sums).size > 1,
     // An earlier claim may leave none of it, whether it was met before or not.
     deductible:
-      shares.some((s) => s.low !== s.high) && claims.flat().some((g) => bars(g).length > 1),
+      shares.some((s) => s.low !== s.high) && claims.flat().some((g) => sharesOf(g).length > 1),
     split: shares,
-    without: lines.map((l) => l.id).filter((id) => !included.has(id)),
+    names,
+    unassigned: billed,
+    without: lines
+      .filter((l) => !included.has(l.id))
+      .map((l) => ({ id: l.id, why: whyNoAmount(l, l.estimates.at(0)) })),
   };
 }
 
@@ -495,20 +625,77 @@ function paysNothing(group: Group): boolean {
   );
 }
 
-/** The lines the allowed, Medicare and patient amounts shown all cover; null where they are not for the same lines. */
+/**
+ * The lines the allowed, Medicare and patient amounts shown all cover; null where they are not for the same lines. A line
+ * Medicare pays nothing for on its own, such as one packaged into another, may be in Medicare's amount alone.
+ */
 function sameLines(group: Group): ReadonlySet<string> | null {
-  const covers = totalKinds.map((kind) => {
+  const [allowed, medicare, patient] = totalKinds.map((kind) => {
     const total = group.totals.get(kind);
     const of = total && (partial(total) ? total.subtotals[0] : total);
     const whole =
       total && (partial(total) || of?.linesIncluded.length === Number(total.linesTotal));
     return new Set(whole ? of?.linesIncluded : []);
   });
-  const [first, ...others] = covers;
-  return first.size > 0 &&
-    others.every((o) => o.size === first.size && [...o].every((id) => first.has(id)))
-    ? first
+  const nothing = (id: string) =>
+    group.entries
+      .filter((e) => e.line.id === id)
+      .every(({ estimate }) => {
+        const { medicarePayment: paid } = estimate.amounts as Partial<Estimate['amounts']>;
+        const values = paid?.status === 'scenarios' ? (paid.scenarios ?? []) : [paid];
+        return values.length > 0 && values.every((x) => cents(x?.value) === 0n);
+      });
+  return allowed.size > 0 &&
+    [...allowed].every((id) => medicare.has(id) && patient.has(id)) &&
+    patient.size === allowed.size &&
+    [...medicare].every((id) => allowed.has(id) || nothing(id))
+    ? allowed
     : null;
+}
+
+const limitingCharge = 'limiting_charge';
+
+/** Whether a fee schedule has a line of a claim that is not assigned, whose patient can owe more than Medicare allows. */
+function unassigned(group: Group): boolean {
+  return group.entries.some((e) =>
+    e.estimate.facts.defaults.some((d) => d.reason === limitingCharge),
+  );
+}
+
+interface Share {
+  readonly scenario: string | null;
+  readonly segments: readonly { readonly name: string; readonly value: string }[];
+}
+
+/**
+ * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned, the two amounts alone, which do
+ * not add up to what Medicare allows. Empty where they are not known.
+ */
+function sharesOf(group: Group): readonly Share[] {
+  const drawn = bars(group);
+  const [medicare, patient] = [
+    group.totals.get('medicarePayment'),
+    group.totals.get('patientResponsibility'),
+  ];
+  if (drawn.length > 0 || !unassigned(group) || !sameLines(group) || !medicare || !patient) {
+    return drawn;
+  }
+  const [paid, owed] = [shownValue(medicare), shownValue(patient)];
+  const cases = [paid, owed].find((a) => a.status === 'scenarios')?.scenarios;
+  const found = (cases?.map((s) => s.deductible) ?? [null]).map((scenario) => {
+    const [m, p] = [cents(scenarioValue(paid, scenario)), cents(scenarioValue(owed, scenario))];
+    return m === null || p === null
+      ? null
+      : {
+          scenario,
+          segments: [
+            { name: shareNames[0], value: format(m) },
+            { name: shareNames[2], value: format(p) },
+          ],
+        };
+  });
+  const known = found.filter((x) => x !== null);
+  return known.length === found.length ? known : [];
 }
 
 function span(values: readonly bigint[]): Span {
@@ -518,6 +705,10 @@ function span(values: readonly bigint[]): Span {
   ];
   return { low: format(low), high: format(high) };
 }
+
+/** Why who pays what does not add up to the total on a claim that is not assigned (ADJ-02). */
+export const unassignedText =
+  'The claim is not assigned, so the patient can owe more than Medicare allows.';
 
 /** What the claim's total is, in the panel and with the estimate alike. */
 export function totalMeans(total: ClaimTotal): string {
@@ -587,6 +778,8 @@ export interface ClaimLine {
   readonly group: string;
   /** Null for a line with no amount. */
   readonly allowed: Span | null;
+  /** Why it has none; null for a line with an amount. */
+  readonly why: NoAmount | null;
 }
 
 /** A claim's lines in the order entered, a line that two payment systems pay once for each; they add up to its total. */
@@ -612,7 +805,17 @@ export function claimLines(claim: Claim, lines: readonly Line[]): ClaimLine[] {
         }
       }
       return found.size === 0
-        ? [{ ...of, key: line.id, part: '', system: '', group: '', allowed: null }]
+        ? [
+            {
+              ...of,
+              key: line.id,
+              part: '',
+              system: '',
+              group: '',
+              allowed: null,
+              why: whyNoAmount(line),
+            },
+          ]
         : [...found].map(([system, row]) => ({
             ...of,
             key: `${line.id}|${system}`,
@@ -620,6 +823,7 @@ export function claimLines(claim: Claim, lines: readonly Line[]): ClaimLine[] {
             system,
             group: row.group,
             allowed: row.values.length > 0 ? span(row.values) : null,
+            why: row.values.length > 0 ? null : whyNoAmount(line, row.estimate),
           }));
     });
 }
@@ -720,6 +924,11 @@ export function spanText(span: Span): string {
     : `${dollars(span.low)} to ${dollars(span.high)}`;
 }
 
+/** The same in the parts a line may break between: an amount never breaks, a range only before "to". */
+export function spanParts(span: Span): string[] {
+  return spanText(span).split(/ (?=to )/);
+}
+
 /** The plain name of a setting the physician fee schedule pays differently for (WS-03, PS-04). */
 export function settingName(setting: string): string {
   return setting === 'facility'
@@ -757,29 +966,34 @@ export interface Facts {
   readonly dates: readonly string[];
   readonly dateBases: readonly string[];
   readonly geography: readonly string[];
-  readonly defaults: readonly Schemas['ReasonBody'][];
+  readonly defaults: readonly Assumed[];
   readonly deductible: Schemas['ReasonBody'] | null;
 }
+
+/** Something assumed, with the lines it is about; none where it is about every line of the fee schedule. */
+export type Assumed = Schemas['ReasonBody'] & { readonly lines: readonly string[] };
 
 const unknownDeductible = 'default_deductible';
 
 export function facts(group: Group): Facts {
   const unique = <T>(items: T[]) => [...new Set(items)];
-  const defaults = new Map<string, Schemas['ReasonBody']>();
-  for (const { estimate } of group.entries) {
+  const defaults = new Map<string, Assumed>();
+  for (const { line, estimate } of group.entries) {
     for (const d of estimate.facts.defaults) {
-      defaults.set(d.reason, d);
+      const had = defaults.get(d.text);
+      defaults.set(d.text, { ...d, lines: [...new Set([...(had?.lines ?? []), line.id])] });
     }
   }
+  const all = new Set(group.entries.map((e) => e.line.id)).size;
   const dateBases = unique(group.entries.map((e) => e.estimate.facts.dateBasis.text));
   return {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases,
     geography: unique(group.entries.map((e) => placeOf(e.estimate))),
-    defaults: [...defaults.values()].filter(
-      (d) => d.reason !== unknownDeductible && !dateBases.includes(d.text),
-    ),
-    deductible: defaults.get(unknownDeductible) ?? null,
+    defaults: [...defaults.values()]
+      .filter((d) => d.reason !== unknownDeductible && !dateBases.includes(d.text))
+      .map((d) => (d.lines.length === all ? { ...d, lines: [] } : d)),
+    deductible: [...defaults.values()].find((d) => d.reason === unknownDeductible) ?? null,
   };
 }
 

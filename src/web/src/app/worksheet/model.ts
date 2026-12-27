@@ -24,7 +24,6 @@ export type WorksheetField =
   | 'cbsa'
   | 'ccn'
   | 'deductible'
-  | 'publishedAsOf'
   | 'providerType'
   | 'participation'
   | 'qpStatus'
@@ -94,7 +93,6 @@ export interface Worksheet {
   readonly ccn: string;
   /** By calendar year. */
   readonly deductible: Readonly<Record<string, Deductible>>;
-  readonly publishedAsOf: string;
   /** Who provided the services (ADJ-01): an API name, or empty for a physician. */
   readonly providerType: string;
   /** participating, nonParticipating or nonAssigned (ADJ-02); empty for participating. */
@@ -114,7 +112,6 @@ export const emptyWorksheet: Worksheet = {
   cbsa: '',
   ccn: '',
   deductible: {},
-  publishedAsOf: '',
   providerType: '',
   participation: '',
   qpStatus: '',
@@ -340,18 +337,9 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
     }
   }
   const worksheet = new Set<WorksheetField>(
-    (
-      [
-        'zip',
-        'state',
-        'setting',
-        'cbsa',
-        'ccn',
-        'deductible',
-        'publishedAsOf',
-        ...clinicianFields,
-      ] as const
-    ).filter((f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f])),
+    (['zip', 'state', 'setting', 'cbsa', 'ccn', 'deductible', ...clinicianFields] as const).filter(
+      (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
+    ),
   );
   return { added, changed, worksheet, pending: !same(current, priced) };
 }
@@ -461,10 +449,6 @@ export function problems(ws: Worksheet): FieldProblem[] {
   ) {
     add(null, 'ccn', inputShapes.ccn.message);
   }
-  // A date field holds a year still being typed as 0002, 0020 and so on.
-  if (ws.publishedAsOf !== '' && !wholeDate(ws.publishedAsOf)) {
-    add(null, 'publishedAsOf', 'Enter the whole date, or clear it.');
-  }
   if (ws.mipsPercent.trim() !== '' && !holds(inputShapes.mipsPercent, ws.mipsPercent)) {
     add(null, 'mipsPercent', inputShapes.mipsPercent.message);
   }
@@ -558,7 +542,6 @@ export function request(ws: Worksheet): Priceable {
         qpStatus: optional(ws.qpStatus),
         mipsPercent: optional(ws.mipsPercent),
       },
-      publishedAsOf: optional(ws.publishedAsOf),
       // The math is shown one click away (RES-06), so every result carries its trace.
       include: ['trace'],
     },

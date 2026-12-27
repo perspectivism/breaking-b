@@ -153,7 +153,7 @@ h2 {
   box-shadow: var(--shadow-card);
 }
 
-.advanced {
+.display {
   grid-column: 1 / -1;
 }
 
@@ -230,11 +230,11 @@ h2 {
   }
 }
 
-.advanced summary {
+.display summary {
   min-height: var(--target-size);
 }
 
-.advanced .field {
+.display .field {
   margin-top: var(--space-3);
 }
 

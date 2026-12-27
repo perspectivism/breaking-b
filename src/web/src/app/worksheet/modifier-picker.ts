@@ -122,14 +122,25 @@ export class ModifierPicker {
     () => `Line ${String(this.line())} modifiers, separated by spaces`,
   );
   protected readonly open = signal(false);
-  protected readonly active = signal(-1);
+  /** The modifier the arrow keys marked, which stays marked as the search's matches join the list. */
+  private readonly marked = signal<string | null>(null);
+  protected readonly active = computed(() =>
+    this.options().findIndex((o) => o.code === this.marked()),
+  );
   /** What the field holds, with the word being typed. */
   protected readonly text = signal('');
-  /** The word being typed: the text after the last space, if any. */
-  private readonly word = computed(() =>
-    /\S$/.test(this.text()) ? (tokens(this.text()).at(-1) ?? '') : '',
-  );
-  protected readonly chosen = computed(() => tokens(this.text()));
+  /** Whether the last edit was typed here: a modifier typed whole is not chosen until the person moves on from it. */
+  private readonly typing = signal(false);
+  /** The word being typed: the text after the last space, if any; a whole modifier left in the field is none. */
+  private readonly word = computed(() => {
+    const last = /\S$/.test(this.text()) ? (tokens(this.text()).at(-1) ?? '') : '';
+    return this.typing() || !matches(inputShapes.modifier, last) ? last : '';
+  });
+  /** The modifiers the field has, but for the word being typed. */
+  protected readonly chosen = computed(() => {
+    const all = tokens(this.text());
+    return this.word() === '' ? all : all.slice(0, -1);
+  });
   private readonly described = signal<ReadonlyMap<string, string>>(new Map());
   private readonly found = signal<readonly Option[] | 'failed'>([]);
   /** Whether the answer for the word being typed is still to come. */
@@ -148,8 +159,8 @@ export class ModifierPicker {
     const recommended = this.recommended();
     const shown = [
       ...recommended.map((code) => listed(code, true)),
-      ...this.chosen()
-        .filter((code) => code !== word && !recommended.includes(code))
+      ...[...new Set(this.chosen())]
+        .filter((code) => !recommended.includes(code))
         .map((code) => listed(code, false)),
     ].filter(
       (o) => word === '' || o.code.startsWith(word) || o.description.toUpperCase().includes(word),
@@ -182,16 +193,16 @@ export class ModifierPicker {
       const value = this.value();
       untracked(() => {
         if (tokens(this.text()).join(' ') !== value.join(' ')) {
+          this.typing.set(false);
           this.text.set(value.join(' '));
         }
       });
     });
 
-    // The descriptions of the recommended and chosen modifiers, each looked up once.
+    // The descriptions of the recommended modifiers, and of the chosen once the list is open, each looked up once.
     effect(() => {
       const date = this.date();
-      const word = this.word();
-      const codes = [...this.recommended(), ...this.chosen().filter((c) => c !== word)];
+      const codes = [...this.recommended(), ...(this.open() ? this.chosen() : [])];
       for (const code of new Set(codes)) {
         if (untracked(this.described).has(code)) {
           continue;
@@ -235,7 +246,6 @@ export class ModifierPicker {
       .subscribe((found) => {
         this.asking.set(false);
         this.found.set(found);
-        this.active.set(-1);
         if (found !== 'failed' && this.open()) {
           const count = this.options().length;
           this.said.set(`${String(count)} ${count === 1 ? 'modifier' : 'modifiers'} in the list.`);
@@ -244,22 +254,32 @@ export class ModifierPicker {
   }
 
   protected show(): void {
-    if (!this.readOnly()) {
+    if (!this.readOnly() && !this.open()) {
       this.open.set(true);
+      // Back in a field whose word is not whole: its matches again.
+      if (this.word() !== '') {
+        this.search();
+      }
     }
   }
 
   protected hide(): void {
     this.open.set(false);
-    this.active.set(-1);
+    this.marked.set(null);
+    this.typing.set(false);
+    // A search still on its way is for a field that was left.
+    this.asking.set(false);
+    this.words.next('');
+    this.found.set([]);
     this.left.emit();
   }
 
   protected type(typed: string): void {
     const text = typed.toUpperCase();
+    this.typing.set(true);
     this.text.set(text);
     this.open.set(true);
-    this.active.set(-1);
+    this.marked.set(null);
     this.search();
     this.changed.emit(text);
   }
@@ -273,7 +293,8 @@ export class ModifierPicker {
         this.show();
         if (count > 0) {
           const step = event.key === 'ArrowDown' ? 1 : -1;
-          this.active.set((this.active() + step + count) % count);
+          const from = this.active() < 0 && step < 0 ? 0 : this.active();
+          this.marked.set(this.options()[(from + step + count) % count].code);
         }
         break;
       case 'Enter':
@@ -306,17 +327,20 @@ export class ModifierPicker {
     if (this.readOnly()) {
       return;
     }
-    const word = this.word();
-    const kept = tokens(this.text());
-    if (word !== '' && kept.at(-1) === word && word !== code) {
-      kept.pop();
-    }
-    const removing = kept.includes(code);
-    const next = removing ? kept.filter((m) => m !== code) : [...kept, code];
+    const kept = this.chosen();
+    // Typed whole and then chosen, it is added, also where the field has it already.
+    const typed = this.word() === code;
+    const removing = !typed && kept.includes(code);
+    const next = removing
+      ? kept.filter((m) => m !== code)
+      : kept.includes(code)
+        ? kept
+        : [...kept, code];
     const text = next.length > 0 ? `${next.join(' ')} ` : '';
+    this.typing.set(false);
     this.text.set(text);
     this.said.set(`${code} ${removing ? 'removed' : 'added'}.`);
-    this.active.set(-1);
+    this.marked.set(null);
     this.search();
     this.changed.emit(text);
   }

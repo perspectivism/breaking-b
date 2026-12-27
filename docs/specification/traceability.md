@@ -144,7 +144,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ING-16 | B10 | Ai, Ingestion | AI (fakes) | `docs/data-pipeline.md` |
 | ING-17 | B2, B8, E1 | Admin, Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-18 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
-| ING-19 | B2, B4, B6, B7 | Engine, Ingestion | engine, ingestion, API | `docs/data-pipeline.md` |
+| ING-19 | B2, B4, B6, G1 | Engine, Ingestion | engine, ingestion, API | `docs/data-pipeline.md` |
 | ING-20 | B2, C3, C4 | Ingestion | ingestion | `docs/data-licensing.md` |
 | ING-21 | B2, B8, C2 | Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-22 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |

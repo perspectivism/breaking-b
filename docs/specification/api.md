@@ -396,7 +396,6 @@ One name per feature (DSN-05). The interface label may change; the field does no
 | Estimated Medicare payment       | `amounts.medicarePayment`       |
 | Estimated patient responsibility | `amounts.patientResponsibility` |
 | Use this rate                    | `suppliedRate`                  |
-| Price as published on a date     | `publishedAsOf`                 |
 | Price, Reprice                   | `POST /price`, `price`          |
 | Available pricing dates          | `availablePricingDates`         |
 | Price by state instead           | `location.state`                |

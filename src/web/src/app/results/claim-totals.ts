@@ -1,31 +1,44 @@
 import { Component, computed, input } from '@angular/core';
+import { KeepsHeight } from '../shared/keeps-height';
 import {
   type Claim,
   claimsText,
   type ClaimTotal,
-  lineNames,
-  shareNames,
   type Span,
+  spanParts,
   spanText,
   totalMeans,
+  unassignedText,
+  withoutText,
 } from './view';
 
 /** What each claim of an estimate comes to and who pays it, above everything else in the estimate (WS-09, PS-04). */
 @Component({
   selector: 'app-claim-totals',
+  imports: [KeepsHeight],
   styleUrl: './claim-totals.scss',
   template: `
     <div [class.claims]="apart()">
       @for (claim of claims(); track claim.key) {
         @if (claim.total || claim.why || apart()) {
-          <section class="claim" [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'">
-            <div>
+          <section
+            class="claim"
+            [attr.aria-labelledby]="prefix() + claim.key + 'claim-total'"
+            [appKeepsHeight]="keeps() ? claim.lines.join() : null"
+          >
+            <div class="what">
               <h3 [id]="prefix() + claim.key + 'claim-total'">
                 {{ claim.name || 'Estimated total' }}
               </h3>
               @if (claim.total; as c) {
-                <p class="sum" [class.range]="spanText(c.allowed).includes(' to ')">
-                  {{ spanText(c.allowed) }}
+                <p
+                  class="sum"
+                  [style.--chars]="spanText(c.allowed).length"
+                  [style.--longest]="longestPart(c.allowed)"
+                >
+                  @for (part of spanParts(c.allowed); track $index) {
+                    {{ $first ? '' : ' ' }}<span>{{ part }}</span>
+                  }
                 </p>
                 <p class="hint">{{ totalMeans(c) }}</p>
                 @if (without(claim); as text) {
@@ -42,11 +55,11 @@ import {
               @if (c.split.length > 0 || keeps()) {
                 <div class="shares">
                   <dl>
-                    @for (name of shareNames; track name) {
+                    @for (name of c.names; track name) {
                       <div>
                         <dt>{{ name }}</dt>
                         @if (share(c, name); as part) {
-                          <dd>{{ spanText(part) }}</dd>
+                          <dd [style.--chars]="spanText(part).length">{{ spanText(part) }}</dd>
                         } @else {
                           <dd>
                             <span aria-hidden="true">—</span>
@@ -60,7 +73,7 @@ import {
                     <!-- With the question on the page, the card is as high before an answer as after it (RES-06). -->
                     <div class="slot">
                       @if (keeps()) {
-                        <p class="hint room" aria-hidden="true">{{ onDeductible }}</p>
+                        <p class="hint room" aria-hidden="true">{{ longest(c) }}</p>
                       }
                       <p class="hint">{{ hint(c) }}</p>
                     </div>
@@ -96,29 +109,35 @@ export class ClaimTotals {
 
   protected readonly apart = computed(() => this.claims().length > 1);
   protected readonly spanText = spanText;
+  protected readonly spanParts = spanParts;
+  protected readonly longestPart = (span: Span) =>
+    Math.max(...spanParts(span).map((part) => part.length));
   protected readonly claimsText = claimsText;
   protected readonly totalMeans = totalMeans;
 
-  protected readonly shareNames = shareNames;
   protected readonly onDeductible = 'Depends on whether the patient’s Part B deductible is met.';
 
   protected share(total: ClaimTotal, name: string): Span | undefined {
     return total.split.find((part) => part.name === name);
   }
 
+  /** The most the hint can say once the question is answered, which keeps its room. */
+  protected longest(total: ClaimTotal): string {
+    return `${total.unassigned ? `${unassignedText} ` : ''}${this.onDeductible}`;
+  }
+
   /** Why who pays is a range, or not known yet; empty where there is nothing to say. */
   protected hint(total: ClaimTotal): string {
     return total.split.length > 0
-      ? total.deductible
-        ? this.onDeductible
-        : ''
+      ? [total.unassigned ? unassignedText : '', total.deductible ? this.onDeductible : '']
+          .filter((text) => text !== '')
+          .join(' ')
       : total.choice || this.asks()
         ? 'Answer “Which one applies?” below to see what each pays.'
         : 'Not certain yet. The reason is below.';
   }
 
   protected without(claim: Claim): string {
-    const ids = this.said() && !this.apart() ? [] : (claim.total?.without ?? []);
-    return ids.length > 0 ? `Without ${lineNames(ids).toLowerCase()}: no amount` : '';
+    return claim.total && !(this.said() && !this.apart()) ? withoutText(claim.total) : '';
   }
 }

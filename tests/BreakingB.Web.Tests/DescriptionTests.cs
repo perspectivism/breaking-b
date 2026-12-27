@@ -157,7 +157,7 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
 
         // Short first, kept in this browser: a new tab starts without the worksheet draft but with the preference.
         // The long text is then cut to a few lines with Show more.
-        await page.GetByText("Advanced pricing").ClickAsync();
+        await page.GetByText("Display options").ClickAsync();
         await page.GetByLabel("Show descriptions").SelectOptionAsync("short");
         page = await page.Context.NewPageAsync();
         await page.GotoAsync("/");

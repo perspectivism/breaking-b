@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BreakingB.Database.Tests;
 using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Releases;
 using BreakingB.Ingestion.Sources;
 using BreakingB.Ingestion.Storage;
 using Dapper;
@@ -62,8 +63,8 @@ public sealed class MappingPackTests
         }
 
         var bytes = content.ToArray();
-        var pack = MappingPack.Read(bytes, Sha(bytes), typeof(MappingPack).Assembly.GetName().Version!);
-        Assert.Equal(Directory.GetFiles(Path.Combine(Repository.Root, "data", "sources"), "*.yaml").Length, pack.Sources.Count);
+        // It is this version's own, so none of it is newer.
+        Assert.Empty(MappingPack.Read(bytes, Sha(bytes), typeof(MappingPack).Assembly.GetName().Version!).Sources);
     }
 
     [Fact]
@@ -105,14 +106,58 @@ public sealed class MappingPackTests
         Assert.Equal(0, await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Repository.Source("ambulance"))), apply: true));
     }
 
+    // The newest pack published is the last release's, so an application built since has newer definitions, for tables that
+    // pack does not know: it is left alone without a word, and a warning an earlier version gave of it goes away.
+    [Fact]
+    public async Task A_pack_older_than_the_application_is_no_problem()
+    {
+        await using var database = await TestDatabase.CreateMigratedAsync();
+        await using var connection = await database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync(
+            "INSERT INTO release.notice (kind, message) VALUES ('mapping_pack', 'The newest mapping pack cannot be used: ioce_code.ct_scan is not mapped.'), ('mapping_pack', 'Mapping pack 3 is ready to approve.')");
+        var older = Repository.Source("ioce").Replace("version: 2", "version: 1", StringComparison.Ordinal);
+        older = older.Replace("      ct_scan:", "      column_since_removed:", StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(older));
+        var site = new Site();
+        Publish(site, Files.Zip(("pack.yaml", Encoding.UTF8.GetBytes(Manifest)), ("sources/ioce.yaml", Encoding.UTF8.GetBytes(older)), ("sources/ambulance.yaml", Encoding.UTF8.GetBytes(Newer))));
+
+        await CheckAsync(database, site);
+        Assert.Equal(["Mapping pack 3 is ready to approve."], await OpenAsync(connection));
+        Assert.Equal(["ambulance"], await connection.QueryAsync<string>("SELECT dataset_id FROM ops.definition_version"));
+
+        // One that is newer and wrong still says so, once, and until it reads.
+        Publish(site, Pack(Manifest, Newer.Replace("type: money }", "type: text }", StringComparison.Ordinal)));
+        await CheckAsync(database, site);
+        await CheckAsync(database, site);
+        Assert.StartsWith("Breaking B could not use an update to how it reads Medicare's files", Assert.Single(await OpenAsync(connection)), StringComparison.Ordinal);
+        site.Files.Clear();
+        await CheckAsync(database, site);
+        Assert.Empty(await OpenAsync(connection));
+    }
+
+    private static async Task CheckAsync(TestDatabase database, Site site)
+    {
+        var time = new InstantTime();
+        await new Ingestor(database.Source, new Downloader(new HttpClient(site, disposeHandler: false), Definitions.Hosts, time), new FileArchive(Path.GetTempPath()), time)
+            .CheckMappingPackAsync(new Downloader(new HttpClient(site, disposeHandler: false), MappingPack.Hosts, time), App, Cancel);
+    }
+
+    private static Task<IEnumerable<string>> OpenAsync(Npgsql.NpgsqlConnection connection) =>
+        connection.QueryAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL ORDER BY id");
+
+    private static void Publish(Site site, byte[] pack)
+    {
+        site.Files[PackAddress] = pack;
+        site.Files[PackAddress + ".sha256"] = Encoding.ASCII.GetBytes($"{Sha(pack)}  mapping-pack.zip\n");
+    }
+
     [Fact]
     public async Task Newest_pack_is_fetched_and_a_missing_one_is_no_error()
     {
         var site = new Site();
         Assert.Null(await FetchAsync(site));
         var pack = Pack(Manifest, Newer);
-        site.Files[PackAddress] = pack;
-        site.Files[PackAddress + ".sha256"] = Encoding.ASCII.GetBytes($"{Sha(pack)}  mapping-pack.zip\n");
+        Publish(site, pack);
         Assert.Equal(3, (await FetchAsync(site))!.Version);
     }
 

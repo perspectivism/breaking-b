@@ -7,10 +7,10 @@ import {
   effect,
   inject,
   Injector,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
-  linkedSignal,
 } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import {
@@ -23,6 +23,7 @@ import { Rules } from '../core/rules';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
 import { ClampedText } from '../shared/clamped-text';
+import { KeepsHeight } from '../shared/keeps-height';
 import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { dollars, paymentSystems, systemName } from '../results/view';
@@ -103,6 +104,27 @@ type Located =
   | { readonly kind: 'done'; readonly location: Schemas['LocationResponse'] }
   | { readonly kind: 'failed' };
 
+/** What a line shows besides its fields, and the code it is for. */
+interface LineView {
+  readonly code: string;
+  /** Everything it asked for is there. */
+  readonly whole: boolean;
+  readonly inputs: Schemas['LineInputs'] | null;
+  readonly rate: LineRate | undefined;
+  /** What it needs before it has a rate. */
+  readonly wants: string;
+  /** Its date is outside every date its code can be priced for. */
+  readonly outside: boolean;
+  /** It has no modifiers. */
+  readonly bare: boolean;
+}
+
+/** A line's last rate while the next is typed or asked for: dimmed, as its caption says. */
+function standing(last: LineRate | undefined, now: LineRate | undefined): LineRate | undefined {
+  const before = last?.kind === 'rates' ? last : last?.kind === 'loading' ? last.before : null;
+  return before ? { kind: 'loading', before, asking: now?.kind === 'loading' && now.asking } : last;
+}
+
 /** Whether a key press belongs to an open dialog, which has keys of its own. */
 function inDialog(event: KeyboardEvent): boolean {
   return event.target instanceof Element && !!event.target.closest('dialog[open]');
@@ -115,6 +137,7 @@ function inDialog(event: KeyboardEvent): boolean {
     ClampedText,
     CodeSearch,
     Explain,
+    KeepsHeight,
     ModifierPicker,
     NgTemplateOutlet,
     PasteRows,
@@ -158,11 +181,8 @@ export class WorksheetPage {
   protected readonly shapes = inputShapes;
   /** Today, for a line whose date of service is empty. */
   protected readonly today = today();
-  /** Advanced pricing is open: by the person, or because its date is wrong and says why. */
-  protected readonly advanced = linkedSignal<boolean, boolean>({
-    source: () => this.problem('publishedAsOf', null) !== null,
-    computation: (wrong, before) => wrong || before?.value === true,
-  });
+  /** Display options are open. */
+  protected readonly display = signal(false);
   /** The panel lies along the bottom, where only the price and its button fit (WS-09). */
   protected readonly narrow = narrowWindow();
   protected readonly conditional = conditional;
@@ -639,10 +659,7 @@ export class WorksheetPage {
     this.store.edit((ws) => setLine(ws, key, change));
   }
 
-  protected setWorksheet(
-    field: 'zip' | 'state' | 'setting' | 'cbsa' | 'ccn' | 'publishedAsOf',
-    value: string,
-  ): void {
+  protected setWorksheet(field: 'zip' | 'state' | 'setting' | 'cbsa' | 'ccn', value: string): void {
     this.typing(field, null);
     // A ZIP code gives its own rates, so the national ones are no longer what is asked for (WS-01).
     if (field === 'zip' && value.trim() !== '') {
@@ -941,9 +958,54 @@ export class WorksheetPage {
   }
 
   protected inputs(key: string): Schemas['LineInputs'] | null {
-    const needs = this.store.needs().get(key)?.inputs;
-    return typeof needs === 'object' ? needs : null;
+    return this.views().get(key)?.inputs ?? null;
   }
+
+  /**
+   * What each line shows besides its fields. While something on it is typed or asked for, it stays as it last was whole, the
+   * rate dimmed, and then changes once: its parts come from several answers, and one at a time they would move the page
+   * with each letter (DSN-09).
+   */
+  protected readonly views = linkedSignal<
+    ReadonlyMap<string, LineView>,
+    ReadonlyMap<string, LineView>
+  >({
+    source: () => {
+      const pending = this.rates.pending();
+      const rates = this.rates.rates();
+      const needs = this.store.needs();
+      return new Map(
+        this.worksheet().lines.map((line) => {
+          const need = needs.get(line.key);
+          const inputs = typeof need?.inputs === 'object' ? need.inputs : null;
+          return [
+            line.key,
+            {
+              code: line.code.trim().toUpperCase(),
+              whole: !pending.has(line.key) && !need?.settling,
+              inputs,
+              rate: rates.get(line.key),
+              wants: this.wants(line, inputs),
+              outside: this.outsideDates(line, inputs),
+              bare: line.modifiers.length === 0,
+            },
+          ];
+        }),
+      );
+    },
+    computation: (now, before) =>
+      new Map(
+        [...now].map(([key, line]) => {
+          const last = before?.value.get(key);
+          return [
+            key,
+            line.whole || !last?.whole || last.code !== line.code
+              ? line
+              : { ...last, rate: standing(last.rate, line.rate) },
+          ];
+        }),
+      ),
+  });
 
   /** What pricing assumes when units are left empty: 1 until the code's inputs say otherwise (ENG-06). */
   protected unitsDefault(key: string): string {
@@ -974,13 +1036,13 @@ export class WorksheetPage {
   }
 
   /** What a line still needs before Medicare's rate can show, as what to do; empty when nothing is missing. */
-  protected wants(line: LineDraft): string {
+  private wants(line: LineDraft, inputs: Schemas['LineInputs'] | null): string {
     if (this.store.unknownPlace() !== null) {
       return this.store.unknownPlace() === 'ccn'
         ? 'Choose the hospital to see the rate'
         : 'Choose the county to see the rate';
     }
-    const required = this.inputs(line.key)?.required ?? [];
+    const required = inputs?.required ?? [];
     const input = required.find((i) => {
       switch (i.input) {
         case 'modifiers':
@@ -1037,6 +1099,14 @@ export class WorksheetPage {
     return rate?.kind === 'rates' ? rate : rate?.kind === 'loading' ? rate.before : null;
   }
 
+  /** What a line's rate is for, while an answer can shorten it: until then its room stays, so nothing moves (RES-06). */
+  protected keepsRate(line: LineDraft): string | null {
+    const shown = this.shownRates(this.views().get(line.key)?.rate);
+    return this.store.decided().size > 0 || (!!shown && this.ranged(shown))
+      ? [line.code, ...line.modifiers, line.dateOfService, line.units].join()
+      : null;
+  }
+
   /** Whether a rate shown is a range, for want of what decides it. */
   protected ranged(shown: Rates): boolean {
     return shown.rates.some((r) => r.to);
@@ -1050,8 +1120,8 @@ export class WorksheetPage {
   }
 
   /** Whether a line's date is outside every date its code can be priced for. */
-  protected outsideDates(line: LineDraft): boolean {
-    const dates = this.inputs(line.key)?.availablePricingDates ?? [];
+  private outsideDates(line: LineDraft, inputs: Schemas['LineInputs'] | null): boolean {
+    const dates = inputs?.availablePricingDates ?? [];
     const day = line.dateOfService;
     return dates.length > 0 && wholeDate(day) && !dates.some((d) => d.from <= day && day <= d.to);
   }

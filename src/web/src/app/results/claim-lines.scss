@@ -110,14 +110,33 @@ tfoot :is(th, td) {
   }
 
   .allows {
-    width: max(5.75rem, calc(var(--part) * 1.15ch));
+    --least: 5.75rem;
+
+    // A range is in small print, one amount and the total are not; the code beside them always has room.
+    width: min(100cqi - 6.5rem, max(var(--least), var(--one) * 1.05ch, var(--part) * 0.92ch));
+  }
+
+  .words {
+    --least: 7.5rem;
+  }
+
+  // Two lines, with its mark beside them.
+  .wraps {
+    width: min-content;
+    text-align: start;
   }
 
   tfoot tr {
     height: 3.5rem;
   }
 
+  // Two lines of a range are as high as a code and what it is priced from.
+  .amount {
+    line-height: 1.375rem;
+  }
+
   .none,
+  .not,
   .part-of:not(:only-child) {
     font-size: var(--font-size-small);
   }
@@ -131,6 +150,7 @@ tfoot :is(th, td) {
 
 .more {
   margin-top: var(--space-2);
+  scroll-margin-block: var(--space-6);
 }
 
 @media screen {

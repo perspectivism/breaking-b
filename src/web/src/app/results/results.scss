@@ -111,6 +111,14 @@ td {
   color: var(--color-text-secondary);
 }
 
+.note {
+  // Never alone on the last sheet: what stands before it comes with it.
+  @media print {
+    break-before: avoid;
+    break-inside: avoid;
+  }
+}
+
 .export {
   display: flex;
   flex-wrap: wrap;

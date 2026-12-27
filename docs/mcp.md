@@ -139,7 +139,6 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | ZIP code | `location.zip` | `location.zip` |
 | Price by state instead | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |
-| Price as published on a date | `publishedAsOf` | `publishedAsOf` |
 | Other descriptions | `descriptions` | `descriptions` |
 | CMS coverage indicator, Not covered | `coverage`, `coverage.notCovered` | `coverage`, `coverage.notCovered` |
 | Allowed amount | `amounts.allowed` | `amounts.allowed` |

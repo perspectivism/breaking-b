@@ -27,6 +27,7 @@ public sealed class MappingPack
 
     public int Version { get; }
 
+    /// <summary>The pack's definitions that are newer than this version of the application's own.</summary>
     public IReadOnlyList<(SourceDefinition Definition, string Yaml)> Sources => _sources;
 
     /// <summary>The project's newest pack, or null when there is none.</summary>
@@ -63,13 +64,28 @@ public sealed class MappingPack
         }
 
         var pack = new MappingPack(manifest.Version);
-        foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("sources/", StringComparison.Ordinal) && e.Name.EndsWith(".yaml", StringComparison.Ordinal)))
+        var entries = zip.Entries.Where(e => e.FullName.StartsWith("sources/", StringComparison.Ordinal) && e.Name.EndsWith(".yaml", StringComparison.Ordinal)).ToList();
+        foreach (var yaml in entries.Select(ReadEntry).Where(y => !Superseded(y)))
         {
-            var yaml = ReadEntry(entry);
             pack._sources.Add((SourceDefinition.Read(yaml), yaml));
         }
 
-        return pack._sources.Count > 0 ? pack : throw new InvalidDataException("The mapping pack has no source definitions.");
+        return entries.Count > 0 ? pack : throw new InvalidDataException("The mapping pack has no source definitions.");
+    }
+
+    // The newest pack can be older than an application built since: a definition no newer than the application's own is never
+    // used, and need not fit tables that have changed since it was written. What does not read as one is left to the full check.
+    private static bool Superseded(string yaml)
+    {
+        try
+        {
+            return new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).IgnoreUnmatchedProperties().Build().Deserialize<Heading>(yaml) is { } heading
+                && Definitions.BuiltIn.Any(b => b.Dataset == heading.Dataset && b.Version >= heading.Version);
+        }
+        catch (YamlException)
+        {
+            return false;
+        }
     }
 
     private static string ReadEntry(ZipArchiveEntry entry)
@@ -94,6 +110,13 @@ public sealed class MappingPack
         {
             throw new InvalidDataException($"pack.yaml is not valid: {e.Message}", e);
         }
+    }
+
+    private sealed class Heading
+    {
+        public string? Dataset { get; init; }
+
+        public int Version { get; init; } = int.MaxValue;
     }
 
     private sealed class Manifest

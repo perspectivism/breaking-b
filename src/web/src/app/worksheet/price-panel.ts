@@ -1,17 +1,21 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
   amountText,
   claims,
   groups,
-  lineNames,
   paidSeparately,
   partial,
   shownValue,
+  spanParts,
   spanText,
   systemName,
   totalMeans,
+  unassignedText,
+  withoutText,
 } from '../results/view';
 import { DataWatch } from '../core/data-watch';
+import { KeepsHeight } from '../shared/keeps-height';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
 
@@ -22,24 +26,32 @@ import { WorksheetStore } from './worksheet-store';
  */
 @Component({
   selector: 'app-price-panel',
+  imports: [KeepsHeight, NgTemplateOutlet],
   styleUrl: './price-panel.scss',
   template: `
     <aside class="panel" aria-label="Claim summary">
-      <div class="figures" [class.dim]="store.markers().pending">
+      <div
+        class="figures"
+        [class.dim]="store.markers().pending"
+        [appKeepsHeight]="store.decided().size > 0 || choice() ? 'claim' : null"
+      >
         <!-- The claim's total, or its range where an answer decides (WS-09). -->
         @if (claim(); as c) {
           <div class="fade">
             <p>
               <span class="caption">Estimated total</span>
-              <span class="total" [class.small]="c.allowed.low !== c.allowed.high">{{
-                spanText(c.allowed)
-              }}</span>
+              <span class="total" [class.small]="c.allowed.low !== c.allowed.high">
+                <ng-container
+                  [ngTemplateOutlet]="amount"
+                  [ngTemplateOutletContext]="{ $implicit: c.allowed }"
+                />
+              </span>
               <span class="caption more">{{
                 c.choice ? 'Answer “Which one applies?” below to narrow it.' : totalMeans(c)
               }}</span>
             </p>
-            @if (c.without.length > 0) {
-              <p class="caption">Without {{ lineNames(c.without).toLowerCase() }}: no amount</p>
+            @if (withoutText(c); as text) {
+              <p class="caption">{{ text }}</p>
             }
             <!-- Single amounts only: ranges make the panel too tall, and the estimate shows them at its top. -->
             @if (!c.choice && !c.deductible && c.split.length > 0) {
@@ -51,6 +63,9 @@ import { WorksheetStore } from './worksheet-store';
                   </div>
                 }
               </dl>
+              @if (c.unassigned) {
+                <p class="caption more">{{ unassignedText }}</p>
+              }
             }
           </div>
         }
@@ -59,9 +74,16 @@ import { WorksheetStore } from './worksheet-store';
           @for (c of apart(); track c.key) {
             <p class="fade">
               <span class="caption">{{ c.name }}</span>
-              <span class="total small">{{
-                c.total ? spanText(c.total.allowed) : 'No total yet'
-              }}</span>
+              <span class="total small">
+                @if (c.total; as t) {
+                  <ng-container
+                    [ngTemplateOutlet]="amount"
+                    [ngTemplateOutletContext]="{ $implicit: t.allowed }"
+                  />
+                } @else {
+                  No total yet
+                }
+              </span>
             </p>
           }
           <p class="caption more">{{ paidSeparately }}</p>
@@ -136,6 +158,11 @@ import { WorksheetStore } from './worksheet-store';
         }
       </div>
     </aside>
+    <ng-template #amount let-span>
+      @for (part of spanParts(span); track $index) {
+        {{ $first ? '' : ' ' }}<span class="part" [style.--chars]="part.length">{{ part }}</span>
+      }
+    </ng-template>
   `,
 })
 export class PricePanel {
@@ -150,7 +177,13 @@ export class PricePanel {
   protected readonly spanText = spanText;
   protected readonly paidSeparately = paidSeparately;
   protected readonly totalMeans = totalMeans;
-  protected readonly lineNames = lineNames;
+  protected readonly spanParts = spanParts;
+  /** Whether an answer decides an amount here: the panel keeps its height, so an answer moves nothing (RES-06). */
+  protected readonly choice = computed(() =>
+    [this.claim(), ...this.apart().map((c) => c.total)].some((t) => t?.choice),
+  );
+  protected readonly unassignedText = unassignedText;
+  protected readonly withoutText = withoutText;
 
   private readonly claims = computed(() => {
     const outcome = this.store.priced()?.outcome;
@@ -216,9 +249,7 @@ export class PricePanel {
     const outcome = this.store.priced()?.outcome;
     const [now, then] = [
       this.watch.bundle(),
-      outcome?.kind === 'priced' && !this.store.worksheet().publishedAsOf
-        ? Number(outcome.result.bundleId ?? 0)
-        : 0,
+      outcome?.kind === 'priced' ? Number(outcome.result.bundleId ?? 0) : 0,
     ];
     return now !== null && then > 0 && now > then;
   });
@@ -258,13 +289,17 @@ export class PricePanel {
     }
     // Something wrong about the whole claim holds back rates, whichever lines still show the one from before.
     const problems = this.store.problems();
+    const rates = [...this.rates.rates().values()];
     if (
       problems.some((p) => p.line === null) ||
-      (problems.length > 0 && this.rates.rates().size === lines)
+      (problems.length > 0 && rates.length === lines && !rates.some((r) => 'typing' in r))
     ) {
       return 'Something above still needs an answer: Price claim shows where.';
     }
-    const rated = [...this.rates.rates().values()].filter((r) => r.kind === 'rates').length;
+    // One that stands while a change is typed or priced counts, so the words here do not come and go.
+    const rated = rates.filter(
+      (r) => r.kind === 'rates' || (r.kind === 'loading' && r.before),
+    ).length;
     return rated === lines
       ? 'Ready. See what Medicare pays and what the patient pays.'
       : `${String(rated)} of ${String(lines)} with a Medicare rate so far.`;

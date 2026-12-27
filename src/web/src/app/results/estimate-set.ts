@@ -98,7 +98,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       [prefix]="prefix()"
       [said]="pricedOnlySaid()"
       [asks]="open().place || open().status"
-      [keeps]="asked().place || asked().status"
+      [keeps]="questions()"
     />
     <!-- Lines with no estimate, once for the whole estimate, each with the way to its reason below (ENG-09). -->
     @if (unpriced().length > 0 && groups().length > 0) {
@@ -117,7 +117,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     }
     <!-- Several amounts for want of a fact the claim does not say: asked once, above them, rather than left to the
       reader to compare (RES-06). -->
-    @if (asked().place || asked().status) {
+    @if (questions()) {
       <section class="which" [attr.aria-labelledby]="prefix() + 'which'">
         <h3 [id]="prefix() + 'which'">Which one applies?</h3>
         <!-- The same words before and after an answer, so nothing below them moves. -->
@@ -189,7 +189,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     }
     <!-- One claim line by line, before the same amounts by fee schedule. -->
     @if (listed() && !apart()) {
-      <app-claim-lines [claim]="claims()[0]" [lines]="lines()" [prefix]="prefix()" />
+      <app-claim-lines
+        [claim]="claims()[0]"
+        [lines]="lines()"
+        [prefix]="prefix()"
+        [keeps]="questions()"
+      />
     }
     <!-- What the parts below are, and how to open the folded ones. -->
     @if (breakdown(); as title) {
@@ -201,8 +206,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     <ng-template #parts let-title let-of="of">
       <div class="breakdown">
         <h3>{{ title }}</h3>
-        @if (accordion()) {
-          <p class="hint screen-only">
+        <!-- With the question on the page, its room stays when an answer leaves nothing to open. -->
+        @if (accordion() || questions()) {
+          <p class="hint screen-only" [class.room]="!accordion()">
             Select {{ of > 1 ? 'a fee schedule' : 'an amount' }} to open or close it.
           </p>
         }
@@ -214,7 +220,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       @for (claim of claims(); track claim.key) {
         <div class="on-claim">
           @if (apart()) {
-            <app-claim-lines [claim]="claim" [lines]="lines()" [prefix]="prefix()" />
+            <app-claim-lines
+              [claim]="claim"
+              [lines]="lines()"
+              [prefix]="prefix()"
+              [keeps]="questions()"
+            />
             @if (claim.groups.length > 1) {
               <ng-container
                 [ngTemplateOutlet]="parts"
@@ -410,7 +421,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               @for (d of f.defaults; track d.reason) {
                 <!-- "For priced lines only" is said once, above, where a line has no estimate. -->
                 @if (!pricedOnlySaid() || d.reason !== 'priced_lines_only') {
-                  <li>{{ d.text }}</li>
+                  <li>{{ d.lines.length > 0 ? lineNames(d.lines) + ': ' : '' }}{{ d.text }}</li>
                 }
               }
             </ul>
@@ -575,8 +586,8 @@ export class EstimateSet {
   protected readonly systems = computed(() => [...new Set(this.groups().map((g) => g.system))]);
 
   /**
-   * What several parts of one claim are: its fee schedules, or one's amounts for each answer; empty for one part, and
-   * for several claims, which each say it under their lines.
+   * What several parts of one claim are: its fee schedules, or one's amounts for each answer, or for the one given;
+   * empty for one part, and for several claims, which each say it under their lines.
    */
   protected readonly breakdown = computed(() =>
     this.apart()
@@ -585,7 +596,9 @@ export class EstimateSet {
         ? 'Breakdown by fee schedule'
         : this.groups().length > 1
           ? 'The amount for each answer'
-          : '',
+          : this.questions()
+            ? 'The amount for your answer'
+            : '',
   );
 
   /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02); so do more than two anywhere. */
@@ -631,6 +644,8 @@ export class EstimateSet {
       status: this.open().status || stays('qpStatus', ['qp', 'notQp']),
     };
   });
+
+  protected readonly questions = computed(() => this.asked().place || this.asked().status);
 
   /** A folded group's allowed amount, beside its name. */
   protected allowed(group: Group): string | null {

@@ -318,44 +318,10 @@
           </div>
         </div>
       }
-      <details
-        class="advanced"
-        [open]="advanced()"
-        (toggle)="advanced.set($any($event.target).open)"
-      >
-        <summary>Advanced pricing</summary>
+      <details class="display" [open]="display()" (toggle)="display.set($any($event.target).open)">
+        <summary>Display options</summary>
         <!-- Built when it is opened, not with the page (DSN-04). -->
-        @if (advanced()) {
-          <div class="field">
-            <label [for]="id('publishedAsOf', null)">
-              Price as published on a date
-              <app-status
-                kind="info"
-                class="marker"
-                [class.unshown]="!changedWorksheet('publishedAsOf')"
-                >Changed</app-status
-              >
-            </label>
-            <div class="control">
-              <input
-                [id]="id('publishedAsOf', null)"
-                type="date"
-                [value]="worksheet().publishedAsOf"
-                [readOnly]="locked()"
-                [attr.aria-invalid]="problem('publishedAsOf', null) ? true : null"
-                [attr.aria-describedby]="describedBy('publishedAsOf', null, 'published-hint')"
-                (input)="setWorksheet('publishedAsOf', $any($event.target).value)"
-                (blur)="leave('publishedAsOf', null)"
-              />
-              @if (problem("publishedAsOf", null); as message) {
-                <p class="error" [id]="id('publishedAsOf', null) + '-error'">{{ message }}</p>
-              }
-              <p id="published-hint" class="hint">
-                Leaves out releases and corrections CMS published after that day. Empty prices with
-                everything loaded.
-              </p>
-            </div>
-          </div>
+        @if (display()) {
           <div class="field">
             <label for="description-type">Show descriptions</label>
             <div class="control">
@@ -445,9 +411,15 @@
                   }
                 </div>
                 <!-- Medicare's rate as the person types, or what it still needs (WS-08). -->
-                <div class="rate" role="group" [attr.aria-label]="'Line ' + n + ' Medicare rate'">
-                  @let rate = rates.rates().get(line.key);
-                  @let wanting = wants(line);
+                <div
+                  class="rate"
+                  role="group"
+                  [attr.aria-label]="'Line ' + n + ' Medicare rate'"
+                  [appKeepsHeight]="keepsRate(line)"
+                >
+                  @let view = views().get(line.key);
+                  @let rate = view?.rate;
+                  @let wanting = view?.wants;
                   @if (wanting) {
                     <p class="wants">{{ wanting }}</p>
                   } @else if (shownRates(rate); as shown) {
@@ -662,7 +634,7 @@
                   }
                   <!-- What the line needs and what needs attention stay in view; coverage and coding edits fold away. -->
                   @if (inputs(line.key); as inputs) {
-                    @if (outsideDates(line)) {
+                    @if (views().get(line.key)?.outside) {
                       <p class="hint">
                         Medicare has no rate loaded for this date. Available pricing dates:
                         {{ ranges(inputs.availablePricingDates) }}
@@ -676,7 +648,7 @@
                       @if (
                         input &&
                         (input.input === "modifiers"
-                          ? line.modifiers.length === 0 && !wanting
+                          ? views().get(line.key)?.bare && !wanting
                           : input.rule)
                       ) {
                         <p class="hint">
