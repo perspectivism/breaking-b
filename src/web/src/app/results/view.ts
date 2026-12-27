@@ -1448,7 +1448,15 @@ export function bars(group: Group): Bar[] {
 
 /** Why the payments come to more than the allowed amount: a critical access hospital's addition (PS-01); empty elsewhere. */
 export function addition(group: Group): string {
-  return raised(group) && bars(group).length === 0 && sharesOf(group).length > 0
+  const total = group.totals.get('allowed');
+  const allowed = total ? cents(shownValue(total).value) : null;
+  // A denied line comes to nothing, and equipment to what is allowed: neither has the addition.
+  const more =
+    allowed !== null &&
+    sharesOf(group).some(
+      (s) => s.segments.reduce((n, x) => n + (cents(x.value) ?? 0n), 0n) > allowed,
+    );
+  return raised(group) && more
     ? 'Medicare pays a critical access hospital 15 percent more than its usual share for clinicians. So its payment and the patient’s add up to more than the allowed amount. The patient’s share does not change.'
     : '';
 }

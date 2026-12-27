@@ -392,6 +392,13 @@ describe('The estimated total of a claim (WS-09)', () => {
     const [group] = groups([visit], totals);
     expect(bars(group)).toEqual([]);
     expect(addition(group)).toContain('15 percent more');
+    // A line Medicare denies has nothing to add to.
+    const nothing = ['allowed', 'medicarePayment', 'patientResponsibility'].map((kind) =>
+      total(kind, available('0.00')),
+    );
+    const denied = line('1', [reduction('0.00', null)]);
+    denied.input.setting = 'criticalAccessHospital';
+    expect(addition(groups([denied], nothing)[0])).toBe('');
     visit.input.setting = 'facility';
     expect(addition(group)).toBe('');
   });
