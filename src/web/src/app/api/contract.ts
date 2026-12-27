@@ -8899,6 +8899,8 @@ export interface components {
       bundleId: null | string;
       /** Format: date-time */
       createdAt: string;
+      /** @description Whether any line has an amount that depends on qpStatus, which is of use only then. Null until the job is priced. */
+      dependsOnQpStatus: null | boolean;
       /**
        * Format: date-time
        * @description When the job, its inputs and its results are deleted (ADM-09).

@@ -67,6 +67,7 @@ Response `200`:
       "state": "complete",
       "provisional": false,
       "qpStatus": null,
+      "dependsOnQpStatus": false,
       "bundleId": "1",
       "createdAt": "2026-12-09T12:00:00+00:00",
       "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5177,6 +5178,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000007`, `
   "state": "queued",
   "provisional": false,
   "qpStatus": null,
+  "dependsOnQpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5212,6 +5214,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000008`:
   "state": "review",
   "provisional": false,
   "qpStatus": null,
+  "dependsOnQpStatus": null,
   "bundleId": null,
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": null,
@@ -5251,6 +5254,7 @@ Response `200`:
       "state": "complete",
       "provisional": false,
       "qpStatus": null,
+      "dependsOnQpStatus": false,
       "bundleId": "1",
       "createdAt": "2026-12-09T12:00:00+00:00",
       "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5294,6 +5298,7 @@ Response `200`, `Retry-After: 5`:
   "state": "queued",
   "provisional": false,
   "qpStatus": null,
+  "dependsOnQpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5362,6 +5367,7 @@ Response `200`, `Retry-After: 5`:
   "state": "queued",
   "provisional": false,
   "qpStatus": null,
+  "dependsOnQpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -7399,6 +7405,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `state` | string | yes | validating, rejected, review, queued, running, complete or failed. |
 | `provisional` | boolean | yes | Whether lines are priced as of a reference date when their own date cannot be (ENG-12). |
 | `qpStatus` | string | yes | Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known. |
+| `dependsOnQpStatus` | boolean | yes | Whether any line has an amount that depends on qpStatus, which is of use only then. Null until the job is priced. |
 | `bundleId` | string | yes | The data every line is priced with, pinned when the job is queued (ING-19). |
 | `createdAt` | string (date-time) | yes |  |
 | `queuedAt` | string (date-time) | yes |  |

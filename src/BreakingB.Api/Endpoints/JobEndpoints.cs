@@ -712,6 +712,7 @@ public sealed record JobBody(
     [property: Description("validating, rejected, review, queued, running, complete or failed.")] string State,
     [property: Description("Whether lines are priced as of a reference date when their own date cannot be (ENG-12).")] bool Provisional,
     [property: Description("Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known.")] string? QpStatus,
+    [property: Description("Whether any line has an amount that depends on qpStatus, which is of use only then. Null until the job is priced.")] bool? DependsOnQpStatus,
     [property: Description("The data every line is priced with, pinned when the job is queued (ING-19).")] string? BundleId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? QueuedAt,
@@ -730,6 +731,8 @@ public sealed record JobBody(
         job.State,
         job.Provisional,
         job.QpStatus,
+        // Before the last claim is priced, a later one may still depend on it.
+        job.State == "complete" ? job.DependsOnQpStatus : null,
         job.BundleId?.ToString(CultureInfo.InvariantCulture),
         Utc(job.CreatedAt),
         job.QueuedAt is { } queued ? Utc(queued) : null,

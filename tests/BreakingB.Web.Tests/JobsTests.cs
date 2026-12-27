@@ -1156,6 +1156,9 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Potential underpayment");
         await FitsEveryWidthAsync(page, "Payment check");
 
+        // No drug's amount depends on whether the clinicians qualify, so that is not asked (ADJ-10).
+        await Expect(reconciliation.GetByRole(AriaRole.Combobox, new() { Name = "Are the clinicians qualifying", Exact = false })).ToHaveCountAsync(0);
+
         // What the report comes to: half matches, $24.50 - $19.60 = $4.90 less was paid, and nothing more or denied.
         var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
         await Expect(matches).ToContainTextAsync("50%");

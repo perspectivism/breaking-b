@@ -779,6 +779,33 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // Only what the physician and anesthesia fee schedules pay depends on the answer, whether it was given or not.
+    [Theory]
+    [Trait("Req", "ADJ-10")]
+    [InlineData(null, false)]
+    [InlineData("qp", false)]
+    [InlineData(null, true)]
+    [InlineData("qp", true)]
+    public async Task A_job_says_whether_any_line_depends_on_the_qualifying_status(string? asked, bool physician)
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-reconcile-depends");
+            var file = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "11"), .. Synthetic837.Line(1, TestWorld.Drug), .. physician ? Synthetic837.Line(2, TestWorld.PhysicianService, units: "1", charge: "100") : []]);
+            var location = (await UploadAsync(client, file, "?priceAll=true" + (asked is null ? string.Empty : $"&qpStatus={asked}"))).Headers.Location!.ToString();
+            async Task<JsonElement> DependsAsync() => (await (await client.Get(location)).JsonAsync()).GetProperty("dependsOnQpStatus");
+            Assert.Equal(JsonValueKind.Null, (await DependsAsync()).ValueKind);
+            await api.RunJobsAsync();
+            Assert.Equal(physician, (await DependsAsync()).GetBoolean());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // The question can wait until the payment is there: an answer to a job already priced prices it again with the same data and
     // compares again, and can be taken back. The amounts are those above.
     [Fact]
@@ -795,6 +822,8 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             var location = (await UploadAsync(client, file, "?priceAll=true")).Headers.Location!.ToString();
             await api.RunJobsAsync();
             Task<HttpResponseMessage> AnswerAsync(HttpClient who, object body) => who.PatchAsJsonAsync(new Uri(location, UriKind.Relative), body, ApiFactory.Json, Cancel);
+            async Task<bool?> DependsAsync() => (await (await client.Get(location)).JsonAsync()).GetProperty("dependsOnQpStatus") is { ValueKind: not JsonValueKind.Null } value ? value.GetBoolean() : null;
+            Assert.True(await DependsAsync());
             async Task<(string? State, string? Status, int Done)> JobAsync()
             {
                 var job = await (await client.Get(location)).JsonAsync();
@@ -804,6 +833,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             // Without a payment, the job alone is priced again.
             Assert.Equal(HttpStatusCode.OK, (await AnswerAsync(client, new { qpStatus = "qp" })).StatusCode);
             Assert.Equal(("queued", "qp", 0), await JobAsync());
+            Assert.Null(await DependsAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location + "/reconciliation")).StatusCode);
             await api.RunJobsAsync();
             var bundle = (await (await client.Get(location)).JsonAsync()).GetProperty("bundleId").GetString();
@@ -819,6 +849,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
                 Assert.Equal("queued", (await JobAsync()).State);
                 await api.RunJobsAsync();
                 Assert.Equal(("complete", answer == "unknown" ? null : answer, 1), await JobAsync());
+                Assert.True(await DependsAsync());
                 Assert.Equal(verdict, Status(Assert.Single(await RowsAsync(client, location))));
                 var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
                 Assert.Equal(estimates, line.GetProperty("requested").GetProperty("estimates").GetArrayLength());

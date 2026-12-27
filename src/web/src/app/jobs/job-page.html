@@ -948,6 +948,7 @@
         [id]="j.id"
         [expires]="when(j.expiresAt)"
         [qpStatus]="j.qpStatus"
+        [depends]="j.dependsOnQpStatus ?? null"
         [priced]="j.state === 'complete'"
         (answered)="read()"
       />

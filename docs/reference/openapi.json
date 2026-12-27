@@ -11138,6 +11138,7 @@
           "state",
           "provisional",
           "qpStatus",
+          "dependsOnQpStatus",
           "bundleId",
           "createdAt",
           "queuedAt",
@@ -11174,6 +11175,13 @@
               "string"
             ],
             "description": "Whether the claims\u0027 clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known."
+          },
+          "dependsOnQpStatus": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether any line has an amount that depends on qpStatus, which is of use only then. Null until the job is priced."
           },
           "bundleId": {
             "type": [

@@ -17,6 +17,7 @@ public sealed record JobRow(
     string State,
     bool Provisional,
     string? QpStatus,
+    bool? DependsOnQpStatus,
     long? BundleId,
     DateTime CreatedAt,
     DateTime? QueuedAt,
@@ -53,7 +54,7 @@ public sealed record ReviewOutcome(bool InReview, int? Missing, int? Split = nul
 /// <summary>What a line priced to, ready to store.</summary>
 public sealed record ResultRow(
     int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result,
-    string? Geography = null);
+    string? Geography = null, bool DependsOnQpStatus = false);
 
 /// <summary>A claim skipped while reading, by position and reason, as the owner sees it: never with its control number.</summary>
 public sealed record SkippedRow(int Claim, string Position, string Reason);
@@ -73,7 +74,8 @@ public static class JobStore
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private const string Columns = """
-        id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, qp_status AS QpStatus, bundle_id AS BundleId,
+        id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, qp_status AS QpStatus,
+        depends_on_qp_status AS DependsOnQpStatus, bundle_id AS BundleId,
         created_at AS CreatedAt, queued_at AS QueuedAt, started_at AS StartedAt, finished_at AS FinishedAt, expires_at AS ExpiresAt,
         attempts AS Attempts, rejection AS Rejection, failure AS Failure, claims_read AS ClaimsRead, lines_read AS LinesRead,
         claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone,
@@ -441,7 +443,7 @@ public static class JobStore
         {
             await connection.ExecuteAsync("DELETE FROM job.job_result WHERE job_id = @job", new { job }, transaction);
             await connection.ExecuteAsync(
-                "UPDATE job.job SET state = 'queued', queued_at = @now, started_at = NULL, finished_at = NULL, attempts = 0, lines_done = 0 WHERE id = @job",
+                "UPDATE job.job SET state = 'queued', queued_at = @now, started_at = NULL, finished_at = NULL, attempts = 0, lines_done = 0, depends_on_qp_status = NULL WHERE id = @job",
                 new { job, now },
                 transaction);
             await ReconciliationStore.FollowAsync(connection, transaction, job, now);
@@ -518,10 +520,15 @@ public static class JobStore
             results.Select(r => new { job = lease.Job, r.Claim, r.Line, r.Status, r.Flagged, ClaimFlagged = flaggedClaims.Contains(r.Claim), r.Reason, r.PaymentSystem, r.ChargeReview, r.DateBasis, r.ReferenceDate, r.Allowed, r.Result, r.Geography }),
             transaction);
         await connection.ExecuteAsync(
-            complete
-                ? "UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job), state = 'complete', finished_at = @now, lease_expires = NULL WHERE id = @Job"
-                : "UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job) WHERE id = @Job",
-            new { lease.Job, now },
+            """
+            UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job),
+              depends_on_qp_status = coalesce(depends_on_qp_status, false) OR @depends,
+              state = CASE WHEN @complete THEN 'complete' ELSE state END,
+              finished_at = CASE WHEN @complete THEN @now ELSE finished_at END,
+              lease_expires = CASE WHEN @complete THEN NULL ELSE lease_expires END
+            WHERE id = @Job
+            """,
+            new { lease.Job, now, complete, depends = results.Any(r => r.DependsOnQpStatus) },
             transaction);
         await transaction.CommitAsync();
         return true;

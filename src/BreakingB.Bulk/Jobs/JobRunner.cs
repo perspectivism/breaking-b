@@ -318,7 +318,9 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             stored.Status == "provisional" ? stored.Provisional?.DateBasis.Date : null,
             estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
             JsonSerializer.Serialize(stored, JobStore.Json),
-            estimate?.Facts.GeographicBasis);
+            estimate?.Facts.GeographicBasis,
+            // Only an estimate that the status changes says which one it is for.
+            new[] { stored.Requested, stored.Provisional }.Any(r => r?.Estimates.Any(e => e.QpStatus is not null) == true));
     }
 
     private static void Collect(PricingOutcome outcome, Dictionary<string, LineBodyResult>? requested, Dictionary<string, LineBodyResult>? provisional, Dictionary<string, ReasonBody>? unpriced)

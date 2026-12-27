@@ -65,7 +65,7 @@ screenshots:
     state: A complete synthetic 837P job with a synthetic 835 attached; six drug lines, two paid as estimated and one each paid less, paid more, denied and needing review, and a provider-level adjustment.
     viewport: 1280
     theme: light
-    alt: "A complete 837P job's payment reconciliation: the question whether the clinicians are qualifying Alternative Payment Model participants; a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded."
+    alt: "A complete 837P job's payment reconciliation: a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded."
     usedIn:
       - docs/bulk-and-edi.md
   - file: job-review-837i.png

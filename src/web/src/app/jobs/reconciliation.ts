@@ -72,6 +72,8 @@ export class Reconciliation implements OnInit {
   readonly expires = input.required<string>();
   /** Whether the clinicians are qualifying APM participants (ADJ-10), as said for the whole job; null while it is not known. */
   readonly qpStatus = input<string | null>(null);
+  /** Whether any line's amounts depend on that; null until the job is priced, and for one priced before Breaking B kept it. */
+  readonly depends = input<boolean | null>(null);
   /** The job has its prices: an answer prices it again. */
   readonly priced = input(true);
   /** The job changed and is to be read again. */
@@ -98,6 +100,17 @@ export class Reconciliation implements OnInit {
   protected readonly chosen = computed(() => this.pickedAnswer() ?? this.qpStatus() ?? '');
   /** The question was used here, so it stays, whatever was answered and whether or not there is a payment. */
   protected readonly asked = signal(false);
+  /**
+   * Asked with a payment to compare, and only where the answer changes an amount (ADJ-10): a job of equipment has no use for
+   * it. Until that is known, an answer given stays in view.
+   */
+  protected readonly asks = computed(() => {
+    const [answered, depends] = [this.qpStatus() !== null, this.depends()];
+    const useful = answered || this.summary() !== null;
+    return (
+      this.asked() || (depends === null ? answered || (this.priced() && useful) : depends && useful)
+    );
+  });
   protected readonly answering = signal(false);
   protected readonly repricing = signal(false);
   protected readonly over = signal(false);
