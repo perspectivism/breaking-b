@@ -6066,6 +6066,8 @@ export interface paths {
           count?: number | string;
           /** @description Only flagged lines, or only lines not flagged. */
           flagged?: boolean;
+          /** @description Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them. */
+          outcome?: string;
           /** @description Only lines with this reason code. */
           reason?: string;
           /** @description priced, provisional or unavailable. */
@@ -9044,6 +9046,8 @@ export interface components {
       linesRead: number | string;
       /** Format: int32 */
       linesWithoutEstimate: number | string;
+      /** @description Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable. */
+      outcomes: components['schemas']['OutcomeCount'][];
       reasons: components['schemas']['ReasonCount'][];
       totals: components['schemas']['SummaryTotal'][];
     };
@@ -9469,6 +9473,11 @@ export interface components {
       reason: components['schemas']['ReasonBody'];
       /** @description Whether the Medicare and patient shares would be available, not only the fee schedule amount. */
       split: boolean;
+    };
+    OutcomeCount: {
+      /** Format: int32 */
+      lines: number | string;
+      outcome: string;
     };
     PaymentModifierConfirmation: {
       /** @description The modifiers by role key. An empty list says the role has no modifier. */

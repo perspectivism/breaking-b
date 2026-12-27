@@ -6,6 +6,8 @@ p {
   margin: 0 0 var(--space-2);
 }
 
+// A file's name can be longer than a phone is wide.
 .badge {
   display: block;
+  overflow-wrap: anywhere;
 }

@@ -354,6 +354,9 @@ public sealed class CodingEditTests
         Assert.Equal((CheckStatus.Checked, ReasonCodes.AddOnWithoutPrimary), (check.Status, Assert.Single(check.Findings).Reason.Code));
         Assert.Equal(["50.00", "50.00", "39.20", "10.00"], alone.Show());
 
+        // Said with what could change the amount, not only among the checks: billed alone, Medicare pays nothing.
+        Assert.Contains(alone.Attention, a => a.Reason.Code == ReasonCodes.AddOnWithoutPrimary);
+
         var paired = Price(Request(Line("1", C), Line("2", A)), data, Rates).Requested.Estimate("1");
         var found = Assert.Single(Assert.Single(paired.Checks, c => c.Rule == "common.add-on-edits").Findings);
         Assert.Equal(ReasonCodes.AddOnWithPrimary, found.Reason.Code);

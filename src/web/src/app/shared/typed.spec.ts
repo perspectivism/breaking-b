@@ -18,9 +18,19 @@ describe('a number typed key by key [DSN-09]', () => {
 
   it('takes what each other kind can hold', () => {
     expect(typing('units', '1e.5.2')).toBe('1.52');
-    expect(typing('whole', '1.x2-')).toBe('12');
+    expect(typing('whole', '1x2-')).toBe('12');
     expect(typing('percent', '-2.2-5%')).toBe('-2.25');
     expect(typing('zip', '53140-1234x')).toBe('53140-1234');
+  });
+
+  it('takes a separator that would make another number if it were left out, for the check to name', () => {
+    expect(typing('units', '2,5')).toBe('2,5');
+    expect(typing('whole', '3.5')).toBe('3.5');
+    expect(typing('percent', '2,5')).toBe('2,5');
+  });
+
+  it('takes no space, which would hold back every digit after it', () => {
+    expect(typing('money', '1 25')).toBe('125');
   });
 
   it('takes a key by the text it would leave, not only what is at the end', () => {
@@ -52,6 +62,7 @@ describe('a pasted number [DSN-09]', () => {
   it.each<[Kind, string]>([
     ['money', '12O.50'],
     ['money', '1,50'],
+    ['money', '0,500'],
     ['money', '1.234,50'],
     ['money', '(125.50)'],
     ['units', '1,0000'],

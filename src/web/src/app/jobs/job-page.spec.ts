@@ -12,6 +12,7 @@ describe('job review cells', () => {
     expect(cellProblem('zip', '123')).toBe(inputShapes.zip.message);
     expect(cellProblem('state', 'tx')).toBeNull();
     expect(cellProblem('charge', '12.345')).toBe(inputShapes.money.message);
+    expect(cellProblem('charge', '$1,090')).toBeNull();
     expect(cellProblem('rentalMonth', '1.5')).toBe(inputShapes.rentalMonth.message);
     expect(cellProblem('patients', '100')).toBe(inputShapes.patients.message);
     expect(cellProblem('ccn', 'abc')).toBe(inputShapes.ccn.message);

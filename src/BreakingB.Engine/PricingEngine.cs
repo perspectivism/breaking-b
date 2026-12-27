@@ -144,6 +144,20 @@ public sealed class PricingEngine
         var basis = new DateBasis(line.DateOfService, false);
         var evaluated = Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data).Lines[0];
         var systems = evaluated.Drafts.Select(d => d.System).Distinct().ToList();
+
+        var paid = systems;
+
+        // Without rates for its date, a line may still get an estimate with earlier ones, and that asks for what its code needs
+        // on their date (ENG-12). None of it gives an amount on the date of service, so none is required here.
+        var before = !evaluated.HasBase && evaluated.NeedsAnotherDate ? available.Where(r => r.From < line.DateOfService).ToList() : [];
+        if (before.Count > 0)
+        {
+            var day = before[^1].Until.AddDays(-1);
+            basis = new DateBasis(day, true);
+            systems = [.. Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data, new EvaluationOptions { ReferenceDates = new Dictionary<string, DateOnly> { [line.Id] = day } })
+                .Lines[0].Drafts.Select(d => d.System).Distinct()];
+        }
+
         var context = new LineContext(line, basis, data);
         var parts = systems.SelectMany(s => s.Parts(context).Select(p => (System: s, Line: p))).ToList();
         InputNeed[] common =
@@ -161,8 +175,14 @@ public sealed class PricingEngine
             own.Add(new InputNeed("setting", false, "An ambulatory surgical center or a hospital outpatient department is paid an amount of its own.", settings));
         }
 
-        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap ?? Refused(evaluated), available)
+        InputNeed[] needs = [.. own, .. common.Where(c => own.All(o => o.Input != c.Input))];
+        return new RequiredInputs(
+            before.Count == 0 ? needs : [.. needs.Select(n => n with { Required = false })],
+            [.. paid.Select(s => s.Id)],
+            evaluated.Gap ?? Refused(evaluated),
+            available)
         {
+            Lacks = evaluated.Drafts.Count > 0 && evaluated.Drafts.All(d => d.FeeGap is not null) ? evaluated.Drafts[0].FeeGap : null,
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, parts.Select(p => p.System.EditSettingOf(p.Line)).OfType<EditSetting>(), data),
         };
@@ -443,6 +463,9 @@ public sealed record SystemDates(string System, IReadOnlyList<string> Datasets, 
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
 public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates)
 {
+    /// <summary>Why no payment system has a fee schedule amount for the line as entered; null when one has.</summary>
+    public Reason? Lacks { get; init; }
+
     /// <summary>CMS's coverage indicator on the date of service; null when the code was not found (CODE-06).</summary>
     public CodeCoverage? Coverage { get; init; }
 

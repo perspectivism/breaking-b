@@ -46,6 +46,30 @@ public sealed class ReferenceDateTests
     public void Nothing_is_offered_when_nothing_is_missing() =>
         Assert.Null(Price(Request(Line("1")), Data(), Rates(Always)).Offer);
 
+    // B has no estimate on any date, and A is paid only without it: earlier rates would show the same claim again.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_date_that_gives_the_whole_claim_nothing_is_not_offered()
+    {
+        var rates = new SyntheticSystem((A, 100, Half), (B, 80, Always))
+        {
+            Status = (line, draft) =>
+            {
+                if (line.Line.Code != B && line.Claim.All(l => l.Code != B))
+                {
+                    return false;
+                }
+
+                draft.Unavailable(line.Line.Code == B
+                    ? new Reason(ReasonCodes.ContractorPriced, ("code", B))
+                    : new Reason(ReasonCodes.NoDataForDate, ("source", "The synthetic rates"), ("date", line.Day.ToString("O", System.Globalization.CultureInfo.InvariantCulture))));
+                return true;
+            },
+        };
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1")), Data(), rates).Offer));
+        Assert.Equal(["1 refused: no_reference_date"], Show(Price(Request(Line("1"), Line("2", B)), Data(), rates).Offer));
+    }
+
     [Fact]
     [Trait("Req", "ENG-12")]
     public void Newer_data_is_never_used_for_an_older_date()

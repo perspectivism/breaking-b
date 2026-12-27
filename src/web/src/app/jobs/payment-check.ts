@@ -9,8 +9,10 @@ import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
 import {
   type FileKind,
+  carriesFiles,
   claimNames,
   distinctNames,
+  droppedFiles,
   fileKind,
   namedProblem,
   offered,
@@ -47,8 +49,9 @@ interface Chosen {
       <h2 id="check-payments" tabindex="-1">Check what Medicare paid</h2>
       <p>
         Use this when a payment arrives. Add both kinds of file below to compare what Medicare paid
-        with the estimate, line by line. Lines that were denied, or paid less or more than
-        estimated, are listed with the largest differences first.
+        with the estimate, line by line. You don’t need to estimate the claims first. Lines that
+        were denied, or paid less or more than estimated, are listed with the largest differences
+        first.
       </p>
       <ol class="needs">
         @for (part of parts; track part.id) {
@@ -180,14 +183,17 @@ export class PaymentCheck {
   }
 
   protected dragOver(event: DragEvent): void {
-    event.preventDefault();
-    this.over.set(true);
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      this.over.set(true);
+    }
   }
 
   protected dropped(event: DragEvent): void {
     event.preventDefault();
     this.over.set(false);
-    void this.add([...(event.dataTransfer?.files ?? [])]);
+    const { files, folders } = droppedFiles(event.dataTransfer);
+    void this.add(files, folders);
   }
 
   protected picked(event: Event): void {
@@ -204,15 +210,23 @@ export class PaymentCheck {
   }
 
   /** Each file goes to the part its content says, wherever it was dropped or chosen. */
-  private async add(files: readonly File[]): Promise<void> {
-    if (files.length === 0 || this.sending() !== null) {
+  private async add(files: readonly File[], folders: string | null = null): Promise<void> {
+    if ((files.length === 0 && folders === null) || this.sending() !== null) {
       return;
     }
     this.problem.set(null);
-    const problems: string[] = [];
+    const problems = folders === null ? [] : [folders];
     const list = [...this.chosen()];
     for (const file of files) {
-      const kind = await fileKind(file);
+      let kind: FileKind;
+      try {
+        kind = await fileKind(file);
+      } catch {
+        problems.push(
+          `${file.name} could not be read. Check that it is still there, then add it again.`,
+        );
+        continue;
+      }
       if (kind === 'other') {
         problems.push(
           `${file.name} is not an 837 claim file or an 835 payment file, so it cannot be compared.`,

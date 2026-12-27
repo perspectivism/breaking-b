@@ -55,7 +55,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
         // One date for the encounter, if it supports everything.
         if (Find(lines, l => l.HasAll) is { } common)
         {
-            return new ReferenceOffer([new OfferedSet(Ids(lines), common, true, Why(lines))], new Dictionary<string, Reason>());
+            return Useful(requested, [new OfferedSet(Ids(lines), common, true, Why(lines))], []);
         }
 
         var own = lines.Where(l => l.NeedsAnotherDate).Select(l => (l.Request, Best: Search([l]))).Where(l => l.Best is not null)
@@ -91,7 +91,23 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
             }
         }
 
-        return new ReferenceOffer(sets, refused);
+        return Useful(requested, sets, refused);
+    }
+
+    // The offer without the sets that would give nothing on the whole claim, where a line left out of them can hold back their
+    // amounts, as with a service paid only beside another.
+    private ReferenceOffer Useful(Evaluation requested, IReadOnlyList<OfferedSet> sets, Dictionary<string, Reason> refused)
+    {
+        var before = requested.Lines.ToDictionary(l => l.Request.Id);
+        var chosen = sets.SelectMany(s => s.Lines.Select(l => (Line: l, s.Date))).ToDictionary(c => c.Line, c => c.Date);
+        var after = Evaluate([.. requested.Lines.Select(l => l.Request)], new EvaluationOptions { ReferenceDates = chosen }).Lines.ToDictionary(l => l.Request.Id);
+        var useful = sets.Where(s => s.Lines.Any(l => before[l].NeedsAnotherDate && after[l].HasBase && (after[l].HasAll || !before[l].HasBase))).ToList();
+        foreach (var line in sets.Except(useful).SelectMany(s => s.Lines).Where(l => before[l].NeedsAnotherDate))
+        {
+            refused[line] = new Reason(ReasonCodes.NoReferenceDate);
+        }
+
+        return new ReferenceOffer(useful, refused);
     }
 
     /// <summary>Why a date the caller accepted can no longer be used for the lines; null when it can.</summary>

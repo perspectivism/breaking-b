@@ -33,6 +33,7 @@ import { PhraseLookup } from '../lookup/phrase-lookup';
 import { typing } from '../shell/shortcuts';
 import { afterPress } from '../shared/after-press';
 import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
+import { focusLater } from '../shared/focus-later';
 import { narrowWindow } from '../shared/narrow-window';
 import { CodeSearch } from './code-search';
 import {
@@ -688,6 +689,12 @@ export class WorksheetPage {
   protected setRate(key: string, value: string): void {
     this.typing('suppliedRate', key);
     this.store.setRate(key, value);
+  }
+
+  /** The button goes with the field, so the line's code takes the keyboard. */
+  protected removeRate(key: string): void {
+    this.store.removeRate(key);
+    focusLater(this.id('code', key));
   }
 
   protected setClinician(field: ClinicianField, value: string): void {

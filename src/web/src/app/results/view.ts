@@ -452,6 +452,11 @@ export function decides(
         return total ? amountText(shownValue(total)) : '';
       })
       .join('|');
+  // With no amount either way, only another reason is worth an answer, such as an entry one of them still needs.
+  const reasons = (g: Group): string =>
+    lacking(g)
+      .map((l) => `${l.line} ${l.texts.join(' ')}`)
+      .join('|');
   return all
     .filter((g) => g[field] === one)
     .some((g) =>
@@ -461,7 +466,9 @@ export function decides(
           o.system === g.system &&
           o.payee === g.payee &&
           o[rest] === g[rest] &&
-          (!hasAmount(g) || !hasAmount(o) || says(o) !== says(g)),
+          (hasAmount(g) && hasAmount(o)
+            ? says(o) !== says(g)
+            : hasAmount(g) || hasAmount(o) || reasons(o) !== reasons(g)),
       ),
     );
 }
@@ -547,8 +554,10 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
 }
 
 /**
- * The groups without those that repeat another's amounts: where neither the total nor a line depends on the place or on the
- * clinician's status, as for an annual wellness visit in an office or a facility, there is one, and it names neither.
+ * The groups without those that repeat another: where no amount of a line and nothing said about it depends on the place or
+ * on the clinician's status, as for an annual wellness visit in an office or a facility, there is one, and it names neither.
+ * One line that a charge caps at the same amount keeps both, since each has a rate of its own; one Medicare pays nothing
+ * for does not, as its rate decides nothing.
  */
 function distinct(all: readonly Group[]): Group[] {
   let kept = [...all];
@@ -560,8 +569,16 @@ function distinct(all: readonly Group[]): Group[] {
     const lines = (g: Group) =>
       g.entries
         .map(({ line, estimate }) => {
-          const { allowed } = estimate.amounts as Partial<Estimate['amounts']>;
-          return `${line.id} ${allowed ? amountText(allowed) : ''}`;
+          const { feeSchedule, allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+          const paid = allowed ? amountText(allowed) : '';
+          if (allowed && (allowed.status === 'unavailable' || cents(allowed.value) === 0n)) {
+            return `${line.id} ${paid} ${allowed.reason?.text ?? ''}`;
+          }
+          // The clinician's own conversion factor is what the status is about, so it does not tell two estimates apart.
+          const notes = estimate.facts.defaults
+            .filter((d) => d.reason !== 'qp_estimate' && d.reason !== 'not_qp_estimate')
+            .map((d) => d.text);
+          return [line.id, paid, feeSchedule ? amountText(feeSchedule) : '', ...notes].join(' ');
         })
         .join('|');
     const rest = field === 'setting' ? 'qpStatus' : 'setting';
@@ -1255,7 +1272,7 @@ export function attentionText(
   const names = (item.checks ?? [])
     .map(ruleName)
     .filter((name) => !item.text.toLowerCase().includes(name.toLowerCase()));
-  return [...names, item.text].join(': ');
+  return [names.join(' and '), item.text].filter((part) => part !== '').join(': ');
 }
 
 /** "Affects the allowed amount and estimated Medicare payment."; nothing when it affects them all, which goes without saying. */
@@ -1447,6 +1464,11 @@ function reduction(
     }
   }
   return sum;
+}
+
+/** Amounts added up, to the cent. */
+export function summed(values: readonly (string | null)[]): string {
+  return format(values.reduce((all, value) => all + (cents(value) ?? 0n), 0n));
 }
 
 function format(amount: bigint): string {

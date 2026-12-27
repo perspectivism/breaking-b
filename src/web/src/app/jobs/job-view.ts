@@ -1,6 +1,7 @@
 import type { Schemas } from '../api/api';
 import {
   attentionText,
+  denials,
   dollars as amountText,
   qpStatusName,
   settingName,
@@ -68,14 +69,16 @@ export function stateKind(state: string): StatusKind {
 }
 
 const statusNames: Readonly<Record<string, string>> = {
+  denied: 'Denied',
   flagged: 'Flagged',
+  noAllowedAmount: 'No allowed amount',
   priced: 'Priced',
   provisional: 'Priced with earlier rates',
   skipped: 'Skipped',
   unavailable: 'Estimate unavailable',
 };
 
-/** A result status, as the summary and table name it. */
+/** What came of a line, or what a claim was, as the summary and table name it. */
 export function statusName(status: string): string {
   return statusNames[status] ?? status;
 }
@@ -87,25 +90,61 @@ function hasNoAmount(row: ResultRow): boolean {
 
 /** A results row's sign, beside its status. */
 export function rowKind(row: ResultRow): StatusKind {
-  return row.flagged || hasNoAmount(row) ? 'caution' : statusKind(row.status);
+  return row.denied
+    ? 'critical'
+    : row.flagged || hasNoAmount(row)
+      ? 'caution'
+      : statusKind(row.status);
 }
 
-/**
- * How many lines the counts call priced, on their own date or with earlier rates, that have no allowed amount: each
- * total says how many of its lines have none. Null when every one has an amount.
- */
-export function withoutAmount(summary: Schemas['JobSummary']): string | null {
-  // National and local totals of one payment system each count every line of theirs without an amount.
-  const excluded = new Map(
-    summary.totals.map((t) => [
-      [t.paymentSystem, t.dateBasis, t.referenceDate].join(' '),
-      Number(t.excluded),
-    ]),
-  );
-  const lines = [...excluded.values()].reduce((sum, n) => sum + n, 0);
-  return lines === 0
-    ? null
-    : `The lines counted as priced include ${countOf(lines, 'lines')} with no allowed amount. The Reason column says why.`;
+/** One bar of the summary (DSN-08): a count, what it counts, and its share of them all. */
+export interface Bar {
+  readonly status: string;
+  readonly of: 'lines' | 'claims';
+  readonly count: number;
+  readonly share: number;
+}
+
+/** The summary's bars: every line once, by what came of it, then the claims flagged and skipped (BULK-11). */
+export function barsOf(summary: Schemas['JobSummary']): Bar[] {
+  const share = (count: number, all: number | string): number =>
+    (100 * count) / Math.max(Number(all), 1);
+  return [
+    ...summary.outcomes.map(({ outcome, lines }) => ({
+      status: outcome,
+      of: 'lines' as const,
+      count: Number(lines),
+      share: share(Number(lines), summary.linesRead),
+    })),
+    ...summary.counts
+      .filter((c) => c.of === 'claims')
+      .map((c) => ({
+        status: c.status,
+        of: 'claims' as const,
+        count: Number(c.count),
+        share: share(Number(c.count), summary.claimsRead),
+      })),
+  ];
+}
+
+/** How many claims were still flagged when they were priced. */
+export function flaggedClaims(summary: Schemas['JobSummary']): number {
+  return Number(summary.counts.find((c) => c.status === 'flagged')?.count ?? 0);
+}
+
+/** The longest reason a filter names whole. */
+const longestChoice = 100;
+
+/** A reason in a filter's list: its first sentence in plain words, cut where it is long; the code where it has none. */
+export function reasonChoice(reason: { readonly reason: string; readonly text: string }): string {
+  const first = /^.*?\.(?=\s|$)/.exec(reason.text)?.[0] ?? reason.text;
+  const text = first.replace(/\.$/, '');
+  if (text === '') {
+    return reason.reason;
+  }
+  return text.length <= longestChoice
+    ? text
+    : `${text.slice(0, longestChoice).replace(/\s+\S*$/, '')}…`;
 }
 
 /**
@@ -113,7 +152,12 @@ export function withoutAmount(summary: Schemas['JobSummary']): string | null {
  * edited in review (EXP-09). The date is apart, so that it never breaks.
  */
 export function rowStatus(row: ResultRow): { name: string; asOf: string; marks: string } {
-  const name = hasNoAmount(row) ? 'No allowed amount' : statusName(row.status);
+  // Medicare's coding edits deny it: priced, but at nothing (ENG-10), as the worksheet says on the line.
+  const name = row.denied
+    ? 'Denied'
+    : hasNoAmount(row)
+      ? 'No allowed amount'
+      : statusName(row.status);
   return {
     name: name + (row.pricedAsOf ? ', as of ' : ''),
     asOf: row.pricedAsOf,
@@ -143,6 +187,7 @@ export function statusKind(status: string): StatusKind {
     case 'provisional':
       return 'info';
     case 'flagged':
+    case 'noAllowedAmount':
       return 'caution';
     default:
       return 'critical';
@@ -181,6 +226,8 @@ export interface ResultRow {
   readonly status: string;
   readonly reason: string;
   readonly flagged: boolean;
+  /** Medicare's coding edits deny it, so its amounts are $0.00 and the reason says why. */
+  readonly denied: boolean;
   readonly edited: boolean;
   readonly paymentSystem: string;
   /** The reference date of a provisional estimate (ENG-12); empty on the requested date. */
@@ -247,6 +294,7 @@ export function resultRow(
     status: line.status,
     reason,
     flagged: !!line.flag,
+    denied: denials.has(line.reason?.reason ?? ''),
     edited: line.editedBeforePricing ?? false,
     paymentSystem: estimate
       ? systemName(estimate.paymentSystem) +

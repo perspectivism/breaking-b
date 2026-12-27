@@ -224,6 +224,30 @@ public sealed class BulkReaderTests
         Assert.StartsWith("Needs the ZIP code of the pickup point", unpicked[0].Flag?.Text, StringComparison.Ordinal);
     }
 
+    // A line whose modifiers Medicare's price list has only beside another, or not at all, waits for review with what it has.
+    // The stimulator is listed only with KF beside NU, RR or UE, the cane only with NU (synthetic amounts).
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    public async Task A_line_whose_modifiers_the_price_list_lacks_waits_for_review()
+    {
+        await using var database = NpgsqlDataSource.Create("Host=unused.invalid");
+        using var snapshots = new Snapshots(database, TimeProvider.System);
+        snapshots.Use(TestWorld.ForModifierSets);
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
+            .. Synthetic837.Line(1, TestWorld.Paired, units: "1", modifiers: "NU", date: "20260501"),
+            .. Synthetic837.Line(2, TestWorld.Grip, units: "1", modifiers: "NU:KE", date: "20260501"),
+            .. Synthetic837.Line(3, TestWorld.Grip, units: "1", modifiers: "NU:KF", date: "20260501"),
+        ];
+        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body))));
+        var lines = await JobLines.CheckAsync(new PricingService(snapshots), claim.Lines, claim.Places, levelOneServed: true);
+        Assert.Equal(ReasonCodes.MissingInput, lines[0].Flag?.Reason);
+        Assert.Contains("KF", lines[0].Flag!.Text, StringComparison.Ordinal);
+        Assert.Null(lines[1].Flag);
+        Assert.Equal(ReasonCodes.OtherModifiersPublished, lines[2].Flag?.Reason);
+    }
+
     private static LineInputs Needs(string system, bool zip = true) =>
         new(system, [system], zip ? [new InputBody("zip", "Where it is priced.", [])] : [], [], null, []) { Edits = [] };
 
@@ -635,7 +659,7 @@ public sealed class BulkReaderTests
             { "short header", good[5..], "interchange header" },
             { "header widths", good.Replace("TESTSENDER     ", "TESTSENDER    ", StringComparison.Ordinal), "fixed sizes" },
             { "same delimiters", Synthetic837.File(Synthetic837.OneDrugClaim(), new Delimiters(Repetition: ':')), "not distinct" },
-            { "wrong segment count", good.Replace("SE*", "SE*9", StringComparison.Ordinal), "count" },
+            { "wrong segment count", good.Replace("SE*", "SE*9", StringComparison.Ordinal), "count the transaction's segments. The file may be cut short or changed: export it again." },
             { "wrong set control number", good.Replace("*0001~GE", "*0002~GE", StringComparison.Ordinal), "does not match" },
             { "wrong group count", good.Replace("GE*1*1", "GE*2*1", StringComparison.Ordinal), "functional group trailer" },
             { "wrong interchange number", good.Replace("IEA*1*000000001", "IEA*1*000000002", StringComparison.Ordinal), "interchange trailer" },
@@ -895,6 +919,10 @@ public sealed class BulkReaderTests
 
     [Theory]
     [InlineData("12.345", "", "", "charge")]
+    [InlineData("\"12,50\"", "", "", "charge")]
+    [InlineData("\",5\"", "", "", "charge")]
+    [InlineData("\"0,500\"", "", "", "charge")]
+    [InlineData("\"1,2,3\"", "", "", "charge")]
     [InlineData("", "0", "", "units")]
     [InlineData("", "1.0001", "", "units")]
     [InlineData("", "", "1234", "ZIP code")]
@@ -906,6 +934,19 @@ public sealed class BulkReaderTests
         var items = await ReadCsvAsync(csv);
         Assert.Contains(field, Assert.IsType<SkippedClaim>(items[0]).Reason, StringComparison.Ordinal);
         Assert.IsType<ReadClaim>(items[1]);
+    }
+
+    [Theory]
+    [InlineData("\"$1,234.50\"", "1234.50")]
+    [InlineData("$ 12.50", "12.50")]
+    [InlineData(".5", "0.5")]
+    [InlineData("5.", "5")]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_CSV_charge_is_read_as_the_worksheet_reads_a_paste(string charge, string read)
+    {
+        var items = await ReadCsvAsync($"code,date,charge\n{TestWorld.Drug},2026-05-01,{charge}\n");
+        Assert.Equal(read, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(items)).Lines).Fields.Charge);
     }
 
     [Fact]

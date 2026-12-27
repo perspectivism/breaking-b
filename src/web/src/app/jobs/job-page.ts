@@ -25,7 +25,7 @@ import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { Typed } from '../shared/typed';
 import { when } from '../shared/when';
-import { holds, matches } from '../worksheet/model';
+import { holds, matches, money } from '../worksheet/model';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { Reconciliation } from './reconciliation';
 import { type Download, JobsApi, type ResultFilter, resultsPage } from './jobs-api';
@@ -46,7 +46,9 @@ import {
   statusName,
   rowKind,
   rowStatus,
-  withoutAmount,
+  barsOf,
+  flaggedClaims,
+  reasonChoice,
   dollars,
   partial,
 } from './job-view';
@@ -87,7 +89,7 @@ export function cellProblem(field: CellField, text: string): string | null {
     case 'patients':
       return blank || holds(inputShapes[field], text) ? null : inputShapes[field].message;
     case 'charge':
-      return blank || matches(inputShapes.money, text) ? null : inputShapes.money.message;
+      return blank || matches(inputShapes.money, money(text)) ? null : inputShapes.money.message;
     case 'zip':
     case 'state':
     case 'ccn':
@@ -188,7 +190,15 @@ export class JobPage implements OnInit {
   protected readonly statusName = statusName;
   protected readonly rowKind = rowKind;
   protected readonly rowStatus = rowStatus;
-  protected readonly withoutAmount = withoutAmount;
+  protected readonly flaggedClaims = flaggedClaims;
+  protected readonly reasonChoice = reasonChoice;
+  protected readonly outcomes = [
+    'priced',
+    'provisional',
+    'denied',
+    'noAllowedAmount',
+    'unavailable',
+  ] as const;
   protected readonly dollars = dollars;
   private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
   private readonly linesBox = viewChild<ElementRef<HTMLElement>>('linesBox');
@@ -207,18 +217,7 @@ export class JobPage implements OnInit {
   /** The status bars (DSN-08): each count is labeled as claims or lines, and its bar is as long as its share. */
   protected readonly bars = computed(() => {
     const s = this.summary();
-    if (!s) {
-      return [];
-    }
-    const lines = Math.max(Number(s.linesRead), 1);
-    const claims = Math.max(Number(s.claimsRead), 1);
-    return s.counts.map((c) => ({
-      status: c.status,
-      of: c.of,
-      count: Number(c.count),
-      share: (100 * Number(c.count)) / (c.of === 'claims' ? claims : lines),
-      filters: c.status !== 'skipped',
-    }));
+    return s ? barsOf(s).map((b) => ({ ...b, filters: b.status !== 'skipped' })) : [];
   });
 
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -346,8 +345,10 @@ export class JobPage implements OnInit {
     const chosen =
       status === 'flagged'
         ? current.flagged === true
-        : current.status === status && current.flagged === undefined;
-    await this.setFilter(chosen ? {} : status === 'flagged' ? { flagged: true } : { status });
+        : current.outcome === status && current.flagged === undefined;
+    await this.setFilter(
+      chosen ? {} : status === 'flagged' ? { flagged: true } : { outcome: status },
+    );
     // What it chose is in the lines: brought into view where they are out of sight.
     if (!startsInView(this.linesHeading()?.nativeElement, this.linesBox()?.nativeElement)) {
       this.toFirstLine();
@@ -358,14 +359,14 @@ export class JobPage implements OnInit {
     const f = this.filter();
     return status === 'flagged'
       ? f.flagged === true
-      : f.status === status && f.flagged === undefined;
+      : f.outcome === status && f.flagged === undefined;
   }
 
   protected showAllColumns(event: Event): void {
     this.allColumns.set((event.target as HTMLInputElement).checked);
   }
 
-  protected async filterBy(event: Event, part: 'status' | 'flagged' | 'reason'): Promise<void> {
+  protected async filterBy(event: Event, part: 'outcome' | 'flagged' | 'reason'): Promise<void> {
     const value = (event.target as HTMLSelectElement).value;
     const next: Record<string, unknown> = { ...this.filter() };
     if (part === 'flagged') {
@@ -523,7 +524,7 @@ export class JobPage implements OnInit {
               dateOfService: text(l.dateOfService),
               zip: text(l.zip),
               state: text(l.state)?.toUpperCase() ?? null,
-              charge: text(l.charge),
+              charge: text(money(l.charge)),
               rentalMonth: whole(l.rentalMonth),
               patients: whole(l.patients),
               ccn: text(l.ccn)?.toUpperCase() ?? null,

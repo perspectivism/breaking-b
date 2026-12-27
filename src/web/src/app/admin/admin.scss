@@ -138,6 +138,10 @@ pre {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
+
+    // A web address is one long word.
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .follow {

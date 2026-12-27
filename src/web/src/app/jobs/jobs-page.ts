@@ -9,7 +9,14 @@ import { focusLater } from '../shared/focus-later';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
-import { batchNames, fileKind, offered } from './claim-files';
+import {
+  type FileKind,
+  batchNames,
+  carriesFiles,
+  droppedFiles,
+  fileKind,
+  offered,
+} from './claim-files';
 import { JobsApi } from './jobs-api';
 import { jobName, stateKind, stateName } from './job-view';
 import { PaymentCheck } from './payment-check';
@@ -194,14 +201,22 @@ export class JobsPage {
   }
 
   protected dragOver(event: DragEvent): void {
-    event.preventDefault();
-    this.over.set(true);
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      this.over.set(true);
+    }
   }
 
   protected dropped(event: DragEvent): void {
     event.preventDefault();
     this.over.set(false);
-    void this.start([...(event.dataTransfer?.files ?? [])]);
+    const { files, folders } = droppedFiles(event.dataTransfer);
+    if (folders !== null) {
+      this.failure.set(folders);
+      this.retry.set(false);
+      return;
+    }
+    void this.start(files);
   }
 
   protected picked(event: Event): void {
@@ -218,7 +233,15 @@ export class JobsPage {
     }
     this.failure.set(null);
     this.retry.set(false);
-    const kinds = await Promise.all(files.map(fileKind));
+    let kinds: FileKind[];
+    try {
+      kinds = await Promise.all(files.map(fileKind));
+    } catch {
+      this.failure.set(
+        'The file could not be read. Check that it is still there, then add it again.',
+      );
+      return;
+    }
     if (kinds.includes('835')) {
       await this.check().take(files);
       return;

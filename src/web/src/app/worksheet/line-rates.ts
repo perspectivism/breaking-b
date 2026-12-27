@@ -30,7 +30,7 @@ export interface Rates {
   readonly rates: readonly Rate[];
   /** Every rate is the national one; where only some are, each of those says so. */
   readonly national: boolean;
-  /** What another fee schedule's part still needs, such as "Ambulatory surgical center: needs a location". */
+  /** What another fee schedule's part or the claim still needs, such as "Ambulatory surgical center: needs a location". */
   readonly lacks: readonly string[];
 }
 
@@ -117,6 +117,20 @@ export function ratesOf(line: Line): LineRate {
   if (denied.every((text) => text !== null)) {
     return { kind: 'none', text: denied[0] ?? '', denied: true };
   }
+  // A rate Medicare pays nothing of for another reason, such as a rental that has ended, is no rate for this line either.
+  const unpaid = found.map(({ estimate }) => {
+    const { allowed, medicarePayment } = estimate.amounts as Partial<
+      Line['estimates'][number]['amounts']
+    >;
+    return allowed?.status === 'unavailable' && Number(medicarePayment?.value ?? 1) === 0;
+  });
+  if (found.length === line.estimates.length && unpaid.every(Boolean)) {
+    return {
+      kind: 'none',
+      text: found[0].estimate.amounts['allowed'].reason?.text ?? '',
+      why: whyNoAmount(line, found[0].estimate),
+    };
+  }
   const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
   const national = found.every((o) => isNational(o.estimate));
   // One fee schedule can pay a hospital and the clinician a part each (PS-04).
@@ -173,6 +187,14 @@ export function ratesOf(line: Line): LineRate {
           : [];
       }),
   );
+  // An add-on code alone: the rate is right, but Medicare pays it only beside its primary code (ENG-10).
+  if (
+    found.some(({ estimate }) =>
+      estimate.attention.some((a) => a.reason === 'add_on_without_primary'),
+    )
+  ) {
+    lacks.add('Paid only with a primary code');
+  }
   return { kind: 'rates', national, rates, lacks: [...lacks] };
 }
 

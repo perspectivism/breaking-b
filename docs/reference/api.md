@@ -5537,7 +5537,13 @@ Response `200`:
       "lines": 1
     }
   ],
-  "linesWithoutEstimate": 0
+  "linesWithoutEstimate": 0,
+  "outcomes": [
+    {
+      "outcome": "priced",
+      "lines": 2
+    }
+  ]
 }
 ```
 
@@ -5553,6 +5559,7 @@ Result lines, flagged claims first, a page at a time. Send next from one page as
 | `status` | query | no | string | priced, provisional or unavailable. |
 | `flagged` | query | no | boolean | Only flagged lines, or only lines not flagged. |
 | `reason` | query | no | string | Only lines with this reason code. |
+| `outcome` | query | no | string | Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them. |
 
 **Responses:** 200 [JobResultsBody](#jobresultsbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -5902,7 +5909,13 @@ Response `200`:
         "lines": 1
       }
     ],
-    "linesWithoutEstimate": 0
+    "linesWithoutEstimate": 0,
+    "outcomes": [
+      {
+        "outcome": "priced",
+        "lines": 2
+      }
+    ]
   },
   "lines": [
     {
@@ -7502,6 +7515,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `reasons` | [ReasonCount](#reasoncount)[] | yes |  |
 | `chargeReviews` | [ChargeReviewCount](#chargereviewcount)[] | yes |  |
 | `linesWithoutEstimate` | integer | yes |  |
+| `outcomes` | [OutcomeCount](#outcomecount)[] | yes | Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable. |
 
 ### JsonElement
 
@@ -7914,6 +7928,13 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `date` | string (date) | yes |  |
 | `split` | boolean | yes | Whether the Medicare and patient shares would be available, not only the fee schedule amount. |
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
+
+### OutcomeCount
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `outcome` | string | yes |  |
+| `lines` | integer | yes |  |
 
 ### PaymentModifierConfirmation
 

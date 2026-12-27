@@ -1,8 +1,28 @@
-import { distinctNames, fileKind, namedProblem, sameBytes } from './claim-files';
+import { distinctNames, droppedFiles, fileKind, namedProblem, sameBytes } from './claim-files';
 
 const header = (version: string) => `ISA*00*~GS*HC*A*B*20261210*1200*1*X*${version}~`;
 
 describe('claim files', () => {
+  it('takes the files let go on a box and names a folder among them [BULK-01]', () => {
+    const item = (name: string, isDirectory: boolean) => ({
+      kind: 'file',
+      webkitGetAsEntry: () => ({ name, isDirectory }),
+    });
+    const drop = (...names: [string, boolean][]) =>
+      droppedFiles({
+        items: names.map(([name, folder]) => item(name, folder)),
+        files: names.map(([name]) => new File(['x'], name)),
+      } as unknown as DataTransfer);
+    expect(drop(['a.csv', false])).toMatchObject({ files: [{ name: 'a.csv' }], folders: null });
+    const mixed = drop(['march', true], ['a.csv', false]);
+    expect(mixed.files.map((f) => f.name)).toEqual(['a.csv']);
+    expect(mixed.folders).toBe('march is a folder. Open it and add the files in it.');
+    expect(drop(['march', true], ['april', true]).folders).toBe(
+      'march and april are folders. Open them and add the files in them.',
+    );
+    expect(droppedFiles(null)).toEqual({ files: [], folders: null });
+  });
+
   it('of one name are told apart by a number [RCN-01]', () => {
     expect(distinctNames(['a.837', 'b.837', 'a.837', 'a.837'])).toEqual([
       'a.837',

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -275,7 +276,8 @@ public sealed record JobSummary(
     IReadOnlyList<SummaryTotal> Totals,
     IReadOnlyList<ReasonCount> Reasons,
     IReadOnlyList<ChargeReviewCount> ChargeReviews,
-    int LinesWithoutEstimate)
+    int LinesWithoutEstimate,
+    [property: Description("Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable.")] IReadOnlyList<OutcomeCount> Outcomes)
 {
     public static JobSummary Of(JobRow job, SummaryRows rows) => new(
         job.ClaimsRead,
@@ -293,5 +295,6 @@ public sealed record JobSummary(
             t.PaymentSystem, t.DateBasis, t.ReferenceDate, t.Allowed is { } allowed ? ResultWriter.Money(allowed) : null, t.Included, t.Excluded, t.Excluded + rows.Unplaced == 0, t.Geography))],
         rows.Reasons,
         rows.ChargeReviews,
-        rows.Unplaced);
+        rows.Unplaced,
+        rows.Outcomes);
 }

@@ -56,6 +56,24 @@ public static class JobLines
         _ => null,
     };
 
+    /// <summary>Why Medicare's coding edits deny all of an estimate (ENG-10); null where they do not.</summary>
+    public static ReasonBody? Denial(EstimateBody? estimate) =>
+        estimate?.Amounts.GetValueOrDefault("allowed") is { Status: "available", Value: { } allowed } && decimal.Parse(allowed, CultureInfo.InvariantCulture) == 0
+            ? estimate.Facts.Defaults.FirstOrDefault(d => Denials.Contains(d.Reason))
+            : null;
+
+    // The web app names the same ones (results/view.ts, denials).
+    public static readonly IReadOnlySet<string> Denials = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ReasonCodes.AddOnPrimaryDenied,
+        ReasonCodes.MueDayDenied,
+        ReasonCodes.MueDayDeniedWithClaims,
+        ReasonCodes.MueLineDenied,
+        ReasonCodes.PtpDenied,
+        ReasonCodes.PtpDeniedSameModifier,
+        ReasonCodes.PtpDeniedWithoutModifier,
+    };
+
     /// <summary>Reasons that mean a line's code or modifiers are not in the date-effective catalogs, or conflict (EDI-07).</summary>
     public static readonly IReadOnlySet<string> ReviewReasons = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -190,7 +208,15 @@ public static class JobLines
                 "ccn" => fields.Ccn is null,
                 _ => false,
             });
-            return missing is null ? (fields, null)
+            // Nothing entered beside the line's modifiers gives it an amount: said first, with what the price list has.
+            if (needs.Lacks is { Code: ReasonCodes.OtherModifiersPublished or ReasonCodes.RuralAmountOnly } published)
+            {
+                return (fields, new LineFlag(published.Code, published.Text));
+            }
+
+            // A modifier missing beside those it has, which no list of required inputs says.
+            var beside = needs.Lacks is { Code: ReasonCodes.MissingInput } lacks && lacks.Details.GetValueOrDefault("field") == "modifiers" && fields.Modifiers.Count > 0 ? lacks : null;
+            return missing is null ? (fields, beside is null ? null : new LineFlag(beside.Code, beside.Text, "modifiers"))
                 : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(needs.PaymentSystems, fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
                 : missing.Input == "modifiers" && ModifierChoices.ToAdd(missing.Choices, []) is { Count: > 0 } ways ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs modifier {ModifierChoices.Words(ways)}. {missing.Reason}", missing.Input))
                 : missing.Choices.Count > 0 ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs one of these {missing.Input}: {string.Join(", ", missing.Choices)}. {missing.Reason}", missing.Input))

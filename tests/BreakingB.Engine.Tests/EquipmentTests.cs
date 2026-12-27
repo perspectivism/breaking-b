@@ -776,6 +776,21 @@ public sealed class EquipmentTests
         Assert.Equal(ReasonCodes.NoPaymentSystem, PricingEngine.Standard.Price(Request(Item("E0170", "NU")), World).Requested.Line().Unavailable!.Code);
     }
 
+    // Without rates for the date of service, what the code needs is still asked for, since an estimate with earlier rates needs
+    // it (ENG-12); it is not required, as it gives no amount on the date itself.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "WS-02")]
+    public void A_date_without_rates_still_asks_for_what_an_earlier_estimate_needs()
+    {
+        var world = World with { Equipment = Dataset("dmepos", Release(World.Equipment.Releases[0].Data, new DateRange(new DateOnly(2026, 1, 1), new DateOnly(2027, 4, 1)))) };
+        var after = Item(Bed, "RR") with { DateOfService = new DateOnly(2027, 4, 6) };
+        var inputs = PricingEngine.Standard.Inputs(after, world);
+        Assert.False(Assert.Single(inputs.Inputs, i => i.Input == "rentalMonth").Required);
+        Assert.True(Assert.Single(PricingEngine.Standard.Inputs(after with { DateOfService = new DateOnly(2027, 3, 1) }, world).Inputs, i => i.Input == "rentalMonth").Required);
+        Assert.Contains(Assert.Single(PricingEngine.Standard.Price(Request(after), world).Offer!.Sets).Lines, l => l == after.Id);
+    }
+
     // While files load for the first time, no answer says that there is no price, no such code or no edit: each says that
     // its files are still loading, and the result names what the claim waits for.
     [Fact]

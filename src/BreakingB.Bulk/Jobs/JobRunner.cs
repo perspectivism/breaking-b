@@ -280,6 +280,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             var reason = held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
                 : unpriced.TryGetValue(id, out var why) ? why
                 : asked?.Unavailable ?? missing;
+            var denied = JobLines.Denial(JobLines.Shown((status == "provisional" ? asOf : asked)?.Estimates));
             return new JobLineResult
             {
                 Claim = line.Claim,
@@ -289,7 +290,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 Original = line.Original,
                 Flag = flag,
                 Status = status,
-                Reason = status == "priced" ? missing : reason,
+                Reason = denied ?? (status == "priced" ? missing : reason),
                 Requested = asked,
                 Provisional = asOf,
                 BundleId = bundle,

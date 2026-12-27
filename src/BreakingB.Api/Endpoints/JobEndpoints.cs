@@ -530,7 +530,8 @@ public static class JobEndpoints
         [FromQuery][Description($"Lines per page, 1 to 500; 100 when left out.")] int? count,
         [FromQuery][Description("priced, provisional or unavailable.")] string? status,
         [FromQuery][Description("Only flagged lines, or only lines not flagged.")] bool? flagged,
-        [FromQuery][Description("Only lines with this reason code.")] string? reason)
+        [FromQuery][Description("Only lines with this reason code.")] string? reason,
+        [FromQuery][Description("Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them.")] string? outcome)
     {
         if (count is < 1 or > MostPerPage)
         {
@@ -556,6 +557,11 @@ public static class JobEndpoints
             return Problems.Invalid([new FieldError(status is null ? "reason" : "status", "Use a status or reason code this API returns.")]);
         }
 
+        if (outcome is not (null or "priced" or "provisional" or "denied" or "noAllowedAmount" or "unavailable"))
+        {
+            return Problems.Invalid([new FieldError("outcome", "Use an outcome the summary returns.")]);
+        }
+
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
         if (await JobStore.FindAsync(connection, id, Caller.From(context.User).Id, clock.GetUtcNow()) is null)
         {
@@ -564,11 +570,11 @@ public static class JobEndpoints
 
         var size = count ?? 100;
         var levelOne = await ExportsServeLevelOneAsync(connection, clock);
-        var (rows, more) = Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, flaggedFirst: true, levelOne), size);
+        var (rows, more) = Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, outcome, flaggedFirst: true, levelOne), size);
         var next = more ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
         var lines = await new LineDescriptions(connection, levelOne).AddAsync([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))]);
         // Every page has the same number, and counting reads every line of the job, so the first page says it.
-        long? total = cursor is not null ? null : more ? await JobStore.CountResultsAsync(connection, id, status, flagged, reason, levelOne) : rows.Count;
+        long? total = cursor is not null ? null : more ? await JobStore.CountResultsAsync(connection, id, status, flagged, reason, outcome, levelOne) : rows.Count;
         return TypedResults.Ok(new JobResultsBody(lines, next, total));
     }
 

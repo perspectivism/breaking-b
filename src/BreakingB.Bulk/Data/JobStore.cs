@@ -496,7 +496,7 @@ public static class JobStore
 
     /// <summary>Results in claim and line order, flagged claims first when asked, a page at a time after a cursor.</summary>
     public static async Task<IReadOnlyList<(int Claim, int Line, bool Flagged, string Result)>> ResultsAsync(
-        NpgsqlConnection connection, Guid job, (bool Flagged, int Claim, int Line)? after, int count, string? status, bool? flagged, string? reason, bool flaggedFirst, bool levelOne)
+        NpgsqlConnection connection, Guid job, (bool Flagged, int Claim, int Line)? after, int count, string? status, bool? flagged, string? reason, string? outcome, bool flaggedFirst, bool levelOne)
     {
         var order = flaggedFirst ? "NOT r.claim_flagged, r.claim, r.line" : "r.claim, r.line";
         var cursor = after is null ? "true"
@@ -509,23 +509,27 @@ public static class JobStore
             WHERE {cursor} AND {Matching}
             ORDER BY {order} LIMIT @count
             """,
-            new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason })];
+            new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason, outcome, denials = Denials })];
     }
 
     /// <summary>How many results the same filters leave.</summary>
-    public static Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, bool levelOne) =>
-        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason });
+    public static Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, string? outcome, bool levelOne) =>
+        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason, outcome, denials = Denials });
+
+    private static readonly string[] Denials = [.. JobLines.Denials];
 
     private const string Matching =
-        "(@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged) AND (@reason::text IS NULL OR r.reason = @reason)";
+        "(@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged) AND (@reason::text IS NULL OR r.reason = @reason) AND (@outcome::text IS NULL OR r.outcome = @outcome)";
 
     /// <summary>
     /// A job's stored results as they may be served now (CPT-10), as <c>r</c>: while exports do not serve CPT content, a
     /// line priced with a Level I code or modifier is unavailable, as if it had been held when the job was priced, so the
-    /// filters, counts and totals leave its amounts out. Takes <c>@job</c> and <c>@levelOne</c>, whether exports serve it.
+    /// filters, counts and totals leave its amounts out. Its <c>outcome</c> tells apart what the status calls priced: a line
+    /// Medicare's edits deny, and one with an estimate but no allowed amount. Takes <c>@job</c>, <c>@levelOne</c>, whether
+    /// exports serve it, and <c>@denials</c>, the reasons that deny a line.
     /// </summary>
     private const string Served = $$"""
-        WITH r AS (
+        WITH served AS (
           SELECT claim, line, claim_flagged, result,
             CASE WHEN hidden THEN 'unavailable' ELSE status END AS status,
             flagged OR hidden AS flagged,
@@ -540,7 +544,11 @@ public static class JobStore
             SELECT *, NOT @levelOne AND (result->'input'->>'code' ~ '^[0-9].{4}$'
               OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(result->'input'->'modifiers') = 'array' THEN result->'input'->'modifiers' ELSE '[]' END) m
                 WHERE m ~ '^[0-9].$')) AS hidden
-            FROM job.job_result WHERE job_id = @job) stored)
+            FROM job.job_result WHERE job_id = @job) stored),
+        r AS (
+          SELECT *, CASE WHEN status = 'unavailable' THEN status WHEN allowed IS NULL THEN 'noAllowedAmount'
+            WHEN allowed = 0 AND reason = ANY(@denials) THEN 'denied' ELSE status END AS outcome
+          FROM served)
         """;
 
     /// <summary>The counts and totals a job's summary shows (BULK-11), computed from the stored results.</summary>
@@ -566,15 +574,19 @@ public static class JobStore
             GROUP BY 1, 2, 3, 7 ORDER BY 1, 2, 3, 7;
             {Served}
             SELECT count(*)::int FROM r WHERE payment_system IS NULL AND allowed IS NULL;
+            {Served}
+            SELECT outcome AS Outcome, count(*)::int AS Lines FROM r GROUP BY outcome
+            ORDER BY array_position(ARRAY['priced', 'provisional', 'denied', 'noAllowedAmount', 'unavailable'], outcome);
             """,
-            new { job, levelOne });
+            new { job, levelOne, denials = Denials });
         return new SummaryRows(
             [.. await grid.ReadAsync<StatusCount>()],
             await grid.ReadSingleAsync<int>(),
             [.. (await grid.ReadAsync<(string Reason, int Lines)>()).Select(r => new ReasonCount(r.Reason, ReasonCatalog.All.TryGetValue(r.Reason, out var known) ? known.Summary ?? known.Text : string.Empty, r.Lines))],
             [.. await grid.ReadAsync<ChargeReviewCount>()],
             ByPlace([.. await grid.ReadAsync<TotalRow>()]),
-            await grid.ReadSingleAsync<int>());
+            await grid.ReadSingleAsync<int>(),
+            [.. await grid.ReadAsync<OutcomeCount>()]);
     }
 
     // National and local amounts of a payment system stay apart only where it prices lines of both; one that is the same
@@ -644,6 +656,9 @@ public sealed record StatusCount(string Status, bool Flagged, int Lines, int Cla
 /// <param name="Text">The catalog's general text for the reason, since lines with one reason differ in detail (RES-04).</param>
 public sealed record ReasonCount(string Reason, string Text, int Lines);
 
+/// <summary>Lines by what came of them, each line in one count.</summary>
+public sealed record OutcomeCount(string Outcome, int Lines);
+
 public sealed record ChargeReviewCount(string Status, int Lines);
 
 /// <summary>The allowed amounts of a payment system on a date basis; incomplete when some lines have none (ENG-09).</summary>
@@ -653,4 +668,4 @@ public sealed record TotalRow(string PaymentSystem, string DateBasis, DateOnly? 
 /// <param name="Unplaced">Lines with no allowed amount and no payment system: any total could need them, so none is complete, and they are counted once, apart (ENG-09).</param>
 public sealed record SummaryRows(
     IReadOnlyList<StatusCount> Statuses, int FlaggedClaims, IReadOnlyList<ReasonCount> Reasons, IReadOnlyList<ChargeReviewCount> ChargeReviews, IReadOnlyList<TotalRow> Totals,
-    int Unplaced);
+    int Unplaced, IReadOnlyList<OutcomeCount> Outcomes);

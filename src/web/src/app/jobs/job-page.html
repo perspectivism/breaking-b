@@ -82,9 +82,9 @@
           </p>
         }
         <p>
-          Flagged claims are missing something, or have something Breaking B can’t price. Edit them
-          first, or choose Price all: a line that is still flagged gets no estimate, and the results
-          say why.
+          Flagged claims are missing something, or have something Breaking B can’t price. Fix them
+          here first, or choose Price all: a line that is still flagged gets no estimate, and the
+          results say why.
         </p>
         <div class="actions">
           <button
@@ -385,10 +385,17 @@
               }
             }
           </div>
-          <p class="hint">Flagged claims are also counted in the status of each of their lines.</p>
-          @if (withoutAmount(s); as none) {
-            <p>
-              <app-status kind="caution">{{ none }}</app-status>
+          <!-- What each of the two asks of the biller: one is put right here, the other in the file. -->
+          @if (flaggedClaims(s) > 0) {
+            <p class="hint">
+              <strong>Flagged</strong> claims still needed a fix when they were priced; their lines
+              are counted above too. To fix one, open it in the worksheet from its line below.
+            </p>
+          }
+          @if (Number(s.claimsSkipped) > 0) {
+            <p class="hint">
+              <strong>Skipped</strong> claims were not priced. Correct them in the file, then add it
+              again. Claims skipped, below, says what is wrong with each.
             </p>
           }
 
@@ -463,20 +470,20 @@
           <p class="hint">
             Totals add allowed amounts only.
             <span class="screen-only"
-              >Filter the table by reason code to see the lines a total leaves out.</span
+              >Filter the lines by reason to see which ones a total leaves out.</span
             >
           </p>
 
           <div class="split">
             <div>
-              <h3>By reason code</h3>
+              <h3>By reason</h3>
               @if (s.reasons.length === 0) {
-                <p class="hint">No line has a reason code.</p>
+                <p class="hint">Every line has an allowed amount.</p>
               } @else {
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Reason code</th>
+                      <th scope="col">Reason</th>
                       <th scope="col" class="amount">Lines</th>
                     </tr>
                   </thead>
@@ -484,8 +491,7 @@
                     @for (r of s.reasons; track r.reason) {
                       <tr>
                         <th scope="row">
-                          <span class="mono">{{ r.reason }}</span>
-                          <span class="reason-text">{{ r.text }}</span>
+                          {{ r.text || r.reason }}
                         </th>
                         <td class="amount">{{ r.lines }}</td>
                       </tr>
@@ -536,15 +542,15 @@
         <div
           class="filters"
           [class.screen-only]="
-            !filter().status && !filter().reason && filter().flagged === undefined
+            !filter().outcome && !filter().reason && filter().flagged === undefined
           "
         >
           <label class="field"
             >Status
-            <select (change)="filterBy($event, 'status')">
-              <option value="" [selected]="!filter().status">All</option>
-              @for (st of ["priced", "provisional", "unavailable"]; track st) {
-                <option [value]="st" [selected]="filter().status === st">
+            <select (change)="filterBy($event, 'outcome')">
+              <option value="" [selected]="!filter().outcome">All</option>
+              @for (st of outcomes; track st) {
+                <option [value]="st" [selected]="filter().outcome === st">
                   {{ statusName(st) }}
                 </option>
               }
@@ -559,12 +565,12 @@
             </select>
           </label>
           <label class="field"
-            >Reason code
+            >Reason
             <select (change)="filterBy($event, 'reason')">
               <option value="" [selected]="!filter().reason">All</option>
               @for (r of s.reasons; track r.reason) {
                 <option [value]="r.reason" [selected]="filter().reason === r.reason">
-                  {{ r.reason }}
+                  {{ reasonChoice(r) }}
                 </option>
               }
             </select>
@@ -897,7 +903,11 @@
   @if (skipped().length > 0) {
     <section aria-labelledby="job-skipped">
       <h2 id="job-skipped">Claims skipped</h2>
-      <p class="hint">Nothing from these claims was kept or priced.</p>
+      <p class="hint">
+        Breaking B could not use these claims, so nothing from them was kept or priced, and they
+        can’t be fixed here. Correct them in the file, or in the program that made it, then add the
+        file again.
+      </p>
       <div class="scroll" tabindex="0" role="region" aria-label="Claims skipped">
         <table>
           <thead>

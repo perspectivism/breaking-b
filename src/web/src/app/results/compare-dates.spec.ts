@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/api';
-import { apart, comparable, rangeProblem, withoutEstimate } from './compare-dates';
+import { apart, comparable, drawnAmount, rangeProblem, withoutEstimate } from './compare-dates';
 
 describe('compare dates', () => {
   it('takes the ranges the server takes, on or after From and under ten years [EXP-07]', () => {
@@ -75,5 +75,9 @@ describe('compare dates', () => {
       ],
     };
     expect(comparable(more, first, total('dmepos', '100.00'))).toBe(false);
+    // A line of no payment system that day leaves the claim's total out, and the equipment's own amount is still drawn.
+    const none = { ...total('dmepos', '100.00'), allowed: null };
+    expect(drawnAmount(c, first, none)).toBe('100.00');
+    expect(drawnAmount(more, first, none)).toBeNull();
   });
 });

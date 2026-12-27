@@ -9,7 +9,14 @@
 >
   <h2 id="job-reconciliation">Payment reconciliation</h2>
   <div class="actions">
-    <input #remittance hidden type="file" [attr.accept]="names" (change)="picked($event)" />
+    <input
+      #remittance
+      hidden
+      type="file"
+      multiple
+      [attr.accept]="names"
+      (change)="picked($event)"
+    />
     <button type="button" id="attach-835" [disabled]="sending()" (click)="remittance.click()">
       {{ summary()?.files?.length ? "Attach another 835" : "Attach 835" }}
     </button>

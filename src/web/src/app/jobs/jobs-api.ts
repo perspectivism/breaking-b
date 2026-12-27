@@ -13,7 +13,8 @@ const jobs = '/api/v1/jobs';
 
 /** Which results a page shows (BULK-11). */
 export interface ResultFilter {
-  readonly status?: string;
+  /** What came of a line, as the summary counts it: a line Medicare's edits deny is not among the priced. */
+  readonly outcome?: string;
   readonly flagged?: boolean;
   readonly reason?: string;
 }
@@ -114,8 +115,8 @@ export class JobsApi {
     if (after) {
       query.set('after', after);
     }
-    if (filter.status) {
-      query.set('status', filter.status);
+    if (filter.outcome) {
+      query.set('outcome', filter.outcome);
     }
     if (filter.flagged !== undefined) {
       query.set('flagged', String(filter.flagged));

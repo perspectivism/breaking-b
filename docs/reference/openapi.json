@@ -6383,6 +6383,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11691,7 +11699,8 @@
           "totals",
           "reasons",
           "chargeReviews",
-          "linesWithoutEstimate"
+          "linesWithoutEstimate",
+          "outcomes"
         ],
         "type": "object",
         "properties": {
@@ -11750,6 +11759,13 @@
               "string"
             ],
             "format": "int32"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutcomeCount"
+            },
+            "description": "Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable."
           }
         }
       },
@@ -13272,6 +13288,26 @@
           },
           "reason": {
             "$ref": "#/components/schemas/ReasonBody"
+          }
+        }
+      },
+      "OutcomeCount": {
+        "required": [
+          "outcome",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "lines": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

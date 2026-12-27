@@ -1125,6 +1125,57 @@ describe('an answer left open [RES-06]', () => {
     expect(decides(both('0.00', '0.00'), 'setting', ['facility', 'nonFacility'])).toBe(false);
     expect(decides(both('60.00', '100.00'), 'qpStatus', ['qp', 'notQp'])).toBe(false);
   });
+
+  it('is not asked for where Medicare pays neither, for the same reason', () => {
+    const unpaid = (facility: string, office: string) => {
+      const amounts = (text: string) => {
+        const none = { ...available('0.00'), status: 'unavailable', value: null };
+        return { allowed: { ...none, reason: { reason: 'medicare_does_not_pay', text } } };
+      };
+      const own = (setting: string, text: string) => ({
+        ...line('1', []).estimates[0],
+        setting,
+        amounts: amounts(text),
+      });
+      const totals = [
+        { ...total('allowed', amounts(facility).allowed), setting: 'facility' },
+        { ...total('allowed', amounts(office).allowed), setting: 'nonFacility' },
+      ];
+      return groups(
+        [
+          {
+            ...line('1', []),
+            estimates: [own('facility', facility), own('nonFacility', office)],
+          },
+        ],
+        totals,
+      );
+    };
+    const same = unpaid('Not paid.', 'Not paid.');
+    expect(decides(same, 'setting', ['facility', 'nonFacility'])).toBe(false);
+    expect(same.length).toBe(1);
+    const other = unpaid('Not paid.', 'Enter the units.');
+    expect(decides(other, 'setting', ['facility', 'nonFacility'])).toBe(true);
+  });
+
+  it('keeps both estimates where a charge caps two rates at one amount [RES-06]', () => {
+    const capped = (facility: string, office: string) => {
+      const at = (setting: string, fee: string) => ({
+        ...line('1', []).estimates[0],
+        setting,
+        amounts: { feeSchedule: available(fee), allowed: available('5.00') },
+      });
+      return groups(
+        [{ ...line('1', []), estimates: [at('facility', facility), at('nonFacility', office)] }],
+        ['facility', 'nonFacility'].map((setting) => ({
+          ...total('allowed', available('5.00')),
+          setting,
+        })),
+      ).length;
+    };
+    expect(capped('8.00', '20.00')).toBe(2);
+    expect(capped('20.00', '20.00')).toBe(1);
+  });
 });
 
 describe('why a line is allowed less than its fee schedule amount [EXP-01]', () => {

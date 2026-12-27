@@ -6,7 +6,7 @@ import { FieldChecks } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { request, type Worksheet } from '../worksheet/model';
 import { type Span, StepChart } from './step-chart';
-import { dollars, rateName, signed, systemName } from './view';
+import { dollars, rateName, signed, summed, systemName } from './view';
 
 type Comparison = Schemas['ComparisonBody'];
 /** What a comparison's lines and totals both say. */
@@ -51,7 +51,37 @@ export function comparable(
       )
       .map((l) => l.line);
   const here = new Set(paid(point));
-  return total.allowed !== null && c.points.flatMap(paid).every((line) => here.has(line));
+  const ever = c.points.flatMap(paid);
+  return ever.length > 0 && ever.every((line) => here.has(line));
+}
+
+/**
+ * What a payment system's chart draws for a day: its total, or where a line outside it leaves the claim without one, the sum
+ * of its own lines, as the table has them (DSN-08). Null where a line it pays on another day has no amount.
+ */
+export function drawnAmount(
+  c: Pick<Comparison, 'points'>,
+  point: Schemas['ComparisonPoint'],
+  total: Schemas['PointTotal'],
+): string | null {
+  if (!comparable(c, point, total)) {
+    return null;
+  }
+  if (total.allowed !== null) {
+    return total.allowed;
+  }
+  // An amount that does not depend on an answer counts for each answer, as the totals count it (ADJ-10, PS-04).
+  const fits = (own: string | null | undefined, of: string | null | undefined) =>
+    (own ?? null) === null || (own ?? null) === (of ?? null);
+  const own = point.lines.filter(
+    (l) =>
+      l.allowed !== null &&
+      l.paymentSystem === total.paymentSystem &&
+      (l.payee ?? null) === (total.payee ?? null) &&
+      fits(l.setting, total.setting) &&
+      fits(l.qpStatus, total.qpStatus),
+  );
+  return own.length === 0 ? null : summed(own.map((l) => l.allowed));
 }
 
 type State =
@@ -308,7 +338,7 @@ export class CompareDates {
         key,
         code: this.codeOf(k.line),
         rest: [
-          `line ${k.line}`,
+          `line\u00a0${k.line}`,
           ...(several && k.paymentSystem ? [systemName(k.paymentSystem)] : []),
           ...apart(
             all.filter((o) => o.paymentSystem === k.paymentSystem),
@@ -332,7 +362,12 @@ export class CompareDates {
   });
 
   /** One chart per payment system, from its totals; never two systems in one chart (DSN-08). */
-  protected readonly charts = computed(() => {
+  protected readonly charts = computed(() =>
+    // One with nothing to draw says no more than the table.
+    this.allCharts().filter((chart) => chart.spans.some((s) => s.amount !== null)),
+  );
+
+  private readonly allCharts = computed(() => {
     const c = this.comparison();
     if (!c) {
       return [];
@@ -354,7 +389,7 @@ export class CompareDates {
       ].join(', '),
       spans: c.points.map((p): Span => {
         const t = p.totals.find((x) => estimateKey(x) === key);
-        return { from: p.from, to: p.to, amount: t && comparable(c, p, t) ? t.allowed : null };
+        return { from: p.from, to: p.to, amount: t ? drawnAmount(c, p, t) : null };
       }),
     }));
   });

@@ -413,9 +413,11 @@ Desktop:
 | Your jobs     <each deleted when it expires>                                 |
 +------------------------------------------------------------------------------+
 | Job <id>   complete   expires in 23 h   [Download v] [Delete job]            |
-| Lines read 400   priced 380   unavailable 20   Claims flagged 12             |
-| priced      #################### 380     <- select a bar to filter           |
-| unavailable # 20                                                             |
+| Lines read 400                                  Claims flagged 12            |
+| Priced               ################### 372    <- select a bar to filter    |
+| Denied               # 8                                                     |
+| Estimate unavailable # 20                                                    |
+| Flagged claims: <fix in the worksheet>   Skipped claims: <correct the file>  |
 | Totals: Equipment, 2026-11  $<amount>  Incomplete: 20 lines excluded         |
 | Claim | Line | Code  | Allowed   | Medicare  | Patient   | Status            |
 | 17    | 1    | E0143 |           |           |           | ! Not valid: <xx> |

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using CsvHelper;
 using CsvHelper.Configuration;
 
@@ -197,6 +198,20 @@ public static class CsvClaims
         return digits.Length is 5 or 9 && digits.All(char.IsAsciiDigit) ? digits : null;
     }
 
+    // The worksheet's import reads an amount the same way (worksheet/model.ts, money).
+    private static string Amount(string text)
+    {
+        var amount = text.TrimStart('$').Trim();
+        // Commas go only where they group thousands: 12,50 is not 1250.
+        amount = Grouped.IsMatch(amount) ? amount.Replace(",", string.Empty, StringComparison.Ordinal) : amount;
+        return amount.Length < 2 ? amount
+            : amount[0] == '.' ? $"0{amount}"
+            : amount[^1] == '.' ? amount[..^1]
+            : amount;
+    }
+
+    private static readonly Regex Grouped = new(@"^[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]*)?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
     /// <summary>A date written as 2026-11-03, 11/03/2026 or 20261103.</summary>
     public static DateOnly? Day(string text) =>
         DateOnly.TryParseExact(text, ["yyyy-MM-dd", "M/d/yyyy", "MM/dd/yyyy", "yyyyMMdd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
@@ -229,7 +244,7 @@ public static class CsvClaims
             var code = Cell(Column.Code).ToUpperInvariant();
             var modifiers = cells.Where(c => c.Column == Column.Modifier).SelectMany(c => c.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)).Select(m => m.ToUpperInvariant()).ToList();
             var units = Cell(Column.Units);
-            var charge = Cell(Column.Charge).TrimStart('$').Replace(",", string.Empty, StringComparison.Ordinal);
+            var charge = Amount(Cell(Column.Charge));
             var zip = Cell(Column.Zip);
             var state = Cell(Column.State).ToUpperInvariant();
             var date = Cell(Column.Date);

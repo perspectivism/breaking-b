@@ -221,6 +221,13 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             }
         }
 
+        // Medicare pays an add-on code only beside its primary code. Another claim may have it, so the amount stays and the biller
+        // is told (ENG-10).
+        foreach (var finding in checks.SelectMany(c => c.Findings).Where(f => f.Reason.Code == ReasonCodes.AddOnWithoutPrimary))
+        {
+            attention.Add(finding.Reason, Enum.GetValues<AmountKind>());
+        }
+
         foreach (var label in labels.Where(l => ForAttention.Contains(l.Code)))
         {
             attention.Add(label, Enum.GetValues<AmountKind>());

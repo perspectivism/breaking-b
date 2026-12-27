@@ -931,7 +931,7 @@
                         class="link"
                         [attr.aria-disabled]="locked()"
                         [attr.aria-label]="'Remove your rate from line ' + n"
-                        (click)="!locked() && store.removeRate(line.key)"
+                        (click)="!locked() && removeRate(line.key)"
                       >
                         Remove your rate
                       </button>

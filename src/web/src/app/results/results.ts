@@ -335,7 +335,11 @@ import { bringIntoView } from '../shared/bring-into-view';
               </div>
             } @else {
               <p class="hint">
-                Enter a charge on a line to compare it with the fee schedule amount.
+                {{
+                  charged()
+                    ? 'No line with a charge has an estimate to compare it with.'
+                    : 'Enter a charge on a line to compare it with the fee schedule amount.'
+                }}
               </p>
             }
           </details>
@@ -536,9 +540,15 @@ export class Results {
     ),
   );
 
+  /** Whether a line has a charge at all, with an estimate or without. */
+  protected readonly charged = computed(() =>
+    (this.result()?.lines ?? []).some((line) => (line.input.charge ?? '') !== ''),
+  );
+
+  /** Each charge entered beside its estimate; one that is not compared says why (CHG-01). */
   protected readonly charges = computed(() =>
     this.estimates()
-      .filter(({ estimate }) => estimate.facts.chargeReview.status !== 'notCompared')
+      .filter(({ estimate }) => estimate.facts.chargeReview.charge)
       .map(({ line, estimate }) => {
         const review = estimate.facts.chargeReview;
         return {
@@ -558,7 +568,7 @@ export class Results {
     return {
       code: [line.input.code, ...(line.input.modifiers ?? [])].join(' '),
       rest: [
-        `line ${line.id}`,
+        `line\u00a0${line.id}`,
         ...(line.estimates.length > 1 ? [systemName(estimate.paymentSystem)] : []),
         ...apart(own, estimate),
       ].join(', '),

@@ -5287,7 +5287,13 @@
             "lines": 1
           }
         ],
-        "linesWithoutEstimate": 0
+        "linesWithoutEstimate": 0,
+        "outcomes": [
+          {
+            "outcome": "priced",
+            "lines": 2
+          }
+        ]
       }
     }
   },
@@ -5689,7 +5695,13 @@
               "lines": 1
             }
           ],
-          "linesWithoutEstimate": 0
+          "linesWithoutEstimate": 0,
+          "outcomes": [
+            {
+              "outcome": "priced",
+              "lines": 2
+            }
+          ]
         },
         "lines": [
           {

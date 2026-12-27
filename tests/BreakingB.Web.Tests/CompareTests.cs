@@ -27,7 +27,7 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
 
         var row = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "line 1" });
-        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"{Cane} NU line 1\s*\$100\.00\s*\$110\.00\s*\+\$10\.00\s*\+10\.0%"));
+        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"{Cane} NU line\s1\s*\$100\.00\s*\$110\.00\s*\+\$10\.00\s*\+10\.0%"));
         await Expect(row.Locator(".up")).ToHaveCountAsync(2);
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "What changed" })).ToContainTextAsync(
             $"{Cane} NU line 1: Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00");

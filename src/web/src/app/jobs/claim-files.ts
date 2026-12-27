@@ -24,6 +24,33 @@ export function offered(names: string): string | null {
     : names;
 }
 
+/** Whether what is dragged is files: a box for files never takes text or a link, nor looks as if it would. */
+export function carriesFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes('Files') ?? false;
+}
+
+/** The files let go on a box, and what to say of a folder among them: the browser gives it as a file that cannot be read. */
+export function droppedFiles(data: Pick<DataTransfer, 'items' | 'files'> | null): {
+  readonly files: File[];
+  readonly folders: string | null;
+} {
+  const items = Array.from(data?.items ?? []).filter((i) => i.kind === 'file');
+  const folders = items.flatMap((i) => {
+    const entry = i.webkitGetAsEntry();
+    return entry?.isDirectory ? [entry.name] : [];
+  });
+  const files = Array.from(data?.files ?? []).filter((f) => !folders.includes(f.name));
+  return {
+    files,
+    folders:
+      folders.length === 0
+        ? null
+        : folders.length === 1
+          ? `${folders[0]} is a folder. Open it and add the files in it.`
+          : `${folders.join(' and ')} are folders. Open them and add the files in them.`,
+  };
+}
+
 export async function fileKind(file: Blob): Promise<FileKind> {
   const start = await file.slice(0, 4096).text();
   if (!start.replace(/^\uFEFF/, '').startsWith('ISA')) {

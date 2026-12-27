@@ -137,6 +137,10 @@ describe('Validation (DSN-09)', () => {
 
   it('reads an ordinary currency paste', () => {
     expect(money(' $1,234.50 ')).toBe('1234.50');
+    expect(money('.5')).toBe('0.5');
+    expect(money('5.')).toBe('5');
+    expect(money('0,500')).toBe('0,500');
+    expect(money('12345,678')).toBe('12345,678');
     expect(problems(sheet(newLine({ code: 'E0100', charge: '$1,234.50' })))).toEqual([]);
   });
 

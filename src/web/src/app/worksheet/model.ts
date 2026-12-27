@@ -1,5 +1,6 @@
 import type { Schemas } from '../api/api';
 import { inputShapes, type Shape } from '../core/input-shapes';
+import { ungrouped } from '../shared/typed';
 import { distinctModifiers } from './modifier-choices';
 
 /** A line's typed fields. Values stay as typed text, so an entry is never lost to parsing (DSN-09). */
@@ -380,12 +381,11 @@ export function holds(shape: Shape, text: string): boolean {
   );
 }
 
-/** An amount as typed, from an ordinary currency paste: "$1,234.50" becomes "1234.50" (DSN-09). */
+/** An amount as typed, from an ordinary currency paste: "$1,234.50" becomes "1234.50" (DSN-09); ".5" is "0.5". */
 export function money(text: string): string {
-  return text
-    .trim()
-    .replace(/^\$\s*/, '')
-    .replace(/,(?=\d{3}(\D|$))/g, '');
+  return ungrouped(text.trim().replace(/^\$\s*/, ''))
+    .replace(/^\.(?=\d)/, '0.')
+    .replace(/(?<=\d)\.$/, '');
 }
 
 export function problems(ws: Worksheet): FieldProblem[] {

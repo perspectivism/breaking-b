@@ -80,6 +80,12 @@ tfoot :is(th, td) {
   display: none;
 }
 
+// Two lines, with its mark beside them.
+.wraps {
+  width: min-content;
+  text-align: start;
+}
+
 .part {
   display: block;
   font-size: var(--font-size-small);
@@ -118,12 +124,6 @@ tfoot :is(th, td) {
 
   .words {
     --least: 7.5rem;
-  }
-
-  // Two lines, with its mark beside them.
-  .wraps {
-    width: min-content;
-    text-align: start;
   }
 
   tfoot tr {

@@ -1889,6 +1889,33 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(102, (await DownloadAsync()).Length);
     }
 
+    // A line Medicare's edits deny is priced at $0.00 and says why in the results and the download (ENG-10). The cane's limit is
+    // 10 units on a line (synthetic).
+    [Fact]
+    [Trait("Req", "BULK-07")]
+    [Trait("Req", "ENG-10")]
+    public async Task A_line_an_edit_denies_says_why()
+    {
+        var client = api.As("owner-denied");
+        var csv = $"claim,code,modifiers,units,date,zip\nTESTCLAIM1,{TestWorld.Cane},NU,11,2026-05-01,{TestWorld.Zip}\nTESTCLAIM2,{TestWorld.Cane},NU,10,2026-05-01,{TestWorld.Zip}\n";
+        var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+
+        var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("claim").GetInt32());
+        Assert.Equal("priced", lines[1].GetProperty("status").GetString());
+        Assert.Equal(ReasonCodes.MueLineDenied, lines[1].GetProperty("reason").GetProperty("reason").GetString());
+        Assert.False(lines[2].TryGetProperty("reason", out var none) && none.ValueKind != JsonValueKind.Null);
+        var rows = (await (await client.Get(location + "/results.csv")).Content.ReadAsStringAsync(Cancel)).Split("\r\n");
+        // Counted apart from the priced lines on the screen, where a filter finds it; the status the downloads have stays (BULK-11).
+        var summary = await (await client.Get(location + "/summary")).JsonAsync();
+        Assert.Equal(["priced 1", "denied 1"], summary.GetProperty("outcomes").EnumerateArray().Select(o => $"{o.GetProperty("outcome").GetString()} {o.GetProperty("lines").GetInt32()}"));
+        Assert.Contains(summary.GetProperty("counts").EnumerateArray(), c => c.GetProperty("status").GetString() == "priced" && c.GetProperty("count").GetInt32() == 2);
+        var found = Assert.Single((await (await client.Get(location + "/results?outcome=denied")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Equal(1, found.GetProperty("claim").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Get(location + "/results?outcome=TESTVALUE")).StatusCode);
+        Assert.Contains($",priced,{ReasonCodes.MueLineDenied},", rows.Single(r => r.Contains("TESTCLAIM1", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "EDI-07")]

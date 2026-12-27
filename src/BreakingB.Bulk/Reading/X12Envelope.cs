@@ -101,12 +101,12 @@ internal sealed class X12Envelope(
             case "SE":
                 if (_transaction is null || segment[2] != _transaction)
                 {
-                    throw new UploadRejectedException("A transaction trailer (SE) does not match its header (ST).");
+                    throw new UploadRejectedException("A transaction trailer (SE) does not match its header (ST). The file may be cut short or changed: export it again.");
                 }
 
                 if (!long.TryParse(segment[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count != _segmentsInTransaction)
                 {
-                    throw new UploadRejectedException("A transaction trailer (SE) does not count the transaction's segments.");
+                    throw new UploadRejectedException("A transaction trailer (SE) does not count the transaction's segments. The file may be cut short or changed: export it again.");
                 }
 
                 _transaction = null;
@@ -114,7 +114,7 @@ internal sealed class X12Envelope(
             case "GE":
                 if (_group is null || _transaction is not null || segment[2] != _group || segment[1] != _transactions.ToString(CultureInfo.InvariantCulture))
                 {
-                    throw new UploadRejectedException("The functional group trailer (GE) does not match its header (GS) or its number of transactions.");
+                    throw new UploadRejectedException("The functional group trailer (GE) does not match its header (GS) or its number of transactions. The file may be cut short or changed: export it again.");
                 }
 
                 _group = null;
@@ -122,7 +122,7 @@ internal sealed class X12Envelope(
             case "IEA":
                 if (_group is not null || segment[2] != header[13] || segment[1] != _groups.ToString(CultureInfo.InvariantCulture))
                 {
-                    throw new UploadRejectedException("The interchange trailer (IEA) does not match its header (ISA) or its number of functional groups.");
+                    throw new UploadRejectedException("The interchange trailer (IEA) does not match its header (ISA) or its number of functional groups. The file may be cut short or changed: export it again.");
                 }
 
                 if (_groups == 0)

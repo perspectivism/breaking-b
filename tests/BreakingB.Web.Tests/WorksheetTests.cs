@@ -1091,6 +1091,31 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await charge.BlurAsync();
         await Expect(page.GetByText("Enter dollars and cents, such as 125.50.")).ToHaveCountAsync(0);
 
+        // A space holds nothing back, and Ctrl+Z takes back the cleaned paste, not what is in another field.
+        await charge.FillAsync("");
+        await charge.PressSequentiallyAsync("1 25");
+        await Expect(charge).ToHaveValueAsync("125");
+        await charge.FillAsync("");
+        await charge.BlurAsync();
+        await PasteAsync(charge, "$1,234.50", "paste");
+        await Expect(charge).ToHaveValueAsync("1234.50");
+        await charge.PressAsync("ControlOrMeta+z");
+        await Expect(charge).ToHaveValueAsync("");
+        await Expect(page.GetByLabel("Line 1 code")).Not.ToHaveValueAsync("");
+        await Expect(zip).ToHaveValueAsync("53140");
+
+        // A comma is kept and named, never dropped, and so is a ZIP code that is too long.
+        await units.FillAsync("");
+        await units.PressSequentiallyAsync("2,5");
+        await Expect(units).ToHaveValueAsync("2,5");
+        await units.BlurAsync();
+        await Expect(units).ToHaveAttributeAsync("aria-invalid", "true");
+        await units.FillAsync("2");
+        await zip.FillAsync("");
+        await PasteAsync(zip, "12345-67890", "paste");
+        await Expect(zip).ToHaveValueAsync("12345-67890");
+        await zip.FillAsync("53140");
+
         // What the browser itself pastes, with nothing to clean, is left alone and checked.
         await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
         await page.EvaluateAsync("() => navigator.clipboard.writeText('12O.50')");

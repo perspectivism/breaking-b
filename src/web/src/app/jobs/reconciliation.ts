@@ -20,7 +20,7 @@ import { focusLater } from '../shared/focus-later';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
-import { offered, paymentNames } from './claim-files';
+import { carriesFiles, droppedFiles, offered, paymentNames } from './claim-files';
 import { JobsApi, reconciliationPage, type ReconciliationDownload } from './jobs-api';
 import {
   adjustmentText,
@@ -287,41 +287,59 @@ export class Reconciliation implements OnInit {
   }
 
   protected dragOver(event: DragEvent): void {
-    event.preventDefault();
-    this.over.set(true);
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      this.over.set(true);
+    }
   }
 
   protected dropped(event: DragEvent): void {
     event.preventDefault();
     this.over.set(false);
-    const file = event.dataTransfer?.files[0];
-    if (file) {
-      void this.attach(file);
-    }
+    const { files, folders } = droppedFiles(event.dataTransfer);
+    void this.attachAll(files, folders);
   }
 
   protected picked(event: Event): void {
     const field = event.target as HTMLInputElement;
-    const file = field.files?.[0];
+    const files = [...(field.files ?? [])];
     field.value = '';
-    if (file) {
-      void this.attach(file);
+    void this.attachAll(files);
+  }
+
+  /** One after another, so each is read and refused on its own; what one cannot be used for is said by its name. */
+  private async attachAll(files: readonly File[], folders: string | null = null): Promise<void> {
+    if (this.sending() || (files.length === 0 && folders === null)) {
+      return;
     }
+    const problems = folders === null ? [] : [folders];
+    this.notice.set(null);
+    for (const file of files) {
+      const problem = await this.attach(file);
+      if (problem !== null) {
+        problems.push(files.length > 1 ? `${file.name}: ${problem}` : problem);
+      }
+    }
+    this.notice.set(problems.length === 0 ? null : problems.join(' '));
   }
 
   /** Attach 835 (RCN-01): the file is read once as it streams, and only the fields reconciliation uses are kept. */
-  async attach(file: Blob): Promise<void> {
-    this.notice.set(sizeProblem(file, jobMostBytes, 'Attach a file of at most 100 MB.'));
-    if (this.notice() !== null) {
-      return;
+  private async attach(file: Blob): Promise<string | null> {
+    const large = sizeProblem(file, jobMostBytes, 'Attach a file of at most 100 MB.');
+    if (large !== null) {
+      return large;
     }
     this.sending.set(true);
     try {
-      await firstValueFrom(this.api.attach(this.id(), file));
+      const before = this.summary()?.files.length ?? 0;
+      const after = await firstValueFrom(this.api.attach(this.id(), file));
       this.showAll();
       await this.read();
+      return before > 0 && after.files.length === before
+        ? 'This file is attached already, so it was not added again.'
+        : null;
     } catch (error) {
-      this.notice.set(problemText(error, 'The 835 file could not be attached.'));
+      return problemText(error, 'The 835 file could not be attached.');
     } finally {
       this.sending.set(false);
     }

@@ -120,6 +120,53 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(page.GetByText("Imported", new() { Exact = true }).First).ToBeVisibleAsync();
     }
 
+    // The summary counts every line once by what came of it, says what to do about flagged and skipped claims, and names
+    // reasons in words. The cane is $100 for NU, at most 10 units on a line (synthetic); RR has no amount.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "DSN-08")]
+    public async Task The_summary_tells_denied_flagged_and_skipped_apart_in_words(int width)
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" })).ToContainTextAsync("You don’t need to estimate the claims first.");
+        string Row(int claim, string modifier, int units, string date) => $"{claim},{TestWorld.Cane},{modifier},{units},{date},{TestWorld.Zip}\n";
+        await AddAsync(page, "claim,code,modifier,units,date,zip\n" + Row(1, "NU", 1, "2026-05-01") + Row(2, "NU", 11, "2026-05-01") + Row(3, "RR", 1, "2026-05-01") + Row(4, "NU", 1, "TEST"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.SetViewportSizeAsync(width, 900);
+        await page.ReloadAsync();
+
+        var summary = page.GetByRole(AriaRole.Region, new() { Name = "Summary" });
+        var bars = summary.Locator(".bars > .bar");
+        await Expect(bars).ToHaveCountAsync(5);
+        Assert.Equal(
+            ["Priced|1 line", "Denied|1 line", "Estimate unavailable|1 line", "Flagged|1 claim", "Skipped|1 claim"],
+            await bars.EvaluateAllAsync<string[]>("a => a.map(b => [...b.children].map(c => c.textContent.trim()).filter(t => t).join('|'))"));
+        await Expect(summary).ToContainTextAsync("To fix one, open it in the worksheet");
+        await Expect(summary).ToContainTextAsync("Correct them in the file, then add it again.");
+        await Expect(summary).Not.ToContainTextAsync("mue_line_denied");
+
+        var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Denied", Exact = false }).ClickAsync();
+        await Expect(lines.Locator("td[data-label='Status']")).ToHaveTextAsync(["Denied"]);
+        await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Status" })).ToHaveValueAsync("denied");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Status" }).SelectOptionAsync("");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Reason" }).SelectOptionAsync(new SelectOptionValue { Label = "Units above a medically unlikely edit on a line: denied" });
+        await Expect(lines.Locator("td[data-label='Status']")).ToHaveTextAsync(["Denied"]);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"summary-{width}.png"), FullPage = true });
+        }
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
     [Fact]
     [Trait("Req", "EDI-07")]
     [Trait("Req", "WS-05")]
@@ -502,7 +549,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var sold = Line("NU");
         var rented = Line("RR");
         // A rental with no rate has no amount at all, so it is not called priced beside the purchase that is (RES-04).
-        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Estimate unavailable");
+        await Expect(rented.Locator("td[data-label='Status']")).ToHaveTextAsync("Estimate unavailable, flagged");
         await Expect(rented.Locator("td[data-label='Allowed']")).ToHaveTextAsync(string.Empty);
         Assert.Equal(string.Empty, CsvRow("RR")[Array.IndexOf(csv[0], "Allowed")]);
         var headers = await lines.GetByRole(AriaRole.Columnheader).AllInnerTextsAsync();
@@ -953,6 +1000,19 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
         await reconciliation.GetByText("1 835 file, 1 provider-level adjustment").ClickAsync();
         await Expect(files).ToContainTextAsync("$40.00");
+
+        // Several payment files let go together are each attached, and one the job has already is named.
+        await reconciliation.EvaluateAsync(
+            """
+            (el, texts) => {
+              const data = new DataTransfer();
+              texts.forEach((text, i) => data.items.add(new File([text], `dropped-${i + 1}.835`)));
+              el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+            }
+            """,
+            new[] { remittance, remittance + "\n" });
+        await Expect(reconciliation).ToContainTextAsync("This file is attached already, so it was not added again.");
+        await Expect(reconciliation).ToContainTextAsync("2 835 files");
     }
 
     // RCN-05: a long report is paged, the most money to check on its first page, with its columns in view on a desktop

@@ -697,6 +697,79 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
     }
 
+    // The names of CMS's files are longer than a phone is wide, also where a code has no estimate (RESP-01).
+    [Fact]
+    [Trait("Req", "RESP-01")]
+    [Trait("Req", "CODE-06")]
+    public async Task A_long_file_name_does_not_make_a_phone_scroll_sideways()
+    {
+        var page = await OpenAsync(320);
+        await page.RouteAsync("**/api/v1/price", async route =>
+        {
+            var answer = await route.FetchAsync();
+            var body = System.Text.RegularExpressions.Regex.Replace(await answer.TextAsync(), @"""[a-z_]+\.txt""", "\"SYNTHETIC2026_OCT_CODES_WITH_A_LONG_NAME_00000000.txt\"");
+            await route.FulfillAsync(new() { Response = answer, Body = body });
+        });
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(TestWorld.Unpriced);
+        await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
+        await Expect(page.Locator("app-coverage").First).ToContainTextAsync("A_LONG_NAME");
+        Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+    }
+
+    // A charge that is not compared is listed with why, not said to be missing.
+    [Fact]
+    [Trait("Req", "CHG-01")]
+    public async Task Charge_review_says_why_a_charge_was_not_compared()
+    {
+        var page = await PricedAsync(charge: "0");
+        await page.GetByText("Charge review", new() { Exact = true }).ClickAsync();
+        var row = page.GetByRole(AriaRole.Table, new() { Name = "Charge review by line" }).GetByRole(AriaRole.Row).Nth(1);
+        await Expect(row).ToContainTextAsync($"{Cane} NU line 1");
+        await Expect(row).ToContainTextAsync("The charge is zero.");
+    }
+
+    // A date without rates of its own still asks for the rental month, which the estimate with earlier rates needs, and the
+    // estimate's button goes to that field (ENG-12). The bed is $50.00 a month (synthetic).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "WS-02")]
+    public async Task An_estimate_with_earlier_rates_can_be_given_the_rental_month_it_asks_for(int width)
+    {
+        var snapshots = web.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReview);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(TestWorld.Bed);
+            await page.GetByLabel("Line 1 modifiers").FillAsync("RR ");
+            await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-10");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Estimate with earlier rates (2026-06-30)" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Enter the rental month" }).First.ClickAsync();
+            var month = page.GetByLabel("Line 1 rental month");
+            await Expect(month).ToBeFocusedAsync();
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"rental-{width}.png"), FullPage = true });
+            }
+
+            await month.FillAsync("2");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Reprice claim", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Estimate with earlier rates" })).ToContainTextAsync("$50.00");
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     public static TheoryData<int, ColorScheme> Screens()
     {
         var data = new TheoryData<int, ColorScheme>();

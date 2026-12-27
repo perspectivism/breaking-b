@@ -15,7 +15,8 @@ import {
   stateKind,
   stateName,
   statusName,
-  withoutAmount,
+  barsOf,
+  reasonChoice,
 } from './job-view';
 
 // HCPCS Level II only; the ZIP code and state are made up for the test.
@@ -65,6 +66,7 @@ describe('job view', () => {
       status: 'unavailable',
       reason: 'Needs the ZIP code.',
       flagged: true,
+      denied: false,
       edited: true,
       paymentSystem: '',
       pricedAsOf: '',
@@ -127,6 +129,16 @@ describe('job view', () => {
       'caution',
     ]);
     expect(rowKind(row)).toBe('neutral');
+    // Medicare's coding edits deny it, as the worksheet says.
+    const denied = resultRow(
+      { ...line, reason: { reason: 'ptp_denied', text: 'Synthetic denial.' } },
+      (rule) => rule,
+    );
+    expect([said(denied), rowKind(denied), denied.reason]).toEqual([
+      'Denied',
+      'critical',
+      'Synthetic denial.',
+    ]);
     expect(dollars('8.00')).toBe('$8.00');
     expect(dollars('1035.00')).toBe('$1,035.00');
     expect(dollars('')).toBe('');
@@ -137,21 +149,38 @@ describe('job view', () => {
     ]);
   });
 
-  it('counts the priced lines without an allowed amount once each [ENG-09, BULK-11]', () => {
-    const total = (excluded: number, geography: string | null) => ({
-      paymentSystem: 'dmepos',
-      dateBasis: 'requestedDate',
-      referenceDate: null,
-      excluded,
-      geography,
-    });
-    const said = (...totals: object[]) =>
-      withoutAmount({ totals } as unknown as Schemas['JobSummary']);
-    expect(said(total(0, null))).toBeNull();
-    // National and local totals each count the same lines.
-    expect(said(total(2, 'national'), total(2, 'local'))).toBe(
-      'The lines counted as priced include 2 lines with no allowed amount. The Reason column says why.',
+  it('counts each line once by what came of it, then the claims [BULK-11, DSN-08]', () => {
+    const bars = barsOf({
+      linesRead: 4,
+      claimsRead: 2,
+      outcomes: [
+        { outcome: 'priced', lines: 2 },
+        { outcome: 'denied', lines: 1 },
+        { outcome: 'noAllowedAmount', lines: 1 },
+      ],
+      counts: [
+        { status: 'priced', of: 'lines', count: 4 },
+        { status: 'flagged', of: 'claims', count: 1 },
+      ],
+    } as unknown as Schemas['JobSummary']);
+    expect(bars.map((b) => [statusName(b.status), b.count, b.of, b.share])).toEqual([
+      ['Priced', 2, 'lines', 50],
+      ['Denied', 1, 'lines', 25],
+      ['No allowed amount', 1, 'lines', 25],
+      ['Flagged', 1, 'claims', 50],
+    ]);
+  });
+
+  it('names a reason in a filter in plain words, cut where it is long [BULK-11]', () => {
+    const named = (text: string) => reasonChoice({ reason: 'some_code', text });
+    expect(named('An input that pricing needs is missing.')).toBe(
+      'An input that pricing needs is missing',
     );
+    expect(named('Units above a limit: denied. See the edit.')).toBe('Units above a limit: denied');
+    expect(named('')).toBe('some_code');
+    const long = named(`${'word '.repeat(30)}end`);
+    expect(long.length).toBeLessThanOrEqual(101);
+    expect(long.endsWith('word…')).toBe(true);
   });
 
   it("says the code's description, its coverage and what needs attention [DESC-05, CODE-06, RES-04]", () => {

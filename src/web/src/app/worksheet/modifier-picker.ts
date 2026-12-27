@@ -66,6 +66,7 @@ function tokens(text: string): string[] {
         [id]="fieldId() + '-list'"
         role="listbox"
         aria-multiselectable="true"
+        tabindex="-1"
         [attr.aria-label]="'Modifiers for line ' + line()"
         [hidden]="!open()"
       >
