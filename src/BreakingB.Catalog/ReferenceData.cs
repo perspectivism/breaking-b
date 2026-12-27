@@ -28,14 +28,23 @@ public sealed class ReferenceData
     public static async Task<long?> NewestAsync(NpgsqlConnection connection) =>
         await connection.ExecuteScalarAsync<long?>("SELECT max(id) FROM release.bundle");
 
-    public static async Task<ReferenceData> ReadAsync(BundledReleases releases) => new()
+    public static async Task<ReferenceData> ReadAsync(BundledReleases releases)
     {
-        Codes = await releases.EachAsync("hcpcs", ReadCodesAsync),
-        Equipment = await releases.EachAsync("dmepos", ReadEquipmentAsync),
-        MentalHealthShortage = await releases.EachAsync("hpsa-mental-health", ReadShortageAsync),
-        Places = await releases.EachAsync("zip-locality", ReadPlacesAsync),
-        PrimaryCareShortage = await releases.EachAsync("hpsa-primary-care", ReadShortageAsync),
-    };
+        // The ZIP codes take longest, so at a start of Breaking B they go first and the rest is read beside them.
+        var places = await releases.StartAsync("zip-locality", ReadPlacesAsync);
+        var codes = await releases.StartAsync("hcpcs", ReadCodesAsync);
+        var equipment = await releases.StartAsync("dmepos", ReadEquipmentAsync);
+        var mentalHealth = await releases.StartAsync("hpsa-mental-health", ReadShortageAsync);
+        var primaryCare = await releases.StartAsync("hpsa-primary-care", ReadShortageAsync);
+        return new()
+        {
+            Codes = await codes,
+            Equipment = await equipment,
+            MentalHealthShortage = await mentalHealth,
+            Places = await places,
+            PrimaryCareShortage = await primaryCare,
+        };
+    }
 
     private static async Task<CodeSet> ReadCodesAsync(NpgsqlConnection connection, Guid release)
     {

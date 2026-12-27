@@ -462,7 +462,12 @@ describe('The estimated total of a claim (WS-09)', () => {
       totalOf('asc', '500.00', ['1']),
       totalOf('physician-fee-schedule', '80.00', ['1']),
     ];
-    expect(claimTotal([lineOf('1', 'asc', 'physician-fee-schedule')], both)).toBeNull();
+    const paid = lineOf('1', 'asc', 'physician-fee-schedule');
+    paid.estimates.forEach((e) => (e.amounts = { allowed: available('80.00') }));
+    expect(claimTotal([paid], both)).toBeNull();
+    // One of the two has no amount, so the other's is the total.
+    paid.estimates[1].amounts = {};
+    expect(claimTotal([paid], [both[0]])?.allowed.low).toBe('500.00');
   });
 
   it('is one for each payee at a facility, with the lines paid to it [PS-04]', () => {
@@ -772,6 +777,7 @@ describe('The estimated total of a claim (WS-09)', () => {
 
   it('says why there is none', () => {
     const both = lineOf('3', 'asc', 'physician-fee-schedule');
+    both.estimates.forEach((e) => (e.amounts = { allowed: available('80.00') }));
     expect(whyNoTotal([both], [])).toBe(
       'Line 3 is priced under more than one fee schedule, so there is no single total.',
     );

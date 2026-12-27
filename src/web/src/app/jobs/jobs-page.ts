@@ -14,6 +14,7 @@ import {
   batchNames,
   carriesFiles,
   droppedFiles,
+  leftBox,
   fileKind,
   offered,
 } from './claim-files';
@@ -32,7 +33,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
 @Component({
   selector: 'app-jobs-page',
   imports: [CsvExample, PaymentCheck, ReadFailed, RouterLink, Status],
-  styleUrl: './jobs.scss',
+  styleUrls: ['./jobs.scss', './drop.scss'],
   template: `
     <h1>Bulk jobs</h1>
     <p class="intro">
@@ -45,9 +46,10 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
         [class.over]="over()"
         aria-labelledby="add-file"
         (dragover)="dragOver($event)"
-        (dragleave)="over.set(false)"
+        (dragleave)="dragLeft($event)"
         (drop)="dropped($event)"
       >
+        <p class="let-go" aria-hidden="true"><span>Let go to add this file</span></p>
         <h2 id="add-file" tabindex="-1">Estimate what Medicare should pay</h2>
         <p>
           Use this before you bill. Add a claim file to see each line’s allowed amount, what
@@ -204,6 +206,12 @@ export class JobsPage {
     if (carriesFiles(event)) {
       event.preventDefault();
       this.over.set(true);
+    }
+  }
+
+  protected dragLeft(event: DragEvent): void {
+    if (leftBox(event)) {
+      this.over.set(false);
     }
   }
 

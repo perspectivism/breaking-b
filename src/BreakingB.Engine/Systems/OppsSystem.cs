@@ -97,6 +97,10 @@ public sealed class OppsSystem : PaymentSystem
     // Packaged services, and those Medicare does not pay (addendum D1).
     private static readonly FrozenSet<string> NotPayable = FrozenSet.Create("D", "E1", "E2");
 
+    /// <summary>Whether the indicator says that a hospital provides the service to its outpatients, however it is paid.</summary>
+    internal static bool IsHospitals(string indicator) =>
+        Priced.Contains(indicator) || AtCost.ContainsKey(indicator) || Unpriced.ContainsKey(indicator) || indicator is "N" or "Q4";
+
     /// <summary>What a status indicator the OPPS does not price means, as the result says it.</summary>
     internal static string StatusText(string indicator) =>
         NotOpps.TryGetValue(indicator, out var notOpps) ? notOpps

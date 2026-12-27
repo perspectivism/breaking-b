@@ -949,6 +949,7 @@ public sealed class BulkReaderTests
     [InlineData("\"0,500\"", "", "", "charge")]
     [InlineData("\"1,2,3\"", "", "", "charge")]
     [InlineData("", "0", "", "units")]
+    [InlineData("", "\"2,5\"", "", "units")]
     [InlineData("", "1.0001", "", "units")]
     [InlineData("", "", "1234", "ZIP code")]
     [Trait("Req", "EDI-07")]
@@ -972,6 +973,19 @@ public sealed class BulkReaderTests
     {
         var items = await ReadCsvAsync($"code,date,charge\n{TestWorld.Drug},2026-05-01,{charge}\n");
         Assert.Equal(read, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(items)).Lines).Fields.Charge);
+    }
+
+    [Theory]
+    [InlineData("\"2,000\"", "2000")]
+    [InlineData("\"1,234.5\"", "1234.5")]
+    [InlineData(".5", "0.5")]
+    [InlineData("5.", "5")]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task CSV_units_are_read_with_their_thousands_separators(string units, string read)
+    {
+        var items = await ReadCsvAsync($"code,date,units\n{TestWorld.Drug},2026-05-01,{units}\n");
+        Assert.Equal(read, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(items)).Lines).Fields.Units);
     }
 
     [Fact]

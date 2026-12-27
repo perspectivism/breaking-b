@@ -91,6 +91,27 @@ public sealed class EquipmentSystem : PaymentSystem
     /// <summary>DMEPOS claims go to a DME MAC, which tests them against the DME supplier MUEs (ENG-10).</summary>
     public override EditSetting? EditSetting => Engine.EditSetting.Supplier;
 
+    // The practitioner and hospital tables, for the lines EditSettingOf sends to them.
+    protected override IReadOnlyList<string> OtherDatasets { get; } =
+        ["ncci-add-on", "ncci-mue-outpatient-hospital", "ncci-mue-practitioner", "ncci-ptp-outpatient-hospital", "ncci-ptp-practitioner"];
+
+    /// <summary>
+    /// A hospital's own claim is held to the hospital tables. A supplier limit of none on an item that practitioners may
+    /// bill, such as a cast, a pessary or a lens, says that no DME MAC takes it: the practitioner's A/B MAC does.
+    /// </summary>
+    public override EditSetting? EditSettingOf(LineContext line) =>
+        PayeeOf(line) == Payee.Facility ? Engine.EditSetting.OutpatientHospital
+        : ForPractitioners(line) ? Engine.EditSetting.Practitioner
+        : Engine.EditSetting.Supplier;
+
+    // Without a place of service, a supplier may be the one billing.
+    public override EditSetting? OtherEditSetting(LineContext line) =>
+        line.Line.Setting is null && ForPractitioners(line) ? Engine.EditSetting.Supplier : null;
+
+    private static bool ForPractitioners(LineContext line) =>
+        line.Data.SupplierUnitLimits.On(line.Day)?.Data.Find(line.Line.Code) is { Units: 0 }
+        && line.Data.PractitionerUnitLimits.On(line.Day)?.Data.Find(line.Line.Code) is not { Units: 0 };
+
     // A hospital bills prosthetics, orthotics and take-home dressings (status indicator A) on its own claim (chapter 4,
     // 10.1; chapter 20, 10); equipment that is not implanted (Y) is a supplier's, billed to a DME MAC.
     public override Payee? PayeeOf(LineContext line) => OppsSystem.RowOf(line) is { Indicator: "Y" } && base.PayeeOf(line) is not null ? Payee.Supplier : base.PayeeOf(line);
@@ -301,7 +322,8 @@ public sealed class EquipmentSystem : PaymentSystem
         }
         else if (IsNerveStimulatorRental(line))
         {
-            yield return new InputNeed("rentalMonth", false, "Medicare pays for at most 2 months.", [])
+            // KI marks the second month or the third, and only the second is paid.
+            yield return new InputNeed("rentalMonth", line.Line.Modifiers.Contains("KI"), "Medicare pays for at most 2 months.", [])
             {
                 Rule = NerveStimulatorRental,
                 Indicator = Category(item.Values.First(p => p.Category == NerveStimulator)),

@@ -67,6 +67,7 @@ describe('job view', () => {
       reason: 'Needs the ZIP code.',
       flagged: true,
       denied: false,
+      atCost: false,
       edited: true,
       paymentSystem: '',
       pricedAsOf: '',
@@ -139,11 +140,23 @@ describe('job view', () => {
       'critical',
       'Synthetic denial.',
     ]);
+    // What decided a line comes before what its claim was flagged for, which would not have changed it.
+    const flagged = {
+      ...line,
+      reason: { reason: 'ptp_denied', text: 'Synthetic denial.' },
+      flag: { reason: 'needs-input', text: 'Needs the ZIP code.' },
+    };
+    expect(resultRow(flagged, (rule) => rule).reason).toBe('Synthetic denial. Needs the ZIP code.');
+    const own = resultRow(
+      { ...line, status: 'unavailable', reason: { reason: 'cost_based', text: 'At cost.' } },
+      (rule) => rule,
+    );
+    expect([said(own), rowKind(own), own.reason]).toEqual(['Paid at cost', 'muted', 'At cost.']);
     expect(dollars('8.00')).toBe('$8.00');
     expect(dollars('1035.00')).toBe('$1,035.00');
     expect(dollars('')).toBe('');
     expect([partial(0), partial(1), partial(2)]).toEqual([
-      'Partial',
+      'Partial: some lines have no estimate',
       'Partial: 1 line has no amount',
       'Partial: 2 lines have no amount',
     ]);

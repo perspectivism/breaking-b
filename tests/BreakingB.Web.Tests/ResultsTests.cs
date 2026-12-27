@@ -1350,8 +1350,53 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // Two fee schedules side by side: opening a card's calculation makes the card longer and moves nothing beside or above it.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(1800)]
+    [Trait("Req", "EXP-01")]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "RESP-01")]
+    public async Task An_open_calculation_stays_in_its_card_beside_the_others(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        foreach (var (line, code, day) in new[] { (1, TestWorld.Cane, Day), (2, TestWorld.Drug, "2026-08-01") })
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel($"Line {line} code").FillAsync(code);
+            await page.GetByLabel($"Line {line} date of service").FillAsync(day);
+        }
+
+        await page.GetByLabel("Line 1 modifiers").FillAsync("NU");
+        await page.Locator("#price").ClickAsync();
+        var cards = page.Locator("app-estimate-set .systems .group");
+        await Expect(cards).ToHaveCountAsync(2);
+        const string Places = "() => [...document.querySelectorAll('app-estimate-set .systems .group')].map(e => { const b = e.getBoundingClientRect(); return [b.left, b.top + scrollY, b.width].map(Math.round).join(' '); })";
+        foreach (var card in new[] { 1, 0 })
+        {
+            var before = await page.EvaluateAsync<string[]>(Places);
+            Assert.Equal(before[0].Split(' ')[1], before[1].Split(' ')[1]);
+            await cards.Nth(card).GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
+            await Expect(cards.Nth(card).Locator("app-math")).ToBeVisibleAsync();
+            Assert.Equal(before, await page.EvaluateAsync<string[]>(Places));
+            await page.LookAsync($"math-beside-{card}-{width}");
+        }
+
+        var outside = await page.EvaluateAsync<string[]>(
+            """
+            () => [...document.querySelectorAll('app-math *')].filter(e => {
+              const card = e.closest('.group').getBoundingClientRect();
+              const b = e.getBoundingClientRect();
+              return b.width > 1 && (b.right > card.right + 1 || b.left < card.left - 1);
+            }).map(e => e.outerHTML.slice(0, 120))
+            """);
+        Assert.Empty(outside);
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+    }
+
     // CMS's own file names are long, and a hospital's calculation has the most sources. Every part of it is opened here: it
-    // stays inside its card at every width, and on a wide screen it takes the width of the page.
+    // stays inside its card at every width, and a card alone takes the width of the page.
     [Theory]
     [InlineData(375)]
     [InlineData(1280)]

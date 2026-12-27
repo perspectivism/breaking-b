@@ -151,6 +151,11 @@ public sealed class AmbulanceSystem : PaymentSystem
     {
         // CMS tells the few organizations it applies to (42 CFR 414.610(c)(9)); a line never says.
         draft.Assume(DataReporting, "the ambulance organization gave CMS its cost data when asked. One that CMS told it did not is paid 10 percent less");
+        if (CriticalAccess.At(line))
+        {
+            draft.Label(new Reason(ReasonCodes.Assumes, ("what", "another ambulance service is within a 35 mile drive of the hospital. Without one, Medicare pays the hospital its cost for the trip")));
+        }
+
         var unknown = line.Line.Modifiers.Except(KnownModifiers).Except(Trips(line)).ToList();
         if (unknown.Count == 0)
         {

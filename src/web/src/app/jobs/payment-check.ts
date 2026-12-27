@@ -13,10 +13,12 @@ import {
   claimNames,
   distinctNames,
   droppedFiles,
+  leftBox,
   fileKind,
   namedProblem,
   offered,
   paymentNames,
+  qualifyingChoices,
   sameBytes,
 } from './claim-files';
 import { JobsApi } from './jobs-api';
@@ -36,16 +38,17 @@ interface Chosen {
   selector: 'app-payment-check',
   host: { '(window:pagehide)': 'closing()' },
   imports: [Status],
-  styleUrl: './jobs.scss',
+  styleUrls: ['./jobs.scss', './drop.scss'],
   template: `
     <section
       class="drop choice-card"
       [class.over]="over()"
       aria-labelledby="check-payments"
       (dragover)="dragOver($event)"
-      (dragleave)="over.set(false)"
+      (dragleave)="dragLeft($event)"
       (drop)="dropped($event)"
     >
+      <p class="let-go" aria-hidden="true"><span>Let go to add these files</span></p>
       <h2 id="check-payments" tabindex="-1">Check what Medicare paid</h2>
       <p>
         Use this when a payment arrives. Add both kinds of file below to compare what Medicare paid
@@ -97,7 +100,7 @@ interface Chosen {
           <p class="hint" id="check-qp-hint">
             Optional. From 2026, Medicare pays them a higher rate for physician services, and the
             files don’t say. Not sure, or only some are? Leave Not known: a line that depends on it
-            is marked Needs review.
+            is marked Needs review, and you can still answer then.
           </p>
           <p class="hint">
             <a
@@ -113,9 +116,9 @@ interface Chosen {
             [disabled]="sending()"
             (change)="choose($any($event.target).value)"
           >
-            <option value="">Not known</option>
-            <option value="qp">Yes, all of them</option>
-            <option value="notQp">No, none of them</option>
+            @for (choice of qualifying; track choice.value) {
+              <option [value]="choice.value">{{ choice.name }}</option>
+            }
           </select>
         </li>
       </ol>
@@ -126,7 +129,7 @@ interface Chosen {
         @if (sending(); as text) {
           <span role="status">{{ text }}</span>
         } @else if (chosen().length === 0) {
-          <span class="hint">or drop all the files here</span>
+          <span class="hint">or drop all the files here, and Breaking B sorts them</span>
         }
       </div>
       @if (problem(); as text) {
@@ -163,6 +166,7 @@ export class PaymentCheck {
   ] as const;
 
   protected readonly chosen = signal<readonly Chosen[]>([]);
+  protected readonly qualifying = qualifyingChoices;
   /** Whether the clinicians are qualifying APM participants (ADJ-10): qp, notQp, or empty while it is not known. */
   private qpStatus = '';
   protected readonly over = signal(false);
@@ -216,6 +220,12 @@ export class PaymentCheck {
     if (carriesFiles(event)) {
       event.preventDefault();
       this.over.set(true);
+    }
+  }
+
+  protected dragLeft(event: DragEvent): void {
+    if (leftBox(event)) {
+      this.over.set(false);
     }
   }
 

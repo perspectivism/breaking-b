@@ -1,17 +1,6 @@
 // The bulk job screens: the administration screens' layout, plus the drop zone, status bars and results table.
 @use "../admin/admin";
 
-.drop {
-  margin-block: var(--space-3);
-  padding: var(--space-3);
-  border: 2px dashed var(--color-control);
-  border-radius: var(--radius-card);
-}
-
-.drop.over {
-  border-color: var(--color-accent);
-}
-
 .drop h2 {
   margin-block-start: 0;
 }

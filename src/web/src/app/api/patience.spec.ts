@@ -6,13 +6,14 @@ import { Patience } from './patience';
 describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
   let ready: boolean;
   let status: number;
+  let why: { reason: string } | null;
   let sent: string[];
   let patience: Patience;
   const running: Subscription[] = [];
 
   beforeEach(() => {
     vi.useFakeTimers();
-    [ready, status, sent, patience] = [false, 503, [], new Patience()];
+    [ready, status, why, sent, patience] = [false, 503, null, [], new Patience()];
   });
   afterEach(() => {
     running.splice(0).forEach((s) => {
@@ -22,7 +23,11 @@ describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
   });
 
   const refused = () =>
-    new HttpErrorResponse({ status, headers: new HttpHeaders({ 'Retry-After': '5' }) });
+    new HttpErrorResponse({
+      status,
+      error: why,
+      headers: new HttpHeaders({ 'Retry-After': '5' }),
+    });
   function ask(name: string, unasked = true) {
     const got = { answer: '', failed: false };
     const subscription = new Observable<string>((to) => {
@@ -44,6 +49,20 @@ describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
     vi.advanceTimersByTime(5000);
     expect(asks.map((a) => a.got.answer)).toEqual(asks.map((_, i) => String(i)));
     expect(sent).toHaveLength(92);
+  });
+
+  it('says that Breaking B is starting, and waits past half a minute for it to end', () => {
+    const price = ask('price', false);
+    expect(patience.starting()).toBe(false);
+    why = { reason: 'starting' };
+    vi.advanceTimersByTime(5000);
+    expect(patience.starting()).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(price.got.failed).toBe(false);
+    ready = true;
+    vi.advanceTimersByTime(5000);
+    expect(price.got.answer).toBe('price');
+    expect(patience.starting()).toBe(false);
   });
 
   it('sends what a person waits for first, and says it failed after half a minute', () => {

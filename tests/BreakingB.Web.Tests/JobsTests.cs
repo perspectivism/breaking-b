@@ -242,6 +242,58 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(check.GetByRole(AriaRole.List, new() { Name = "The claims you sent (837)" })).ToContainTextAsync("whatever.name");
     }
 
+    // While files are dragged over the page the boxes light up, and the one under them says to let go; nothing moves, and
+    // crossing what is in a box does not end it.
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1280)]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "DSN-07")]
+    public async Task Files_dragged_over_a_box_say_where_to_let_go(int width)
+    {
+        static Task DragAsync(ILocator on, string kind, string? to = null) => on.EvaluateAsync(
+            """
+            (el, [kind, to]) => {
+              const data = new DataTransfer();
+              data.items.add(new File(['x'], 'monday.837p'));
+              const other = to ? el.querySelector(to) ?? document.querySelector(to) : null;
+              el.dispatchEvent(new DragEvent(kind, { dataTransfer: data, bubbles: true, cancelable: true, relatedTarget: other }));
+            }
+            """,
+            new[] { kind, to });
+
+        var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}", roles: "User");
+        await page.GotoAsync("/jobs");
+        var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+        var go = check.Locator(".let-go");
+        await Expect(go).ToHaveCSSAsync("opacity", "0");
+        const string Places = "() => [...document.querySelectorAll('.choices h2, .choices button')].filter(e => !e.closest('details')).map(e => { const b = e.getBoundingClientRect(); return [b.left, b.top].join(' '); }).join()";
+        var before = await page.EvaluateAsync<string>(Places);
+
+        await DragAsync(page.Locator("h1"), "dragover");
+        await Expect(page.Locator("body")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("dragging-files"));
+        await Expect(page.Locator("body")).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("dragging-files"));
+
+        await check.GetByRole(AriaRole.Heading, new() { Name = "Check what Medicare paid" }).ScrollIntoViewIfNeededAsync();
+        before = await page.EvaluateAsync<string>(Places);
+        await DragAsync(check, "dragover");
+        await Expect(go).ToHaveCSSAsync("opacity", "1");
+        await Expect(go).ToHaveTextAsync("Let go to add these files");
+        Assert.Equal(before, await page.EvaluateAsync<string>(Places));
+        await Expect(go.Locator("span")).ToBeInViewportAsync();
+        await Expect(check.GetByRole(AriaRole.Heading, new() { Name = "Check what Medicare paid" })).ToHaveCSSAsync("opacity", "0.25");
+        await page.LookAsync($"drag-over-{width}");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await page.EvaluateAsync("() => Promise.allSettled(document.getAnimations().map(a => a.finished)).then(() => {})");
+        await page.LookAsync($"drag-over-dark-{width}");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await DragAsync(check, "dragleave", "h2");
+        await Expect(check).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bover\b"));
+        await DragAsync(check, "dragleave", "h1");
+        await Expect(check).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bover\b"));
+        await Expect(go).ToHaveCSSAsync("opacity", "0");
+    }
+
     [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "BULK-05")]
@@ -774,6 +826,16 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             var rows = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" }).GetByRole(AriaRole.Row);
             await Expect(rows.Filter(new() { HasText = TestWorld.PhysicianService })).ToContainTextAsync("45.00");
             await Expect(rows.Filter(new() { HasText = TestWorld.Visit })).ToContainTextAsync("reasonable cost");
+            await Expect(rows.Filter(new() { HasText = TestWorld.Visit }).Locator("td[data-label='Status']")).ToHaveTextAsync("Paid at cost");
+
+            // Counted on its own, not as an estimate that could not be made, and its bar filters the table.
+            var bar = page.GetByRole(AriaRole.Button, new() { Name = "Paid at cost" });
+            await Expect(bar).ToContainTextAsync("1 line");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Estimate unavailable" })).ToHaveCountAsync(0);
+            await bar.ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" })).Not.ToContainTextAsync(TestWorld.PhysicianService);
+            var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Lines (CSV)" }).ClickAsync());
+            Assert.Contains(",criticalAccessHospital,", await File.ReadAllTextAsync(await download.PathAsync(), TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
             await page.LookAsync($"critical-access-job-{width}");
             Assert.Empty(await page.ViolationsAsync());
@@ -1292,11 +1354,30 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await compare.ClickAsync();
 
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Payment check", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await Expect(page.GetByText("Qualifying Alternative Payment Model (APM) participants: No, as you answered.")).ToBeVisibleAsync();
+            var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+            var answer = report.GetByRole(AriaRole.Combobox, new() { Name = "Are the clinicians qualifying Alternative Payment Model (APM) participants?" });
+            await Expect(answer).ToHaveValueAsync("notQp");
             await web.RunJobsAsync();
             await page.ReloadAsync();
-            var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
-            await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("line compared matches");
+            var matches = report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
+            await Expect(matches).ToContainTextAsync("line compared matches");
+
+            // On the job's page the answer can change: the job is priced and compared again, with the page left where it is.
+            var pricing = report.GetByText("Pricing and comparing again with your answer…");
+            foreach (var (choice, kept) in new[] { ("Yes, all of them", "qp"), ("No, none of them", "notQp") })
+            {
+                await answer.FocusAsync();
+                await answer.SelectOptionAsync(choice);
+                await Expect(pricing).ToBeVisibleAsync();
+                await Expect(matches).ToHaveCountAsync(0);
+                await web.RunJobsAsync();
+                await Expect(pricing).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+                await Expect(answer).ToHaveValueAsync(kept);
+                await Expect(answer).ToBeFocusedAsync();
+                await Expect(report.GetByRole(AriaRole.Button, new() { Name = kept == "notQp" ? "Matches estimate" : "Potential underpayment", Exact = false }).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            }
+
+            await page.LookAsync("job-qp-1280");
             await FitsEveryWidthAsync(page, "Payment check");
 
             await page.GetByRole(AriaRole.Button, new() { Name = "claim 1 in the worksheet", Exact = false }).First.ClickAsync();

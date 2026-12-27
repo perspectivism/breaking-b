@@ -6,7 +6,9 @@ import {
   groups,
   paidSeparately,
   partial,
+  isSettled,
   paidAtCost,
+  paysNoPart,
   shownValue,
   spanParts,
   spanText,
@@ -16,10 +18,22 @@ import {
   whyUnpriced,
   withoutText,
 } from '../results/view';
+import { Patience } from '../api/patience';
 import { DataWatch } from '../core/data-watch';
 import { KeepsHeight } from '../shared/keeps-height';
 import { LineRates } from './line-rates';
 import { WorksheetStore } from './worksheet-store';
+
+const finals = {
+  cost: {
+    heading: 'Paid at cost',
+    text: 'Medicare pays this hospital its cost for everything here, so there is no amount to estimate.',
+  },
+  nothing: {
+    heading: 'Medicare pays nothing',
+    text: 'Medicare pays nothing for this claim. The reasons are below.',
+  },
+} as const;
 
 /**
  * The claim at a glance and its one main button (WS-07, WS-09): the claim's estimated total once priced, and who pays it,
@@ -144,7 +158,9 @@ import { WorksheetStore } from './worksheet-store';
           <span class="busy" [class.idle]="!store.inFlight()">
             <span role="status">
               @if (store.inFlight()) {
-                <span class="delayed">Pricing…</span>
+                <span class="delayed">{{
+                  patience.starting() ? 'Breaking B is starting…' : 'Pricing…'
+                }}</span>
               }
             </span>
             <button type="button" class="link" (click)="canceled.emit()">Cancel</button>
@@ -172,6 +188,7 @@ import { WorksheetStore } from './worksheet-store';
 })
 export class PricePanel {
   protected readonly store = inject(WorksheetStore);
+  protected readonly patience = inject(Patience);
   private readonly rates = inject(LineRates);
   private readonly watch = inject(DataWatch);
   /** Why Price did nothing, and what to do. */
@@ -278,15 +295,25 @@ export class PricePanel {
     });
   });
 
-  /** Whether every line is a critical access hospital's own service, paid at cost (PS-01). */
-  private readonly atCost = computed(() => {
+  /**
+   * What the panel says of a claim without an amount where nothing entered would give it one: a critical access
+   * hospital's own services, paid at cost (PS-01), or lines Medicare pays nothing for (RES-04).
+   */
+  private readonly final = computed(() => {
     const outcome = this.store.priced()?.outcome;
     // A claim's only line without an amount has a reply of its own.
     if (outcome?.kind === 'unpriced') {
-      return whyUnpriced(outcome.result).text === 'Paid at cost';
+      const why = whyUnpriced(outcome.result).text;
+      return why === 'Paid at cost' ? finals.cost : isSettled(why) ? finals.nothing : null;
     }
     const lines = outcome?.result.lines ?? [];
-    return lines.length > 0 && lines.every(paidAtCost);
+    return lines.length === 0
+      ? null
+      : lines.every(paidAtCost)
+        ? finals.cost
+        : lines.every(paysNoPart)
+          ? finals.nothing
+          : null;
   });
 
   protected readonly heading = computed(() => {
@@ -294,9 +321,7 @@ export class PricePanel {
     if (this.store.priced()) {
       return this.earlier()
         ? 'Estimate with earlier rates'
-        : this.atCost()
-          ? 'Paid at cost'
-          : 'No estimate yet';
+        : (this.final()?.heading ?? 'No estimate yet');
     }
     return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
   });
@@ -309,9 +334,7 @@ export class PricePanel {
     if (this.store.priced()) {
       return this.earlier()
         ? 'As of another date. See below.'
-        : this.atCost()
-          ? 'Medicare pays this hospital its cost for everything here, so there is no amount to estimate.'
-          : 'See below for why, and what to do.';
+        : (this.final()?.text ?? 'See below for why, and what to do.');
     }
     if (this.waiting()) {
       return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so you can choose Price claim once they are ready.';

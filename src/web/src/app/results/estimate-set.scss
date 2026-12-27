@@ -22,12 +22,6 @@
   }
 }
 
-// An open calculation takes the width of the page: a column leaves it cramped beside empty space.
-.group:has(app-math),
-.on-claim:has(app-math) {
-  grid-column: 1 / -1;
-}
-
 .paid-to {
   margin: 0 0 var(--space-3);
 }

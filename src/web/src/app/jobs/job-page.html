@@ -22,7 +22,8 @@
       Lines whose date has no rates loaded are priced with earlier rates, and say so.
     </p>
   }
-  @if (j.qpStatus; as status) {
+  <!-- With claims a payment can answer, the reconciliation asks and shows it. -->
+  @if (j.format === "csv" && j.qpStatus; as status) {
     <p class="hint">
       Qualifying Alternative Payment Model (APM) participants:
       {{ status === "qp" ? "Yes" : "No" }}, as you answered.
@@ -943,7 +944,13 @@
         j.state === "running" ||
         j.state === "complete")
     ) {
-      <app-reconciliation [id]="j.id" [expires]="when(j.expiresAt)" />
+      <app-reconciliation
+        [id]="j.id"
+        [expires]="when(j.expiresAt)"
+        [qpStatus]="j.qpStatus"
+        [priced]="j.state === 'complete'"
+        (answered)="read()"
+      />
     }
   </ng-template>
 

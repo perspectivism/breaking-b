@@ -6,6 +6,7 @@ import {
   inSetting,
   markers,
   money,
+  plain,
   newLine,
   nextLine,
   problems,
@@ -140,6 +141,7 @@ describe('Validation (DSN-09)', () => {
     expect(money(' $1,234.50 ')).toBe('1234.50');
     expect(money('.5')).toBe('0.5');
     expect(money('5.')).toBe('5');
+    expect(['2,000', '.5', '5.', '2,5'].map(plain)).toEqual(['2000', '0.5', '5', '2,5']);
     expect(money('0,500')).toBe('0,500');
     expect(money('12345,678')).toBe('12345,678');
     expect(problems(sheet(newLine({ code: 'E0100', charge: '$1,234.50' })))).toEqual([]);

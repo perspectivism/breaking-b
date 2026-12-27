@@ -4,9 +4,10 @@
   [class.over]="over()"
   [class.screen-only]="!summary()"
   (dragover)="dragOver($event)"
-  (dragleave)="over.set(false)"
+  (dragleave)="dragLeft($event)"
   (drop)="dropped($event)"
 >
+  <p class="let-go" aria-hidden="true"><span>Let go to add this payment</span></p>
   <h2 id="job-reconciliation">Payment reconciliation</h2>
   <div class="actions">
     <input
@@ -36,6 +37,41 @@
       No payment yet? This job is deleted on {{ expires() }}. When the payment arrives, choose Check
       what Medicare paid under Bulk jobs, with these claim files and the 835.
     </p>
+  }
+  @if (summary() || qpStatus()) {
+    <div class="qualify">
+      <h3 id="job-qp">
+        Are the clinicians qualifying Alternative Payment Model (APM) participants?
+      </h3>
+      <p class="hint" id="job-qp-hint">
+        From 2026, Medicare pays them a higher rate for physician services, and the files don’t say.
+        Your answer counts for every claim here. Not sure, or only some are? Leave Not
+        known.&ngsp;<a
+          href="https://qpp.cms.gov/participation-lookup"
+          rel="noopener noreferrer"
+          target="_blank"
+          >Look up an NPI on CMS’s site</a
+        >, for the performance year two years before the service: 2024 for 2026.
+      </p>
+      <div class="actions">
+        <select
+          aria-labelledby="job-qp"
+          aria-describedby="job-qp-hint"
+          (change)="answer($any($event.target))"
+        >
+          @for (choice of qualifying; track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === (qpStatus() ?? '')">
+              {{ choice.name }}
+            </option>
+          }
+        </select>
+        <span role="status">
+          @if (answering() || (repricing() && (!priced() || summary()))) {
+            Pricing and comparing again with your answer…
+          }
+        </span>
+      </div>
+    </div>
   }
   @if (notice(); as text) {
     <p role="alert">

@@ -25,6 +25,7 @@ Read on 2026-12-27.
 | S3 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), 10.2.2.1 |
 | S4 | [National Correct Coding Initiative (NCCI) policy manual](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-policy-manual), chapter 1, V |
 | S5 | [Medicare Learning Network (MLN) Matters MM14342](https://www.cms.gov/files/document/mm14342-method-ii-critical-access-hospital-professional-billing-requirements-emergency-department.pdf): emergency department claims |
+| S6 | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 190.6.1: telehealth |
 
 ## Who bills
 
@@ -36,6 +37,8 @@ A critical access hospital bills its outpatient services on type of bill 85x. Me
 ## Payment for the clinicians
 
 `(facility rate - deductible and coinsurance) x 115 percent` (S1, 250.2). The allowed amount and the patient's share are what they would be anywhere else, so Medicare's payment and the patient's together come to more than the allowed amount.
+
+**Telehealth** its clinicians give is billed with modifier GT and paid "at 80 percent of the MPFS amount" (Medicare physician fee schedule), without the 115 percent (S6).
 
 [Anesthesia](anesthesia.md) is paid the same way from its own formula. The units on the hospital's claim are minutes (S1, 250.3).
 
@@ -57,7 +60,7 @@ Modifiers on the line say who did, and the share of the fee schedule amount foll
 
 These have no published price, so no estimate: the line says that Medicare pays the hospital its cost.
 
-- Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2).
+- Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2). For a code that no fee schedule lists, this is said where the hospital outpatient list has it as a hospital's service, packaged or not.
 - Outpatients' laboratory tests (S2).
 - Drugs, vaccines, and giving a vaccine when the hospital's own staff does. A vaccine a clinician gives is paid at the [locality rate](vaccine-administration.md#who-is-paid-another-way) (S3).
 
@@ -65,7 +68,7 @@ These have no published price, so no estimate: the line says that Medicare pays 
 
 - **Setting.** Choose **Critical access hospital** as the place of service, or `criticalAccessHospital` in the REST API and MCP ([decision 0076](../adr/0076-critical-access-hospitals.md)). It is for a hospital that bills for its clinicians; where they bill for themselves, choose **Facility**.
 - **Rate.** The physician fee schedule's facility rate, with every reduction that applies in a facility.
-- **The 115 percent** is applied to Medicare's share after the deductible and coinsurance and before sequestration. S1 does not mention sequestration.
+- **The 115 percent** is applied to Medicare's share after the deductible and coinsurance and before sequestration. S1 does not mention sequestration. A line with GT gets none, and its estimate says so.
 - **Clinician.** A modifier above sets the practitioner, unless one was entered for the claim. Assignment is mandatory on the hospital's claim, so an entered non-assigned claim is refused.
 - **Two components.** A test entered whole is priced for its professional component; the technical one is the hospital's, paid at cost.
 - **Vaccines given** are priced as given by a clinician the hospital bills for, at the locality rate, and the estimate says so. S3 names the fee schedule rate and not the 115 percent, so none is added.
@@ -80,7 +83,7 @@ From April 24, 2026, a clinician's emergency department visit may be billed on t
 
 - **Inputs:** those of the [physician fee schedule](physician-fee-schedule.md#inputs-limits-and-validation) or [anesthesia](anesthesia.md#inputs-limits-and-validation), and the modifier that names the clinician.
 - **Not told apart:** a hospital that Medicare pays the cost of its nurse anesthetists bills none of their services this way (S1, 250.3), which a claim does not show.
-- **Not priced:** what is paid at cost. [Ambulance](ambulance.md) trips are priced from the fee schedule, though a hospital with no other ambulance within a 35 mile drive is paid its cost (S1, 250.5).
+- **Not priced:** what is paid at cost. [Ambulance](ambulance.md) trips are priced from the fee schedule, though a hospital with no other ambulance within a 35 mile drive is paid its cost (S1, 250.5); the estimate says so.
 - **Validation:** the manual's worked examples for anesthesia (S1, 250.3) match. For other services, no published amount with the 115 percent was found, so they are checked against the formula only.
 
 ## Open questions

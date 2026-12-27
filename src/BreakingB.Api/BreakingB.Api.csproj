@@ -4,6 +4,9 @@
     <EmbeddedResource Include="../../NOTICE" LogicalName="NOTICE" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BreakingB.Api.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />

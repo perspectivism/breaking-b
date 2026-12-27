@@ -57,14 +57,18 @@ public static class PricingData
     /// <summary>The data of a set of releases.</summary>
     public static async Task<Snapshot> ReadAsync(NpgsqlConnection connection, BundledReleases releases)
     {
+        // The edits take as long as everything else, so at a start of Breaking B they are read beside it.
+        var hospitalPairs = await releases.StartAsync("ncci-ptp-outpatient-hospital", ReadPairEditsAsync);
+        var practitionerPairs = await releases.StartAsync("ncci-ptp-practitioner", ReadPairEditsAsync);
         var reference = await ReferenceData.ReadAsync(releases);
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);
+        var nutrition = await ReadNutritionReleasesAsync(connection, reference.Equipment.Loaded.Releases);
+        var equipment = await releases.StartAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release, nutrition.GetValueOrDefault(release)), areas[release]));
         var opps = await releases.EachAsync("opps", ReadOppsAsync);
         var oppsApc = await releases.EachAsync("opps-apc", ReadOppsApcAsync);
         var (finalRule, finalRuleApc) = await ReadFinalRuleRatesAsync(releases, opps);
         var asc = await releases.EachAsync("asc", ReadAscAsync);
         var ascRule = await releases.EachAsync("asc-rule", ReadAscAsync);
-        var nutrition = await ReadNutritionReleasesAsync(connection, reference.Equipment.Loaded.Releases);
         var modifiers = await ReadPaymentModifiersAsync(connection);
         return new Snapshot
         {
@@ -87,9 +91,9 @@ public static class PricingData
             DentalContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"),
             TaxonomyContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"),
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
-            Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release, nutrition.GetValueOrDefault(release)), areas[release])),
+            Equipment = await equipment,
             Held = await ReadHeldAsync(connection),
-            HospitalPairs = await releases.EachAsync("ncci-ptp-outpatient-hospital", ReadPairEditsAsync),
+            HospitalPairs = await hospitalPairs,
             HospitalUnitLimits = await releases.EachAsync("ncci-mue-outpatient-hospital", ReadUnitLimitsAsync),
             HospitalEnrollments = await releases.EachAsync("hospital-enrollments", ReadHospitalEnrollmentsAsync),
             IppsWageIndex = await releases.EachAsync("ipps-wage-index", ReadIppsWageIndexAsync),
@@ -106,7 +110,7 @@ public static class PricingData
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
-            PractitionerPairs = await releases.EachAsync("ncci-ptp-practitioner", ReadPairEditsAsync),
+            PractitionerPairs = await practitionerPairs,
             PractitionerUnitLimits = await releases.EachAsync("ncci-mue-practitioner", ReadUnitLimitsAsync),
             PrimaryCareShortage = reference.PrimaryCareShortage,
             ProviderTaxonomies = await releases.EachAsync("provider-taxonomy", ReadProviderTaxonomiesAsync),

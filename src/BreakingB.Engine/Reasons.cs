@@ -123,6 +123,7 @@ public static class ReasonCodes
     public const string CostBased = "cost_based";
     public const string CostReportPayments = "cost_report_payments";
     public const string CptContentDisabled = "cpt_content_disabled";
+    public const string CriticalAccessTelehealth = "critical_access_telehealth";
     public const string DeductibleNotTheSame = "deductible_not_the_same";
     public const string Denied = "denied";
     public const string DeniedShareUnknown = "denied_share_unknown";

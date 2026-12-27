@@ -5728,7 +5728,7 @@
           "Batch jobs"
         ],
         "summary": "Save review edits, or price all",
-        "description": "While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now.",
+        "description": "While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now. qpStatus is sent alone, also once the job is priced: it is then priced again with the same data, and its payments are compared again.",
         "parameters": [
           {
             "name": "id",
@@ -6395,7 +6395,7 @@
           {
             "name": "outcome",
             "in": "query",
-            "description": "Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them.",
+            "description": "Only lines that came to this: priced, provisional, denied, noAllowedAmount, paidAtCost or unavailable, as the summary counts them.",
             "schema": {
               "type": "string"
             }
@@ -11173,7 +11173,7 @@
               "null",
               "string"
             ],
-            "description": "Whether the claims\u0027 clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known."
+            "description": "Whether the claims\u0027 clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known."
           },
           "bundleId": {
             "type": [
@@ -11678,6 +11678,13 @@
               "boolean"
             ],
             "description": "Queue the job after the edits are saved."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whether the clinicians of all the job\u0027s claims are qualifying Alternative Payment Model (APM) participants (ADJ-10): unknown, qp or notQp. Sent without the others."
           }
         }
       },
@@ -11781,7 +11788,7 @@
             "items": {
               "$ref": "#/components/schemas/OutcomeCount"
             },
-            "description": "Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable."
+            "description": "Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, paidAtCost for a critical access hospital\u0027s own service, or unavailable."
           }
         }
       },

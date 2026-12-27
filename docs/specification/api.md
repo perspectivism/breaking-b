@@ -305,7 +305,7 @@ Admin endpoints follow the screens in [User interface](user-interface.md#adminis
 | `413` | A body over the [request limit](non-functional-requirements.md#design-values) |
 | `422` | Estimate unavailable; an idempotency key reused with other inputs |
 | `429` with `Retry-After` | Over the [rate limit](non-functional-requirements.md#design-values) |
-| `503` with `Retry-After` | Data is still loading at startup; the database is unavailable; older data is already being read for other requests |
+| `503` with `Retry-After` | Breaking B is still starting and reads its data, with `reason: starting`; the database is unavailable; older data is already being read for other requests |
 
 AI being unavailable never fails pricing; `/questions` and `/lookups` return `503` with a reason.
 

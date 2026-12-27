@@ -6,7 +6,13 @@ using Npgsql;
 namespace BreakingB.Pricing;
 
 /// <summary>Not ready to price: the first snapshot has not loaded, or the database is unavailable.</summary>
-public sealed class SnapshotUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class SnapshotUnavailableException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Breaking B has just started and still reads its data, which takes seconds.</summary>
+    public bool Starting { get; private init; }
+
+    internal static SnapshotUnavailableException AtStart() => new("Breaking B is still starting. Try again in a few seconds.") { Starting = true };
+}
 
 /// <summary>
 /// The data each pod prices with, held in memory (ENG-08, ADR 0008). The newest bundle is swapped in
@@ -18,6 +24,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
 {
     private const int OlderKept = 4;
     private const int ReadsAtOnce = 2;
+    private const int ReleasesAtStart = 4;
 
     private readonly Lock _gate = new();
     private readonly LinkedList<(string Key, Task<Snapshot> Snapshot)> _older = [];
@@ -31,7 +38,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     public bool Empty => Volatile.Read(ref _state) is { Empty: true };
 
     /// <summary>The newest bundle, or why there is none.</summary>
-    public Snapshot Require() => Current ?? throw new SnapshotUnavailableException("Data is still loading.");
+    public Snapshot Require() => Current ?? throw SnapshotUnavailableException.AtStart();
 
     /// <summary>
     /// Refuses a job while files are still loading (ENG-14): it is priced with the data in use when it is queued, so lines
@@ -90,7 +97,9 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             return false;
         }
 
-        var releases = await BundledReleases.ReadAsync(connection, newest.Value);
+        // At the start someone may be waiting, so releases are read side by side. Later the bundle in use still answers, and
+        // reading one at a time keeps the memory of holding two bundles down (ENG-08).
+        var releases = await BundledReleases.ReadAsync(connection, newest.Value, held?.Snapshot is null ? ReleasesAtStart : 1);
         var snapshot = await PricingData.ReadAsync(connection, releases) with { Bundle = newest.Value };
         Volatile.Write(ref _state, new State(snapshot, catalog) { Releases = releases.Key });
         return true;
@@ -121,7 +130,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     {
         // One read of the state, so a refresh in between can never mix two bundles.
         var state = Volatile.Read(ref _state);
-        var current = state?.Snapshot ?? throw new SnapshotUnavailableException("Data is still loading.");
+        var current = state?.Snapshot ?? throw SnapshotUnavailableException.AtStart();
         if ((bundle is null || bundle == current.Bundle) && cutoff is null)
         {
             return current;

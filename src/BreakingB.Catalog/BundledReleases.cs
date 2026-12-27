@@ -11,12 +11,19 @@ public sealed class BundledReleases
     private readonly IReadOnlyList<Entry> _entries;
     private readonly IReadOnlyDictionary<string, string> _titles;
 
-    private BundledReleases(NpgsqlConnection connection, IReadOnlyList<Entry> entries, IReadOnlyDictionary<string, string> titles) =>
-        (_connection, _entries, _titles) = (connection, entries, titles);
+    // Null where releases are read one at a time, on the connection given.
+    private readonly SemaphoreSlim? _turns;
 
-    /// <summary>The releases of a bundle.</summary>
-    public static Task<BundledReleases> ReadAsync(NpgsqlConnection connection, long bundle) => ReadAsync(
+    private BundledReleases(NpgsqlConnection connection, IReadOnlyList<Entry> entries, IReadOnlyDictionary<string, string> titles, SemaphoreSlim? turns) =>
+        (_connection, _entries, _titles, _turns) = (connection, entries, titles, turns);
+
+    /// <summary>
+    /// The releases of a bundle. <paramref name="atOnce"/> of them are read side by side, each on one more
+    /// connection, which is sooner and takes more memory while it lasts.
+    /// </summary>
+    public static Task<BundledReleases> ReadAsync(NpgsqlConnection connection, long bundle, int atOnce = 1) => ReadAsync(
         connection,
+        atOnce,
         """
         SELECT r.dataset_id AS Dataset, r.id AS Id, r.name AS Name, lower(span) AS From, upper(span) AS Until
         FROM release.bundle_release b JOIN release.release r ON r.id = b.release_id CROSS JOIN LATERAL unnest(b.serves) span
@@ -27,6 +34,7 @@ public sealed class BundledReleases
     /// <summary>The loaded releases their publishers had published by a day.</summary>
     public static Task<BundledReleases> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff) => ReadAsync(
         connection,
+        1,
         """
         SELECT r.dataset_id AS Dataset, r.id AS Id, r.name AS Name, lower(span) AS From, upper(span) AS Until
         FROM release.active_releases(@cutoff) r CROSS JOIN LATERAL unnest(r.serves) span ORDER BY lower(span)
@@ -40,22 +48,52 @@ public sealed class BundledReleases
     public async Task<Dataset<T>> EachAsync<T>(string dataset, Func<NpgsqlConnection, Guid, Task<T>> read)
     {
         var releases = new List<Served<T>>();
-        foreach (var spans in _entries.Where(e => e.Dataset == dataset).GroupBy(e => (e.Id, e.Name)))
+        foreach (var one in _entries.Where(e => e.Dataset == dataset).GroupBy(e => (e.Id, e.Name))
+            .Select(spans => (spans.Key, Serves: spans.Select(s => new DateRange(s.From, s.Until)).ToList(), Data: _turns is null ? null : BesideAsync(_turns, spans.Key.Id, read)))
+            .ToList())
         {
-            releases.Add(new(spans.Key.Id, spans.Key.Name, [.. spans.Select(s => new DateRange(s.From, s.Until))], await read(_connection, spans.Key.Id)));
+            releases.Add(new(one.Key.Id, one.Key.Name, one.Serves, await (one.Data ?? read(_connection, one.Key.Id))));
         }
 
         return new Dataset<T>(dataset, _titles.GetValueOrDefault(dataset, dataset), releases);
     }
 
+    /// <summary>Starts to read a dataset and gives the read to wait for later. Where releases are read one at a time, it is done by then.</summary>
+    public async Task<Task<Dataset<T>>> StartAsync<T>(string dataset, Func<NpgsqlConnection, Guid, Task<T>> read)
+    {
+        var reading = EachAsync(dataset, read);
+        if (_turns is null)
+        {
+            await reading;
+        }
+
+        return reading;
+    }
+
+    // On a connection of its own, which shares the pool and the sign-in of the one it is copied from.
+    private Task<T> BesideAsync<T>(SemaphoreSlim turns, Guid release, Func<NpgsqlConnection, Guid, Task<T>> read) => Task.Run(async () =>
+    {
+        await turns.WaitAsync();
+        try
+        {
+            await using var own = (NpgsqlConnection)((ICloneable)_connection).Clone();
+            await own.OpenAsync();
+            return await read(own, release);
+        }
+        finally
+        {
+            turns.Release();
+        }
+    });
+
     /// <summary>Reads one of the releases again, as another dataset's data.</summary>
     public Task<T> ReadAsync<T>(Guid release, Func<NpgsqlConnection, Guid, Task<T>> read) => read(_connection, release);
 
-    private static async Task<BundledReleases> ReadAsync(NpgsqlConnection connection, string query, object parameters)
+    private static async Task<BundledReleases> ReadAsync(NpgsqlConnection connection, int atOnce, string query, object parameters)
     {
         var entries = await connection.QueryAsync<Entry>(query, parameters);
         var titles = await connection.QueryAsync<(string Id, string Title)>("SELECT id, title FROM release.dataset");
-        return new BundledReleases(connection, [.. entries], titles.ToDictionary(t => t.Id, t => t.Title));
+        return new BundledReleases(connection, [.. entries], titles.ToDictionary(t => t.Id, t => t.Title), atOnce > 1 ? new SemaphoreSlim(atOnce) : null);
     }
 
     private sealed record Entry

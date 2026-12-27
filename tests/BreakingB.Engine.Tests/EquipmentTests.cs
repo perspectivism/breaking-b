@@ -312,6 +312,42 @@ public sealed class EquipmentTests
         var estimate = Estimate(Item(Formula, "BO"));
         Assert.Equal([ReasonCodes.MedicareDoesNotPay, "0.00"], [estimate.Show()[1], estimate.Show()[2]]);
         Assert.Equal(CheckStatus.Checked, Check(estimate, "dmepos.modifiers").Status);
+
+        // Nothing is paid, so how many days the line must cover for its units is not said.
+        var data = World.WithEdits(supplier: Limits(false, (Formula, 1, 2)));
+        Assert.Contains(Check(Estimate(Item(Formula) with { Units = 5 }, data), "common.mue").Findings, f => f.Reason.Code == ReasonCodes.MueDaysNeeded);
+        Assert.Empty(Check(Estimate(Item(Formula, "BO") with { Units = 5 }, data), "common.mue").Findings);
+    }
+
+    // A supplier limit of none says that no DME MAC takes the lens: a practitioner bills it to an A/B MAC, whose table allows
+    // one here, and a hospital on its own claim, by its own table. An item that a supplier may bill keeps the supplier's.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData(Lens, "nonFacility", 1, null, false)]
+    [InlineData(Lens, null, 1, null, true)]
+    [InlineData(Lens, "nonFacility", 2, "2 units of V2630 on one line are more than the 1 allowed", false)]
+    [InlineData(Lens, "outpatientHospital", 2, null, false)]
+    [InlineData(Lens, "outpatientHospital", 3, "3 units of V2630 on one line are more than the 2 allowed", false)]
+    [InlineData(Cane, "nonFacility", 1, "1 unit of E0100 on one line is more than the 0 allowed", false)]
+    [InlineData(Strips, "nonFacility", 2, null, false)]
+    public void A_supplier_limit_of_none_leaves_a_practitioners_item_to_the_practitioner_limit(string code, string? setting, int units, string? denied, bool assumed)
+    {
+        var data = World
+            .WithEdits(practitioner: Limits(false, (Lens, 1, 1), (Cane, 0, 1), (Strips, 1, 1)), supplier: Limits(false, (Lens, 0, 1), (Cane, 0, 1), (Strips, 2, 1)))
+            .WithHospitalEdits(limits: Limits(false, (Lens, 2, 1)));
+        var estimate = Estimate(Item(code, code == Lens ? [] : ["NU"]) with { Setting = setting, Units = units }, data);
+        var mue = Check(estimate, "common.mue");
+        Assert.Equal(denied is not null, mue.Findings.Any(f => f.Reason.Code == ReasonCodes.MueLineDenied));
+        Assert.Contains(denied ?? "No published edit", Assert.Single(mue.Findings).Reason.Text, StringComparison.Ordinal);
+
+        // No hospital data is loaded, so a hospital's line has no amount.
+        if (setting != "outpatientHospital")
+        {
+            Assert.Equal(denied is not null, estimate.Show()[1] == "0.00");
+        }
+
+        Assert.Equal(assumed, mue.Reasons.Any(r => r.Code == ReasonCodes.MueTableAssumed));
     }
 
     // CMS publishes these fees in some of a year's releases: with none loaded, the estimate says which data is missing.
@@ -784,6 +820,16 @@ public sealed class EquipmentTests
     [InlineData("UE", null, 1, ReasonCodes.OtherModifiersPublished)]
     public void Nerve_stimulator_rents_for_a_tenth_of_its_price(string modifiers, int? month, int zip, string expected) =>
         Assert.Equal(expected, Fee(Item(Stimulator, modifiers.Split(' ')) with { RentalMonth = month, Zip = Zip(zip) }));
+
+    // KI marks month 2 or month 3, and only the second is paid, so a job's review asks which.
+    [Theory]
+    [Trait("Req", "ENG-06")]
+    [Trait("Rule", "dmepos.tens-rental")]
+    [InlineData("RR", false)]
+    [InlineData("RR KH", false)]
+    [InlineData("RR KI", true)]
+    public void The_month_of_a_nerve_stimulator_is_required_with_KI(string modifiers, bool required) =>
+        Assert.Equal(required, PricingEngine.Standard.Inputs(Item(Stimulator, modifiers.Split(' ')), World).Inputs.Single(i => i.Input == "rentalMonth").Required);
 
     [Fact]
     [Trait("Req", "ENG-06")]

@@ -28,6 +28,23 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // While the data is read at a start, an answer says so and when to ask again; a page that waits shows it (WS-07).
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "WS-07")]
+    public async Task A_request_during_the_start_is_told_to_ask_again_soon()
+    {
+        using var snapshots = new Snapshots(api.Database.Source, TimeProvider.System);
+        var context = new DefaultHttpContext { RequestServices = api.Services, Response = { Body = new MemoryStream() } };
+        var refused = await BreakingB.Api.Endpoints.ApiEndpoints.Guard(EndpointFilterInvocationContext.Create(context), _ => throw Assert.Throws<SnapshotUnavailableException>(snapshots.Require));
+        await Assert.IsAssignableFrom<IResult>(refused).ExecuteAsync(context);
+        Assert.Equal((503, "2"), (context.Response.StatusCode, context.Response.Headers.RetryAfter.ToString()));
+        context.Response.Body.Position = 0;
+        using var problem = await System.Text.Json.JsonDocument.ParseAsync(context.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("starting", problem.RootElement.GetProperty("reason").GetString());
+        Assert.Equal("/problems/unavailable", problem.RootElement.GetProperty("type").GetString());
+    }
+
     [Theory]
     [InlineData("/api")]
     [InlineData("/api/v1/unknown")]

@@ -365,8 +365,8 @@ internal sealed class Evaluation
     // paid under other fee schedules, so they leave the general reason.
     private Reason Unlisted(LineContext context)
     {
-        // A code only a hospital bills, such as a clinic visit.
-        if (CriticalAccess.At(context))
+        // A service the hospital list pays or packages is the hospital's own, such as a clinic visit.
+        if (CriticalAccess.At(context) && OppsSystem.RowOf(context) is { } own && OppsSystem.IsHospitals(own.Indicator))
         {
             return CriticalAccess.AtCost("its own services");
         }

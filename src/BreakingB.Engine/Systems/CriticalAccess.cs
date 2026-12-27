@@ -25,10 +25,13 @@ public static class CriticalAccess
     // A physician who does not participate (250.2).
     private const string NonParticipating = "AK";
 
+    // Telehealth, on the claim of the hospital whose clinician gives it from there (chapter 12, 190.6.1).
+    private const string Telehealth = "GT";
+
     internal static bool At(LineContext line) => line.Line.Setting == Setting;
 
-    /// <summary>Whether the modifier says who provided a service such a hospital bills.</summary>
-    internal static bool Names(LineContext line, string modifier) => At(line) && (modifier == NonParticipating || Practitioners.ContainsKey(modifier));
+    /// <summary>Whether the modifier is one such a hospital bills with, for who provided a service or for telehealth.</summary>
+    internal static bool Reads(LineContext line, string modifier) => At(line) && (modifier is NonParticipating or Telehealth || Practitioners.ContainsKey(modifier));
 
     /// <summary>The practitioner a modifier names, and the modifier; null for none. AE's share is the same as a physician assistant's.</summary>
     internal static (ProviderType Type, string Words, string Modifier)? Practitioner(LineContext line) =>
@@ -38,9 +41,15 @@ public static class CriticalAccess
     /// <summary>Whether modifier AK says the physician does not participate.</summary>
     internal static bool SaysNonParticipating(LineContext line) => At(line) && line.Line.Modifiers.Contains(NonParticipating);
 
+    /// <summary>
+    /// Whether the line is telehealth, which Medicare pays the hospital "at 80 percent of the MPFS amount" (chapter 12,
+    /// 190.6.1), without the 115 percent.
+    /// </summary>
+    internal static bool IsTelehealth(LineContext line) => At(line) && line.Line.Modifiers.Contains(Telehealth);
+
     /// <summary>What raises Medicare's payment, after the deductible and coinsurance; the allowed amount and the patient's share stay as they are.</summary>
     internal static PaymentFactor? Factor(LineContext line, string rule) =>
-        At(line) && line.Data.Policy.Find(Policy.CriticalAccessShare, line.Day) is { } share
+        At(line) && !IsTelehealth(line) && line.Data.Policy.Find(Policy.CriticalAccessShare, line.Day) is { } share
             ? new PaymentFactor(rule, "Payment to a critical access hospital for its clinician", new TraceValue("Share under the optional method", share.Value, new PolicySource(share), ValueFormat.Percent))
             : null;
 

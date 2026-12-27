@@ -199,6 +199,15 @@ public static class ReconciliationStore
         return true;
     }
 
+    /// <summary>Queues the job's reconciliation again, if it has one, as the job is priced again.</summary>
+    internal static async Task FollowAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid job, DateTimeOffset now)
+    {
+        if (await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM job.reconciliation WHERE job_id = @job FOR UPDATE)", new { job }, transaction))
+        {
+            await QueueAsync(connection, transaction, job, null, keepCutoff: true, now);
+        }
+    }
+
     /// <summary>Removes the owner's remittances and report at once; false when the job is not theirs.</summary>
     public static async Task<bool> DeleteAsync(NpgsqlConnection connection, Guid job, string owner, DateTimeOffset now)
     {

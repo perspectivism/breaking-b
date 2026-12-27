@@ -5001,7 +5001,7 @@ export interface paths {
     head?: never;
     /**
      * Save review edits, or price all
-     * @description While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now.
+     * @description While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now. qpStatus is sent alone, also once the job is priced: it is then priced again with the same data, and its payments are compared again.
      */
     patch: {
       parameters: {
@@ -6068,7 +6068,7 @@ export interface paths {
           count?: number | string;
           /** @description Only flagged lines, or only lines not flagged. */
           flagged?: boolean;
-          /** @description Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them. */
+          /** @description Only lines that came to this: priced, provisional, denied, noAllowedAmount, paidAtCost or unavailable, as the summary counts them. */
           outcome?: string;
           /** @description Only lines with this reason code. */
           reason?: string;
@@ -8915,7 +8915,7 @@ export interface components {
       progress: components['schemas']['JobProgress'];
       /** @description Whether lines are priced as of a reference date when their own date cannot be (ENG-12). */
       provisional: boolean;
-      /** @description Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known. */
+      /** @description Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known. */
       qpStatus: null | string;
       /** Format: date-time */
       queuedAt: null | string;
@@ -9030,6 +9030,8 @@ export interface components {
       claims: null | components['schemas']['JobClaimEdit'][];
       /** @description Queue the job after the edits are saved. */
       priceAll: null | boolean;
+      /** @description Whether the clinicians of all the job's claims are qualifying Alternative Payment Model (APM) participants (ADJ-10): unknown, qp or notQp. Sent without the others. */
+      qpStatus?: null | string;
     };
     JobSkippedBody: {
       /**
@@ -9050,7 +9052,7 @@ export interface components {
       linesRead: number | string;
       /** Format: int32 */
       linesWithoutEstimate: number | string;
-      /** @description Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable. */
+      /** @description Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, paidAtCost for a critical access hospital's own service, or unavailable. */
       outcomes: components['schemas']['OutcomeCount'][];
       reasons: components['schemas']['ReasonCount'][];
       totals: components['schemas']['SummaryTotal'][];

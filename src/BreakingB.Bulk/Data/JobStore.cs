@@ -417,6 +417,41 @@ public static class JobStore
     }
 
     /// <summary>
+    /// Says for all the job's claims whether their clinicians are qualifying APM participants, or that it is not known (ADJ-10).
+    /// A job already priced is priced again with the data it was priced with, and its payment reconciliation follows. False
+    /// while it is being read or priced, and for a job that will not be priced.
+    /// </summary>
+    public static async Task<bool> AnswerAsync(NpgsqlConnection connection, Guid job, string owner, string? qpStatus, DateTimeOffset now)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        var found = await connection.QuerySingleOrDefaultAsync<(string? State, string? QpStatus)>(
+            "SELECT state, qp_status FROM job.job WHERE id = @job AND owner = @owner AND expires_at > @now FOR UPDATE", new { job, owner, now }, transaction);
+        if (found.State is not ("review" or "queued" or "complete"))
+        {
+            return false;
+        }
+
+        if (found.QpStatus == qpStatus)
+        {
+            return true;
+        }
+
+        await connection.ExecuteAsync("UPDATE job.job SET qp_status = @qpStatus WHERE id = @job", new { job, qpStatus }, transaction);
+        if (found.State == "complete")
+        {
+            await connection.ExecuteAsync("DELETE FROM job.job_result WHERE job_id = @job", new { job }, transaction);
+            await connection.ExecuteAsync(
+                "UPDATE job.job SET state = 'queued', queued_at = @now, started_at = NULL, finished_at = NULL, attempts = 0, lines_done = 0 WHERE id = @job",
+                new { job, now },
+                transaction);
+            await ReconciliationStore.FollowAsync(connection, transaction, job, now);
+        }
+
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    /// <summary>
     /// Takes the oldest job that waits, or whose lease expired with attempts left, with a new lease (BULK-10). A job
     /// whose lease expired on its last attempt fails with a reason Admins see, and so does a payment reconciliation
     /// waiting for it (RCN-01), which would otherwise wait for pricing that never comes.
@@ -527,7 +562,8 @@ public static class JobStore
     /// A job's stored results as they may be served now (CPT-10), as <c>r</c>: while exports do not serve CPT content, a
     /// line priced with a Level I code or modifier is unavailable, as if it had been held when the job was priced, so the
     /// filters, counts and totals leave its amounts out. Its <c>outcome</c> tells apart what the status calls priced: a line
-    /// Medicare's edits deny, and one with an estimate but no allowed amount. Takes <c>@job</c>, <c>@levelOne</c>, whether
+    /// Medicare's edits deny, and one with an estimate but no allowed amount; and, of the unavailable ones, what a critical
+    /// access hospital is paid its cost for. Takes <c>@job</c>, <c>@levelOne</c>, whether
     /// exports serve it, and <c>@denials</c>, the reasons that deny a line.
     /// </summary>
     private const string Served = $$"""
@@ -548,7 +584,7 @@ public static class JobStore
                 WHERE m ~ '^[0-9].$')) AS hidden
             FROM job.job_result WHERE job_id = @job) stored),
         r AS (
-          SELECT *, CASE WHEN status = 'unavailable' THEN status WHEN allowed IS NULL THEN 'noAllowedAmount'
+          SELECT *, CASE WHEN status = 'unavailable' AND reason = '{{ReasonCodes.CostBased}}' THEN 'paidAtCost' WHEN status = 'unavailable' THEN status WHEN allowed IS NULL THEN 'noAllowedAmount'
             WHEN allowed = 0 AND reason = ANY(@denials) THEN 'denied' ELSE status END AS outcome
           FROM served)
         """;
@@ -578,7 +614,7 @@ public static class JobStore
             SELECT count(*)::int FROM r WHERE payment_system IS NULL AND allowed IS NULL;
             {Served}
             SELECT outcome AS Outcome, count(*)::int AS Lines FROM r GROUP BY outcome
-            ORDER BY array_position(ARRAY['priced', 'provisional', 'denied', 'noAllowedAmount', 'unavailable'], outcome);
+            ORDER BY array_position(ARRAY['priced', 'provisional', 'denied', 'noAllowedAmount', 'paidAtCost', 'unavailable'], outcome);
             """,
             new { job, levelOne, denials = Denials });
         return new SummaryRows(

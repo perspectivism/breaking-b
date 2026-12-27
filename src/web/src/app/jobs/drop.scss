@@ -1,0 +1,86 @@
+// A box that takes files (BULK-01). While files are dragged over the page every such box lights its border; the one under
+// the pointer fills, thickens its edge, fades what is in it and says to let go. Nothing in it moves or changes size (DSN-09).
+.drop {
+  position: relative;
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 2px dashed var(--color-control);
+  border-radius: var(--radius-card);
+  transition:
+    background-color var(--motion-small) var(--motion-easing),
+    border-color var(--motion-small) var(--motion-easing),
+    box-shadow var(--motion-small) var(--motion-easing);
+}
+
+:host-context(.dragging-files) .drop {
+  border-color: var(--color-accent);
+}
+
+.drop.over {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background-color: var(--color-highlight);
+  box-shadow:
+    0 0 0 4px var(--color-accent),
+    var(--shadow-raised);
+}
+
+.drop > :not(.let-go) {
+  transition: opacity var(--motion-small) var(--motion-easing);
+}
+
+.drop.over > :not(.let-go) {
+  opacity: 0.25;
+}
+
+.let-go {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-small) var(--motion-easing);
+
+  // In the middle of the box, or of the part of a long one that is on screen.
+  span {
+    --from-edge: 30vh;
+
+    position: sticky;
+    inset-block: var(--from-edge);
+    padding: var(--space-4) var(--space-6);
+    border-radius: var(--radius-panel);
+    background: var(--color-accent);
+    box-shadow: var(--shadow-raised);
+    color: var(--color-on-accent);
+    font-size: var(--font-size-large);
+    font-weight: 600;
+    text-align: center;
+    transform: scale(0.85);
+    transition: transform var(--motion-small) var(--motion-easing);
+  }
+}
+
+.drop.over .let-go {
+  opacity: 1;
+
+  span {
+    transform: none;
+  }
+}
+
+// A file just added is marked for a moment, so the eye finds where it went.
+.chosen li {
+  border-radius: var(--radius-control);
+  animation: added 1.6s var(--motion-easing);
+}
+
+@keyframes added {
+  0%,
+  40% {
+    background-color: var(--color-highlight);
+    box-shadow: 0 0 0 2px var(--color-accent);
+  }
+}

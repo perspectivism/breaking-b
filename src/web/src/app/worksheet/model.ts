@@ -381,11 +381,16 @@ export function holds(shape: Shape, text: string): boolean {
   );
 }
 
-/** An amount as typed, from an ordinary currency paste: "$1,234.50" becomes "1234.50" (DSN-09); ".5" is "0.5". */
-export function money(text: string): string {
-  return ungrouped(text.trim().replace(/^\$\s*/, ''))
+/** A number as typed, without its thousands separators: "2,000" is "2000", ".5" is "0.5" and "5." is "5". */
+export function plain(text: string): string {
+  return ungrouped(text.trim())
     .replace(/^\.(?=\d)/, '0.')
     .replace(/(?<=\d)\.$/, '');
+}
+
+/** An amount as typed, from an ordinary currency paste: "$1,234.50" becomes "1234.50" (DSN-09). */
+export function money(text: string): string {
+  return plain(text.trim().replace(/^\$\s*/, ''));
 }
 
 export function problems(ws: Worksheet): FieldProblem[] {
@@ -410,7 +415,8 @@ export function problems(ws: Worksheet): FieldProblem[] {
       ['rentalMonth', inputShapes.rentalMonth],
       ['patients', inputShapes.patients],
     ] as const) {
-      if (line[field].trim() !== '' && !holds(shape, line[field])) {
+      const text = field === 'units' ? plain(line.units) : line[field];
+      if (text.trim() !== '' && !holds(shape, text)) {
         add(line.key, field, shape.message);
       }
     }
@@ -500,7 +506,7 @@ export function request(ws: Worksheet): Priceable {
       code: normalize(inputShapes.code, l.code),
       modifiers: l.modifiers.map((m) => normalize(inputShapes.modifier, m)),
       dateOfService: l.dateOfService,
-      units: optional(l.units),
+      units: optional(plain(l.units)),
       location: zip || state || cbsa || ccn ? { zip, state, cbsa, ccn } : undefined,
       charge: optional(money(l.charge)),
       rentalMonth: optional(l.rentalMonth),

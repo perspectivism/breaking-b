@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { KeepsHeight } from '../shared/keeps-height';
 import {
   type Claim,
+  claimPaysNothing,
   claimsText,
   type ClaimTotal,
   type Span,
@@ -46,8 +47,13 @@ import {
                 }
               } @else {
                 <p class="hint">
-                  {{ claim.why || 'No total yet.' }}
-                  {{ claim.why ? 'Each amount is below.' : 'The reason is below.' }}
+                  @if (claim.why) {
+                    {{ claim.why }} Each amount is below.
+                  } @else if (claimPaysNothing(claim)) {
+                    Medicare pays nothing for this claim. The reasons are below.
+                  } @else {
+                    No total yet. The reason is below.
+                  }
                 </p>
               }
             </div>
@@ -113,6 +119,7 @@ export class ClaimTotals {
   protected readonly longestPart = (span: Span) =>
     Math.max(...spanParts(span).map((part) => part.length));
   protected readonly claimsText = claimsText;
+  protected readonly claimPaysNothing = claimPaysNothing;
   protected readonly totalMeans = totalMeans;
 
   protected readonly onDeductible = 'Depends on whether the patient’s Part B deductible is met.';

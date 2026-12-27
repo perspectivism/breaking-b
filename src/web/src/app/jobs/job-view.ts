@@ -72,6 +72,7 @@ const statusNames: Readonly<Record<string, string>> = {
   denied: 'Denied',
   flagged: 'Flagged',
   noAllowedAmount: 'No allowed amount',
+  paidAtCost: 'Paid at cost',
   priced: 'Priced',
   provisional: 'Priced with earlier rates',
   skipped: 'Skipped',
@@ -94,7 +95,7 @@ export function rowKind(row: ResultRow): StatusKind {
     ? 'critical'
     : row.flagged || hasNoAmount(row)
       ? 'caution'
-      : statusKind(row.status);
+      : statusKind(row.atCost ? 'paidAtCost' : row.status);
 }
 
 /** One bar of the summary (DSN-08): a count, what it counts, and its share of them all. */
@@ -157,7 +158,7 @@ export function rowStatus(row: ResultRow): { name: string; asOf: string; marks: 
     ? 'Denied'
     : hasNoAmount(row)
       ? 'No allowed amount'
-      : statusName(row.status);
+      : statusName(row.atCost ? 'paidAtCost' : row.status);
   return {
     name: name + (row.pricedAsOf ? ', as of ' : ''),
     asOf: row.pricedAsOf,
@@ -171,7 +172,7 @@ export function rowStatus(row: ResultRow): { name: string; asOf: string; marks: 
  */
 export function partial(excluded: number): string {
   return excluded === 0
-    ? 'Partial'
+    ? 'Partial: some lines have no estimate'
     : `Partial: ${countOf(excluded, 'lines')} ${excluded === 1 ? 'has' : 'have'} no amount`;
 }
 
@@ -182,6 +183,8 @@ export function dollars(value: string): string {
 
 export function statusKind(status: string): StatusKind {
   switch (status) {
+    case 'paidAtCost':
+      return 'muted';
     case 'priced':
       return 'neutral';
     case 'provisional':
@@ -228,6 +231,8 @@ export interface ResultRow {
   readonly flagged: boolean;
   /** Medicare's coding edits deny it, so its amounts are $0.00 and the reason says why. */
   readonly denied: boolean;
+  /** A critical access hospital's own service, which has no price anywhere. */
+  readonly atCost: boolean;
   readonly edited: boolean;
   readonly paymentSystem: string;
   /** The reference date of a provisional estimate (ENG-12); empty on the requested date. */
@@ -266,7 +271,12 @@ export function resultRow(
   ruleName: (rule: string) => string,
 ): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
-  const reason = line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '';
+  // What decided a priced line comes before what its claim was flagged for, which would not have changed it.
+  const decided = line.status === 'unavailable' ? undefined : line.reason?.text;
+  const texts = decided
+    ? [decided, line.flag?.text]
+    : [line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text];
+  const reason = [...new Set(texts.filter((t) => t))].join(' ');
   // A line without any amount shows no estimate, as in the CSV: its reason says why.
   const estimate = line.status === 'unavailable' ? undefined : shownEstimate(used?.estimates);
   // An amount for one deductible case, or the amount itself when it does not depend on the deductible, as the CSV.
@@ -295,6 +305,7 @@ export function resultRow(
     reason,
     flagged: !!line.flag,
     denied: denials.has(line.reason?.reason ?? ''),
+    atCost: line.status === 'unavailable' && line.reason?.reason === 'cost_based',
     edited: line.editedBeforePricing ?? false,
     paymentSystem: estimate
       ? systemName(estimate.paymentSystem) +
@@ -318,7 +329,7 @@ export function resultRow(
     attention: [
       ...(used?.coverage?.notCovered && !estimate ? ['Not covered.'] : []),
       ...[...(used?.attention ?? []), ...(estimate?.attention ?? [])]
-        .filter((a) => a.text !== reason)
+        .filter((a) => !texts.includes(a.text))
         .map((a) => attentionText(a, ruleName)),
     ].join(' '),
   };

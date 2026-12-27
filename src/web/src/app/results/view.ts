@@ -338,6 +338,29 @@ export function paidAtCost(line: Line): boolean {
     : line.unavailable?.reason === atCost;
 }
 
+const settled = new Set(['Not covered', 'Not paid', 'Not paid separately']);
+
+/** Whether a reason for no amount is final: Medicare pays nothing, whatever is entered. */
+export const isSettled = (why: string): boolean => settled.has(why);
+
+/** Whether Medicare pays nothing for any of a line, whatever is entered for it. */
+export function paysNoPart(line: Line): boolean {
+  return line.estimates.length > 0
+    ? line.estimates.every((e) => !allows(e) && settled.has(whyNoAmount(line, e).text))
+    : settled.has(whyNoAmount(line).text);
+}
+
+/** Whether Medicare pays nothing for any line of one of the claims. */
+export function claimPaysNothing(claim: Claim): boolean {
+  const entries = claim.groups.flatMap((g) => g.entries);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ({ line, estimate }) => !allows(estimate) && settled.has(whyNoAmount(line, estimate).text),
+    )
+  );
+}
+
 /** Why a line has no amount: CMS's own label first (CODE-06), then the reason and whether an entry changes it (RES-04). */
 export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
   // The rate comes before what is allowed of it, so what it lacks is what to enter first.
@@ -641,6 +664,12 @@ export interface ClaimTotal {
   readonly exceeds: boolean;
 }
 
+/** Whether an estimate has an allowed amount, $0 included. */
+function allows(estimate: Estimate): boolean {
+  const { allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+  return cents(allowed?.value) !== null;
+}
+
 /**
  * Why a claim's amounts are not one total (ENG-09): a line that two systems pay has two amounts; and amounts of different
  * dates, or national and local ones, are never added. A line without an amount decides nothing. Empty where nothing is in
@@ -648,7 +677,7 @@ export interface ClaimTotal {
  */
 export function whyNoTotal(lines: readonly Line[], totals: readonly Total[]): string {
   const twice = lines
-    .filter((l) => new Set(l.estimates.map((e) => e.paymentSystem)).size > 1)
+    .filter((l) => new Set(l.estimates.filter(allows).map((e) => e.paymentSystem)).size > 1)
     .map((l) => l.id);
   if (twice.length > 0) {
     return `${lineNames(twice)} ${twice.length === 1 ? 'is' : 'are'} priced under more than one fee schedule, so there is no single total.`;
@@ -845,9 +874,15 @@ function assigned(group: Group): ReadonlySet<string> {
   return new Set(group.entries.filter((e) => !billedInFull(e.estimate)).map((e) => e.line.id));
 }
 
-/** Whether a fee schedule has clinicians a critical access hospital bills for, whom Medicare pays more than its usual share (PS-01). */
+/**
+ * Whether a fee schedule has clinicians a critical access hospital bills for, whom Medicare pays more than its usual share
+ * (PS-01), except for telehealth (GT).
+ */
 function raised(group: Group): boolean {
-  return group.entries.some(({ line }) => line.input.setting === 'criticalAccessHospital');
+  return group.entries.some(
+    ({ line: { input } }) =>
+      input.setting === 'criticalAccessHospital' && !(input.modifiers ?? []).includes('GT'),
+  );
 }
 
 interface Share {

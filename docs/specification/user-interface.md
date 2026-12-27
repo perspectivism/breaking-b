@@ -411,6 +411,7 @@ Desktop:
 | |  or drop it here                   | | 3. Clinicians qualifying APM ..?  | |
 | |                                    | |    [Not known v] <CMS's lookup>   | |
 | |                                    | | [Compare payments]                | |
+| |                                    | |  or drop all the files here       | |
 | +------------------------------------+ +-----------------------------------+ |
 | Your jobs     <each deleted when it expires>                                 |
 +------------------------------------------------------------------------------+

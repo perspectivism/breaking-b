@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import {
   type MonoTypeOperatorFunction,
   Observable,
@@ -36,12 +36,16 @@ interface Waiter {
 export class Patience {
   private readonly waiting: Waiter[] = [];
   private next: ReturnType<typeof setTimeout> | undefined;
+  private readonly notYet = signal(false);
+
+  /** Breaking B said it is still starting, and nothing has got through since. */
+  readonly starting = this.notYet.asReadonly();
 
   /** Only for a request that changes nothing: it can be sent more than once. */
   patient<T>(unasked = false): MonoTypeOperatorFunction<T> {
     return (source) =>
       defer(() => {
-        const until = Date.now() + (unasked ? background : asked);
+        const began = Date.now();
         return source.pipe(
           tap({
             next: () => {
@@ -57,6 +61,8 @@ export class Patience {
           retry({
             delay: (error: unknown, times: number) => {
               const fail = () => throwError(() => error);
+              // A start ends, so whoever waits for it is not told that something failed.
+              const until = began + (unasked || isStarting(error) ? background : asked);
               const again =
                 unasked && times === 1 && statusOf(error) === 0
                   ? timer(dropped)
@@ -73,6 +79,7 @@ export class Patience {
   /** When to send it again; null for a failure that asking again does not change. */
   private again(error: unknown, unasked: boolean): Observable<unknown> | null {
     const status = statusOf(error);
+    this.notYet.set(isStarting(error));
     const seconds =
       (error instanceof HttpErrorResponse && Number(error.headers.get('Retry-After'))) || pause;
     if (status === 503 || (unasked && status === 0)) {
@@ -116,10 +123,18 @@ export class Patience {
   }
 
   private release(): void {
+    this.notYet.set(false);
     for (const waiter of this.waiting.splice(0)) {
       waiter.go();
     }
   }
+}
+
+function isStarting(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    (error.error as { reason?: string } | null)?.reason === 'starting'
+  );
 }
 
 function statusOf(error: unknown): number {

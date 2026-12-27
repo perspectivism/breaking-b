@@ -504,8 +504,13 @@ public sealed class PhysicianSystem : PaymentSystem
                 ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital")));
         }
 
+        if (CriticalAccess.IsTelehealth(line))
+        {
+            draft.Label(new Reason(ReasonCodes.CriticalAccessTelehealth));
+        }
+
         // Of the modifiers for a separate service, only the CPT one is in CMS's instruction on imaging sessions.
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CriticalAccess.Names(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CriticalAccess.Reads(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);

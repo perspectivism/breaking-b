@@ -87,7 +87,11 @@
             <div id="zip-where" aria-live="polite">
               @switch (located().kind) {
                 @case ("checking") {
-                  <span class="hint">Looking up this ZIP code…</span>
+                  <span class="hint">{{
+                    patience.starting()
+                      ? "Breaking B is still starting. Your location follows."
+                      : "Looking up this ZIP code…"
+                  }}</span>
                 }
                 @case ("failed") {
                   <span class="hint"

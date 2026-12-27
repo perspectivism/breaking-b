@@ -22,6 +22,9 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
     // Level I code, known only from CMS's file.
     private static readonly FrozenSet<string> LevelTwo = FrozenSet.Create("G0008", "G0009", "G0010", Home);
 
+    // The HCPCS pricing indicator of vaccines and of giving them (record layout), which has those the drug file lacks.
+    private const string PricedAsVaccine = "54";
+
     private static readonly DrugSystem Drugs = new();
 
     public override string Id => "vaccine-administration";
@@ -100,10 +103,10 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
         if (line.Line.Code == Home)
         {
             var other = line.Claim.Where(o => o.Id != line.Line.Id && o.DateOfService == line.Line.DateOfService).ToList();
-            var services = other.Where(o => !Gives(line, o.Code) && !Drugs.Applies(line with { Line = o })).Select(o => o.Id).ToList();
+            var services = other.Where(o => !Gives(line, o.Code) && !IsVaccine(line, o) && !Drugs.Applies(line with { Line = o })).Select(o => o.Id).ToList();
             const string Conditions = "the patient has difficulty leaving home or getting the vaccine elsewhere, the home is not an institution, and the visit was only for vaccines";
             var reason = services.Count > 0
-                    ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", $"whether line {string.Join(", ", services)} was furnished at the same home visit, which leaves no home payment"))
+                    ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", $"whether {Reason.Lines(services)} {(services.Count == 1 ? "was" : "were")} furnished at the same home visit, which leaves no home payment"))
                 : other.Any(o => o.Code != Home && Gives(line, o.Code)) ? null
                 : new Reason(ReasonCodes.HomeVaccineAlone, ("code", Home));
             if (reason is null)
@@ -157,6 +160,9 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
     /// <summary>Whether a code is for giving one of these vaccines, or for giving one at home.</summary>
     private static bool Gives(LineContext line, string code) =>
         LevelTwo.Contains(code) || (CodeShape.IsLevelOne(code) && line.Data.CovidVaccineAdministration.Releases.Any(r => r.Data.Codes.Contains(code)));
+
+    private static bool IsVaccine(LineContext line, LineRequest other) =>
+        line.Data.Codes.On(line.Day)?.Data.Codes.GetValueOrDefault(other.Code)?.Pricing == PricedAsVaccine;
 
     private static Reason? NotPriced(LineContext line) =>
         line.Line.Zip is null ? new Reason(ReasonCodes.MissingInput, ("input", "the ZIP code where the vaccine was given"), ("field", "zip")) : Refused(line);

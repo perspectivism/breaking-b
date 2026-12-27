@@ -3,7 +3,16 @@ import type { Schemas } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
 import { amountName } from '../results/view';
 import { sourceText } from '../shared/source-text';
-import { type LineDraft, type LineField, holds, matches, money, newLine, normalize } from './model';
+import {
+  type LineDraft,
+  type LineField,
+  holds,
+  matches,
+  money,
+  newLine,
+  normalize,
+  plain,
+} from './model';
 import { distinctModifiers } from './modifier-choices';
 
 /** The pricing columns a paste or a CSV file may bring in (WS-05); every other column is dropped in the browser. */
@@ -217,8 +226,8 @@ function check(kept: Kept, text: string): { values: string[]; error: string | nu
         : { values: [], error: inputShapes.modifier.message };
     }
     case 'units':
-      return holds(inputShapes.units, trimmed)
-        ? { values: [trimmed], error: null }
+      return holds(inputShapes.units, plain(trimmed))
+        ? { values: [plain(trimmed)], error: null }
         : { values: [], error: inputShapes.units.message };
     case 'zip':
       return matches(inputShapes.zip, trimmed)

@@ -10,6 +10,9 @@ public static class Problems
     /// <summary>When to try again after data was unavailable.</summary>
     public static readonly TimeSpan RetryUnavailable = TimeSpan.FromSeconds(5);
 
+    /// <summary>When to try again while Breaking B starts: someone may be looking at a page that waits for it.</summary>
+    public static readonly TimeSpan RetryStarting = TimeSpan.FromSeconds(2);
+
     public static IResult Invalid(IReadOnlyList<FieldError> errors) => TypedResults.Problem(
         title: "The request is not valid",
         detail: "Correct the fields listed in errors.",
@@ -51,6 +54,10 @@ public static class Problems
     public static IResult Unavailable(HttpContext context, string detail) =>
         WithRetry(context, RetryUnavailable, StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
 
+    /// <summary>Unavailable only until the data is read at the start, with a reason, so a page can say so (WS-07).</summary>
+    public static IResult Starting(HttpContext context, string detail) =>
+        WithRetry(context, RetryStarting, StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail, "starting");
+
     /// <summary>No description is loaded for a code on a date, so there is nothing to explain (AI-14).</summary>
     public static IResult NoDescription() => TypedResults.Problem(
         title: "No description loaded",
@@ -72,9 +79,11 @@ public static class Problems
             extensions: new Dictionary<string, object?> { ["reason"] = reason });
     }
 
-    public static IResult WithRetry(HttpContext context, TimeSpan retryAfter, int status, string type, string title, string detail)
+    public static IResult WithRetry(HttpContext context, TimeSpan retryAfter, int status, string type, string title, string detail, string? reason = null)
     {
         context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-        return TypedResults.Problem(title: title, detail: detail, statusCode: status, type: type);
+        return TypedResults.Problem(
+            title: title, detail: detail, statusCode: status, type: type,
+            extensions: reason is null ? null : new Dictionary<string, object?> { ["reason"] = reason });
     }
 }

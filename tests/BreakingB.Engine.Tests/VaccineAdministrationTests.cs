@@ -14,6 +14,7 @@ public sealed class VaccineAdministrationTests
     private const string Pneumococcal = "G0009";
     private const string HepatitisB = "G0010";
     private const string Home = "M0201";
+    private const string Flu = "Q2036";
     private const string Vaccine = "Q2039";
     private const string Visit = "G0463";
 
@@ -24,7 +25,7 @@ public sealed class VaccineAdministrationTests
     private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            [Code(Influenza), Code(Pneumococcal), Code(HepatitisB), Code(Home), Code(Visit), Code(Vaccine, pricing: "51")], new[] { "KX" }.Select(m => Code(m))))),
+            [Code(Influenza), Code(Pneumococcal), Code(HepatitisB), Code(Home), Code(Visit), Code(Vaccine, pricing: "51"), Code(Flu, pricing: "54")], new[] { "KX" }.Select(m => Code(m))))),
         CovidVaccineAdministration = Dataset("covid-vaccine-administration", Release(Rates((Covid, 47.50m)))),
         Places = Dataset("zip-locality", Release(new Places(
             [
@@ -160,7 +161,9 @@ public sealed class VaccineAdministrationTests
 
         // The vaccine itself is no other service; a visit is one, and leaves no home payment.
         Assert.Null(What(Given(Home), Given(Influenza, "2"), Given(Vaccine, "3")));
+        Assert.Null(What(Given(Home), Given(Influenza, "2"), Given(Flu, "3")));
         Assert.Contains("whether line 3 was furnished at the same home visit", What(Given(Home), Given(Influenza, "2"), Given(Visit, "3")), StringComparison.Ordinal);
+        Assert.Contains("whether lines 3 and 4 were furnished", What(Given(Home), Given(Influenza, "2"), Given(Visit, "3"), Given(Visit, "4")), StringComparison.Ordinal);
 
         static string? What(params LineRequest[] lines)
         {

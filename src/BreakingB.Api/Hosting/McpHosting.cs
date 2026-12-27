@@ -152,7 +152,7 @@ public static class McpHosting
             }
             catch (SnapshotUnavailableException e)
             {
-                return Error("unavailable", e.Message, Problems.RetryUnavailable);
+                return Error("unavailable", e.Message, e.Starting ? Problems.RetryStarting : Problems.RetryUnavailable);
             }
             catch (Npgsql.NpgsqlException)
             {

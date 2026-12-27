@@ -5316,7 +5316,7 @@ Response `200`, `Retry-After: 5`:
 
 ### PATCH `/api/v1/jobs/{id}`
 
-Save review edits, or price all. While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now.
+Save review edits, or price all. While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now. qpStatus is sent alone, also once the job is priced: it is then priced again with the same data, and its payments are compared again.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -5568,7 +5568,7 @@ Result lines, flagged claims first, a page at a time. Send next from one page as
 | `status` | query | no | string | priced, provisional or unavailable. |
 | `flagged` | query | no | boolean | Only flagged lines, or only lines not flagged. |
 | `reason` | query | no | string | Only lines with this reason code. |
-| `outcome` | query | no | string | Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them. |
+| `outcome` | query | no | string | Only lines that came to this: priced, provisional, denied, noAllowedAmount, paidAtCost or unavailable, as the summary counts them. |
 
 **Responses:** 200 [JobResultsBody](#jobresultsbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -7397,7 +7397,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `format` | string | yes | csv, 837p or 837i. |
 | `state` | string | yes | validating, rejected, review, queued, running, complete or failed. |
 | `provisional` | boolean | yes | Whether lines are priced as of a reference date when their own date cannot be (ENG-12). |
-| `qpStatus` | string | yes | Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known. |
+| `qpStatus` | string | yes | Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known. |
 | `bundleId` | string | yes | The data every line is priced with, pinned when the job is queued (ING-19). |
 | `createdAt` | string (date-time) | yes |  |
 | `queuedAt` | string (date-time) | yes |  |
@@ -7511,6 +7511,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `claims` | [JobClaimEdit](#jobclaimedit)[] | yes | Claims to change, each with the lines whose fields replace the stored ones. |
 | `priceAll` | boolean | yes | Queue the job after the edits are saved. |
+| `qpStatus` | string |  | Whether the clinicians of all the job's claims are qualifying Alternative Payment Model (APM) participants (ADJ-10): unknown, qp or notQp. Sent without the others. |
 
 ### JobSkippedBody
 
@@ -7531,7 +7532,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `reasons` | [ReasonCount](#reasoncount)[] | yes |  |
 | `chargeReviews` | [ChargeReviewCount](#chargereviewcount)[] | yes |  |
 | `linesWithoutEstimate` | integer | yes |  |
-| `outcomes` | [OutcomeCount](#outcomecount)[] | yes | Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable. |
+| `outcomes` | [OutcomeCount](#outcomecount)[] | yes | Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, paidAtCost for a critical access hospital's own service, or unavailable. |
 
 ### JsonElement
 

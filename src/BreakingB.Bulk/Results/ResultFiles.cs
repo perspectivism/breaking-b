@@ -77,7 +77,8 @@ public static class ResultFiles
             line.Flag is null ? "no" : "yes",
             line.EditedBeforePricing ? "yes" : "no",
             estimate?.PaymentSystem,
-            estimate?.Setting,
+            // A critical access hospital's lines are priced at the facility rate, and paid otherwise.
+            estimate is not null && line.Input.Setting == CriticalAccess.Setting ? line.Input.Setting : estimate?.Setting,
             estimate?.QpStatus,
             line.Status == "provisional" ? used?.DateBasis.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
             Amount("allowed"),
@@ -277,7 +278,7 @@ public sealed record JobSummary(
     IReadOnlyList<ReasonCount> Reasons,
     IReadOnlyList<ChargeReviewCount> ChargeReviews,
     int LinesWithoutEstimate,
-    [property: Description("Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, or unavailable.")] IReadOnlyList<OutcomeCount> Outcomes)
+    [property: Description("Every line once, by what came of it: priced, provisional, denied by a coding edit, noAllowedAmount for an estimate without one, paidAtCost for a critical access hospital's own service, or unavailable.")] IReadOnlyList<OutcomeCount> Outcomes)
 {
     public static JobSummary Of(JobRow job, SummaryRows rows) => new(
         job.ClaimsRead,

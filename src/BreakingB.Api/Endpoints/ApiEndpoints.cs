@@ -536,7 +536,7 @@ public static class ApiEndpoints
         }
         catch (SnapshotUnavailableException e)
         {
-            return Problems.Unavailable(context.HttpContext, e.Message);
+            return e.Starting ? Problems.Starting(context.HttpContext, e.Message) : Problems.Unavailable(context.HttpContext, e.Message);
         }
         catch (Npgsql.NpgsqlException)
         {

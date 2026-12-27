@@ -56,7 +56,20 @@ public sealed class CodingEditLicensedTests
             // At the limit nothing is denied; one unit above, every unit is.
             var at = row.Units > 0 ? Allowed(system, data, "1", Line("1", row.Code, row.Units)) : (0m, ReasonCodes.NoEditMatched);
             var above = Allowed(system, data, "1", Line("1", row.Code, row.Units + 1));
-            if (at.Allowed != 10 * row.Units || above.Allowed != 0 || above.Finding != (row.Indicator == 1 ? ReasonCodes.MueLineDenied : ReasonCodes.MueDayDenied))
+            var denied = row.Indicator == 1 ? ReasonCodes.MueLineDenied : ReasonCodes.MueDayDenied;
+            if (setting == "dme-supplier" && row.Units > 0 && Spans(row.Code))
+            {
+                // Billed for a range of dates, so nothing is denied until the line says how many days it covers.
+                if (above != (10 * (row.Units + 1), ReasonCodes.MueDaysNeeded))
+                {
+                    mismatched.Add($"row {row.Position} without days: {above.Finding}");
+                }
+
+                above = Allowed(system, data, "1", Line("1", row.Code, row.Units + 1) with { Days = 1 });
+                denied = ReasonCodes.MueDaysDenied;
+            }
+
+            if (at.Allowed != 10 * row.Units || above.Allowed != 0 || above.Finding != denied)
             {
                 mismatched.Add($"row {row.Position}: {at.Finding}, {above.Finding}");
             }
@@ -150,6 +163,10 @@ public sealed class CodingEditLicensedTests
     }
 
     // In a hospital outpatient department, where only the hospital tables look.
+    // What DME contractors take only with a first and last date: test strips, lancets, and nutrition but its pumps
+    // (Noridian, Date Span Requirements on Claims, S13 in docs/payment-systems/coding-edits.md).
+    private static bool Spans(string code) => code is "A4253" or "A4259" || (code[0] == 'B' && code is not ("B9002" or "B9004" or "B9006"));
+
     private static LineRequest Line(string id, string code, decimal units) => new() { Id = id, Code = code, DateOfService = Day, Units = units, Setting = OppsSystem.Setting };
 
     // The target line's allowed amount, and what its edit checks found besides "no match".

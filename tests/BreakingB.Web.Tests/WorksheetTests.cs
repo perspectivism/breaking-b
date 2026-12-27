@@ -621,7 +621,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
                 if (starting)
                 {
                     asked++;
-                    await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Body = """{"type":"/problems/unavailable","detail":"Data is still loading."}""" });
+                    await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Headers = new Dictionary<string, string> { ["Retry-After"] = "2" }, Body = """{"type":"/problems/unavailable","reason":"starting","detail":"Breaking B is still starting. Try again in a few seconds."}""" });
                 }
                 else
                 {
@@ -633,12 +633,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByLabel("ZIP code").FillAsync(Zip);
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
-        await Expect(page.GetByText("Looking up this ZIP code…")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Breaking B is still starting. Your location follows.")).ToBeVisibleAsync();
+        await page.LookAsync("starting");
         await page.WaitForTimeoutAsync(1000);
         // One request at a time asks again, so the page does not use up the person's requests before the first answer (API-03).
         var before = asked;
         await page.WaitForTimeoutAsync(2500);
-        Assert.InRange(asked - before, 0, 1);
+        Assert.InRange(asked - before, 0, 2);
         await Expect(page.GetByText(LookupFailed)).ToHaveCountAsync(0);
         var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
         await Expect(rate).ToContainTextAsync("Finding the rate…");
@@ -1404,6 +1405,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await month.SelectOptionAsync("After month 15");
             await page.Locator("#price").ClickAsync();
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("Not paid");
+
+            // Final, so the panel does not promise an estimate or something to do (RES-04).
+            await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Medicare pays nothing for this claim. The reasons are below.");
+            await Expect(page.Locator("app-price-panel")).Not.ToContainTextAsync("No estimate yet");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("Not paid");
+            await page.LookAsync($"pays-nothing-{width}");
             await month.SelectOptionAsync("Months 1 to 15");
 
             await AddLineAsync(page);
@@ -1411,6 +1418,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.GetByLabel("Line 2 units", new() { Exact = false }).FillAsync("20");
             await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("Enter the number of patients to see the rate");
             await page.GetByLabel("Line 2 patients on the trip", new() { Exact = false }).FillAsync("4");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("$6.25");
+
+            // Typed as a spreadsheet writes it, a number of units is read as one (DSN-09).
+            await page.GetByLabel("Line 2 units", new() { Exact = false }).FillAsync("2,000");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("$625.00");
+            await page.GetByLabel("Line 2 units", new() { Exact = false }).FillAsync("20");
             await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("$6.25");
             await page.Locator("#price").ClickAsync();
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("$6.25");

@@ -186,7 +186,7 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
-| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations), [Web lookup](#web-lookup)) |
+| `503` | Breaking B is still starting (`reason: starting`), or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations), [Web lookup](#web-lookup)) |
 
 ## Compatibility
 

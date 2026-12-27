@@ -28,7 +28,7 @@ public sealed class CriticalAccessTests
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
             [Code(Visit), Code(Test), Code(TechnicalOnly), Code(GlobalOnly), Code(LabTest), Code(Drug, pricing: "51"), Code(ClinicVisit)],
-            [.. new[] { "AS", "KX", "TC" }.Concat(Clinicians).Select(m => Code(m))]))),
+            [.. new[] { "AS", "GT", "KX", "TC" }.Concat(Clinicians).Select(m => Code(m))]))),
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
             [
                 // At a facility (2 + 0.5 + 0.1) x 30 = 78.00; elsewhere 108.00.
@@ -57,6 +57,21 @@ public sealed class CriticalAccessTests
         Assert.Equal(["78.00", "78.00", "61.15", "15.60"], Estimate(Service(Visit) with { Setting = "facility" }).Show());
         Assert.Contains(estimate.Trace, s => s.Rule == "physician-fee-schedule.critical-access" && s.Substituted.Contains("115%", StringComparison.Ordinal));
         Assert.DoesNotContain(ReasonCodes.DefaultAssignment, estimate.Facts.Labels.Codes());
+    }
+
+    // Telehealth is paid "at 80 percent of the MPFS amount for the distant site service" (chapter 12, 190.6.1), so 62.40
+    // less 2 percent, with nothing added, whoever gives it.
+    [Fact]
+    [Trait("Req", "PS-01")]
+    [Trait("Rule", "physician-fee-schedule.critical-access")]
+    public void Telehealth_is_paid_without_the_15_percent()
+    {
+        var estimate = Estimate(Service(Visit, "GT"));
+        Assert.Equal(["78.00", "78.00", "61.15", "15.60"], estimate.Show());
+        Assert.Contains(ReasonCodes.CriticalAccessTelehealth, estimate.Facts.Labels.Codes());
+        Assert.Equal(CheckStatus.Checked, estimate.Checks.Single(c => c.Rule == "physician-fee-schedule.modifiers").Status);
+        Assert.Equal("66.30", Estimate(Service(Visit, "GF", "GT")).Show()[1]);
+        Assert.DoesNotContain(ReasonCodes.CriticalAccessTelehealth, Estimate(Service(Visit, "GT") with { Setting = "facility" }).Facts.Labels.Codes());
     }
 
     // The modifiers of 250.2 and 250.14: the practitioner's share of the fee schedule amount comes first. AK is 95 percent.
@@ -117,7 +132,15 @@ public sealed class CriticalAccessTests
         Assert.Equal("12.34", Estimate(Service(LabTest) with { Setting = "facility" }, data).Show()[0]);
         var test = Estimate(Service(LabTest), data).Amounts[AmountKind.FeeSchedule].Reason!;
         Assert.Equal((ReasonCodes.CostBased, "Medicare pays a critical access hospital 101 percent of its reasonable cost for its outpatients' laboratory tests, and publishes no amount."), (test.Code, test.Text));
-        Assert.Equal(ReasonCodes.CostBased, PricingEngine.Standard.Price(Request(Service(ClinicVisit)), data).Requested.Line().Unavailable!.Code);
+
+        // The hospital list says which services are a hospital's: a clinic visit (V) or a packaged one (N), not one it
+        // sends to another fee schedule (A) or does not take (B), nor a code it lacks.
+        string? Unlisted(string? indicator) => PricingEngine.Standard.Price(Request(Service(ClinicVisit)), data with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease((indicator is null ? [] : new Dictionary<string, OppsRate> { [ClinicVisit] = new(indicator, null, null, null, null, null, Row("rate_opps", 2)) }).ToFrozenDictionary()))),
+        }).Requested.Line().Unavailable?.Code;
+        Assert.Equal([ReasonCodes.CostBased, ReasonCodes.CostBased], [Unlisted("V"), Unlisted("N")]);
+        Assert.Equal([ReasonCodes.NoPaymentSystem, ReasonCodes.FacilityListOnly, ReasonCodes.NoPaymentSystem], [Unlisted("A"), Unlisted("B"), Unlisted(null)]);
     }
 
     [Fact]

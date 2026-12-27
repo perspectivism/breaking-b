@@ -9,6 +9,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -20,7 +21,14 @@ import { focusLater } from '../shared/focus-later';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
-import { carriesFiles, droppedFiles, offered, paymentNames } from './claim-files';
+import {
+  carriesFiles,
+  droppedFiles,
+  leftBox,
+  offered,
+  paymentNames,
+  qualifyingChoices,
+} from './claim-files';
 import { JobsApi, reconciliationPage, type ReconciliationDownload } from './jobs-api';
 import {
   adjustmentText,
@@ -54,7 +62,7 @@ import {
 @Component({
   selector: 'app-reconciliation',
   imports: [NgTemplateOutlet, Status, TheMath],
-  styleUrls: ['./jobs.scss', './reconciliation.scss'],
+  styleUrls: ['./jobs.scss', './drop.scss', './reconciliation.scss'],
   templateUrl: './reconciliation.html',
 })
 export class Reconciliation implements OnInit {
@@ -62,6 +70,12 @@ export class Reconciliation implements OnInit {
   readonly id = input.required<string>();
   /** When the job is deleted, as read on the screen: a payment often arrives later. */
   readonly expires = input.required<string>();
+  /** Whether the clinicians are qualifying APM participants (ADJ-10), as said for the whole job; null while it is not known. */
+  readonly qpStatus = input<string | null>(null);
+  /** The job has its prices: an answer prices it again. */
+  readonly priced = input(true);
+  /** The job changed and is to be read again. */
+  readonly answered = output();
 
   private readonly linesHeading = viewChild<ElementRef<HTMLElement>>('linesHeading');
   private readonly linesBox = viewChild<ElementRef<HTMLElement>>('linesBox');
@@ -78,6 +92,9 @@ export class Reconciliation implements OnInit {
   protected readonly status = signal<string | null>(null);
   protected readonly only = signal<string | null>(null);
   protected readonly sending = signal(false);
+  protected readonly qualifying = qualifyingChoices;
+  protected readonly answering = signal(false);
+  protected readonly repricing = signal(false);
   protected readonly over = signal(false);
   protected readonly notice = signal<string | null>(null);
   protected readonly traces = signal(false);
@@ -171,6 +188,9 @@ export class Reconciliation implements OnInit {
     }
     this.summary.set(summary);
     this.cutoff.set(summary.publishedAsOf ?? '');
+    if (summary.state === 'complete' || summary.state === 'failed') {
+      this.repricing.set(false);
+    }
     if (summary.state === 'complete') {
       this.cursors.set([0]);
       await this.readPage(0);
@@ -286,10 +306,45 @@ export class Reconciliation implements OnInit {
     bringIntoView(this.linesHeading()?.nativeElement, 'start');
   }
 
+  /** Prices the job and compares its payments again with the answer (ADJ-10); one that is refused goes back. */
+  protected async answer(field: HTMLSelectElement): Promise<void> {
+    const before = this.qpStatus() ?? '';
+    this.notice.set(null);
+    this.answering.set(true);
+    try {
+      await firstValueFrom(
+        this.api.review(this.id(), {
+          claims: null,
+          priceAll: null,
+          qpStatus: field.value === '' ? 'unknown' : field.value,
+        }),
+      );
+      this.repricing.set(true);
+      this.showAll();
+      this.answered.emit();
+      await this.read();
+    } catch (error) {
+      field.value = before;
+      this.notice.set(
+        error instanceof HttpErrorResponse && error.status === 409
+          ? 'The job is being priced, so your answer was not saved. Choose it again once it is complete.'
+          : 'Your answer was not saved. Try again.',
+      );
+    } finally {
+      this.answering.set(false);
+    }
+  }
+
   protected dragOver(event: DragEvent): void {
     if (carriesFiles(event)) {
       event.preventDefault();
       this.over.set(true);
+    }
+  }
+
+  protected dragLeft(event: DragEvent): void {
+    if (leftBox(event)) {
+      this.over.set(false);
     }
   }
 

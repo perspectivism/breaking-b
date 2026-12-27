@@ -779,6 +779,77 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // The question can wait until the payment is there: an answer to a job already priced prices it again with the same data and
+    // compares again, and can be taken back. The amounts are those above.
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "RCN-01")]
+    public async Task An_answer_after_pricing_prices_and_compares_the_job_again()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-reconcile-answers");
+            var file = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "11"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100")]);
+            var location = (await UploadAsync(client, file, "?priceAll=true")).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+            Task<HttpResponseMessage> AnswerAsync(HttpClient who, object body) => who.PatchAsJsonAsync(new Uri(location, UriKind.Relative), body, ApiFactory.Json, Cancel);
+            async Task<(string? State, string? Status, int Done)> JobAsync()
+            {
+                var job = await (await client.Get(location)).JsonAsync();
+                return (job.GetProperty("state").GetString(), job.GetProperty("qpStatus").GetString(), job.GetProperty("progress").GetProperty("linesPriced").GetInt32());
+            }
+
+            // Without a payment, the job alone is priced again.
+            Assert.Equal(HttpStatusCode.OK, (await AnswerAsync(client, new { qpStatus = "qp" })).StatusCode);
+            Assert.Equal(("queued", "qp", 0), await JobAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location + "/reconciliation")).StatusCode);
+            await api.RunJobsAsync();
+            var bundle = (await (await client.Get(location)).JsonAsync()).GetProperty("bundleId").GetString();
+
+            await AttachAsync(client, location, Synthetic835.File(47.04m,
+                [.. Synthetic835.Claim("TESTCLAIM1", 100m, 47.04m, 12m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 47.04m, 60m, [new("CO", "45", 40m), new("PR", "2", 12m), new("CO", "253", 0.96m)])]));
+            await api.RunJobsAsync();
+            Assert.Equal("potential_underpayment", Status(Assert.Single(await RowsAsync(client, location))));
+
+            foreach (var (answer, verdict, estimates) in new[] { ("notQp", "matches_estimate", 1), ("unknown", "needs_review", 2) })
+            {
+                Assert.Equal(HttpStatusCode.OK, (await AnswerAsync(client, new { qpStatus = answer })).StatusCode);
+                Assert.Equal("queued", (await JobAsync()).State);
+                await api.RunJobsAsync();
+                Assert.Equal(("complete", answer == "unknown" ? null : answer, 1), await JobAsync());
+                Assert.Equal(verdict, Status(Assert.Single(await RowsAsync(client, location))));
+                var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+                Assert.Equal(estimates, line.GetProperty("requested").GetProperty("estimates").GetArrayLength());
+            }
+
+            // The same answer again changes nothing, and the data stays the job's own.
+            Assert.Equal(HttpStatusCode.OK, (await AnswerAsync(client, new { qpStatus = "unknown" })).StatusCode);
+            Assert.Equal("complete", (await JobAsync()).State);
+            Assert.Equal(bundle, (await (await client.Get(location)).JsonAsync()).GetProperty("bundleId").GetString());
+
+            foreach (var wrong in new object[] { new { qpStatus = "yes" }, new { qpStatus = "qp", priceAll = true } })
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, (await AnswerAsync(client, wrong)).StatusCode);
+            }
+
+            Assert.Equal(HttpStatusCode.NotFound, (await AnswerAsync(api.As("owner-reconcile-other"), new { qpStatus = "qp" })).StatusCode);
+            await using var connection = await api.Database.Source.OpenConnectionAsync(Cancel);
+            await using var running = connection.CreateCommand();
+            running.CommandText = "UPDATE job.job SET state = 'running', lease_expires = now() + interval '1 hour' WHERE id = @id";
+            running.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
+            Assert.Equal(1, await running.ExecuteNonQueryAsync(Cancel));
+            Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(client, new { qpStatus = "qp" })).StatusCode);
+            Assert.Null((await JobAsync()).Status);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(new Uri(location, UriKind.Relative), Cancel)).StatusCode);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     [Fact]
     [Trait("Req", "ADJ-10")]
     public async Task An_unknown_word_for_the_qualifying_status_is_refused()

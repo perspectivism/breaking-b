@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
+import { Patience } from '../api/patience';
 import {
   DescriptionPreference,
   descriptionSource,
@@ -174,6 +175,7 @@ function inDialog(event: KeyboardEvent): boolean {
 })
 export class WorksheetPage {
   private readonly api = inject(Api);
+  protected readonly patience = inject(Patience);
   protected readonly store = inject(WorksheetStore);
   protected readonly rates = inject(LineRates);
   protected readonly dollars = dollars;

@@ -199,15 +199,16 @@ public static class CsvClaims
     }
 
     // The worksheet's import reads an amount the same way (worksheet/model.ts, money).
-    private static string Amount(string text)
+    private static string Amount(string text) => Plain(text.TrimStart('$').Trim());
+
+    private static string Plain(string text)
     {
-        var amount = text.TrimStart('$').Trim();
         // Commas go only where they group thousands: 12,50 is not 1250.
-        amount = Grouped.IsMatch(amount) ? amount.Replace(",", string.Empty, StringComparison.Ordinal) : amount;
-        return amount.Length < 2 ? amount
-            : amount[0] == '.' ? $"0{amount}"
-            : amount[^1] == '.' ? amount[..^1]
-            : amount;
+        var number = Grouped.IsMatch(text) ? text.Replace(",", string.Empty, StringComparison.Ordinal) : text;
+        return number.Length < 2 ? number
+            : number[0] == '.' ? $"0{number}"
+            : number[^1] == '.' ? number[..^1]
+            : number;
     }
 
     private static readonly Regex Grouped = new(@"^[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]*)?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
@@ -243,7 +244,7 @@ public static class CsvClaims
             string Cell(Column column) => cells.FirstOrDefault(c => c.Column == column).Value ?? string.Empty;
             var code = Cell(Column.Code).ToUpperInvariant();
             var modifiers = cells.Where(c => c.Column == Column.Modifier).SelectMany(c => c.Value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)).Select(m => m.ToUpperInvariant()).ToList();
-            var units = Cell(Column.Units);
+            var units = Plain(Cell(Column.Units));
             var charge = Amount(Cell(Column.Charge));
             var zip = Cell(Column.Zip);
             var state = Cell(Column.State).ToUpperInvariant();

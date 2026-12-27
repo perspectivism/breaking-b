@@ -68,6 +68,8 @@ export class App {
   private readonly leaving = inject(Leaving);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
+  private dragging?: ReturnType<typeof setTimeout>;
+
   /**
    * A file let go beside the box that takes it does nothing: the browser would open it in place of the page, and lose what
    * was entered there (WS-07). A file field takes a drop itself.
@@ -75,6 +77,15 @@ export class App {
   protected missed(event: DragEvent): void {
     const files = event.dataTransfer?.types.includes('Files') ? event.dataTransfer : null;
     const field = event.target instanceof Element && event.target.closest('input[type="file"]');
+    // The boxes that take files light up while some are dragged over the page: the browser says so several times a second,
+    // and nothing once they leave it.
+    if (files) {
+      clearTimeout(this.dragging);
+      document.body.classList.toggle('dragging-files', event.type === 'dragover');
+      this.dragging = setTimeout(() => {
+        document.body.classList.remove('dragging-files');
+      }, 500);
+    }
     if (files && !event.defaultPrevented && !field) {
       event.preventDefault();
       files.dropEffect = 'none';

@@ -29,6 +29,12 @@ export function carriesFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes('Files') ?? false;
 }
 
+/** Whether what is dragged left the box: moving over something in it is still over it. */
+export function leftBox(event: DragEvent): boolean {
+  const box = event.currentTarget as Element;
+  return !(event.relatedTarget instanceof Node && box.contains(event.relatedTarget));
+}
+
 /** The files let go on a box, and what to say of a folder among them: the browser gives it as a file that cannot be read. */
 export function droppedFiles(data: Pick<DataTransfer, 'items' | 'files'> | null): {
   readonly files: File[];
@@ -102,3 +108,10 @@ export function namedProblem(detail: string, names: readonly string[]): string {
   const name = names.at(numbered ? Number(numbered[1]) - 1 : 0);
   return name === undefined ? detail : `${name}: ${numbered?.[2] ?? detail}`;
 }
+
+/** The answers to whether a job's clinicians are qualifying APM participants (ADJ-10), as the server takes them. */
+export const qualifyingChoices = [
+  { value: '', name: 'Not known' },
+  { value: 'qp', name: 'Yes, all of them' },
+  { value: 'notQp', name: 'No, none of them' },
+] as const;

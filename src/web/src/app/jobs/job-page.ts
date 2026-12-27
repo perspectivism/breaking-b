@@ -26,7 +26,7 @@ import { rentalMonth, type RentalMonth } from '../shared/rental-month';
 import { Status } from '../shared/status';
 import { Typed } from '../shared/typed';
 import { when } from '../shared/when';
-import { holds, matches, money } from '../worksheet/model';
+import { holds, matches, money, plain } from '../worksheet/model';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { Reconciliation } from './reconciliation';
 import { type Download, JobsApi, type ResultFilter, resultsPage } from './jobs-api';
@@ -87,6 +87,7 @@ export function cellProblem(field: CellField, text: string): string | null {
         : inputShapes.modifier.message;
     }
     case 'units':
+      return blank || holds(inputShapes.units, plain(text)) ? null : inputShapes.units.message;
     case 'rentalMonth':
     case 'patients':
       return blank || holds(inputShapes[field], text) ? null : inputShapes[field].message;
@@ -203,6 +204,7 @@ export class JobPage implements OnInit {
     'provisional',
     'denied',
     'noAllowedAmount',
+    'paidAtCost',
     'unavailable',
   ] as const;
   protected readonly dollars = dollars;
@@ -532,7 +534,7 @@ export class JobPage implements OnInit {
                 .split(/[\s,]+/)
                 .filter((m) => m !== '')
                 .map((m) => m.toUpperCase()),
-              units: text(l.units),
+              units: text(plain(l.units)),
               dateOfService: text(l.dateOfService),
               zip: text(l.zip),
               state: text(l.state)?.toUpperCase() ?? null,

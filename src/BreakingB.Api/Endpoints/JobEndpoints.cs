@@ -76,7 +76,7 @@ public static class JobEndpoints
         jobs.MapPatch("/{id:guid}", ReviewAsync).Produces<JobBody>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Save review edits, or price all")
-            .WithDescription("While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now.");
+            .WithDescription("While the job is in review: each edited field keeps the value first read, and the line is checked again. priceAll queues the job with the data in use now. qpStatus is sent alone, also once the job is priced: it is then priced again with the same data, and its payments are compared again.");
         jobs.MapDelete("/{id:guid}", DeleteAsync).ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Delete job: its inputs and results go at once, and pricing stops");
         jobs.MapGet("/{id:guid}/claims", ClaimsAsync).Produces<JobClaimsBody>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
@@ -306,9 +306,51 @@ public static class JobEndpoints
         return TypedResults.Ok(JobBody.Of(job));
     }
 
+    // Whether the claims' clinicians are qualifying APM participants (ADJ-10): neither file says it, and it is often known, or
+    // asked for, only once the payment is there.
+    private static async Task<IResult> AnswerAsync(Guid id, JobReviewBody body, HttpContext context, NpgsqlDataSource database, TimeProvider clock)
+    {
+        if (body.QpStatus is not ("unknown" or "qp" or "notQp") || body.Claims is { Count: > 0 } || body.PriceAll == true)
+        {
+            return Problems.Invalid([new FieldError("qpStatus", "Enter unknown, qp or notQp, without claims or priceAll.")]);
+        }
+
+        var caller = Caller.From(context.User);
+        await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
+        if (await JobStore.FindAsync(connection, id, caller.Id, clock.GetUtcNow()) is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var saved = await JobStore.AnswerAsync(connection, id, caller.Id, body.QpStatus == "unknown" ? null : body.QpStatus, clock.GetUtcNow());
+        if (await JobStore.FindAsync(connection, id, caller.Id, clock.GetUtcNow()) is not { } job)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!saved)
+        {
+            return TypedResults.Problem(
+                title: "The answer was not saved", detail: job.State is "validating" or "running" ? "The job is being priced. Try again once it is complete." : "This job has no prices, so there is nothing to answer for.",
+                statusCode: StatusCodes.Status409Conflict, type: "/problems/job-not-complete");
+        }
+
+        if (job.State == "queued")
+        {
+            context.Response.Headers.RetryAfter = "5";
+        }
+
+        return TypedResults.Ok(JobBody.Of(job));
+    }
+
     private static async Task<IResult> ReviewAsync(
         Guid id, JobReviewBody body, HttpContext context, NpgsqlDataSource database, PricingService pricing, InstanceGates gates, Snapshots snapshots, TimeProvider clock)
     {
+        if (body.QpStatus is not null)
+        {
+            return await AnswerAsync(id, body, context, database, clock);
+        }
+
         if (body.PriceAll == true)
         {
             snapshots.RequireLoaded();
@@ -539,7 +581,7 @@ public static class JobEndpoints
         [FromQuery][Description("priced, provisional or unavailable.")] string? status,
         [FromQuery][Description("Only flagged lines, or only lines not flagged.")] bool? flagged,
         [FromQuery][Description("Only lines with this reason code.")] string? reason,
-        [FromQuery][Description("Only lines that came to this: priced, provisional, denied, noAllowedAmount or unavailable, as the summary counts them.")] string? outcome)
+        [FromQuery][Description("Only lines that came to this: priced, provisional, denied, noAllowedAmount, paidAtCost or unavailable, as the summary counts them.")] string? outcome)
     {
         if (count is < 1 or > MostPerPage)
         {
@@ -565,7 +607,7 @@ public static class JobEndpoints
             return Problems.Invalid([new FieldError(status is null ? "reason" : "status", "Use a status or reason code this API returns.")]);
         }
 
-        if (outcome is not (null or "priced" or "provisional" or "denied" or "noAllowedAmount" or "unavailable"))
+        if (outcome is not (null or "priced" or "provisional" or "denied" or "noAllowedAmount" or "paidAtCost" or "unavailable"))
         {
             return Problems.Invalid([new FieldError("outcome", "Use an outcome the summary returns.")]);
         }
@@ -669,7 +711,7 @@ public sealed record JobBody(
     [property: Description("csv, 837p or 837i.")] string Format,
     [property: Description("validating, rejected, review, queued, running, complete or failed.")] string State,
     [property: Description("Whether lines are priced as of a reference date when their own date cannot be (ENG-12).")] bool Provisional,
-    [property: Description("Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known.")] string? QpStatus,
+    [property: Description("Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload or a later answer said, or null when it is not known.")] string? QpStatus,
     [property: Description("The data every line is priced with, pinned when the job is queued (ING-19).")] string? BundleId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? QueuedAt,
@@ -719,7 +761,8 @@ public sealed record JobHealthBody(IReadOnlyList<JobBody> Jobs);
 /// <summary>Review edits and the choice to price (BULK-01, EXP-09).</summary>
 public sealed record JobReviewBody(
     [property: Description("Claims to change, each with the lines whose fields replace the stored ones.")] IReadOnlyList<JobClaimEdit>? Claims,
-    [property: Description("Queue the job after the edits are saved.")] bool? PriceAll);
+    [property: Description("Queue the job after the edits are saved.")] bool? PriceAll,
+    [property: Description("Whether the clinicians of all the job's claims are qualifying Alternative Payment Model (APM) participants (ADJ-10): unknown, qp or notQp. Sent without the others.")] string? QpStatus = null);
 
 public sealed record JobClaimEdit(int Claim, IReadOnlyList<JobLineEdit> Lines);
 

@@ -182,7 +182,9 @@ internal static class CodingEdits
 
     private static void Record(Draft draft, Outcome outcome)
     {
-        draft.Check(new CheckResult(outcome.Rule, outcome.Status, outcome.Reasons, outcome.Unevaluated ? Draft.AfterFee : []) { Findings = outcome.Findings });
+        // How to bill for the units is no help on a line Medicare pays nothing for.
+        IReadOnlyList<Finding> findings = draft.PaysNothing is null ? outcome.Findings : [.. outcome.Findings.Where(f => f.Reason.Code != ReasonCodes.MueDaysNeeded)];
+        draft.Check(new CheckResult(outcome.Rule, outcome.Status, outcome.Reasons, outcome.Unevaluated ? Draft.AfterFee : []) { Findings = findings });
         if (outcome.Unevaluated)
         {
             draft.BeforeEdits.Add(outcome.Name);
@@ -350,13 +352,15 @@ internal static class CodingEdits
                 : null;
         // A line for a range of dates: its units are divided by the days it covers, to the nearest whole number, and then
         // compared (NCCI Policy Manual, chapter I, section V). A DME MAC takes nutrition, test strips and lancets only with
-        // such a range, so above the limit without one the claim lacks it, and nothing is denied.
-        var spans = setting == EditSetting.Supplier && EquipmentSystem.CoversDays(line.Line.Code);
+        // such a range, so above the limit without one the claim lacks it, and nothing is denied. A limit of none is one for
+        // any number of days.
+        var spans = limit.Units > 0 && setting == EditSetting.Supplier && EquipmentSystem.CoversDays(line.Line.Code);
         Outcome Denies(Reason finding, IReadOnlyList<LineContext> counted) =>
             new(Units, name, status, prior, [new Finding(finding, [.. counted.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
-        Reason OverDays() => new(ReasonCodes.MueDaysDenied, [.. details, ("units", Number(line.Units)), ("days", line.Line.Days is 1 or null ? "1 day" : string.Create(CultureInfo.InvariantCulture, $"{line.Line.Days} days"))]);
+        static (string, string)[] Over(decimal units) => [("units", Number(units)), ("counted", units == 1 ? "1 unit" : $"{Number(units)} units"), ("are", units == 1 ? "is" : "are")];
+        Reason OverDays() => new(ReasonCodes.MueDaysDenied, [.. details, .. Over(line.Units), ("days", line.Line.Days is 1 or null ? "1 day" : string.Create(CultureInfo.InvariantCulture, $"{line.Line.Days} days"))]);
         Outcome? LacksRange(decimal units, IReadOnlyList<LineContext> counted) =>
-            spans && limit.Units > 0 && counted.Any(l => l.Line.Days is null)
+            spans && counted.Any(l => l.Line.Days is null)
                 ? new Outcome(
                     Units,
                     name,
@@ -381,7 +385,7 @@ internal static class CodingEdits
                 return sides;
             }
 
-            return Denies(spans || line.Line.Days > 1 ? OverDays() : new Reason(ReasonCodes.MueLineDenied, [.. details, ("units", Number(line.Units))]), [line]);
+            return Denies(spans || line.Line.Days > 1 ? OverDays() : new Reason(ReasonCodes.MueLineDenied, [.. details, .. Over(line.Units)]), [line]);
         }
 
         // Per date of service: the units of every line with the code that day, from this request and, in an uploaded
@@ -395,7 +399,7 @@ internal static class CodingEdits
             .ToList();
         var own = same.Sum(l => PerDay(l.Units, l.Line.Days));
         var total = own + linked.Sum(l => PerDay(l.Units, l.Days));
-        (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", Reason.Lines(same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
+        (string, string)[] Day(decimal units) => [.. details, .. Over(units), ("lines", Reason.Lines(same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
         var day = Day(total);
         Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
         if (BothSides(own, same) is { } both)
