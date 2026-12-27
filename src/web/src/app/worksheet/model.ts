@@ -619,14 +619,17 @@ export function inSetting(
 
 /**
  * The setting a typed rate is for: only the physician fee schedule's rates have one, and an ambulatory surgical
- * center or a hospital outpatient department takes its facility rate [ENG-13].
+ * center or a hospital takes its facility rate [ENG-13].
  */
 function rateSetting(system: string, setting: string): string | undefined {
   if (system !== 'physician-fee-schedule' || setting === '') {
     return undefined;
   }
-  return hasArea(setting) ? 'facility' : setting;
+  return hasArea(setting) || setting === criticalAccess ? 'facility' : setting;
 }
+
+/** The setting of a critical access hospital that bills for its clinicians, Medicare's Method II (PS-01). */
+export const criticalAccess = 'criticalAccessHospital';
 
 /** The settings whose facility is paid by its area's wage index: an ASC, and a hospital outpatient department without its CCN. */
 export function hasArea(setting: string): boolean {

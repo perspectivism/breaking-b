@@ -46,6 +46,8 @@ public sealed class QueryPlanTests : IAsyncLifetime
               SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', '', 'x', 1, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.rate_dme_mail_order (release_id, service_dates, code, modifier, modifier_2, modifier_3, fee, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', '', 1, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.rate_dme_nutrition (release_id, service_dates, code, modifier, modifier_2, state, fee, rural, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', 'XX', 1, 'no', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.hpsa_zip (release_id, service_dates, state, zip, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.zip_plus_four (release_id, service_dates, state, zip, plus_four, contractor, locality, area, not_applicable, artifact_id, source_member, source_row)
@@ -67,6 +69,7 @@ public sealed class QueryPlanTests : IAsyncLifetime
     [InlineData("SELECT * FROM ref.rate_dme WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_dme_area WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_dme_mail_order WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.rate_dme_nutrition WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_drug WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.zip_locality WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.zip_plus_four WHERE release_id = $release")]

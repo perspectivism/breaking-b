@@ -367,14 +367,16 @@ public static class JobEndpoints
                     l.Fields with
                     {
                         CountsMinutes = stored.Fields.CountsMinutes,
+                        Days = stored.Fields.Days,
                         PlaceOfService = stored.Fields.PlaceOfService,
                         ProviderType = stored.Fields.ProviderType,
                         Setting = JobLines.SettingOf(stored.Fields, l.Fields),
-                        Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn,
+                        PaidAtCost = stored.Fields.PaidAtCost,
+                        Ccn = stored.Fields.Setting == Engine.OppsSystem.Setting ? l.Fields.Ccn : null,
                     },
                     stored.Restriction,
                     stored.Places)
-                : new ReadLine(l.Line, l.Fields with { CountsMinutes = null, ProviderType = null, Setting = null, Ccn = null })).ToList();
+                : new ReadLine(l.Line, l.Fields with { CountsMinutes = null, Days = null, ProviderType = null, Setting = null, PaidAtCost = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
@@ -466,7 +468,7 @@ public static class JobEndpoints
         var size = count ?? MostClaimsPerPage;
         var rows = await JobStore.InputsAsync(connection, id, Math.Max(after ?? 0, 0), size + 1, flagged == true);
         var (claims, more) = Page(rows.GroupBy(r => r.Claim).Select(g => new JobClaimBody(
-            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction ?? (JobLines.KeepsOut(r.Flag) ? r.Flag : null)))])).ToList(), size);
+            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction ?? (JobLines.KeepsOut(r.Flag) ? r.Flag : r.Fields.PaidAtCost == true ? JobLines.HospitalsOwn : null)))])).ToList(), size);
         return TypedResults.Ok(new JobClaimsBody(claims, more ? claims[^1].Claim : null));
     }
 

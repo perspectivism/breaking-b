@@ -120,6 +120,7 @@ public static class ReasonCodes
     public const string ContractorDependent = "contractor_dependent";
     public const string ContractorOppsCap = "contractor_opps_cap";
     public const string ContractorPriced = "contractor_priced";
+    public const string CostBased = "cost_based";
     public const string CostReportPayments = "cost_report_payments";
     public const string CptContentDisabled = "cpt_content_disabled";
     public const string DeductibleNotTheSame = "deductible_not_the_same";
@@ -187,6 +188,9 @@ public static class ReasonCodes
     public const string MueDayDeniedWithClaims = "mue_day_denied_with_claims";
     public const string MueDayLinked = "mue_day_linked";
     public const string MueDayLinkedUndetermined = "mue_day_linked_undetermined";
+    public const string MueDaysDenied = "mue_days_denied";
+    public const string MueDaysNeeded = "mue_days_needed";
+    public const string MueLimitDays = "mue_limit_days";
     public const string MueLimitDay = "mue_limit_day";
     public const string MueLimitDayClinical = "mue_limit_day_clinical";
     public const string MueLimitLine = "mue_limit_line";

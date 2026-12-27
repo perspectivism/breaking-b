@@ -23,6 +23,8 @@ public sealed class EquipmentTests
     private const string Stimulator = "E0720";
     private const string Ventilator = "E0465";
     private const string KneeMotion = "E0935";
+    private const string Formula = "B4150";
+    private const string Pump = "B9002";
 
     // In state XX: plain, rural, in a former bidding area, and both. In state GG, for which there are no amounts.
     private static readonly string Plain = Zip(1);
@@ -61,7 +63,10 @@ public sealed class EquipmentTests
         // Synthetic: CMS publishes no QG row; this one tests that a published flow amount is not adjusted again.
         Item("E0424", "QG RR", "OX", 125),
         .. Chairs.Select(c => Item(c, "RR", "CR", 150)),
-        Item("B4150", string.Empty, "PEN", 1, area: 1),
+        Item(Formula, string.Empty, "PE", 1.20m, 1.50m),
+        Item(Pump, "NU", "PE", 1000),
+        Item(Pump, "RR", "PE", 90, 110),
+        Item("E0776", "NU BA", "PE", 130),
         Item(Strips, "NU", "SU", 3),
         Item(Strips, "KL NU", "SU", null, mail: 2),
         Item(Lens, string.Empty, "IL", 105, same: true),
@@ -76,7 +81,7 @@ public sealed class EquipmentTests
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
             Rates.Items.Keys.Append("E1399").Append("E0170").Append("B9998").Append("J0120").Select(c => Code(c, pricing: c is "E1399" or "B9998" ? "46" : c == "J0120" ? "51" : null)),
-            new[] { "KF", "KH", "KI", "KJ", "KL", "KU", "KX", "MS", "NU", "QA", "QE", "QF", "QG", "QR", "RR", "UE" }.Select(m => Code(m))))),
+            new[] { "BA", "BO", "KF", "KH", "KI", "KJ", "KL", "KU", "KX", "MS", "NU", "QA", "QE", "QF", "QG", "QR", "RR", "UE" }.Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             new[] { (Plain, "XX"), (RuralZip, "XX"), (AreaZip, "XX"), (BothZip, "XX"), (Elsewhere, "GG") }.Select((z, i) => (z.Item1, new Place(z.Item2, "0", "0", string.Empty), false, Row("zip_locality", i + 1))), []))),
         Equipment = Dataset("dmepos", Release(new EquipmentRelease(
@@ -251,11 +256,96 @@ public sealed class EquipmentTests
     [InlineData("E0112", ReasonCodes.NoAmountPublished)]
     public void Missing_amount_is_never_zero(string code, string reason) => Assert.Equal(reason, Fee(Item(code, "NU")));
 
+    // 42 CFR 414.105: enteral items are paid by state, with rural amounts, as other equipment is.
     [Theory]
+    [Trait("Req", "PS-01")]
     [Trait("Rule", "dmepos.nutrition")]
-    [InlineData(1)]
-    [InlineData(3)]
-    public void Nutrition_is_not_priced(int zip) => Assert.Equal(ReasonCodes.NotImplementedInRelease, Fee(Item("B4150") with { Zip = Zip(zip) }));
+    [InlineData(Formula, "", 1, "36.00")]
+    [InlineData(Formula, "", 2, "45.00")]
+    [InlineData(Pump, "NU", 1, "30000.00")]
+    [InlineData("E0776", "NU BA", 1, "3900.00")]
+    public void Nutrition_is_priced_by_state(string code, string modifiers, int zip, string expected) =>
+        Assert.Equal(expected, Fee(Item(code, modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries)) with { Zip = Zip(zip), Units = 30 }));
+
+    // Chapter 20, 30.7.1: a pump's rent is paid for 15 months. Each month pays the same.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "dmepos.nutrition")]
+    [InlineData(null, "", 1, "90.00")]
+    [InlineData(1, "", 1, "90.00")]
+    [InlineData(4, "", 1, "90.00")]
+    [InlineData(15, "", 1, "90.00")]
+    [InlineData(16, "", 1, ReasonCodes.RentalEnded)]
+    [InlineData(null, "KH", 1, "90.00")]
+    [InlineData(null, "KJ", 1, "90.00")]
+    [InlineData(2, "KJ", 1, "90.00")]
+    [InlineData(16, "KJ", 1, ReasonCodes.RentalEnded)]
+    [InlineData(16, "KH", 1, ReasonCodes.InputInvalid)]
+    [InlineData(null, "KH KJ", 1, ReasonCodes.ModifiersConflict)]
+    [InlineData(null, "", 3, "270.00")]
+    [InlineData(14, "", 2, "180.00")]
+    [InlineData(14, "", 3, ReasonCodes.InputInvalid)]
+    public void A_pump_is_rented_for_at_most_fifteen_months(int? month, string modifiers, int units, string expected)
+    {
+        var estimate = Estimate(Item(Pump, ["RR", .. modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries)]) with { RentalMonth = month, Units = units });
+        Assert.Equal(expected, estimate.Show()[1]);
+        Assert.DoesNotContain(ReasonCodes.FirstRentalMonths, estimate.Facts.Labels.Codes());
+        Assert.Equal(ReasonCodes.RequiresClaimHistory, Assert.Single(Check(estimate, "dmepos.rental-history").Reasons).Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Rule", "dmepos.nutrition")]
+    public void A_pumps_rental_month_is_asked_for_and_not_required()
+    {
+        var month = PricingEngine.Standard.Inputs(Item(Pump, "RR"), World).Inputs.Single(i => i.Input == "rentalMonth");
+        Assert.Equal((false, "dmepos.nutrition"), (month.Required, month.Rule));
+        Assert.DoesNotContain(PricingEngine.Standard.Inputs(Item(Pump, "NU"), World).Inputs, i => i.Input == "rentalMonth");
+    }
+
+    // Policy article A58833: nutrition taken by mouth "will be denied non-covered, no benefit", and modifier BO says it was.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "dmepos.nutrition")]
+    public void Nutrition_taken_by_mouth_is_not_paid()
+    {
+        var estimate = Estimate(Item(Formula, "BO"));
+        Assert.Equal([ReasonCodes.MedicareDoesNotPay, "0.00"], [estimate.Show()[1], estimate.Show()[2]]);
+        Assert.Equal(CheckStatus.Checked, Check(estimate, "dmepos.modifiers").Status);
+    }
+
+    // CMS publishes these fees in some of a year's releases: with none loaded, the estimate says which data is missing.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "dmepos.nutrition")]
+    public void Without_the_years_fees_for_nutrition_the_line_says_so()
+    {
+        var code = "B4149";
+        LineEstimate Without(params (string Code, string Key, EquipmentPrices Prices)[] items) => Estimate(Item(code), World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([Code(code, pricing: "39")], [Code("NU")]))),
+            Equipment = Dataset("dmepos", Release(new EquipmentRelease(Build(items), World.Equipment.Releases[0].Data.Areas))),
+        });
+        var reason = Without(Item(Cane, "NU", "IN", 10)).Amounts[AmountKind.FeeSchedule].Reason!;
+        Assert.Equal(ReasonCodes.NoDataForDate, reason.Code);
+        Assert.Contains("parenteral and enteral nutrition", reason.Text, StringComparison.Ordinal);
+    }
+
+    // The fees set in January serve the year's later releases, and the estimate cites the release they were published in.
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Rule", "dmepos.nutrition")]
+    public void A_fee_from_an_earlier_release_of_the_year_cites_that_release()
+    {
+        var january = new LoadedRelease(Guid.NewGuid(), "January release", [Span("2026-01-01", "2026-04-01")]);
+        var (_, key, prices) = Item(Formula, string.Empty, "PE", 1.20m);
+        var carried = new EquipmentPrices { Category = "PE", States = prices.States.Values.Select(p => p with { PublishedIn = january }).ToFrozenDictionary(p => p.Area), Areas = prices.Areas };
+        var estimate = Estimate(Item(Formula), World with { Equipment = Dataset("dmepos", Release(new EquipmentRelease(Build((Formula, key, carried)), World.Equipment.Releases[0].Data.Areas), Span("2026-07-01", "2026-10-01"))) });
+        Assert.Equal("1.20", estimate.Show()[0]);
+        var source = Assert.IsType<RowSource>(estimate.Trace[0].Inputs[0].Source);
+        Assert.Equal(("January release", On("2026-01-01")), (source.ReleaseName, source.Effective!.Value.From));
+        Assert.Equal("January release", estimate.Facts.RateSource!.Release);
+    }
 
     [Fact]
     [Trait("Req", "PS-03")]
@@ -895,7 +985,8 @@ public sealed class EquipmentTests
         Assert.Equal("The supplied rate was not used: Modifiers NU (new) and UE (used) cannot be used together. Keep only the one that applies.", Priced(Item("E1399", "NU", "UE")).RefusedRates["1"].Text);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "NU", "KJ")).RefusedRates["1"].Code);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "MS")).RefusedRates["1"].Code);
-        Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("B9998")).RefusedRates["1"].Code);
+        Assert.Equal("40.00", Priced(Item("B9998")).Supplied.Estimate().Show()[0]);
+        Assert.Equal(ReasonCodes.MedicareDoesNotPay, Priced(Item("B9998", "BO")).Supplied.Estimate().Show()[1]);
 
         // Whether the rental of an item without a category is capped is unknown.
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "RR")).RefusedRates["1"].Code);

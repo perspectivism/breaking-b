@@ -4,6 +4,7 @@ import { emptyWorksheet } from '../worksheet/model';
 import {
   affectsText,
   attention,
+  addition,
   bars,
   calculation,
   cents,
@@ -373,6 +374,28 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(low?.exceeds).toBe(false);
   });
 
+  it('shows what a critical access hospital is paid for a clinician, which is more than Medicare allows [PS-01]', () => {
+    const visit = line('1', [reduction('0.83', null)]);
+    visit.input.setting = 'criticalAccessHospital';
+    const totals = [
+      total('allowed', available('45.00')),
+      total('medicarePayment', available('40.57')),
+      total('patientResponsibility', available('9.00')),
+    ];
+    const found = claimTotal([visit], totals);
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$40.57'],
+      ['Federal cut', '$0.83'],
+      ['Patient pays', '$9.00'],
+    ]);
+    expect([found?.raised, found?.exceeds]).toEqual([true, true]);
+    const [group] = groups([visit], totals);
+    expect(bars(group)).toEqual([]);
+    expect(addition(group)).toContain('15 percent more');
+    visit.input.setting = 'facility';
+    expect(addition(group)).toBe('');
+  });
+
   it('keeps the federal cut of a line that is assigned on a claim that is not [ADJ-02]', () => {
     const visit = line('1', [reduction('0.91', null)]);
     visit.estimates[0].facts.defaults = [{ reason: 'limiting_charge', text: 'Not assigned.' }];
@@ -545,6 +568,7 @@ describe('The estimated total of a claim (WS-09)', () => {
       // Another modifier can change it, but it is Medicare that publishes no amount.
       without('8', 'modifiers_not_published', entry),
       label(unavailable('9', 'no_data_for_date'), true),
+      without('10', 'cost_based'),
     ];
     const totals = [totalOf(system, '100.00', ['1'])];
     const [claim] = claims(lines, totals);
@@ -558,11 +582,12 @@ describe('The estimated total of a claim (WS-09)', () => {
       'Not paid',
       'No published rate',
       'Not covered',
+      'Paid at cost',
     ]);
     const total = claimTotal(lines, totals);
     expect(total && withoutText(total)).toBe(
       'Without lines 2 and 9: not covered. Without line 3: no amount. Without line 4: needs a ZIP code. ' +
-        'Without line 5: prices not loaded. Without lines 6 and 8: no published rate. Without line 7: not paid',
+        'Without line 5: prices not loaded. Without lines 6 and 8: no published rate. Without line 7: not paid. Without line 10: paid at cost',
     );
     expect(withoutText({ without: [] })).toBe('');
     // What is missing is named; what is there but wrong is to be checked, not entered.

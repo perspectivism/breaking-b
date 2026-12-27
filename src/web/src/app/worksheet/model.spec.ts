@@ -1,5 +1,6 @@
 import {
   type Worksheet,
+  criticalAccess,
   duplicateLine,
   emptyWorksheet,
   inSetting,
@@ -282,6 +283,10 @@ describe('The request', () => {
     const physician = { ...rated, rateSystem: 'physician-fee-schedule' };
     expect(
       request({ ...sheet(physician), setting: 'asc' }).body.lines?.[0].suppliedRate?.setting,
+    ).toBe('facility');
+    expect(
+      request({ ...sheet(physician), setting: criticalAccess }).body.lines?.[0].suppliedRate
+        ?.setting,
     ).toBe('facility');
     expect(
       request({ ...sheet(physician), setting: 'nonFacility' }).body.lines?.[0].suppliedRate

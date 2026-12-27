@@ -29,6 +29,7 @@ import {
   amountText,
   attention,
   type Attention,
+  addition,
   bars,
   type Claim,
   claims,
@@ -53,6 +54,7 @@ import {
   reduces,
   sharedLabels,
   scenarioName,
+  paidAtCost,
   shownValue,
   systemName,
   totalKinds,
@@ -110,7 +112,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         @for (label of leftOut(); track label) {
           <app-status kind="caution">{{ label }}</app-status>
         } @empty {
-          {{ leftOutText() }}
+          @if (totaled()) {
+            {{ leftOutText() }}
+          }
         }
         @for (line of unpriced(); track line.id) {
           <button type="button" class="link" (click)="showUnpriced(line.id)">
@@ -464,6 +468,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             </section>
           }
+          @if (addition(group); as text) {
+            <p class="hint">{{ text }}</p>
+          }
           <!-- What place the amounts are for stays in view: a national amount is not the local one (WS-01). -->
           @if (without.length === 0) {
             <p class="hint">{{ f.geography.join('. ') }}.</p>
@@ -541,7 +548,10 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
           Line {{ line.id }} <span class="code">{{ line.input.code }}</span>
         </h3>
         <p>
-          <app-status kind="muted">Estimate unavailable</app-status> {{ line.unavailable?.text }}
+          <app-status kind="muted">{{
+            paidAtCost(line) ? 'Paid at cost' : 'Estimate unavailable'
+          }}</app-status>
+          {{ line.unavailable?.text }}
         </p>
         <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
         @for (r of refused(); track r.line) {
@@ -598,6 +608,7 @@ export class EstimateSet {
   protected readonly affectsText = affectsText;
   protected readonly attention = attention;
   protected readonly lacking = lacking;
+  protected readonly addition = addition;
   protected readonly bars = bars;
   protected readonly facts = facts;
   protected readonly deductibleFirst = deductibleFirst;
@@ -614,8 +625,16 @@ export class EstimateSet {
   protected readonly partial = partial;
   protected readonly hospitalPaidText = hospitalPaidText;
   protected readonly shownValue = shownValue;
+  protected readonly paidAtCost = paidAtCost;
   protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
+  /** Whether there is a total for a line to be left out of. */
+  protected readonly totaled = computed(() =>
+    this.groups().some((g) => {
+      const total = g.totals.get('allowed');
+      return !!total && shownValue(total).status === 'available';
+    }),
+  );
   protected readonly unpriced = computed(() =>
     this.lines().filter((l) => l.estimates.length === 0),
   );

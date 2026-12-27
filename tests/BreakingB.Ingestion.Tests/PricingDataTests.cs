@@ -67,6 +67,32 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.NotNull((await CurrentAsync()).Equipment.On(Day)!.Data.Areas.Rural("ZIPCD"));
     }
 
+    // CMS sets the fees for nutrition each January, in a file only some releases of the year have (42 CFR 414.102).
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "PS-01")]
+    [Trait("Rule", "dmepos.nutrition")]
+    public async Task Fees_for_nutrition_serve_the_later_releases_of_their_year()
+    {
+        _bench.Cms.File("/files/zip/b.zip", LocationTests.EquipmentOf("APR2026", 2));
+        _bench.Cms.File("/files/zip/c.zip", LocationTests.EquipmentOf("JUL2026", 3, "2026~B4150~  ~  ~000001.50~XX     ~000001.20     ~R~Made up", "2026~B4150~BO~  ~000000.00~YY     ~000001.10     ~ ~Made up"));
+        _bench.Cms.File("/files/zip/a.zip", LocationTests.EquipmentOf("JAN2027", 1));
+        _bench.Cms.Links(LocationTests.EquipmentPage, ("DME27", "/files/zip/a.zip"), ("DME26-D", "/files/zip/d.zip"), ("DME26-C", "/files/zip/c.zip"), ("DME26-B", "/files/zip/b.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal(["published", "published", "published", "published"], new[] { await _bench.StatusAsync("DME26-B"), await _bench.StatusAsync("DME26-C"), await _bench.StatusAsync("DME26-D"), await _bench.StatusAsync("DME27") });
+
+        var equipment = (await CurrentAsync()).Equipment;
+        EquipmentPrice? On(int year, int month) => equipment.On(new DateOnly(year, month, 15))!.Data.Rates.Items.GetValueOrDefault("B4150")?[string.Empty].States["XX"];
+        Assert.Equal((1.20m, 1.50m, null), (On(2026, 8)!.Fee, On(2026, 8)!.RuralFee, On(2026, 8)!.PublishedIn));
+        Assert.Equal((1.20m, "DME26-C", "rate_dme_nutrition"), (On(2026, 11)!.Fee, On(2026, 11)!.PublishedIn!.Name, On(2026, 11)!.Row.File.Table));
+        Assert.Equal((EquipmentPrices.Nutrition, null), (equipment.On(Day)!.Data.Rates.Items["B4150"]["BO"].Category, equipment.On(Day)!.Data.Rates.Items["B4150"]["BO"].States["YY"].RuralFee));
+
+        // Never an earlier release of the year, nor another year.
+        Assert.Null(On(2026, 5));
+        Assert.Null(On(2027, 1));
+        Assert.False(equipment.On(new DateOnly(2027, 1, 15))!.Data.Rates.HasNutrition);
+    }
+
     [Fact]
     [Trait("Req", "CPT-10")]
     [Trait("Req", "ENG-08")]

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using Xunit;
 using static BreakingB.Engine.Tests.Synthetic;
 
@@ -39,7 +40,7 @@ public sealed class LabTests
     {
         Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere), Code(Travel, pricing: "22"), Code(FlatTravel, pricing: "22"), Code(RedCells)], new[] { "QW", "KX" }.Select(m => Code(m))))),
         Lab = Dataset("clinical-lab", Release(Lab)),
-        Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source)]),
+        Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source), .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name == Engine.Policy.LabMileageRate)]),
     }.WithEmptyEdits();
 
     // Chapter 16, 30.2: neither the deductible nor coinsurance; sequestration takes 2 percent of Medicare's payment.
@@ -182,14 +183,41 @@ public sealed class LabTests
     [Theory]
     [Trait("Req", "PS-03")]
     [Trait("Req", "PS-05")]
-    [Trait("Rule", "clinical-lab.specimen-collection")]
+    [Trait("Rule", "clinical-lab.travel-allowance")]
     [InlineData(Travel)]
     [InlineData(FlatTravel)]
-    public void The_travel_allowance_is_not_priced_and_is_not_called_the_contractors(string code)
+    public void The_travel_allowance_needs_the_patients_on_the_trip(string code)
     {
         var estimate = Estimate(Ordered(code));
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, estimate.Show()[0]);
+        Assert.Equal(["missing_input", "missing_input"], estimate.Show()[..2]);
+        Assert.Contains(estimate.Attention, a => a.NextSteps.Contains(new NextStep(NextAction.EnterInput, "patients")));
         Assert.Equal(CheckStatus.Skipped, Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.specimen-collection").Status);
+        var asked = PricingEngine.Standard.Inputs(Ordered(code), World).Inputs.Single(i => i.Input == "patients");
+        Assert.Equal((true, "clinical-lab.travel-allowance"), (asked.Required, asked.Rule));
+    }
+
+    // Chapter 16, 60.2: "the total miles x the per mile rate", or the flat rate of ten miles, divided by the patients with a
+    // collection fee, and rounded to the cent once.
+    [Theory]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "clinical-lab.travel-allowance")]
+    [InlineData(Travel, "2026-08-10", "60.5", 1, "75.63")]
+    [InlineData(Travel, "2026-08-10", "40", 3, "16.67")]
+    [InlineData(Travel, "2026-08-10", "100", 1, "125.00")]
+    [InlineData(Travel, "2026-08-10", "100.5", 1, ReasonCodes.InputInvalid)]
+    [InlineData(Travel, "2026-08-10", "10.25", 1, ReasonCodes.InputInvalid)]
+    [InlineData(Travel, "2026-03-31", "10.25", 1, "12.81")]
+    [InlineData(FlatTravel, "2026-08-10", "1", 1, "12.50")]
+    [InlineData(FlatTravel, "2026-08-10", "1", 4, "3.13")]
+    [InlineData(FlatTravel, "2027-02-01", "1", 1, ReasonCodes.NoDataForDate)]
+    public void The_travel_allowance_is_divided_among_the_patients(string code, string day, string units, int patients, string expected)
+    {
+        var line = Ordered(code) with { DateOfService = On(day), Units = decimal.Parse(units, CultureInfo.InvariantCulture), Patients = patients };
+        var estimate = Estimate(line);
+        Assert.Equal(expected, estimate.Show()[0]);
+
+        // No deductible or coinsurance, as for the tests (chapter 16, 30.2).
+        Assert.True(!decimal.TryParse(expected, CultureInfo.InvariantCulture, out _) || estimate.Show()[3] == "0.00");
     }
 
     // Chapter 16, 100.3: some Level I tests on a bill with blood products are for matching, and off the fee schedule.

@@ -64,6 +64,7 @@ public static class PricingData
         var (finalRule, finalRuleApc) = await ReadFinalRuleRatesAsync(releases, opps);
         var asc = await releases.EachAsync("asc", ReadAscAsync);
         var ascRule = await releases.EachAsync("asc-rule", ReadAscAsync);
+        var nutrition = await ReadNutritionReleasesAsync(connection, reference.Equipment.Loaded.Releases);
         var modifiers = await ReadPaymentModifiersAsync(connection);
         return new Snapshot
         {
@@ -86,7 +87,7 @@ public static class PricingData
             DentalContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"),
             TaxonomyContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"),
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
-            Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
+            Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release, nutrition.GetValueOrDefault(release)), areas[release])),
             Held = await ReadHeldAsync(connection),
             HospitalPairs = await releases.EachAsync("ncci-ptp-outpatient-hospital", ReadPairEditsAsync),
             HospitalUnitLimits = await releases.EachAsync("ncci-mue-outpatient-hospital", ReadUnitLimitsAsync),
@@ -670,7 +671,21 @@ public static class PricingData
         return new ContractorFees(rows.Select(r => (r.Contractor, r.Locality, r.Code, r.Modifier, r.Note, r.Par, r.Nonpar, r.LimitingCharge, files.Row(r.Artifact, r.Member, r.Number))));
     }
 
-    private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)
+    // The release each one's fees for parenteral and enteral nutrition are in: its own, or the newest before it that year,
+    // since CMS sets them each January and publishes them again only to correct them (42 CFR 414.102).
+    private static async Task<IReadOnlyDictionary<Guid, Engine.LoadedRelease>> ReadNutritionReleasesAsync(NpgsqlConnection connection, IReadOnlyList<Engine.LoadedRelease> releases)
+    {
+        var with = (await connection.QueryAsync<Guid>("SELECT DISTINCT release_id FROM ref.rate_dme_nutrition")).ToHashSet();
+        var published = releases.Where(r => with.Contains(r.Release)).ToList();
+        return releases
+            .Select(r => (r.Release, From: published.Where(p => First(p).Year == First(r).Year && First(p) <= First(r)).MaxBy(First)))
+            .Where(r => r.From is not null)
+            .ToDictionary(r => r.Release, r => r.From!);
+
+        static DateOnly First(Engine.LoadedRelease release) => release.Serves.Min(s => s.From);
+    }
+
+    private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release, Engine.LoadedRelease? nutrition)
     {
         var items = new Dictionary<(string Code, string Modifiers), Amounts>();
         var files = new SourceFiles("rate_dme");
@@ -679,6 +694,18 @@ public static class PricingData
             var found = Item(r);
             found.Category = r.Category;
             found.States.Add(r.Place, Price(r, files));
+        }
+
+        if (nutrition is not null)
+        {
+            files = new SourceFiles("rate_dme_nutrition");
+            var publishedIn = nutrition.Release == release ? null : nutrition;
+            foreach (var r in await ReadAsync("modifier_2 AS Modifier2, state AS Place, CASE WHEN rural = 'yes' THEN base_fee END AS RuralFee", "rate_dme_nutrition", nutrition.Release))
+            {
+                var found = Item(r);
+                found.Category = EquipmentPrices.Nutrition;
+                found.States[r.Place] = Price(r, files) with { PublishedIn = publishedIn };
+            }
         }
 
         files = new SourceFiles("rate_dme_area");
@@ -705,9 +732,9 @@ public static class PricingData
 
         static EquipmentPrice Price(Row r, SourceFiles files) => new(r.Place, r.Fee, r.RuralFee, r.GapFill, files.Row(r.Artifact, r.Member, r.Number));
 
-        Task<IEnumerable<Row>> ReadAsync(string columns, string table) => connection.QueryAsync<Row>(
+        Task<IEnumerable<Row>> ReadAsync(string columns, string table, Guid? from = null) => connection.QueryAsync<Row>(
             $"SELECT code AS Code, modifier AS Modifier, {columns}, fee AS Fee, artifact_id AS Artifact, source_member AS Member, source_row AS Number FROM ref.{table} WHERE release_id = @release",
-            new { release });
+            new { release = from ?? release });
     }
 
     private sealed class Amounts

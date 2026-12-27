@@ -300,6 +300,13 @@
       "nextSteps": ["suppliedRate"]
     },
     {
+      "code": "cost_based",
+      "text": "Medicare pays a critical access hospital 101 percent of its reasonable cost for {what}, and publishes no amount.",
+      "summary": "Medicare pays the hospital its reasonable cost, and publishes no amount.",
+      "appliesTo": ["amount", "charge", "result"],
+      "nextSteps": []
+    },
+    {
       "code": "cost_report_payments",
       "text": "Hospital {ccn} is {kind}: Medicare also pays it {what} through its cost report, which this estimate leaves out.",
       "summary": "Leaves out what Medicare pays the hospital through its cost report.",
@@ -726,6 +733,20 @@
       "nextSteps": []
     },
     {
+      "code": "mue_days_denied",
+      "text": "Medically unlikely edit: {units} units of {code} for {days} are more than the {limit} allowed a day. Medicare denies all of them, and the patient cannot be billed for them ({release}).",
+      "summary": "Units above a medically unlikely edit for each day the line covers: denied.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_days_needed",
+      "text": "Medically unlikely edit: Medicare allows {limit} of {code} a day. Give the claim line a first and a last date that cover at least {days} days, or Medicare denies all {units} units ({release}).",
+      "summary": "A supply billed for a range of dates has more units than Medicare allows for one day; not denied, since the range is not known.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
       "code": "mue_limit_day",
       "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: {rationale}.",
       "summary": "A medically unlikely edit per day, based on policy.",
@@ -736,6 +757,13 @@
       "code": "mue_limit_day_clinical",
       "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. The Medicare contractor may pay more with evidence that they were provided and medically necessary (adjudication indicator 3). CMS's rationale: {rationale}.",
       "summary": "A medically unlikely edit per day, based on clinical benchmarks.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_limit_days",
+      "text": "Up to {limit} {units} of {code} for each day the claim line covers, from its first date to its last. CMS's rationale: {rationale}.",
+      "summary": "A medically unlikely edit for each day a claim line covers.",
       "appliesTo": ["fact"],
       "nextSteps": []
     },

@@ -318,6 +318,12 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         {
             await InstitutionalAsync();
 
+            // Only the OPPS prices by the hospital; a critical access hospital's clinicians are paid by location.
+            if (claim.Lines.All(l => l.Fields.Setting != OppsSystem.Setting))
+            {
+                return claim;
+            }
+
             // One hospital bills the claim, which the OPPS prices as a whole: its lines take the one CCN every date of
             // the claim matches, or none, so review gives one (EDI-02).
             var npi = claim.Parties?.Provider;

@@ -80,6 +80,7 @@ No row of the 2026 file, or of the 2027 file for January to March, has a work GP
 - **Modifiers.** One payment modifier is required. AA and QZ pay the full amount; QK, QY and QX 50 percent; AD three base units without time units, labeled that the contractor may allow one more for presence at induction. QS, G8, G9 and GC change nothing; AQ claims the shortage area bonus; PT marks a screening that became diagnostic. Of the CPT modifiers, only those an Admin confirmed as changing no amount ([decision 0021](../adr/0021-payment-modifiers.md); S2, 20.5) and the one for a distinct service, which answers a [code pair edit](coding-edits.md), are taken; any other leaves the line unpriced with the reason.
 - **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider, and several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered. A published medically unlikely edit (MUE) limits units of service, so it is not compared with minutes, and the amounts are marked as before that edit.
 - **Not used.** The practitioner type: the payment modifier says who furnished the service. A supplied rate: it is per unit, and an anesthesia line's units are minutes.
+- **In a critical access hospital** that bills for its clinicians, Medicare's share is multiplied by 115 percent, and the units on its claim are minutes ([critical access hospitals](critical-access.md)).
 - **After the amount:** the lesser of the charge, the deductible and coinsurance, an entered Merit-based Incentive Payment System (MIPS) adjustment and sequestration, as for the physician fee schedule. Which anesthesia has no cost sharing is known once an Admin confirms CMS's lists of preventive services ([decision 0052](../adr/0052-preventive-services.md)); until then, what Medicare and the patient pay is unknown.
 - **Shortage area bonus.** A physician's anesthesia (AA, AD, QK or QY) in a primary care Health Professional Shortage Area (HPSA) earns the [physician fee schedule's bonus](physician-fee-schedule.md#how-breaking-b-prices-it), shown apart from the totals (S2, 90.4.5.B). QX and QZ, an anesthetist's, earn none.
 
@@ -88,7 +89,7 @@ No row of the 2026 file, or of the 2027 file for January to March, has a work GP
 - **Inputs:** base units (from the code), minutes, date of service, ZIP code, payment modifier, QP status, charge, MIPS adjustment.
 - **Needs claim information (PS-05):** concurrent procedures, when no modifier states them.
 - **History:** one conversion factor file per year; only 2026 and 2027 were opened.
-- **Validation:** the [checks above](#formula-check) cover the factors only. No published amounts per service were found.
+- **Validation:** the [checks above](#formula-check) cover the factors only. The manual's worked examples for [critical access hospitals](critical-access.md#inputs-limits-and-validation) match; no other published amounts per service were found.
 
 ## Open questions
 

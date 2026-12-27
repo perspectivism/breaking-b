@@ -26,12 +26,17 @@ public sealed class EquipmentSystem : PaymentSystem
 
     private const int NerveStimulatorMonths = 2;
     private const int RentalMonths = 13;
+
+    // Chapter 20, 30.7.1.
+    private const int PumpMonths = 15;
     private const int OxygenMonths = 36;
     private const string Oxygen = "OX";
     private const string FrequentlyServiced = "FS";
     private const string KneeMotion = "E0935";
     private const string NerveStimulator = "TE";
+    private const string NutritionIndicator = "39";
     private const string Rental = "RR";
+    private const string ByMouth = "BO";
 
     private static readonly string[] Conditions = ["NU", Rental, "UE"];
 
@@ -48,13 +53,17 @@ public sealed class EquipmentSystem : PaymentSystem
         "KF" => "KF (FDA class III device)",
         "KL" => "KL (delivered by mail)",
         "KM" => "KM (new impression)",
+        "BA" => "BA (with parenteral or enteral nutrition)",
         "KN" => "KN (previous master model)",
         _ => modifier,
     };
 
     // KH marks the first month, KI the second and third, KJ the rest.
     private static readonly FrozenDictionary<string, (int First, int Last)> MonthModifiers =
-        new Dictionary<string, (int, int)> { ["KH"] = (1, 1), ["KI"] = (2, 3), ["KJ"] = (4, RentalMonths) }.ToFrozenDictionary();
+        new Dictionary<string, (int, int)> { ["KH"] = (1, 1), ["KI"] = (2, 3), ["KJ"] = (4, int.MaxValue) }.ToFrozenDictionary();
+
+    // The pumps for enteral and parenteral nutrition.
+    private static readonly FrozenSet<string> Pumps = new[] { "B9002", "B9004", "B9006" }.ToFrozenSet();
 
     internal static readonly FrozenSet<string> StationaryOxygen = new[] { "E0424", "E0439", "E1390", "E1391" }.ToFrozenSet();
 
@@ -63,9 +72,9 @@ public sealed class EquipmentSystem : PaymentSystem
         new Dictionary<string, decimal> { ["QA"] = 0.5m, ["QE"] = 0.5m, ["QG"] = 1.5m, ["QR"] = 1.5m }.ToFrozenDictionary();
 
     // The HCPCS pricing indicators of what this fee schedule can pay for (record layout in the October 2026 file):
-    // equipment and supplies, splints and casts, and lenses inserted in an office.
+    // equipment and supplies, nutrition, splints and casts, and lenses inserted in an office.
     private static readonly FrozenSet<string> PricingIndicators =
-        new[] { "31", "32", "33", "34", "35", "36", "37", "38", "40", "45", "46", "55", "56" }.ToFrozenSet();
+        new[] { "31", "32", "33", "34", "35", "36", "37", "38", NutritionIndicator, "40", "45", "46", "55", "56" }.ToFrozenSet();
 
     // They say which side an item is for, or that its documentation is on file (HCPCS file), and the fee file has no amount by them.
     private static readonly FrozenSet<string> Stated = new[] { "KX", "LT", "RT" }.ToFrozenSet();
@@ -91,10 +100,17 @@ public sealed class EquipmentSystem : PaymentSystem
     public override bool Applies(LineContext line) => Covers(line);
 
     internal static bool Covers(LineContext line) => !OppsSystem.Pays(line) && !AscSystem.PaidToCenter(line) && (line.Data.Equipment.On(line.Day) is { } release
-        ? release.Data.Rates.Items.ContainsKey(line.Line.Code)
+        ? release.Data.Rates.Items.ContainsKey(line.Line.Code) || LacksNutrition(line, release.Data.Rates)
         : line.Data.Equipment.Releases.Any(r => r.Data.Rates.Items.ContainsKey(line.Line.Code)));
 
-    public override Reason? NoData(LineContext line) => line.Data.Equipment.On(line.Day) is null ? line.Data.Missing(line.Data.Equipment, line.Day) : null;
+    public override Reason? NoData(LineContext line) =>
+        line.Data.Equipment.On(line.Day) is not { } release ? line.Data.Missing(line.Data.Equipment, line.Day)
+        : LacksNutrition(line, release.Data.Rates) ? new Reason(ReasonCodes.NoDataForDate, ("source", "fees for parenteral and enteral nutrition"), ("date", Reason.Day(line.Day)))
+        : null;
+
+    // CMS publishes the fees for nutrition in January and when it corrects them, so a year whose first releases are not
+    // loaded, or were loaded before their file was read, has none.
+    private static bool LacksNutrition(LineContext line, EquipmentRates rates) => !rates.HasNutrition && line.Code?.Pricing == NutritionIndicator;
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
@@ -104,12 +120,13 @@ public sealed class EquipmentSystem : PaymentSystem
             return null;
         }
 
-        if (line.Data.Equipment.On(line.Day) is not { } release)
+        if (NoData(line) is { } noData)
         {
-            draft.Unavailable(line.Data.Missing(line.Data.Equipment, line.Day));
+            draft.Unavailable(noData);
             return null;
         }
 
+        var release = line.Data.Equipment.On(line.Day)!;
         var (prices, derived, missing) = Match(line, release.Data.Rates);
         if (prices is null)
         {
@@ -129,12 +146,17 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
     {
+        if (IsByMouth(line))
+        {
+            draft.NotPaid(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", "nutrition taken by mouth is not covered, and modifier BO says it was")));
+            return;
+        }
+
         var unmonthed = false;
         var capped = IsCappedRental(line) == true;
-        if (capped || IsNerveStimulatorRental(line))
+        if (RentalLimit(line) is { } months)
         {
-            var months = capped ? RentalMonths : NerveStimulatorMonths;
-            var (month, problem) = Month(line.Line, capped);
+            var (month, problem) = Month(line.Line, months);
             if (problem is not null)
             {
                 draft.Unavailable(problem);
@@ -148,7 +170,7 @@ public sealed class EquipmentSystem : PaymentSystem
             }
 
             // KI marks the second month or the third, which is not paid. A unit is a month.
-            if (!capped && month == 2 && line.Line.RentalMonth is null)
+            if (months == NerveStimulatorMonths && month == 2 && line.Line.RentalMonth is null)
             {
                 draft.Unavailable(Missing("the rental month", "rentalMonth"));
                 return;
@@ -156,13 +178,13 @@ public sealed class EquipmentSystem : PaymentSystem
 
             if (!capped && (month ?? 1) + line.Units - 1 > months)
             {
-                draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "Medicare pays rent for at most 2 months"), ("field", "units")));
+                draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", $"Medicare pays rent for at most {months} months"), ("field", "units")));
                 return;
             }
 
-            // Both months of a nerve stimulator pay the same.
+            // Every month of a nerve stimulator or a nutrition pump pays the same.
             unmonthed = capped && month is null;
-            if (month > 3)
+            if (capped && month > 3)
             {
                 rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [CappedMonthFact(line.Line)]);
             }
@@ -221,7 +243,9 @@ public sealed class EquipmentSystem : PaymentSystem
         // the purchase fee less the rent paid; new, at least the new purchase fee in all (S5, 30.1.1 and its Used Rental Equipment subsection).
         // An item that needs frequent servicing is rented for as long as it is needed (30.2), so only the 21 days of a knee
         // motion device (30.2.1) depend on earlier rent.
-        if ((line.Line.Modifiers.Contains(Rental) && (line.Line.Code == KneeMotion || !Is(line, FrequentlyServiced))) || (line.Line.Modifiers.Any(m => m is "NU" or "UE") && IsInexpensive(line)))
+        // Rent paid for a nutrition pump counts toward its 15 months and comes off its later purchase, and its servicing is
+        // paid only some months after the last rent (30.7.1, 40.3).
+        if (Pumps.Contains(line.Line.Code) || (line.Line.Modifiers.Contains(Rental) && (line.Line.Code == KneeMotion || !Is(line, FrequentlyServiced))) || (line.Line.Modifiers.Any(m => m is "NU" or "UE") && IsInexpensive(line)))
         {
             draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
@@ -232,7 +256,7 @@ public sealed class EquipmentSystem : PaymentSystem
             return;
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m) && !Stated.Contains(m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m) && !Stated.Contains(m) && !(m == ByMouth && IsNutrition(line))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -282,6 +306,11 @@ public sealed class EquipmentSystem : PaymentSystem
                 Rule = NerveStimulatorRental,
                 Indicator = Category(item.Values.First(p => p.Category == NerveStimulator)),
             };
+        }
+
+        else if (IsPumpRental(line))
+        {
+            yield return new InputNeed("rentalMonth", false, "Medicare pays rent for at most 15 months.", []) { Rule = Nutrition };
         }
 
         TraceFact Category(EquipmentPrices prices) =>
@@ -352,7 +381,6 @@ public sealed class EquipmentSystem : PaymentSystem
     // Why a line has no price whatever its rate.
     private static Reason? NotPriced(LineContext line) =>
         Conflict(line.Line) is { } conflict ? conflict
-        : line.Line.Code.StartsWith('B') ? NotImplemented(Nutrition) // HCPCS codes for nutrition start with B.
         : line.Line.Modifiers.Contains("MS") && !PublishesMaintenance(line) ? NotImplemented(Maintenance)
         : null;
 
@@ -412,8 +440,30 @@ public sealed class EquipmentSystem : PaymentSystem
     private static bool Between(string code, string first, string last) =>
         code.Length == first.Length && string.CompareOrdinal(first, code) <= 0 && string.CompareOrdinal(code, last) <= 0;
 
-    // Months 1 to 3 of a capped rental pay the same, so any of them agrees with KH and KI.
-    private static (int? Month, Reason? Problem) Month(LineRequest line, bool capped)
+    // The months the rent of an item is paid for; null where nothing here limits them.
+    private static int? RentalLimit(LineContext line) =>
+        IsCappedRental(line) == true ? RentalMonths
+        : IsPumpRental(line) ? PumpMonths
+        : IsNerveStimulatorRental(line) ? NerveStimulatorMonths
+        : null;
+
+    /// <summary>
+    /// Whether a supply's claim gives a first and a last date, so its unit limit is for each day between them: nutrition and
+    /// its supply kits, test strips and lancets (Date Span Requirements on Claims, DME MACs; docs/payment-systems/coding-edits.md).
+    /// </summary>
+    internal static bool CoversDays(string code) => code is "A4253" or "A4259" || (code.StartsWith('B') && !Pumps.Contains(code));
+
+    private static bool IsPumpRental(LineContext line) => line.Line.Modifiers.Contains(Rental) && Pumps.Contains(line.Line.Code);
+
+    // HCPCS codes for nutrition start with B.
+    private static bool IsNutrition(LineContext line) => line.Line.Code.StartsWith('B');
+
+    // BO: "Orally administered nutrition, not by feeding tube". Policy article A58833: "will be denied non-covered".
+    private static bool IsByMouth(LineContext line) => IsNutrition(line) && line.Line.Modifiers.Contains(ByMouth);
+
+    // Months 1 to 3 of a capped rental pay the same, and every month of a nutrition pump, so any of them agrees with a
+    // modifier for one of them.
+    private static (int? Month, Reason? Problem) Month(LineRequest line, int months)
     {
         var marked = line.Modifiers.Where(MonthModifiers.ContainsKey).Distinct().ToList();
         if (marked.Count > 1)
@@ -427,8 +477,9 @@ public sealed class EquipmentSystem : PaymentSystem
         }
 
         var (first, last) = MonthModifiers[marked[0]];
-        var words = first == last ? "1" : first == 2 ? "2 or 3" : capped ? $"4 to {RentalMonths}" : "4 or later";
-        return line.RentalMonth is not { } month || (capped && month <= 3 && last <= 3) || (first <= month && (month <= last || first == 4)) ? (line.RentalMonth ?? first, null)
+        var words = first == last ? "1" : first == 2 ? "2 or 3" : months == NerveStimulatorMonths ? "4 or later" : $"4 to {months}";
+        var alike = months switch { RentalMonths => last <= 3 ? 3 : 0, PumpMonths => PumpMonths, _ => 0 };
+        return line.RentalMonth is not { } month || month <= alike || (first <= month && month <= last) ? (line.RentalMonth ?? first, null)
             : (null, new Reason(ReasonCodes.InputInvalid, ("input", "The rental month"), ("problem", $"modifier {marked[0]} means month {words}, so change one of them"), ("field", "rentalMonth")));
     }
 
@@ -585,6 +636,11 @@ public sealed class EquipmentSystem : PaymentSystem
 
         RowSource Row(FileRow row, string field) => line.Data.Equipment.Source(release, row, field, line.Day);
 
+        // From the first day the earlier release priced to the last day this one does.
+        RowSource Origin(EquipmentPrice price, string field) => Row(price.Row, field) is var source && price.PublishedIn is { } earlier
+            ? source with { Release = earlier.Release, ReleaseName = earlier.Name, Effective = source.Effective is { } now ? now with { From = earlier.Serves.Min(s => s.From) } : null }
+            : source;
+
         TraceValue? Take(EquipmentPrice price, decimal? amount, string field, string rule, IReadOnlyList<TraceFact> facts)
         {
             if (amount is null)
@@ -593,7 +649,9 @@ public sealed class EquipmentSystem : PaymentSystem
                 return null;
             }
 
-            return draft.Trace.Add(rule, "Amount for one unit", Operation.Take, [new TraceValue("Published amount", amount.Value, Row(price.Row, field))], facts: facts);
+            var source = Origin(price, field);
+            draft.RateSource = draft.RateSource! with { Release = source.ReleaseName, Effective = source.Effective };
+            return draft.Trace.Add(rule, "Amount for one unit", Operation.Take, [new TraceValue("Published amount", amount.Value, source)], facts: facts);
         }
     }
 }

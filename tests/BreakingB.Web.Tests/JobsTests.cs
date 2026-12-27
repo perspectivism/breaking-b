@@ -734,6 +734,56 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(row).ToContainTextAsync("100.00");
     }
 
+    // EDI-02, PS-01: a critical access hospital's claim asks for no CCN; its clinician's line is priced, 1.5 x 30.00 = 45.00
+    // (synthetic), and its own says that it is paid at cost, with nothing to review.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-01")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_critical_access_hospitals_claim_asks_for_no_ccn_and_says_what_is_paid_at_cost(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            await AddAsync(page, Synthetic837.File(
+                [
+                    .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"),
+                    .. Synthetic837.OutpatientLine(1, TestWorld.PhysicianService, revenue: "0983"), .. Synthetic837.OutpatientLine(2, TestWorld.Visit),
+                ],
+                version: Synthetic837.Institutional), "claims.837");
+
+            await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
+            await Expect(claim).ToContainTextAsync("The hospital’s own service, paid at cost, so not priced");
+            await Expect(page.Locator("main")).Not.ToContainTextAsync("CCN");
+            await page.LookAsync($"critical-access-review-{width}");
+            await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+            await Expect(claim.GetByLabel("Line 1 code")).ToBeFocusedAsync();
+            await Expect(claim.GetByLabel("Line 1 hospital CCN")).ToHaveCountAsync(0);
+            await page.LookAsync($"critical-access-edit-{width}");
+            await claim.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+            await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+            var rows = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" }).GetByRole(AriaRole.Row);
+            await Expect(rows.Filter(new() { HasText = TestWorld.PhysicianService })).ToContainTextAsync("45.00");
+            await Expect(rows.Filter(new() { HasText = TestWorld.Visit })).ToContainTextAsync("reasonable cost");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            await page.LookAsync($"critical-access-job-{width}");
+            Assert.Empty(await page.ViolationsAsync());
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // ENG-09, BULK-11: priced without its CCN, the hospital's estimate is withheld, so its total has no amount, never $0.00.
     [Fact]
     [Trait("Req", "BULK-01")]

@@ -202,9 +202,11 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed, ClaimLinks? links, DateOnly? publishedAsOf = null, IReadOnlyDictionary<string, ReportedShare>? reported = null)
     {
         var bundle = publishedAsOf is null ? lease.BundleId?.ToString(CultureInfo.InvariantCulture) : null;
-        var held = lines.Where(l => l.Fields.DateOfService is null || JobLines.KeepsOut(l.Flag) || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
+        // No line depends on a service the hospital is paid its cost for, so it is left out without withholding any.
+        var atCost = lines.Where(l => l.Fields.PaidAtCost == true && (levelOneServed || !JobLines.IsLevelOne(l.Fields))).Select(l => l.Line).ToHashSet();
+        var held = lines.Where(l => !atCost.Contains(l.Line)).Where(l => l.Fields.DateOfService is null || JobLines.KeepsOut(l.Flag) || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
             .ToDictionary(l => l.Line);
-        var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
+        var priced = lines.Where(l => !held.ContainsKey(l.Line) && !atCost.Contains(l.Line)).ToList();
         var withheld = await WithheldAsync(lease, held, priced, publishedAsOf);
         if (withheld.Count > 0 || reported is { Count: > 0 } || held.Count > 0)
         {
@@ -212,7 +214,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             {
                 Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine),
                 Reported = reported ?? new Dictionary<string, ReportedShare>(),
-                HeldOut = [.. held.Values.Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers, l.Fields.DateOfService))],
+                HeldOut = [.. held.Values.Where(l => l.Fields.PaidAtCost != true).Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers, l.Fields.DateOfService))],
             };
         }
 
@@ -278,7 +280,8 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             // A row whose estimate has no allowed amount, such as a withheld hospital estimate beside the practitioner's,
             // gives that amount's reason, so the reason counts find the lines a total leaves out.
             var missing = JobLines.Shown(asked?.Estimates)?.Amounts.GetValueOrDefault("allowed") is { Status: "unavailable", Reason: { } unshown } ? unshown : null;
-            var reason = held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
+            var reason = atCost.Contains(line.Line) ? new ReasonBody(JobLines.HospitalsOwn.Reason, JobLines.HospitalsOwn.Text)
+                : held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
                 : unpriced.TryGetValue(id, out var why) ? why
                 : asked?.Unavailable ?? missing;
             var denied = JobLines.Denial(JobLines.Shown((status == "provisional" ? asOf : asked)?.Estimates));

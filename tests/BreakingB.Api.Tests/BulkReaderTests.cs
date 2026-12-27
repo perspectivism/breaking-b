@@ -412,6 +412,8 @@ public sealed class BulkReaderTests
         var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines;
         Assert.Null(lines[0].Flag);
         Assert.Equal((new DateOnly(2026, 8, 1), "3"), (lines[0].Fields.DateOfService, lines[0].Fields.Units));
+        // The days it covers, which Medicare's unit limits are for (NCCI Policy Manual, chapter I, section V).
+        Assert.Equal((3, 1), (lines[0].Fields.Days, lines[1].Fields.Days));
         Assert.Equal((false, true), (lines[0].Fields.CountsMinutes, lines[1].Fields.CountsMinutes));
         Assert.Null(lines[1].Flag);
         Assert.Equal("3", lines[1].Fields.Units);
@@ -521,6 +523,29 @@ public sealed class BulkReaderTests
         var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(flagged, version: Synthetic837.Institutional)))).Lines;
         Assert.All(lines, l => Assert.Equal("not_implemented_in_release", l.Flag?.Reason));
         Assert.Null(lines[0].Fields.Units);
+    }
+
+    // Chapter 4, 250.2: on a critical access hospital's bill, 85x, revenue codes 096x, 097x and 098x are the clinicians'
+    // services, and every other one the hospital's own, paid at cost.
+    [Theory]
+    [Trait("Req", "EDI-02")]
+    [InlineData("0510", true)]
+    [InlineData("0959", true)]
+    [InlineData("0960", null)]
+    [InlineData("0975", null)]
+    [InlineData("0989", null)]
+    [InlineData("0990", true)]
+    public async Task A_critical_access_hospitals_line_is_the_clinicians_or_its_own_by_the_revenue_code(string revenue, bool? atCost)
+    {
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"),
+            .. Synthetic837.OutpatientLine(1, TestWorld.Visit, revenue: revenue), "LX*2", "SV2*0250**40*UN*1",
+        ];
+        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body, version: Synthetic837.Institutional))));
+        var line = Assert.Single(claim.Lines);
+        Assert.Equal(("criticalAccessHospital", atCost, null), (line.Fields.Setting, line.Fields.PaidAtCost, line.Flag));
+        Assert.True(claim.Institutional);
     }
 
     // S17 sections 10.7.1 and 61.1: a revenue code without a HCPCS code is an uncoded line, whose cost the OPPS packages;

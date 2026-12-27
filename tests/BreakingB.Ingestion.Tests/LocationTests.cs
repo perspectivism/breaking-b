@@ -172,6 +172,22 @@ public sealed class LocationTests : IAsyncLifetime
     internal static byte[] Shortage(string name, string zip) => Files.Zip(
         ("padding", new byte[10_000]), (name, Files.Workbook(["ZIP", "STATE"], ["", ""], [zip, "XX"])));
 
+    /// <summary>Another quarter's release, with these fees for nutrition when it has any.</summary>
+    internal static byte[] EquipmentOf(string month, int quarter, params string[] nutrition)
+    {
+        var year = month[3..];
+        (string, byte[]) File(string name, string content) => (name, Encoding.UTF8.GetBytes(content + "\r\n"));
+        return Files.Zip([
+            ("padding", new byte[100_000]),
+            File($"DMEPOS_{month[..3]}.txt", EquipmentRateTests.Rate("E0100", "NU", fee: "000012.34", year: year)),
+            File($"Former CBA Fee Schedule File - {month}.csv", EquipmentRateTests.Areas("E0100,NU,,,IN,11.22,Made up").TrimEnd()),
+            File($"Former CBA National Mail-Order DTS Fee Schedule - {month}.csv", EquipmentRateTests.MailOrder.TrimEnd()),
+            File($"DME Rural Zip Code Quarter {quarter} {year}.csv", $"STATE,DMEPOS RURAL ZIP CODE,YEAR/QTR\r\nXX,ZIPCD,{year}0{quarter}"),
+            File($"Former CBA ZIP Code File - {month}.csv", $"CBA State,CBA ZIP Code,CBA Name Short,CBA Name,Year/Qtr\r\nXX,ZIPCB,\"Near, XX\",\"Nearby, XX\",{year}0{quarter}"),
+            .. nutrition.Length == 0 ? Array.Empty<(string, byte[])>() : [File($"DMEPEN{year[2..]}_{month[..3]}.txt", string.Join("\r\n", nutrition))],
+        ]);
+    }
+
     internal static byte[] Equipment(params string[] rates) => Files.Zip(
         ("padding", new byte[100_000]),
         ("DMEPOS_OCT.txt", Encoding.UTF8.GetBytes(string.Join("\r\n", rates.Length > 0 ? rates : [EquipmentRateTests.Rate("E0100", "NU", fee: "000012.34")]) + "\r\n")),

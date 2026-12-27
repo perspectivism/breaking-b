@@ -52,6 +52,7 @@ import {
   blankLine,
   type ClinicianField,
   clinicianFields,
+  criticalAccess,
   type Deductible,
   type DeductibleStatus,
   duplicateLine,
@@ -315,6 +316,9 @@ export class WorksheetPage {
     const [setting, choices] = [this.worksheet().setting, this.settingChoices()];
     if (setting === 'asc' || setting === 'outpatientHospital') {
       return "The facility is paid an amount of its own, shown apart from the clinician's.";
+    }
+    if (setting === criticalAccess) {
+      return 'For a hospital that bills Medicare for its clinicians (Method II). If they bill for themselves, choose Facility.';
     }
     return choices.length > 0 && setting === ''
       ? 'It changes the rate: until you choose, both are shown.'

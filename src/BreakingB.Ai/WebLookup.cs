@@ -872,7 +872,7 @@ public sealed partial class WebLookup(
     /// </summary>
     internal static string LookupSetting(string? setting, string? paymentSystem) =>
         string.IsNullOrEmpty(setting) || paymentSystem is not (null or PhysicianSystemId) ? Wanted.Settings.NotApplicable
-        : setting is AscSystem.Setting or OppsSystem.Setting ? Wanted.Settings.Facility
+        : setting is AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting ? Wanted.Settings.Facility
         : setting;
 
     private const string PhysicianSystemId = "physician-fee-schedule";

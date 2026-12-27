@@ -256,6 +256,56 @@ public sealed class CodingEditTests
         Assert.Empty(above.Estimate("3").Attention);
     }
 
+    // NCCI Policy Manual, 2027, chapter I, section V: contractors "divide the UOS reported on the claim line by the number of
+    // days in the date span and round to the nearest whole number", and compare that with the MUE.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData(1, 30, 30, null)]
+    [InlineData(3, 30, 30, null)]
+    [InlineData(1, 6, 90, null)]
+    [InlineData(1, 30, 21, null)]
+    [InlineData(1, 30, 20, ReasonCodes.MueDaysDenied)]
+    [InlineData(3, 60, 30, ReasonCodes.MueDaysDenied)]
+    [InlineData(1, 2, 1, ReasonCodes.MueDaysDenied)]
+    public void Units_of_a_range_of_dates_are_compared_for_each_day(int indicator, int units, int days, string? denied)
+    {
+        var rates = new SyntheticSystem(("B4035", 100, Always)) { Edits = EditSetting.Supplier };
+        var estimate = Price(Request(Line("1", "B4035", units: units) with { Days = days }), Edits(supplier: Limits(limits: ("B4035", 1, indicator))), rates).Requested.Estimate();
+        Assert.Equal(denied is null ? $"{units * 100}.00" : "0.00", estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(denied is null ? 0 : 1, estimate.Attention.Count);
+        Assert.All(estimate.Attention, a => Assert.Equal(denied, a.Reason.Code));
+    }
+
+    // Date Span Requirements on Claims, DME MACs: nutrition, its supply kits, test strips and lancets need a first and a last
+    // date. A line that does not say them is not denied for it; other supplies are.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData("B4035", 1, 30, "30")]
+    [InlineData("A4253", 3, 2, "2")]
+    [InlineData("A4259", 3, 1, null)]
+    [InlineData("B9002", 1, 2, ReasonCodes.MueLineDenied)]
+    [InlineData(A, 1, 2, ReasonCodes.MueLineDenied)]
+    public void Supplies_billed_for_a_range_of_dates_say_what_the_claim_needs(string code, int indicator, int units, string? expected)
+    {
+        var rates = new SyntheticSystem((code, 100, Always)) { Edits = EditSetting.Supplier };
+        var data = Edits(supplier: Limits(limits: (code, 1, indicator)));
+        var estimate = Price(Request(Line("1", code, units: units)), data, rates).Requested.Estimate();
+        var denied = expected == ReasonCodes.MueLineDenied;
+        Assert.Equal(denied ? "0.00" : $"{units * 100}.00", estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Empty(estimate.Amounts[AmountKind.Allowed].BeforeEdits);
+        if (expected is null)
+        {
+            Assert.Empty(estimate.Attention);
+            return;
+        }
+
+        var reason = Assert.Single(estimate.Attention).Reason;
+        Assert.Equal(denied ? expected : ReasonCodes.MueDaysNeeded, reason.Code);
+        Assert.Contains(denied ? "on one line" : $"cover at least {expected} days, or Medicare denies all {units} units", reason.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "EDI-14")]
     [Trait("Req", "ENG-09")]
@@ -583,7 +633,7 @@ public sealed class CodingEditTests
         var codes = data.Codes.Releases[0].Data;
         return data with
         {
-            Codes = Dataset("hcpcs", Release(new CodeSet(codes.Codes.Values, [.. codes.Modifiers.Values, Code("LT"), Code("RT"), Code("XS"), Code("XU")]))),
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. codes.Codes.Values, Code("A4253"), Code("A4259"), Code("B4035"), Code("B9002")], [.. codes.Modifiers.Values, Code("LT"), Code("RT"), Code("XS"), Code("XU")]))),
         };
     }
 }

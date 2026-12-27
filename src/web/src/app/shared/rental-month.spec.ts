@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rentalMonth } from './rental-month';
 
 const stimulator = 'dmepos.tens-rental';
+const pump = 'dmepos.nutrition';
 
 describe('rentalMonth', () => {
   it('offers the months that pay the same as one choice [WS-02]', () => {
@@ -36,6 +37,24 @@ describe('rentalMonth', () => {
     expect(said('', 'KH', stimulator)).toBe('1, from modifier KH');
     expect(said('', 'KI', stimulator)).toBeNull();
     expect(rentalMonth('', ['RR', 'KH', 'KJ'])).toMatchObject({ said: null, conflict: null });
+  });
+
+  it('asks only whether a nutrition pump is past its 15 months [WS-02]', () => {
+    expect(rentalMonth('', ['RR'], pump).choices.map((c) => c.name)).toEqual([
+      'Months 1 to 15',
+      'After month 15',
+    ]);
+    expect(['1', '15', '16'].map((m) => rentalMonth(m, ['RR'], pump).chosen)).toEqual([
+      '1',
+      '1',
+      '16',
+    ]);
+    expect(rentalMonth('', ['RR', 'KJ'], pump).said).toBe('4 to 15, from modifier KJ');
+    expect(rentalMonth('1', ['RR', 'KJ'], pump).said).toBe('4 to 15, from modifier KJ');
+    expect(rentalMonth('16', ['RR', 'KJ'], pump)).toMatchObject({ said: null, conflict: null });
+    expect(rentalMonth('16', ['RR', 'KH'], pump).conflict).toBe(
+      'KH means month 1. Change the rental month or the modifier.',
+    );
   });
 
   it('says what to do where the month and the modifier disagree [WS-02]', () => {

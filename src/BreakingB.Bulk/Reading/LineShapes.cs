@@ -59,9 +59,9 @@ public static class LineShapes
             yield return ("ccn", InputShapes.Ccn.Message);
         }
 
-        if (fields.Setting is { } setting && setting != OppsSystem.Setting)
+        if (fields.Setting is { } setting && setting is not (CriticalAccess.Setting or OppsSystem.Setting))
         {
-            yield return ("setting", $"Only {OppsSystem.Setting} comes from a file.");
+            yield return ("setting", $"Only {CriticalAccess.Setting} and {OppsSystem.Setting} come from a file.");
         }
     }
 }

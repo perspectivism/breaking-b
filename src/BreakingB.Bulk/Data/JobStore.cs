@@ -172,10 +172,10 @@ public static class JobStore
             """,
             new { job, afterClaim, lastClaim }))
             .Select(r => (r.Current, r.Claim, r.Line, Fields: JsonSerializer.Deserialize<LineFields>(r.Fields, Json)!, Flag: r.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(r.Flag, Json)))
-            .Where(r => r.Fields.DateOfService is not null && r.Fields.CountsMinutes != true && !JobLines.KeepsOut(r.Flag))
+            .Where(r => r.Fields.DateOfService is not null && r.Fields.CountsMinutes != true && r.Fields.PaidAtCost != true && !JobLines.KeepsOut(r.Flag))
             .ToLookup(r => r.Current);
         return claims.ToDictionary(c => c.Claim, c => new ClaimLinks(
-            [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)) { Modifiers = l.Fields.Modifiers })],
+            [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)) { Days = l.Fields.Days ?? 1, Modifiers = l.Fields.Modifiers })],
             c.Unlinked));
 
         // As reported; a line that gives none counts one unit, as pricing does.

@@ -9,6 +9,7 @@ How Medicare Part B pays for durable medical equipment, prosthetics, orthotics a
 - [Payment formula](#payment-formula)
 - [Choosing the amount](#choosing-the-amount)
 - [Payment categories](#payment-categories)
+- [Parenteral and enteral nutrition](#parenteral-and-enteral-nutrition)
 - [Zero amounts](#zero-amounts)
 - [Inputs, limits and validation](#inputs-limits-and-validation)
 - [Open questions](#open-questions)
@@ -28,6 +29,8 @@ Retrieved 2026-12-08; S1 to S7 read again on 2026-12-18.
 | S6 | [Medicare Learning Network (MLN) Matters MM14697](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf): calendar year 2027 update |
 | S7 | [42 Code of Federal Regulations (CFR) 414.202](https://www.ecfr.gov/current/title-42/section-414.202), [414.210](https://www.ecfr.gov/current/title-42/section-414.210), [414.226](https://www.ecfr.gov/current/title-42/section-414.226) and [414.229](https://www.ecfr.gov/current/title-42/section-414.229): definitions, general rules, oxygen and capped rental, as of 2026-12-07 |
 | S8 | [Oxygen and Oxygen Equipment, policy article A52514](https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=52514) (DME MACs; revision effective 2023-04-01, retrieved 2026-12-17) |
+| S9 | [42 CFR 414.102](https://www.ecfr.gov/current/title-42/section-414.102) and [414.104](https://www.ecfr.gov/current/title-42/section-414.104): fees for parenteral and enteral nutrition, retrieved 2026-12-27 |
+| S10 | [Enteral Nutrition, policy article A58833](https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=58833) (DME MACs; revision effective 2023-10-01, retrieved 2026-12-27) |
 
 ## Release files
 
@@ -42,9 +45,9 @@ CMS says the January release is the primary update, with later ones in July and,
 | `Former CBA Fee Schedule File`, `Former CBA ZIP Code File` | Amounts and ZIP codes for former competitive bidding areas (CBAs) |
 | `Former CBA National Mail-Order DTS Fee Schedule` | Mail-order diabetic testing supplies (KL modifier) |
 
-Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is in the January 2025, July 2025, January 2026 and January 2027 archives and not in this one.
+Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is in the January 2025, July 2025, January 2026 and January 2027 archives and not in this one; [its own section](#parenteral-and-enteral-nutrition) says how the others are priced.
 
-**Loaded:** the text file, because it has the rural and gap-fill indicators the grid lacks; the ZIP code files; and the former CBA and mail-order amounts. In the former CBA file, a cell holding only a period means the area has no amount for that item.
+**Loaded:** the text file, because it has the rural and gap-fill indicators the grid lacks; the ZIP code files; the former CBA and mail-order amounts; and the nutrition file's text copy where a release has one. In the former CBA file, a cell holding only a period means the area has no amount for that item.
 
 ## Payment formula
 
@@ -99,6 +102,16 @@ Modifiers mark the rental month: KH the first, KI the second or third, KJ the fo
 
 Customized items have no fee schedule amount; the contractor prices each one (S4), so they are unpriced (PS-03).
 
+## Parenteral and enteral nutrition
+
+Pumps, supply kits, formulas and tubes for feeding by tube or vein (the B codes), and the pole for them (E0776 with BA), have their fees in a file that is only in some releases. Medicare pays 80 percent of the lesser of the charge and the fee (S9).
+
+- **Which release.** A release without the file takes the fees of the newest earlier release of the same year that has it, and the math names that release ([decision 0077](../adr/0077-nutrition-fees.md)).
+- **Amount.** The state's, or its rural amount for a rural ZIP code where one is published, as for other items. The parenteral codes have one national amount, which the file lists under every state.
+- **Pump rental** (B9002, B9004, B9006 with modifier RR) is paid for at most 15 months of a period of medical need (S5, 30.7.1). The rental month is optional: every month of the 15 pays the same, and a later one is paid nothing. The manual says that payment policies "generally follow the rules for capped rental items", whose rent falls from month 4, but neither S9 nor the fee file reduces a pump's, so Breaking B does not ([open items](../open-items.md), 105).
+- **By mouth.** With modifier BO, which says that the nutrition was taken by mouth, nothing is paid: it is not covered (S10).
+- **Not checked:** rent already paid, which counts toward the 15 months and comes off a later purchase (S5, 30.7.1); more than one supply kit a day where the claim's dates are not known ([ranges of dates](coding-edits.md#how-breaking-b-applies-them)); and items a kit already includes.
+
 ## Zero amounts
 
 A zero is never loaded as a $0 price (ING-05):
@@ -121,8 +134,8 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 - **Units:** the amount for one, times the units.
 - **Modifiers without an amount:** RT and LT say which side an item is for and KX that its documentation is on file, in the words of CMS's code file, and the fee file has no amount by them, so they change none. Any other modifier the fee file does not list leaves the check of modifiers partial, with a note.
 - **Supplies used in a visit:** a supply with status P on the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it) is priced here and labeled: Medicare pays nothing more for it when it is used during a physician's visit.
-- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; PEN items, including the few amounts in the former CBA file.
-- **Validation:** [CMS's published amounts](../accuracy.md). No independent CMS calculator was found.
+- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; the few nutrition amounts in the former CBA file.
+- **Validation:** [CMS's published amounts](../accuracy.md), for nutrition those of ten places in the January 2027 grid. No independent CMS calculator was found.
 
 Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-medical-equipment-prosthetics-orthotics-and-supplies).
 
@@ -132,7 +145,7 @@ Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-
 2. Records with a zero amount and no gap-fill indicator (203 in October 2026). No amount is given.
 3. Whether the permanent residence also decides the former CBA. Breaking B uses the one ZIP code entered, where the patient lives.
 4. The rules for combining modifiers that have no published amount together.
-5. Which dates a PEN file covers, when a later archive has none.
+5. Whether a nutrition pump's rent falls from month 4 ([open items](../open-items.md), 105).
 6. The infusion pumps and drugs whose coverage expands on April 1, 2027 (S6): the DME MACs are to list them before that date.
 
 ## Related

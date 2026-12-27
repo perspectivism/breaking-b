@@ -312,6 +312,8 @@ const noRate = new Set([
   'priced_by_report',
   'rural_amount_only',
 ]);
+/** What a critical access hospital is paid its cost for (PS-01). */
+const atCost = 'cost_based';
 /** The code itself is wrong for the date, whatever step its reason offers. */
 const wrongCode = new Set(['code_ended', 'code_not_yet', 'code_unknown']);
 const notSeparate = new Set(['no_separate_payment']);
@@ -328,6 +330,13 @@ const notPaid = new Set([
   'opps_not_paid',
   'rental_ended',
 ]);
+
+/** Whether Medicare pays a critical access hospital its cost for all of a line, so there is nothing to enter or to wait for (PS-01). */
+export function paidAtCost(line: Line): boolean {
+  return line.estimates.length > 0
+    ? line.estimates.every((e) => whyNoAmount(line, e).text === 'Paid at cost')
+    : line.unavailable?.reason === atCost;
+}
 
 /** Why a line has no amount: CMS's own label first (CODE-06), then the reason and whether an entry changes it (RES-04). */
 export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
@@ -355,6 +364,9 @@ function whyOf(
 ): NoAmount {
   if (about.coverage?.notCovered) {
     return because('Not covered', 'critical');
+  }
+  if (reason === atCost) {
+    return because('Paid at cost');
   }
   if (noRate.has(reason)) {
     return because('No published rate');
@@ -623,6 +635,8 @@ export interface ClaimTotal {
   readonly names: readonly string[];
   /** Whether the claim is not assigned, so the patient can owe more than Medicare allows. */
   readonly unassigned: boolean;
+  /** Whether it is a critical access hospital's, for its clinicians. */
+  readonly raised: boolean;
   /** Whether Medicare and the patient together pay more than Medicare allows, as on such a claim. */
   readonly exceeds: boolean;
 }
@@ -760,6 +774,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     split: shares,
     names,
     unassigned: billed,
+    raised: parts.some(raised),
     exceeds: whole && exceeds,
     without: lines
       .filter((l) => !included.has(l.id))
@@ -830,15 +845,20 @@ function assigned(group: Group): ReadonlySet<string> {
   return new Set(group.entries.filter((e) => !billedInFull(e.estimate)).map((e) => e.line.id));
 }
 
+/** Whether a fee schedule has clinicians a critical access hospital bills for, whom Medicare pays more than its usual share (PS-01). */
+function raised(group: Group): boolean {
+  return group.entries.some(({ line }) => line.input.setting === 'criticalAccessHospital');
+}
+
 interface Share {
   readonly scenario: string | null;
   readonly segments: readonly { readonly name: string; readonly value: string }[];
 }
 
 /**
- * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned, what Medicare and the patient pay,
- * which can come to more than Medicare allows, with the federal cut of any line that is assigned. Empty where they are not
- * known.
+ * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned or in a critical access hospital,
+ * what Medicare and the patient pay, which can come to more than Medicare allows, with the federal cut of any line that is
+ * assigned. Empty where they are not known.
  */
 function sharesOf(group: Group): readonly Share[] {
   const drawn = bars(group);
@@ -847,7 +867,13 @@ function sharesOf(group: Group): readonly Share[] {
     group.totals.get('patientResponsibility'),
   ];
   const lines = sameLines(group);
-  if (drawn.length > 0 || !unassigned(group) || !lines || !medicare || !patient) {
+  if (
+    drawn.length > 0 ||
+    !(unassigned(group) || raised(group)) ||
+    !lines ||
+    !medicare ||
+    !patient
+  ) {
     return drawn;
   }
   const [paid, owed] = [shownValue(medicare), shownValue(patient)];
@@ -880,8 +906,17 @@ function span(values: readonly bigint[]): Span {
 }
 
 /** Why who pays what comes to more than the total on a claim that is not assigned (ADJ-02). */
-export const unassignedText =
+const unassignedText =
   'The claim is not assigned, so the patient can owe more than Medicare allows.';
+
+/** The same for a critical access hospital's clinicians (PS-01). */
+const raisedText =
+  'Medicare pays this hospital 15 percent more for clinicians, so these add up to more than it allows.';
+
+/** Which of the two it is; whether it does is `exceeds`. */
+export function moreText(total: ClaimTotal): string {
+  return total.unassigned ? unassignedText : raisedText;
+}
 
 /** What the claim's total is, in the panel and with the estimate alike. */
 export function totalMeans(total: ClaimTotal): string {
@@ -1182,6 +1217,7 @@ export const denials: ReadonlySet<string> = new Set([
   'add_on_primary_denied',
   'mue_day_denied',
   'mue_day_denied_with_claims',
+  'mue_days_denied',
   'mue_line_denied',
   'ptp_denied',
   'ptp_denied_same_modifier',
@@ -1373,6 +1409,13 @@ export function bars(group: Group): Bar[] {
     });
   }
   return result;
+}
+
+/** Why the payments come to more than the allowed amount: a critical access hospital's addition (PS-01); empty elsewhere. */
+export function addition(group: Group): string {
+  return raised(group) && bars(group).length === 0 && sharesOf(group).length > 0
+    ? 'Medicare pays a critical access hospital 15 percent more than its usual share for clinicians. So its payment and the patient’s add up to more than the allowed amount. The patient’s share does not change.'
+    : '';
 }
 
 /** The labels every total of the group carries: shown once, not on each total (RES-06). */

@@ -1,0 +1,500 @@
+2027~B4034~  ~  ~000000.00~AK     ~000006.34     ~ ~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~AL     ~000004.08     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~CA     ~000003.96     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~DC     ~000003.98     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000000.00~HI     ~000006.34     ~ ~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~KS     ~000004.00     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~NY     ~000003.98     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000000.00~PR     ~000006.34     ~ ~Enter feed supkit syr by day
+2027~B4034~  ~  ~000006.34~TX     ~000004.01     ~R~Enter feed supkit syr by day
+2027~B4034~  ~  ~000000.00~VI     ~000006.34     ~ ~Enter feed supkit syr by day
+2027~B4035~  ~  ~000000.00~AK     ~000012.05     ~ ~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~AL     ~000007.34     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~CA     ~000006.72     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~DC     ~000006.43     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000000.00~HI     ~000012.05     ~ ~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~KS     ~000007.10     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~NY     ~000006.43     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000000.00~PR     ~000012.05     ~ ~Enteral feed supp pump per d
+2027~B4035~  ~  ~000011.70~TX     ~000006.86     ~R~Enteral feed supp pump per d
+2027~B4035~  ~  ~000000.00~VI     ~000012.05     ~ ~Enteral feed supp pump per d
+2027~B4036~  ~  ~000000.00~AK     ~000008.48     ~ ~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~AL     ~000005.64     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~CA     ~000005.40     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~DC     ~000005.42     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000000.00~HI     ~000008.48     ~ ~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~KS     ~000005.49     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~NY     ~000005.42     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000000.00~PR     ~000008.48     ~ ~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000008.43~TX     ~000005.40     ~R~Enteral feed sup kit grav by
+2027~B4036~  ~  ~000000.00~VI     ~000008.48     ~ ~Enteral feed sup kit grav by
+2027~B4081~  ~  ~000000.00~AK     ~000025.72     ~ ~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~AL     ~000019.91     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~CA     ~000020.85     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~DC     ~000021.11     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000000.00~HI     ~000025.72     ~ ~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~KS     ~000019.68     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~NY     ~000021.11     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000000.00~PR     ~000025.72     ~ ~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000025.72~TX     ~000019.66     ~R~Enteral ng tubing w/ stylet
+2027~B4081~  ~  ~000000.00~VI     ~000025.72     ~ ~Enteral ng tubing w/ stylet
+2027~B4082~  ~  ~000000.00~AK     ~000018.82     ~ ~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~AL     ~000014.57     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~CA     ~000014.70     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~DC     ~000015.07     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000000.00~HI     ~000018.82     ~ ~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~KS     ~000014.49     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~NY     ~000015.07     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000000.00~PR     ~000018.82     ~ ~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000018.82~TX     ~000013.89     ~R~Enteral ng tubing w/o stylet
+2027~B4082~  ~  ~000000.00~VI     ~000018.82     ~ ~Enteral ng tubing w/o stylet
+2027~B4083~  ~  ~000000.00~AK     ~000002.86     ~ ~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~AL     ~000002.19     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~CA     ~000002.15     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~DC     ~000002.26     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000000.00~HI     ~000002.86     ~ ~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~KS     ~000002.12     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~NY     ~000002.26     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000000.00~PR     ~000002.86     ~ ~Enteral stomach tube levine
+2027~B4083~  ~  ~000002.86~TX     ~000002.14     ~R~Enteral stomach tube levine
+2027~B4083~  ~  ~000000.00~VI     ~000002.86     ~ ~Enteral stomach tube levine
+2027~B4087~  ~  ~000000.00~AK     ~000043.54     ~ ~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~AL     ~000034.47     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~CA     ~000038.96     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~DC     ~000033.45     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000000.00~HI     ~000043.54     ~ ~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~KS     ~000033.41     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~NY     ~000033.45     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000000.00~PR     ~000043.54     ~ ~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000043.54~TX     ~000035.09     ~R~Gastro/jejuno tube, std
+2027~B4087~  ~  ~000000.00~VI     ~000043.54     ~ ~Gastro/jejuno tube, std
+2027~B4088~  ~  ~000000.00~AK     ~000048.13     ~ ~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~AL     ~000039.36     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~CA     ~000044.08     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~DC     ~000039.92     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000000.00~HI     ~000048.13     ~ ~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~KS     ~000039.29     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~NY     ~000039.92     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000000.00~PR     ~000048.13     ~ ~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000046.85~TX     ~000041.20     ~R~Gastro/jejuno tube, low-pro
+2027~B4088~  ~  ~000000.00~VI     ~000048.13     ~ ~Gastro/jejuno tube, low-pro
+2027~B4148~  ~  ~000000.00~AK     ~000012.76     ~ ~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~AL     ~000007.81     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~CA     ~000007.16     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~DC     ~000006.86     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000000.00~HI     ~000012.76     ~ ~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~KS     ~000007.55     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~NY     ~000006.86     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000000.00~PR     ~000012.76     ~ ~Enteral feed supp pump per d
+2027~B4148~  ~  ~000012.40~TX     ~000007.31     ~R~Enteral feed supp pump per d
+2027~B4148~  ~  ~000000.00~VI     ~000012.76     ~ ~Enteral feed supp pump per d
+2027~B4149~  ~  ~000000.00~AK     ~000001.79     ~ ~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~AL     ~000001.35     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~CA     ~000001.38     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~DC     ~000001.31     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000000.00~HI     ~000001.79     ~ ~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~KS     ~000001.33     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~NY     ~000001.31     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000000.00~PR     ~000001.79     ~ ~Ef blenderized foods
+2027~B4149~  ~  ~000001.79~TX     ~000001.32     ~R~Ef blenderized foods
+2027~B4149~  ~  ~000000.00~VI     ~000001.79     ~ ~Ef blenderized foods
+2027~B4150~  ~  ~000000.00~AK     ~000000.74     ~ ~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~AL     ~000000.50     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~CA     ~000000.49     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~DC     ~000000.48     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.00~HI     ~000000.74     ~ ~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~KS     ~000000.49     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~NY     ~000000.48     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.00~PR     ~000000.74     ~ ~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.73~TX     ~000000.49     ~R~Ef complet w/intact nutrient
+2027~B4150~  ~  ~000000.00~VI     ~000000.74     ~ ~Ef complet w/intact nutrient
+2027~B4152~  ~  ~000000.00~AK     ~000000.61     ~ ~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~AL     ~000000.41     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~CA     ~000000.40     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~DC     ~000000.40     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.00~HI     ~000000.61     ~ ~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~KS     ~000000.41     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~NY     ~000000.40     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.00~PR     ~000000.61     ~ ~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.60~TX     ~000000.41     ~R~Ef calorie dense>/=1.5kcal
+2027~B4152~  ~  ~000000.00~VI     ~000000.61     ~ ~Ef calorie dense>/=1.5kcal
+2027~B4153~  ~  ~000000.00~AK     ~000002.30     ~ ~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~AL     ~000001.61     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~CA     ~000001.64     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~DC     ~000001.46     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000000.00~HI     ~000002.30     ~ ~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~KS     ~000001.63     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~NY     ~000001.46     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000000.00~PR     ~000002.30     ~ ~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000002.16~TX     ~000001.56     ~R~Ef hydrolyzed/amino acids
+2027~B4153~  ~  ~000000.00~VI     ~000002.30     ~ ~Ef hydrolyzed/amino acids
+2027~B4154~  ~  ~000000.00~AK     ~000001.31     ~ ~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~AL     ~000000.88     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~CA     ~000000.86     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~DC     ~000000.82     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000000.00~HI     ~000001.31     ~ ~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~KS     ~000000.88     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~NY     ~000000.82     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000000.00~PR     ~000001.31     ~ ~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000001.30~TX     ~000000.87     ~R~Ef spec metabolic noninherit
+2027~B4154~  ~  ~000000.00~VI     ~000001.31     ~ ~Ef spec metabolic noninherit
+2027~B4155~  ~  ~000000.00~AK     ~000001.27     ~ ~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~AL     ~000000.94     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~CA     ~000000.96     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~DC     ~000000.93     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000000.00~HI     ~000001.27     ~ ~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~KS     ~000000.94     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~NY     ~000000.93     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000000.00~PR     ~000001.27     ~ ~Ef incomplete/modular
+2027~B4155~  ~  ~000001.17~TX     ~000000.97     ~R~Ef incomplete/modular
+2027~B4155~  ~  ~000000.00~VI     ~000001.27     ~ ~Ef incomplete/modular
+2027~B4164~  ~  ~000000.00~AK     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~AL     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~CA     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~DC     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000000.00~HI     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~KS     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~NY     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000000.00~PR     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000015.08~TX     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4164~  ~  ~000000.00~VI     ~000025.78     ~ ~Parenteral 50% dextrose solu
+2027~B4168~  ~  ~000000.00~AK     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~AL     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~CA     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~DC     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000000.00~HI     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~KS     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~NY     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000000.00~PR     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000021.96~TX     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4168~  ~  ~000000.00~VI     ~000037.60     ~ ~Parenteral sol amino acid 3.
+2027~B4176~  ~  ~000000.00~AK     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~AL     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~CA     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~DC     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000000.00~HI     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~KS     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~NY     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000000.00~PR     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000041.19~TX     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4176~  ~  ~000000.00~VI     ~000072.73     ~ ~Parenteral sol amino acid 7-
+2027~B4178~  ~  ~000000.00~AK     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~AL     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~CA     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~DC     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000000.00~HI     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~KS     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~NY     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000000.00~PR     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000051.04~TX     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4178~  ~  ~000000.00~VI     ~000087.29     ~ ~Parenteral sol amino acid >
+2027~B4180~  ~  ~000000.00~AK     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~AL     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~CA     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~DC     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000000.00~HI     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~KS     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~NY     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000000.00~PR     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000021.61~TX     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4180~  ~  ~000000.00~VI     ~000037.01     ~ ~Parenteral sol carb > 50%
+2027~B4185~  ~  ~000000.00~AK     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~AL     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~CA     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~DC     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000000.00~HI     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~KS     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~NY     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000000.00~PR     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000009.96~TX     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4185~  ~  ~000000.00~VI     ~000017.04     ~ ~Pn soln nos 10 grams lipids
+2027~B4187~  ~  ~000000.00~AK     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~AL     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~CA     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~DC     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000000.00~HI     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~KS     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~NY     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000000.00~PR     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000009.96~TX     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4187~  ~  ~000000.00~VI     ~000017.04     ~ ~Omegaven, 10 grams lipids
+2027~B4189~  ~  ~000000.00~AK     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~AL     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~CA     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~DC     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000000.00~HI     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~KS     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~NY     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000000.00~PR     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000157.66~TX     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4189~  ~  ~000000.00~VI     ~000269.64     ~ ~Parenteral sol amino acid &
+2027~B4193~  ~  ~000000.00~AK     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~AL     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~CA     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~DC     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000000.00~HI     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~KS     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~NY     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000000.00~PR     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000203.73~TX     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4193~  ~  ~000000.00~VI     ~000348.40     ~ ~Parenteral sol 52-73 gm prot
+2027~B4197~  ~  ~000000.00~AK     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~AL     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~CA     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~DC     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000000.00~HI     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~KS     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~NY     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000000.00~PR     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000248.02~TX     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4197~  ~  ~000000.00~VI     ~000424.18     ~ ~Parenteral sol 74-100 gm pro
+2027~B4199~  ~  ~000000.00~AK     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~AL     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~CA     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~DC     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000000.00~HI     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~KS     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~NY     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000000.00~PR     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000283.42~TX     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4199~  ~  ~000000.00~VI     ~000484.69     ~ ~Parenteral sol > 100gm prote
+2027~B4216~  ~  ~000000.00~AK     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~AL     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~CA     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~DC     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000000.00~HI     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~KS     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~NY     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000000.00~PR     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000006.85~TX     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4216~  ~  ~000000.00~VI     ~000011.71     ~ ~Parenteral nutrition additiv
+2027~B4220~  ~  ~000000.00~AK     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~AL     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~CA     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~DC     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000000.00~HI     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~KS     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~NY     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000000.00~PR     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000007.10~TX     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4220~  ~  ~000000.00~VI     ~000012.14     ~ ~Parenteral supply kit premix
+2027~B4222~  ~  ~000000.00~AK     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~AL     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~CA     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~DC     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000000.00~HI     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~KS     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~NY     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000000.00~PR     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000008.48~TX     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4222~  ~  ~000000.00~VI     ~000014.99     ~ ~Parenteral supply kit homemi
+2027~B4224~  ~  ~000000.00~AK     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~AL     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~CA     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~DC     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000000.00~HI     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~KS     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~NY     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000000.00~PR     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000022.19~TX     ~000037.93     ~ ~Parenteral administration ki
+2027~B4224~  ~  ~000000.00~VI     ~000037.93     ~ ~Parenteral administration ki
+2027~B5000~  ~  ~000000.00~AK     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~AL     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~CA     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~DC     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000000.00~HI     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~KS     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~NY     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000000.00~PR     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000010.54~TX     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5000~  ~  ~000000.00~VI     ~000018.04     ~ ~Parenteral sol renal-amirosy
+2027~B5100~  ~  ~000000.00~AK     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~AL     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~CA     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~DC     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000000.00~HI     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~KS     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~NY     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000000.00~PR     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000004.12~TX     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B5100~  ~  ~000000.00~VI     ~000007.04     ~ ~Parenteral solution hepatic
+2027~B9002~MS~  ~000000.00~AK     ~000063.57     ~ ~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~AL     ~000042.41     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~CA     ~000040.29     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~DC     ~000039.11     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000000.00~HI     ~000063.57     ~ ~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~KS     ~000040.85     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~NY     ~000039.11     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000000.00~PR     ~000063.57     ~ ~Enter nutr inf pump any type
+2027~B9002~MS~  ~000062.49~TX     ~000040.85     ~R~Enter nutr inf pump any type
+2027~B9002~MS~  ~000000.00~VI     ~000063.57     ~ ~Enter nutr inf pump any type
+2027~B9002~NU~  ~000000.00~AK     ~001297.40     ~ ~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~AL     ~000848.23     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~CA     ~000805.78     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~DC     ~000782.19     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~000000.00~HI     ~001297.40     ~ ~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~KS     ~000817.02     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~NY     ~000782.19     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~000000.00~PR     ~001297.40     ~ ~Enter nutr inf pump any type
+2027~B9002~NU~  ~001275.80~TX     ~000817.00     ~R~Enter nutr inf pump any type
+2027~B9002~NU~  ~000000.00~VI     ~001297.40     ~ ~Enter nutr inf pump any type
+2027~B9002~RR~  ~000000.00~AK     ~000127.13     ~ ~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~AL     ~000084.82     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~CA     ~000080.58     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~DC     ~000078.22     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000000.00~HI     ~000127.13     ~ ~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~KS     ~000081.70     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~NY     ~000078.22     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000000.00~PR     ~000127.13     ~ ~Enter nutr inf pump any type
+2027~B9002~RR~  ~000124.97~TX     ~000081.70     ~R~Enter nutr inf pump any type
+2027~B9002~RR~  ~000000.00~VI     ~000127.13     ~ ~Enter nutr inf pump any type
+2027~B9002~UE~  ~000000.00~AK     ~000973.05     ~ ~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~AL     ~000636.17     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~CA     ~000604.33     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~DC     ~000586.64     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000000.00~HI     ~000973.05     ~ ~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~KS     ~000612.77     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~NY     ~000586.64     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000000.00~PR     ~000973.05     ~ ~Enter nutr inf pump any type
+2027~B9002~UE~  ~000956.85~TX     ~000612.75     ~R~Enter nutr inf pump any type
+2027~B9002~UE~  ~000000.00~VI     ~000973.05     ~ ~Enter nutr inf pump any type
+2027~B9004~MS~  ~000000.00~AK     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~AL     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~CA     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~DC     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000000.00~HI     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~KS     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~NY     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000000.00~PR     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000354.30~TX     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~MS~  ~000000.00~VI     ~000302.94     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~000000.00~AK     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~AL     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~CA     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~DC     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~000000.00~HI     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~KS     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~NY     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~000000.00~PR     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~002238.01~TX     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~NU~  ~000000.00~VI     ~003827.38     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000000.00~AK     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~AL     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~CA     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~DC     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000000.00~HI     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~KS     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~NY     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000000.00~PR     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000354.30~TX     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~RR~  ~000000.00~VI     ~000605.88     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~000000.00~AK     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~AL     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~CA     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~DC     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~000000.00~HI     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~KS     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~NY     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~000000.00~PR     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~001678.51~TX     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9004~UE~  ~000000.00~VI     ~002870.52     ~ ~Parenteral infus pump portab
+2027~B9006~MS~  ~000000.00~AK     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~AL     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~CA     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~DC     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000000.00~HI     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~KS     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~NY     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000000.00~PR     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000354.30~TX     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~MS~  ~000000.00~VI     ~000302.94     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~000000.00~AK     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~AL     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~CA     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~DC     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~000000.00~HI     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~KS     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~NY     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~000000.00~PR     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~002238.01~TX     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~NU~  ~000000.00~VI     ~003827.38     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000000.00~AK     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~AL     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~CA     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~DC     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000000.00~HI     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~KS     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~NY     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000000.00~PR     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000354.30~TX     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~RR~  ~000000.00~VI     ~000605.88     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~000000.00~AK     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~AL     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~CA     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~DC     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~000000.00~HI     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~KS     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~NY     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~000000.00~PR     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~001678.51~TX     ~002870.52     ~ ~Parenteral infus pump statio
+2027~B9006~UE~  ~000000.00~VI     ~002870.52     ~ ~Parenteral infus pump statio
+2027~E0776~NU~BA~000000.00~AK     ~000105.47     ~ ~Iv pole
+2027~E0776~NU~BA~000105.47~AL     ~000068.41     ~R~Iv pole
+2027~E0776~NU~BA~000105.47~CA     ~000067.63     ~R~Iv pole
+2027~E0776~NU~BA~000105.47~DC     ~000066.35     ~R~Iv pole
+2027~E0776~NU~BA~000000.00~HI     ~000105.47     ~ ~Iv pole
+2027~E0776~NU~BA~000105.47~KS     ~000066.10     ~R~Iv pole
+2027~E0776~NU~BA~000105.47~NY     ~000066.35     ~R~Iv pole
+2027~E0776~NU~BA~000000.00~PR     ~000105.47     ~ ~Iv pole
+2027~E0776~NU~BA~000105.47~TX     ~000064.23     ~R~Iv pole
+2027~E0776~NU~BA~000000.00~VI     ~000105.47     ~ ~Iv pole
+2027~E0776~NU~KE~000000.00~AK     ~000115.44     ~ ~Iv pole
+2027~E0776~NU~KE~000115.44~AL     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000115.44~CA     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000115.44~DC     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000000.00~HI     ~000115.44     ~ ~Iv pole
+2027~E0776~NU~KE~000115.44~KS     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000115.44~NY     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000000.00~PR     ~000115.44     ~ ~Iv pole
+2027~E0776~NU~KE~000115.44~TX     ~000000.00     ~R~Iv pole
+2027~E0776~NU~KE~000000.00~VI     ~000115.44     ~ ~Iv pole
+2027~E0776~RR~BA~000000.00~AK     ~000021.07     ~ ~Iv pole
+2027~E0776~RR~BA~000021.07~AL     ~000006.84     ~R~Iv pole
+2027~E0776~RR~BA~000021.07~CA     ~000006.76     ~R~Iv pole
+2027~E0776~RR~BA~000021.07~DC     ~000006.64     ~R~Iv pole
+2027~E0776~RR~BA~000000.00~HI     ~000021.07     ~ ~Iv pole
+2027~E0776~RR~BA~000021.07~KS     ~000006.61     ~R~Iv pole
+2027~E0776~RR~BA~000021.07~NY     ~000006.64     ~R~Iv pole
+2027~E0776~RR~BA~000000.00~PR     ~000021.07     ~ ~Iv pole
+2027~E0776~RR~BA~000021.07~TX     ~000006.43     ~R~Iv pole
+2027~E0776~RR~BA~000000.00~VI     ~000021.07     ~ ~Iv pole
+2027~E0776~RR~KE~000000.00~AK     ~000023.59     ~ ~Iv pole
+2027~E0776~RR~KE~000023.59~AL     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000023.59~CA     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000023.59~DC     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000000.00~HI     ~000023.59     ~ ~Iv pole
+2027~E0776~RR~KE~000023.59~KS     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000023.59~NY     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000000.00~PR     ~000023.59     ~ ~Iv pole
+2027~E0776~RR~KE~000023.59~TX     ~000000.00     ~R~Iv pole
+2027~E0776~RR~KE~000000.00~VI     ~000023.59     ~ ~Iv pole
+2027~E0776~UE~BA~000000.00~AK     ~000079.11     ~ ~Iv pole
+2027~E0776~UE~BA~000079.11~AL     ~000051.31     ~R~Iv pole
+2027~E0776~UE~BA~000079.11~CA     ~000050.73     ~R~Iv pole
+2027~E0776~UE~BA~000079.11~DC     ~000049.77     ~R~Iv pole
+2027~E0776~UE~BA~000000.00~HI     ~000079.11     ~ ~Iv pole
+2027~E0776~UE~BA~000079.11~KS     ~000049.57     ~R~Iv pole
+2027~E0776~UE~BA~000079.11~NY     ~000049.77     ~R~Iv pole
+2027~E0776~UE~BA~000000.00~PR     ~000079.11     ~ ~Iv pole
+2027~E0776~UE~BA~000079.11~TX     ~000048.17     ~R~Iv pole
+2027~E0776~UE~BA~000000.00~VI     ~000079.11     ~ ~Iv pole
+2027~E0776~UE~KE~000000.00~AK     ~000086.59     ~ ~Iv pole
+2027~E0776~UE~KE~000086.59~AL     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000086.59~CA     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000086.59~DC     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000000.00~HI     ~000086.59     ~ ~Iv pole
+2027~E0776~UE~KE~000086.59~KS     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000086.59~NY     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000000.00~PR     ~000086.59     ~ ~Iv pole
+2027~E0776~UE~KE~000086.59~TX     ~000000.00     ~R~Iv pole
+2027~E0776~UE~KE~000000.00~VI     ~000086.59     ~ ~Iv pole

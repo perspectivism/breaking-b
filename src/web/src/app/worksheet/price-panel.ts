@@ -6,12 +6,14 @@ import {
   groups,
   paidSeparately,
   partial,
+  paidAtCost,
   shownValue,
   spanParts,
   spanText,
   systemName,
   totalMeans,
-  unassignedText,
+  moreText,
+  whyUnpriced,
   withoutText,
 } from '../results/view';
 import { DataWatch } from '../core/data-watch';
@@ -64,7 +66,7 @@ import { WorksheetStore } from './worksheet-store';
                 }
               </dl>
               @if (c.exceeds) {
-                <p class="caption more">{{ unassignedText }}</p>
+                <p class="caption more">{{ moreText(c) }}</p>
               }
             }
           </div>
@@ -192,7 +194,7 @@ export class PricePanel {
       ? (this.store.priced()?.worksheet.lines ?? []).map((l) => `${l.key} ${l.code}`).join()
       : null;
   });
-  protected readonly unassignedText = unassignedText;
+  protected readonly moreText = moreText;
   protected readonly withoutText = withoutText;
 
   private readonly claims = computed(() => {
@@ -276,10 +278,25 @@ export class PricePanel {
     });
   });
 
+  /** Whether every line is a critical access hospital's own service, paid at cost (PS-01). */
+  private readonly atCost = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    // A claim's only line without an amount has a reply of its own.
+    if (outcome?.kind === 'unpriced') {
+      return whyUnpriced(outcome.result).text === 'Paid at cost';
+    }
+    const lines = outcome?.result.lines ?? [];
+    return lines.length > 0 && lines.every(paidAtCost);
+  });
+
   protected readonly heading = computed(() => {
     const lines = this.store.worksheet().lines.length;
     if (this.store.priced()) {
-      return this.earlier() ? 'Estimate with earlier rates' : 'No estimate yet';
+      return this.earlier()
+        ? 'Estimate with earlier rates'
+        : this.atCost()
+          ? 'Paid at cost'
+          : 'No estimate yet';
     }
     return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
   });
@@ -292,7 +309,9 @@ export class PricePanel {
     if (this.store.priced()) {
       return this.earlier()
         ? 'As of another date. See below.'
-        : 'See below for why, and what to do.';
+        : this.atCost()
+          ? 'Medicare pays this hospital its cost for everything here, so there is no amount to estimate.'
+          : 'See below for why, and what to do.';
     }
     if (this.waiting()) {
       return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so you can choose Price claim once they are ready.';

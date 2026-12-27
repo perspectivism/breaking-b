@@ -644,6 +644,41 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
     [Fact]
     [Trait("Req", "EDI-14")]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    public async Task Units_for_a_range_of_dates_are_compared_with_the_limit_for_each_day()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForLinkedClaims);
+        try
+        {
+            var client = api.As("owner-ranges");
+            static string[] Cane(string units, string dates) =>
+                ["LX*1", $"SV1*HC:{TestWorld.Cane}:NU*1000*UN*{units}***1", $"DTP*472*{(dates.Contains('-', StringComparison.Ordinal) ? "RD8" : "D8")}*{dates}"];
+            // A limit of 3 a day (synthetic): 6 units for 3 days are 2 a day, 8 for 2 days are 4, and 2 a day with one more
+            // unit on another claim are 3.
+            var body = (IEnumerable<string>)
+            [
+                .. Synthetic837.Parties(), .. Synthetic837.Member(3, Synthetic837.Beneficiaries[0], "19400101"), Synthetic837.Claim("TESTCLAIM1"), .. Cane("6", "20260501-20260503"),
+                Synthetic837.Claim("TESTCLAIM2"), .. Cane("1", "20260501"),
+                .. Synthetic837.Member(4, Synthetic837.Beneficiaries[1], "19400101"), Synthetic837.Claim("TESTCLAIM3"), .. Cane("8", "20260501-20260502"),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body), "?priceAll=true")).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+            var lines = (await (await client.Get(location + "/results.json?trace=true")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+            Assert.NotEqual("0.00", Allowed(lines[0]));
+            Assert.NotEqual("0.00", Allowed(lines[1]));
+            Assert.Equal("0.00", Allowed(lines[2]));
+            Assert.Equal(ReasonCodes.MueDaysDenied, lines[2].GetProperty("reason").GetProperty("reason").GetString());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-14")]
     [Trait("Req", "BULK-05")]
     [Trait("Rule", "common.mue")]
     public async Task Units_on_claims_for_the_same_patient_and_supplier_are_summed_and_uncertain_matches_are_not_linked()

@@ -45,6 +45,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["ask-about-price.png"] = t => t.AskAsync(),
         ["bulk-jobs.png"] = t => t.BulkJobsAsync(),
         ["compare-range.png"] = t => t.CompareRangeAsync(),
+        ["critical-access.png"] = t => t.CriticalAccessAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
         ["job-reconciliation.png"] = t => t.ReconciliationAsync(),
@@ -167,6 +168,55 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             Clip = new() { X = (float)area[0] - 8, Y = (float)area[1] - 8, Width = (float)area[2] + 16, Height = (float)area[3] + 16 },
             Animations = ScreenshotAnimations.Disabled,
         });
+    }
+
+    /// <summary>
+    /// A critical access hospital's claim: a clinician's service at $45.00 and the hospital's own visit, paid at cost, from the
+    /// estimated total to the last line.
+    /// </summary>
+    private async Task<byte[]> CriticalAccessAsync()
+    {
+        var snapshots = web.Services.GetRequiredService<Snapshots>();
+        var before = snapshots.Require();
+        snapshots.Use(ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(1280);
+            var codes = new[] { PhysicianService, Visit };
+            for (var line = 1; line <= codes.Length; line++)
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(codes[line - 1]);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.Locator("#setting").SelectOptionAsync("criticalAccessHospital");
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("Met");
+            await page.Locator("#qp-status").SelectOptionAsync("No");
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("$40.57");
+            await page.EvaluateAsync("scrollTo(0, 0)");
+            await page.WaitForTimeoutAsync(600);
+            var area = await page.EvaluateAsync<double[]>(
+                """
+                () => {
+                  const top = document.querySelector('app-estimate-set app-claim-totals').getBoundingClientRect();
+                  const last = document.querySelector('app-estimate-set app-claim-lines').getBoundingClientRect();
+                  return [top.left + scrollX, top.top + scrollY, top.width, last.bottom - top.top];
+                }
+                """);
+            return await page.ScreenshotAsync(new()
+            {
+                FullPage = true,
+                Clip = new() { X = (float)area[0] - 8, Y = (float)area[1] - 8, Width = (float)area[2] + 16, Height = (float)area[3] + 16 },
+                Animations = ScreenshotAnimations.Disabled,
+            });
+        }
+        finally
+        {
+            snapshots.Use(before);
+        }
     }
 
     /// <summary>The glossary popover for the allowed amount, opened from a priced line.</summary>

@@ -9,7 +9,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
     private static readonly FrozenSet<string> ForAttention =
         new[]
         {
-            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied,
+            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueDayDeniedWithClaims, ReasonCodes.MueDaysDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied,
             ReasonCodes.PtpDeniedSameModifier, ReasonCodes.PtpDeniedWithoutModifier,
             ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate,
         }.ToFrozenSet();
@@ -221,9 +221,9 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             }
         }
 
-        // Medicare pays an add-on code only beside its primary code. Another claim may have it, so the amount stays and the biller
-        // is told (ENG-10).
-        foreach (var finding in checks.SelectMany(c => c.Findings).Where(f => f.Reason.Code == ReasonCodes.AddOnWithoutPrimary))
+        // Medicare pays an add-on code only beside its primary code, which another claim may have, and some supplies only for the
+        // days the claim gives. The amount stays and the biller is told (ENG-10).
+        foreach (var finding in checks.SelectMany(c => c.Findings).Where(f => f.Reason.Code is ReasonCodes.AddOnWithoutPrimary or ReasonCodes.MueDaysNeeded))
         {
             attention.Add(finding.Reason, Enum.GetValues<AmountKind>());
         }

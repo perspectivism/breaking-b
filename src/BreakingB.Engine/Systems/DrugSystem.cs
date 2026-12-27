@@ -70,6 +70,9 @@ public sealed class DrugSystem : PaymentSystem
 
     public override string Id => "part-b-drugs";
 
+    // Chapter 17, 10, Drug Payment Methodology.
+    public override string? PaidAtCost => "the drugs it gives";
+
     // Payment limits are national, so no location is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "part-b-drugs"];
 

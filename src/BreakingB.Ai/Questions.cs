@@ -348,7 +348,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         var changes = new WhatIfChanges(
             decimal.TryParse(change.Units, NumberStyles.Number, CultureInfo.InvariantCulture, out _) ? change.Units : null,
             change.Modifiers?.Where(CodeShape.IsLevelTwoModifier).ToList(),
-            change.Setting is "facility" or "nonFacility" or AscSystem.Setting or OppsSystem.Setting ? change.Setting : null,
+            change.Setting is "facility" or "nonFacility" or AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting ? change.Setting : null,
             change.RentalMonth);
         if (Changed(request, change) is not { } changed)
         {

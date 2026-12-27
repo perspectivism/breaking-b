@@ -7,8 +7,8 @@ using BreakingB.Pricing.Contract;
 namespace BreakingB.Bulk.Reading;
 
 /// <summary>
-/// Reads the pricing inputs of 837 professional claims (EDI-01) and of 837 institutional outpatient claims, type of bill
-/// 13x (EDI-02), with EDI-06, EDI-07 and EDI-12, and skips every other segment. Each segment, element and qualifier
+/// Reads the pricing inputs of 837 professional claims (EDI-01) and of 837 institutional outpatient claims, types of bill
+/// 13x and 85x (EDI-02), with EDI-06, EDI-07 and EDI-12, and skips every other segment. Each segment, element and qualifier
 /// value used here is listed with its public source in docs/bulk-and-edi.md (EDI-04, EDI-13); S1 to S16 name those
 /// sources.
 /// </summary>
@@ -25,6 +25,16 @@ public static partial class ProfessionalClaims
     /// a hospital (1), outpatient (3).
     /// </summary>
     public const string OutpatientHospital = "13";
+
+    /// <summary>A special facility (8), critical access hospital (5) (S8 chapter 4, section 250.2; S14 form locator 4).</summary>
+    public const string CriticalAccessHospital = "85";
+
+    /// <summary>
+    /// What the revenue codes of a clinician's service start with on a critical access hospital's claim: "096X, 097X, or
+    /// 098X" (chapter 4, section 250.2). Its other lines are the hospital's own services, paid at cost.
+    /// </summary>
+    private static bool IsClinicians(string revenueCode) => revenueCode.StartsWith("096", StringComparison.Ordinal)
+        || revenueCode.StartsWith("097", StringComparison.Ordinal) || revenueCode.StartsWith("098", StringComparison.Ordinal);
 
     /// <summary>
     /// Reads the file and yields each claim as soon as it ends, so no more than one claim is held. Envelope problems
@@ -235,12 +245,12 @@ public static partial class ProfessionalClaims
                 (number, place, clm, residenceState, patientZip, billingZip, parties, institutional, file);
 
             // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
-            // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02), and only an original
-            // claim of either kind (FrequencyProblem).
-            if (institutional && clm.Part(5, 1) != OutpatientHospital)
+            // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, and a critical access hospital's, 85x, are
+            // priced (EDI-02), and only an original claim of any kind (FrequencyProblem).
+            if (institutional && clm.Part(5, 1) is not (OutpatientHospital or CriticalAccessHospital))
             {
                 Skip(clm.Part(5, 1).Length == 2 && clm.Part(5, 1).All(char.IsAsciiDigit)
-                    ? "The claim's type of bill is not 13x, a hospital outpatient bill. Breaking B prices only those institutional claims; inpatient and other institutional bills cannot be priced yet."
+                    ? "The claim's type of bill is not 13x, a hospital outpatient bill, or 85x, a critical access hospital's. Breaking B prices only those institutional claims; inpatient and other institutional bills cannot be priced yet."
                     : "The claim has a malformed or missing type of bill.");
             }
 
@@ -431,20 +441,23 @@ public static partial class ProfessionalClaims
 
             var line = _lines[^1];
 
-            // SV201 is the revenue code, four digits (S14 form locator 42; S16). It is checked, not kept: no rule in this
-            // release prices by it.
+            // SV201 is the revenue code, four digits (S14 form locator 42; S16). It is checked, not kept: only on a critical
+            // access hospital's claim does it decide a price, by saying whose service the line is.
             if (sv2[1].Length != 4 || !sv2[1].All(char.IsAsciiDigit))
             {
                 Skip($"Service line {_lines.Count} has a malformed or missing revenue code.");
                 return;
             }
 
+            var criticalAccess = clm.Part(5, 1) == CriticalAccessHospital;
+            var setting = criticalAccess ? CriticalAccess.Setting : OppsSystem.Setting;
+
             // A revenue code without a HCPCS code is an uncoded line, whose cost CMS packages into the claim's separately
             // paid services (S17 sections 10.7.1 and 61.1). It is read, not kept, and changes no estimate.
             if (sv2[2].Length == 0)
             {
                 line.Uncoded = true;
-                line.Fields = new LineFields { Code = string.Empty, Setting = OppsSystem.Setting };
+                line.Fields = new LineFields { Code = string.Empty, Setting = setting };
                 return;
             }
 
@@ -508,7 +521,8 @@ public static partial class ProfessionalClaims
                 Modifiers = modifiers,
                 Units = units,
                 Charge = charge,
-                Setting = OppsSystem.Setting,
+                Setting = setting,
+                PaidAtCost = criticalAccess && !IsClinicians(sv2[1]) ? true : null,
             };
         }
 
@@ -567,6 +581,7 @@ public static partial class ProfessionalClaims
             }
 
             line.Day = days[0];
+            line.Covers = days[^1]!.Value.DayNumber - days[0]!.Value.DayNumber + 1;
         }
 
         public ReadItem Finish(UploadLimits limits)
@@ -638,6 +653,9 @@ public static partial class ProfessionalClaims
 
         public DateOnly? Day { get; set; }
 
+        /// <summary>The days the line's dates cover.</summary>
+        public int? Covers { get; set; }
+
         /// <summary>An 837I line that counts days (S15).</summary>
         public bool Days { get; set; }
 
@@ -659,7 +677,7 @@ public static partial class ProfessionalClaims
         /// <param name="claimTaxonomy">The claim's rendering provider's taxonomy (2310B), for a line that names none of its own.</param>
         public ReadLine Read(int number, string? claimTaxonomy)
         {
-            var fields = Fields! with { DateOfService = Day, Setting = Fields!.Setting ?? PlacesOfService.Setting(Fields.PlaceOfService, Day, Fields.Modifiers) };
+            var fields = Fields! with { DateOfService = Day, Days = Fields!.Setting is null ? Covers : null, Setting = Fields!.Setting ?? PlacesOfService.Setting(Fields.PlaceOfService, Day, Fields.Modifiers) };
             var flag = Hipps ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line gives a HIPPS rate code, which this version does not price.")
                 : Days ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts days, which this version does not price on an outpatient bill.")
                 : null;

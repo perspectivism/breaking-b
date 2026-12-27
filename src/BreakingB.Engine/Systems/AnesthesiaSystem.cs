@@ -13,6 +13,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
     internal const string Hpsa = "anesthesia.hpsa";
     internal const string LesserOf = "anesthesia.lesser-of";
     internal const string MedicalDirection = "anesthesia.medical-direction";
+    internal const string CriticalAccessShare = "anesthesia.critical-access";
     internal const string Mips = "anesthesia.mips";
     internal const string Modifiers = "anesthesia.modifiers";
     internal const string QualifyingRule = "anesthesia.qualifying";
@@ -66,6 +67,12 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     // An anesthesiologist's or anesthetist's service is billed apart from the facility's (chapter 14, 10.4).
     public override Payee? PayeeOf(LineContext line) => base.PayeeOf(line) is null ? null : Payee.Clinician;
+
+    // A critical access hospital that bills for it takes assignment, and its claim, type of bill 85x, is held to the hospital
+    // unit limits (NCCI policy manual, chapter 1, V).
+    public override bool AssignmentRequired(LineContext line) => CriticalAccess.At(line);
+
+    public override EditSetting? EditSettingOf(LineContext line) => CriticalAccess.At(line) ? Engine.EditSetting.OutpatientHospital : EditSetting;
 
     public override bool Applies(LineContext line)
     {
@@ -179,7 +186,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && !CriticalAccess.Names(line, m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -201,6 +208,11 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
     {
+        if (CriticalAccess.Factor(draft.Line, CriticalAccessShare) is { } optional)
+        {
+            yield return optional;
+        }
+
         if (PhysicianSystem.MipsFactor(draft, Mips) is { } mips)
         {
             yield return mips;
@@ -275,7 +287,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
             }
         }
 
-        if (line.Line.Participation is Participation.NonParticipating or Participation.NonAssigned)
+        if (line.Line.Participation is Participation.NonParticipating or Participation.NonAssigned || CriticalAccess.SaysNonParticipating(line))
         {
             return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "anesthesia payment to a provider who does not participate"));
         }

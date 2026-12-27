@@ -9127,7 +9127,7 @@ export interface components {
       modifiers?: string[];
       /**
        * Format: int32
-       * @description How many patients were in the ambulance.
+       * @description How many patients shared the trip: in the ambulance, or Medicare patients with a specimen collection fee on a laboratory's trip.
        */
       patients?: null | number | string;
       /** @description unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10). */
@@ -9136,7 +9136,7 @@ export interface components {
       rentalMonth?: null | number | string;
       /** @description A label; lines that share one were in the same session. */
       session?: null | string;
-      /** @description facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. */
+      /** @description facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart; criticalAccessHospital for a critical access hospital that bills for its clinicians (Method II), which takes the facility rate and pays the hospital 115 percent of Medicare's share. Omitted, the facility and non-facility estimates are shown. */
       setting?: null | string;
       suppliedRate?: null | components['schemas']['SuppliedRateBody'];
       /**
@@ -9175,7 +9175,10 @@ export interface components {
       countsMinutes?: null | boolean;
       /** Format: date */
       dateOfService?: null | string;
+      /** Format: int32 */
+      days?: null | number | string;
       modifiers?: string[];
+      paidAtCost?: null | boolean;
       /** Format: int32 */
       patients?: null | number | string;
       placeOfService?: null | string;

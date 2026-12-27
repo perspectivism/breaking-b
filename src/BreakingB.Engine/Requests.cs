@@ -55,6 +55,9 @@ public sealed record HeldLine(string Id, string Code, IReadOnlyList<string> Modi
 /// <param name="Line">The line's number in its claim.</param>
 public sealed record LinkedLine(int Claim, int Line, string Code, DateOnly DateOfService, decimal Units)
 {
+    /// <summary>The days its range of dates covers, 1 for one date.</summary>
+    public int Days { get; init; } = 1;
+
     /// <summary>Its modifiers, which say whether it is an assistant at surgery's line, so another provider's.</summary>
     public IReadOnlyList<string> Modifiers { get; init; } = [];
 }
@@ -75,6 +78,9 @@ public sealed record LineRequest
 
     /// <summary>For a line of a file that says what it counts: whether the units are minutes. Null when not said.</summary>
     public bool? CountsMinutes { get; init; }
+
+    /// <summary>For a line of a file that says it: the days its range of dates covers, 1 for one date. Null when not said.</summary>
+    public int? Days { get; init; }
 
     /// <summary>Five digits, or nine.</summary>
     public string? Zip { get; init; }
@@ -97,7 +103,7 @@ public sealed record LineRequest
     /// <summary>Which month of renting this is.</summary>
     public int? RentalMonth { get; init; }
 
-    /// <summary>How many patients were in the ambulance.</summary>
+    /// <summary>How many patients shared the trip: in the ambulance, or with a specimen collected on a laboratory's trip.</summary>
     public int? Patients { get; init; }
 
     /// <summary>A label: lines that share one were in the same session.</summary>

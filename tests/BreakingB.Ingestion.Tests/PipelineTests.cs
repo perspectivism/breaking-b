@@ -513,7 +513,7 @@ public sealed class PipelineTests : IAsyncLifetime
     [Theory]
     [Trait("Req", "ING-17")]
     [Trait("Req", "ING-19")]
-    [InlineData("optional: true", "only a check's table can have an optional file")]
+    [InlineData("optional: true", "only a table that a check reads, or whose rows are carried through the year, can have an optional file")]
     [InlineData("absentFrom: 2027-01-01", "An edit cannot leave rate_asc_ancillary without a file")]
     [InlineData(null, "An edit cannot leave rate_asc_ancillary without a file")]
     public async Task An_edit_cannot_let_a_release_go_without_a_table_that_prices_use(string? added, string message)

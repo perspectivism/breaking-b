@@ -195,6 +195,12 @@ export function ratesOf(line: Line): LineRate {
   ) {
     lacks.add('Paid only with a primary code');
   }
+  // A supply whose claim gives a first and a last date: its unit limit is for each day between them.
+  if (
+    found.some(({ estimate }) => estimate.attention.some((a) => a.reason === 'mue_days_needed'))
+  ) {
+    lacks.add('Paid only with a first and last date');
+  }
   return { kind: 'rates', national, rates, lacks: [...lacks] };
 }
 

@@ -140,6 +140,9 @@ public abstract class PaymentSystem
     /// <summary>Whether the modifier names the hospital's off-campus department, which changes nothing this system pays a hospital (chapter 4, 20.6.12).</summary>
     protected static bool NamesDepartment(LineContext line, string modifier) => line.Line.Setting == OppsSystem.Setting && OppsModifiers.NamesDepartment(modifier);
 
+    /// <summary>What a critical access hospital is paid its reasonable cost for, where that is what this system pays others for (chapter 4, 250.2); null when it is paid as others are.</summary>
+    public virtual string? PaidAtCost => null;
+
     /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
     public virtual bool UsesUnits(LineContext line) => true;
 

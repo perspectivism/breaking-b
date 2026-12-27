@@ -34,6 +34,7 @@ import { positionText } from './reconciliation-view';
 import {
   chargeReviewName,
   type Choice,
+  asksCcn as hasCcn,
   choices,
   claimWorksheet,
   countOf,
@@ -150,7 +151,11 @@ export class JobPage implements OnInit {
     claim: number;
     lines: EditLine[];
     choices: readonly Choice[];
+    /** Whether its lines have a hospital's CCN to confirm. */
+    asksCcn: boolean;
   } | null>(null);
+  /** Whether any claim shown has a hospital's CCN to confirm. */
+  protected readonly ccnsFound = computed(() => this.flagged().some(hasCcn));
   /** Whether the open claim's fields hold anything not saved. */
   private readonly typed = signal(false);
   private asOpened = '';
@@ -161,7 +166,7 @@ export class JobPage implements OnInit {
   private readonly leave = viewChild.required(Leave);
   /** The edit table's columns after the line's number. */
   protected readonly columns = computed(
-    () => 7 + (this.job()?.format === '837i' ? 1 : 0) + (this.editing()?.choices.length ?? 0),
+    () => 7 + (this.editing()?.asksCcn ? 1 : 0) + (this.editing()?.choices.length ?? 0),
   );
   protected readonly notice = signal<string | null>(null);
   /** Each cell checked when it is left and on Save, with the server's rules and messages (DSN-09). */
@@ -441,6 +446,7 @@ export class JobPage implements OnInit {
         ccn: l.fields.ccn ?? '',
       })),
       choices: choices(claim),
+      asksCcn: hasCcn(claim),
     });
     this.asOpened = JSON.stringify(this.editing()?.lines);
     this.typed.set(false);
@@ -507,7 +513,7 @@ export class JobPage implements OnInit {
       'zip',
       'state',
       'charge',
-      ...(this.job()?.format === '837i' ? (['ccn'] as const) : []),
+      ...(editing.asksCcn ? (['ccn'] as const) : []),
       ...editing.choices,
     ];
     if (!this.checks.all(editing.lines.flatMap((l) => fields.map((f) => this.cellId(l, f))))) {

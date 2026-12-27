@@ -102,6 +102,7 @@ Each payment system has its own rate table, because their columns differ and one
 | `rate_dme` | code, modifiers, state | Amount, rural amount, category | R1 |
 | `rate_dme_area` | code, modifiers, former competitive bidding area | Amount | R1 |
 | `rate_dme_mail_order` | code, modifiers | Amount, for diabetic testing supplies | R1 |
+| `rate_dme_nutrition` | code, modifiers, state | Amount and rural amount for parenteral and enteral nutrition | R1 |
 | `rate_ambulance` | code, contractor, locality | Urban, rural and super-rural amounts | R1 |
 | `drug_not_payable` | code | Drugs Part B does not pay for | R1 |
 | `rate_drug` | code | Payment limit, coinsurance percentage, dosage | R1 |

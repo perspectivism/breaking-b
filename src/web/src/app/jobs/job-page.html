@@ -107,8 +107,12 @@
         @if (j.format === "837i") {
           <h3>Claims</h3>
           <p>
-            Breaking B looked up each hospital’s CCN from the billing provider’s NPI. Check them and
-            edit any that are wrong, then choose Price all.
+            @if (ccnsFound()) {
+              Breaking B looked up each hospital’s CCN from the billing provider’s NPI. Check them
+              and edit any that are wrong, then choose Price all.
+            } @else {
+              Check the claims and edit any that are wrong, then choose Price all.
+            }
           </p>
         } @else {
           <h3>Flagged claims</h3>
@@ -142,7 +146,7 @@
                       <th scope="col">ZIP code</th>
                       <th scope="col">State</th>
                       <th scope="col">Charge</th>
-                      @if (j.format === "837i") {
+                      @if (editing()!.asksCcn) {
                         <th scope="col">Hospital CCN</th>
                       }
                       @for (choice of editing()!.choices; track choice) {
@@ -254,7 +258,7 @@
                             <p class="error" [id]="cellId(l, 'charge') + '-error'">{{ message }}</p>
                           }
                         </td>
-                        @if (j.format === "837i") {
+                        @if (editing()!.asksCcn) {
                           <td>
                             <input
                               [attr.aria-label]="'Line ' + l.line + ' hospital CCN'"
@@ -351,7 +355,11 @@
                 @for (l of c.lines; track l.line) {
                   <li>
                     Line {{ l.line }}: {{ l.fields.code }}
-                    @if (j.format === "837i") {
+                    @if (l.fields.paidAtCost) {
+                      <span class="hint"
+                        >· The hospital’s own service, paid at cost, so not priced</span
+                      >
+                    } @else if (l.fields.setting === "outpatientHospital") {
                       <span class="hint">· Hospital CCN {{ l.fields.ccn || "not found" }}</span>
                     }
                     @if (l.flag; as flag) {

@@ -21,6 +21,12 @@ public sealed record LineFields
 
     public DateOnly? DateOfService { get; init; }
 
+    /// <summary>
+    /// For an 837P line, the days its dates cover, 1 for one date: Medicare's unit limits are for each of them (ENG-10); null
+    /// for any other file. An edit keeps it.
+    /// </summary>
+    public int? Days { get; init; }
+
     /// <summary>The ZIP code that prices the line, five or nine digits.</summary>
     public string? Zip { get; init; }
 
@@ -40,10 +46,16 @@ public sealed record LineFields
     public string? PlaceOfService { get; init; }
 
     /// <summary>
-    /// outpatientHospital for a line of an 837I outpatient claim, type of bill 13x (EDI-02); null otherwise, as no other
-    /// file gives a setting.
+    /// outpatientHospital for a line of an 837I outpatient claim, type of bill 13x, or criticalAccessHospital for one of
+    /// type of bill 85x (EDI-02); null otherwise, as no other file gives a setting.
     /// </summary>
     public string? Setting { get; init; }
+
+    /// <summary>
+    /// True for a critical access hospital's own service, by its revenue code (EDI-02): Medicare pays its cost, so no line
+    /// of the claim depends on it and it has no price. Read from the file; an edit keeps it.
+    /// </summary>
+    public bool? PaidAtCost { get; init; }
 
     /// <summary>
     /// For an 837P line: the provider type CMS's taxonomy crosswalk gives the rendering provider's taxonomy on the line's
@@ -112,7 +124,7 @@ public abstract record ReadItem(int Claim, string Position)
 public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, ClaimPlaces? Places = null, ClaimParties? Parties = null)
     : ReadItem(Claim, Position)
 {
-    /// <summary>Whether it is an 837I outpatient claim, type of bill 13x (EDI-02), whose lines take the hospital's CCN.</summary>
+    /// <summary>Whether it is an 837I outpatient claim (EDI-02), type of bill 13x, whose lines take the hospital's CCN, or 85x.</summary>
     public bool Institutional { get; init; }
 
     /// <summary>Shows no value from the claim: its control number and parties are PHI (BULK-05).</summary>

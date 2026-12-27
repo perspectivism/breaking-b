@@ -109,6 +109,9 @@ public sealed class OppsSystem : PaymentSystem
 
     public override string Id => "opps";
 
+    // Chapter 4, 250.2: a critical access hospital's outpatient services are paid at cost, not under the OPPS.
+    public override string? PaidAtCost => "its own services";
+
     // The Level I modifiers it reads: those an Admin confirmed for a role the outpatient discount applies (ADR 0021) or as
     // able to bypass a code pair edit, which changes no rate (IOCE specification, 4.1; beside critical care one does, and
     // that packaging is not priced), and those the code editor excludes from the discount. Any other leaves the line

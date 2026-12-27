@@ -34,6 +34,53 @@
       ]
     },
     {
+      "id": "clinical-lab",
+      "title": "Laboratory travel allowance",
+      "document": "payment-systems/clinical-lab.md",
+      "release": "2024 and 2025 mileage rates",
+      "dateOfService": "2024-06-03 and 2025-06-03",
+      "source": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
+      "retrieved": "2026-12-27",
+      "comparisons": [
+        {
+          "id": "travel",
+          "name": "Worked examples",
+          "expected": "The amounts the Claims Processing Manual, chapter 16, section 60.2, and Transmittal 13037CP work out",
+          "independent": "yes",
+          "count": 4,
+          "rules": ["clinical-lab.travel-allowance"]
+        }
+      ],
+      "gaps": [
+        "The 2026 mileage rate is not compared: no worked example with it was found.",
+        "Test and collection fee rates are compared only in the local licensed tier, since most are for CPT codes."
+      ]
+    },
+    {
+      "id": "critical-access",
+      "title": "Anesthesia at a critical access hospital",
+      "document": "payment-systems/critical-access.md",
+      "release": "the manual's example",
+      "dateOfService": "2026-06-03",
+      "source": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
+      "retrieved": "2026-12-27",
+      "comparisons": [
+        {
+          "id": "anesthesia",
+          "name": "Worked examples",
+          "expected": "The amounts the Claims Processing Manual, chapter 4, section 250.3.2, works out",
+          "independent": "yes",
+          "count": 6,
+          "rules": ["anesthesia.critical-access"]
+        }
+      ],
+      "gaps": [
+        "The examples leave out sequestration, so the comparison does too.",
+        "The code, base units and conversion factor are the example's, not a real service's.",
+        "CMS works no example for the other clinicians such a hospital bills for."
+      ]
+    },
+    {
       "id": "dmepos",
       "title": "Medical equipment and supplies",
       "document": "payment-systems/dmepos.md",
@@ -71,6 +118,30 @@
         "A sample of items and places, for one quarter.",
         "The fee schedule amount for one unit only: CMS publishes no amounts for later rental months, oxygen flow, purchased wheelchairs, the charge limit or cost sharing.",
         "The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural or in a former bidding area."
+      ]
+    },
+    {
+      "id": "dmepos-nutrition",
+      "title": "Parenteral and enteral nutrition",
+      "document": "payment-systems/dmepos.md",
+      "release": "DME27",
+      "dateOfService": "2027-01-15",
+      "source": "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme27",
+      "retrieved": "2026-12-16",
+      "comparisons": [
+        {
+          "id": "state",
+          "name": "State and rural amounts",
+          "expected": "CMS's grid file, against prices from its text file",
+          "independent": "partly",
+          "count": 632,
+          "rules": ["dmepos.nutrition"]
+        }
+      ],
+      "gaps": [
+        "A sample of ten places, for one release.",
+        "CMS publishes no amounts for later rental months, the charge limit or cost sharing.",
+        "The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural."
       ]
     },
     {

@@ -103,13 +103,13 @@ public sealed record LineBody
 
     public int? RentalMonth { get; init; }
 
-    [Description("How many patients were in the ambulance.")]
+    [Description("How many patients shared the trip: in the ambulance, or Medicare patients with a specimen collection fee on a laboratory's trip.")]
     public int? Patients { get; init; }
 
     [Description("A label; lines that share one were in the same session.")]
     public string? Session { get; init; }
 
-    [Description("facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart. Omitted, the facility and non-facility estimates are shown.")]
+    [Description("facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart; criticalAccessHospital for a critical access hospital that bills for its clinicians (Method II), which takes the facility rate and pays the hospital 115 percent of Medicare's share. Omitted, the facility and non-facility estimates are shown.")]
     public string? Setting { get; init; }
 
     [Description("unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).")]
@@ -134,6 +134,10 @@ public sealed record LineBody
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool? CountsMinutes { get; init; }
+
+    /// <summary>For a bulk job's 837P line, the days its dates cover (ENG-10). Never read from or written to a request.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? Days { get; init; }
 }
 
 public sealed record LocationBody
@@ -471,9 +475,9 @@ public static partial class RequestReader
             errors.Add(new($"{at}.session", $"Keep labels to {LongestText} characters."));
         }
 
-        if (line.Setting is not (null or "facility" or "nonFacility" or AscSystem.Setting or OppsSystem.Setting))
+        if (line.Setting is not (null or "facility" or "nonFacility" or AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting))
         {
-            errors.Add(new($"{at}.setting", "Enter facility, nonFacility, asc or outpatientHospital, or leave the setting out."));
+            errors.Add(new($"{at}.setting", "Enter facility, nonFacility, asc, criticalAccessHospital or outpatientHospital, or leave the setting out."));
         }
 
         var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings.GetValueOrDefault(line.Id));
@@ -491,6 +495,7 @@ public static partial class RequestReader
             DateOfService = line.DateOfService!.Value,
             Units = line.Units,
             CountsMinutes = line.CountsMinutes,
+            Days = line.Days,
             Zip = line.Location?.Zip is { } typed ? InputShapes.Zip.Normalize(typed).Replace("-", string.Empty, StringComparison.Ordinal) : null,
             State = line.Location?.State is { } place ? InputShapes.State.Normalize(place) : null,
             Cbsa = line.Location?.Cbsa is { } area ? InputShapes.Cbsa.Normalize(area) : null,

@@ -680,6 +680,60 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // Chapter 4, 250.2: of a critical access hospital's bill, only the clinicians' services are priced: at the facility rate,
+    // 1.5 x 30.00 = 45.00, less 20 percent and times 1.15 is 41.40, less 2 percent 40.57. Its own are paid at cost, with
+    // nothing for review to fix, and no other line waits for them.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-01")]
+    [Trait("Req", "RCN-02")]
+    public async Task A_critical_access_hospitals_claim_prices_its_clinicians_and_says_its_own_services_are_paid_at_cost()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-critical-access");
+            var file = Synthetic837.File(
+            [
+                .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"),
+                .. Synthetic837.OutpatientLine(1, TestWorld.PhysicianService, revenue: "0983"), .. Synthetic837.OutpatientLine(2, TestWorld.Visit, revenue: "0510"),
+            ], version: Synthetic837.Institutional);
+
+            // No CCN prices it, so nothing waits to be confirmed.
+            var upload = await UploadAsync(client, file, "?priceAll=true&qpStatus=notQp");
+            var location = upload.Headers.Location!.ToString();
+            await AttachAsync(client, location, Synthetic835.File(90.57m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 200m, 90.57m, 9m),
+                .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 40.57m, 45m, [new("CO", "45", 50.43m), new("PR", "2", 9m)]),
+                .. Synthetic835.Line(TestWorld.Visit, 100m, 50m, null, [new("CO", "45", 50m)]),
+            ]));
+            await api.RunJobsAsync();
+            var job = await (await client.Get(location)).JsonAsync();
+            Assert.Equal(("complete", "837i", 0), (job.GetProperty("state").GetString(), job.GetProperty("format").GetString(), job.GetProperty("progress").GetProperty("claimsFlagged").GetInt32()));
+
+            var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+            var estimate = Assert.Single(lines[0].GetProperty("requested").GetProperty("estimates").EnumerateArray());
+            Assert.Equal(("physician-fee-schedule", "45.00"), (estimate.GetProperty("paymentSystem").GetString(), estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()));
+            Assert.Contains("40.57", estimate.GetProperty("amounts").GetProperty("medicarePayment").GetRawText(), StringComparison.Ordinal);
+            Assert.Equal(("unavailable", "cost_based", JsonValueKind.Null), (lines[1].GetProperty("status").GetString(), lines[1].GetProperty("reason").GetProperty("reason").GetString(), lines[1].GetProperty("flag").ValueKind));
+
+            var rows = await RowsAsync(client, location);
+            Assert.Equal(40.57m, Assert.Single(rows.Single(r => r.GetProperty("comparisons").GetArrayLength() > 0).GetProperty("comparisons").EnumerateArray()).GetProperty("estimatedPayment").GetMoney());
+            var own = rows.Single(r => r.GetProperty("comparisons").GetArrayLength() == 0);
+            Assert.Equal(("no_comparable_estimate", "cost_based"), (Status(own), Assert.Single(Reasons(own))));
+
+            // Neither is opened in a worksheet as a clinician's service.
+            var read = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray().ToList();
+            Assert.Equal([JsonValueKind.Null, JsonValueKind.Object], read.Select(l => l.GetProperty("restriction").ValueKind));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // Said once for the job, the status prices every line, so one paid to the cent is not left to review (ADR 0070): outside a
     // facility $60.00, or $62.00 with QP status; (60 - 12) x 0.98 = 47.04 paid.
     [Theory]

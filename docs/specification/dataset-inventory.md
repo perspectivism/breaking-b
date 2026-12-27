@@ -142,7 +142,7 @@ The licensed tier needs two sets of terms accepted before its files are download
 1. Terms of the R2 and R3 files (ING-20), and whether CMS's license text covers the files it links directly.
 2. Older license links use `/apps/ama/license.asp?file=`, which ING-21 does not name. CMS redirects the one tested to the current license page, with the same terms.
 3. How far back each page lists releases, and how each file states its publication date.
-4. Locality configuration, the county to statistical area crosswalk (GEO-03), and the parenteral and enteral nutrition fees. ZIP centroid, county and contractor fee schedule sources are proposed in [Phase A questions](phase-a-questions.md), not confirmed.
+4. Locality configuration and the county to statistical area crosswalk (GEO-03). ZIP centroid, county and contractor fee schedule sources are proposed in [Phase A questions](phase-a-questions.md), not confirmed.
 
 ## Related
 

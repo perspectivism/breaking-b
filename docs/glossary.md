@@ -22,6 +22,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [CLFS](#clfs)
 - [Coinsurance](#coinsurance)
 - [CPT](#cpt)
+- [Critical access hospital](#critical-access-hospital)
 - [Deductible](#deductible)
 - [DMEPOS](#dmepos)
 - [Facility and non-facility rates](#facility-and-non-facility-rates)
@@ -139,6 +140,12 @@ Source: [2026 Medicare Trustees Report](https://www.cms.gov/oact/tr/2026), Gloss
 **Current Procedural Terminology.** The American Medical Association's codes for medical services, which make up Level I of HCPCS. The association owns the copyright, so CPT content needs a license.
 
 Source: [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf), 20.1 (retrieved 2026-12-08)
+
+## Critical access hospital
+
+A kind of hospital that Medicare pays its reasonable cost plus one percent for outpatient services, instead of a published price. It can also bill for its clinicians, which Medicare calls Method II. Medicare then pays the hospital 15 percent more than its usual share of their fee schedule amount, and what the patient owes does not change.
+
+Source: [Medicare Claims Processing Manual, chapter 4](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf), 250.1 and 250.2 (retrieved 2026-12-08)
 
 ## Deductible
 

@@ -188,6 +188,15 @@ public static class Pages
         }
         """);
 
+    /// <summary>Saves a picture of the whole page to look at, where LOOK names a folder for them.</summary>
+    public static async Task LookAsync(this IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}.png"), FullPage = true });
+        }
+    }
+
     /// <summary>Whether the page scrolls sideways (RESP-01, WCAG 1.4.10).</summary>
     public static async Task<bool> OverflowsAsync(this IPage page) =>
         await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > document.documentElement.clientWidth");

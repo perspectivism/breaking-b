@@ -345,6 +345,16 @@ public sealed class LoadTarget
             new("modifier_3", ColumnKind.Modifier, Key: true),
             new("fee", ColumnKind.Amount),
         ]),
+        new("rate_dme_nutrition",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("modifier_2", ColumnKind.Modifier, Key: true),
+            new("state", ColumnKind.Text, Key: true),
+            new("fee", ColumnKind.Amount, Optional: true),
+            new("base_fee", ColumnKind.Amount, Optional: true),
+            new("rural", ColumnKind.Text),
+        ], isCarried: true),
         new("rate_opps",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -442,8 +452,9 @@ public sealed class LoadTarget
         ]),
     }.ToDictionary(t => t.Table);
 
-    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false, bool onlyChecked = false)
+    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false, bool onlyChecked = false, bool isCarried = false)
     {
+        IsCarried = isCarried;
         IsOnlyChecked = onlyChecked;
         IsShortList = isShortList;
         Table = table;
@@ -460,9 +471,12 @@ public sealed class LoadTarget
     /// <summary>Whether a release may well replace every row, or have none.</summary>
     public bool IsShortList { get; }
 
+    /// <summary>Whether a release without the file prices with the rows of the newest one before it that year (PS-DME).</summary>
+    public bool IsCarried { get; }
+
     /// <summary>
-    /// Whether only a check reads it, never a price. Any other table's file must be there: a release without it would
-    /// otherwise replace a whole one and take its rows out of use (ING-19).
+    /// Whether only a check reads it, never a price. Any other table's file, unless its rows are carried through the year,
+    /// must be there: a release without it would otherwise replace a whole one and take its rows out of use (ING-19).
     /// </summary>
     public bool IsOnlyChecked { get; }
 
@@ -484,9 +498,9 @@ public sealed class LoadTarget
 
     internal void Check(FileMapping mapping)
     {
-        if (mapping.Optional && !IsOnlyChecked)
+        if (mapping.Optional && !IsOnlyChecked && !IsCarried)
         {
-            throw new InvalidDataException($"The mapping for {Table}: only a check's table can have an optional file.");
+            throw new InvalidDataException($"The mapping for {Table}: only a table that a check reads, or whose rows are carried through the year, can have an optional file.");
         }
 
         foreach (var (name, field) in mapping.Fields.Where(f => f.Value.Type is not (FieldType.Year or FieldType.YearQuarter)))

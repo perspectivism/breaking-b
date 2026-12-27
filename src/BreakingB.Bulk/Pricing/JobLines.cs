@@ -68,6 +68,7 @@ public static class JobLines
         ReasonCodes.AddOnPrimaryDenied,
         ReasonCodes.MueDayDenied,
         ReasonCodes.MueDayDeniedWithClaims,
+        ReasonCodes.MueDaysDenied,
         ReasonCodes.MueLineDenied,
         ReasonCodes.PtpDenied,
         ReasonCodes.PtpDeniedSameModifier,
@@ -109,6 +110,7 @@ public static class JobLines
         DateOfService = fields.DateOfService,
         Units = fields.Units is { } units && decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count) ? count : null,
         CountsMinutes = fields.CountsMinutes,
+        Days = fields.Days,
         Location = fields.Zip is null && fields.State is null && fields.Ccn is null ? null : new LocationBody { Zip = fields.Zip, State = fields.Zip is null ? fields.State : null, Ccn = fields.Ccn },
         Setting = fields.Setting,
         Charge = fields.Charge,
@@ -143,6 +145,12 @@ public static class JobLines
     /// </summary>
     public static bool KeepsOut(LineFlag? flag) => flag?.Reason is ReasonCodes.NotImplementedInRelease || flag?.Input is UnitBasis;
 
+    /// <summary>
+    /// Why a critical access hospital's own service has no estimate (EDI-02): nothing for review to fix, so it is no flag.
+    /// It stays out of a worksheet opened from its claim, which would price it as a clinician's.
+    /// </summary>
+    public static readonly LineFlag HospitalsOwn = new(ReasonCodes.CostBased, "It is the hospital's own service: Medicare pays a critical access hospital 101 percent of its reasonable cost for it, and publishes no amount.");
+
     public static readonly LineFlag LevelOneOff = new(ReasonCodes.CptContentDisabled, "CPT codes and modifiers are not enabled for bulk results. An Admin can enable them on the CPT content page.");
 
     /// <summary>
@@ -154,7 +162,7 @@ public static class JobLines
         PricingService pricing, IReadOnlyList<ReadLine> lines, ClaimPlaces? places, bool levelOneServed, IReadOnlySet<int>? entered = null)
     {
         var professional = places is not null;
-        var checkable = lines.Where(l => l.Flag is null && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
+        var checkable = lines.Where(l => l.Flag is null && l.Fields.PaidAtCost != true && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
         var byLine = await NeedsAsync(pricing, checkable.Select(l => (l.Number, l.Fields)));
 
         // A line's location depends on its payment systems, so a line whose location changes is checked again: the
@@ -178,6 +186,11 @@ public static class JobLines
             if (!levelOneServed && IsLevelOne(line.Fields))
             {
                 return (fields, LevelOneOff);
+            }
+
+            if (fields.PaidAtCost == true)
+            {
+                return (fields with { Zip = null, State = null }, null);
             }
 
             if (!byLine.TryGetValue(Key(line.Number), out var needs))
@@ -227,12 +240,12 @@ public static class JobLines
     private static string Key(int line) => line.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The setting of a line edited in review: an 837I line's, the hospital outpatient department, stays; an 837P line's
+    /// The setting of a line edited in review: an 837I line's, the hospital, stays; an 837P line's
     /// physician setting comes again from its place of service, as read, and its edited date and modifiers, as reading
     /// the line gave it (chapter 12, 20.4.2).
     /// </summary>
     public static string? SettingOf(LineFields stored, LineFields edited) =>
-        stored.Setting == OppsSystem.Setting ? stored.Setting : PlacesOfService.Setting(stored.PlaceOfService, edited.DateOfService, edited.Modifiers);
+        stored.Setting is CriticalAccess.Setting or OppsSystem.Setting ? stored.Setting : PlacesOfService.Setting(stored.PlaceOfService, edited.DateOfService, edited.Modifiers);
 
     private static async Task<Dictionary<string, LineInputs>> NeedsAsync(PricingService pricing, IEnumerable<(int Number, LineFields Fields)> lines)
     {

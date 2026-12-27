@@ -60,7 +60,7 @@ S2 (10.2.2.1) sets the method by who bills:
 
 | Biller | Method |
 | --- | --- |
-| Physicians and suppliers; skilled nursing facilities; hospices; independent dialysis facilities; comprehensive outpatient rehabilitation facilities; Indian Health Service hospitals; the professional services of a critical access hospital under Method II | The locality rates here |
+| Physicians and suppliers; skilled nursing facilities; hospices; independent dialysis facilities; comprehensive outpatient rehabilitation facilities; Indian Health Service hospitals; the professional services of a [critical access hospital](critical-access.md) under Method II | The locality rates here |
 | Hospitals under the outpatient prospective payment system (OPPS), and home health agencies | The OPPS rate |
 | Other hospitals, critical access hospitals and hospital-based dialysis facilities | Reasonable cost |
 | Rural health clinics and federally qualified health centers | A national fee schedule from July 1, 2025, settled on the cost report |

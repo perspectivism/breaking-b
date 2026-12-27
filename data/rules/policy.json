@@ -56,6 +56,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
       "retrieved": "2026-12-12"
     },
+    "chapter-16-travel": {
+      "title": "Medicare Claims Processing Manual, chapter 16, 60.2",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
+      "retrieved": "2026-12-27"
+    },
     "chapter-17": {
       "title": "Medicare Claims Processing Manual, chapter 17, 80.7",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf",
@@ -65,6 +70,11 @@
       "title": "Medicare Claims Processing Manual, chapter 4, 10.5, 10.6.1 and 30.2",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
       "retrieved": "2026-12-12"
+    },
+    "chapter-4-critical-access": {
+      "title": "Medicare Claims Processing Manual, chapter 4, 250.2",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
+      "retrieved": "2026-12-27"
     },
     "chapter-4-modifiers": {
       "title": "Medicare Claims Processing Manual, chapter 4, 20.6.11 to 20.6.15: modifiers PO, PN, CT, FX and FY",
@@ -110,6 +120,16 @@
       "title": "Integrated Outpatient Code Editor specification, version 27.3 (October 2026), 5.3: the terminated procedure share T of 0.5 in formula 3, which replaced formula 6 in version 9.0, January 1, 2008",
       "url": "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files",
       "retrieved": "2026-12-17"
+    },
+    "lab-travel-2025": {
+      "title": "Change Request 13947, Transmittal 13037CP, laboratory travel allowance for 2025",
+      "url": "https://www.cms.gov/files/document/r13037cp.pdf",
+      "retrieved": "2026-12-27"
+    },
+    "lab-travel-2026": {
+      "title": "MM14345, laboratory travel allowance for 2026",
+      "url": "https://www.cms.gov/files/document/mm14345-travel-allowance-fees-specimen-collection-cy-2026-updates.pdf",
+      "retrieved": "2026-12-27"
     },
     "mm14683": {
       "title": "Medicare Learning Network article MM14683, deductible, coinsurance and premium rates for 2027",
@@ -211,10 +231,39 @@
       "source": "chapter-16"
     },
     {
+      "name": "clfs-mileage-rate",
+      "from": "2024-01-01",
+      "until": "2025-01-01",
+      "value": 1.13,
+      "source": "chapter-16-travel"
+    },
+    {
+      "name": "clfs-mileage-rate",
+      "from": "2025-01-01",
+      "until": "2026-01-01",
+      "published": "2025-01-10",
+      "value": 1.2,
+      "source": "lab-travel-2025"
+    },
+    {
+      "name": "clfs-mileage-rate",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "published": "2026-01-08",
+      "value": 1.25,
+      "source": "lab-travel-2026"
+    },
+    {
       "name": "coinsurance",
       "from": "2023-01-01",
       "value": 0.2,
       "source": "cfr-410-152"
+    },
+    {
+      "name": "critical-access-share",
+      "from": "2001-07-01",
+      "value": 1.15,
+      "source": "chapter-4-critical-access"
     },
     {
       "name": "deductible",

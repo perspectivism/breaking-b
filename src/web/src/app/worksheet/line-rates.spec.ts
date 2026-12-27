@@ -130,6 +130,17 @@ describe('ratesOf [WS-08]', () => {
     expect(ratesOf(over)).toEqual({ kind: 'none', text: 'Too many units.', denied: true });
   });
 
+  it('says beside the rate what a claim needs for Medicare to pay it [WS-08]', () => {
+    const kits = line([{ value: '209.40' }]);
+    kits.estimates[0].attention = [
+      { reason: 'mue_days_needed', text: '', affects: [], nextSteps: [], checks: [] },
+    ];
+    expect(ratesOf(kits)).toMatchObject({
+      kind: 'rates',
+      lacks: ['Paid only with a first and last date'],
+    });
+  });
+
   it('says why there is no rate, never zero', () => {
     expect(ratesOf(line([], 'Not in the code set.'))).toEqual({
       kind: 'none',

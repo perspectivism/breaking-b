@@ -430,7 +430,7 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 5 |
+| Definition | version 6 |
 
 `DMEPOS(\d{2})?_[A-Z]{3}\.txt`, fixed-width, fills `ref.rate_dme`. Service dates: those of the release's other files. A row starts with `~` at character 5.
 
@@ -471,6 +471,19 @@ Not used: `CATG`, `Description`.
 | `National Mail-Order` | `fee` | money |  |
 
 Not used: `CATG`, `Description`.
+
+`DMEPEN(\d{2})?_[A-Z]{3}\.txt`, fixed-width, fills `ref.rate_dme_nutrition`. Service dates: those of the release's other files. A row starts with `~` at character 5.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Year`, characters 1 to 4 | `year` | year |  |
+| `HCPCS code`, characters 6 to 10 | `code` | code |  |
+| `Modifier`, characters 12 to 13 | `modifier` | modifier | blank is none |
+| `2nd modifier`, characters 15 to 16 | `modifier_2` | modifier | blank is none |
+| `Original base year fee schedule amount`, characters 18 to 26 | `base_fee` | money | zero is missing |
+| `State`, characters 28 to 34 | `state` | text |  |
+| `Updated fee schedule amount`, characters 36 to 44 | `fee` | money | zero is missing |
+| `Rural fee indicator`, character 51 | `rural` | choice | blank is no; `R` is yes |
 
 `DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
 

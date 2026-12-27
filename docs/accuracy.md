@@ -27,6 +27,35 @@ The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What c
 - CMS publishes no amounts for shared trips, dialysis trips, deaths, the charge limit or cost sharing.
 - The ZIP codes are made up, so the comparison does not cover which area a ZIP code is in.
 
+## Laboratory travel allowance
+
+[How it is priced](payment-systems/clinical-lab.md). Release 2024 and 2025 mileage rates, for service on 2024-06-03 and 2025-06-03, from [CMS](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), retrieved 2026-12-27.
+
+| Comparison | Expected amounts | Independent | Amounts | Matched |
+| --- | --- | --- | ---: | ---: |
+| Worked examples | The amounts the Claims Processing Manual, chapter 16, section 60.2, and Transmittal 13037CP work out | Yes | 4 | 100% |
+| **All** | | | **4** | **100%** |
+
+**Not covered:**
+
+- The 2026 mileage rate is not compared: no worked example with it was found.
+- Test and collection fee rates are compared only in the local licensed tier, since most are for CPT codes.
+
+## Anesthesia at a critical access hospital
+
+[How it is priced](payment-systems/critical-access.md). Release the manual's example, for service on 2026-06-03, from [CMS](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf), retrieved 2026-12-27.
+
+| Comparison | Expected amounts | Independent | Amounts | Matched |
+| --- | --- | --- | ---: | ---: |
+| Worked examples | The amounts the Claims Processing Manual, chapter 4, section 250.3.2, works out | Yes | 6 | 100% |
+| **All** | | | **6** | **100%** |
+
+**Not covered:**
+
+- The examples leave out sequestration, so the comparison does too.
+- The code, base units and conversion factor are the example's, not a real service's.
+- CMS works no example for the other clinicians such a hospital bills for.
+
 ## Medical equipment and supplies
 
 [How it is priced](payment-systems/dmepos.md). Release DME26-D, for service on 2026-11-15, from [CMS](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d), retrieved 2026-12-08.
@@ -43,6 +72,21 @@ The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What c
 - A sample of items and places, for one quarter.
 - The fee schedule amount for one unit only: CMS publishes no amounts for later rental months, oxygen flow, purchased wheelchairs, the charge limit or cost sharing.
 - The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural or in a former bidding area.
+
+## Parenteral and enteral nutrition
+
+[How it is priced](payment-systems/dmepos.md). Release DME27, for service on 2027-01-15, from [CMS](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme27), retrieved 2026-12-16.
+
+| Comparison | Expected amounts | Independent | Amounts | Matched |
+| --- | --- | --- | ---: | ---: |
+| State and rural amounts | CMS's grid file, against prices from its text file | Partly | 632 | 100% |
+| **All** | | | **632** | **100%** |
+
+**Not covered:**
+
+- A sample of ten places, for one release.
+- CMS publishes no amounts for later rental months, the charge limit or cost sharing.
+- The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural.
 
 ## Part B drugs
 

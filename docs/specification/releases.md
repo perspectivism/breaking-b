@@ -42,7 +42,7 @@ All four releases are built in this run, so F1's host test and Phase P's deploym
 ## R3: facilities (E1, E2)
 
 - Surgical center and hospital outpatient claims price with wage indexes, packaging and copayments.
-- Outpatient 837I claims of bill type 13x import; others are refused.
+- Outpatient 837I claims of bill types 13x and 85x import; others are refused.
 - Rules that need a hospital's charges are flagged, not calculated.
 
 ## R4: reconciliation (G1)

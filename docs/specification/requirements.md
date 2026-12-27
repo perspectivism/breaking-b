@@ -256,7 +256,7 @@ Full text: [Spec 2, section 12](../../specs/02-application/spec.md#12-bulk-prici
 | BULK-10 | Job reliability | Spec tests: lost lease, late publish, killed final attempt, retry limit, duplicates |
 | BULK-11 | Results at any size | Summary, filtered paged table and each download agree |
 | EDI-01 | 837P import | Fields extracted; Price all lists flagged claims first |
-| EDI-02 | 837I outpatient import | Bill type 13x only; others refused; the CCN is suggested and confirmed |
+| EDI-02 | 837I outpatient import | Bill types 13x and 85x only; others refused; the CCN is suggested and confirmed for 13x |
 | EDI-03 | Imported claims priced and charges reviewed | No claim is called underpaid or overpaid |
 | EDI-04 | Permitted sources only | Every rule used cites a source read; ambiguity is reported |
 | EDI-05 | Fictional synthetic fixtures | Invalid identifiers, labeled, Level II only |

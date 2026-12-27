@@ -117,6 +117,8 @@ In an ambulatory surgical center, the same holds for a service on the center's l
 
 Indicator 8 is also paid nothing outside a facility and in an ambulatory surgical center.
 
+A [critical access hospital](critical-access.md) that bills for its clinicians is paid 115 percent of Medicare's share of the facility rate for them, and its cost for the rest.
+
 ## Policy indicators
 
 S3 documents the contractors' database. Whether the public files use the same values is checked when one can be opened.

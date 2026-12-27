@@ -93,7 +93,9 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
         // Who bills decides how it is paid, and a line does not say (chapter 18, 10.2.2.1).
         draft.Assume(
             Facilities,
-            "a practice, pharmacy or other supplier bills it. Medicare pays a critical access hospital, a home health agency or a rural health clinic another way");
+            CriticalAccess.At(line)
+                ? "a clinician the critical access hospital bills for gave it. Medicare pays the hospital its cost for a vaccine its own staff gives"
+                : "a practice, pharmacy or other supplier bills it. Medicare pays a critical access hospital, a home health agency or a rural health clinic another way");
 
         if (line.Line.Code == Home)
         {

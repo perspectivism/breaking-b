@@ -96,6 +96,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.rate_dme" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme_area" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme_mail_order" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_dme_nutrition" : artifact_id
   "release.artifact" ||--o{ "ref.rate_drug" : artifact_id
   "release.artifact" ||--o{ "ref.rate_opps" : artifact_id
   "release.artifact" ||--o{ "ref.rate_pfs" : artifact_id
@@ -159,6 +160,7 @@ erDiagram
   "release.release" ||--o{ "ref.rate_dme" : release_id
   "release.release" ||--o{ "ref.rate_dme_area" : release_id
   "release.release" ||--o{ "ref.rate_dme_mail_order" : release_id
+  "release.release" ||--o{ "ref.rate_dme_nutrition" : release_id
   "release.release" ||--o{ "ref.rate_drug" : release_id
   "release.release" ||--o{ "ref.rate_opps" : release_id
   "release.release" ||--o{ "ref.rate_pfs" : release_id

@@ -1387,7 +1387,7 @@ internal sealed class PractitionerRule(int position) : Adjustment
 
     /// <summary>Who provided the service: as entered, or a nonphysician practitioner when AS says so.</summary>
     public static ProviderType Of(LineContext line) =>
-        line.Line.ProviderType ?? (line.Line.Modifiers.Contains(AssistantRule.Modifier) ? ProviderType.PhysicianAssistant : ProviderType.Physician);
+        line.Line.ProviderType ?? (line.Line.Modifiers.Contains(AssistantRule.Modifier) ? ProviderType.PhysicianAssistant : CriticalAccess.Practitioner(line)?.Type ?? ProviderType.Physician);
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
         PhysicianSystem.RateOf(line) is not null && Of(line) != ProviderType.Physician ? line.Line.Id : null;
@@ -1399,7 +1399,9 @@ internal sealed class PractitionerRule(int position) : Adjustment
     {
         foreach (var draft in linked)
         {
-            var facts = draft.Line.Line.ProviderType is null
+            var facts = draft.Line.Line.ProviderType is null && !draft.Line.Line.Modifiers.Contains(AssistantRule.Modifier) && CriticalAccess.Practitioner(draft.Line) is { } named
+                ? [new TraceFact("Practitioner", $"{named.Words}, by modifier {named.Modifier}", new EntrySource("modifiers"))]
+                : draft.Line.Line.ProviderType is null
                 ? [new TraceFact("Practitioner", $"physician assistant, nurse practitioner or clinical nurse specialist, by modifier {AssistantRule.Modifier}", new EntrySource("modifiers"))]
                 : new[] { new TraceFact("Practitioner", PhysicianSystem.ProviderName(draft.Line.Line.ProviderType.Value), new EntrySource("providerType")) };
             draft.Change(Rule, "Amount for the practitioner", Operation.Multiply, Share(draft.Line)!, true, facts);
@@ -1428,7 +1430,7 @@ internal sealed class ParticipationRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        line.Line.Participation is Participation.NonParticipating or Participation.NonAssigned ? line.Line.Id : null;
+        line.Line.Participation is Participation.NonParticipating or Participation.NonAssigned || CriticalAccess.SaysNonParticipating(line) ? line.Line.Id : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
         Link(line, encounter) is null ? null

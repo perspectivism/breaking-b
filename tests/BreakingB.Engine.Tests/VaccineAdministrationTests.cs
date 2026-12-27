@@ -53,6 +53,18 @@ public sealed class VaccineAdministrationTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "vaccine-administration.cost-sharing").Status);
     }
 
+    // Chapter 18, 10.2.2.1: a critical access hospital's professional revenue codes are paid the fee schedule rate, with no
+    // addition stated; what its own staff gives is paid at cost.
+    [Fact]
+    [Trait("Req", "PS-01")]
+    [Trait("Rule", "vaccine-administration.facilities")]
+    public void A_critical_access_hospitals_clinician_is_paid_the_localitys_rate()
+    {
+        var estimate = Estimate(Given(Influenza) with { Setting = CriticalAccess.Setting });
+        Assert.Equal(["28.51", "28.51", "27.94", "0.00"], estimate.Show());
+        Assert.Contains(estimate.Facts.Labels, l => l.Text.Contains("a vaccine its own staff gives", StringComparison.Ordinal));
+    }
+
     // Two vaccines of a kind, or of different kinds, on one day: each dose has its own payment.
     [Fact]
     [Trait("Req", "ENG-09")]

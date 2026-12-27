@@ -19,6 +19,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string LesserOf = "physician-fee-schedule.lesser-of";
     internal const string Limiting = "physician-fee-schedule.limiting-charge";
     internal const string HospitalPatients = "physician-fee-schedule.hospital-patients";
+    internal const string CriticalAccessShare = "physician-fee-schedule.critical-access";
     internal const string Mips = "physician-fee-schedule.mips";
     internal const string Modifiers = "physician-fee-schedule.modifiers";
     internal const string MultipleProcedures = "physician-fee-schedule.multiple-procedures";
@@ -150,7 +151,7 @@ public sealed class PhysicianSystem : PaymentSystem
     public override IReadOnlyList<LineContext> Parts(LineContext line)
     {
         var hospital = line.Line.Setting == OppsSystem.Setting;
-        if (!hospital && !AscSystem.PaidToCenter(line))
+        if (!hospital && !CriticalAccess.At(line) && !AscSystem.PaidToCenter(line))
         {
             return [line];
         }
@@ -201,11 +202,12 @@ public sealed class PhysicianSystem : PaymentSystem
     /// <summary>The clinician, except for what the hospital bills (<see cref="Parts"/>).</summary>
     public override Payee? PayeeOf(LineContext line) => base.PayeeOf(line) is null ? null : line.ForHospital ? Payee.Facility : Payee.Clinician;
 
-    // Every line on a hospital's claim is tested with the claim's other lines (IOCE specification, 4.1).
-    public override EditSetting? EditSettingOf(LineContext line) => line.ForHospital ? Engine.EditSetting.OutpatientHospital : EditSetting;
+    // Every line on a hospital's claim is tested with the claim's other lines (IOCE specification, 4.1). A critical access
+    // hospital's claim, type of bill 85x, is held to the hospital unit limits (NCCI policy manual, chapter 1, V).
+    public override EditSetting? EditSettingOf(LineContext line) => line.ForHospital || CriticalAccess.At(line) ? Engine.EditSetting.OutpatientHospital : EditSetting;
 
     // A hospital takes assignment; participation is the clinician's.
-    public override bool AssignmentRequired(LineContext line) => line.ForHospital;
+    public override bool AssignmentRequired(LineContext line) => line.ForHospital || CriticalAccess.At(line);
 
     public override bool Applies(LineContext line)
     {
@@ -360,7 +362,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         // An interpretation of an abnormal smear is paid for a hospital's inpatients alone.
-        var outpatient = line.Line.Setting == OppsSystem.Setting;
+        var outpatient = line.Line.Setting == OppsSystem.Setting || CriticalAccess.At(line);
         if (rate?.Pctc == "8")
         {
             return outpatient || setting == NonFacility || line.Line.Setting == AscSystem.Setting
@@ -416,7 +418,7 @@ public sealed class PhysicianSystem : PaymentSystem
             draft.Label(new Reason(ReasonCodes.SeparateImagingSession, ("modifier", session)));
         }
 
-        if (line.Line.ProviderType is null && !line.ForHospital && !line.Line.Modifiers.Contains(AssistantModifier))
+        if (line.Line.ProviderType is null && !line.ForHospital && !line.Line.Modifiers.Contains(AssistantModifier) && CriticalAccess.Practitioner(line) is null)
         {
             draft.Label(new Reason(ReasonCodes.DefaultPractitioner, ("field", "providerType")));
         }
@@ -503,7 +505,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         // Of the modifiers for a separate service, only the CPT one is in CMS's instruction on imaging sessions.
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CriticalAccess.Names(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -524,6 +526,11 @@ public sealed class PhysicianSystem : PaymentSystem
     public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
     {
         var line = draft.Line;
+        if (CriticalAccess.Factor(line, CriticalAccessShare) is { } optional)
+        {
+            yield return optional;
+        }
+
         if (MipsFactor(draft, Mips) is { } mips)
         {
             yield return mips;
@@ -626,7 +633,7 @@ public sealed class PhysicianSystem : PaymentSystem
                 (false, true) => "Facilities and offices have different rates. A hospital outpatient department takes the facility rate, and is paid an amount of its own besides.",
                 _ => "Facilities and offices have different rates.",
             };
-            string[] options = [Facility, NonFacility, .. asc ? [AscSystem.Setting] : Array.Empty<string>(), .. hospital ? [OppsSystem.Setting] : Array.Empty<string>()];
+            string[] options = [Facility, NonFacility, .. asc ? [AscSystem.Setting] : Array.Empty<string>(), .. hospital ? [OppsSystem.Setting] : Array.Empty<string>(), CriticalAccess.Setting];
             yield return new InputNeed("setting", false, why, options) { Rule = RateOf(line)?.ContractorPriced == true ? ContractorFee : Formula };
         }
 
@@ -655,7 +662,7 @@ public sealed class PhysicianSystem : PaymentSystem
     /// </summary>
     public override string? EnteredSetting(LineContext line) => line.ForHospital ? null : SettingOf(line);
 
-    internal static string? SettingOf(LineContext line) => line.ForHospital ? NonFacility : line.Line.Setting is AscSystem.Setting or OppsSystem.Setting ? Facility : line.Line.Setting;
+    internal static string? SettingOf(LineContext line) => line.ForHospital ? NonFacility : line.Line.Setting is AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting ? Facility : line.Line.Setting;
 
     /// <summary>How the API names a practitioner type.</summary>
     public static string ProviderName(ProviderType type) => JsonNamingPolicyLike(type.ToString());
@@ -774,7 +781,27 @@ public sealed class PhysicianSystem : PaymentSystem
     {
         if (SettingOf(line) is { } setting && setting is not (Facility or NonFacility))
         {
-            return new Reason(ReasonCodes.InputInvalid, ("input", "The setting"), ("problem", $"enter {Facility}, {NonFacility}, {AscSystem.Setting} or {OppsSystem.Setting}"), ("field", "setting"));
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The setting"), ("problem", $"enter {Facility}, {NonFacility}, {AscSystem.Setting}, {CriticalAccess.Setting} or {OppsSystem.Setting}"), ("field", "setting"));
+        }
+
+        if (CriticalAccess.At(line))
+        {
+            // What the hospital bills of its own: the test itself, or its staff's service (PC/TC indicators; chapter 4, 250.2).
+            var (_, row, component, _) = Find(line);
+            if (component == TechnicalComponent || row?.Pctc is "3" or "5" or "7")
+            {
+                return CriticalAccess.AtCost(row?.Pctc is "5" or "7" ? "a service of its own staff" : "the technical component of a test");
+            }
+
+            if (row?.Pctc == "4")
+            {
+                return CriticalAccess.AtCost("part of this code, which has one code for the clinician's part and one for the hospital's");
+            }
+
+            if (line.Line.Participation == Participation.NonAssigned)
+            {
+                return new Reason(ReasonCodes.InputInvalid, ("input", "The participation"), ("problem", "a critical access hospital's claims for its clinicians are always assigned"), ("field", "participation"));
+            }
         }
 
         // Modifier AS alone says a physician assistant, nurse practitioner or clinical nurse specialist assisted.

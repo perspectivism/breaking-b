@@ -12,9 +12,11 @@ public sealed record PolicyParameter(string Name, DateOnly From, DateOnly? Until
 public sealed record Policy(IReadOnlyList<PolicyParameter> Parameters)
 {
     public const string Coinsurance = "coinsurance";
+    public const string CriticalAccessShare = "critical-access-share";
     public const string Deductible = "deductible";
     public const string InsulinCoinsurance = "insulin-coinsurance";
     public const string LabCostSharing = "clfs-cost-sharing";
+    public const string LabMileageRate = "clfs-mileage-rate";
     public const string Sequestration = "sequestration";
 
     public static Policy BuiltIn { get; } = Load();

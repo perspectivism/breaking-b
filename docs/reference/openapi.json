@@ -12088,7 +12088,7 @@
               "integer",
               "string"
             ],
-            "description": "How many patients were in the ambulance.",
+            "description": "How many patients shared the trip: in the ambulance, or Medicare patients with a specimen collection fee on a laboratory\u0027s trip.",
             "format": "int32"
           },
           "session": {
@@ -12103,7 +12103,7 @@
               "null",
               "string"
             ],
-            "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown."
+            "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart; criticalAccessHospital for a critical access hospital that bills for its clinicians (Method II), which takes the facility rate and pays the hospital 115 percent of Medicare\u0027s share. Omitted, the facility and non-facility estimates are shown."
           },
           "qpStatus": {
             "type": [
@@ -12279,6 +12279,15 @@
             ],
             "format": "date"
           },
+          "days": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "zip": {
             "type": [
               "null",
@@ -12325,6 +12334,12 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "paidAtCost": {
+            "type": [
+              "null",
+              "boolean"
             ]
           },
           "providerType": {

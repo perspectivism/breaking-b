@@ -297,6 +297,7 @@ public static class TestWorld
     public static readonly Snapshot ForQualifyingStatus = Snapshot with
     {
         Bundle = 4,
+        Policy = new Policy([.. Snapshot.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name is Policy.CriticalAccessShare or "pfs-practitioner-npp")]),
         Codes = Dataset("hcpcs", new CodeSet(
             [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(PhysicianService, pricing: "11")],
             Modifiers.Select(m => Code(m))), Always),
@@ -352,6 +353,23 @@ public static class TestWorld
             "zip-locality",
             new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1)), (RuralStateZip, new Place(RuralState, "0", "0", string.Empty), false, Row("zip_locality", 2))], []),
             Always),
+    };
+
+    /// <summary>A nutrition pump: $100.00 a month in state XX (synthetic).</summary>
+    public const string Pump = "B9002";
+
+    /// <summary>The travel allowance by the mile for collecting a laboratory specimen.</summary>
+    public const string Travel = "P9603";
+
+    /// <summary><see cref="Snapshot"/> with a nutrition pump's rent and Medicare's rate per mile for a laboratory's trip.</summary>
+    public static readonly Snapshot ForNutritionAndTravel = Snapshot with
+    {
+        Policy = Policy.BuiltIn,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Pump, pricing: "39"), Code(Travel, pricing: "22")],
+            Modifiers.Select(m => Code(m))), Always),
+        Equipment = Dataset("dmepos", Equipment(100, nutrition: true), Span("2026-01-01", "2026-07-01")),
+        Lab = Dataset("clinical-lab", new LabRelease(FrozenDictionary<(string, string), LabRate>.Empty), Always),
     };
 
     /// <summary>A made-up ZIP code in <see cref="RuralState"/> that the equipment data lists as rural.</summary>
@@ -495,7 +513,7 @@ public static class TestWorld
         ],
         []);
 
-    private static EquipmentRelease Equipment(decimal cane, bool rural = false, string[]? ruralZips = null) =>
+    private static EquipmentRelease Equipment(decimal cane, bool rural = false, string[]? ruralZips = null, bool nutrition = false) =>
             new EquipmentRelease(
                 new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
                 {
@@ -518,7 +536,16 @@ public static class TestWorld
                             Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
                         },
                     }.ToFrozenDictionary(),
-                }.ToFrozenDictionary()),
+                    [Pump] = new Dictionary<string, EquipmentPrices>
+                    {
+                        [EquipmentRates.Key(EquipmentRates.Split("RR"))] = new()
+                        {
+                            Category = EquipmentPrices.Nutrition,
+                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 100, null, false, Row("rate_dme_nutrition", 1)) }.ToFrozenDictionary(),
+                            Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
+                        },
+                    }.ToFrozenDictionary(),
+                }.Where(i => nutrition || i.Key != Pump).ToFrozenDictionary()),
                 new EquipmentAreas([.. (ruralZips ?? []).Select((z, i) => (z, Row("dmepos_rural_zip", i + 1)))], []));
 
     // The provider number check digit is the Luhn digit of the number with the prefix 80840.

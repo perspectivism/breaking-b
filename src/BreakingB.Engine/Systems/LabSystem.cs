@@ -13,12 +13,19 @@ public sealed class LabSystem : PaymentSystem
     internal const string Panels = "clinical-lab.panels";
     internal const string Rate = "clinical-lab.rate";
     internal const string SpecimenCollection = "clinical-lab.specimen-collection";
+    internal const string TravelAllowance = "clinical-lab.travel-allowance";
 
     // The Level II specimen collection codes (chapter 16, 60.1.2), priced from the file like tests.
     private static readonly FrozenSet<string> CollectionCodes = FrozenSet.Create("G0471", "P9612", "P9615");
 
-    // The travel allowance for collecting a specimen, by the mile and at a flat rate (chapter 16, 60.2).
-    private static readonly FrozenSet<string> TravelCodes = FrozenSet.Create("P9603", "P9604");
+    // The travel allowance for collecting a specimen, by the mile and at a flat rate of ten miles (chapter 16, 60.2).
+    private const string ByMile = "P9603";
+    private const string FlatRate = "P9604";
+    private const int FlatRateMiles = 10;
+    private static readonly FrozenSet<string> TravelCodes = FrozenSet.Create(ByMile, FlatRate);
+
+    // From this day a claim gives miles to the tenth below 100, and whole miles from 100 (chapter 16, 60.2).
+    private static readonly DateOnly TenthsOfMiles = new(2026, 4, 1);
 
     // What the codes of whole blood and blood products start with.
     private const string BloodProduct = "P90";
@@ -30,6 +37,9 @@ public sealed class LabSystem : PaymentSystem
     private const string LabSchedule = "21";
 
     public override string Id => "clinical-lab";
+
+    // Chapter 16, 30.3.
+    public override string? PaidAtCost => "its outpatients' laboratory tests";
 
     // The rates are national, so no location is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["clinical-lab", "hcpcs"];
@@ -52,12 +62,9 @@ public sealed class LabSystem : PaymentSystem
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
-        // CMS sets a rate per mile each year, which the file does not list. The laboratory divides the allowance among the
-        // patients it collected from, and a line does not say how many (chapter 16, 60.2).
         if (TravelCodes.Contains(line.Line.Code))
         {
-            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the travel allowance for collecting a specimen, which Medicare sets by the mile and the laboratory divides among the patients it collected from")));
-            return null;
+            return FindMileageRate(line, draft);
         }
 
         if (line.Data.Lab.On(line.Day) is not { } release)
@@ -91,19 +98,71 @@ public sealed class LabSystem : PaymentSystem
         return draft.Trace.Add(Rate, "Amount for one test", Operation.Take, [new TraceValue("Fee schedule rate", rate.Rate, Source(line, release, rate.Row, "rate"))]);
     }
 
+    // CMS sets a rate per mile each year in a change request; the file does not list it.
+    private static TraceValue? FindMileageRate(LineContext line, Draft draft)
+    {
+        if (line.Data.Policy.Find(Policy.LabMileageRate, line.Day) is not { } mile)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "the rate per mile for collecting laboratory specimens"), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        draft.Geography = Geography.Uniform;
+        var rate = new TraceValue("Rate per mile", mile.Value, new PolicySource(mile));
+        return line.Line.Code == ByMile
+            ? draft.Trace.Add(TravelAllowance, "Amount for one mile", Operation.Take, [rate])
+            : draft.Trace.Add(TravelAllowance, "Flat rate for a trip", Operation.Multiply, [rate, new TraceValue("Miles in the flat rate", FlatRateMiles, new StatedByRule(TravelAllowance), ValueFormat.Number)], true);
+    }
+
+    public override IEnumerable<InputNeed> Inputs(LineContext line)
+    {
+        if (TravelCodes.Contains(line.Line.Code))
+        {
+            yield return new InputNeed(
+                "patients",
+                true,
+                line.Line.Code == ByMile
+                    ? "Medicare divides the allowance among its patients with a specimen collection fee on the trip. Enter all the trip's miles as units; if they are already divided, enter 1 patient."
+                    : "Medicare divides the flat rate among its patients with a specimen collection fee on the trip.",
+                [])
+            { Rule = TravelAllowance };
+        }
+    }
+
     // CMS names two CPT modifiers for a test done more than once in a day, each paid as a test (chapter 16, 100.5.1): the
     // one for a distinct service, and one of those that can bypass a code pair edit. No other of these changes a test's rate.
     protected override IReadOnlyList<string> NeutralRoles { get; } = [PaymentModifierRoles.DistinctService, PaymentModifierRoles.EditAssociated];
 
-    public override void Calculate(LineContext line, Draft draft, TraceValue rate) =>
-        draft.Found(draft.Trace.Add(Rate, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate)
+    {
+        if (!TravelCodes.Contains(line.Line.Code))
+        {
+            draft.Found(draft.Trace.Add(Rate, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+            return;
+        }
+
+        if (line.Line.Code == ByMile && line.Day >= TenthsOfMiles && line.Units != decimal.Round(line.Units, line.Units < 100 ? 1 : 0))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "Medicare takes miles to the nearest tenth below 100, and whole miles from 100"), ("field", "units")));
+            return;
+        }
+
+        if (line.Line.Patients is not { } patients)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.MissingInput, ("input", "how many Medicare patients had a specimen collected on the trip"), ("field", "patients")));
+            return;
+        }
+
+        var trip = draft.Trace.Add(TravelAllowance, patients == 1 ? "Fee schedule amount" : "Allowance for the trip", Operation.Multiply, [rate, line.UnitsValue], patients == 1);
+        draft.Found(patients == 1 ? trip : draft.Trace.Add(TravelAllowance, "Fee schedule amount", Operation.Divide, [trip, new TraceValue("Patients", patients, new EntrySource("patients"), ValueFormat.Number)], true));
+    }
 
     public override void Check(LineContext line, Draft draft)
     {
         // A hospital's outpatient test is packaged, paid at another rate or with cost sharing, depending on the hospital
         // and the other services that day (chapter 16, 30.3), which a line cannot show. On a hospital's claim the OPPS decided
         // that already: this fee schedule prices only the tests it does not package.
-        if (line.Line.Setting != OppsSystem.Setting)
+        if (line.Line.Setting != OppsSystem.Setting && !CriticalAccess.At(line))
         {
             draft.Assume(Outpatient, "a practice or an independent laboratory bills the test. Medicare pays a hospital's outpatient tests another way");
         }
@@ -125,7 +184,7 @@ public sealed class LabSystem : PaymentSystem
             draft.Check(
                 SpecimenCollection,
                 CheckStatus.Skipped,
-                new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the patient, the specimen and the encounter qualify for a collection fee")),
+                new Reason(ReasonCodes.NeedsClaimInformation, ("what", TravelCodes.Contains(line.Line.Code) ? "whether a collection fee is paid for the patient, who must be homebound or in a facility other than a hospital" : "whether the patient, the specimen and the encounter qualify for a collection fee")),
                 Draft.AfterFee);
         }
 

@@ -327,6 +327,11 @@ export function resultRow(
 /** Pricing choices review offers: rental month and patients, which no file carries (ADR 0009). */
 export type Choice = 'rentalMonth' | 'patients';
 
+/** Whether a claim's lines are paid by the hospital's CCN: a hospital outpatient department's are, a critical access hospital's not (EDI-02). */
+export function asksCcn(claim: Schemas['JobClaimBody']): boolean {
+  return claim.lines.some((l) => l.fields.setting === 'outpatientHospital');
+}
+
 /** The choices a claim's review form shows: those a line is flagged for or already has, in a fixed order. */
 export function choices(claim: Schemas['JobClaimBody']): Choice[] {
   return (['rentalMonth', 'patients'] as const).filter((choice) =>

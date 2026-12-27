@@ -348,11 +348,32 @@ internal static class CodingEdits
             setting == EditSetting.AmbulatorySurgicalCenter && units > limit.Units && units <= 2 * limit.Units && AscSystem.RateOf(line) is { Surgical: true }
                 ? new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ContractorDependent), .. prior], [new Finding(new Reason(ReasonCodes.MueBothSidesUndetermined, [.. details, ("units", Number(units))]), [.. counted.Select(l => l.Line.Id)], source)]) { Unevaluated = true }
                 : null;
+        // A line for a range of dates: its units are divided by the days it covers, to the nearest whole number, and then
+        // compared (NCCI Policy Manual, chapter I, section V). A DME MAC takes nutrition, test strips and lancets only with
+        // such a range, so above the limit without one the claim lacks it, and nothing is denied.
+        var spans = setting == EditSetting.Supplier && EquipmentSystem.CoversDays(line.Line.Code);
+        Outcome Denies(Reason finding, IReadOnlyList<LineContext> counted) =>
+            new(Units, name, status, prior, [new Finding(finding, [.. counted.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
+        Reason OverDays() => new(ReasonCodes.MueDaysDenied, [.. details, ("units", Number(line.Units)), ("days", line.Line.Days is 1 or null ? "1 day" : string.Create(CultureInfo.InvariantCulture, $"{line.Line.Days} days"))]);
+        Outcome? LacksRange(decimal units, IReadOnlyList<LineContext> counted) =>
+            spans && limit.Units > 0 && counted.Any(l => l.Line.Days is null)
+                ? new Outcome(
+                    Units,
+                    name,
+                    CheckStatus.PartiallyChecked,
+                    [new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the days the claim line covers")), .. prior],
+                    [new Finding(new Reason(ReasonCodes.MueDaysNeeded, [.. details, ("units", Number(units)), ("days", Number(decimal.Ceiling(units / limit.Units)))]), [.. counted.Select(l => l.Line.Id)], source)])
+                : null;
         if (!limit.PerDay)
         {
-            if (line.Units <= limit.Units)
+            if (PerDay(line.Units, line.Line.Days) <= limit.Units)
             {
                 return new Outcome(Units, name, status, prior, [None(line)]);
+            }
+
+            if (LacksRange(line.Units, [line]) is { } lacks)
+            {
+                return lacks;
             }
 
             if (BothSides(line.Units, [line]) is { } sides)
@@ -360,8 +381,7 @@ internal static class CodingEdits
                 return sides;
             }
 
-            var finding = new Reason(ReasonCodes.MueLineDenied, [.. details, ("units", Number(line.Units))]);
-            return new Outcome(Units, name, status, prior, [new Finding(finding, [line.Line.Id], source)]) { Denial = (finding, edit) };
+            return Denies(spans || line.Line.Days > 1 ? OverDays() : new Reason(ReasonCodes.MueLineDenied, [.. details, ("units", Number(line.Units))]), [line]);
         }
 
         // Per date of service: the units of every line with the code that day, from this request and, in an uploaded
@@ -373,8 +393,8 @@ internal static class CodingEdits
             .Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService)
             .Where(l => setting == EditSetting.OutpatientHospital || PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
             .ToList();
-        var own = same.Sum(l => l.Units);
-        var total = own + linked.Sum(l => l.Units);
+        var own = same.Sum(l => PerDay(l.Units, l.Line.Days));
+        var total = own + linked.Sum(l => PerDay(l.Units, l.Days));
         (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", Reason.Lines(same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
         var day = Day(total);
         Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
@@ -386,16 +406,14 @@ internal static class CodingEdits
         if (own > limit.Units)
         {
             // Above the limit on this claim alone, whatever other claims add.
-            var finding = new Reason(ReasonCodes.MueDayDenied, Day(own));
-            return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
+            return LacksRange(own, same) ?? Denies(same.Count == 1 && (spans || line.Line.Days > 1) ? OverDays() : new Reason(ReasonCodes.MueDayDenied, Day(own)), same);
         }
 
         if (total > limit.Units && setting is EditSetting.OutpatientHospital or EditSetting.Supplier)
         {
             // The units of the code on the current claim are denied (S2's questions and answers, MUE question 4). A hospital's
             // or a DME supplier's claims name no rendering provider, so the billing provider is the one the edit is for.
-            var finding = new Reason(ReasonCodes.MueDayDeniedWithClaims, [.. day, ("linked", Lines(linked))]);
-            return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
+            return Denies(new Reason(ReasonCodes.MueDayDeniedWithClaims, [.. day, ("linked", Lines(linked))]), same);
         }
 
         if (total > limit.Units)
@@ -410,6 +428,9 @@ internal static class CodingEdits
             ? new Outcome(Units, name, CheckStatus.PartiallyChecked, unseen, [None(line)])
             : new Outcome(Units, name, CheckStatus.PartiallyChecked, unseen, [new Finding(new Reason(ReasonCodes.MueDayLinked, [.. day, ("linked", Lines(linked))]), [.. same.Select(l => l.Line.Id)], source)]);
     }
+
+    // The units an edit compares.
+    private static decimal PerDay(decimal units, int? days) => days > 1 ? decimal.Round(units / days.Value, MidpointRounding.AwayFromZero) : units;
 
     /// <summary>Other claims' lines, by claim and line number, such as "claim 1 line 2".</summary>
     private static string Lines(IEnumerable<LinkedLine> lines) =>
@@ -523,6 +544,7 @@ internal static class CodingEdits
 
         var text = limit.Indicator switch
         {
+            _ when setting == EditSetting.Supplier && EquipmentSystem.CoversDays(code) => ReasonCodes.MueLimitDays,
             1 => ReasonCodes.MueLimitLine,
             2 => ReasonCodes.MueLimitDay,
             _ => ReasonCodes.MueLimitDayClinical,

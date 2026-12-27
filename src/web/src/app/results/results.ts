@@ -26,7 +26,16 @@ import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
-import { checkWord, dataText, dollars, fillsText, pricedOnly, signed, systemName } from './view';
+import {
+  checkWord,
+  dataText,
+  dollars,
+  fillsText,
+  pricedOnly,
+  signed,
+  systemName,
+  whyUnpriced,
+} from './view';
 import { bringIntoView } from '../shared/bring-into-view';
 
 /**
@@ -89,7 +98,11 @@ import { bringIntoView } from '../shared/bring-into-view';
         @if (p.outcome.kind === 'unpriced') {
           @let u = p.outcome.result;
           <div class="unavailable">
-            <h3><app-status kind="muted">Estimate unavailable</app-status></h3>
+            <h3>
+              <app-status kind="muted">{{
+                whyUnpriced(u).text === 'Paid at cost' ? 'Paid at cost' : 'Estimate unavailable'
+              }}</app-status>
+            </h3>
             <!-- What is wrong, then the way to put it right; what CMS says of the code comes last. -->
             <p class="lead">{{ u.detail }}</p>
             @let key = store.keyOf(u.line ?? '1');
@@ -632,6 +645,7 @@ export class Results {
   protected readonly dataText = dataText;
 
   protected readonly pricedOnly = pricedOnly;
+  protected readonly whyUnpriced = whyUnpriced;
 
   /** A set's labels, but the one its estimate set says, and what could change an amount where there is none. */
   protected others(set: {

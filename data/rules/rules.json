@@ -5,6 +5,11 @@
       "url": "https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=52514",
       "retrieved": "2026-12-17"
     },
+    "a58833": {
+      "title": "Enteral Nutrition, policy article A58833 (DME MACs, revision effective 2023-10-01)",
+      "url": "https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=58833",
+      "retrieved": "2026-12-27"
+    },
     "add-on-edits": {
       "title": "Medicare NCCI Add-on Code Edits",
       "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits",
@@ -64,6 +69,16 @@
       "title": "42 CFR 414.1310, Applicability (MIPS)",
       "url": "https://www.ecfr.gov/current/title-42/section-414.1310",
       "retrieved": "2026-12-11"
+    },
+    "cfr-414-102": {
+      "title": "42 CFR 414.102, General payment rules (parenteral and enteral nutrition)",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.102",
+      "retrieved": "2026-12-27"
+    },
+    "cfr-414-104": {
+      "title": "42 CFR 414.104, PEN Items and Services",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.104",
+      "retrieved": "2026-12-27"
     },
     "cfr-414-210": {
       "title": "42 CFR 414.210, General payment rules",
@@ -175,6 +190,11 @@
       "url": "https://www.cms.gov/files/document/r12013cp.pdf",
       "retrieved": "2026-12-18"
     },
+    "date-spans": {
+      "title": "Date Span Requirements on Claims (Noridian, DME MAC, updated 2025-06-10)",
+      "url": "https://med.noridianmedicare.com/web/jddme/claims-appeals/claim-submission/date-span-requirements-on-claims",
+      "retrieved": "2026-12-27"
+    },
     "drug-files": {
       "title": "Medicare Part B drug payment limit files",
       "url": "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files",
@@ -224,6 +244,16 @@
       "title": "Clinical laboratory fee schedule files",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files",
       "retrieved": "2026-12-12"
+    },
+    "lab-travel-2025": {
+      "title": "Change Request 13947, Transmittal 13037CP, laboratory travel allowance for 2025",
+      "url": "https://www.cms.gov/files/document/r13037cp.pdf",
+      "retrieved": "2026-12-27"
+    },
+    "lab-travel-2026": {
+      "title": "MM14345, laboratory travel allowance for 2026",
+      "url": "https://www.cms.gov/files/document/mm14345-travel-allowance-fees-specimen-collection-cy-2026-updates.pdf",
+      "retrieved": "2026-12-27"
     },
     "mips-2019": {
       "title": "Fact Sheet: 2019 MIPS Payment Adjustments based on 2017 MIPS Scores",
@@ -413,9 +443,12 @@
       "system": "common",
       "name": "Medically unlikely edits",
       "status": "partial",
-      "limits": "The practitioner table, for practitioners and ambulatory surgical centers (ASCs), and the DME supplier table, for equipment and for insulin for a pump. Units of an ASC's surgical procedure up to twice the limit may be the two sides, which an ASC bills as two, so they are left undetermined. Other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. The outpatient hospital table, for hospitals. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's or a hospital's units are denied, since a practitioner's rendering provider is not read. Claims Breaking B cannot see are not counted.",
+      "limits": "The practitioner table, for practitioners and ambulatory surgical centers (ASCs), and the DME supplier table, for equipment and for insulin for a pump. Units of an ASC's surgical procedure up to twice the limit may be the two sides, which an ASC bills as two, so they are left undetermined. Other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. The outpatient hospital table, for hospitals. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's or a hospital's units are denied, since a practitioner's rendering provider is not read. Claims Breaking B cannot see are not counted. The units of a range of dates are divided by its days, which only an uploaded 837P file gives: for nutrition and its supply kits, test strips and lancets without a range, units above the limit are not denied, and the estimate says how many days the claim line must cover.",
       "evidence": "unverified",
       "sources": [
+        {
+          "document": "date-spans"
+        },
         {
           "document": "mue"
         },
@@ -916,10 +949,23 @@
       "id": "dmepos.nutrition",
       "system": "dmepos",
       "name": "Parenteral and enteral nutrition",
-      "status": "not_implemented",
-      "limits": "CMS publishes most of these amounts in a file that only some releases have. The few in other files are not used.",
-      "evidence": "unverified",
+      "status": "partial",
+      "limits": "Each month of a pump's rental is paid the same, since no regulation read reduces it. Not checked: whether a supply kit already pays for another item, more than one kit a day, and the months a pump was rented before, which need claims history.",
+      "evidence": "verified",
       "sources": [
+        {
+          "document": "a58833"
+        },
+        {
+          "document": "cfr-414-102"
+        },
+        {
+          "document": "cfr-414-104"
+        },
+        {
+          "document": "chapter-20",
+          "section": "30.7, 40.3"
+        },
         {
           "document": "fee-schedule"
         }
@@ -1333,6 +1379,20 @@
       ]
     },
     {
+      "id": "physician-fee-schedule.critical-access",
+      "system": "physician-fee-schedule",
+      "name": "Clinicians a critical access hospital bills for",
+      "status": "partial",
+      "limits": "Only the clinicians' services, under the optional method (Method II), are priced. Applied after the deductible and coinsurance and before sequestration; the manual does not mention sequestration. The code pair edits for hospitals are applied; CMS names this bill type only for the unit limits.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "250.2, 250.9 to 250.17"
+        }
+      ]
+    },
+    {
       "id": "physician-fee-schedule.mips",
       "system": "physician-fee-schedule",
       "name": "MIPS payment adjustment as entered",
@@ -1475,6 +1535,20 @@
         {
           "document": "chapter-12",
           "section": "50.E"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.critical-access",
+      "system": "anesthesia",
+      "name": "Anesthesia a critical access hospital bills for",
+      "status": "partial",
+      "limits": "Under the optional method (Method II). A hospital that Medicare pays the cost of its nurse anesthetists bills none of their services this way, which a claim does not show.",
+      "evidence": "verified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "250.3"
         }
       ]
     },
@@ -1894,14 +1968,34 @@
     {
       "id": "clinical-lab.specimen-collection",
       "system": "clinical-lab",
-      "name": "Specimen collection fee and travel allowance",
+      "name": "Specimen collection fee",
       "status": "partial",
-      "limits": "Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information. The travel allowance, which CMS sets by the mile, is not priced: the laboratory divides it among the patients it collected from, and a line does not say how many.",
+      "limits": "Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-16",
-          "section": "60.1, 60.2"
+          "section": "60.1"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.travel-allowance",
+      "system": "clinical-lab",
+      "name": "Travel allowance for collecting a specimen",
+      "status": "partial",
+      "limits": "The number of Medicare patients on the trip is entered. Whether a collection fee is paid for the patient, and whether the miles and the choice of code fit the trip, need claim information. CMS sets the rate per mile each year: 2024 to 2026 are in this version.",
+      "evidence": "verified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "60.2"
+        },
+        {
+          "document": "lab-travel-2025"
+        },
+        {
+          "document": "lab-travel-2026"
         }
       ]
     },
@@ -2318,7 +2412,7 @@
       "system": "vaccine-administration",
       "name": "Facilities paid another way",
       "status": "partial",
-      "limits": "A hospital the OPPS pays is paid the OPPS rate, which the hospital outpatient estimate gives. Home health agencies (the OPPS rate), other hospitals, critical access hospitals, hospital-based dialysis facilities, rural health clinics and federally qualified health centers are not told apart from a line, so the estimate says it assumes a practice, pharmacy or other supplier bills it.",
+      "limits": "A hospital the OPPS pays is paid the OPPS rate, which the hospital outpatient estimate gives. Home health agencies (the OPPS rate), other hospitals, hospital-based dialysis facilities, rural health clinics and federally qualified health centers are not told apart from a line, so the estimate says it assumes a practice, pharmacy or other supplier bills it.",
       "evidence": "unverified",
       "sources": [
         {

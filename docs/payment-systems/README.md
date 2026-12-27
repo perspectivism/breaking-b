@@ -8,6 +8,7 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 | [Ambulatory surgical centers](asc.md) | Yes |
 | [Anesthesia](anesthesia.md) | Yes |
 | [Clinical laboratory](clinical-lab.md) | Yes |
+| [Critical access hospitals](critical-access.md) | The clinicians the hospital bills for; its own services are paid at cost |
 | [Hospital outpatient](opps.md) | Yes, with the [2027 changes](opps.md#changes-in-2027) |
 | [Medical equipment and supplies](dmepos.md) | Yes |
 | [Part B drugs](part-b-drugs.md) | Yes |

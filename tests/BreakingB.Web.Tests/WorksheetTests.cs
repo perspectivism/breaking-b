@@ -1379,6 +1379,109 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
+    // PS-01, WS-02: a nutrition pump asks only whether its 15 months are over, and a laboratory's trip how many patients
+    // it was for. The pump is $100.00 a month (synthetic); the trip is the Claims Processing Manual's formula (chapter 16,
+    // 60.2), 20 miles x the 2026 rate of $1.25 / 4 patients = $6.25.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "PS-01")]
+    [Trait("Req", "WS-02")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_nutrition_pump_and_a_laboratorys_trip_ask_what_they_need(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForNutritionAndTravel);
+        try
+        {
+            var page = await OpenAsync(width);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, TestWorld.Pump, "RR");
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            var month = page.GetByLabel("Line 1 rental month", new() { Exact = false });
+            await Expect(month.Locator("option")).ToHaveTextAsync(["Choose", "Months 1 to 15", "After month 15"]);
+            await page.Locator("#price").ClickAsync();
+            await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
+            await month.SelectOptionAsync("After month 15");
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("Not paid");
+            await month.SelectOptionAsync("Months 1 to 15");
+
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, TestWorld.Travel);
+            await page.GetByLabel("Line 2 units", new() { Exact = false }).FillAsync("20");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("Enter the number of patients to see the rate");
+            await page.GetByLabel("Line 2 patients on the trip", new() { Exact = false }).FillAsync("4");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("$6.25");
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("$6.25");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            await page.LookAsync($"nutrition-travel-{width}");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // PS-01: a critical access hospital that bills for its clinicians. At the facility rate, 1.5 x $30.00 = $45.00 allowed; the
+    // patient's 20 percent is $9.00, and Medicare's $36.00 becomes 36.00 x 1.15 = $41.40, less 2 percent $40.57 (chapter 4,
+    // 250.2, on the synthetic rate). A clinic visit is the hospital's own service, paid at cost.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "PS-01")]
+    [Trait("Req", "RESP-01")]
+    public async Task A_critical_access_hospital_is_paid_more_for_its_clinicians_and_its_cost_for_the_rest(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var page = await OpenAsync(width);
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, TestWorld.PhysicianService);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByLabel("Place of service").SelectOptionAsync("Critical access hospital");
+            await Expect(page.Locator("#setting-hint")).ToHaveTextAsync("For a hospital that bills Medicare for its clinicians (Method II). If they bill for themselves, choose Facility.");
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, TestWorld.Visit);
+            await page.Locator("#price").ClickAsync();
+            var estimate = page.Locator("app-estimate-set");
+            await Expect(estimate).ToContainTextAsync("Paid at cost");
+            await estimate.GetByRole(AriaRole.Group, new() { NameRegex = new("qualifying participant") }).GetByText("No", new() { Exact = true }).ClickAsync();
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("Met");
+            await page.Locator("#price").ClickAsync();
+            await Expect(estimate).ToContainTextAsync("$40.57");
+            await Expect(estimate).ToContainTextAsync("$9.00");
+            await Expect(estimate).ToContainTextAsync("add up to more than the allowed amount");
+            await Expect(page.Locator("app-price-panel")).ToContainTextAsync("Medicare pays this hospital 15 percent more for clinicians");
+            await Expect(page.Locator("app-price-panel")).Not.ToContainTextAsync("not assigned");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$45.00");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 2 Medicare rate" })).ToContainTextAsync("Paid at cost");
+            await page.LookAsync($"critical-access-{width}");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+
+            // Nothing but the hospital's own services: there is no total to be left out of, and nothing to enter.
+            await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-price-panel")).ToContainTextAsync("so there is no amount to estimate");
+            var result = page.Locator("app-results");
+            await Expect(result).ToContainTextAsync("Paid at cost");
+            await Expect(result).Not.ToContainTextAsync("Estimate unavailable");
+            await AddLineAsync(page);
+            await FillLineAsync(page, 2, TestWorld.Visit);
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("#estimate, app-estimate-set").First).ToContainTextAsync("Paid at cost");
+            await Expect(page.Locator("app-price-panel")).ToContainTextAsync("its cost for everything here");
+            await Expect(result).Not.ToContainTextAsync("Estimate unavailable");
+            await Expect(result).Not.ToContainTextAsync("so the totals leave");
+            await page.LookAsync($"critical-access-cost-{width}");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
     // A capped rental asks which months the line is in, until a modifier says it; where the two disagree, the question stays with
     // what to change. The bed is $50.00 a month (synthetic), and 75 percent of it from month 4 (42 CFR 414.229(b)).
     [Theory]

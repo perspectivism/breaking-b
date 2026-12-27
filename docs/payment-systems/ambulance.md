@@ -110,7 +110,7 @@ So the 2027 file already includes the increases; the same formulas hold for ever
 
 - **Inputs:** code, date of service, pickup ZIP code, loaded miles, patients on board, origin and destination modifiers, charge.
 - **Needs claim information (PS-05):** whether a dialysis patient has end-stage renal disease. Breaking B takes the modifier to mean so.
-- **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1); and critical access hospitals that CMS pays outside the fee schedule (S4, (a)).
+- **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1); and [critical access hospitals](critical-access.md) that CMS pays outside the fee schedule (S4, (a)).
 - **Not implemented:** the 10 percent reduction for organizations CMS told that they did not report cost data (S4, (c)(9)). The estimate says that it assumes the data was reported.
 - **History:** yearly files from 2018 (S1).
 - **Validation:** CMS's published amounts, and the formula check above on each new release.

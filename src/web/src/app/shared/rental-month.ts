@@ -24,6 +24,18 @@ const stimulator: readonly RentalChoice[] = [
   { from: '3', name: 'After month 2' },
 ];
 
+/** A pump for enteral or parenteral nutrition is rented for 15 months at most, at one amount. */
+const pump: readonly RentalChoice[] = [
+  { from: '1', name: 'Months 1 to 15' },
+  { from: '16', name: 'After month 15' },
+];
+
+/** The choices, and the last month rent is paid for, by the rule that asks. */
+const rentals: Readonly<Record<string, readonly [readonly RentalChoice[], last: number]>> = {
+  'dmepos.nutrition': [pump, 15],
+  'dmepos.tens-rental': [stimulator, 2],
+};
+
 /** How to ask which month of a rental a line is for. */
 export interface RentalMonth {
   readonly choices: readonly RentalChoice[];
@@ -41,8 +53,8 @@ export function rentalMonth(
   modifiers: readonly string[],
   rule?: string | null,
 ): RentalMonth {
-  const twoMonths = rule === 'dmepos.tens-rental';
-  const choices = twoMonths ? stimulator : capped;
+  const [choices, paid] = rentals[rule ?? ''] ?? [capped, 13];
+  const twoMonths = paid === 2;
   const entered = month.trim() === '' ? null : Number(month);
   const chosen =
     choices.filter((c) => entered !== null && Number(c.from) <= entered).at(-1) ?? null;
@@ -56,9 +68,17 @@ export function rentalMonth(
   }
 
   const [first, last] = marks[marked[0]];
-  const words = first === last ? '1' : last === 3 ? '2 or 3' : twoMonths ? '4 or later' : '4 to 13';
-  // Months 1 to 3 of a capped rental pay the same, so either modifier agrees with them.
-  const [least, most] = !twoMonths && last <= 3 ? [1, 3] : [first, last];
+  const words =
+    first === last
+      ? '1'
+      : last === 3
+        ? '2 or 3'
+        : twoMonths
+          ? '4 or later'
+          : `4 to ${String(paid)}`;
+  // Months 1 to 3 of a capped rental pay the same, and every month of a pump, so a modifier for one agrees with the rest.
+  const alike = twoMonths ? 0 : paid === 13 ? 3 : paid;
+  const [least, most] = first <= alike ? [1, Math.max(last, alike)] : [first, last];
   if (entered !== null && (entered < least || entered > most)) {
     return {
       ...open,
@@ -68,6 +88,6 @@ export function rentalMonth(
 
   // KI leaves open whether a nerve stimulator is in its second month, which is paid, or its third. A month past the
   // last paid says more than KJ.
-  const unsaid = twoMonths ? marked[0] === 'KI' : (entered ?? 0) > 13;
+  const unsaid = twoMonths ? marked[0] === 'KI' : (entered ?? 0) > paid;
   return unsaid ? open : { ...open, said: `${words}, from modifier ${marked[0]}` };
 }

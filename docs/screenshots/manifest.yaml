@@ -36,6 +36,14 @@ screenshots:
     alt: Compare dates over 2026-01-01 to 2027-03-31, with a step chart of the allowed amount rising from $100.00 to $110.00 and a shaded gap with no estimate, above a table of the same spans and their releases.
     usedIn:
       - docs/pricing-explanations.md
+  - file: critical-access.png
+    page: Worksheet results
+    state: A clinician's service and the hospital's own clinic visit at a critical access hospital, priced on 2026-05-01 for a clinician who is not a qualifying Alternative Payment Model participant, with the deductible met.
+    viewport: 1280
+    theme: light
+    alt: "A claim with the estimated total of $45.00, Medicare paying $40.57, a federal cut of $0.83 and the patient paying $9.00, with a note that Medicare pays this hospital 15 percent more for clinicians; under it the two lines, one at $45.00 and one paid at cost."
+    usedIn:
+      - docs/payment-systems/critical-access.md
   - file: glossary-popover.png
     page: Worksheet results
     state: The cane with NU priced with an $80.00 charge, with the Allowed amount term's popover open.

@@ -16,7 +16,7 @@ How Medicare Part B pays for clinical laboratory tests under the Clinical Labora
 
 ## Sources
 
-Retrieved 2026-12-08; S1 and S2 again on 2026-12-12 (S2 at revision 13746). S1, S2, S5 and S6 read on 2026-12-18.
+Retrieved 2026-12-08; S1 and S2 again on 2026-12-12 (S2 at revision 13746). S1, S2, S5 and S6 read on 2026-12-18; S2 (60.2), S5 and S7 for the travel allowance on 2026-12-27.
 
 | Ref | Source |
 | --- | --- |
@@ -26,6 +26,7 @@ Retrieved 2026-12-08; S1 and S2 again on 2026-12-12 (S2 at revision 13746). S1, 
 | S4 | [Preliminary 2027 rates fact sheet](https://www.cms.gov/newsroom/fact-sheets/preliminary-calendar-year-cy-2027-medicare-clinical-laboratory-fee-schedule-payment-rates) |
 | S5 | [Transmittal 13576](https://www.cms.gov/files/document/r13576cp.pdf) and [MM14345](https://www.cms.gov/files/document/mm14345-travel-allowance-fees-specimen-collection-cy-2026-updates.pdf): 2026 collection fees and travel allowance |
 | S6 | [Transmittal 13514](https://www.cms.gov/files/document/r13514cp.pdf): 2026 annual update of the fee schedule |
+| S7 | [Transmittal 13037](https://www.cms.gov/files/document/r13037cp.pdf): 2025 travel allowance |
 
 ## Release files
 
@@ -62,20 +63,22 @@ Neither the deductible nor the coinsurance applies to tests paid on an assigned 
 - **Cost sharing.** None: no deductible is drawn and the coinsurance is 0 percent (S2, 30.2), from an effective-dated policy parameter.
 - **Specimen collection.** Collection fees are in the file and priced like tests. For the Level II collection codes (S2, 60.1.2), whether the patient, specimen and encounter qualify is reported as needing claim information (S2, 60.1).
 - **A test done more than once in a day.** Two CPT modifiers say so (S2, 100.5.1), and each such line is paid as a test. Both are among those that can bypass a [code pair edit](coding-edits.md); a line with one of these is priced once an Admin confirmed them ([decision 0021](../adr/0021-payment-modifiers.md)). Whether the repeat was needed for treatment, as S2 requires, is not checked.
+- **A critical access hospital's outpatient test** has no estimate: Medicare pays the hospital its cost (S2, 30.3; [critical access hospitals](critical-access.md)).
 - **A hospital's outpatient test.** On a hospital outpatient claim, the [OPPS](opps.md) decides whether the claim packages the test (S2, 30.3); this fee schedule prices the ones it does not. Anywhere else, the estimate says it assumes that a practice or an independent laboratory bills the test.
 - **Not implemented,** each reported on the estimate: payment rules of modifiers other than QW; and, on a Level I test, the panel rules (S2, 90.2, 90.3). From 2019, a claim billing every part of a chemistry panel with a code of its own on separate lines is returned; before, a panel was paid at the lesser of its rate and its parts'. The panels and their parts are Level I codes, and each line is priced alone. A Level I test billed with a blood product also says that the matching rule (S2, 100.3) was not applied.
-- **Travel allowance.** No estimate, with its reason: a line does not say how many patients divide the allowance. The HCPCS pricing indicator of P9603 and P9604 leaves the price to the contractor, but CMS sets it (S5), so the estimate does not say the contractor does.
+- **Travel allowance.** `rate per mile x miles / patients` for P9603, whose units are the trip's miles, and `rate per mile x 10 / patients` for P9604, rounded once, to the cent. The number of Medicare patients with a collection fee on the trip is asked for, since no claim line gives it; a laboratory that already divided the miles enters one patient. The rate per mile, the same everywhere, is $1.13 for 2024, $1.20 for 2025 and $1.25 for 2026 (S2, S7, S5); another year has no estimate until its rate is in [policy.json](../../data/rules/policy.json). From April 1, 2026, tenths of a mile are taken below 100 miles and whole miles from 100. That the patient has a collection fee, and is homebound or in a facility other than a hospital, is reported as needing claim information.
 
 ## Inputs, limits and validation
 
-- **Inputs:** code, modifier, date of service, units, charge.
+- **Inputs:** code, modifier, date of service, units, charge; for the travel allowance, the patients on the trip.
 - **Needs claim information (PS-05):** for hospital outpatients, the kind of hospital and the other services that day; for a collection fee, the patient, specimen and encounter.
 - **History:** quarterly files from 2026; earlier layouts were not checked.
-- **Validation:** in the licensed tier, every row of the four 2026 quarters, loaded from the comma-separated copy, prices as the text copy of the same file lists it ([licensed tier](../development.md#licensed-tier)). This checks reading, not an independent calculation. Two sets of amounts have an independent source: the Level II collection fees equal those CMS states for 2026 (S5), and the Level II cervical and vaginal smear tests are at or above the national minimum of $18.54 (S6), in each quarter.
+- **Validation:** in the licensed tier, every row of the four 2026 quarters, loaded from the comma-separated copy, prices as the text copy of the same file lists it ([licensed tier](../development.md#licensed-tier)). This checks reading, not an independent calculation. Two sets of amounts have an independent source: the Level II collection fees equal those CMS states for 2026 (S5), and the Level II cervical and vaginal smear tests are at or above the national minimum of $18.54 (S6), in each quarter. The travel allowance gives the amounts of the manual's worked examples (S2, 60.2).
 
 ## Open questions
 
 1. The final 2027 file: not posted on S1 when read on 2026-12-18.
+2. The 2027 rate per mile: not published when S1 was searched on 2026-12-27 ([open items](../open-items.md), 106).
 
 ## Related
 

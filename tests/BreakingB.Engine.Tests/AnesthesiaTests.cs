@@ -44,7 +44,7 @@ public sealed class AnesthesiaTests
         PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Local] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
         Policy = new Policy([
             .. Policy().Parameters,
-            .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("anesthesia-", StringComparison.Ordinal) || p.Name == "pfs-hpsa-bonus"),
+            .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("anesthesia-", StringComparison.Ordinal) || p.Name is "pfs-hpsa-bonus" or Engine.Policy.CriticalAccessShare),
         ]),
     }.WithEmptyEdits();
 
@@ -356,6 +356,21 @@ public sealed class AnesthesiaTests
         // Synthetic: a code with the shape of a Level I code, built at runtime; no fee schedule lists it.
         var shaped = string.Concat(Enumerable.Repeat("0", 4)) + "1";
         Assert.Equal(ReasonCodes.NoPaymentSystem, Assert.IsType<Encounter>(Price(Request(Line("1", shaped, on: Day))).Requested).Line().Unavailable!.Code);
+    }
+
+    // Chapter 4, 250.3: "(Sum of base units plus time) times conversion factor minus (deductible and coinsurance) times
+    // 1.15". 180.00 less 36.00 is 144.00, times 1.15 is 165.60, less 2 percent is 162.29.
+    [Theory]
+    [Trait("Req", "PS-01")]
+    [Trait("Rule", "anesthesia.critical-access")]
+    [InlineData("AA", "180.00", "162.29", "36.00")]
+    [InlineData("QZ", "180.00", "162.29", "36.00")]
+    [InlineData("QK", "90.00", "81.14", "18.00")]
+    public void A_critical_access_hospital_is_paid_115_percent_of_Medicares_share(string modifier, string allowed, string paid, string patient)
+    {
+        var estimate = Price(Request(Case(60, modifier) with { Setting = CriticalAccess.Setting }).With(DeductibleStatus.Met)).Requested.Estimate();
+        Assert.Equal([allowed, paid, patient], estimate.Show()[1..]);
+        Assert.Equal(CheckStatus.Checked, estimate.Checks.Single(c => c.Rule == "anesthesia.modifiers").Status);
     }
 
     private static LineRequest Case(decimal? minutes, params string[] modifiers) =>

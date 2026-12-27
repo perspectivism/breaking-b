@@ -355,7 +355,7 @@ internal sealed class Evaluation
         {
             line.Gap = context.Code?.Pricing is { } pricing && ContractorPriced.Contains(pricing)
                 ? new Reason(ReasonCodes.ContractorPriced)
-                : _systems.Select(s => s.NoData(context)).FirstOrDefault(r => r is not null) ?? Unlisted(context);
+                : _systems.Where(s => s.PaidAtCost is null || !CriticalAccess.At(context)).Select(s => s.NoData(context)).FirstOrDefault(r => r is not null) ?? Unlisted(context);
         }
     }
 
@@ -365,6 +365,12 @@ internal sealed class Evaluation
     // paid under other fee schedules, so they leave the general reason.
     private Reason Unlisted(LineContext context)
     {
+        // A code only a hospital bills, such as a clinic visit.
+        if (CriticalAccess.At(context))
+        {
+            return CriticalAccess.AtCost("its own services");
+        }
+
         var ascOn = _systems.OfType<AscSystem>().Any();
         var oppsOn = _systems.OfType<OppsSystem>().Any();
         // A paid row, or one the contractor prices, asks for the setting; so does such a row in an earlier release when no
@@ -409,6 +415,10 @@ internal sealed class Evaluation
         if (Unimplemented(system, context.Line) is { } change)
         {
             draft.Unavailable(change);
+        }
+        else if (CriticalAccess.At(context) && system.PaidAtCost is { } own)
+        {
+            draft.Unavailable(CriticalAccess.AtCost(own));
         }
         else if (!system.ReadsLevelOneModifiers && context.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !system.IsNeutral(context, m)) is { } modifier)
         {
