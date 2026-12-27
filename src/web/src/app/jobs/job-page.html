@@ -22,6 +22,12 @@
       Lines whose date has no rates loaded are priced with earlier rates, and say so.
     </p>
   }
+  @if (j.qpStatus; as status) {
+    <p class="hint">
+      Qualifying Alternative Payment Model (APM) participants:
+      {{ status === "qp" ? "Yes" : "No" }}, as you answered.
+    </p>
+  }
 
   <!-- Of a refused file nothing was read, so there is nothing to count. -->
   @if (j.state !== "rejected") {
@@ -268,18 +274,51 @@
                         }
                         @for (choice of editing()!.choices; track choice) {
                           <td>
-                            <input
-                              [attr.aria-label]="
-                                'Line ' + l.line + ' ' + choiceNames[choice].toLowerCase()
-                              "
-                              appTyped="whole"
-                              [value]="l[choice]"
-                              [id]="cellId(l, choice)"
-                              [attr.aria-invalid]="checks.error(cellId(l, choice)) ? true : null"
-                              [attr.aria-describedby]="checks.describedBy(cellId(l, choice))"
-                              (input)="type(l, choice, $event)"
-                              (blur)="checks.leave(cellId(l, choice))"
-                            />
+                            @if (choice === "rentalMonth") {
+                              @let month = rental(l);
+                              @if (month.said) {
+                                {{ month.said }}
+                              } @else {
+                                <select
+                                  [attr.aria-label]="
+                                    'Line ' + l.line + ' ' + choiceNames[choice].toLowerCase()
+                                  "
+                                  [id]="cellId(l, choice)"
+                                  [attr.aria-invalid]="month.conflict ? true : null"
+                                  [attr.aria-describedby]="
+                                    month.conflict ? cellId(l, choice) + '-conflict' : null
+                                  "
+                                  (change)="type(l, choice, $event)"
+                                >
+                                  <option value="" [selected]="month.chosen === null">
+                                    Choose
+                                  </option>
+                                  @for (c of month.choices; track c.from) {
+                                    <option [value]="c.from" [selected]="c.from === month.chosen">
+                                      {{ c.name }}
+                                    </option>
+                                  }
+                                </select>
+                              }
+                              @if (month.conflict; as message) {
+                                <p class="error" [id]="cellId(l, choice) + '-conflict'">
+                                  {{ message }}
+                                </p>
+                              }
+                            } @else {
+                              <input
+                                [attr.aria-label]="
+                                  'Line ' + l.line + ' ' + choiceNames[choice].toLowerCase()
+                                "
+                                appTyped="whole"
+                                [value]="l[choice]"
+                                [id]="cellId(l, choice)"
+                                [attr.aria-invalid]="checks.error(cellId(l, choice)) ? true : null"
+                                [attr.aria-describedby]="checks.describedBy(cellId(l, choice))"
+                                (input)="type(l, choice, $event)"
+                                (blur)="checks.leave(cellId(l, choice))"
+                              />
+                            }
                             @if (checks.error(cellId(l, choice)); as message) {
                               <p class="error" [id]="cellId(l, choice) + '-error'">{{ message }}</p>
                             }

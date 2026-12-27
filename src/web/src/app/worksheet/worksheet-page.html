@@ -808,10 +808,15 @@
                   @if (shownFields.length > 0) {
                     <div class="conditional">
                       @for (field of shownFields; track field) {
-                        <ng-container
-                          [ngTemplateOutlet]="extra"
-                          [ngTemplateOutletContext]="{ $implicit: line, field, n }"
-                        />
+                        <!-- A modifier that gives the rental month leaves nothing to ask. -->
+                        @if (field === "rentalMonth" && rental(line).said; as said) {
+                          <p class="hint">Rental month: {{ said }}</p>
+                        } @else {
+                          <ng-container
+                            [ngTemplateOutlet]="extra"
+                            [ngTemplateOutletContext]="{ $implicit: line, field, n }"
+                          />
+                        }
                       }
                     </div>
                   }
@@ -1114,6 +1119,7 @@
 <!-- A field a line shows only when its code needs it (WS-02), with why it is asked. -->
 <ng-template #extra let-line let-field="field" let-n="n">
   @let why = need(line.key, field);
+  @let month = field === "rentalMonth" ? rental(line) : null;
   <div class="field">
     <label [for]="id(field, line.key)">
       {{ nameOf(field) }}
@@ -1121,18 +1127,36 @@
         <app-status kind="info" class="marker">Changed</app-status>
       }
     </label>
-    <input
-      [id]="id(field, line.key)"
-      [attr.aria-label]="'Line ' + n + ' ' + nameOf(field).toLowerCase()"
-      type="text"
-      [appTyped]="field === 'charge' ? 'money' : 'whole'"
-      [value]="line[field]"
-      [readOnly]="locked()"
-      [attr.aria-invalid]="problem(field, line.key) ? true : null"
-      [attr.aria-describedby]="describedBy(field, line.key)"
-      (input)="set(line.key, field, $any($event.target).value)"
-      (blur)="leave(field, line.key)"
-    />
+    @if (month) {
+      <select
+        [id]="id(field, line.key)"
+        [attr.aria-label]="'Line ' + n + ' ' + nameOf(field).toLowerCase()"
+        [disabled]="locked()"
+        [attr.aria-invalid]="month.conflict ? true : null"
+        [attr.aria-describedby]="
+          month.conflict ? id(field, line.key) + '-error' : describedBy(field, line.key)
+        "
+        (change)="set(line.key, field, $any($event.target).value)"
+      >
+        <option value="" [selected]="month.chosen === null">Choose</option>
+        @for (c of month.choices; track c.from) {
+          <option [value]="c.from" [selected]="c.from === month.chosen">{{ c.name }}</option>
+        }
+      </select>
+    } @else {
+      <input
+        [id]="id(field, line.key)"
+        [attr.aria-label]="'Line ' + n + ' ' + nameOf(field).toLowerCase()"
+        type="text"
+        [appTyped]="field === 'charge' ? 'money' : 'whole'"
+        [value]="line[field]"
+        [readOnly]="locked()"
+        [attr.aria-invalid]="problem(field, line.key) ? true : null"
+        [attr.aria-describedby]="describedBy(field, line.key)"
+        (input)="set(line.key, field, $any($event.target).value)"
+        (blur)="leave(field, line.key)"
+      />
+    }
     @if (why) {
       <button
         type="button"
@@ -1172,7 +1196,7 @@
         }
       </div>
     }
-    @if (problem(field, line.key); as message) {
+    @if (month?.conflict ?? problem(field, line.key); as message) {
       <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
     }
   </div>

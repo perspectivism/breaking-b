@@ -223,6 +223,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         {
             var body = new PriceRequestBody
             {
+                Settings = lease.QpStatus is { } status ? new SettingsBody { QpStatus = status } : null,
                 Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))],
                 BundleId = bundle,
                 PublishedAsOf = publishedAsOf,

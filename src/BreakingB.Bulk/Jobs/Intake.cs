@@ -12,7 +12,7 @@ namespace BreakingB.Bulk.Jobs;
 
 /// <summary>What the caller chose when uploading (BULK-01, ENG-12).</summary>
 /// <param name="FileSizes">The size in bytes of each file the body holds, in order, when the caller said (RCN-01).</param>
-public sealed record UploadOptions(bool PriceAll, bool Provisional, IReadOnlyList<long>? FileSizes = null);
+public sealed record UploadOptions(bool PriceAll, bool Provisional, IReadOnlyList<long>? FileSizes = null, string? QpStatus = null);
 
 /// <summary>
 /// How an upload ended: its job's state (review, queued or rejected), superseded when its job was dropped, or deleted
@@ -69,7 +69,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         Guid job;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
         {
-            job = await JobStore.CreateAsync(connection, owner, "csv", options.Provisional, key, now, now + retention);
+            job = await JobStore.CreateAsync(connection, owner, "csv", options.Provisional, options.QpStatus, key, now, now + retention);
         }
 
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key);

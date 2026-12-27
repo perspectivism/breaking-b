@@ -16,6 +16,7 @@ public sealed record JobRow(
     string Format,
     string State,
     bool Provisional,
+    string? QpStatus,
     long? BundleId,
     DateTime CreatedAt,
     DateTime? QueuedAt,
@@ -33,7 +34,8 @@ public sealed record JobRow(
     int Remittances);
 
 /// <summary>A worker's hold on a job (BULK-10): its writes count only while the lease number is current and unexpired.</summary>
-public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, DateTime Expires);
+/// <param name="QpStatus">qp or notQp, when the job says it for all its claims (ADJ-10).</param>
+public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, string? QpStatus, DateTime Expires);
 
 /// <summary>An 837P claim's places (ADR 0027) and the per-job numbers of its patient and billing provider (EDI-14).</summary>
 public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? Provider);
@@ -71,7 +73,7 @@ public static class JobStore
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private const string Columns = """
-        id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, bundle_id AS BundleId,
+        id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, qp_status AS QpStatus, bundle_id AS BundleId,
         created_at AS CreatedAt, queued_at AS QueuedAt, started_at AS StartedAt, finished_at AS FinishedAt, expires_at AS ExpiresAt,
         attempts AS Attempts, rejection AS Rejection, failure AS Failure, claims_read AS ClaimsRead, lines_read AS LinesRead,
         claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone,
@@ -79,13 +81,13 @@ public static class JobStore
         """;
 
     public static async Task<Guid> CreateAsync(
-        NpgsqlConnection connection, string owner, string format, bool provisional, byte[] uploadKey, DateTimeOffset now, DateTimeOffset expires) =>
+        NpgsqlConnection connection, string owner, string format, bool provisional, string? qpStatus, byte[] uploadKey, DateTimeOffset now, DateTimeOffset expires) =>
         await connection.QuerySingleAsync<Guid>(
             """
-            INSERT INTO job.job (owner, format, state, provisional, upload_key, created_at, expires_at)
-            VALUES (@owner, @format, 'validating', @provisional, @uploadKey, @now, @expires) RETURNING id
+            INSERT INTO job.job (owner, format, state, provisional, qp_status, upload_key, created_at, expires_at)
+            VALUES (@owner, @format, 'validating', @provisional, @qpStatus, @uploadKey, @now, @expires) RETURNING id
             """,
-            new { owner, format, provisional, uploadKey, now, expires });
+            new { owner, format, provisional, qpStatus, uploadKey, now, expires });
 
     /// <summary>Adds lines read, many at once.</summary>
     public static async Task AddInputsAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<InputRow> rows, CancellationToken cancellationToken)
@@ -440,7 +442,7 @@ public static class JobStore
               SELECT id FROM job.job
               WHERE expires_at > @now AND (state = 'queued' OR (state = 'running' AND lease_expires <= @now AND attempts < @attempts))
               ORDER BY queued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-            RETURNING id AS Job, lease_number AS Number, bundle_id AS BundleId, provisional AS Provisional, lease_expires AS Expires
+            RETURNING id AS Job, lease_number AS Number, bundle_id AS BundleId, provisional AS Provisional, qp_status AS QpStatus, lease_expires AS Expires
             """,
             new { now, expires = now + length, attempts });
     }

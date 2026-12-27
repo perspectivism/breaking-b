@@ -32,7 +32,7 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | Charge | All | Charge review |
 | Provider taxonomy | 837P | Provider type |
 | For each 837I line: the setting, and the hospital's CMS Certification Number (CCN) found for the billing provider's National Provider Identifier (NPI), which the user can change | 837I ([ADR 0039](0039-opps-pricing.md)) | Wage index; identifies an organization. The type of bill and revenue code are checked and not kept; the NPI is not kept |
-| Pricing choices the user adds (such as rental month, patients, participation, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
+| Pricing choices the user adds (such as rental month, patients, participation, qualifying status, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
 
 From an 835 remittance advice attached to a job ([ADR 0042](0042-payment-reconciliation.md)), with the field rules in [Bulk pricing and EDI](../bulk-and-edi.md#835-field-rules):

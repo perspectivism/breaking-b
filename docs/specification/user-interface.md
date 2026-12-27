@@ -408,7 +408,9 @@ Desktop:
 | | [ ] Use earlier rates when ...     | |    [Add another claim file]       | |
 | |     <what on and off do>           | | 2. What Medicare paid (835)       | |
 | | [Choose claim file]                | |    [Add payment file]             | |
-| |  or drop it here                   | | [Compare payments]                | |
+| |  or drop it here                   | | 3. Clinicians qualifying APM ..?  | |
+| |                                    | |    [Not known v] <CMS's lookup>   | |
+| |                                    | | [Compare payments]                | |
 | +------------------------------------+ +-----------------------------------+ |
 | Your jobs     <each deleted when it expires>                                 |
 +------------------------------------------------------------------------------+

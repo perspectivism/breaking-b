@@ -417,7 +417,10 @@ export function mixedProviderTypes(read: Schemas['JobClaimBody']): string | null
  * A claim as a worksheet (BULK-01, WS-05): a separate estimate, kept in page memory, with every value that came from
  * the upload marked, so it is never saved in the browser and Ask offers only general questions.
  */
-export function claimWorksheet(read: Schemas['JobClaimBody']): Worksheet {
+export function claimWorksheet(
+  read: Schemas['JobClaimBody'],
+  qpStatus: string | null = null,
+): Worksheet {
   const claim = priceable(read);
   const lines: LineDraft[] = claim.lines.map(({ fields }) => {
     const values: Partial<Record<LineField, string>> = {
@@ -457,6 +460,8 @@ export function claimWorksheet(read: Schemas['JobClaimBody']): Worksheet {
     setting,
     ccn,
     providerType,
+    // Chosen for the job, not read from the upload, so it is not marked.
+    qpStatus: qpStatus ?? '',
     uploadMarked: [
       ...(state === '' ? [] : (['state'] as const)),
       ...(setting === '' ? [] : (['setting'] as const)),

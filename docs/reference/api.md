@@ -66,6 +66,7 @@ Response `200`:
       "format": "csv",
       "state": "complete",
       "provisional": false,
+      "qpStatus": null,
       "bundleId": "1",
       "createdAt": "2026-12-09T12:00:00+00:00",
       "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5156,6 +5157,7 @@ Upload a CSV batch, an 837P file or an 837I outpatient file as a job. The body i
 | `priceAll` | query | no | boolean | Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them. |
 | `provisional` | query | no | boolean | Price a line as of a reference date when its own date cannot be priced (ENG-12). |
 | `fileSize` | query | no | integer[] | When the body holds several 837 files one after another, the size of each in bytes, in order, so positions, refusals and results name the right file. Without them, each interchange counts as a file. |
+| `qpStatus` | query | no | string | Whether the clinicians who bill the claims are qualifying Alternative Payment Model (APM) participants, from 2026 (ADJ-10), which no file says: unknown (the default, which prices both), qp or notQp. |
 | `Idempotency-Key` | header | no | string | 1 to 255 characters. Send the same key only to retry the same upload. |
 
 **Responses:** 200 [JobBody](#jobbody) · 202 [JobBody](#jobbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 413 [ProblemDetails](#problemdetails) · 415 [ProblemDetails](#problemdetails) · 422 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
@@ -5174,6 +5176,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000007`, `
   "format": "csv",
   "state": "queued",
   "provisional": false,
+  "qpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5208,6 +5211,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000008`:
   "format": "csv",
   "state": "review",
   "provisional": false,
+  "qpStatus": null,
   "bundleId": null,
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": null,
@@ -5246,6 +5250,7 @@ Response `200`:
       "format": "csv",
       "state": "complete",
       "provisional": false,
+      "qpStatus": null,
       "bundleId": "1",
       "createdAt": "2026-12-09T12:00:00+00:00",
       "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5288,6 +5293,7 @@ Response `200`, `Retry-After: 5`:
   "format": "csv",
   "state": "queued",
   "provisional": false,
+  "qpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -5355,6 +5361,7 @@ Response `200`, `Retry-After: 5`:
   "format": "csv",
   "state": "queued",
   "provisional": false,
+  "qpStatus": null,
   "bundleId": "1",
   "createdAt": "2026-12-09T12:00:00+00:00",
   "queuedAt": "2026-12-09T12:00:00+00:00",
@@ -7382,6 +7389,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `format` | string | yes | csv, 837p or 837i. |
 | `state` | string | yes | validating, rejected, review, queued, running, complete or failed. |
 | `provisional` | boolean | yes | Whether lines are priced as of a reference date when their own date cannot be (ENG-12). |
+| `qpStatus` | string | yes | Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known. |
 | `bundleId` | string | yes | The data every line is priced with, pinned when the job is queued (ING-19). |
 | `createdAt` | string (date-time) | yes |  |
 | `queuedAt` | string (date-time) | yes |  |

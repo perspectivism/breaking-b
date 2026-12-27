@@ -90,6 +90,34 @@ interface Chosen {
             </button>
           </li>
         }
+        <li>
+          <h3 id="check-qp">
+            Are the clinicians qualifying Alternative Payment Model (APM) participants?
+          </h3>
+          <p class="hint" id="check-qp-hint">
+            Optional. From 2026, Medicare pays them a higher rate for physician services, and the
+            files don’t say. Not sure, or only some are? Leave Not known: a line that depends on it
+            is marked Needs review.
+          </p>
+          <p class="hint">
+            <a
+              href="https://qpp.cms.gov/participation-lookup"
+              rel="noopener noreferrer"
+              target="_blank"
+              >Look up an NPI on CMS’s site</a
+            >, for the performance year two years before the service: 2024 for 2026.
+          </p>
+          <select
+            aria-labelledby="check-qp"
+            aria-describedby="check-qp-hint"
+            [disabled]="sending()"
+            (change)="choose($any($event.target).value)"
+          >
+            <option value="">Not known</option>
+            <option value="qp">Yes, all of them</option>
+            <option value="notQp">No, none of them</option>
+          </select>
+        </li>
       </ol>
       <div class="actions">
         <button type="button" class="primary" [disabled]="sending()" (click)="compare()">
@@ -135,6 +163,8 @@ export class PaymentCheck {
   ] as const;
 
   protected readonly chosen = signal<readonly Chosen[]>([]);
+  /** Whether the clinicians are qualifying APM participants (ADJ-10): qp, notQp, or empty while it is not known. */
+  private qpStatus = '';
   protected readonly over = signal(false);
   protected readonly sending = signal<string | null>(null);
   protected readonly problem = signal<string | null>(null);
@@ -254,6 +284,13 @@ export class PaymentCheck {
     focusLater(gone.kind === '835' ? 'payment-received-add' : 'claims-sent-add');
   }
 
+  /** The claims are priced by the answer, so another one is another job. */
+  protected choose(status: string): void {
+    this.qpStatus = status;
+    this.key = crypto.randomUUID();
+    this.discard();
+  }
+
   /** Other claims are another job; the one already made from the claims before is deleted. */
   private change(list: readonly Chosen[]): void {
     const claims = (all: readonly Chosen[]) => all.filter((c) => c.kind !== '835');
@@ -308,7 +345,7 @@ export class PaymentCheck {
     let job: Schemas['JobBody'];
     this.sending.set('Reading the claims…');
     try {
-      job = await firstValueFrom(this.api.upload(claims, false, this.key));
+      job = await firstValueFrom(this.api.upload(claims, false, this.key, this.qpStatus));
       this.job = job.id;
     } catch (error) {
       const said = detail(error);

@@ -16,6 +16,8 @@ import {
 const asked = 30_000;
 /** The same for what a line asks by itself, which nothing on the page asks again. */
 const background = 300_000;
+/** How soon, in milliseconds, one that lost its connection is sent again the first time: most often only that one did. */
+const dropped = 500;
 /** The seconds to wait where the answer does not say. */
 const pause = 5;
 
@@ -53,9 +55,12 @@ export class Patience {
             },
           }),
           retry({
-            delay: (error: unknown) => {
+            delay: (error: unknown, times: number) => {
               const fail = () => throwError(() => error);
-              const again = this.again(error, unasked);
+              const again =
+                unasked && times === 1 && statusOf(error) === 0
+                  ? timer(dropped)
+                  : this.again(error, unasked);
               return again
                 ? race(again, timer(Math.max(0, until - Date.now())).pipe(mergeMap(fail)))
                 : fail();

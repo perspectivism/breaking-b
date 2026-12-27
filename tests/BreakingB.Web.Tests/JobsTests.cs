@@ -303,6 +303,46 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // Review asks for the rental month as the worksheet does: by choice, until a modifier gives it.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "WS-02")]
+    public async Task Review_asks_for_the_rental_month_by_choice()
+    {
+        var snapshots = web.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReview);
+        try
+        {
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            await AddAsync(page, $"claim,code,modifiers,units,date,charge,zip\n1,{TestWorld.Bed},RR,1,2026-05-01,90,{TestWorld.Zip}\n");
+            var claim = page.GetByRole(AriaRole.Region, new() { NameRegex = new Regex("^Claim 1\\b") });
+            await Expect(claim).ToContainTextAsync("Needs the rental month: Medicare pays the full monthly fee for months 1 to 3", new() { Timeout = 15_000 });
+            await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+            var month = claim.GetByLabel("Line 1 rental month");
+            var modifiers = claim.GetByLabel("Line 1 modifiers");
+            await month.SelectOptionAsync("Months 4 to 13");
+            await modifiers.FillAsync("RR KH");
+            await Expect(claim.GetByText("KH means month 1. Change the rental month or the modifier.")).ToBeVisibleAsync();
+            await modifiers.FillAsync("RR KJ");
+            await Expect(claim.GetByText("4 to 13, from modifier KJ")).ToBeVisibleAsync();
+            await Expect(month).ToHaveCountAsync(0);
+            await modifiers.FillAsync("RR");
+            await Expect(month).ToHaveValueAsync("4");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "month-job.png"), FullPage = true });
+            }
+
+            await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
+            await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     // DSN-09, A11Y-01: down a list of flagged claims, a saved one leaves and the keyboard goes on at the claim that took its
     // place; what was typed is asked about before another claim, or the page, takes its place.
     [Fact]
@@ -1156,6 +1196,66 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await FitsEveryWidthAsync(page, "Payment check");
         await math.PressAsync("Enter");
         await Expect(shown).ToHaveCountAsync(0);
+    }
+
+    // ADR 0070: neither file says whether the clinicians are qualifying APM participants, so the check asks once. Another answer
+    // after a refused payment is another job; the job's page and a claim opened in the worksheet keep it.
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "A11Y-01")]
+    public async Task A_payment_check_asks_once_whether_the_clinicians_qualify()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            // Outside a facility $60.00, or $62.00 with QP status: (60 - 12) x 0.98 = 47.04.
+            var claims = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "11"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100")]);
+            var remittance = Synthetic835.File(47.04m, [.. Synthetic835.Claim("TESTCLAIM1", 100m, 47.04m, 12m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 47.04m, 60m, [new("CO", "45", 40m), new("PR", "2", 12m), new("CO", "253", 0.96m)])]);
+            static FilePayload Text(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+            var status = check.GetByRole(AriaRole.Combobox, new() { Name = "Are the clinicians qualifying Alternative Payment Model (APM) participants?" });
+            await Expect(status).ToHaveValueAsync(string.Empty);
+            foreach (var width in Pages.Widths)
+            {
+                await page.SetViewportSizeAsync(width, 800);
+                Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+                Assert.Equal(string.Empty, await check.EvaluateAsync<string>(
+                    "c => [...c.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > c.getBoundingClientRect().right).map(e => e.tagName + ' ' + e.textContent.trim().slice(0, 30)).join('; ')"));
+                if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+                {
+                    await check.ScreenshotAsync(new() { Path = Path.Combine(folder, $"check-qp-{width}.png") });
+                }
+            }
+
+            await page.SetViewportSizeAsync(1280, 800);
+            await status.SelectOptionAsync("Yes, all of them");
+            await check.Locator("input[type=file]").First.SetInputFilesAsync([Text("claims.837", claims), Text("broken.835", remittance.Replace("SE*", "SE*9", StringComparison.Ordinal))]);
+            var compare = check.GetByRole(AriaRole.Button, new() { Name = "Compare payments" });
+            await compare.ClickAsync();
+            await Expect(check.GetByRole(AriaRole.Alert)).ToContainTextAsync("broken.835: A transaction trailer (SE)", new() { Timeout = 15_000 });
+            await check.GetByRole(AriaRole.Button, new() { Name = "Remove broken.835" }).ClickAsync();
+            await status.SelectOptionAsync("No, none of them");
+            await check.Locator("input[type=file]").Last.SetInputFilesAsync(Text("payment.835", remittance));
+            await compare.ClickAsync();
+
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Payment check", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(page.GetByText("Qualifying Alternative Payment Model (APM) participants: No, as you answered.")).ToBeVisibleAsync();
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+            var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+            await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("line compared matches");
+            await FitsEveryWidthAsync(page, "Payment check");
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "claim 1 in the worksheet", Exact = false }).First.ClickAsync();
+            await Expect(page.Locator("#qp-status")).ToHaveValueAsync("notQp");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     // RCN-05, RESP-01: a line with several estimates, here by setting and qualifying status, stays one card on a tablet and a

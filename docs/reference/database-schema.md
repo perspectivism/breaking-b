@@ -44,6 +44,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `upload_digest` | bytea |  |  |
 | `remittance_files_started` | integer | yes | `0` |
 | `claim_files` | integer[] |  |  |
+| `qp_status` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
@@ -52,6 +53,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text, '837i'::text])))`
 - `CHECK ((length(upload_digest) = 32))`
 - `CHECK ((length(upload_key) = 32))`
+- `CHECK ((qp_status = ANY (ARRAY['qp'::text, 'notQp'::text])))`
 - `CHECK ((remittance_files_started >= 0))`
 - `CHECK ((state = ANY (ARRAY['validating'::text, 'rejected'::text, 'review'::text, 'queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
 

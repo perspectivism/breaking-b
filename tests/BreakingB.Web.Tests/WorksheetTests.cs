@@ -1368,10 +1368,68 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await estimate.GetByRole(AriaRole.Button, new() { Name = "Enter the rental month" }).ClickAsync();
             var month = page.GetByLabel("Line 1 rental month", new() { Exact = false });
             await Expect(month).ToBeFocusedAsync();
-            await page.Keyboard.TypeAsync("1");
+            await month.SelectOptionAsync("Months 1 to 3");
             await page.Locator("#price").ClickAsync();
             await Expect(Allowed(page)).ToHaveTextAsync("$50.00");
             await Expect(estimate.Locator(".lacks")).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
+    }
+
+    // A capped rental asks which months the line is in, until a modifier says it; where the two disagree, the question stays with
+    // what to change. The bed is $50.00 a month (synthetic), and 75 percent of it from month 4 (42 CFR 414.229(b)).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-02")]
+    [Trait("Req", "RESP-01")]
+    public async Task The_rental_month_is_chosen_until_a_modifier_gives_it(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForReview);
+        try
+        {
+            var page = await OpenAsync(width);
+            async Task LookAsync(string name)
+            {
+                Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+                if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+                {
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"month-{name}-{width}.png"), FullPage = true });
+                }
+            }
+
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, TestWorld.Bed, "RR");
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            var month = page.GetByLabel("Line 1 rental month", new() { Exact = false });
+            await Expect(month.Locator("option")).ToHaveTextAsync(["Choose", "Months 1 to 3", "Months 4 to 13", "After month 13"]);
+            await month.SelectOptionAsync("Months 4 to 13");
+            await page.Locator("#price").ClickAsync();
+            await Expect(Allowed(page)).ToHaveTextAsync("$37.50");
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("$37.50");
+            await LookAsync("chosen");
+
+            var modifiers = page.GetByLabel("Line 1 modifiers", new() { Exact = false });
+            await modifiers.FillAsync("RR KJ ");
+            await Expect(page.GetByText("Rental month: 4 to 13, from modifier KJ")).ToBeVisibleAsync();
+            await Expect(month).ToHaveCountAsync(0);
+            await LookAsync("said");
+
+            // Without the modifier the question is back, with the answer it had.
+            await modifiers.FillAsync("RR ");
+            await Expect(month).ToHaveValueAsync("4");
+
+            await modifiers.FillAsync("RR KH ");
+            await Expect(page.GetByText("KH means month 1. Change the rental month or the modifier.")).ToBeVisibleAsync();
+            await Expect(month).ToHaveAttributeAsync("aria-invalid", "true");
+            await LookAsync("conflict");
+            await month.SelectOptionAsync("Months 1 to 3");
+            await Expect(page.GetByText("Rental month: 1, from modifier KH")).ToBeVisibleAsync();
+            await page.Locator("#price").ClickAsync();
+            await Expect(Allowed(page)).ToHaveTextAsync("$50.00");
         }
         finally
         {
@@ -2184,6 +2242,45 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.WaitForTimeoutAsync(150);
         await ClickCenterAsync(page, page.Locator("#undo-clear"));
         await Expect(page.Locator(".line")).ToHaveCountAsync(1);
+    }
+
+    // What a line needs is asked for again when the request is lost or fails, and until it is known the rate is dimmed, since
+    // a field still to come may decide it (WS-02, WS-08).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Req", "WS-02")]
+    [Trait("Req", "WS-08")]
+    public async Task A_line_gets_its_fields_after_the_request_for_them_fails(bool answered)
+    {
+        var page = await OpenAsync();
+        var fails = true;
+        await page.RouteAsync("**/api/v1/required-inputs", async route =>
+        {
+            if (!fails)
+            {
+                await route.ContinueAsync();
+            }
+            else if (answered)
+            {
+                await route.FulfillAsync(new() { Status = 500, ContentType = "application/problem+json", Body = "{}" });
+            }
+            else
+            {
+                await route.AbortAsync();
+            }
+        });
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        var rate = page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" });
+        await Expect(rate).ToContainTextAsync("Finding the rate…");
+        await Expect(rate.Locator(".before .value")).ToHaveCountAsync(1);
+        await Expect(page.GetByLabel("Line 1 charge")).ToHaveCountAsync(0);
+        fails = false;
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync(new() { Timeout = 8000 });
+        await Expect(rate.Locator(".before")).ToHaveCountAsync(0);
+        await Expect(rate).ToContainTextAsync("Medicare rate");
     }
 
     // A line added from search is said within a second even when the server is slow to say what it needs; its fields are

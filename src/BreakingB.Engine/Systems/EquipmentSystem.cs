@@ -134,7 +134,7 @@ public sealed class EquipmentSystem : PaymentSystem
         if (capped || IsNerveStimulatorRental(line))
         {
             var months = capped ? RentalMonths : NerveStimulatorMonths;
-            var (month, problem) = Month(line.Line);
+            var (month, problem) = Month(line.Line, capped);
             if (problem is not null)
             {
                 draft.Unavailable(problem);
@@ -164,14 +164,14 @@ public sealed class EquipmentSystem : PaymentSystem
             unmonthed = capped && month is null;
             if (month > 3)
             {
-                rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [MonthFact(line.Line)]);
+                rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [CappedMonthFact(line.Line)]);
             }
         }
 
         // The equipment's rent ends after month 36; its contents, billed without RR, are paid while needed (414.226(a)(2)).
         if (IsOxygenRental(line) && line.Line.RentalMonth > OxygenMonths)
         {
-            draft.Trace.Add(OxygenRental, "Rent for the oxygen equipment", Operation.Take, [new TraceValue("Rent after month 36", 0, new StatedByRule(OxygenRental))], facts: [MonthFact(line.Line)]);
+            draft.Trace.Add(OxygenRental, "Rent for the oxygen equipment", Operation.Take, [new TraceValue("Rent after month 36", 0, new StatedByRule(OxygenRental))], facts: [new TraceFact("Rental month", line.Line.RentalMonth.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("rentalMonth"))]);
             draft.NotPaid(new Reason(ReasonCodes.RentalEnded, ("months", OxygenMonths.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             return;
         }
@@ -269,7 +269,7 @@ public sealed class EquipmentSystem : PaymentSystem
         if (IsCappedRental(line) == true)
         {
             // A month modifier marks the month itself (Month).
-            yield return new InputNeed("rentalMonth", !line.Line.Modifiers.Any(MonthModifiers.ContainsKey), "Medicare pays less from the fourth month, and for at most 13 months.", [])
+            yield return new InputNeed("rentalMonth", !line.Line.Modifiers.Any(MonthModifiers.ContainsKey), "Medicare pays the full monthly fee for months 1 to 3, less for months 4 to 13, and nothing after that. KH, KI or KJ on the line answers this.", [])
             {
                 Rule = CappedRental,
                 Indicator = Category(item.First(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental)).Value),
@@ -412,7 +412,8 @@ public sealed class EquipmentSystem : PaymentSystem
     private static bool Between(string code, string first, string last) =>
         code.Length == first.Length && string.CompareOrdinal(first, code) <= 0 && string.CompareOrdinal(code, last) <= 0;
 
-    private static (int? Month, Reason? Problem) Month(LineRequest line)
+    // Months 1 to 3 of a capped rental pay the same, so any of them agrees with KH and KI.
+    private static (int? Month, Reason? Problem) Month(LineRequest line, bool capped)
     {
         var marked = line.Modifiers.Where(MonthModifiers.ContainsKey).Distinct().ToList();
         if (marked.Count > 1)
@@ -426,8 +427,9 @@ public sealed class EquipmentSystem : PaymentSystem
         }
 
         var (first, last) = MonthModifiers[marked[0]];
-        return line.RentalMonth is not { } month || (first <= month && (month <= last || first == 4)) ? (line.RentalMonth ?? first, null)
-            : (null, new Reason(ReasonCodes.InputInvalid, ("input", "The rental month"), ("problem", $"modifier {marked[0]} marks another"), ("field", "rentalMonth")));
+        var words = first == last ? "1" : first == 2 ? "2 or 3" : capped ? $"4 to {RentalMonths}" : "4 or later";
+        return line.RentalMonth is not { } month || (capped && month <= 3 && last <= 3) || (first <= month && (month <= last || first == 4)) ? (line.RentalMonth ?? first, null)
+            : (null, new Reason(ReasonCodes.InputInvalid, ("input", "The rental month"), ("problem", $"modifier {marked[0]} means month {words}, so change one of them"), ("field", "rentalMonth")));
     }
 
     // Whether the item's fee file row is keyed by the flow modifier, so its amount is CMS's for that flow.
@@ -435,9 +437,10 @@ public sealed class EquipmentSystem : PaymentSystem
         line.Data.Equipment.On(line.Day)?.Data.Rates is { } rates && rates.Modifiers.Contains(flow)
         && rates.Items[line.Line.Code].ContainsKey(EquipmentRates.Key(line.Line.Modifiers.Where(rates.Modifiers.Contains)));
 
-    private static TraceFact MonthFact(LineRequest line) => line.RentalMonth is { } month
-        ? new TraceFact("Rental month", month.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("rentalMonth"))
-        : Entered("Rental month", line.Modifiers.First(MonthModifiers.ContainsKey));
+    // The share is the same for every month from the fourth, and the worksheet asks only for that much.
+    private static TraceFact CappedMonthFact(LineRequest line) =>
+        line.Modifiers.FirstOrDefault(MonthModifiers.ContainsKey) is { } marked ? Entered("Rental month", marked)
+            : new TraceFact("Rental month", $"4 to {RentalMonths}", new EntrySource("rentalMonth"));
 
     // The amounts for exactly the modifiers on the line that any amount depends on, and the rule that derives the line's from them.
     private static (EquipmentPrices? Prices, string? Derived, Reason? Missing) Match(LineContext line, EquipmentRates rates)

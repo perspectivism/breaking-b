@@ -680,6 +680,60 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // Said once for the job, the status prices every line, so one paid to the cent is not left to review (ADR 0070): outside a
+    // facility $60.00, or $62.00 with QP status; (60 - 12) x 0.98 = 47.04 paid.
+    [Theory]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-02")]
+    [InlineData(null, null, "needs_review", 2)]
+    [InlineData("unknown", null, "needs_review", 2)]
+    [InlineData("notQp", "notQp", "matches_estimate", 1)]
+    [InlineData("qp", "qp", "potential_underpayment", 1)]
+    public async Task The_jobs_qualifying_status_decides_every_comparison(string? asked, string? kept, string verdict, int comparisons)
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-reconcile-job-qp");
+            var file = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "11"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100")]);
+            var location = (await UploadAsync(client, file, "?priceAll=true" + (asked is null ? string.Empty : $"&qpStatus={asked}"))).Headers.Location!.ToString();
+            Assert.Equal(kept, (await (await client.Get(location)).JsonAsync()).GetProperty("qpStatus").GetString());
+            await AttachAsync(client, location, Synthetic835.File(47.04m,
+                [.. Synthetic835.Claim("TESTCLAIM1", 100m, 47.04m, 12m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 47.04m, 60m, [new("CO", "45", 40m), new("PR", "2", 12m), new("CO", "253", 0.96m)])]));
+            await api.RunJobsAsync();
+            async Task ExpectAsync()
+            {
+                var row = Assert.Single(await RowsAsync(client, location));
+                Assert.Equal((verdict, comparisons), (Status(row), row.GetProperty("comparisons").GetArrayLength()));
+                Assert.Equal(verdict == "needs_review" ? ["between_qualifying_rates"] : [], Reasons(row));
+            }
+
+            await ExpectAsync();
+            var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+            Assert.Equal(comparisons, line.GetProperty("requested").GetProperty("estimates").GetArrayLength());
+
+            // Compared again, the answer still holds.
+            await client.PutAsJsonAsync(new Uri(location + "/reconciliation", UriKind.Relative), new { publishedAsOf = (string?)null }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            await ExpectAsync();
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    public async Task An_unknown_word_for_the_qualifying_status_is_refused()
+    {
+        var refused = await UploadAsync(api.As("owner-reconcile-qp-word"), Synthetic837.File(Synthetic837.OneDrugClaim()), "?qpStatus=yes");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("qpStatus", await refused.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+    }
+
     // A skipped 837 claim keeps its control number (ADR 0009), so a remittance that answers it says so, and a number it
     // shares, whole or as its first 20 characters, is never matched as certain (RCN-02). The number is not listed.
     [Fact]
@@ -909,7 +963,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             """
             UPDATE job.reconciliation r SET state = 'running', lease_number = r.lease_number + 1, lease_expires = now() + interval '1 hour', attempts = 1
             FROM job.job j WHERE j.id = r.job_id AND r.job_id = @job AND r.state = 'queued'
-            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
+            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, j.qp_status AS QpStatus, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
             """,
             new { job });
 

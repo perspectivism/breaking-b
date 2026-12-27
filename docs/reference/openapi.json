@@ -5430,6 +5430,14 @@
             }
           },
           {
+            "name": "qpStatus",
+            "in": "query",
+            "description": "Whether the clinicians who bill the claims are qualifying Alternative Payment Model (APM) participants, from 2026 (ADJ-10), which no file says: unknown (the default, which prices both), qp or notQp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Idempotency-Key",
             "in": "header",
             "description": "1 to 255 characters. Send the same key only to retry the same upload.",
@@ -11129,6 +11137,7 @@
           "format",
           "state",
           "provisional",
+          "qpStatus",
           "bundleId",
           "createdAt",
           "queuedAt",
@@ -11158,6 +11167,13 @@
           "provisional": {
             "type": "boolean",
             "description": "Whether lines are priced as of a reference date when their own date cannot be (ENG-12)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whether the claims\u0027 clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known."
           },
           "bundleId": {
             "type": [

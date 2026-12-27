@@ -4728,6 +4728,8 @@ export interface paths {
           priceAll?: boolean;
           /** @description Price a line as of a reference date when its own date cannot be priced (ENG-12). */
           provisional?: boolean;
+          /** @description Whether the clinicians who bill the claims are qualifying Alternative Payment Model (APM) participants, from 2026 (ADJ-10), which no file says: unknown (the default, which prices both), qp or notQp. */
+          qpStatus?: string;
         };
         header?: {
           /** @description 1 to 255 characters. Send the same key only to retry the same upload. */
@@ -8913,6 +8915,8 @@ export interface components {
       progress: components['schemas']['JobProgress'];
       /** @description Whether lines are priced as of a reference date when their own date cannot be (ENG-12). */
       provisional: boolean;
+      /** @description Whether the claims' clinicians are qualifying Alternative Payment Model (APM) participants (ADJ-10): qp or notQp as the upload said, or null when it is not known. */
+      qpStatus: null | string;
       /** Format: date-time */
       queuedAt: null | string;
       /** @description Why the file could not be read. */

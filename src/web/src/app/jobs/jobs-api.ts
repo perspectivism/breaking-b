@@ -52,9 +52,11 @@ export class JobsApi {
     files: readonly Blob[],
     provisional: boolean,
     key: string,
+    qpStatus = '',
   ): Observable<Schemas['JobBody']> {
     const query = [
       ...(provisional ? ['provisional=true'] : []),
+      ...(qpStatus === '' ? [] : [`qpStatus=${qpStatus}`]),
       ...files.map((f) => `fileSize=${String(f.size)}`),
     ];
     return this.http.post<Schemas['JobBody']>(

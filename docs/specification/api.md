@@ -346,7 +346,7 @@ Location: /api/v1/jobs/<id>
 Retry-After: 5
 ```
 
-Options are query parameters: `priceAll=true` skips review, and `provisional=true` accepts estimates as of a reference date; both default to false. Results come as a summary, pages by cursor, comma-separated values or newline-delimited JSON, always behind sign-in.
+Options are query parameters: `priceAll=true` skips review, and `provisional=true` accepts estimates as of a reference date; both default to false. `qpStatus` says whether the clinicians are qualifying Alternative Payment Model participants, `unknown` by default. Results come as a summary, pages by cursor, comma-separated values or newline-delimited JSON, always behind sign-in.
 
 ## MCP tools
 

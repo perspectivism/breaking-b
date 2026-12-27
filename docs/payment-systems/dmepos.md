@@ -95,7 +95,7 @@ Category names are from S3, payment rules from S4.
 | TE | Transcutaneous electrical nerve stimulators | Rental at 10 percent of the purchase price for each of 2 months; a later purchase is not reduced by it (S5, 30.1.2). CMS publishes only the purchase price. Breaking B counts a unit as a month |
 | TS | Therapeutic shoes | Prosthetics and orthotics method |
 
-Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); for items furnished since 2006 the cap is 13 months (S7, 414.229(f)). Without a modifier, the rental month is an input. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).
+Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); for items furnished since 2006 the cap is 13 months (S7, 414.229(f)). Without a modifier, the rental month is an input; months 1 to 3 pay the same, so any of them agrees with KH or KI, and a month the modifier does not mark is refused. A unit is an item, not a month: CMS's unit limits for these items are per date of service. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).
 
 Customized items have no fee schedule amount; the contractor prices each one (S4), so they are unpriced (PS-03).
 

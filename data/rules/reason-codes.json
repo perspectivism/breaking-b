@@ -147,6 +147,12 @@
       "nextSteps": []
     },
     {
+      "code": "between_qualifying_rates",
+      "text": "Medicare has a higher rate for a qualifying Alternative Payment Model (APM) participant, and neither file says whether this clinician is one, so both rates are compared. If you know, check this payment again and answer that question.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "blood_deductible",
       "text": "If the hospital charges for the blood itself and not only for processing and storing it (modifier BL), Medicare pays only for the processing and storage until the patient has met the year's blood deductible or replaced the blood, and the patient owes the rest. This estimate does not include that.",
       "appliesTo": ["label"],

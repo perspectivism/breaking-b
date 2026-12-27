@@ -73,6 +73,18 @@ describe('Asking again while Breaking B is not ready (WS-07, API-03)', () => {
     expect(line.got.answer).toBe('line');
   });
 
+  it('sends what a line asks again at once when its connection is lost, then waits its turn', () => {
+    status = 0;
+    const line = ask('line');
+    vi.advanceTimersByTime(500);
+    expect(sent).toEqual(['line', 'line']);
+    vi.advanceTimersByTime(4999);
+    expect(sent).toHaveLength(2);
+    ready = true;
+    vi.advanceTimersByTime(1);
+    expect(line.got.answer).toBe('line');
+  });
+
   it('fails at once for a request Breaking B refuses, and lets the others go', () => {
     const waits = ask('waits');
     status = 422;

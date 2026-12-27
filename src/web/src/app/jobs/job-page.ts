@@ -22,6 +22,7 @@ import { inputShapes } from '../core/input-shapes';
 import { afterLayout, bringIntoView, startsInView } from '../shared/bring-into-view';
 import { FieldChecks } from '../shared/field-checks';
 import { ReadFailed } from '../shared/read-failed';
+import { rentalMonth, type RentalMonth } from '../shared/rental-month';
 import { Status } from '../shared/status';
 import { Typed } from '../shared/typed';
 import { when } from '../shared/when';
@@ -482,6 +483,11 @@ export class JobPage implements OnInit {
     }
   }
 
+  /** How to ask for a line's rental month (BULK-01). */
+  protected rental(line: EditLine): RentalMonth {
+    return rentalMonth(line.rentalMonth, line.modifiers.split(/[\s,]+/));
+  }
+
   protected cellId(line: EditLine, field: CellField): string {
     return `edit-${String(line.line)}-${field}`;
   }
@@ -600,7 +606,7 @@ export class JobPage implements OnInit {
       return;
     }
     if (found) {
-      this.worksheet.openUpload(claimWorksheet(found));
+      this.worksheet.openUpload(claimWorksheet(found, this.job()?.qpStatus));
       await this.router.navigate(['/']);
     }
   }

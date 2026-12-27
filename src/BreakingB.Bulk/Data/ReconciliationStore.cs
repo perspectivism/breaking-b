@@ -18,13 +18,13 @@ public sealed record RemittanceFileRow(int File, DateTime AttachedAt, int Claims
 /// A worker's hold on a reconciliation (BULK-10), with the data it compares with (ING-19). <paramref name="Run"/> names
 /// the reconciliation itself: one created after a delete numbers its leases from the start again.
 /// </summary>
-public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? BundleId, DateOnly? PublishedAsOf, DateTime Expires)
+public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? BundleId, string? QpStatus, DateOnly? PublishedAsOf, DateTime Expires)
 {
     /// <summary>The number of the first claim of each claim file after the first; null for a job of one file.</summary>
     public int[]? ClaimFiles { get; init; }
 
     /// <summary>The job lease shape the claim pricer takes; a reconciliation never prices provisional estimates.</summary>
-    public Lease AsJobLease() => new(Job, Number, BundleId, false, Expires);
+    public Lease AsJobLease() => new(Job, Number, BundleId, false, QpStatus, Expires);
 }
 
 /// <summary>A stored remittance claim: where it is, and its fields or why it was skipped.</summary>
@@ -263,7 +263,7 @@ public static class ReconciliationStore
               WHERE k.state = 'complete' AND k.expires_at > @now
                 AND (q.state = 'queued' OR (q.state = 'running' AND q.lease_expires <= @now AND q.attempts < @attempts))
               ORDER BY q.queued_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
-            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
+            RETURNING r.job_id AS Job, r.run AS Run, r.lease_number AS Number, j.bundle_id AS BundleId, j.qp_status AS QpStatus, r.published_as_of AS PublishedAsOf, r.lease_expires AS Expires
             """,
             new { now, expires = now + length, attempts },
             transaction);

@@ -760,7 +760,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"rental-{width}.png"), FullPage = true });
             }
 
-            await month.FillAsync("2");
+            await month.SelectOptionAsync("Months 1 to 3");
             await page.GetByRole(AriaRole.Button, new() { Name = "Reprice claim", Exact = true }).ClickAsync();
             await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Estimate with earlier rates" })).ToContainTextAsync("$50.00");
         }

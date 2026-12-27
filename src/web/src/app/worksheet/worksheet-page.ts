@@ -25,6 +25,7 @@ import { Results } from '../results/results';
 import { ClampedText } from '../shared/clamped-text';
 import { KeepsHeight } from '../shared/keeps-height';
 import { Explain } from '../shared/explain';
+import { rentalMonth, type RentalMonth } from '../shared/rental-month';
 import { sourceText } from '../shared/source-text';
 import { dollars, paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
@@ -1002,13 +1003,18 @@ export class WorksheetPage {
         this.worksheet().lines.map((line) => {
           const need = needs.get(line.key);
           const inputs = typeof need?.inputs === 'object' ? need.inputs : null;
+          // Until the line's fields are known, one may decide its rate, so the rate is dimmed.
+          const rate = rates.get(line.key);
           return [
             line.key,
             {
               code: line.code.trim().toUpperCase(),
               whole: !pending.has(line.key) && !need?.settling,
               inputs,
-              rate: rates.get(line.key),
+              rate:
+                need?.inputs === 'loading' && rate?.kind === 'rates'
+                  ? { kind: 'loading', before: rate, asking: true }
+                  : rate,
               wants: this.wants(line, inputs),
               outside: this.outsideDates(line, inputs),
               bare: line.modifiers.length === 0,
@@ -1217,6 +1223,11 @@ export class WorksheetPage {
   /** The conditional fields a line shows: those its code needs, and any that already hold a value. */
   protected fields(line: LineDraft): Conditional[] {
     return conditional.filter((f) => this.need(line.key, f) || line[f].trim() !== '');
+  }
+
+  /** How to ask for a line's rental month (WS-02). */
+  protected rental(line: LineDraft): RentalMonth {
+    return rentalMonth(line.rentalMonth, line.modifiers, this.need(line.key, 'rentalMonth')?.rule);
   }
 
   protected nameOf(field: Conditional): string {

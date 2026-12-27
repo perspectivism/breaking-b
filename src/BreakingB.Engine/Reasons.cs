@@ -96,6 +96,7 @@ public static class ReasonCodes
     public const string BeforeEdits = "before_edits";
     public const string BeforeFirstRelease = "before_first_release";
     public const string BetweenAlternatives = "between_alternatives";
+    public const string BetweenQualifyingRates = "between_qualifying_rates";
     public const string BloodDeductible = "blood_deductible";
     public const string ByReport = "by_report";
     public const string CbsaFromZip = "cbsa_from_zip";

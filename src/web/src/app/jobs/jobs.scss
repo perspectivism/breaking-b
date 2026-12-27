@@ -40,9 +40,16 @@
 
 .needs {
   display: grid;
+
+  // A list box gives way to a narrow card instead of widening it (RESP-01).
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   margin-block: var(--space-4);
   padding-inline-start: var(--space-5);
+}
+
+.needs select {
+  max-width: 100%;
 }
 
 .needs h3 {

@@ -25,7 +25,7 @@ screenshots:
     state: Two synthetic 837P files and one synthetic 835 added under Check what Medicare paid, not compared yet.
     viewport: 1280
     theme: light
-    alt: "The two choices on the Bulk jobs page: Estimate what Medicare should pay, with the earlier-rates checkbox and what it does, and Choose claim file; and Check what Medicare paid, with two claim files and a payment file added, and Compare payments."
+    alt: "The two choices on the Bulk jobs page: Estimate what Medicare should pay, with the earlier-rates checkbox and what it does, and Choose claim file; and Check what Medicare paid, with two claim files and a payment file added, whether the clinicians are qualifying Alternative Payment Model participants, and Compare payments."
     usedIn:
       - docs/bulk-and-edi.md
   - file: compare-range.png

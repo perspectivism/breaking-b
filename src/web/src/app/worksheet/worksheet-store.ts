@@ -1,6 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { catchError, map, type Observable, share, type Subscription, throwError } from 'rxjs';
+import {
+  catchError,
+  map,
+  type Observable,
+  retry,
+  share,
+  type Subscription,
+  throwError,
+  timer,
+} from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { inputShapes } from '../core/input-shapes';
@@ -819,9 +828,19 @@ export class WorksheetStore {
     }
     this.needs.set(next);
     for (const [asked, inputs] of this.inputsOf(questions)) {
+      // Asked again until it is answered, as the line's rate is: without its fields a line cannot be completed. One
+      // Breaking B refuses is not.
+      const answered = inputs.pipe(
+        retry({
+          delay: (error: unknown) =>
+            error instanceof HttpErrorResponse && error.status === 400
+              ? throwError(() => error)
+              : timer(askAgain),
+        }),
+      );
       this.asking.set(
         asked,
-        inputs.subscribe({
+        answered.subscribe({
           next: (found) => {
             this.asking.delete(asked);
             this.answer(asked, found);
@@ -958,6 +977,9 @@ export class WorksheetStore {
 
 /** How many lines are asked about in one request, which takes 50: each is asked about twice when a setting is chosen (WS-02). */
 const questionsAtOnce = 25;
+
+/** How long, in milliseconds, until what a line needs is asked for again after a failure. */
+const askAgain = 6000;
 
 /** The longest a restored claim waits for its lines to be whole, in milliseconds. */
 const openWithin = 1000;

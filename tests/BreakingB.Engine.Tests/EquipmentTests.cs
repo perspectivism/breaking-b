@@ -280,7 +280,10 @@ public sealed class EquipmentTests
     [InlineData(PowerChair, 4, "", "80.00")]
     [InlineData(ComplexChair, 4, "", "60.00")]
     [InlineData(Cane, 4, "", "2.00")]
-    [InlineData(Bed, 2, "KH", ReasonCodes.InputInvalid)]
+    [InlineData(Bed, 2, "KH", "100.00")]
+    [InlineData(Bed, 1, "KI", "100.00")]
+    [InlineData(Bed, 4, "KI", ReasonCodes.InputInvalid)]
+    [InlineData(Bed, 3, "KJ", ReasonCodes.InputInvalid)]
     [InlineData(Bed, null, "KH KI", ReasonCodes.ModifiersConflict)]
     public void Rent_falls_after_the_third_month(string code, int? month, string modifiers, string expected)
     {
@@ -682,6 +685,7 @@ public sealed class EquipmentTests
     [InlineData("RR KH", null, 1, "10.00")]
     [InlineData("RR KI", 2, 1, "10.00")]
     [InlineData("RR KI", null, 1, ReasonCodes.MissingInput)]
+    [InlineData("RR KI", 1, 1, ReasonCodes.InputInvalid)]
     [InlineData("NU", 3, 1, "100.00")]
     [InlineData("RR KH KI", null, 1, ReasonCodes.ModifiersConflict)]
     [InlineData("RR", null, 2, "30.00")]

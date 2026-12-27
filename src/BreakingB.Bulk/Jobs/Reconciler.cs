@@ -661,6 +661,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             [-1] => row with { Status = Body(ReasonCodes.PotentialUnderpayment) },
             [1] => row with { Status = Body(ReasonCodes.PotentialOverpayment) },
             [_] => row with { Reasons = [Body(ReasonCodes.AmountsDifferBothWays)] },
+            // Where the QP status alone decides it, the user can answer for the whole job (ADR 0070).
+            _ when compared.GroupBy(c => c.Comparison.QpStatus).All(g => g.Select(c => c.Verdict).Distinct().Count() == 1) => row with { Reasons = [Body(ReasonCodes.BetweenQualifyingRates)] },
             _ => row with { Reasons = [Body(ReasonCodes.BetweenAlternatives)] },
         };
     }
