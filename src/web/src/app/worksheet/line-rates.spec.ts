@@ -19,10 +19,12 @@ function line(
       setting: e.setting ?? null,
       payee: e.payee ?? null,
       facts: { geographicBasis: e.basis ?? 'local' },
+      attention: [],
       amounts: {
         feeSchedule: { value: e.value, reason: e.why ? { reason: 'x', text: e.why } : null },
       },
     })),
+    attention: [],
     unavailable: unavailable ? { reason: 'x', text: unavailable } : null,
   } as unknown as Line;
 }
@@ -36,7 +38,12 @@ describe('ratesOf [WS-08]', () => {
           { value: '10.00', setting: 'nonFacility' },
         ]),
       ),
-    ).toEqual({ kind: 'rates', national: false, rates: [{ label: '', value: '10.00' }] });
+    ).toEqual({
+      kind: 'rates',
+      national: false,
+      rates: [{ label: '', value: '10.00' }],
+      lacks: [],
+    });
   });
 
   it('names what each rate applies to when they differ', () => {
@@ -83,6 +90,25 @@ describe('ratesOf [WS-08]', () => {
     ]);
   });
 
+  it('names the part of another payment that still lacks an answer [PS-04, RES-04]', () => {
+    const both = line([{ value: '60.00' }, { value: null, why: 'Enter a CBSA.', system: 'asc' }]);
+    const [, center] = both.estimates;
+    center.amounts['feeSchedule'].reason = { reason: 'missing_input', text: 'Enter a CBSA.' };
+    center.attention = [
+      {
+        reason: 'missing_input',
+        text: 'Enter a CBSA.',
+        affects: [],
+        nextSteps: [{ action: 'enterInput', fills: [], parameter: 'cbsa' }],
+        checks: [],
+      },
+    ];
+    expect(ratesOf(both)).toMatchObject({ lacks: [expect.stringMatching(/: needs a location$/)] });
+    // What no answer changes is left to the estimate.
+    center.amounts['feeSchedule'].reason = { reason: 'contractor_priced', text: 'Synthetic' };
+    expect(ratesOf(both)).toMatchObject({ lacks: [] });
+  });
+
   it('says a national rate is national, never as if it were local [WS-01]', () => {
     expect(ratesOf(line([{ value: '10.00', basis: 'national' }]))).toMatchObject({
       national: true,
@@ -108,10 +134,25 @@ describe('ratesOf [WS-08]', () => {
     expect(ratesOf(line([], 'Not in the code set.'))).toEqual({
       kind: 'none',
       text: 'Not in the code set.',
+      why: { text: 'No amount', mark: null },
     });
     expect(ratesOf(line([{ value: null, why: 'Needs a ZIP code.' }]))).toEqual({
       kind: 'none',
       text: 'Needs a ZIP code.',
+      why: { text: 'No amount', mark: null },
     });
+    // What the person can correct is marked so, in the words the estimate uses (RES-04).
+    const both = line([], 'NU and RR cannot be used together.');
+    both.attention = [
+      {
+        reason: 'modifiers_conflict',
+        text: '',
+        affects: [],
+        nextSteps: [{ action: 'enterInput', fills: [], parameter: 'modifiers' }],
+        checks: [],
+      },
+    ];
+    both.unavailable = { reason: 'modifiers_conflict', text: 'NU and RR cannot be used together.' };
+    expect(ratesOf(both)).toMatchObject({ why: { text: 'Check the modifiers', mark: 'caution' } });
   });
 });

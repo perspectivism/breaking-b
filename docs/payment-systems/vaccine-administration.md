@@ -75,7 +75,7 @@ None: Medicare pays 100 percent (S4, 410.152(l)(1)), and the deductible does not
 - **Amount.** `locality rate x units`. The locality comes from the ZIP code where the vaccine was given; without one there is no estimate. The trace shows the GAF beside CMS's rate and does not recompute the rate.
 - **After the amount:** the lesser of the charge and the rate, then sequestration. No source read states the lesser-of rule for these services; it is applied as for other Part B services.
 - **Units.** Part of a dose is refused. So is M0201 with more than one unit, or on a second line of the day.
-- **The home payment's conditions** are reported as needing claim information. When the request has another service that day, the estimate names its line.
+- **The home payment's conditions** are listed under **What this estimate assumes**, since a claim line does not show them. Without a line for giving a vaccine that day, the estimate asks for it under **Attention**; with another service that day, it names its line. The code says the vaccine was given at home, so the place of service changes nothing.
 - **Hospitals.** With a hospital's outpatient department as the setting, the [OPPS estimate](opps.md) is the only one. Other facilities cannot be told from a line, so every estimate says, under **What this estimate assumes**, that a practice, pharmacy or other supplier bills it.
 - **Modifiers** are reported, not evaluated.
 

@@ -23,6 +23,7 @@ import { afterLayout, bringIntoView, startsInView } from '../shared/bring-into-v
 import { FieldChecks } from '../shared/field-checks';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
+import { Typed } from '../shared/typed';
 import { when } from '../shared/when';
 import { holds, matches } from '../worksheet/model';
 import { WorksheetStore } from '../worksheet/worksheet-store';
@@ -107,7 +108,7 @@ const dateBasisNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-job-page',
-  imports: [Leave, NgTemplateOutlet, ReadFailed, Reconciliation, RouterLink, Status],
+  imports: [Leave, NgTemplateOutlet, ReadFailed, Reconciliation, RouterLink, Status, Typed],
   styleUrl: './jobs.scss',
   templateUrl: './job-page.html',
 })

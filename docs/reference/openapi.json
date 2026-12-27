@@ -11085,7 +11085,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The values to choose from; empty when any will do. For modifiers, one such as \u0022KF NU\u0022 is two modifiers entered together: \u0022modifiers\u0022: [\u0022KF\u0022, \u0022NU\u0022]."
           },
           "rule": {
             "type": [

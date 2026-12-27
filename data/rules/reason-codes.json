@@ -450,6 +450,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "home_vaccine_alone",
+      "text": "Medicare won't pay {code} on its own: it is an extra payment for giving a vaccine at home. Add the line for giving the vaccine, such as G0008 for influenza.",
+      "summary": "The home payment for a vaccine has no line for giving one.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "hospital_not_known",
       "text": "Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate.",
       "appliesTo": ["label"],
@@ -665,7 +672,7 @@
     },
     {
       "code": "modifiers_conflict",
-      "text": "Modifiers {modifiers} cannot be used together.",
+      "text": "Modifiers {modifiers} cannot be used together. Keep only the one that applies.",
       "summary": "The modifiers cannot be used together.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
@@ -918,6 +925,13 @@
       "nextSteps": []
     },
     {
+      "code": "other_modifiers_published",
+      "text": "Medicare's price list has {code} with {others}, not with {modifiers}.",
+      "summary": "CMS publishes amounts for the code only with other modifiers than these.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
       "code": "paid_at_cost",
       "text": "Medicare pays this at the hospital's cost, from its charges and cost-to-charge ratio: {status}.",
       "summary": "Paid at the hospital's cost.",
@@ -928,6 +942,12 @@
       "code": "paid_through_apc",
       "text": "Paid once through {apc}, which covers the services it packages.",
       "summary": "Paid once through another APC, which covers the services it packages.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "part_of_visit",
+      "text": "Assumes the patient takes this home. Used during a physician's visit, it is part of the visit, and Medicare pays nothing more for it.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
@@ -1226,6 +1246,13 @@
       "text": "No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line.",
       "appliesTo": ["check"],
       "nextSteps": []
+    },
+    {
+      "code": "rural_amount_only",
+      "text": "Medicare publishes an amount for {code} with these modifiers only for rural ZIP codes, and this one is not on Medicare's rural list.",
+      "summary": "CMS publishes an amount with these modifiers only for rural ZIP codes.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
     },
     {
       "code": "separate_imaging_session",

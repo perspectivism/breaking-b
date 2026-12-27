@@ -77,6 +77,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
 | `facility_list_only` | Breaking B has no fee schedule amount to estimate for {code}. {statuses} | A facility payment system lists the code without a fee schedule amount. | result | Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
+| `home_vaccine_alone` | Medicare won't pay {code} on its own: it is an extra payment for giving a vaccine at home. Add the line for giving the vaccine, such as G0008 for influenza. | The home payment for a vaccine has no line for giving one. | check |  |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hospital_patient` | For {whose} patient, {what}. | Medicare pays less, or nothing, for this service to a facility's patient. | label |  |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
@@ -109,7 +110,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
 | `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
-| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | The modifiers cannot be used together. | amount, result | Enter |
+| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. Keep only the one that applies. | The modifiers cannot be used together. | amount, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
 | `mue_both_sides_undetermined` | Medically unlikely edit: {units} units of {code} are more than the {limit} allowed, but a surgical center bills each side of the body as a unit and the limit counts both sides as one. CMS does not say how it counts these, so no unit is denied ({release}). | Units above a medically unlikely edit may be the two sides of one procedure at a surgical center; not denied. | finding |  |
 | `mue_day_denied` | Medically unlikely edit: {units} units of {code} on {date}, on {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit for the day: denied. | charge, finding, label |  |
@@ -147,8 +148,10 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
 | `opps_final_rule_rates` | CMS has not posted its quarterly rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's rates until CMS's quarterly ones are loaded. | label |  |
 | `opps_not_paid` | The hospital outpatient prospective payment system does not pay this: {status}. | Not paid under the hospital outpatient prospective payment system. | amount, result |  |
+| `other_modifiers_published` | Medicare's price list has {code} with {others}, not with {modifiers}. | CMS publishes amounts for the code only with other modifiers than these. | amount, result | Enter |
 | `paid_at_cost` | Medicare pays this at the hospital's cost, from its charges and cost-to-charge ratio: {status}. | Paid at the hospital's cost. | amount, result | Supply a rate |
 | `paid_through_apc` | Paid once through {apc}, which covers the services it packages. | Paid once through another APC, which covers the services it packages. | label |  |
+| `part_of_visit` | Assumes the patient takes this home. Used during a physician's visit, it is part of the visit, and Medicare pays nothing more for it. |  | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
 | `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
 | `potential_overpayment` | Potential overpayment: the remittance reports more than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
@@ -195,6 +198,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `return_later_day` | No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line. |  | check |  |
+| `rural_amount_only` | Medicare publishes an amount for {code} with these modifiers only for rural ZIP codes, and this one is not on Medicare's rural list. | CMS publishes an amount with these modifiers only for rural ZIP codes. | amount, result | Supply a rate |
 | `separate_imaging_session` | Modifier {modifier} says this imaging was in a session of its own, so Medicare's reduction for several imaging services in one session does not apply to it. | A modifier says the imaging was in a separate session, so it is not reduced. | label |  |
 | `setting_needed` | The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the place of service to see how it is paid. | The code is listed only for a facility setting; choose that setting. | result | Enter, Look up |
 | `setting_not_listed` | The fee schedules Breaking B prices from list {code} only for {settings}, not for the setting entered. Change the place of service to {choice} to see how it is paid. | The code is listed only for another setting; change the setting. | result | Enter, Look up |

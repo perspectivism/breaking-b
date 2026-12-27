@@ -51,6 +51,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
 | Cursor | Hand on whatever one click acts on: buttons, links, checkboxes and radio buttons with their labels, dropdowns, expandable rows, suggestion lists, file choosers; "not allowed" while disabled; help on glossary terms |
 | Buttons | Hover tints the button and edges it in the accent; pressing deepens the tint and nudges it down 1 px; links and glossary terms keep their own look |
+| Number fields | A phone shows the keypad for it. A key that can never be right, such as a letter or a second decimal point, does nothing. A paste loses its currency sign, thousands separators, percent sign and outer spaces; anything else wrong in it stays and is reported, never dropped |
 | Field errors | Never while a field is first typed in: checked when it is left or its form is sent, then again on each keystroke until right. Sending shows every error and focuses the first; buttons stay enabled, except those that wait for consent: a license's accept, until every statement is ticked, and Remove all CPT content, until its confirmation is typed. Labels state ranges; the browser applies the server's rules with its messages, and the server checks again |
 
 **Status**, always icon plus word:
@@ -264,7 +265,8 @@ A physician's service with no place of service and no clinician status entered:
 ```text
 +-- Which one applies? --------------------------------------------------------+
 | What Medicare pays depends on this. Choose an answer to see only the ...     |
-| Where was the service given?  [Office (11)] [Facility, such as a hospital]   |
+| Where was the service given?  [Office or home (11, 12)]                      |
+| [Facility, such as a hospital]                                               |
 |                               [(x) Not sure: show both]                      |
 | Is the clinician a qualifying participant (QP) ...?                          |
 |                               [No] [Yes] [(x) Not sure: show both]           |
@@ -320,7 +322,7 @@ Estimate unavailable, both widths:
 
 Reference amounts and price references sit under their line as "Reference only, excluded from Medicare totals".
 
-When the setting is unknown (R2), facility and non-facility estimates are columns on desktop and tabs on a phone.
+When the setting is unknown (R2), facility and non-facility estimates that differ are columns on desktop and tabs on a phone.
 
 Compare dates, desktop:
 
@@ -328,8 +330,9 @@ Compare dates, desktop:
 +-- Compare dates -------------------------------------------------------------+
 | (Two dates) (Date range)   From [2026-01-01]  To [2026-11-03]      [Compare] |
 |            2026-01-01    2026-11-03    Difference    Change                  |
-| Allowed    $<amount>     $<amount>     $<amount>     <n> percent             |
-| What changed: <release> replaced <release>: <field> <old> to <new>           |
+| <code> line 1  $<amount>  $<amount>    +$<amount>    +<n>%                   |
+| What changed                                                                 |
+| <code> line 1: <release> replaced <release>: <field> <old> to <new>          |
 |   $ |        ________                                                        |
 |     | ______|        |  (gap: <reason>)   ________                           |
 |     +---------------------------------------------------  date               |
@@ -347,9 +350,11 @@ The two-date view shows the first table; a date range adds the step chart and it
 | From [2026-01-01]          |
 | To   [2026-11-03]          |
 | [        Compare         ] |
+| <code> line 1              |
 | 2026-01-01   $<amount>     |
 | 2026-11-03   $<amount>     |
-| Difference   $<amount>     |
+| Difference   +$<amount>    |
+| Change       +<n>%         |
 | What changed: <text>       |
 | [ step chart, full width ] |
 | <dates>  $<amount>         |

@@ -6,6 +6,7 @@ import { AccountService } from '../core/account';
 import { inputShapes } from '../core/input-shapes';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Drafts } from './drafts';
+import { distinctModifiers, modifiersToAdd } from './modifier-choices';
 import {
   type Accepted,
   blankLine,
@@ -239,6 +240,11 @@ export class WorksheetStore {
           },
         ];
   });
+  /** What stands where the estimate will be, also before the code that shows one has loaded. */
+  readonly unpriced = computed(
+    () =>
+      `${this.worksheet().lines.length > 0 ? 'Choose' : 'Add a line, then choose'} Price claim to see what Medicare pays, what the patient pays and the math.`,
+  );
   /** Price claim before the first result, Reprice claim after (WS-07). */
   readonly action = computed(() => (this.priced() ? 'Reprice claim' : 'Price claim'));
   readonly current = computed(() => !!this.priced() && !this.markers().pending);
@@ -464,18 +470,29 @@ export class WorksheetStore {
     this.price();
   }
 
-  /** The modifiers any one of which would let a line be priced: those its code needs while it has none (RES-04). */
-  modifierFixes(key: string | null): readonly string[] {
+  /**
+   * The modifiers a line lacks, each way it could be priced (RES-04): one modifier, or several entered together. None that
+   * would make more than a line may have.
+   */
+  modifierFixes(key: string | null): readonly (readonly string[])[] {
     const line = this.worksheet().lines.find((l) => l.key === key);
     const inputs = key ? this.needs().get(key)?.inputs : undefined;
-    return line?.modifiers.length === 0 && typeof inputs === 'object'
-      ? (inputs.required.find((i) => i.input === 'modifiers')?.choices ?? [])
-      : [];
+    if (!line || typeof inputs !== 'object') {
+      return [];
+    }
+    const choices = inputs.required.find((i) => i.input === 'modifiers')?.choices ?? [];
+    return modifiersToAdd(choices, line.modifiers).filter(
+      (way) => line.modifiers.length + way.length <= inputShapes.modifier.most,
+    );
   }
 
-  /** Adds a modifier a result asked for and prices again, in one step. */
-  addModifier(key: string, modifier: string): void {
-    this.edit((ws) => setLine(ws, key, { modifiers: [modifier] }));
+  /** Adds the modifiers a result asked for and prices again, in one step. */
+  addModifiers(key: string, modifiers: readonly string[]): void {
+    this.edit((ws) =>
+      setLine(ws, key, {
+        modifiers: [...(ws.lines.find((l) => l.key === key)?.modifiers ?? []), ...modifiers],
+      }),
+    );
     this.price(true);
   }
 
@@ -560,6 +577,14 @@ export class WorksheetStore {
    * that arrives is brought into view with focus on its heading; a cancel or a failure moves nothing.
    */
   price(reveal = false): boolean {
+    // A modifier counts once: one written twice, also where the person is still in the field, is dropped first.
+    this.edit((ws) => ({
+      ...ws,
+      lines: ws.lines.map((l) => {
+        const once = distinctModifiers(l.modifiers);
+        return once.length < l.modifiers.length ? { ...l, modifiers: once } : l;
+      }),
+    }));
     const worksheet = this.worksheet();
     if (this.inFlight() || worksheet.lines.length === 0 || this.problems().length > 0) {
       return false;

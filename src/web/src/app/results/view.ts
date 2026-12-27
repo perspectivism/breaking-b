@@ -15,6 +15,41 @@ export function dollars(value: string): string {
   return negative ? `−${text}` : text;
 }
 
+/** The rules that take a line's fee schedule amount down to what Medicare allows, in the order its math applies them. */
+export function cutBy(estimate: Estimate): string[] {
+  const { feeSchedule, allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+  if (
+    !feeSchedule?.value ||
+    !allowed?.value ||
+    Number(allowed.value) >= Number(feeSchedule.value)
+  ) {
+    return [];
+  }
+  const steps = estimate.trace ?? [];
+  const comesTo = (amount: string) => (s: (typeof steps)[number]) =>
+    s.result.format === 'dollars' &&
+    Number(s.result.value).toFixed(2) === Number(amount).toFixed(2);
+  const from = steps.findIndex(comesTo(feeSchedule.value));
+  const to = steps.findIndex((s, i) => i > from && comesTo(allowed.value ?? '')(s));
+  return from < 0 || to < 0
+    ? []
+    : [
+        ...new Set(
+          steps
+            .slice(from + 1, to + 1)
+            .filter((s) => s.rule !== steps[from].rule)
+            .map((s) => s.rule),
+        ),
+      ];
+}
+
+/** A change as its sign and size: up with a plus, down with a minus, and neither when nothing changed. */
+export function signed(value: string, text: (size: string) => string): string {
+  const size = value.replace('-', '');
+  const sign = Number(value) === 0 ? '' : value.startsWith('-') ? '−' : '+';
+  return `${sign}${text(size)}`;
+}
+
 /** Exact cents from a decimal string with at most two decimal places, or null. */
 export function cents(value: string | null | undefined): bigint | null {
   const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value ?? '');
@@ -275,7 +310,10 @@ const noRate = new Set([
   'no_rate_listed',
   'paid_at_cost',
   'priced_by_report',
+  'rural_amount_only',
 ]);
+/** The code itself is wrong for the date, whatever step its reason offers. */
+const wrongCode = new Set(['code_ended', 'code_not_yet', 'code_unknown']);
 const notSeparate = new Set(['no_separate_payment']);
 const notLoaded = new Set([
   'no_data_for_date',
@@ -283,22 +321,51 @@ const notLoaded = new Set([
   'source_held',
   'still_loading',
 ]);
-const notPaid = new Set(['drug_not_payable', 'medicare_does_not_pay', 'opps_not_paid']);
+const notPaid = new Set([
+  'drug_not_payable',
+  'medicare_does_not_pay',
+  'no_mileage_after_death',
+  'opps_not_paid',
+  'rental_ended',
+]);
 
 /** Why a line has no amount: CMS's own label first (CODE-06), then the reason and whether an entry changes it (RES-04). */
 export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
-  if (line.coverage?.notCovered) {
+  // The rate comes before what is allowed of it, so what it lacks is what to enter first.
+  const { feeSchedule, allowed } = (estimate?.amounts ?? {}) as Partial<Estimate['amounts']>;
+  const reason =
+    (estimate ? (feeSchedule?.reason ?? allowed?.reason) : line.unavailable)?.reason ?? '';
+  return whyOf(
+    line,
+    reason,
+    [...line.attention, ...(estimate?.attention ?? [])]
+      .filter((item) => item.reason === reason)
+      .flatMap((item) => item.nextSteps),
+  );
+}
+
+/** The same for a claim Medicare gives no amount at all: the answer is about its one line. */
+export const whyUnpriced = (answer: Schemas['UnpricedBody']): NoAmount =>
+  whyOf(answer, answer.reason, answer.nextSteps);
+
+function whyOf(
+  about: Pick<Line, 'coverage' | 'data'>,
+  reason: string,
+  steps: readonly Schemas['NextStepBody'][],
+): NoAmount {
+  if (about.coverage?.notCovered) {
     return because('Not covered', 'critical');
   }
-  const { allowed } = (estimate?.amounts ?? {}) as Partial<Estimate['amounts']>;
-  const reason = (estimate ? allowed?.reason : line.unavailable)?.reason ?? '';
   if (noRate.has(reason)) {
     return because('No published rate');
   }
   if (notLoaded.has(reason)) {
     return because(
-      line.data?.outcome === 'notPublishedYet' ? 'Not published yet' : 'Prices not loaded',
+      about.data?.outcome === 'notPublishedYet' ? 'Not published yet' : 'Prices not loaded',
     );
+  }
+  if (wrongCode.has(reason)) {
+    return because('Check the code', 'caution');
   }
   if (notSeparate.has(reason)) {
     return because('Not paid separately');
@@ -306,11 +373,7 @@ export function whyNoAmount(line: Line, estimate?: Estimate): NoAmount {
   if (notPaid.has(reason)) {
     return because('Not paid');
   }
-  const items = [...line.attention, ...(estimate?.attention ?? [])];
-  const entry = items
-    .filter((item) => item.reason === reason)
-    .flatMap((item) => item.nextSteps)
-    .find((step) => step.action === 'enterInput');
+  const entry = steps.find((step) => step.action === 'enterInput');
   return entry
     ? because(entryText(reason, entry.parameter ?? ''), 'caution')
     : because('No amount');
@@ -370,6 +433,37 @@ export interface Group {
   readonly qpStatus: string | null;
   readonly totals: ReadonlyMap<string, Total>;
   readonly entries: readonly { readonly line: Line; readonly estimate: Estimate }[];
+}
+
+/**
+ * Whether an answer left open changes an amount, so that it is worth asking for: not where both come to the same, as when
+ * Medicare denies the only lines it matters to.
+ */
+export function decides(
+  all: readonly Group[],
+  field: 'setting' | 'qpStatus',
+  [one, other]: readonly [string, string],
+): boolean {
+  const rest = field === 'setting' ? 'qpStatus' : 'setting';
+  const says = (g: Group): string =>
+    totalKinds
+      .map((kind) => {
+        const total = g.totals.get(kind);
+        return total ? amountText(shownValue(total)) : '';
+      })
+      .join('|');
+  return all
+    .filter((g) => g[field] === one)
+    .some((g) =>
+      all.some(
+        (o) =>
+          o[field] === other &&
+          o.system === g.system &&
+          o.payee === g.payee &&
+          o[rest] === g[rest] &&
+          (!hasAmount(g) || !hasAmount(o) || says(o) !== says(g)),
+      ),
+    );
 }
 
 /** Estimates grouped by payment system, payee, setting and qualifying status, in the order the totals come. */
@@ -445,11 +539,48 @@ export function groups(lines: readonly Line[], totals: readonly Total[]): Group[
     }
   }
   const before = new Map<string, number>();
-  return [...found].map(([k, g]) => {
+  return distinct([...found].map(([k, g]) => ({ key: k, slot: '', ...g }))).map((g) => {
     const n = before.get(g.system) ?? 0;
     before.set(g.system, n + 1);
-    return { key: k, slot: `${g.system}|${String(n)}`, ...g };
+    return { ...g, slot: `${g.system}|${String(n)}` };
   });
+}
+
+/**
+ * The groups without those that repeat another's amounts: where neither the total nor a line depends on the place or on the
+ * clinician's status, as for an annual wellness visit in an office or a facility, there is one, and it names neither.
+ */
+function distinct(all: readonly Group[]): Group[] {
+  let kept = [...all];
+  for (const [field, one, other] of [
+    ['setting', 'nonFacility', 'facility'],
+    ['qpStatus', 'notQp', 'qp'],
+  ] as const) {
+    const paid = (g: Group) => `${g.system}|${g.payee ?? ''}`;
+    const lines = (g: Group) =>
+      g.entries
+        .map(({ line, estimate }) => {
+          const { allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+          return `${line.id} ${allowed ? amountText(allowed) : ''}`;
+        })
+        .join('|');
+    const rest = field === 'setting' ? 'qpStatus' : 'setting';
+    for (const system of new Set(kept.map(paid))) {
+      const own = kept.filter((g) => paid(g) === system);
+      const [first, second] = [one, other].map((v) => own.filter((g) => g[field] === v));
+      const same =
+        first.length > 0 &&
+        first.length === second.length &&
+        first.every((g) => second.some((o) => o[rest] === g[rest] && lines(o) === lines(g))) &&
+        !decides(own, field, [one, other]);
+      if (same) {
+        kept = kept
+          .filter((g) => !second.includes(g))
+          .map((g) => (first.includes(g) ? { ...g, [field]: null } : g));
+      }
+    }
+  }
+  return kept;
 }
 
 /** An amount of the whole claim, or its range where the setting, the clinician or the deductible decides. */
@@ -1072,6 +1203,48 @@ export function attention(group: Group): Attention[] {
     }
   }
   return [...items.values()];
+}
+
+/** A line of a group with no amount: why, once, and what to do about it. */
+export interface Lacking {
+  readonly line: string;
+  readonly why: NoAmount;
+  readonly texts: readonly string[];
+  readonly nextSteps: readonly Schemas['NextStepBody'][];
+}
+
+/**
+ * The lines of a group that has nothing to total: no line has an allowed amount, so its amounts would each give the same
+ * reason. Empty where any has one, or where Medicare pays something.
+ */
+export function lacking(group: Group): Lacking[] {
+  const priced = group.entries.some(({ estimate }) => {
+    const { allowed } = estimate.amounts as Partial<Estimate['amounts']>;
+    return allowed?.status !== 'unavailable';
+  });
+  if (priced) {
+    return [];
+  }
+  return group.entries.map(({ line, estimate }) => {
+    const amounts = estimate.amounts as Partial<Estimate['amounts']>;
+    const [first, ...rest] = (
+      ['feeSchedule', 'allowed', 'medicarePayment', 'patientResponsibility'] as const
+    ).flatMap((kind) => amounts[kind]?.reason ?? []);
+    const nothing = cents(amounts['medicarePayment']?.value) === 0n;
+    return {
+      line: line.id,
+      why: whyNoAmount(line, estimate),
+      texts: [
+        ...new Set([
+          first.text,
+          ...(nothing ? ['Medicare pays $0.00.', ...rest.map((r) => r.text)] : []),
+        ]),
+      ],
+      nextSteps:
+        [...line.attention, ...estimate.attention].find((a) => a.reason === first.reason)
+          ?.nextSteps ?? [],
+    };
+  });
 }
 
 /** An attention item's sentence after the names of the checks it is about, unless the sentence says them itself. */

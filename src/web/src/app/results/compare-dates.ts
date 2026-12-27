@@ -6,7 +6,7 @@ import { FieldChecks } from '../shared/field-checks';
 import { Status } from '../shared/status';
 import { request, type Worksheet } from '../worksheet/model';
 import { type Span, StepChart } from './step-chart';
-import { dollars, rateName, systemName } from './view';
+import { dollars, rateName, signed, systemName } from './view';
 
 type Comparison = Schemas['ComparisonBody'];
 /** What a comparison's lines and totals both say. */
@@ -25,10 +25,44 @@ function estimateKey(of: {
     .join('|');
 }
 
+/** The lines with no amount on any of the days, which no chart can show. */
+export function withoutEstimate(c: Pick<Comparison, 'points'>): string[] {
+  const lines = c.points.flatMap((p) => p.lines);
+  const some = new Set(lines.filter((l) => l.allowed !== null).map((l) => l.line));
+  return [...new Set(lines.map((l) => l.line))].filter((line) => !some.has(line));
+}
+
+/**
+ * Whether a payment system's total on one day can stand beside its totals on the others: every line it ever pays has its
+ * amount that day. A line of another payment system, or one with no amount on any day, leaves no gap in it (DSN-08).
+ */
+export function comparable(
+  c: Pick<Comparison, 'points'>,
+  point: Schemas['ComparisonPoint'],
+  total: Schemas['PointTotal'],
+): boolean {
+  const paid = (p: Schemas['ComparisonPoint']) =>
+    p.lines
+      .filter(
+        (l) =>
+          l.allowed !== null &&
+          l.paymentSystem === total.paymentSystem &&
+          (l.payee ?? null) === (total.payee ?? null),
+      )
+      .map((l) => l.line);
+  const here = new Set(paid(point));
+  return total.allowed !== null && c.points.flatMap(paid).every((line) => here.has(line));
+}
+
 type State =
   | { readonly kind: 'idle' }
   | { readonly kind: 'running' }
-  | { readonly kind: 'done'; readonly comparison: Comparison }
+  | {
+      readonly kind: 'done';
+      readonly comparison: Comparison;
+      /** Each compared line's code and modifiers, by its number. */
+      readonly codes: ReadonlyMap<string, string>;
+    }
   | { readonly kind: 'failed'; readonly message: string };
 
 /**
@@ -147,21 +181,31 @@ export function apart(
             <tbody>
               @for (row of rows(); track row.key) {
                 <tr>
-                  <th scope="row">{{ row.name }}</th>
+                  <th scope="row">
+                    {{ row.code }} <span class="line">{{ row.rest }}</span>
+                  </th>
                   @for (cell of row.cells; track $index) {
                     <td class="amount">{{ cell }}</td>
                   }
-                  <td class="amount">{{ row.difference }}</td>
-                  <td class="amount">{{ row.percent }}</td>
+                  <td class="amount" [class.up]="row.moved > 0" [class.down]="row.moved < 0">
+                    {{ row.difference }}
+                  </td>
+                  <td class="amount" [class.up]="row.moved > 0" [class.down]="row.moved < 0">
+                    {{ row.percent }}
+                  </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
         @if (c.changes.length > 0) {
-          <ul class="changes" aria-label="What changed">
+          <h4 id="compare-changes">What changed</h4>
+          <ul class="changes" aria-labelledby="compare-changes">
             @for (change of c.changes; track $index) {
-              <li>Line {{ change.line }}, what changed: {{ change.text }}</li>
+              <li>
+                <strong>{{ codeOf(change.line) }}</strong>
+                <span class="line"> line {{ change.line }}:</span> {{ change.text }}
+              </li>
             }
           </ul>
         }
@@ -185,7 +229,7 @@ export function apart(
                 <th scope="col">From</th>
                 <th scope="col">To</th>
                 @for (row of rows(); track row.key) {
-                  <th scope="col" class="amount">{{ row.name }}</th>
+                  <th scope="col" class="amount">{{ row.code }}, {{ row.rest }}</th>
                 }
                 <th scope="col">Releases</th>
               </tr>
@@ -196,7 +240,9 @@ export function apart(
                   <td class="date" data-label="From">{{ p.from }}</td>
                   <td class="date" data-label="To">{{ p.to }}</td>
                   @for (row of rows(); track row.key) {
-                    <td class="amount" [attr.data-label]="row.name">{{ row.cells[i] }}</td>
+                    <td class="amount" [attr.data-label]="row.code + ', ' + row.rest">
+                      {{ row.cells[i] }}
+                    </td>
                   }
                   <td data-label="Releases">{{ releases(p) }}</td>
                 </tr>
@@ -244,17 +290,25 @@ export class CompareDates {
     }
     const lines = c.points.flatMap((p) => p.lines);
     // One line can have an estimate for each payment system, each part of a test, and each answer left open (PS-04, ADJ-10).
-    const keys = new Map(lines.map((l) => [estimateKey(l), l]));
-    const all = [...keys.values()];
+    // A line with an estimate on one of the days only is still one row: its other days say why there is none.
+    const priced = new Set(lines.filter((l) => l.paymentSystem !== null).map((l) => l.line));
+    const keys = new Map(
+      lines
+        .filter((l) => l.paymentSystem !== null || !priced.has(l.line))
+        .map((l) => [estimateKey(l), l]),
+    );
+    const all = [...keys.values()].sort((a, b) => Number(a.line) - Number(b.line));
     const several =
       new Set(all.map((l) => l.line)).size < all.length ||
       new Set(all.map((l) => l.payee)).size > 1;
-    return [...keys].map(([key, k]) => {
+    return all.map((k) => {
+      const key = estimateKey(k);
       const difference = c.differences.find((d) => estimateKey(d) === key);
       return {
         key,
-        name: [
-          `Line ${k.line}`,
+        code: this.codeOf(k.line),
+        rest: [
+          `line ${k.line}`,
           ...(several && k.paymentSystem ? [systemName(k.paymentSystem)] : []),
           ...apart(
             all.filter((o) => o.paymentSystem === k.paymentSystem),
@@ -263,13 +317,16 @@ export class CompareDates {
           ),
         ].join(', '),
         cells: c.points.map((p) => {
-          const l = p.lines.find((x) => estimateKey(x) === key);
+          const l =
+            p.lines.find((x) => estimateKey(x) === key) ??
+            p.lines.find((x) => x.line === k.line && x.paymentSystem === null);
           return l?.allowed
             ? dollars(l.allowed)
             : `No estimate${l?.reason ? `: ${l.reason.text}` : ''}`;
         }),
-        difference: difference ? dollars(difference.difference) : '',
-        percent: difference?.percent ? `${difference.percent} percent` : '',
+        moved: Number(difference?.difference ?? 0),
+        difference: difference ? signed(difference.difference, dollars) : '',
+        percent: difference?.percent ? signed(difference.percent, (size) => `${size}%`) : '',
       };
     });
   });
@@ -282,6 +339,7 @@ export class CompareDates {
     }
     const totals = c.points.flatMap((p) => p.totals);
     const kinds = new Map(totals.map((t) => [estimateKey(t), t]));
+    const never = withoutEstimate(c);
     return [...kinds].map(([key, k]) => ({
       label: [
         'Allowed amount',
@@ -290,16 +348,25 @@ export class CompareDates {
           [...kinds.values()].filter((o) => o.paymentSystem === k.paymentSystem),
           k,
         ),
+        ...(never.length > 0
+          ? [`without line${never.length > 1 ? 's' : ''} ${never.join(' and ')}`]
+          : []),
       ].join(', '),
       spans: c.points.map((p): Span => {
         const t = p.totals.find((x) => estimateKey(x) === key);
-        return { from: p.from, to: p.to, amount: t?.status === 'complete' ? t.allowed : null };
+        return { from: p.from, to: p.to, amount: t && comparable(c, p, t) ? t.allowed : null };
       }),
     }));
   });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.subscription?.unsubscribe());
+  }
+
+  /** A compared line's code and modifiers. */
+  protected codeOf(line: string): string {
+    const s = this.state();
+    return (s.kind === 'done' ? s.codes.get(line) : undefined) ?? '';
   }
 
   protected releases(point: Schemas['ComparisonPoint']): string {
@@ -327,7 +394,16 @@ export class CompareDates {
       next: (result) => {
         this.state.set(
           result.comparison
-            ? { kind: 'done', comparison: result.comparison }
+            ? {
+                kind: 'done',
+                comparison: result.comparison,
+                codes: new Map(
+                  (body.lines ?? []).map((l) => [
+                    l.id ?? '',
+                    [l.code, ...(l.modifiers ?? [])].join(' '),
+                  ]),
+                ),
+              }
             : { kind: 'failed', message: 'The comparison could not be made.' },
         );
       },

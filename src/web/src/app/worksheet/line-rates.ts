@@ -2,7 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { Loads } from '../core/loads';
-import { denials, type Line, rateName, systemName } from '../results/view';
+import {
+  denials,
+  type Line,
+  type NoAmount,
+  rateName,
+  systemName,
+  whyNoAmount,
+  whyUnpriced,
+} from '../results/view';
 import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
 import { inputShapes } from '../core/input-shapes';
 import { WorksheetStore } from './worksheet-store';
@@ -22,6 +30,8 @@ export interface Rates {
   readonly rates: readonly Rate[];
   /** Every rate is the national one; where only some are, each of those says so. */
   readonly national: boolean;
+  /** What another fee schedule's part still needs, such as "Ambulatory surgical center: needs a location". */
+  readonly lacks: readonly string[];
 }
 
 /** What a line shows of Medicare's rate before the claim is priced (WS-08). */
@@ -39,10 +49,14 @@ export type LineRate =
   | {
       readonly kind: 'none';
       readonly text: string;
+      /** The reason in a few words, as the estimate gives it: whether it can be corrected or Medicare does not pay (RES-04). */
+      readonly why?: NoAmount;
       /** Its files are still coming in, so there is no saying yet that it has no rate (ENG-14). */
       readonly waiting?: boolean;
       /** Medicare denies the line, such as for too many units, so its fee schedule amount is not what it pays. */
       readonly denied?: boolean;
+      /** The line was changed since, and what Medicare says of it now is on its way: shown dimmed. */
+      readonly asking?: boolean;
     }
   | { readonly kind: 'failed' };
 
@@ -93,7 +107,11 @@ export function ratesOf(line: Line): LineRate {
       return { kind: 'none', text: loadingText, waiting: true };
     }
     const why = amounts.map((a) => a.amount?.reason?.text).find((t) => t);
-    return { kind: 'none', text: line.unavailable?.text ?? why ?? '' };
+    return {
+      kind: 'none',
+      text: line.unavailable?.text ?? why ?? '',
+      why: whyNoAmount(line, line.estimates.at(0)),
+    };
   }
   const denied = found.map(({ estimate }) => denialOf(estimate));
   if (denied.every((text) => text !== null)) {
@@ -142,7 +160,20 @@ export function ratesOf(line: Line): LineRate {
       { label: name(), value: low, ...(higher.length ? { to: higher[higher.length - 1] } : {}) },
     ];
   });
-  return { kind: 'rates', national, rates };
+  // Someone else's part that lacks an answer is named, or the rate shown would pass for all of it (PS-04).
+  const lacks = new Set(
+    amounts
+      .filter((a) => !a.amount?.value && !systems.includes(key(a.estimate)))
+      .flatMap(({ estimate }) => {
+        const why = whyNoAmount(line, estimate);
+        return why.mark === 'caution'
+          ? [
+              `${systemName(estimate.paymentSystem)}: ${why.text.charAt(0).toLowerCase()}${why.text.slice(1)}`,
+            ]
+          : [];
+      }),
+  );
+  return { kind: 'rates', national, rates, lacks: [...lacks] };
 }
 
 /**
@@ -268,7 +299,9 @@ export class LineRates {
             const rate: LineRate =
               why === null
                 ? { kind: 'failed' }
-                : { kind: 'none', text: waiting ? loadingText : why, waiting };
+                : waiting
+                  ? { kind: 'none', text: loadingText, waiting }
+                  : { kind: 'none', text: why, why: whyRefused(error) };
             wait(waiting ? (why ?? '') : '');
             last = rate.kind === 'none' ? text : '';
             if (rate.kind === 'failed') {
@@ -440,7 +473,7 @@ export class LineRates {
         const same = answer && answer.code !== '' && answer.code === codes.get(key);
         // Why the code has no rate stands too until the answer is there, so the line is not short for a moment.
         if (same && answer.rate.kind === 'none') {
-          return [key, answer.rate];
+          return [key, answer.rate.denied ? { ...answer.rate, asking: true } : answer.rate];
         }
         const before = same && answer.rate.kind === 'rates' ? answer.rate : null;
         return [key, { kind: 'loading', before, asking: true }];
@@ -500,6 +533,15 @@ export function refusal(error: unknown): string | null {
   return typeof message === 'string' ? message : null;
 }
 
+/** An input the server refuses is the person's to correct; what its message says stands under the line. */
+const toCheck: NoAmount = { text: 'Check the line', mark: 'caution' };
+
+function whyRefused(error: unknown): NoAmount {
+  return error instanceof HttpErrorResponse && error.status === 422 && reasonOf(error) !== null
+    ? whyUnpriced(error.error as Schemas['UnpricedBody'])
+    : toCheck;
+}
+
 /** The lines a refused request (400) names, by ID, each with its first reason. */
 function refusedLines(
   error: unknown,
@@ -516,7 +558,7 @@ function refusedLines(
     const index = /^lines\[(\d+)\]/.exec(String(field))?.[1];
     const id = index === undefined ? undefined : lines.at(Number(index))?.id;
     if (id && typeof message === 'string' && !refused.has(id)) {
-      refused.set(id, { kind: 'none', text: message });
+      refused.set(id, { kind: 'none', text: message, why: toCheck });
     }
   }
   return refused;

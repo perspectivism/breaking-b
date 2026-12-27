@@ -37,12 +37,14 @@ A job moves through these states:
 | State | Meaning |
 | --- | --- |
 | Reading (`validating`) | The file is being streamed and checked. Its pricing inputs are stored as they are read, and deleted if the file is refused or the upload stops |
-| Refused (`rejected`) | The file could not be read; the message says why. Nothing from it is kept |
+| Refused (`rejected`) | The file could not be read; the message says why and what to add instead, such as for an Excel workbook, a PDF, columns not separated by commas, a file that is cut off or an EDI report about claims. Nothing from it is kept |
 | Ready for review (`review`) | Read. Flagged claims can be edited before **Price all** |
 | Waiting to price (`queued`), Pricing (`running`) | A worker prices the claims; the page updates every 5 seconds |
 | Complete (`complete`) | The summary, the results and the downloads are ready |
 | Failed (`failed`) | Pricing failed after its retries; the message says why |
 | Gone | Deleted at the end of retention or by **Delete job**. There is no `expired` state: the job and its links answer 404 ([ADR 0009](adr/0009-upload-privacy.md#other-handling)) |
+
+Each file chooser offers its own kind by name: CSV and 837 files for an estimate, 837 files for the claims sent, 835 files for a payment, and the names either kind of EDI file often has (`.txt`, `.dat`, `.edi`, `.x12`). A file with another name can be dropped on the page or chosen under the browser's **All files**; a phone or tablet has no such choice, so there every file is offered. Every file is read by its content.
 
 Over the Representational State Transfer (REST) application programming interface (API), `POST /api/v1/jobs` takes the file as the request body; `priceAll=true` skips review, except for an 837I file with CCNs to confirm ([REST API](api.md#bulk-jobs)). The body declares `application/edi-x12`, `application/octet-stream`, `text/csv` or `text/plain`, and is read by its content whichever it declares. Other media types and compressed bodies (any `Content-Encoding`) are refused with status 415; nothing is ever decompressed.
 

@@ -142,19 +142,22 @@ public sealed class VaccineAdministrationTests
     [Trait("Rule", "vaccine-administration.home-payment")]
     public void The_conditions_of_a_home_visit_are_reported_and_name_what_the_claim_shows()
     {
-        Assert.Contains("whether a vaccine was given at the visit", What(Given(Home)), StringComparison.Ordinal);
-        Assert.DoesNotContain("whether a vaccine was given", What(Given(Home), Given(Influenza, "2")), StringComparison.Ordinal);
+        // Without a line for giving a vaccine, it is asked for; with one, nothing is left to act on.
+        Assert.StartsWith("Medicare won't pay M0201 on its own", What(Given(Home)), StringComparison.Ordinal);
+        Assert.Null(What(Given(Home), Given(Influenza, "2")));
 
         // The vaccine itself is no other service; a visit is one, and leaves no home payment.
-        Assert.DoesNotContain("line", What(Given(Home), Given(Influenza, "2"), Given(Vaccine, "3")), StringComparison.Ordinal);
+        Assert.Null(What(Given(Home), Given(Influenza, "2"), Given(Vaccine, "3")));
         Assert.Contains("whether line 3 was furnished at the same home visit", What(Given(Home), Given(Influenza, "2"), Given(Visit, "3")), StringComparison.Ordinal);
 
-        static string What(params LineRequest[] lines)
+        static string? What(params LineRequest[] lines)
         {
-            var check = Assert.Single(Price(Request(lines), World, new VaccineAdministrationSystem()).Requested.Estimate().Checks, c => c.Rule == "vaccine-administration.home-payment");
-            Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
-            Assert.Contains(AmountKind.FeeSchedule, check.Affects);
-            return check.Reasons[0].Details["what"];
+            var estimate = Price(Request(lines), World, new VaccineAdministrationSystem()).Requested.Estimate();
+            Assert.Contains(estimate.Facts.Labels, l => l.Text.Contains("the patient has difficulty leaving home", StringComparison.Ordinal));
+            var check = Assert.Single(estimate.Checks, c => c.Rule == "vaccine-administration.home-payment");
+            var note = estimate.Attention.SingleOrDefault(a => a.Checks.Contains(check.Rule) && a.Reason.Code != ReasonCodes.Assumes)?.Reason.Text;
+            Assert.Equal(note is null ? CheckStatus.Skipped : CheckStatus.PartiallyChecked, check.Status);
+            return note;
         }
     }
 

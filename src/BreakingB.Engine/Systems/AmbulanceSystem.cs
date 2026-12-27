@@ -149,7 +149,8 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        draft.Check(DataReporting, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[DataReporting].Name)), Draft.AfterFee);
+        // CMS tells the few organizations it applies to (42 CFR 414.610(c)(9)); a line never says.
+        draft.Assume(DataReporting, "the ambulance organization gave CMS its cost data when asked. One that CMS told it did not is paid 10 percent less");
         var unknown = line.Line.Modifiers.Except(KnownModifiers).Except(Trips(line)).ToList();
         if (unknown.Count == 0)
         {

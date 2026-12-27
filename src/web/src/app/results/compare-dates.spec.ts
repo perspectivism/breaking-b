@@ -1,4 +1,5 @@
-import { apart, rangeProblem } from './compare-dates';
+import type { Schemas } from '../api/api';
+import { apart, comparable, rangeProblem, withoutEstimate } from './compare-dates';
 
 describe('compare dates', () => {
   it('takes the ranges the server takes, on or after From and under ten years [EXP-07]', () => {
@@ -26,5 +27,53 @@ describe('compare dates', () => {
     const [first, second] = [office, facility].map((o) => apart([office, facility], o));
     expect([first.length, second.length]).toEqual([1, 1]);
     expect(first).not.toEqual(second);
+  });
+
+  it('leaves a gap only where a line the total pays has no amount [EXP-07]', () => {
+    type Point = Schemas['ComparisonPoint'];
+    const point = (from: string, amounts: [string, string | null, string | null][]): Point => ({
+      from,
+      to: from,
+      lines: amounts.map(([line, paymentSystem, allowed]) => ({
+        line,
+        paymentSystem,
+        allowed,
+        status: allowed === null ? 'unavailable' : 'available',
+        reason: null,
+        releases: [],
+      })),
+      totals: [],
+    });
+    const total = (paymentSystem: string, allowed: string | null) => ({
+      paymentSystem,
+      allowed,
+      status: 'subtotal',
+    });
+    // The drug starts on the second day and line 3 never has an amount.
+    const first = point('2026-06-30', [
+      ['1', 'dmepos', '100.00'],
+      ['2', null, null],
+      ['3', null, null],
+    ]);
+    const second = point('2026-07-01', [
+      ['1', 'dmepos', '110.00'],
+      ['2', 'part-b-drugs', '30.00'],
+      ['3', null, null],
+    ]);
+    const c = { points: [first, second] };
+    expect(withoutEstimate(c)).toEqual(['3']);
+    expect(comparable(c, first, total('dmepos', '100.00'))).toBe(true);
+    expect(comparable(c, second, total('part-b-drugs', '30.00'))).toBe(true);
+    // A second equipment line that only the second day prices leaves the first day out.
+    const more = {
+      points: [
+        first,
+        point('2026-07-01', [
+          ['1', 'dmepos', '110.00'],
+          ['2', 'dmepos', '5.00'],
+        ]),
+      ],
+    };
+    expect(comparable(more, first, total('dmepos', '100.00'))).toBe(false);
   });
 });

@@ -136,6 +136,36 @@ public static class TestWorld
         HospitalUnitLimits = Dataset("ncci-mue-outpatient-hospital", new UnitLimits(new Dictionary<string, UnitLimit> { [OutpatientDrug] = new(3, 3, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
     };
 
+    /// <summary>A handgrip with an amount for new, rented and used, and another for each beside KE.</summary>
+    public const string Grip = "A4636";
+
+    /// <summary>A stimulator with amounts only for KF beside new, rented or used.</summary>
+    public const string Paired = "E0747";
+
+    /// <summary>
+    /// <see cref="Snapshot"/> with modifiers that count together, in the sets CMS's October 2026 equipment file has for these
+    /// codes; every amount is made up.
+    /// </summary>
+    public static readonly Snapshot ForModifierSets = Snapshot with
+    {
+        Codes = Dataset("hcpcs", new CodeSet([Code(Cane, pricing: "32"), Code(Grip, pricing: "32"), Code(Paired, pricing: "32")], Modifiers.Concat(["KE", "KF", "UE"]).Select(m => Code(m))), Always),
+        Equipment = Dataset("dmepos", new EquipmentRelease(
+            new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
+            {
+                [Grip] = Sets(("NU", 10), ("RR", 1), ("UE", 8), ("KE NU", 9), ("KE RR", 0.9m), ("KE UE", 7)),
+                [Paired] = Sets(("KF NU", 300), ("KF RR", 30), ("KF UE", 200)),
+            }.ToFrozenDictionary()),
+            new EquipmentAreas([], [])), Always),
+    };
+
+    private static FrozenDictionary<string, EquipmentPrices> Sets(params (string Modifiers, decimal Fee)[] sets) =>
+        sets.ToFrozenDictionary(s => s.Modifiers, s => new EquipmentPrices
+        {
+            Category = "IN",
+            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, s.Fee, null, false, Row("rate_dme", 9)) }.ToFrozenDictionary(),
+            Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
+        });
+
     /// <summary>A made-up taxonomy code that CMS's crosswalk would list for a nurse practitioner (specialty 50).</summary>
     public const string NurseTaxonomy = "SYN-NP-1";
 
@@ -171,6 +201,13 @@ public static class TestWorld
             new Dictionary<string, CountyArea> { [County] = new(County, "SOMEWHERE", State, Area, Row("asc_county_cbsa", 1)) }.ToFrozenDictionary()), Always),
         ZipCounties = Dataset("zcta-county", new[] { Zip, 21.ToString("D5", CultureInfo.InvariantCulture), 22.ToString("D5", CultureInfo.InvariantCulture) }
             .ToFrozenDictionary(z => z, z => (IReadOnlyList<ZctaCounty>)[new ZctaCounty(County, Row("zcta_county", 1))]), Always),
+    };
+
+    /// <summary><see cref="ForZipAreas"/> where a surgery center is paid for <see cref="Visit"/>, half of it by the area's wages (synthetic).</summary>
+    public static readonly Snapshot ForSurgeryCenters = ForZipAreas with
+    {
+        Asc = Dataset("asc", new AscRelease(new Dictionary<string, AscRate> { [Visit] = new(true, "G2", "none", 1000, true, null, Row("rate_asc_surgical", 1)) }.ToFrozenDictionary()), Always),
+        Policy = new Policy([.. ForZipAreas.Policy.Parameters, new("asc-labor-share", Always.From, Always.Until, null, 0.5m, Source), new("asc-multiple-procedure", Always.From, Always.Until, null, 0.5m, Source)]),
     };
 
     /// <summary>A therapy service the OPPS leaves to the physician fee schedule, status indicator A (synthetic).</summary>

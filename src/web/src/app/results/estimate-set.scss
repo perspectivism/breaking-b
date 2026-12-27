@@ -80,6 +80,11 @@
     }
   }
 
+  // Beside an answer that is on, the one under the pointer shows its edge alone, so that only one looks chosen.
+  button[aria-pressed="false"]:hover:not(:active) {
+    background: var(--color-surface);
+  }
+
   button[aria-pressed="true"] {
     border-color: var(--color-accent);
     background: var(--color-highlight);
@@ -109,7 +114,9 @@ details.group {
   > summary {
     min-height: 24px;
 
+    // On a line of its own where the two do not fit.
     .amount {
+      display: inline-block;
       margin-inline-start: var(--space-3);
       font-size: var(--font-size-large);
     }
@@ -125,13 +132,17 @@ details.group {
   }
 }
 
-h3 {
+h3,
+h4,
+p {
   margin: 0 0 var(--space-2);
+}
+
+h3 {
   font-size: var(--font-size-large);
 }
 
 h4 {
-  margin: 0 0 var(--space-2);
   font-size: var(--font-size-body);
 }
 
@@ -257,20 +268,18 @@ h4 {
   background: var(--color-surface);
 }
 
-.attention ul {
+.attention ul,
+.excluded {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.attention li + li {
+.attention li + li,
+.lacks + .lacks {
   margin-top: var(--space-2);
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-line);
-}
-
-p {
-  margin: 0 0 var(--space-2);
 }
 
 .lines {
@@ -281,9 +290,7 @@ p {
 
 // The lines the totals leave out (ENG-09): priced lines under their group, lines with no estimate once above.
 .excluded {
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
+  margin-bottom: var(--space-3);
 }
 
 // Steps for a line with no estimate, spaced apart.

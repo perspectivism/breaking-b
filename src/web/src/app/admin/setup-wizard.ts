@@ -470,6 +470,7 @@ const followEvery = 3000;
               <input
                 id="setup-every"
                 type="number"
+                inputmode="decimal"
                 step="any"
                 [value]="hoursOf(ingestion().checkEvery)"
                 [attr.aria-invalid]="checks.error('setup-every') ? true : null"

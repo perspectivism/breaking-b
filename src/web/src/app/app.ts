@@ -54,7 +54,11 @@ function remembered(): readonly string[] {
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
-  host: { '(document:keydown)': 'key($event)' },
+  host: {
+    '(document:keydown)': 'key($event)',
+    '(window:dragover)': 'missed($event)',
+    '(window:drop)': 'missed($event)',
+  },
 })
 export class App {
   protected readonly stillLoading = stillLoading;
@@ -64,6 +68,19 @@ export class App {
   private readonly leaving = inject(Leaving);
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
+  /**
+   * A file let go beside the box that takes it does nothing: the browser would open it in place of the page, and lose what
+   * was entered there (WS-07). A file field takes a drop itself.
+   */
+  protected missed(event: DragEvent): void {
+    const files = event.dataTransfer?.types.includes('Files') ? event.dataTransfer : null;
+    const field = event.target instanceof Element && event.target.closest('input[type="file"]');
+    if (files && !event.defaultPrevented && !field) {
+      event.preventDefault();
+      files.dropEffect = 'none';
+    }
+  }
+
   /** The screens this account can open, in the header (ADM-10, BULK-01). */
   protected readonly sections = computed(() => [
     { path: '/', text: 'Worksheet' },

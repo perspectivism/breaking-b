@@ -1,5 +1,28 @@
+import { DOCUMENT, inject } from '@angular/core';
+
 /** What a file is, read from its header as the server reads it (GS08; docs/bulk-and-edi.md). */
 export type FileKind = '835' | '837i' | '837p' | 'other';
+
+/**
+ * What each file chooser offers first, by the names claim and payment files usually have. No media types: a browser takes
+ * text/plain for any kind of text file. A file with another name can still be dropped, or chosen under all files, and is
+ * then read by what is in it.
+ */
+const anyEdi = '.txt,.dat,.edi,.x12';
+export const claimNames = `.837,.837p,.837i,.clm,${anyEdi}`;
+export const paymentNames = `.835,.era,${anyEdi}`;
+export const batchNames = `.csv,${claimNames}`;
+
+/**
+ * The names a file chooser offers. A computer's has a choice of all files beside them; a phone's or a tablet's has none and
+ * grays out the rest, so there it offers every file.
+ */
+export function offered(names: string): string | null {
+  const view = inject(DOCUMENT).defaultView;
+  return view && 'matchMedia' in view && view.matchMedia('(pointer: coarse)').matches
+    ? null
+    : names;
+}
 
 export async function fileKind(file: Blob): Promise<FileKind> {
   const start = await file.slice(0, 4096).text();

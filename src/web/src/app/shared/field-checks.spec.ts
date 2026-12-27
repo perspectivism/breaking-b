@@ -120,5 +120,6 @@ describe('settings field checks', () => {
     const sized = (size: number) => ({ size }) as Blob;
     expect(sizeProblem(sized(jobMostBytes), jobMostBytes, 'too large')).toBeNull();
     expect(sizeProblem(sized(jobMostBytes + 1), jobMostBytes, 'too large')).toBe('too large');
+    expect(sizeProblem(sized(0), jobMostBytes, 'too large')).toContain('This file is empty.');
   });
 });

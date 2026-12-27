@@ -566,12 +566,12 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         }
 
         // What keeps the comparison from being reliable, each said (RCN-02: adjustments Breaking B cannot interpret).
-        // With no allowed amount, nothing shows what reduced the payment; with amounts that do not add up, neither the
+        // With no allowed amount, nothing shows what reduced the payment, unless the line was never to be paid and was not; with amounts that do not add up, neither the
         // allowed amount nor the payment can be relied on: neither is compared.
         var reasons = new List<ReasonBody>();
         ReasonBody? paymentNotCompared = null;
         var allowedCompared = true;
-        if (remittance.Allowed is null)
+        if (remittance.Allowed is null && !(comparable.All(KnownZero) && IsDenied(remittance)))
         {
             paymentNotCompared = Body(ReasonCodes.AllowedNotReported);
             reasons.Add(paymentNotCompared);

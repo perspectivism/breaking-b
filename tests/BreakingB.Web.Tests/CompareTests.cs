@@ -26,10 +26,22 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await page.GetByLabel("Second date").FillAsync("2026-08-01");
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
 
-        var row = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Line 1" });
-        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Line 1\s*\$100\.00\s*\$110\.00\s*\$10\.00\s*10\.0 percent"));
+        var row = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "line 1" });
+        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"{Cane} NU line 1\s*\$100\.00\s*\$110\.00\s*\+\$10\.00\s*\+10\.0%"));
+        await Expect(row.Locator(".up")).ToHaveCountAsync(2);
         await Expect(page.GetByRole(AriaRole.List, new() { Name = "What changed" })).ToContainTextAsync(
-            "Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00");
+            $"{Cane} NU line 1: Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00");
+
+        // The other way round the rate goes down, with a minus and the other color.
+        await page.GetByLabel("First date").FillAsync("2026-08-01");
+        await page.GetByLabel("Second date").FillAsync("2026-05-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"\$110\.00\s*\$100\.00\s*−\$10\.00\s*−9\.1%"));
+        await Expect(row.Locator(".down")).ToHaveCountAsync(2);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator("app-compare-dates").ScreenshotAsync(new() { Path = Path.Combine(folder, $"compare-{width}.png") });
+        }
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
         var violations = await page.AccessibilityAsync();

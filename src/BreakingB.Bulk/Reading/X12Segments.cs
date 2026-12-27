@@ -139,7 +139,7 @@ public sealed class X12Segments
         var text = new string(header, 0, read);
         if (!text.StartsWith("ISA", StringComparison.Ordinal) || read < header.Length)
         {
-            throw new UploadRejectedException("The file does not start with an interchange header (ISA) of the right length.");
+            throw new UploadRejectedException("The file does not start with a whole interchange header (ISA), so it is not an EDI claim or payment file, or it is cut off.");
         }
 
         var element = text[3];
@@ -194,7 +194,7 @@ public sealed class X12Segments
             {
                 if (_segment.ToString().Trim().Length > 0)
                 {
-                    throw new UploadRejectedException($"The file ends inside segment {Read - _start + 1}, without a segment terminator.");
+                    throw new UploadRejectedException($"The file is cut off in the middle of segment {Read - _start + 1}. Export or download it again, then add the whole file.");
                 }
 
                 return null;

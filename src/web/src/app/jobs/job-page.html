@@ -13,8 +13,8 @@
   <p class="state">
     <app-status [kind]="stateKind(j.state)">{{ stateName(j.state) }}</app-status>
     <span class="hint"
-      >{{ formatName(j.format) }} added {{ when(j.createdAt) }}; kept until
-      {{ when(j.expiresAt) }}.</span
+      >{{ j.state === "rejected" ? "File" : formatName(j.format) }} added {{ when(j.createdAt) }};
+      kept until {{ when(j.expiresAt) }}.</span
     >
   </p>
   @if (j.provisional) {
@@ -23,28 +23,31 @@
     </p>
   }
 
-  <dl class="progress">
-    <div>
-      <dt>Claims read</dt>
-      <dd class="amount">{{ j.progress.claimsRead }}</dd>
-    </div>
-    <div>
-      <dt>Lines read</dt>
-      <dd class="amount">{{ j.progress.linesRead }}</dd>
-    </div>
-    <div>
-      <dt>Claims skipped</dt>
-      <dd class="amount">{{ j.progress.claimsSkipped }}</dd>
-    </div>
-    <div>
-      <dt>Claims flagged</dt>
-      <dd class="amount">{{ j.progress.claimsFlagged }}</dd>
-    </div>
-    <div>
-      <dt>Lines done</dt>
-      <dd class="amount">{{ j.progress.linesPriced }}</dd>
-    </div>
-  </dl>
+  <!-- Of a refused file nothing was read, so there is nothing to count. -->
+  @if (j.state !== "rejected") {
+    <dl class="progress">
+      <div>
+        <dt>Claims read</dt>
+        <dd class="amount">{{ j.progress.claimsRead }}</dd>
+      </div>
+      <div>
+        <dt>Lines read</dt>
+        <dd class="amount">{{ j.progress.linesRead }}</dd>
+      </div>
+      <div>
+        <dt>Claims skipped</dt>
+        <dd class="amount">{{ j.progress.claimsSkipped }}</dd>
+      </div>
+      <div>
+        <dt>Claims flagged</dt>
+        <dd class="amount">{{ j.progress.claimsFlagged }}</dd>
+      </div>
+      <div>
+        <dt>Lines done</dt>
+        <dd class="amount">{{ j.progress.linesPriced }}</dd>
+      </div>
+    </dl>
+  }
 
   @if (notice(); as text) {
     <p role="status" class="notice">{{ text }}</p>
@@ -59,7 +62,10 @@
       <p role="alert">
         <app-status kind="critical">{{ j.rejection }}</app-status>
       </p>
-      <p>Nothing from the file was kept. Fix it, then add it again.</p>
+      <p>
+        Nothing from the file was kept.
+        <a routerLink="/jobs">Add another file</a>
+      </p>
     }
     @case ("failed") {
       <p role="alert">
@@ -147,6 +153,7 @@
                             [attr.aria-label]="'Line ' + l.line + ' code'"
                             [value]="l.code"
                             [id]="cellId(l, 'code')"
+                            autocapitalize="characters"
                             [attr.aria-invalid]="checks.error(cellId(l, 'code')) ? true : null"
                             [attr.aria-describedby]="checks.describedBy(cellId(l, 'code'))"
                             (input)="type(l, 'code', $event)"
@@ -161,6 +168,7 @@
                             [attr.aria-label]="'Line ' + l.line + ' modifiers'"
                             [value]="l.modifiers"
                             [id]="cellId(l, 'modifiers')"
+                            autocapitalize="characters"
                             [attr.aria-invalid]="checks.error(cellId(l, 'modifiers')) ? true : null"
                             [attr.aria-describedby]="checks.describedBy(cellId(l, 'modifiers'))"
                             (input)="type(l, 'modifiers', $event)"
@@ -175,7 +183,7 @@
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' units'"
-                            inputmode="decimal"
+                            appTyped="units"
                             [value]="l.units"
                             [id]="cellId(l, 'units')"
                             [attr.aria-invalid]="checks.error(cellId(l, 'units')) ? true : null"
@@ -198,7 +206,7 @@
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' ZIP code'"
-                            inputmode="numeric"
+                            appTyped="zip"
                             [value]="l.zip"
                             [id]="cellId(l, 'zip')"
                             [attr.aria-invalid]="checks.error(cellId(l, 'zip')) ? true : null"
@@ -215,6 +223,7 @@
                             [attr.aria-label]="'Line ' + l.line + ' state'"
                             [value]="l.state"
                             [id]="cellId(l, 'state')"
+                            autocapitalize="characters"
                             [attr.aria-invalid]="checks.error(cellId(l, 'state')) ? true : null"
                             [attr.aria-describedby]="checks.describedBy(cellId(l, 'state'))"
                             (input)="type(l, 'state', $event)"
@@ -227,7 +236,7 @@
                         <td>
                           <input
                             [attr.aria-label]="'Line ' + l.line + ' charge'"
-                            inputmode="decimal"
+                            appTyped="money"
                             [value]="l.charge"
                             [id]="cellId(l, 'charge')"
                             [attr.aria-invalid]="checks.error(cellId(l, 'charge')) ? true : null"
@@ -263,7 +272,7 @@
                               [attr.aria-label]="
                                 'Line ' + l.line + ' ' + choiceNames[choice].toLowerCase()
                               "
-                              inputmode="numeric"
+                              appTyped="whole"
                               [value]="l[choice]"
                               [id]="cellId(l, choice)"
                               [attr.aria-invalid]="checks.error(cellId(l, choice)) ? true : null"

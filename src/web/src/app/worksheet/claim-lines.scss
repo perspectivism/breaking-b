@@ -27,6 +27,11 @@
   // One width for two rates and for the one an answer leaves, so the description beside them never wraps anew.
   &.decides {
     grid-template-columns: minmax(7rem, 1fr) minmax(0, 25rem) auto;
+
+    // Where a line is narrower, one above the other, which leaves the description its room.
+    @media (width < 80rem) {
+      grid-template-columns: minmax(7rem, 1fr) minmax(0, 15rem) auto;
+    }
   }
 }
 
@@ -285,7 +290,9 @@ input.code {
     max-width: none;
   }
 
+  // The list of modifiers opens across the line, not in half of it (modifier-picker.scss).
   .fields {
+    position: relative;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }

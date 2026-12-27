@@ -546,6 +546,42 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(client, DrugCsv, key: "bad-1")).StatusCode);
     }
 
+    /// <summary>What people add by mistake, with what the refusal has to say.</summary>
+    public static TheoryData<byte[], string> Other_files() => new()
+    {
+        { [.. "PK\u0003\u0004"u8, .. new byte[100]], "save it as CSV UTF-8" },
+        { [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, .. new byte[100]], "Excel workbook" },
+        { [.. "%PDF-1.7\n1 0 obj\n"u8], "This is a PDF" },
+        { [.. "\r\n<!DOCTYPE html><html></html>"u8], "web page" },
+        { [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, 0, 0, 0, 13], "not a text file" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Other_files))]
+    [Trait("Req", "EDI-07")]
+    public async Task A_file_that_is_no_claim_file_is_refused_as_what_it_is(byte[] bytes, string says)
+    {
+        using var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("application/octet-stream");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/jobs") { Content = content };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var refused = await api.As($"owner-other-{Guid.NewGuid():N}").SendAsync(request, Cancel);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains(says, (await refused.JsonAsync()).GetProperty("detail").GetString()!, StringComparison.Ordinal);
+    }
+
+    // A spreadsheet's Unicode text has a mark, and zero bytes that are part of its letters.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    public async Task A_CSV_file_in_UTF_16_is_read()
+    {
+        using var content = new ByteArrayContent([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(DrugCsv)]);
+        content.Headers.ContentType = new("application/octet-stream");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/jobs") { Content = content };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Accepted, (await api.As("owner-utf16").SendAsync(request, Cancel)).StatusCode);
+    }
+
     // The trailer is read last, after a batch of 1,000 lines and their claims has been saved: a refusal there removes
     // them too, with the claims' ZIP codes.
     [Fact]
@@ -1497,9 +1533,9 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var refused = await UploadAsync(api.As("owner-all-skipped"), "claim,code,units,date\n" + csv);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         var detail = (await refused.JsonAsync()).GetProperty("detail").GetString()!;
-        Assert.StartsWith("No claim in the file can be used. At row 2: Row 2 has malformed units.", detail, StringComparison.Ordinal);
-        Assert.Contains("At row 6:", detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("At row 7:", detail, StringComparison.Ordinal);
+        Assert.StartsWith("No claim in the file can be used. Row 2 has malformed units.", detail, StringComparison.Ordinal);
+        Assert.Contains("Row 6 has", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("Row 7 has", detail, StringComparison.Ordinal);
         Assert.EndsWith("2 more claims are skipped.", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("TESTVALUE", detail, StringComparison.Ordinal);
     }

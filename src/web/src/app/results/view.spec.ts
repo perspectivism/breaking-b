@@ -12,7 +12,10 @@ import {
   claimsText,
   claimTotal,
   whyNoTotal,
+  cutBy,
+  decides,
   dollars,
+  signed,
   enteredDeductibles,
   facts,
   groups,
@@ -34,6 +37,7 @@ import {
   shownValue,
   spanText,
   unknownDeductibleYear,
+  lacking,
   whyNoAmount,
   withoutText,
 } from './view';
@@ -217,6 +221,28 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(found?.schedules).toBe(2);
     expect(found?.choice).toBe(false);
     expect(found?.without.map((l) => l.id)).toEqual([]);
+  });
+
+  it('shows an amount once where neither the place nor the clinician changes it [RES-06]', () => {
+    const system = 'physician-fee-schedule';
+    const at = (office: string, facility: string) => {
+      const visit = lineOf('1', system, system);
+      [visit.estimates[0].setting, visit.estimates[1].setting] = ['nonFacility', 'facility'];
+      visit.estimates[0].amounts = { allowed: available(office) };
+      visit.estimates[1].amounts = { allowed: available(facility) };
+      return groups(
+        [visit],
+        [
+          totalOf(system, office, ['1'], 'nonFacility'),
+          totalOf(system, facility, ['1'], 'facility'),
+        ],
+      ).map((g) => [g.setting, g.entries.length]);
+    };
+    expect(at('162.60', '162.60')).toEqual([[null, 1]]);
+    expect(at('162.60', '90.00')).toEqual([
+      ['nonFacility', 1],
+      ['facility', 1],
+    ]);
   });
 
   it('is a range where an answer decides one of them', () => {
@@ -571,6 +597,67 @@ describe('The estimated total of a claim (WS-09)', () => {
         'Check the code',
       ].map((text) => ({ text, mark: 'caution' })),
     );
+    // A code not valid on the date is what to check, whatever its reason offers.
+    for (const reason of ['code_ended', 'code_not_yet']) {
+      expect(whyNoAmount(without('1', reason))).toEqual({
+        text: 'Check the code',
+        mark: 'caution',
+      });
+    }
+    // What the rate lacks comes before what is not known of the amount allowed (RES-04).
+    const both = unavailable('1', 'no_data_for_date');
+    both.estimates[0].amounts['feeSchedule'] = {
+      status: 'unavailable',
+      reason: { reason: 'contractor_priced', text: 'Synthetic' },
+      beforeEdits: [],
+    };
+    expect(whyNoAmount(both, both.estimates[0]).text).toBe('No published rate');
+    // Nothing to enter or correct: Medicare does not pay.
+    for (const reason of ['rental_ended', 'no_mileage_after_death']) {
+      expect(whyNoAmount(without('1', reason)).text).toBe('Not paid');
+    }
+  });
+
+  it('gives the reason once for a fee schedule that prices no line [RES-04]', () => {
+    const line = lineOf('1', 'physician-fee-schedule');
+    const none = (reason: string, text: string) => ({
+      status: 'unavailable' as const,
+      reason: { reason, text },
+      beforeEdits: [],
+    });
+    const nextSteps = [{ action: 'enterInput', fills: [], parameter: 'rentalMonth' }];
+    const missing = none('missing_input', 'Enter the rental month.');
+    line.estimates[0].amounts = {
+      feeSchedule: available('71.40'),
+      allowed: missing,
+      medicarePayment: missing,
+      patientResponsibility: missing,
+    };
+    line.estimates[0].attention = [
+      { reason: 'missing_input', text: missing.reason.text, affects: [], nextSteps, checks: [] },
+    ];
+    const group = () => groups([line], [])[0];
+    expect(lacking(group())).toEqual([
+      {
+        line: '1',
+        why: { text: 'Needs the rental month', mark: 'caution' },
+        texts: ['Enter the rental month.'],
+        nextSteps,
+      },
+    ]);
+    // Medicare pays a known nothing, which is said beside why, and what the patient owes is not known.
+    line.estimates[0].amounts = {
+      allowed: none('medicare_does_not_pay', 'Medicare does not pay for this service.'),
+      medicarePayment: available('0.00'),
+      patientResponsibility: none('patient_responsibility_unknown', 'Not known.'),
+    };
+    expect(lacking(group())[0].texts).toEqual([
+      'Medicare does not pay for this service.',
+      'Medicare pays $0.00.',
+      'Not known.',
+    ]);
+    line.estimates[0].amounts['allowed'] = available('10.00');
+    expect(lacking(group())).toEqual([]);
   });
 
   it('breaks a reason once, near its middle', () => {
@@ -1011,6 +1098,64 @@ describe('Reference labels [PS-10, PS-11]', () => {
       text: 'CMS reference amount unavailable',
       note: null,
     });
+  });
+});
+
+describe('an answer left open [RES-06]', () => {
+  const estimate = (setting: string, allowed: string) => {
+    const priced = line('1', []).estimates[0];
+    return { ...priced, setting, amounts: { allowed: available(allowed) } };
+  };
+  const both = (facility: string, office: string) => {
+    const lines = [
+      {
+        ...line('1', []),
+        estimates: [estimate('facility', facility), estimate('nonFacility', office)],
+      },
+    ];
+    const totals = [
+      { ...total('allowed', available(facility)), setting: 'facility' },
+      { ...total('allowed', available(office)), setting: 'nonFacility' },
+    ];
+    return groups(lines, totals);
+  };
+
+  it('is asked for only where it changes an amount', () => {
+    expect(decides(both('60.00', '100.00'), 'setting', ['facility', 'nonFacility'])).toBe(true);
+    expect(decides(both('0.00', '0.00'), 'setting', ['facility', 'nonFacility'])).toBe(false);
+    expect(decides(both('60.00', '100.00'), 'qpStatus', ['qp', 'notQp'])).toBe(false);
+  });
+});
+
+describe('why a line is allowed less than its fee schedule amount [EXP-01]', () => {
+  const step = (rule: string, value: string): Step => {
+    const s = reduction(value, null);
+    return { ...s, rule };
+  };
+  const priced = (allowed: string) => ({
+    ...line('1', []).estimates[0],
+    amounts: { feeSchedule: available('106.50'), allowed: available(allowed) },
+    trace: [
+      step('rate', '106.50'),
+      step('multiple', '53.25'),
+      step('common.sequestration', '0.85'),
+    ],
+  });
+
+  it('names the rules between the two in the math, and none where they are the same', () => {
+    expect(cutBy(priced('53.25'))).toEqual(['multiple']);
+    expect(cutBy(priced('106.50'))).toEqual([]);
+  });
+});
+
+describe('signed [EXP-07, CHG-01]', () => {
+  it('marks a change up, down or none, in dollars and in percent', () => {
+    const percentage = (size: string) => `${size}%`;
+    expect(signed('0.97', dollars)).toBe('+$0.97');
+    expect(signed('-1234.50', dollars)).toBe('−$1,234.50');
+    expect(signed('0.00', dollars)).toBe('$0.00');
+    expect(signed('2.5', percentage)).toBe('+2.5%');
+    expect(signed('-0.0', percentage)).toBe('0.0%');
   });
 });
 

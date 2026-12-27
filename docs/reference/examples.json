@@ -115,7 +115,7 @@
             "required": [
               {
                 "input": "modifiers",
-                "reason": "CMS publishes a separate amount for each of these.",
+                "reason": "Medicare\u0027s rate depends on which one applies.",
                 "choices": [
                   "NU"
                 ],
@@ -6347,7 +6347,7 @@
                 "original": null,
                 "flag": {
                   "reason": "missing_input",
-                  "text": "Needs one of these modifiers: NU. CMS publishes a separate amount for each of these.",
+                  "text": "Needs modifier NU. Medicare\u0027s rate depends on which one applies.",
                   "input": "modifiers"
                 },
                 "restriction": null
@@ -10141,7 +10141,7 @@
             "required": [
               {
                 "input": "modifiers",
-                "reason": "CMS publishes a separate amount for each of these.",
+                "reason": "Medicare\u0027s rate depends on which one applies.",
                 "choices": [
                   "NU"
                 ],

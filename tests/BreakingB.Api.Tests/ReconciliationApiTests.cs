@@ -516,10 +516,13 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             rows.Select(r => (r.GetProperty("controlNumber").GetString()!, r.GetProperty("kind").GetString()!, Status(r)!)).OrderBy(r => !r.Item1.StartsWith(shared, StringComparison.Ordinal)).ThenBy(r => r.Item1, StringComparer.Ordinal));
     }
 
-    [Fact]
+    // With or without the $0 allowed amount, which a contractor can leave out of a line it packages.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     [Trait("Req", "RCN-02")]
     [Trait("Req", "EDI-02")]
-    public async Task A_packaged_837I_line_paid_nothing_matches_its_estimate_of_nothing()
+    public async Task A_packaged_837I_line_paid_nothing_matches_its_estimate_of_nothing(bool allowed)
     {
         var snapshots = api.Services.GetRequiredService<Snapshots>();
         snapshots.Use(TestWorld.ForReconciliation);
@@ -530,7 +533,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
             await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
             await api.RunJobsAsync();
-            await AttachAsync(client, location, Synthetic835.File(0m, [.. Synthetic835.Claim("TESTCLAIM1", 200m, 0m), .. Synthetic835.Line(TestWorld.Packaged, 100m, 0m, 0m, [new("CO", "TEST2", 100m)])]));
+            await AttachAsync(client, location, Synthetic835.File(0m, [.. Synthetic835.Claim("TESTCLAIM1", 200m, 0m), .. Synthetic835.Line(TestWorld.Packaged, 100m, 0m, allowed ? 0m : null, [new("CO", "TEST2", 100m)])]));
             await api.RunJobsAsync();
 
             var rows = await RowsAsync(client, location);

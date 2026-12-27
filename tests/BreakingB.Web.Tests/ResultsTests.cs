@@ -672,6 +672,31 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    // The cane is $100: a charge below it costs the provider, so it stands out; one above it is ordinary.
+    [Theory]
+    [InlineData(1280, "80", "−$20.00", true)]
+    [InlineData(320, "80", "−$20.00", true)]
+    [InlineData(1280, "100", "$0.00", false)]
+    [InlineData(1280, "120", "+$20.00", false)]
+    [Trait("Req", "CHG-01")]
+    public async Task Charge_review_names_the_code_and_marks_a_charge_that_loses_money(int width, string charge, string difference, bool marked)
+    {
+        var page = await PricedAsync(width, charge: charge);
+        await page.GetByText("Charge review", new() { Exact = true }).ClickAsync();
+        var table = page.GetByRole(AriaRole.Table, new() { Name = "Charge review by line" });
+        await Expect(table.GetByRole(AriaRole.Columnheader, new() { Name = "Difference from fee schedule" })).ToHaveCountAsync(1);
+        var row = table.GetByRole(AriaRole.Row).Nth(1);
+        await Expect(row.GetByRole(AriaRole.Cell).First).ToHaveTextAsync($"{Cane} NU line 1");
+        await Expect(row.GetByRole(AriaRole.Cell).Last).ToHaveTextAsync(difference);
+        await Expect(row.Locator(".look")).ToHaveCountAsync(marked ? 1 : 0);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator("details", new() { Has = table }).ScreenshotAsync(new() { Path = Path.Combine(folder, $"charge-{width}-{charge}.png") });
+        }
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+    }
+
     public static TheoryData<int, ColorScheme> Screens()
     {
         var data = new TheoryData<int, ColorScheme>();

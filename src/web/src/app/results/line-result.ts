@@ -11,6 +11,7 @@ import {
   amountKinds,
   amountName,
   calculation,
+  cutBy,
   dollars,
   rateText,
   referenceLabel,
@@ -52,39 +53,45 @@ import { sourceText } from '../shared/source-text';
         @for (kind of kinds; track kind) {
           @if (e.amounts[kind]; as amount) {
             <!-- With one line, an amount in the totals is said there once; the result names its edits once too. -->
-            @if (!summarized() || !inTotals(kind)) {
-              <dt>
-                @if (glossary.find(amountName(kind))) {
-                  <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
-                } @else {
-                  {{ amountName(kind) }}
-                }
-              </dt>
-              <dd>
-                @switch (amount.status) {
-                  @case ('available') {
-                    <span class="amount">{{ dollars(amount.value ?? '') }}</span>
+            @if (!(summarized() || lacks()) || !inTotals(kind)) {
+              <!-- With no amount at all, why is said above. -->
+              @if (!lacks() || amount.status !== 'unavailable') {
+                <dt>
+                  @if (glossary.find(amountName(kind))) {
+                    <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
+                  } @else {
+                    {{ amountName(kind) }}
                   }
-                  @case ('scenarios') {
-                    @for (s of amount.scenarios ?? []; track s.deductible) {
-                      <span class="scenario">
-                        {{ scenarioName(s.deductible) }}
-                        <span class="amount">{{ dollars(s.value) }}</span>
-                      </span>
+                </dt>
+                <dd>
+                  @switch (amount.status) {
+                    @case ('available') {
+                      <span class="amount">{{ dollars(amount.value ?? '') }}</span>
+                    }
+                    @case ('scenarios') {
+                      @for (s of amount.scenarios ?? []; track s.deductible) {
+                        <span class="scenario">
+                          {{ scenarioName(s.deductible) }}
+                          <span class="amount">{{ dollars(s.value) }}</span>
+                        </span>
+                      }
+                    }
+                    @default {
+                      <app-status kind="muted">Unavailable</app-status>
+                      {{ amount.reason?.text }}
                     }
                   }
-                  @default {
-                    <app-status kind="muted">Unavailable</app-status>
-                    {{ amount.reason?.text }}
+                  @if (kind === 'feeSchedule' && rate()) {
+                    <span class="badge">{{ rate() }}</span>
                   }
-                }
-                @if (kind === 'feeSchedule' && rate()) {
-                  <span class="badge">{{ rate() }}</span>
-                }
-                @for (edit of amount.beforeEdits; track edit) {
-                  <app-status kind="caution">Before edits: {{ edit }}</app-status>
-                }
-              </dd>
+                  @if (kind === 'allowed' && cuts().length > 0) {
+                    <span class="hint">{{ cuts().join('. ') }}</span>
+                  }
+                  @for (edit of amount.beforeEdits; track edit) {
+                    <app-status kind="caution">Before edits: {{ edit }}</app-status>
+                  }
+                </dd>
+              }
             }
           }
         }
@@ -174,6 +181,9 @@ export class LineResult {
   /** The only line of its group: its allowed, Medicare and patient amounts are the totals above, not repeated. */
   readonly summarized = input(false);
 
+  /** No line of its group has an amount, and why is said once above. */
+  readonly lacks = input(false);
+
   protected readonly glossary = inject(GlossaryService);
   protected readonly kinds = amountKinds;
   protected inTotals(kind: string): boolean {
@@ -188,6 +198,10 @@ export class LineResult {
   protected readonly open = signal(false);
   protected readonly copied = signal('');
   protected readonly multiple = computed(() => this.line().estimates.length > 1);
+  /** Why the line is allowed less than its fee schedule amount: the rules between the two in its math (EXP-01). */
+  protected readonly cuts = computed(() =>
+    cutBy(this.estimate()).map((rule) => this.rules.name(rule)),
+  );
   protected readonly rate = computed(() => rateText(this.estimate().facts.rateSource));
 
   protected readonly of = computed(() => estimateOf(this.estimate()));

@@ -641,10 +641,10 @@ public sealed class BulkReaderTests
             { "wrong interchange number", good.Replace("IEA*1*000000001", "IEA*1*000000002", StringComparison.Ordinal), "interchange trailer" },
             { "headers disagree", good.Replace("ST*837*0001*005010X222A1", "ST*837*0001*005010X999A1", StringComparison.Ordinal), "different implementations" },
             { "not an 837", good.Replace("ST*837", "ST*834", StringComparison.Ordinal), "not an 837" },
-            { "another implementation", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X223A1"), "not an 837 professional file" },
+            { "another implementation", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X223A1"), "Add the 837 file itself" },
             { "remittance", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X221A1"), "attach it to the job" },
             { "after the trailer", good + "ST*837*0002~", "follows the interchange trailer" },
-            { "no terminator at the end", good[..^1], "without a segment terminator" },
+            { "no terminator at the end", good[..^1], "cut off in the middle of segment" },
             { "segment outside a transaction", good.Replace("GS*", "NTE*ADD*X~GS*", StringComparison.Ordinal), "outside a transaction" },
         };
         var twoGroups = good.Replace("IEA*1*", "GS*HC*TESTSENDER*TESTRECEIVER*20261210*1200*2*X*005010X222A1~GE*0*2~IEA*2*", StringComparison.Ordinal);
@@ -723,8 +723,8 @@ public sealed class BulkReaderTests
         async Task<string> Refused(string file) => (await Assert.ThrowsAsync<UploadRejectedException>(() => ReadAsync(file))).Message;
 
         Assert.StartsWith("File 2: A transaction trailer (SE)", await Refused(good + good.Replace("SE*", "SE*9", StringComparison.Ordinal)), StringComparison.Ordinal);
-        Assert.StartsWith("File 2: The file ends before", await Refused(good + good[..good.IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
-        Assert.StartsWith("File 2: The file does not start with an interchange header", await Refused(good + "ISA*00"), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file is cut off", await Refused(good + good[..good.IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file does not start with a whole interchange header", await Refused(good + "ISA*00"), StringComparison.Ordinal);
         Assert.StartsWith("File 2: This is an 835", await Refused(good + Synthetic835.File(1m, Synthetic835.Claim("TESTCLAIM1", 45m, 1m))), StringComparison.Ordinal);
         Assert.StartsWith("File 2: Professional (837P) and institutional (837I)", await Refused(good + Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional)), StringComparison.Ordinal);
     }
@@ -769,7 +769,7 @@ public sealed class BulkReaderTests
         Assert.StartsWith("File 2: A transaction trailer (SE)", await RefusedAsync(files[0], broken, files[2]), StringComparison.Ordinal);
         Assert.StartsWith("A transaction trailer (SE)", await RefusedAsync(files[0] + broken, files[2]), StringComparison.Ordinal);
         Assert.StartsWith("File 2: Segment 1 follows", await RefusedAsync(files[0], "TEST", files[2]), StringComparison.Ordinal);
-        Assert.StartsWith("File 2: The file ends before", await RefusedAsync(files[0], files[2][..files[2].IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
+        Assert.StartsWith("File 2: The file is cut off", await RefusedAsync(files[0], files[2][..files[2].IndexOf("SE*", StringComparison.Ordinal)]), StringComparison.Ordinal);
 
         // Sizes that come to more or less than what was sent: the last file takes the rest.
         Assert.Equal([1, 1, 1, 1, 1], (await SizedAsync(files, 9_000_000, 5)).Select(i => i.File));
@@ -928,7 +928,9 @@ public sealed class BulkReaderTests
     }
 
     [Theory]
-    [InlineData("units,date\n1,2026-05-01\n", "Name one column code")]
+    [InlineData("units,date\n1,2026-05-01\n", "Put their names in the first row")]
+    [InlineData("code;date\nA;2026-05-01\n", "separated by semicolons, not commas")]
+    [InlineData("units\tHCPCS code\n1\tA\n", "separated by tabs, not commas")]
     [InlineData("code,hcpcs,date\nA,B,C\n", "same input")]
     [InlineData("code,mod1,mod2,mod3,mod4,modifier\nA,,,,,\n", "four columns")]
     [InlineData("", "empty")]

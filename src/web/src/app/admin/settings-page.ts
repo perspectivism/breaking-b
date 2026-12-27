@@ -109,6 +109,7 @@ interface Saved {
           <input
             id="check-every"
             type="number"
+            inputmode="decimal"
             step="any"
             [value]="hoursOf(i.checkEvery)"
             [attr.aria-invalid]="checks.error('check-every') ? true : null"
@@ -139,6 +140,7 @@ interface Saved {
           <input
             id="user-years"
             type="number"
+            inputmode="numeric"
             [value]="i.userLoadYearsBack ?? ''"
             [attr.aria-invalid]="checks.error('user-years') ? true : null"
             [attr.aria-describedby]="checks.describedBy('user-years')"
@@ -186,6 +188,7 @@ interface Saved {
               <label [for]="'warn-' + w.key">{{ w.text }}</label>
               <input
                 type="number"
+                inputmode="decimal"
                 step="any"
                 [id]="'warn-' + w.key"
                 [value]="i.bounds?.[w.key] ?? ''"
@@ -216,6 +219,7 @@ interface Saved {
           <input
             id="bulk-hours"
             type="number"
+            inputmode="numeric"
             [value]="retention()"
             [attr.aria-invalid]="checks.error('bulk-hours') ? true : null"
             [attr.aria-describedby]="checks.describedBy('bulk-hours')"

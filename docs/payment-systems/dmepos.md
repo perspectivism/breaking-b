@@ -119,6 +119,8 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 - **History:** S1 lists earlier releases; how far back is not checked.
 - **Rounding:** to the cent after each calculated step; no CMS source states it. Charges are in dollars and cents.
 - **Units:** the amount for one, times the units.
+- **Modifiers without an amount:** RT and LT say which side an item is for and KX that its documentation is on file, in the words of CMS's code file, and the fee file has no amount by them, so they change none. Any other modifier the fee file does not list leaves the check of modifiers partial, with a note.
+- **Supplies used in a visit:** a supply with status P on the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it) is priced here and labeled: Medicare pays nothing more for it when it is used during a physician's visit.
 - **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; PEN items, including the few amounts in the former CBA file.
 - **Validation:** [CMS's published amounts](../accuracy.md). No independent CMS calculator was found.
 
@@ -126,7 +128,7 @@ Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-
 
 ## Open questions
 
-1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas? Until answered, none is given there.
+1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas? Until answered, none is given there, and the line says that Medicare publishes the amount only for rural ZIP codes.
 2. Records with a zero amount and no gap-fill indicator (203 in October 2026). No amount is given.
 3. Whether the permanent residence also decides the former CBA. Breaking B uses the one ZIP code entered, where the patient lives.
 4. The rules for combining modifiers that have no published amount together.

@@ -36,7 +36,7 @@ public sealed class DrugTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet([.. Drugs.Limits.Keys.Append(NotPayable).Append(Unlisted).Select(c => Code(c, pricing: "51")), Code("E0100", pricing: "32")], new[] { "JK", "JL", "JW", "JZ", "KX" }.Select(m => Code(m))), Years)),
+        Codes = Dataset("hcpcs", Release(new CodeSet([.. Drugs.Limits.Keys.Append(NotPayable).Append(Unlisted).Select(c => Code(c, pricing: "51")), Code("E0100", pricing: "32")], new[] { "EY", "JK", "JL", "JW", "JZ", "KX" }.Select(m => Code(m))), Years)),
         Drugs = Dataset("part-b-drugs", Release(Drugs, Years)),
         Policy = new Policy([.. Policy(Years).Parameters, new PolicyParameter(Engine.Policy.InsulinCoinsurance, On("2023-07-01"), null, null, 35, Source)]),
     }.WithEmptyEdits();
@@ -356,7 +356,8 @@ public sealed class DrugTests
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "part-b-drugs.modifiers")]
     [InlineData("JZ", CheckStatus.Checked)]
-    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    [InlineData("KX", CheckStatus.Checked)]
+    [InlineData("EY", CheckStatus.PartiallyChecked)]
     public void Modifiers_without_a_rule_are_reported(string modifier, CheckStatus expected)
     {
         var estimate = Estimate(Dose(Drug, modifier) with { Units = 2 });

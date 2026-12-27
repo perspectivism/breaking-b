@@ -99,10 +99,20 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
         {
             var other = line.Claim.Where(o => o.Id != line.Line.Id && o.DateOfService == line.Line.DateOfService).ToList();
             var services = other.Where(o => !Gives(line, o.Code) && !Drugs.Applies(line with { Line = o })).Select(o => o.Id).ToList();
-            var what = services.Count > 0 ? $"whether line {string.Join(", ", services)} was furnished at the same home visit, which leaves no home payment"
-                : other.Any(o => o.Code != Home && Gives(line, o.Code)) ? "whether the patient has difficulty leaving home or getting a vaccine elsewhere, and the visit was only to give vaccines in a home that is not an institution"
-                : "whether a vaccine was given at the visit, which another line would bill, whether the patient has difficulty leaving home or getting it elsewhere, and whether the visit was only for that";
-            draft.Check(HomePayment, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NeedsClaimInformation, ("what", what)), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+            const string Conditions = "the patient has difficulty leaving home or getting the vaccine elsewhere, the home is not an institution, and the visit was only for vaccines";
+            var reason = services.Count > 0
+                    ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", $"whether line {string.Join(", ", services)} was furnished at the same home visit, which leaves no home payment"))
+                : other.Any(o => o.Code != Home && Gives(line, o.Code)) ? null
+                : new Reason(ReasonCodes.HomeVaccineAlone, ("code", Home));
+            if (reason is null)
+            {
+                draft.Assume(HomePayment, Conditions);
+            }
+            else
+            {
+                draft.Label(new Reason(ReasonCodes.Assumes, ("what", Conditions)));
+                draft.Check(HomePayment, CheckStatus.PartiallyChecked, reason, [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+            }
         }
 
         if (CostShare(line).Unknown is null)

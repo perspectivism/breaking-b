@@ -235,7 +235,7 @@ public static partial class RemittanceAdvice
 
         if (draft is not null || !envelope.Ended)
         {
-            throw new UploadRejectedException("The file ends before its interchange trailer (IEA).");
+            throw new UploadRejectedException("The file is cut off: it ends before its interchange trailer (IEA). Export or download it again, then add the whole file.");
         }
     }
 

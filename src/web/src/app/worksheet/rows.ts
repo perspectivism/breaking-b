@@ -4,6 +4,7 @@ import { inputShapes } from '../core/input-shapes';
 import { amountName } from '../results/view';
 import { sourceText } from '../shared/source-text';
 import { type LineDraft, type LineField, holds, matches, money, newLine, normalize } from './model';
+import { distinctModifiers } from './modifier-choices';
 
 /** The pricing columns a paste or a CSV file may bring in (WS-05); every other column is dropped in the browser. */
 export type Kept = 'code' | 'modifiers' | 'units' | 'dateOfService' | 'zip' | 'charge';
@@ -148,7 +149,7 @@ function row(
 ): Row {
   const cells: Cell[] = [];
   const fields: { -readonly [K in Kept]?: string } & { modifiers?: string } = {};
-  const modifiers: string[] = [];
+  let modifiers: string[] = [];
   columns.forEach((column, i) => {
     if (!column.kept) {
       return;
@@ -166,6 +167,7 @@ function row(
   if (code && code.text.trim() === '' && !code.error) {
     cells[cells.indexOf(code)] = { ...code, error: inputShapes.code.message };
   }
+  modifiers = distinctModifiers(modifiers);
   if (modifiers.length > inputShapes.modifier.most) {
     const first = cells.find((c) => c.kept === 'modifiers');
     if (first) {

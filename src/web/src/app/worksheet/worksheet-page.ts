@@ -28,12 +28,19 @@ import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { dollars, paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
+import { Typed } from '../shared/typed';
 import { PhraseLookup } from '../lookup/phrase-lookup';
 import { typing } from '../shell/shortcuts';
 import { afterPress } from '../shared/after-press';
 import { bringIntoView, pageMoved, visibleBottom } from '../shared/bring-into-view';
 import { narrowWindow } from '../shared/narrow-window';
 import { CodeSearch } from './code-search';
+import {
+  modifierWords,
+  modifiersToAdd,
+  otherModifiers,
+  recommendedModifiers,
+} from './modifier-choices';
 import { ModifierPicker } from './modifier-picker';
 import { type LineRate, LineRates, type Rates } from './line-rates';
 import { PasteRows } from './paste-rows';
@@ -62,7 +69,7 @@ import {
   type WorksheetField,
   years,
 } from './model';
-import { andList, fieldNames, orList } from './edit-words';
+import { andList, fieldNames } from './edit-words';
 import { WorksheetStore } from './worksheet-store';
 
 /** Fields a line shows only when its code needs them (WS-02). */
@@ -122,7 +129,10 @@ interface LineView {
 /** A line's last rate while the next is typed or asked for: dimmed, as its caption says. */
 function standing(last: LineRate | undefined, now: LineRate | undefined): LineRate | undefined {
   const before = last?.kind === 'rates' ? last : last?.kind === 'loading' ? last.before : null;
-  return before ? { kind: 'loading', before, asking: now?.kind === 'loading' && now.asking } : last;
+  if (before) {
+    return { kind: 'loading', before, asking: now?.kind === 'loading' && now.asking };
+  }
+  return last?.kind === 'none' && last.denied && now?.kind === 'none' ? now : last;
 }
 
 /** Whether a key press belongs to an open dialog, which has keys of its own. */
@@ -146,6 +156,7 @@ function inDialog(event: KeyboardEvent): boolean {
     PricePanel,
     Results,
     Status,
+    Typed,
   ],
   templateUrl: './worksheet-page.html',
   styleUrls: ['./worksheet-page.scss', './claim-lines.scss'],
@@ -1025,6 +1036,12 @@ export class WorksheetPage {
       : null;
   }
 
+  /** The modifiers with rates of their own for a line's code: those to recommend, and the rest (MOD-02). */
+  protected modifiers(key: string): { readonly recommended: string[]; readonly others: string[] } {
+    const choices = this.need(key, 'modifiers')?.choices ?? [];
+    return { recommended: recommendedModifiers(choices), others: otherModifiers(choices) };
+  }
+
   protected unknownPlace(field: 'cbsa' | 'ccn', value: string | null): void {
     this.store.unknownPlaces.update((u) => ({ ...u, [field]: value ?? undefined }));
   }
@@ -1052,7 +1069,9 @@ export class WorksheetPage {
     const input = required.find((i) => {
       switch (i.input) {
         case 'modifiers':
-          return line.modifiers.length === 0;
+          return i.choices.length > 0
+            ? modifiersToAdd(i.choices, line.modifiers).length > 0
+            : line.modifiers.length === 0;
         case 'zip':
           return !line.zip && !this.worksheet().zip.trim() && !this.worksheet().state;
         case 'ccn':
@@ -1063,7 +1082,12 @@ export class WorksheetPage {
             this.worksheet().zip.trim() === ''
           );
         case 'cbsa':
-          return this.worksheet().cbsa.trim() === '';
+          // The area of a ZIP code stands in; where it has none or two, the answer about the rate says so.
+          return (
+            this.worksheet().cbsa.trim() === '' &&
+            this.worksheet().zip.trim() === '' &&
+            line.zip.trim() === ''
+          );
         case 'rentalMonth':
         case 'patients':
           return line[i.input].trim() === '';
@@ -1074,7 +1098,7 @@ export class WorksheetPage {
     switch (input?.input) {
       case 'modifiers':
         return input.choices.length > 0
-          ? `Add modifier ${orList(input.choices)} to see the rate`
+          ? `Add modifier ${modifierWords(modifiersToAdd(input.choices, line.modifiers))} to see the rate`
           : 'Add a modifier to see the rate';
       case 'zip':
         return 'Add a ZIP code to see the rate';
@@ -1146,6 +1170,16 @@ export class WorksheetPage {
       ? 'Correct what is marked below to see the rate'
       : (view?.wants ?? '');
   }
+
+  /** The lines that say what they need before they have a rate, for the panel's count. */
+  protected readonly wanting = computed(
+    (): ReadonlySet<string> =>
+      new Set(
+        this.worksheet()
+          .lines.filter((l) => this.wanted(l) !== '')
+          .map((l) => l.key),
+      ),
+  );
 
   /** Whether a rate shown is a range, for want of what decides it. */
   protected ranged(shown: Rates): boolean {

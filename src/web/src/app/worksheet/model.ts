@@ -1,5 +1,6 @@
 import type { Schemas } from '../api/api';
 import { inputShapes, type Shape } from '../core/input-shapes';
+import { distinctModifiers } from './modifier-choices';
 
 /** A line's typed fields. Values stay as typed text, so an entry is never lost to parsing (DSN-09). */
 export type LineField =
@@ -396,7 +397,7 @@ export function problems(ws: Worksheet): FieldProblem[] {
       add(line.key, 'code', inputShapes.code.message);
     }
     if (
-      line.modifiers.length > inputShapes.modifier.most ||
+      distinctModifiers(line.modifiers).length > inputShapes.modifier.most ||
       line.modifiers.some((m) => !matches(inputShapes.modifier, m))
     ) {
       add(line.key, 'modifiers', inputShapes.modifier.message);

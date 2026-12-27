@@ -35,7 +35,8 @@ public sealed class DrugSystem : PaymentSystem
     private const string Discarded = "JW";
     private const string NoneDiscarded = "JZ";
 
-    private static readonly FrozenSet<string> KnownModifiers = new[] { OneMonth, ThreeMonths, Discarded, NoneDiscarded }.ToFrozenSet();
+    // KX says that the documentation a coverage policy asks for is on file (HCPCS file); it changes no amount.
+    private static readonly FrozenSet<string> KnownModifiers = new[] { OneMonth, ThreeMonths, Discarded, NoneDiscarded, "KX" }.ToFrozenSet();
 
     // From this date of service, a claim that does not use JW and JZ as CMS describes may be returned unprocessed (JW and
     // JZ FAQ, answers 5 and 13).

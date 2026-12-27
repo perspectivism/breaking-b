@@ -199,7 +199,7 @@ public static partial class ProfessionalClaims
 
         if (draft is not null || !envelope.Ended)
         {
-            throw new UploadRejectedException("The file ends before its interchange trailer (IEA).");
+            throw new UploadRejectedException("The file is cut off: it ends before its interchange trailer (IEA). Export or download it again, then add the whole file.");
         }
     }
 
@@ -207,7 +207,7 @@ public static partial class ProfessionalClaims
     private static string Unsupported(string version) => version switch
     {
         "005010X221A1" => "This is an 835 remittance file: attach it to the job of the 837 file it answers.",
-        _ => $"The file is not an 837 professional file of implementation {Implementation} or an 837 institutional file of implementation {ProfessionalClaims.Institutional}.",
+        _ => $"This EDI file holds no claims Breaking B can read. Add the 837 file itself, not a report or acknowledgment about it: professional ({Implementation}) or institutional ({ProfessionalClaims.Institutional}).",
     };
 
     /// <summary>One claim while its segments are read.</summary>

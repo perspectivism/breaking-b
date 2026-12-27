@@ -68,6 +68,25 @@ td {
   text-align: end;
 }
 
+// Up and down also have their sign, so the color is never the only thing that says which.
+.up {
+  color: var(--color-good);
+}
+
+.down {
+  color: var(--color-critical);
+}
+
+// The code says which service it is; its line number only tells it from the same code on another line.
+.line {
+  color: var(--color-text-secondary);
+  font-weight: normal;
+}
+
+h4 {
+  margin: var(--space-3) 0 0;
+}
+
 .changes {
   margin: var(--space-2) 0;
   padding-inline-start: var(--space-4);

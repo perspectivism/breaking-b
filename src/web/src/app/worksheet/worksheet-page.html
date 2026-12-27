@@ -47,7 +47,7 @@
           <input
             [id]="id('zip', null)"
             type="text"
-            inputmode="numeric"
+            appTyped="zip"
             autocomplete="postal-code"
             [maxLength]="shapes.zip.maxLength"
             [value]="worksheet().zip"
@@ -143,7 +143,7 @@
             (change)="setWorksheet('setting', $any($event.target).value)"
           >
             <option value="">Not known</option>
-            <option value="nonFacility">Office (11)</option>
+            <option value="nonFacility">Office or home (11, 12)</option>
             <option value="facility">Facility, such as a hospital</option>
             <option value="asc">Ambulatory surgical center (24)</option>
             <option value="outpatientHospital">Hospital outpatient (19, 22)</option>
@@ -185,7 +185,7 @@
               <input
                 [id]="'remaining-' + year"
                 type="text"
-                inputmode="decimal"
+                appTyped="money"
                 placeholder="$"
                 [value]="deductible(year).remaining"
                 [readOnly]="locked()"
@@ -225,6 +225,7 @@
                 [id]="id('state', null)"
                 type="text"
                 autocomplete="address-level1"
+                autocapitalize="characters"
                 [maxLength]="shapes.state.maxLength"
                 [value]="worksheet().state"
                 [readOnly]="locked()"
@@ -449,7 +450,18 @@
                         </p>
                       }
                       @if (ranged(shown)) {
-                        <p class="hint">The place and the clinician decide which.</p>
+                        <p class="hint">
+                          {{
+                            worksheet().setting === ""
+                              ? "The place and the clinician decide which."
+                              : "The clinician decides which."
+                          }}
+                        </p>
+                      }
+                      @for (text of shown.lacks; track text) {
+                        <p>
+                          <app-status kind="caution">{{ text }}</app-status>
+                        </p>
                       }
                     </div>
                   } @else if (rate?.kind === "loading") {
@@ -459,16 +471,34 @@
                       The rate could not be read just now. Breaking B keeps trying.
                     </p>
                   } @else if (rate?.kind === "none" && rate?.denied) {
-                    <p><app-status kind="critical">Denied</app-status></p>
-                    <p class="hint">Medicare pays nothing for this line. The reason is below.</p>
+                    <div [class.before]="rate?.asking">
+                      <p><app-status kind="critical">Denied</app-status></p>
+                      <p class="hint">
+                        {{
+                          rate?.asking
+                            ? "Checking your change…"
+                            : "Medicare pays nothing for this line. The reason is below."
+                        }}
+                      </p>
+                    </div>
                   } @else if (rate?.kind === "none") {
-                    <p class="hint">
-                      {{
-                        rate?.waiting
-                          ? "Still loading; it appears here when ready"
-                          : "No Medicare rate"
-                      }}
-                    </p>
+                    @if (rate?.why; as why) {
+                      <p [class.hint]="!why.mark">
+                        @if (why.mark) {
+                          <app-status [kind]="why.mark">{{ why.text }}</app-status>
+                        } @else {
+                          {{ why.text }}
+                        }
+                      </p>
+                    } @else {
+                      <p class="hint">
+                        {{
+                          rate?.waiting
+                            ? "Still loading; it appears here when ready"
+                            : "No Medicare rate"
+                        }}
+                      </p>
+                    }
                   }
                 </div>
                 <div class="actions">
@@ -555,7 +585,8 @@
                     [line]="n"
                     [date]="line.dateOfService || today"
                     [value]="line.modifiers"
-                    [recommended]="need(line.key, 'modifiers')?.choices ?? []"
+                    [recommended]="modifiers(line.key).recommended"
+                    [others]="modifiers(line.key).others"
                     [readOnly]="locked()"
                     [invalid]="problem('modifiers', line.key) !== null"
                     [describedBy]="describedBy('modifiers', line.key)"
@@ -607,7 +638,7 @@
                     [id]="id('units', line.key)"
                     class="units"
                     type="text"
-                    inputmode="decimal"
+                    appTyped="units"
                     [placeholder]="unitsDefault(line.key)"
                     [value]="line.units"
                     [readOnly]="locked()"
@@ -639,7 +670,10 @@
                   @if (inputs(line.key); as inputs) {
                     @if (views().get(line.key)?.outside) {
                       <p class="hint">
-                        Medicare has no rate loaded for this date. Available pricing dates:
+                        @if (rate?.kind !== "none") {
+                          Medicare has no rate loaded for this date.
+                        }
+                        Available pricing dates:
                         {{ ranges(inputs.availablePricingDates) }}
                       </p>
                     }
@@ -666,8 +700,11 @@
                   }
                   @if (inputs(line.key)?.coverage?.notCovered) {
                     <p class="hint">
-                      <app-status kind="critical">Not covered</app-status>
-                      See About this code.
+                      <!-- Where the rate would be says it already. -->
+                      @if (rate?.kind !== "none" || rate?.why?.text !== "Not covered") {
+                        <app-status kind="critical">Not covered</app-status>
+                      }
+                      CMS's coverage indicator is under About this code.
                     </p>
                   }
                   @if (inputs(line.key)?.unavailable; as reason) {
@@ -675,7 +712,9 @@
                   } @else if (
                     rate?.kind === "none" && !wanting && rate.text && !said(line.key, rate.text)
                   ) {
-                    <app-status kind="muted">{{ rate.text }}</app-status>
+                    <app-status [kind]="rate.why?.mark === 'caution' ? 'caution' : 'muted'">{{
+                      rate.text
+                    }}</app-status>
                   }
                   @if (inputs(line.key) || item(line)) {
                     <details class="line-details">
@@ -841,7 +880,7 @@
                         [id]="id('suppliedRate', line.key)"
                         [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
                         type="text"
-                        inputmode="decimal"
+                        appTyped="money"
                         [value]="line.suppliedRate"
                         [readOnly]="locked()"
                         [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
@@ -1021,7 +1060,7 @@
             <input
               [id]="id('mipsPercent', null)"
               type="text"
-              inputmode="decimal"
+              appTyped="percent"
               [value]="worksheet().mipsPercent"
               [readOnly]="locked()"
               [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
@@ -1044,6 +1083,7 @@
   <app-price-panel
     [notice]="notice()"
     [typing]="unfinished()"
+    [wanting]="wanting()"
     (price)="price()"
     (canceled)="cancel()"
   >
@@ -1053,15 +1093,18 @@
   </app-price-panel>
 </div>
 
-<!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
-@defer (on idle) {
-  <app-results [priced]="store.priced()" [current]="store.current()" (next)="clear($event)" />
-} @placeholder {
-  <section class="estimate" aria-labelledby="estimate-heading">
-    <h2 id="estimate-heading">Estimate</h2>
-    <p class="empty-note">What Medicare pays, what the patient pays and the math show here.</p>
-  </section>
-}
+<!-- The results code loads once the page is idle, off the first page load's path (DSN-04). It says the same as what it
+     replaces, in the same room: a page that shrinks, even for a moment, moves a button from under the pointer. -->
+<div class="outcome" [appKeepsHeight]="store.priced() ? null : ''">
+  @defer (on idle) {
+    <app-results [priced]="store.priced()" [current]="store.current()" (next)="clear($event)" />
+  } @placeholder {
+    <section class="estimate" aria-labelledby="estimate-heading">
+      <h2 id="estimate-heading">Estimate</h2>
+      <p class="empty-note">{{ store.unpriced() }}</p>
+    </section>
+  }
+</div>
 @if (lookupStart(); as start) {
   @defer (on immediate) {
     <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
@@ -1082,7 +1125,7 @@
       [id]="id(field, line.key)"
       [attr.aria-label]="'Line ' + n + ' ' + nameOf(field).toLowerCase()"
       type="text"
-      [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
+      [appTyped]="field === 'charge' ? 'money' : 'whole'"
       [value]="line[field]"
       [readOnly]="locked()"
       [attr.aria-invalid]="problem(field, line.key) ? true : null"

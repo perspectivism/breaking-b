@@ -7,7 +7,16 @@ import { bringIntoView } from '../shared/bring-into-view';
 import { jobMostBytes, mostPayments } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
 import { Status } from '../shared/status';
-import { type FileKind, distinctNames, fileKind, namedProblem, sameBytes } from './claim-files';
+import {
+  type FileKind,
+  claimNames,
+  distinctNames,
+  fileKind,
+  namedProblem,
+  offered,
+  paymentNames,
+  sameBytes,
+} from './claim-files';
 import { JobsApi } from './jobs-api';
 
 /** A file chosen, with what it is. */
@@ -65,7 +74,7 @@ interface Chosen {
               hidden
               type="file"
               multiple
-              accept=".txt,.835,.837,.x12,.edi,text/plain"
+              [attr.accept]="part.names"
               (change)="picked($event)"
             />
             <button
@@ -105,6 +114,7 @@ export class PaymentCheck {
     {
       id: 'claims-sent',
       payments: false,
+      names: offered(claimNames),
       title: 'The claims you sent (837)',
       hint: 'Add every claim file that has claims in this payment. Breaking B prices those claims, then compares the result with what Medicare paid.',
       add: 'Add claim files',
@@ -113,6 +123,7 @@ export class PaymentCheck {
     {
       id: 'payment-received',
       payments: true,
+      names: offered(paymentNames),
       title: 'What Medicare paid (835)',
       hint: 'The electronic remittance advice (ERA), from Medicare or your clearinghouse.',
       add: 'Add payment file',

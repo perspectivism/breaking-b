@@ -85,7 +85,11 @@ export const descriptionsMostBytes = 50_000_000;
 
 /** An upload over the server's limit, found before any of it is sent; null when it fits. */
 export function sizeProblem(file: Blob, mostBytes: number, message: string): string | null {
-  return file.size > mostBytes ? message : null;
+  return file.size === 0
+    ? 'This file is empty. Export it again, then choose it.'
+    : file.size > mostBytes
+      ? message
+      : null;
 }
 
 /**

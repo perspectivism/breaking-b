@@ -157,6 +157,44 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             told);
     }
 
+    // A file is dropped on the box as well as chosen; let go beside it, nothing happens, where the browser would open the file
+    // in place of the page.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task A_dropped_file_is_added_and_one_dropped_beside_the_box_does_nothing()
+    {
+        static Task<string> DropAsync(ILocator on, string name, string text) => on.EvaluateAsync<string>(
+            """
+            (el, [name, text]) => {
+              const data = new DataTransfer();
+              data.items.add(new File([text], name));
+              return ['dragover', 'drop'].map(kind => !el.dispatchEvent(new DragEvent(kind, { dataTransfer: data, bubbles: true, cancelable: true }))).join();
+            }
+            """,
+            new[] { name, text });
+
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        var claims = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var estimate = page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" });
+        await Expect(estimate).ToContainTextAsync("or drop it here");
+
+        // True: the page took the event, so the browser does nothing of its own with the file.
+        Assert.Equal("true,true", await DropAsync(page.Locator("h1"), "monday.837p", claims));
+        await page.GotoAsync("/");
+        Assert.Equal("true,true", await DropAsync(page.Locator("h1"), "monday.837p", claims));
+        await page.GotoAsync("/jobs");
+        await Expect(page.Locator("app-payment-check, app-jobs-page").First).ToBeVisibleAsync();
+        Assert.Equal("true,true", await DropAsync(estimate, "monday.837p", claims));
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+        // Dropped on the payment check, each file goes where it belongs by what is in it.
+        await page.GotoAsync("/jobs");
+        var check = page.GetByRole(AriaRole.Region, new() { Name = "Check what Medicare paid" });
+        await DropAsync(check, "whatever.name", claims);
+        await Expect(check.GetByRole(AriaRole.List, new() { Name = "The claims you sent (837)" })).ToContainTextAsync("whatever.name");
+    }
+
     [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "BULK-05")]
@@ -238,7 +276,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await Expect(Claim(n).GetByLabel("Line 1 code")).ToBeFocusedAsync();
         }
 
-        await Expect(Claim(5)).ToContainTextAsync("Needs one of these modifiers: ", new() { Timeout = 15_000 });
+        await Expect(Claim(5)).ToContainTextAsync("Needs modifier NU.", new() { Timeout = 15_000 });
         await Expect(Claim(5)).ToContainTextAsync("NU");
 
         await EditAsync(5);
@@ -695,6 +733,17 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var compare = check.GetByRole(AriaRole.Button, new() { Name = "Compare payments" });
         var sent = check.GetByRole(AriaRole.List, new() { Name = "The claims you sent (837)" });
         var paid = check.GetByRole(AriaRole.List, new() { Name = "What Medicare paid (835)" });
+
+        // Each file chooser offers its own kind: claims to estimate, claims sent, payments.
+        await Expect(estimate.Locator("input[type=file]")).ToHaveAttributeAsync("accept", ".csv,.837,.837p,.837i,.clm,.txt,.dat,.edi,.x12");
+        await Expect(check.Locator("input[type=file]").First).ToHaveAttributeAsync("accept", ".837,.837p,.837i,.clm,.txt,.dat,.edi,.x12");
+        await Expect(check.Locator("input[type=file]").Last).ToHaveAttributeAsync("accept", ".835,.era,.txt,.dat,.edi,.x12");
+
+        // A phone's has no choice of all files, so it offers every one.
+        var phone = await web.OpenAsync(375, identity: $"user-{Guid.NewGuid():N}", touch: true);
+        await phone.GotoAsync("/jobs");
+        await Expect(phone.Locator("input[type=file]")).ToHaveCountAsync(3);
+        await Expect(phone.Locator("input[type=file][accept]")).ToHaveCountAsync(0);
 
         // What is missing is said on the button, and by keyboard the message is next.
         await compare.PressAsync("Enter");

@@ -449,7 +449,7 @@ Structured result:
       "required": [
         {
           "input": "modifiers",
-          "reason": "CMS publishes a separate amount for each of these.",
+          "reason": "Medicare's rate depends on which one applies.",
           "choices": [
             "NU"
           ],

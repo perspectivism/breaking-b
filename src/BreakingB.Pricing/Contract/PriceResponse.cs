@@ -415,7 +415,9 @@ public sealed record EditFactBody(
     public required IReadOnlyList<ReasonBody> Notes { get; init; }
 }
 
-public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices)
+public sealed record InputBody(
+    string Input, string Reason,
+    [property: Description("The values to choose from; empty when any will do. For modifiers, one such as \"KF NU\" is two modifiers entered together: \"modifiers\": [\"KF\", \"NU\"].")] IReadOnlyList<string> Choices)
 {
     [Description("The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02).")]
     public string? Rule { get; init; }

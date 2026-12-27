@@ -34,6 +34,8 @@ public sealed class EquipmentTests
     // Each end of every range of power wheelchairs, and their neighbors.
     private static readonly string[] Chairs = ["K0009", "K0010", "K0012", "K0813", "K0835", "K0843", "K0848", "K0864", "K0829", "K0831", "K0868"];
 
+    private static readonly string[] Conditions = ["NU", "RR", "UE"];
+
     private static readonly EquipmentRates Rates = Build(
     [
         Item(Cane, "NU", "IN", 10, 14, area: 9),
@@ -174,8 +176,8 @@ public sealed class EquipmentTests
     [InlineData(Cane, "NU KJ", ReasonCodes.ModifiersConflict)]
     [InlineData(ComplexChair, "NU KJ", ReasonCodes.ModifiersConflict)]
     [InlineData("A4216", "MS", ReasonCodes.NotImplementedInRelease)]
-    [InlineData(Cane, "NU KU", ReasonCodes.ModifiersNotPublished)]
-    [InlineData(Bed, "NU", ReasonCodes.ModifiersNotPublished)]
+    [InlineData(Cane, "NU KU", ReasonCodes.OtherModifiersPublished)]
+    [InlineData(Bed, "NU", ReasonCodes.OtherModifiersPublished)]
     [InlineData(Cane, "MS", ReasonCodes.NotImplementedInRelease)]
     [InlineData("E0601", "MS", "30.00")]
     [InlineData("A4216", "", "0.50")]
@@ -189,9 +191,16 @@ public sealed class EquipmentTests
     [Trait("Rule", "dmepos.modifiers")]
     public void Modifier_without_a_payment_rule_is_reported()
     {
-        var estimate = Estimate(Item(Cane, "NU", "KX"));
+        // One the code file has and no rule reads, and those that only state a side or that the documentation is on file.
+        var world = World with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(Cane)], [Code("EY"), Code("KX"), Code("LT"), Code("NU"), Code("RT")]))) };
+        var estimate = Estimate(Item(Cane, "NU", "EY"), world);
         Assert.Equal(CheckStatus.PartiallyChecked, Check(estimate, "dmepos.modifiers").Status);
-        Assert.Contains(estimate.Attention, a => a.Reason.Text.Contains("payment rules for modifier KX", StringComparison.Ordinal));
+        Assert.Contains(estimate.Attention, a => a.Reason.Text.Contains("payment rules for modifier EY", StringComparison.Ordinal));
+        foreach (var stated in (string[])["KX", "LT", "RT"])
+        {
+            Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU", stated), world), "dmepos.modifiers").Status);
+        }
+
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU")), "dmepos.modifiers").Status);
     }
 
@@ -394,14 +403,14 @@ public sealed class EquipmentTests
     [Theory]
     [Trait("Rule", "dmepos.wheelchair-purchase")]
     [InlineData(ComplexChair, "1000.00")]
-    [InlineData("K0829", ReasonCodes.ModifiersNotPublished)]
-    [InlineData("K0831", ReasonCodes.ModifiersNotPublished)]
+    [InlineData("K0829", ReasonCodes.OtherModifiersPublished)]
+    [InlineData("K0831", ReasonCodes.OtherModifiersPublished)]
     [InlineData("K0835", "1000.00")]
     [InlineData("K0843", "1000.00")]
     [InlineData("K0848", "1000.00")]
     [InlineData("K0864", "1000.00")]
-    [InlineData("K0868", ReasonCodes.ModifiersNotPublished)]
-    [InlineData(PowerChair, ReasonCodes.ModifiersNotPublished)]
+    [InlineData("K0868", ReasonCodes.OtherModifiersPublished)]
+    [InlineData(PowerChair, ReasonCodes.OtherModifiersPublished)]
     public void Only_a_complex_power_wheelchair_can_be_bought(string code, string expected) => Assert.Equal(expected, Fee(Item(code, "NU")));
 
     // Claims Processing Manual, chapter 20, 130.6: half below 1 liter a minute, half as much again above 4. Where the fee
@@ -562,6 +571,108 @@ public sealed class EquipmentTests
         Assert.DoesNotContain(Estimate(Item(Concentrator, "RR")).Checks, c => c.Rule == "dmepos.portable-oxygen");
     }
 
+    // CMS's October 2026 file pairs KE with NU, RR and UE for A4636, beside each alone, and has KF with each for E0747 but none
+    // alone: the line asks for the fewest modifiers that give an amount, and each choice is one or two modifiers, never "KE NU".
+    [Theory]
+    [Trait("Req", "RES-04")]
+    [Trait("Rule", "dmepos.modifiers")]
+    [InlineData("A4636", "", "Enter modifier NU (new), RR (rental) or UE (used).")]
+    [InlineData("A4636", "KE", "Enter modifier NU (new), RR (rental) or UE (used).")]
+    [InlineData("A4636", "KX", "Enter modifier NU (new), RR (rental) or UE (used).")]
+    [InlineData("A4636", "NU", "10.00")]
+    [InlineData("A4636", "KE NU", "9.00")]
+    [InlineData("A4636", "NU KE", "9.00")]
+    [InlineData("A4636", "KE KE NU", "9.00")]
+    [InlineData("E0747", "", "Enter modifier KF (FDA class III device) with NU (new), RR (rental) or UE (used).")]
+    [InlineData("E0747", "NU", "Enter modifier KF (FDA class III device).")]
+    [InlineData("E0747", "KF", "Enter modifier NU (new), RR (rental) or UE (used).")]
+    [InlineData("E0747", "KF RR", "20.00")]
+    public void Modifiers_a_line_lacks_are_asked_for_one_by_one(string code, string modifiers, string expected)
+    {
+        var rates = Build([
+            .. Conditions.Select(c => Item("A4636", c, "IN", 10)),
+            .. Conditions.Select(c => Item("A4636", $"KE {c}", "IN", 9)),
+            .. Conditions.Select(c => Item("E0747", $"KF {c}", "IN", 20)),
+        ]);
+        var release = World.Equipment.Releases[0];
+        var world = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet(rates.Items.Keys.Select(c => Code(c)), Conditions.Concat(["KE", "KF", "KX"]).Select(m => Code(m))))),
+            Equipment = Dataset("dmepos", Release(new EquipmentRelease(rates, release.Data.Areas))),
+        };
+        var line = Item(code, modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var fee = Estimate(line, world).Amounts[AmountKind.FeeSchedule];
+        Assert.Equal(expected, fee.Reason?.Text ?? fee.Show());
+        var choices = PricingEngine.Standard.Inputs(line, world).Inputs[0].Choices;
+        Assert.Equal(code == "A4636" ? ["NU", "RR", "UE", "KE NU", "KE RR", "KE UE"] : ["KF NU", "KF RR", "KF UE"], choices);
+    }
+
+    // A line with a modifier the item has no amount for says which ones it has.
+    [Fact]
+    [Trait("Req", "RES-04")]
+    [Trait("Rule", "dmepos.modifiers")]
+    public void What_the_price_list_has_is_said_beside_what_it_does_not()
+    {
+        Assert.Equal("Medicare's price list has E0250 with RR (rental), not with NU (new).", Estimate(Item(Bed, "NU")).Amounts[AmountKind.FeeSchedule].Reason!.Text);
+        Assert.Equal("Medicare's price list has E0720 with NU (new) or RR (rental), not with UE (used).", Estimate(Item(Stimulator, "UE")).Amounts[AmountKind.FeeSchedule].Reason!.Text);
+    }
+
+    // dmepos.md, open question 1: the file has a rural amount alone, so a line elsewhere has none, and says so.
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Rule", "dmepos.location")]
+    public void An_amount_for_rural_places_alone_is_not_given_elsewhere()
+    {
+        var world = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([Code(Cane)], [Code("KE"), Code("NU")]))),
+            Equipment = Dataset("dmepos", Release(new EquipmentRelease(Build([Item(Cane, "KE NU", "IN", null, 14, gapFill: true)]), World.Equipment.Releases[0].Data.Areas))),
+        };
+        Assert.Equal("14.00", Estimate(Item(Cane, "KE", "NU") with { Zip = RuralZip }, world).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(ReasonCodes.RuralAmountOnly, Estimate(Item(Cane, "KE", "NU"), world).Amounts[AmountKind.FeeSchedule].Reason!.Code);
+    }
+
+    // RVU file layout, attachment A, status P: a supply is part of a visit, or else "excluded from the fee schedule (i.e.,
+    // colostomy supplies) and should be paid under the other payment provision of the Act".
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    [InlineData(Strips, "P", "dmepos")]
+    [InlineData(Strips, "N", "physician-fee-schedule dmepos")]
+    [InlineData("E1399", "P", "physician-fee-schedule")]
+    public void A_supply_that_equipment_prices_is_not_also_a_part_of_a_visit(string code, string status, string systems)
+    {
+        var world = World with { Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease([(code, "", PhysicianTests.Rate(status, 0, 0, 0, 0))], [], []))) };
+        var line = PricingEngine.Standard.Price(Request(Item(code, "NU")), world).Requested.Line();
+        Assert.Equal(systems.Split(' '), line.Estimates.Select(e => e.System).Distinct().OrderDescending());
+        Assert.Equal(systems == "dmepos", line.Estimates.Any(e => e.Facts.Labels.Codes().Contains(ReasonCodes.PartOfVisit)));
+    }
+
+    // Adding a modifier does not help a line whose own no set has: a bed is only rented, so NU is what is wrong.
+    [Theory]
+    [Trait("Req", "RES-04")]
+    [InlineData("", true)]
+    [InlineData("KU", true)]
+    [InlineData("RR", true)]
+    [InlineData("NU", false)]
+    [InlineData("NU KU", false)]
+    public void No_modifier_is_asked_for_beside_one_the_item_has_no_amount_for(string modifiers, bool asked) =>
+        Assert.Equal(asked, PricingEngine.Standard.Inputs(Item(Bed, modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries)), World).Inputs[0].Required);
+
+    // An item with an amount of its own beside those for a modifier lists the modifier alone, never an empty choice.
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    public void No_choice_of_modifiers_is_empty()
+    {
+        var world = World with
+        {
+            Equipment = Dataset("dmepos", Release(new EquipmentRelease(Build([Item("A4216", string.Empty, "OS", 0.5m), Item("A4216", "AU", "OS", 0.6m)]), World.Equipment.Releases[0].Data.Areas))),
+        };
+        var need = PricingEngine.Standard.Inputs(Item("A4216"), world).Inputs[0];
+        Assert.False(need.Required);
+        Assert.Equal(["AU"], need.Choices);
+    }
+
     // Chapter 20, 30.1.2: 10 percent of the purchase price for each of 2 months.
     [Theory]
     [Trait("Rule", "dmepos.tens-rental")]
@@ -576,7 +687,7 @@ public sealed class EquipmentTests
     [InlineData("RR", null, 2, "30.00")]
     [InlineData("RR", null, 3, "8.06")]
     [InlineData("NU", null, 1, "100.00")]
-    [InlineData("UE", null, 1, ReasonCodes.ModifiersNotPublished)]
+    [InlineData("UE", null, 1, ReasonCodes.OtherModifiersPublished)]
     public void Nerve_stimulator_rents_for_a_tenth_of_its_price(string modifiers, int? month, int zip, string expected) =>
         Assert.Equal(expected, Fee(Item(Stimulator, modifiers.Split(' ')) with { RentalMonth = month, Zip = Zip(zip) }));
 
@@ -599,9 +710,9 @@ public sealed class EquipmentTests
         Assert.Equal(["NU", "RR"], inputs[0].Choices);
         Assert.False(inputs.Single(i => i.Input == "rentalMonth").Required);
         // Nothing else rents for a share of its price.
-        Assert.Equal(ReasonCodes.ModifiersNotPublished, Fee(Item("E0112", "RR")));
+        Assert.Equal(ReasonCodes.OtherModifiersPublished, Fee(Item("E0112", "RR")));
         Assert.Equal(["NU"], PricingEngine.Standard.Inputs(Item("E0112", "NU"), World).Inputs[0].Choices);
-        Assert.Equal("Enter modifier NU or RR.", Estimate(Item(Stimulator)).Amounts[AmountKind.FeeSchedule].Reason!.Text);
+        Assert.Equal("Enter modifier NU (new) or RR (rental).", Estimate(Item(Stimulator)).Amounts[AmountKind.FeeSchedule].Reason!.Text);
     }
 
     [Fact]
@@ -755,14 +866,14 @@ public sealed class EquipmentTests
         // It replaces a missing rate, not an input, a rule or another payment system.
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item(Cane, "NU") with { Zip = null }, null).RefusedRates["1"].Code);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item(Cane, "NU") with { Zip = Zip(99) }, null).RefusedRates["1"].Code);
-        Assert.Equal("The supplied rate was not used: Enter modifier NU or RR or UE.", Priced(Item(Cane)).RefusedRates["1"].Text);
-        Assert.Equal("The supplied rate was not used: Modifiers NU and RR cannot be used together.", Priced(Item(Cane, "NU", "RR")).RefusedRates["1"].Text);
+        Assert.Equal("The supplied rate was not used: Enter modifier NU (new), RR (rental) or UE (used).", Priced(Item(Cane)).RefusedRates["1"].Text);
+        Assert.Equal("The supplied rate was not used: Modifiers NU (new) and RR (rental) cannot be used together. Keep only the one that applies.", Priced(Item(Cane, "NU", "RR")).RefusedRates["1"].Text);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item(Bed, "NU")).RefusedRates["1"].Code);
         Assert.Equal(ReasonCodes.RateMismatch, Priced(Item("J0120")).RefusedRates["1"].Code);
         Assert.Equal("40.00", Priced(Item("E0112", "NU")).Supplied.Estimate().Show()[0]);
 
         // Nor may it get around the rules when the contractor prices the code.
-        Assert.Equal("The supplied rate was not used: Modifiers NU and UE cannot be used together.", Priced(Item("E1399", "NU", "UE")).RefusedRates["1"].Text);
+        Assert.Equal("The supplied rate was not used: Modifiers NU (new) and UE (used) cannot be used together. Keep only the one that applies.", Priced(Item("E1399", "NU", "UE")).RefusedRates["1"].Text);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "NU", "KJ")).RefusedRates["1"].Code);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "MS")).RefusedRates["1"].Code);
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("B9998")).RefusedRates["1"].Code);

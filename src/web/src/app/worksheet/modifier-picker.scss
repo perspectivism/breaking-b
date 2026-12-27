@@ -14,7 +14,9 @@ input {
 ul,
 .message {
   position: absolute;
-  z-index: 1;
+
+  // Over the claim’s panel, which a narrow window keeps along its bottom.
+  z-index: 2;
   inset-inline-start: 0;
   width: max-content;
   min-width: 100%;
@@ -30,8 +32,12 @@ ul,
   list-style: none;
 }
 
-/* Where the worksheet stacks its fields, as in worksheet-page.scss, the field is full width and so is the list. */
-@media (width < 60rem) {
+/* Two fields a row, as in claim-lines.scss: the list is as wide as the line's fields, so its descriptions are read whole. */
+@media (width < 44rem) {
+  .combo {
+    position: static;
+  }
+
   ul,
   .message {
     width: auto;
@@ -57,7 +63,7 @@ li.active {
   font-weight: 600;
 }
 
-.recommended {
+.note {
   display: block;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);

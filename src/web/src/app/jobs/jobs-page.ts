@@ -9,7 +9,7 @@ import { focusLater } from '../shared/focus-later';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
-import { fileKind } from './claim-files';
+import { batchNames, fileKind, offered } from './claim-files';
 import { JobsApi } from './jobs-api';
 import { jobName, stateKind, stateName } from './job-view';
 import { PaymentCheck } from './payment-check';
@@ -74,7 +74,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             hidden
             type="file"
             multiple
-            accept=".csv,.txt,.835,.837,.x12,.edi,text/csv,text/plain"
+            [attr.accept]="names"
             (change)="picked($event)"
           />
           <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
@@ -150,6 +150,7 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
   `,
 })
 export class JobsPage {
+  protected readonly names = offered(batchNames);
   protected readonly today = today();
   private readonly api = inject(JobsApi);
   private readonly router = inject(Router);

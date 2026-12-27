@@ -223,6 +223,7 @@ function labelOf(setting: Setting): string {
         <input
           [id]="prefix() + '-' + l.key"
           type="number"
+          inputmode="numeric"
           [value]="a[l.key] ?? l.fallback"
           [attr.aria-invalid]="checks.error(prefix() + '-' + l.key) ? true : null"
           [attr.aria-describedby]="checks.describedBy(prefix() + '-' + l.key)"
@@ -245,6 +246,7 @@ function labelOf(setting: Setting): string {
         <input
           [id]="prefix() + '-' + l.key"
           type="number"
+          inputmode="numeric"
           [value]="a[l.key] ?? l.fallback"
           [attr.aria-invalid]="checks.error(prefix() + '-' + l.key) ? true : null"
           [attr.aria-describedby]="checks.describedBy(prefix() + '-' + l.key)"

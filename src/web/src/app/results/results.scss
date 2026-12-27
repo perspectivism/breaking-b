@@ -105,6 +105,16 @@ td {
   text-align: end;
 }
 
+// A difference the biller has to see; the result beside it says why.
+.look {
+  color: var(--color-caution);
+  font-weight: 600;
+}
+
+.which {
+  color: var(--color-text-secondary);
+}
+
 .note,
 .hint,
 .empty {

@@ -75,6 +75,11 @@ describe('parseRows [WS-05]', () => {
     expect(good.line?.uploadMarked).toEqual(['code']);
   });
 
+  it('takes a modifier written twice once', () => {
+    const [row] = parseRows('code,modifiers\nE0100,RT LT NU KX NU\n', date).rows;
+    expect(row.line?.modifiers).toEqual(['RT', 'LT', 'NU', 'KX']);
+  });
+
   it('requires a code in each row and at most four modifiers', () => {
     const parsed = parseRows('code,modifiers\n,NU\nE0100,RT LT NU KX TC\n', date);
     expect(parsed.rows.map((r) => r.line)).toEqual([null, null]);

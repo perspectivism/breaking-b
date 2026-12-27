@@ -130,6 +130,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Web app | REST | MCP |
 | --- | --- | --- |
 | A line's Medicare rate, before pricing | `POST /api/v1/price?preview=true`, `amounts.feeSchedule` | `price` |
+| **Denied** on a line | The same, `amounts.allowed` of 0 with its reason in `facts.defaults` | `price`, the same fields |
 | **Price claim**, **Reprice claim** | `POST /api/v1/price` | `price` |
 | Search for a code or a service | `POST /api/v1/codes/search`, `byCode`, `load` | `search_codes`, `byCode`, `load` |
 | Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |

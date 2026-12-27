@@ -305,7 +305,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         {
             // A refused job keeps nothing from the file, so the first positions and reasons go in the message (BULK-02).
             throw new UploadRejectedException(claims == 0 ? "The file holds no claims."
-                : $"No claim in the file can be used. {string.Join(" ", firstSkips.Select(s => $"At {s.Position}: {s.Reason}"))}"
+                : $"No claim in the file can be used. {string.Join(" ", firstSkips.Select(s => s.Reason.StartsWith(s.Position, StringComparison.OrdinalIgnoreCase) ? s.Reason : $"At {s.Position}: {s.Reason}"))}"
                     + (skipped > firstSkips.Count ? $" {skipped - firstSkips.Count:N0} more claims are skipped." : string.Empty));
         }
 
@@ -373,16 +373,15 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
     /// <summary>
     /// Reads the first bytes to tell the format: an 837 starts with its interchange header (ISA), after any byte order
-    /// mark; anything else is read as CSV. The bytes read stay in front of the rest.
+    /// mark; any other text is read as CSV. A workbook, a PDF, a picture or a web page is refused as what it is. The bytes
+    /// read stay in front of the rest.
     /// </summary>
     private static async Task<(string Format, Stream Bytes)> FormatAsync(Stream bytes, CancellationToken cancellationToken)
     {
-        var start = new byte[6];
-        var read = 0;
-        while (read < start.Length && await bytes.ReadAsync(start.AsMemory(read), cancellationToken) is var n and > 0)
-        {
-            read += n;
-        }
+        // Enough for the interchange header's name after a mark, and more where it is there already: a slow upload is not
+        // waited for.
+        var start = new byte[512];
+        var read = await bytes.ReadAtLeastAsync(start, 6, throwOnEndOfStream: false, cancellationToken);
 
         if (read == 0)
         {
@@ -395,8 +394,22 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
             text = text[3..];
         }
 
+        if (NotClaims(text) is { } what)
+        {
+            throw new UploadRejectedException(what);
+        }
+
         return (text.StartsWith("ISA"u8) ? "837p" : "csv", new PrefixStream(start[..read], bytes));
     }
+
+    /// <summary>What a file that is no text of claims is, and what to add in its place; null for one that can be read.</summary>
+    private static string? NotClaims(ReadOnlySpan<byte> start) =>
+        start.StartsWith("PK\u0003\u0004"u8) || start.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? "This is an Excel workbook or a ZIP file, not a CSV file. In Excel, save it as CSV UTF-8 (comma delimited), then add that file."
+        : start.StartsWith("%PDF"u8) ? "This is a PDF, which Breaking B can't read claims from. Export the claims as a CSV or 837 file."
+        : start.TrimStart(" \t\r\n"u8) is [(byte)'<', ..] ? "This is a web page or an XML file, not claims. Export the claims as a CSV or 837 file."
+        // Text has no zero bytes, but for UTF-16, which starts with a mark of its own.
+        : start.Contains((byte)0) && start is not [0xFF, 0xFE, ..] and not [0xFE, 0xFF, ..] ? "This is not a text file, so it holds no claims Breaking B can read. Add a CSV or 837 file."
+        : null;
 
     /// <summary>A few bytes already read, then the rest of the stream.</summary>
     private sealed class PrefixStream(byte[] prefix, Stream rest) : Stream

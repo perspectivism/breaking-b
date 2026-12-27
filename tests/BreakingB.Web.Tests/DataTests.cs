@@ -315,7 +315,7 @@ public sealed class LoadWhileEditingTests(DataTests.App web) : IClassFixture<Dat
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
         await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
-        await page.GetByLabel("Line 1 units").FillAsync("abc");
+        await page.GetByLabel("Line 1 units").FillAsync("0");
 
         web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
         await web.FinishLoadsAsync("Synthetic drugs October 2026");

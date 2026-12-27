@@ -1283,7 +1283,11 @@ public sealed class PhysicianTests
         IEnumerable<(string, string?, string?)> Modifiers(string code) => engine.Inputs(Line("1", code), World).Inputs
             .Where(n => n.Input == "modifiers").Select(n => (n.Rule!, n.Indicator?.Name, n.Indicator?.Value));
         Assert.Equal([("physician-fee-schedule.bilateral", "Bilateral indicator", "1")], Modifiers(Surgery));
-        Assert.Equal([("physician-fee-schedule.bilateral", "Bilateral indicator", "0"), ("physician-fee-schedule.formula", "PC/TC indicator", "1")], Modifiers(LargeImaging));
+        Assert.Equal([("physician-fee-schedule.bilateral", "Bilateral indicator", "3")], Modifiers(EachSide));
+
+        // Under 0 and 2 a side changes nothing, so none is asked for.
+        Assert.Equal([("physician-fee-schedule.formula", "PC/TC indicator", "1")], Modifiers(LargeImaging));
+        Assert.Empty(Modifiers(BothSidesPriced));
     }
 
     [Fact]
@@ -1816,7 +1820,7 @@ public sealed class PhysicianTests
         Assert.DoesNotContain(ReasonCodes.HospitalPatient, In("nonFacility").Facts.Labels.Codes().Concat(In("asc").Facts.Labels.Codes()));
     }
 
-    private static PhysicianRate Rate(
+    internal static PhysicianRate Rate(
         string status,
         decimal work,
         decimal peNonfacility,

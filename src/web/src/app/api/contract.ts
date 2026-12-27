@@ -8875,6 +8875,7 @@ export interface components {
       yearsBack?: number | string;
     };
     InputBody: {
+      /** @description The values to choose from; empty when any will do. For modifiers, one such as "KF NU" is two modifiers entered together: "modifiers": ["KF", "NU"]. */
       choices: string[];
       /** @description The value pricing uses when the input is left empty, such as 1 for units; null when there is none. */
       default?: null | string;

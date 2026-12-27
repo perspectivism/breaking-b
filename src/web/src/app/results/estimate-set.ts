@@ -28,10 +28,12 @@ import {
   amountName,
   amountText,
   attention,
+  type Attention,
   bars,
   type Claim,
   claims,
   dataText,
+  decides,
   dollars,
   deductibleFirst,
   enteredDeductibles,
@@ -39,6 +41,8 @@ import {
   fillsText,
   groups,
   type Group,
+  type Lacking,
+  lacking,
   lineNames,
   linesOf,
   listing,
@@ -139,7 +143,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               [attr.aria-disabled]="store.holdsAnswers()"
               (click)="store.decide('setting', 'nonFacility')"
             >
-              Office (11)
+              Office or home (11, 12)
             </button>
             <button
               type="button"
@@ -287,14 +291,14 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       @let fixes = store.modifierFixes(key);
       @if (key && fixes.length > 0) {
         <div class="actions">
-          @for (m of fixes; track m) {
+          @for (m of fixes; track m.join(' ')) {
             <button
               type="button"
               class="primary"
               [attr.aria-disabled]="store.inFlight()"
-              (click)="store.addModifier(key, m)"
+              (click)="store.addModifiers(key, m)"
             >
-              Add {{ m }} to line {{ id }} and reprice
+              Add {{ m.join(' ') }} to line {{ id }} and reprice
             </button>
           }
         </div>
@@ -314,7 +318,8 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     </ng-template>
     <ng-template #body let-group>
       @let f = facts(group);
-      @let items = attention(group);
+      @let without = lacking(group);
+      @let items = without.length > 0 ? besides(group, without) : attention(group);
       @let drawn = bars(group);
       @if (hospitalPaidText(group); as text) {
         <p class="paid-to">{{ text }}</p>
@@ -322,7 +327,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       <div class="first">
         <div class="summary">
           @let entered = enteredDeductibles(f.dates, deductibles(), deductibleFirst(group));
-          @if (f.deductible || entered.length > 0) {
+          @if (without.length === 0 && (f.deductible || entered.length > 0)) {
             <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read; an entered
               deductible is said there too, so the amounts it reduces are explained (ADJ-07). -->
             <div class="deductible" role="note">
@@ -337,66 +342,98 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             </div>
           }
-          <dl class="totals">
-            <!-- With the breakdown drawn, the Medicare and patient amounts are its text: shown there, once (DSN-08). -->
-            @for (kind of drawn.length > 0 ? ['allowed'] : totalKinds; track kind) {
-              @if (group.totals.get(kind); as total) {
-                <div class="total">
-                  <dt>
-                    @if (glossary.find(amountName(kind))) {
-                      <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
-                    } @else {
-                      {{ amountName(kind) }}
-                    }
-                  </dt>
-                  <dd>
-                    <!-- A line that cannot be priced leaves the others' sum as the amount, marked Subtotal; the lines
-                      left out are said once (ENG-09, RES-06). -->
-                    @let isPartial = partial(total);
-                    @let shown = shownValue(total);
-                    @switch (shown.status) {
-                      @case ('available') {
-                        <span class="amount" [style.--chars]="amountText(shown).length">{{
-                          amountText(shown)
-                        }}</span>
+          <!-- With no amount at all, why, once, and the way to one, in place of three amounts that each say so (RES-04). -->
+          @for (l of without; track l.line) {
+            <div class="lacks">
+              <p>
+                @if (without.length > 1) {
+                  <strong>Line {{ l.line }}</strong>
+                }
+                <app-status [kind]="l.why.mark ?? 'muted'">{{ l.why.text }}</app-status>
+              </p>
+              @for (text of unpressed(l); track text) {
+                <p>{{ text }}</p>
+              }
+              @if (asksModifier(l.nextSteps)) {
+                <ng-container
+                  [ngTemplateOutlet]="fix"
+                  [ngTemplateOutletContext]="{ $implicit: l.line }"
+                />
+              }
+              @if (usable(l.nextSteps).length > 0) {
+                <div class="actions">
+                  @for (step of usable(l.nextSteps); track step.action + (step.parameter ?? '')) {
+                    <button type="button" (click)="act(step, l.line)">
+                      {{ stepName(step, l.line) }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+          @if (without.length === 0) {
+            <dl class="totals">
+              <!-- With the breakdown drawn, the Medicare and patient amounts are its text: shown there, once (DSN-08). -->
+              @for (kind of drawn.length > 0 ? ['allowed'] : totalKinds; track kind) {
+                @if (group.totals.get(kind); as total) {
+                  <div class="total">
+                    <dt>
+                      @if (glossary.find(amountName(kind))) {
+                        <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
+                      } @else {
+                        {{ amountName(kind) }}
                       }
-                      @case ('scenarios') {
-                        @for (s of shown.scenarios ?? []; track s.deductible) {
-                          <span class="scenario">
-                            {{ scenarioName(s.deductible) }}
-                            <span class="amount">{{ dollars(s.value) }}</span>
+                    </dt>
+                    <dd>
+                      <!-- A line that cannot be priced leaves the others' sum as the amount, marked Subtotal; the lines
+                      left out are said once (ENG-09, RES-06). -->
+                      @let isPartial = partial(total);
+                      @let shown = shownValue(total);
+                      @switch (shown.status) {
+                        @case ('available') {
+                          <span class="amount" [style.--chars]="amountText(shown).length">{{
+                            amountText(shown)
+                          }}</span>
+                        }
+                        @case ('scenarios') {
+                          @for (s of shown.scenarios ?? []; track s.deductible) {
+                            <span class="scenario">
+                              {{ scenarioName(s.deductible) }}
+                              <span class="amount">{{ dollars(s.value) }}</span>
+                            </span>
+                          }
+                        }
+                        @default {
+                          <app-status kind="muted">Unavailable</app-status>
+                          <span>{{ shown.reason?.text }}</span>
+                        }
+                      }
+                      <span class="count">
+                        @if (isPartial) {
+                          <app-status kind="caution">Subtotal</app-status>
+                        }
+                        {{ linesOf(total.linesIncluded.length, total.linesTotal) }}
+                      </span>
+                      @if (!isPartial) {
+                        @for (sub of total.subtotals; track $index) {
+                          <span class="subtotal">
+                            Subtotal, {{ lineNames(sub.linesIncluded) }}:
+                            {{ amountText(sub.value) }}
                           </span>
                         }
                       }
-                      @default {
-                        <app-status kind="muted">Unavailable</app-status>
-                        <span>{{ shown.reason?.text }}</span>
+                      @for (label of unsaid(ownLabels(group, [kind])); track label.reason) {
+                        <app-status kind="info">{{ label.text }}</app-status>
                       }
-                    }
-                    <span class="count">
-                      @if (isPartial) {
-                        <app-status kind="caution">Subtotal</app-status>
-                      }
-                      {{ linesOf(total.linesIncluded.length, total.linesTotal) }}
-                    </span>
-                    @if (!isPartial) {
-                      @for (sub of total.subtotals; track $index) {
-                        <span class="subtotal">
-                          Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
-                        </span>
-                      }
-                    }
-                    @for (label of unsaid(ownLabels(group, [kind])); track label.reason) {
-                      <app-status kind="info">{{ label.text }}</app-status>
-                    }
-                  </dd>
-                </div>
+                    </dd>
+                  </div>
+                }
               }
-            }
-          </dl>
+            </dl>
+          }
           <!-- A priced line left out of some amounts; a line with no estimate at all is said once, above. -->
           @let out = left(group, drawn.length > 0 ? ['allowed'] : totalKinds);
-          @if (out.length > 0) {
+          @if (out.length > 0 && without.length === 0) {
             <ul class="excluded" aria-label="Lines not included">
               @for (text of out; track text) {
                 <li>{{ text }}</li>
@@ -428,7 +465,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </section>
           }
           <!-- What place the amounts are for stays in view: a national amount is not the local one (WS-01). -->
-          <p class="hint">{{ f.geography.join('. ') }}.</p>
+          @if (without.length === 0) {
+            <p class="hint">{{ f.geography.join('. ') }}.</p>
+          }
           <details class="assumed">
             <summary>What this estimate assumes</summary>
             <ul class="facts" aria-label="Facts">
@@ -485,6 +524,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             </p>
           }
           <app-line-result
+            [lacks]="without.length > 0"
             [line]="entry.line"
             [estimate]="entry.estimate"
             [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
@@ -557,6 +597,7 @@ export class EstimateSet {
   protected readonly amountText = amountText;
   protected readonly affectsText = affectsText;
   protected readonly attention = attention;
+  protected readonly lacking = lacking;
   protected readonly bars = bars;
   protected readonly facts = facts;
   protected readonly deductibleFirst = deductibleFirst;
@@ -629,14 +670,9 @@ export class EstimateSet {
   /** What the claim leaves open, so that the estimate has an amount for each answer. */
   protected readonly open = computed(() => {
     const ws = this.store.worksheet();
-    const has = (find: (g: Group) => boolean) => this.groups().some(find);
     return {
-      place:
-        ws.setting === '' &&
-        has((g) => g.setting === 'facility') &&
-        has((g) => g.setting === 'nonFacility'),
-      status:
-        ws.qpStatus === '' && has((g) => g.qpStatus === 'qp') && has((g) => g.qpStatus === 'notQp'),
+      place: ws.setting === '' && decides(this.groups(), 'setting', ['facility', 'nonFacility']),
+      status: ws.qpStatus === '' && decides(this.groups(), 'qpStatus', ['qp', 'notQp']),
     };
   });
 
@@ -772,6 +808,23 @@ export class EstimateSet {
     return ids.length === 1
       ? `Line ${ids[0]} has no estimate, so the totals leave it out.`
       : `Lines ${listing(ids)} have no estimate, so the totals leave them out.`;
+  }
+
+  /** Why a line has no amount, but for what its button says already: "Enter the rental month." */
+  protected unpressed(l: Lacking): string[] {
+    const buttons = new Set(this.usable(l.nextSteps).map((s) => `${this.stepName(s, l.line)}.`));
+    return l.texts.filter((text) => !buttons.has(text));
+  }
+
+  /** What else needs attention where no line has an amount: not its reason again, nor what could change an amount there is none of. */
+  protected besides(group: Group, without: readonly Lacking[]): Attention[] {
+    const said = new Set(without.flatMap((l) => l.texts));
+    return attention(group).filter(
+      (item) =>
+        !said.has(item.text) &&
+        item.checks.length === 0 &&
+        !['before_edits', 'not_covered_indicator'].includes(item.reason),
+    );
   }
 
   /** Moves focus to a line's Estimate unavailable section, with its reason and next steps. */

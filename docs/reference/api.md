@@ -1956,7 +1956,7 @@ Response `200`:
       "required": [
         {
           "input": "modifiers",
-          "reason": "CMS publishes a separate amount for each of these.",
+          "reason": "Medicare's rate depends on which one applies.",
           "choices": [
             "NU"
           ],
@@ -5438,7 +5438,7 @@ Response `200`:
           "original": null,
           "flag": {
             "reason": "missing_input",
-            "text": "Needs one of these modifiers: NU. CMS publishes a separate amount for each of these.",
+            "text": "Needs modifier NU. Medicare's rate depends on which one applies.",
             "input": "modifiers"
           },
           "restriction": null
@@ -7356,7 +7356,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `input` | string | yes |  |
 | `reason` | string | yes |  |
-| `choices` | string[] | yes |  |
+| `choices` | string[] | yes | The values to choose from; empty when any will do. For modifiers, one such as "KF NU" is two modifiers entered together: "modifiers": ["KF", "NU"]. |
 | `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
 | `indicator` | [FactBody](#factbody) |  | The published value that made the rule apply to the code, with its source, when one did. |
 | `default` | string |  | The value pricing uses when the input is left empty, such as 1 for units; null when there is none. |

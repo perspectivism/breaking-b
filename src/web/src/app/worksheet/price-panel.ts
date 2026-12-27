@@ -176,6 +176,8 @@ export class PricePanel {
   readonly notice = input('');
   /** Whether all that is wrong on the lines is in a field being typed in. */
   readonly typing = input(false);
+  /** The lines that say what they need before they have a rate. */
+  readonly wanting = input<ReadonlySet<string>>(new Set());
   readonly price = output();
   readonly canceled = output();
 
@@ -297,19 +299,17 @@ export class PricePanel {
     }
     // Something wrong about the whole claim holds back rates, whichever lines still show the one from before.
     const problems = this.store.problems();
-    const rates = [...this.rates.rates().values()];
+    const rates = [...this.rates.rates()];
     if (
       problems.some((p) => p.line === null) ||
-      (problems.length > 0 &&
-        !this.typing() &&
-        rates.length === lines &&
-        !rates.some((r) => 'typing' in r))
+      (problems.length > 0 && !this.typing() && rates.length === lines)
     ) {
       return 'Something above needs an answer or a correction: Price claim shows where.';
     }
     // One that stands while a change is typed or priced counts, so the words here do not come and go.
     const rated = rates.filter(
-      (r) => r.kind === 'rates' || (r.kind === 'loading' && r.before),
+      ([key, r]) =>
+        !this.wanting().has(key) && (r.kind === 'rates' || (r.kind === 'loading' && r.before)),
     ).length;
     return rated === lines
       ? 'Ready. See what Medicare pays and what the patient pays.'

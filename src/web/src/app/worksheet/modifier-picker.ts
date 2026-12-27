@@ -13,11 +13,13 @@ import { EMPTY, Subject, catchError, debounceTime, map, of, switchMap } from 'rx
 import { Api } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
 import { matches } from './model';
+import { distinctModifiers } from './modifier-choices';
 
 interface Option {
   readonly code: string;
   readonly description: string;
-  readonly recommended: boolean;
+  /** What its place at the top of the list means; empty for one a search found. */
+  readonly note: string;
 }
 
 /** The modifiers written in the field, in order, in uppercase. */
@@ -31,7 +33,7 @@ function tokens(text: string): string[] {
 /**
  * A line's modifiers (MOD-02): a text field, as DSN-09 asks, that is also a combobox with a multi-select list. The
  * list shows each modifier's code and description: first those the line's payment system publishes separate amounts
- * for, marked Recommended, then every modifier in effect that matches the word being typed. Choosing one adds it to
+ * for, marked, then every modifier in effect that matches the word being typed. Choosing one adds it to
  * the field, or removes it if already there; the list stays open for the next.
  */
 @Component({
@@ -84,8 +86,8 @@ function tokens(text: string): string[] {
             <span class="code">{{ option.code }}</span>
             <span class="text">
               {{ option.description }}
-              @if (option.recommended) {
-                <span class="recommended">Recommended for this code</span>
+              @if (option.note) {
+                <span class="note">{{ option.note }}</span>
               }
             </span>
           </li>
@@ -111,6 +113,8 @@ export class ModifierPicker {
   readonly value = input.required<readonly string[]>();
   /** The modifiers the line's payment system publishes separate amounts for. */
   readonly recommended = input<readonly string[]>([]);
+  /** Those that also change the rate, but that the line can do without. */
+  readonly others = input<readonly string[]>([]);
   readonly readOnly = input(false);
   readonly invalid = input(false);
   readonly describedBy = input<string | null>(null);
@@ -151,17 +155,18 @@ export class ModifierPicker {
   protected readonly options = computed((): Option[] => {
     const word = this.word();
     const descriptions = this.described();
-    const listed = (code: string, recommended: boolean): Option => ({
+    const listed = (code: string, note: string): Option => ({
       code,
       description: descriptions.get(code) ?? '',
-      recommended,
+      note,
     });
-    const recommended = this.recommended();
+    const rated = [...this.recommended(), ...this.others()];
     const shown = [
-      ...recommended.map((code) => listed(code, true)),
+      ...this.recommended().map((code) => listed(code, 'Recommended for this code')),
+      ...this.others().map((code) => listed(code, 'Changes the rate for this code')),
       ...[...new Set(this.chosen())]
-        .filter((code) => !recommended.includes(code))
-        .map((code) => listed(code, false)),
+        .filter((code) => !rated.includes(code))
+        .map((code) => listed(code, '')),
     ].filter(
       (o) => word === '' || o.code.startsWith(word) || o.description.toUpperCase().includes(word),
     );
@@ -202,7 +207,10 @@ export class ModifierPicker {
     // The descriptions of the recommended modifiers, and of the chosen once the list is open, each looked up once.
     effect(() => {
       const date = this.date();
-      const codes = [...this.recommended(), ...(this.open() ? this.chosen() : [])];
+      const codes = [
+        ...this.recommended(),
+        ...(this.open() ? [...this.others(), ...this.chosen()] : []),
+      ];
       for (const code of new Set(codes)) {
         if (untracked(this.described).has(code)) {
           continue;
@@ -235,7 +243,7 @@ export class ModifierPicker {
                   r.items.map((i) => ({
                     code: i.code,
                     description: i.description ?? i.shortDescription ?? '',
-                    recommended: false,
+                    note: '',
                   })),
                 ),
                 catchError(() => of('failed' as const)),
@@ -271,6 +279,14 @@ export class ModifierPicker {
     this.asking.set(false);
     this.words.next('');
     this.found.set([]);
+    // A modifier counts once: one typed or pasted twice is dropped as the field is left.
+    const written = tokens(this.text());
+    const once = distinctModifiers(written);
+    if (once.length < written.length && !this.readOnly()) {
+      this.text.set(once.join(' '));
+      this.said.set('A repeated modifier was removed.');
+      this.changed.emit(this.text());
+    }
     this.left.emit();
   }
 
@@ -331,11 +347,7 @@ export class ModifierPicker {
     // Typed whole and then chosen, it is added, also where the field has it already.
     const typed = this.word() === code;
     const removing = !typed && kept.includes(code);
-    const next = removing
-      ? kept.filter((m) => m !== code)
-      : kept.includes(code)
-        ? kept
-        : [...kept, code];
+    const next = removing ? kept.filter((m) => m !== code) : distinctModifiers([...kept, code]);
     const text = next.length > 0 ? `${next.join(' ')} ` : '';
     this.typing.set(false);
     this.text.set(text);

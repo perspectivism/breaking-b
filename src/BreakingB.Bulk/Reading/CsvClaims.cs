@@ -113,7 +113,12 @@ public static class CsvClaims
 
         if (!columns.Any(c => c.Column == Column.Code))
         {
-            throw new UploadRejectedException("No column is named for the code, so the first row is not a header Breaking B can read. Name one column code.");
+            // Names that would do, but for what is between them.
+            var between = new[] { (Text: ";", Name: "semicolons"), (Text: "\t", Name: "tabs") }
+                .FirstOrDefault(d => (csv.Parser.RawRecord ?? string.Empty).Split(d.Text).Any(h => Headers.GetValueOrDefault(Normalize(h)) == Column.Code && Headers.ContainsKey(Normalize(h))));
+            throw new UploadRejectedException(between.Name is { } name
+                ? $"The columns are separated by {name}, not commas. Save the file as CSV (comma delimited), then add it again."
+                : "The first row does not name the columns. Put their names in the first row, with one column named code.");
         }
 
         if (columns.GroupBy(c => c.Column).Any(g => g.Key != Column.Modifier && g.Count() > 1))

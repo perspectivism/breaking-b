@@ -14,7 +14,9 @@ import { lineNames } from './view';
     <div class="offer">
       @if (offer().sets.length === 1) {
         @let set = offer().sets[0];
-        <p>{{ set.reason.text }}</p>
+        @if (set.reason.text !== said()) {
+          <p>{{ set.reason.text }}</p>
+        }
         <button
           type="button"
           [attr.aria-disabled]="store.inFlight()"
@@ -46,6 +48,8 @@ import { lineNames } from './view';
 })
 export class Offer {
   readonly offer = input.required<Schemas['OfferBody']>();
+  /** What the page says above it already. */
+  readonly said = input('');
   protected readonly store = inject(WorksheetStore);
   protected readonly lineNames = lineNames;
 

@@ -143,6 +143,7 @@ public static class ReasonCodes
     public const string EstimateNotComparable = "estimate_not_comparable";
     public const string FacilityListOnly = "facility_list_only";
     public const string FirstRentalMonths = "first_rental_months";
+    public const string HomeVaccineAlone = "home_vaccine_alone";
     public const string HospitalNotKnown = "hospital_not_known";
     public const string HospitalPatient = "hospital_patient";
     public const string HpsaBonus = "hpsa_bonus";
@@ -177,6 +178,9 @@ public static class ReasonCodes
     public const string ModifierUnknown = "modifier_unknown";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
+    public const string OtherModifiersPublished = "other_modifiers_published";
+    public const string PartOfVisit = "part_of_visit";
+    public const string RuralAmountOnly = "rural_amount_only";
     public const string MueBothSidesUndetermined = "mue_both_sides_undetermined";
     public const string MueDayDenied = "mue_day_denied";
     public const string MueDayDeniedWithClaims = "mue_day_denied_with_claims";

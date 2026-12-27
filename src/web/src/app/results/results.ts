@@ -21,12 +21,12 @@ import { WorksheetStore } from '../worksheet/worksheet-store';
 import { hasUploadMarks, request } from '../worksheet/model';
 import { LookupPanel } from '../lookup/lookup-panel';
 import { AskBox } from './ask-box';
-import { CompareDates } from './compare-dates';
+import { CompareDates, apart } from './compare-dates';
 import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
-import { checkWord, dataText, dollars, fillsText, pricedOnly, systemName } from './view';
+import { checkWord, dataText, dollars, fillsText, pricedOnly, signed, systemName } from './view';
 import { bringIntoView } from '../shared/bring-into-view';
 
 /**
@@ -93,14 +93,14 @@ import { bringIntoView } from '../shared/bring-into-view';
             <!-- What is wrong, then the way to put it right; what CMS says of the code comes last. -->
             <p class="lead">{{ u.detail }}</p>
             @let key = store.keyOf(u.line ?? '1');
-            @for (m of store.modifierFixes(key); track m) {
+            @for (m of store.modifierFixes(key); track m.join(' ')) {
               <button
                 type="button"
                 class="primary"
                 [attr.aria-disabled]="store.inFlight()"
-                (click)="store.addModifier(key!, m)"
+                (click)="store.addModifiers(key!, m)"
               >
-                Add {{ m }} and reprice
+                Add {{ m.join(' ') }} and reprice
               </button>
             }
             <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
@@ -128,7 +128,7 @@ import { bringIntoView } from '../shared/bring-into-view';
               </p>
             }
             @if (u.offer; as offer) {
-              <app-offer [offer]="offer" />
+              <app-offer [offer]="offer" [said]="u.detail" />
             }
             @if (hasOtherDate(u.nextSteps)) {
               <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
@@ -269,7 +269,11 @@ import { bringIntoView } from '../shared/bring-into-view';
                 <tbody>
                   @for (row of checks(); track $index) {
                     <tr>
-                      <td>{{ row.line }}</td>
+                      <td>
+                        <strong>{{ row.code }}</strong>&ngsp;<span class="which">{{
+                          row.rest
+                        }}</span>
+                      </td>
                       <th scope="row">{{ rules.name(row.check.check) }}</th>
                       <td>{{ checkWord(row.check.status) }}</td>
                       <td>
@@ -308,18 +312,22 @@ import { bringIntoView } from '../shared/bring-into-view';
                       <th scope="col" class="amount">Charge</th>
                       <th scope="col" class="amount">Fee schedule amount</th>
                       <th scope="col" class="amount">Allowed amount</th>
-                      <th scope="col" class="amount">Difference</th>
+                      <th scope="col" class="amount">Difference from fee schedule</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (row of charges(); track $index) {
                       <tr>
-                        <td>{{ row.line }}</td>
+                        <td>
+                          <strong>{{ row.code }}</strong>&ngsp;<span class="which">{{
+                            row.rest
+                          }}</span>
+                        </td>
                         <td>{{ row.review.reason.text }}</td>
                         <td class="amount">{{ money(row.review.charge) }}</td>
                         <td class="amount">{{ money(row.review.feeSchedule) }}</td>
                         <td class="amount">{{ money(row.review.allowed) }}</td>
-                        <td class="amount">{{ money(row.review.difference) }}</td>
+                        <td class="amount" [class.look]="row.look">{{ row.difference }}</td>
                       </tr>
                     }
                   </tbody>
@@ -355,13 +363,7 @@ import { bringIntoView } from '../shared/bring-into-view';
           <p class="note">{{ r.note }}</p>
         }
       } @else {
-        <p class="empty">
-          {{
-            store.worksheet().lines.length > 0
-              ? 'Choose Price claim to see the estimate.'
-              : 'Add a line, then choose Price claim to see the estimate.'
-          }}
-        </p>
+        <p class="empty">{{ store.unpriced() }}</p>
       }
     </section>
   `,
@@ -528,10 +530,7 @@ export class Results {
   protected readonly checks = computed(() =>
     this.estimates().flatMap(({ line, estimate }) =>
       estimate.checks.map((check) => ({
-        line:
-          this.estimates().filter((e) => e.line.id === line.id).length > 1
-            ? `${line.id}, ${systemName(estimate.paymentSystem)}`
-            : line.id,
+        ...this.which(line, estimate),
         check,
       })),
     ),
@@ -540,8 +539,31 @@ export class Results {
   protected readonly charges = computed(() =>
     this.estimates()
       .filter(({ estimate }) => estimate.facts.chargeReview.status !== 'notCompared')
-      .map(({ line, estimate }) => ({ line: line.id, review: estimate.facts.chargeReview })),
+      .map(({ line, estimate }) => {
+        const review = estimate.facts.chargeReview;
+        return {
+          ...this.which(line, estimate),
+          review,
+          difference: review.difference ? signed(review.difference, dollars) : '',
+          // Charging more than the fee schedule is ordinary. Charging less than Medicare would allow, or more than the
+          // limiting charge, is what a biller has to see (CHG-01).
+          look: ['charge_below', 'charge_above_limiting'].includes(review.reason.reason),
+        };
+      }),
   );
+
+  /** A line's code and modifiers, then its number and which of its estimates one is, where it has several. */
+  private which(line: Schemas['LineBodyResult'], estimate: Schemas['EstimateBody']) {
+    const own = line.estimates.filter((e) => e.paymentSystem === estimate.paymentSystem);
+    return {
+      code: [line.input.code, ...(line.input.modifiers ?? [])].join(' '),
+      rest: [
+        `line ${line.id}`,
+        ...(line.estimates.length > 1 ? [systemName(estimate.paymentSystem)] : []),
+        ...apart(own, estimate),
+      ].join(', '),
+    };
+  }
 
   /** The documents and data files the result cites, each once (EXP-03). */
   protected readonly documents = computed(() => {
@@ -601,13 +623,18 @@ export class Results {
 
   protected readonly pricedOnly = pricedOnly;
 
-  /** A set's labels, but the one its estimate set says. */
+  /** A set's labels, but the one its estimate set says, and what could change an amount where there is none. */
   protected others(set: {
     lines: readonly Schemas['LineBodyResult'][];
     labels: readonly Schemas['ReasonBody'][];
   }): Schemas['ReasonBody'][] {
     const said = pricedOnly(set).length > 0;
-    return set.labels.filter((l) => !said || l.reason !== 'priced_lines_only');
+    const priced = set.lines.some((l) =>
+      l.estimates.some((e) => e.amounts['allowed'].status !== 'unavailable'),
+    );
+    return set.labels.filter(
+      (l) => (!said || l.reason !== 'priced_lines_only') && (priced || l.reason !== 'before_edits'),
+    );
   }
 
   /** Whether the set says "For priced lines only" once, above its estimate or in its note on lines left out. */

@@ -20,6 +20,7 @@ import { focusLater } from '../shared/focus-later';
 import { TheMath } from '../results/math';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
+import { offered, paymentNames } from './claim-files';
 import { JobsApi, reconciliationPage, type ReconciliationDownload } from './jobs-api';
 import {
   adjustmentText,
@@ -68,6 +69,7 @@ export class Reconciliation implements OnInit {
   private readonly api = inject(JobsApi);
   private readonly document = inject(DOCUMENT);
 
+  protected readonly names = offered(paymentNames);
   protected readonly summary = signal<Schemas['ReconciliationSummary'] | null>(null);
   protected readonly rows = signal<readonly Schemas['ReconciliationResult'][]>([]);
   /** How far reading the rows got: an empty table says that, and "no rows" only once they were read. */

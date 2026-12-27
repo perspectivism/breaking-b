@@ -35,6 +35,23 @@ public sealed class EquipmentSystem : PaymentSystem
 
     private static readonly string[] Conditions = ["NU", Rental, "UE"];
 
+    // What Medicare's modifier list calls them, in a word (HCPCS Level II).
+    private static string Named(string modifier) => modifier switch
+    {
+        "NU" => "NU (new)",
+        Rental => "RR (rental)",
+        "UE" => "UE (used)",
+        "AU" => "AU (with a urological, ostomy or tracheostomy supply)",
+        "AV" => "AV (with a prosthetic or orthotic)",
+        "AW" => "AW (with a surgical dressing)",
+        "KC" => "KC (replacement power wheelchair interface)",
+        "KF" => "KF (FDA class III device)",
+        "KL" => "KL (delivered by mail)",
+        "KM" => "KM (new impression)",
+        "KN" => "KN (previous master model)",
+        _ => modifier,
+    };
+
     // KH marks the first month, KI the second and third, KJ the rest.
     private static readonly FrozenDictionary<string, (int First, int Last)> MonthModifiers =
         new Dictionary<string, (int, int)> { ["KH"] = (1, 1), ["KI"] = (2, 3), ["KJ"] = (4, RentalMonths) }.ToFrozenDictionary();
@@ -49,6 +66,9 @@ public sealed class EquipmentSystem : PaymentSystem
     // equipment and supplies, splints and casts, and lenses inserted in an office.
     private static readonly FrozenSet<string> PricingIndicators =
         new[] { "31", "32", "33", "34", "35", "36", "37", "38", "40", "45", "46", "55", "56" }.ToFrozenSet();
+
+    // They say which side an item is for, or that its documentation is on file (HCPCS file), and the fee file has no amount by them.
+    private static readonly FrozenSet<string> Stated = new[] { "KX", "LT", "RT" }.ToFrozenSet();
 
     private static readonly FrozenSet<string> FlowModifiers = new[] { "QA", "QB", "QE", "QF", "QG", "QR" }.ToFrozenSet();
 
@@ -68,7 +88,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     // In a hospital outpatient department, an item the OPPS decides, such as one a comprehensive service packages, is the
     // hospital's. An implanted device on the ASC's lists is the ASC's: Medicare denies one billed apart (chapter 14, 10.4).
-    public override bool Applies(LineContext line) => !OppsSystem.Pays(line) && !AscSystem.PaidToCenter(line) && (line.Data.Equipment.On(line.Day) is { } release
+    public override bool Applies(LineContext line) => Covers(line);
+
+    internal static bool Covers(LineContext line) => !OppsSystem.Pays(line) && !AscSystem.PaidToCenter(line) && (line.Data.Equipment.On(line.Day) is { } release
         ? release.Data.Rates.Items.ContainsKey(line.Line.Code)
         : line.Data.Equipment.Releases.Any(r => r.Data.Rates.Items.ContainsKey(line.Line.Code)));
 
@@ -181,6 +203,11 @@ public sealed class EquipmentSystem : PaymentSystem
         }
 
         draft.Found(draft.Trace.Add(UnitsRule, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+        if (PhysicianSystem.IsPartOfVisit(line))
+        {
+            draft.Label(new Reason(ReasonCodes.PartOfVisit));
+        }
+
         if (unmonthed)
         {
             draft.Label(new Reason(ReasonCodes.FirstRentalMonths, ("field", "rentalMonth")));
@@ -205,7 +232,7 @@ public sealed class EquipmentSystem : PaymentSystem
             return;
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m) && !Stated.Contains(m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -225,10 +252,12 @@ public sealed class EquipmentSystem : PaymentSystem
 
         var rates = release.Data.Rates;
 
-        var sets = item.Keys.Concat(IsComplexWheelchair(line.Line.Code) ? item.Keys.Select(Bought) : []).Concat(item.Where(i => i.Value.Category == NerveStimulator).Select(i => Rented(i.Key))).Distinct().Order(StringComparer.Ordinal).ToList();
-        if (sets.Count > 1 || sets[0].Length > 0)
+        if (Sets(line.Line.Code, item) is { Count: > 0 } sets)
         {
-            yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets) { Rule = Modifiers };
+            // Where no set has the line's modifiers together, such as NU on an item only rented, adding one would not help.
+            var entered = line.Line.Modifiers.Where(rates.Modifiers.Contains).ToList();
+            var needed = !item.ContainsKey(string.Empty) && (sets.Contains(EquipmentRates.Key(entered)) || ModifierChoices.ToAdd(sets, entered).Count > 0);
+            yield return new InputNeed("modifiers", needed, needed ? "Medicare's rate depends on which one applies." : "Medicare has another rate where one of these applies.", sets) { Rule = Modifiers };
         }
 
         var prices = Match(line, rates).Prices;
@@ -345,7 +374,7 @@ public sealed class EquipmentSystem : PaymentSystem
     }
 
     private static Reason Together(IEnumerable<string> modifiers) =>
-        new(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", modifiers)), ("field", "modifiers"));
+        new(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", modifiers.Select(Named))), ("field", "modifiers"));
 
     // The modifiers for buying what these are for renting, and the other way around.
     private static string Bought(string rented) => Swap(rented, Rental, "NU");
@@ -440,18 +469,32 @@ public sealed class EquipmentSystem : PaymentSystem
             return (bought, NerveStimulatorRental, null);
         }
 
-        var choices = Conditions.Where(c => item.ContainsKey(EquipmentRates.Key(modifiers.Append(c))) || (c == Rental && BoughtStimulator(modifiers.Append(c)) is not null)).ToList();
-        if (choices.Count > 0 && !modifiers.Any(Conditions.Contains))
+        if (ModifierChoices.ToAdd(Sets(line.Line.Code, item), modifiers) is { Count: > 0 } ways)
         {
-            return (null, null, Missing($"modifier {string.Join(" or ", choices)}", "modifiers"));
+            return (null, null, Missing($"modifier {ModifierChoices.Words(ways, Named)}", "modifiers"));
         }
 
-        var shown = modifiers.Count == 0 ? "no modifier that sets the amount" : $"modifiers {string.Join(", ", modifiers)}";
+        // Such as NU on an item that is only rented: what there is an amount for is what to enter instead.
+        if (modifiers.Count > 0 && ModifierChoices.ToAdd(Sets(line.Line.Code, item), []) is { Count: > 0 } others)
+        {
+            return (null, null, new Reason(
+                ReasonCodes.OtherModifiersPublished,
+                ("code", line.Line.Code), ("modifiers", string.Join(" and ", modifiers.Select(Named))), ("others", ModifierChoices.Words(others, Named)), ("field", "modifiers")));
+        }
+
+        var shown = modifiers.Count == 0 ? "no modifier that sets the amount" : string.Join(" and ", modifiers.Select(Named));
         return (null, null, new Reason(ReasonCodes.ModifiersNotPublished, ("code", line.Line.Code), ("modifiers", shown), ("field", "modifiers")));
 
         EquipmentPrices? BoughtStimulator(IEnumerable<string> rented) =>
             item.GetValueOrDefault(Bought(EquipmentRates.Key(rented))) is { Category: NerveStimulator } found ? found : null;
     }
+
+    // Every set of modifiers with an amount for the item, published or derived from one; those of the fewest modifiers first.
+    private static List<string> Sets(string code, FrozenDictionary<string, EquipmentPrices> item) =>
+        [.. item.Keys
+            .Concat(IsComplexWheelchair(code) ? item.Keys.Select(Bought) : [])
+            .Concat(item.Where(i => i.Value.Category == NerveStimulator).Select(i => Rented(i.Key)))
+            .Where(s => s.Length > 0).Distinct().OrderBy(s => EquipmentRates.Split(s).Length).ThenBy(s => s, StringComparer.Ordinal)];
 
     // The state, from the ZIP code where CMS lists it and else as entered.
     private static (string? State, ValueSource? Source, Reason? Missing) State(LineContext line)
@@ -543,7 +586,7 @@ public sealed class EquipmentSystem : PaymentSystem
         {
             if (amount is null)
             {
-                draft.Unavailable(price.GapFill ? new Reason(ReasonCodes.ContractorPriced) : new Reason(ReasonCodes.NoAmountPublished, ("location", price.Area)));
+                draft.Unavailable(price.RuralFee is not null ? new Reason(ReasonCodes.RuralAmountOnly, ("code", line.Line.Code)) : price.GapFill ? new Reason(ReasonCodes.ContractorPriced) : new Reason(ReasonCodes.NoAmountPublished, ("location", price.Area)));
                 return null;
             }
 

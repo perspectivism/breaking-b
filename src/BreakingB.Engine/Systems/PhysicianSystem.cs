@@ -51,6 +51,8 @@ public sealed class PhysicianSystem : PaymentSystem
     internal static readonly FrozenSet<string> Priced = new[] { "A", "R", "T" }.ToFrozenSet();
 
     // Paid as part of another service.
+    internal const string PartOfVisit = "P";
+
     private static readonly FrozenSet<string> Bundled = new[] { "B", "P" }.ToFrozenSet();
 
     // Physical and occupational therapy furnished in whole or in part by an assistant (Claims Processing Manual, chapter 5, 20.1).
@@ -190,6 +192,9 @@ public sealed class PhysicianSystem : PaymentSystem
     internal static Reason PartUnknown(LineContext line) =>
         new(ReasonCodes.RatePartUnknown, ("facility", line.Line.Setting == AscSystem.Setting ? "surgery center" : "hospital"), ("field", "modifiers"));
 
+    /// <summary>Whether the code is a supply that Medicare pays for as part of a visit when a physician uses it there (status P).</summary>
+    internal static bool IsPartOfVisit(LineContext line) => line.Data.Physician.On(line.Day)?.Data.Find(line.Line.Code) is { Status: PartOfVisit };
+
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
 
@@ -207,7 +212,9 @@ public sealed class PhysicianSystem : PaymentSystem
         var code = line.Line.Code;
         return PaysInterpretation(line) || (line.Data.Physician.On(line.Day) is { } release ? Owns(release) : line.Code?.Pricing == PricedByRvus || line.Data.Physician.Releases.Any(Owns));
 
-        bool Owns(Served<PhysicianRelease> r) => r.Data.Find(code) is { } global ? Own.Contains(global.Status) : r.Data.Codes.Contains(code) && line.Code?.Pricing == PricedByRvus;
+        // Status P is a supply that is part of a visit, or else "paid under the other payment provision" (RVU file layout,
+        // attachment A): where the equipment fee schedule lists it, that is the one.
+        bool Owns(Served<PhysicianRelease> r) => r.Data.Find(code) is { } global ? Own.Contains(global.Status) && !(global.Status == PartOfVisit && EquipmentSystem.Covers(line)) : r.Data.Codes.Contains(code) && line.Code?.Pricing == PricedByRvus;
     }
 
     public override Reason? NoData(LineContext line) =>
@@ -587,9 +594,10 @@ public sealed class PhysicianSystem : PaymentSystem
         // The indicators that make a modifier change the amount (ENG-06; RVU file layout).
         if (Find(line) is { Release: { } release, Rate: { } rate } && line.Line.Modifiers.Count == 0)
         {
-            if (rate.Bilateral is "0" or "1" or "2" or "3")
+            // Under 0 and 2 the amount is the same for one side or both, so a side changes nothing.
+            if (rate.Bilateral is "1" or "3")
             {
-                yield return new InputNeed("modifiers", false, rate.Bilateral == "0" ? "Both sides, entered as RT and LT lines, share the amount for one." : "Both sides, entered as RT and LT lines or as 2 units, are paid as the bilateral indicator says.", [Left, Right])
+                yield return new InputNeed("modifiers", false, rate.Bilateral == "1" ? "If it was done on both sides, enter one line with RT and one with LT. Medicare pays 150 percent of the amount for the two." : "If it was done on both sides, enter one line with RT and one with LT. Medicare pays each side in full.", [Left, Right])
                 {
                     Rule = BilateralRule,
                     Indicator = new TraceFact("Bilateral indicator", rate.Bilateral, Source(line, release, rate.Row, "bilateral")),

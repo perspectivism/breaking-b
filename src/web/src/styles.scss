@@ -167,9 +167,12 @@ button:not(.link, .term) {
     transform var(--motion-small) var(--motion-easing);
 }
 
-button:not(.link, .term, .primary, :disabled):hover {
-  border-color: var(--color-accent);
-  background: var(--color-highlight);
+// A touch screen keeps the last button touched "hovered", which would look like one that is on.
+@media (hover: hover) {
+  button:not(.link, .term, .primary, :disabled):hover {
+    border-color: var(--color-accent);
+    background: var(--color-highlight);
+  }
 }
 
 button:not(.link, .term, .primary, :disabled):active {
