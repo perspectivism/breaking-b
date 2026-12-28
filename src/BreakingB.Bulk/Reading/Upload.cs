@@ -39,6 +39,9 @@ public sealed record LineFields
     /// <summary>The rental month, a pricing choice entered in review (ADR 0009); never read from a file.</summary>
     public int? RentalMonth { get; init; }
 
+    /// <summary>The rule that says how many months of rent Medicare pays for the line's code; null when it is not rented by the month.</summary>
+    public string? RentalRule { get; init; }
+
     /// <summary>How many patients shared the trip, a pricing choice entered in review (ADR 0009); never read from a file.</summary>
     public int? Patients { get; init; }
 
@@ -53,7 +56,8 @@ public sealed record LineFields
 
     /// <summary>
     /// True for a critical access hospital's own service, by its revenue code (EDI-02): Medicare pays its cost, so no line
-    /// of the claim depends on it and it has no price. Read from the file; an edit keeps it.
+    /// of the claim depends on it and it has no price. False for one the equipment fee schedule pays for all the same;
+    /// null for any other line. Read from the file; an edit keeps whose service it is.
     /// </summary>
     public bool? PaidAtCost { get; init; }
 

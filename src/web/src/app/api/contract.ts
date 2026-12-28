@@ -9189,6 +9189,7 @@ export interface components {
       providerType?: null | string;
       /** Format: int32 */
       rentalMonth?: null | number | string;
+      rentalRule?: null | string;
       setting?: null | string;
       state?: null | string;
       units?: null | string;

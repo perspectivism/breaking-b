@@ -195,6 +195,11 @@ button.box {
   font-weight: 600;
 }
 
+// A minus sign stays with its amount.
+.whole {
+  white-space: nowrap;
+}
+
 // How an estimate was worked out, under its line. It takes the table's width and never widens it.
 .math-panel {
   container-type: inline-size;

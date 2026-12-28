@@ -162,7 +162,7 @@ public static class JobLines
         PricingService pricing, IReadOnlyList<ReadLine> lines, ClaimPlaces? places, bool levelOneServed, IReadOnlySet<int>? entered = null)
     {
         var professional = places is not null;
-        var checkable = lines.Where(l => l.Flag is null && l.Fields.PaidAtCost != true && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
+        var checkable = lines.Where(l => l.Flag is null && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
         var byLine = await NeedsAsync(pricing, checkable.Select(l => (l.Number, l.Fields)));
 
         // A line's location depends on its payment systems, so a line whose location changes is checked again: the
@@ -188,15 +188,23 @@ public static class JobLines
                 return (fields, LevelOneOff);
             }
 
-            if (fields.PaidAtCost == true)
+            byLine.TryGetValue(Key(line.Number), out var needs);
+            if (fields.PaidAtCost is not null)
             {
-                return (fields with { Zip = null, State = null }, null);
+                // Equipment, braces and supplies on the hospital's bill are "subject to fee schedule" (chapter 20, 110.2).
+                fields = fields with { PaidAtCost = needs?.PaymentSystems.Contains(Equipment) != true };
+                if (fields.PaidAtCost == true)
+                {
+                    return (fields with { Zip = null, State = null, RentalRule = null }, null);
+                }
             }
 
-            if (!byLine.TryGetValue(Key(line.Number), out var needs))
+            if (needs is null)
             {
                 return (fields, new LineFlag(ReasonCodes.InputInvalid, "The line could not be checked."));
             }
+
+            fields = fields with { RentalRule = needs.Required.Concat(needs.Optional).FirstOrDefault(n => n.Input == "rentalMonth")?.Rule };
 
             if (BasisFlag(fields, needs) is { } basis)
             {
@@ -237,6 +245,8 @@ public static class JobLines
         })];
     }
 
+    private const string Equipment = "dmepos";
+
     private static string Key(int line) => line.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -267,7 +277,7 @@ public static class JobLines
     public static LineFields Locate(LineFields fields, LineInputs? needs, ClaimPlaces at) =>
         needs is null || needs.PaymentSystems.Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason)
             ? fields with { Zip = null, State = at.PatientState }
-        : needs.PaymentSystems.Contains("dmepos") ? fields with { Zip = at.PatientZip, State = at.PatientState }
+        : needs.PaymentSystems.Contains(Equipment) ? fields with { Zip = at.PatientZip, State = at.PatientState }
         : needs.PaymentSystems.Contains("ambulance") ? fields with { Zip = at.PickupZip, State = null }
         : !needs.Required.Concat(needs.Optional).Any(n => n.Input == "zip") ? fields with { Zip = null, State = null }
         : fields.PlaceOfService == Home && at.ServiceAtBilling ? fields with { Zip = null, State = at.PatientState }
@@ -277,7 +287,7 @@ public static class JobLines
     private const string Home = "12";
 
     private static string Where(IReadOnlyList<string> systems, LineFields fields) =>
-        systems.Contains("dmepos") ? fields.State is null ? "the patient's state" : "the ZIP code where the patient lives"
+        systems.Contains(Equipment) ? fields.State is null ? "the patient's state" : "the ZIP code where the patient lives"
         : systems.Contains("ambulance") ? "the ZIP code of the pickup point"
         : fields.PlaceOfService == Home ? "the ZIP code of the patient's home, where the service was performed"
         : "the ZIP code where the service was performed";

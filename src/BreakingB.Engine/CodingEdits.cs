@@ -123,11 +123,10 @@ internal static class CodingEdits
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data, PricingRequest request)
     {
         // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it. Another line
-        // is seen as entered, not as the part of it one side bills. What a critical access hospital is paid its cost for is
-        // its own service, beside its clinician's with the same code, such as a visit or the two parts of a test.
+        // is seen as entered, not as the part of it one side bills.
         var billed = lines
-            .Where(l => (l.Gap is null || !Invalid.Contains(l.Gap.Code)) && !(l.Request.Setting == CriticalAccess.Setting && AtCost(l)))
-            .Select(l => (Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
+            .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
+            .Select(l => (AtCost: AtCost(l), Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         // Whether an add-on code's primary code is paid is known only once every line's own edits are.
         var pending = new List<Tested>();
@@ -137,11 +136,14 @@ internal static class CodingEdits
             {
                 var drafts = line.Drafts.Where(d => d.System.EditSettingOf(d.Line) == setting).ToList();
                 var context = drafts[0].Line;
-                // Every line on a hospital's claim is the hospital's, whichever fee schedule pays for it.
+                // Every line on a hospital's claim is the hospital's, whichever fee schedule pays for it. What a critical
+                // access hospital is paid its cost for is its own service, beside its clinician's with the same code, such
+                // as a visit or the two parts of a test, so each is seen with its own kind.
+                var atCost = AtCost(line);
                 var sameDay = billed
                     .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService
                         && (b.Settings.Count == 0 || b.Settings.Contains(setting) || setting == EditSetting.OutpatientHospital))
-                    .Where(b => SameProvider(setting, b.Context, context))
+                    .Where(b => b.AtCost == atCost && (atCost ? CriticalAccess.SameClaim(b.Context.Line, context.Line) : SameProvider(setting, b.Context, context)))
                     .Select(b => b.Context)
                     .ToList();
                 var minutes = drafts[0].System.CountsMinutes && context.Line.CountsMinutes != false;
@@ -172,8 +174,8 @@ internal static class CodingEdits
         }
     }
 
-    private static bool AtCost(EvaluatedLine line) =>
-        line.Gap?.Code == ReasonCodes.CostBased || (line.Drafts.Count > 0 && line.Drafts.All(d => d.FeeGap?.Code == ReasonCodes.CostBased));
+    private static bool AtCost(EvaluatedLine line) => line.Request.Setting == CriticalAccess.Setting
+        && (line.Gap?.Code == ReasonCodes.CostBased || (line.Drafts.Count > 0 && line.Drafts.All(d => d.FeeGap?.Code == ReasonCodes.CostBased)));
 
     // Where the line's contractor is not known and the other setting's MUE would decide its units otherwise, the check
     // says which table it took.

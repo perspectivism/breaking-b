@@ -78,8 +78,8 @@ Prosthetics, orthotics and equipment on type of bill 85x are "subject to fee sch
 - **Clinician.** A modifier above sets the practitioner, unless one was entered for the claim. Assignment is mandatory on the hospital's claim, so an entered non-assigned claim is refused.
 - **Two components.** A test entered whole is priced for its professional component; the technical one is the hospital's, paid at cost.
 - **Vaccines given** are priced as given by a clinician the hospital bills for, at the locality rate, and the estimate says so. S3 names the fee schedule rate and not the 115 percent, so none is added.
-- **Coding edits.** The hospital unit limits apply, as S4 says for type of bill 85x. The hospital code pair edits are applied too; S4 does not name this bill type for them. One practitioner's lines on the claim are counted together; the hospital's own, paid at cost, are not counted with them ([how](coding-edits.md#how-breaking-b-applies-them)).
-- **837I files.** On a type of bill 85x claim, lines under revenue codes 096x to 098x are priced, and the others are reported as paid at cost, with nothing to review ([837I files](../bulk-and-edi.md#837i-files)). No CMS Certification Number (CCN) is needed.
+- **Coding edits.** The hospital unit limits apply, as S4 says for type of bill 85x. The hospital code pair edits are applied too; S4 does not name this bill type for them. One practitioner's lines on the claim are counted together; the hospital's own, paid at cost, are counted together, not with them ([how](coding-edits.md#how-breaking-b-applies-them)).
+- **837I files.** On a type of bill 85x claim, lines under revenue codes 096x to 098x are priced as a clinician's, and equipment, braces and supplies from their fee schedule. The others are reported as paid at cost, with nothing to review ([837I files](../bulk-and-edi.md#837i-files)). No CMS Certification Number (CCN) is needed.
 
 From April 24, 2026, a clinician's emergency department visit may be billed on type of bill 85x only for a service in the hospital's emergency department (S5). That changes who may bill, not the amount, and is not checked.
 

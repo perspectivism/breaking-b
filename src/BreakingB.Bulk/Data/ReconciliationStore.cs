@@ -379,7 +379,8 @@ public static class ReconciliationStore
             SELECT c.control_number, c.file, c.claim, c.fields->>'status', (c.fields->>'charge')::numeric, (c.fields->>'paid')::date
             FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
             WHERE c.job_id = @job AND f.digest IS NOT NULL AND c.control_number IN (
-              SELECT r.control_number FROM job.remittance_claim r WHERE r.job_id = @job AND r.fields->>'status' = @reversal);
+              SELECT r.control_number FROM job.remittance_claim r JOIN job.remittance_file g ON g.job_id = r.job_id AND g.file = r.file
+              WHERE r.job_id = @job AND g.digest IS NOT NULL AND r.fields->>'status' = @reversal);
             """,
             new { job, reversal = RemittanceClaim.Reversal });
         var claims = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);

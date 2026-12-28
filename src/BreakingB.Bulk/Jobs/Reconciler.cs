@@ -14,7 +14,7 @@ namespace BreakingB.Bulk.Jobs;
 /// An adjustment as reported, with what it means only where a CMS source documents the code (RCN-03). Amounts are
 /// strings, as every amount in the API is.
 /// </summary>
-/// <param name="Meaning">Deductible, Coinsurance, Sequestration or Payment by another insurer; null for any other code, which is shown without a description.</param>
+/// <param name="Meaning">Deductible, Coinsurance, Sequestration or Less because another insurer paid first; null for any other code, which is shown without a description.</param>
 public sealed record ReportedAdjustment(string Group, string Reason, string Amount, string? Quantity, string? Meaning);
 
 /// <summary>The priced line a report row names: its place in the job and the inputs it was priced from.</summary>
@@ -252,9 +252,10 @@ internal sealed class ClaimNumbers
 
     /// <summary>
     /// Which of the remittance claims with one number stands, when Medicare took a payment back (S28: a reversed claim
-    /// negates the original, and another claim gives the corrected amounts): the one paid with or after the last
-    /// reversal, or that reversal when nothing replaced it. Null, so the match stays uncertain, when their charges
-    /// differ, as when a clinic uses one number for two claims, when a date is missing, or when several came after.
+    /// negates the original, and another claim gives the corrected amounts, whose charge can be another): the one paid
+    /// with or after the last reversal, or that reversal when nothing replaced it. Null, so the match stays uncertain,
+    /// when a payment of another charge was never taken back, as when a clinic uses one number for two claims, when a
+    /// date is missing, or when several could have replaced it.
     /// </summary>
     internal static (PaidClaim Claim, bool Corrected)? Settle(IReadOnlyList<PaidClaim> claims)
     {
@@ -263,16 +264,39 @@ internal sealed class ClaimNumbers
             return (only, false);
         }
 
-        if (claims.Any(c => c.Paid is null) || claims.Select(c => Math.Abs(c.Charge)).Distinct().Count() > 1)
+        var reversals = claims.Where(c => c.Status == RemittanceClaim.Reversal).OrderBy(c => c.Paid).ThenBy(c => c.File).ThenBy(c => c.Claim).ToList();
+        if (reversals.Count == 0 || claims.Any(c => c.Paid is null))
         {
             return null;
         }
 
-        var last = claims.Where(c => c.Status == RemittanceClaim.Reversal).OrderBy(c => c.Paid).ThenBy(c => c.File).ThenBy(c => c.Claim).Last();
-        return claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid >= last.Paid).ToList() switch
+        var last = reversals[^1];
+        var before = claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid < last.Paid).ToList();
+        var after = claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid >= last.Paid).ToList();
+        if (claims.Select(c => Math.Abs(c.Charge)).Distinct().Count() > 1)
+        {
+            // The charge tells which payments the reversals took back: one paid the same day as they were is not what
+            // replaced it, and one left standing is another claim's.
+            int Reversed(decimal charge) => reversals.Count(r => -r.Charge == charge);
+            if (before.CountBy(c => c.Charge).Any(c => c.Value > Reversed(c.Key)))
+            {
+                return null;
+            }
+
+            if (after.Count > 1)
+            {
+                after.RemoveAll(c => c.Paid == last.Paid && Reversed(c.Charge) > before.Count(b => b.Charge == c.Charge));
+                if (after.Count != 1)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return after switch
         {
             [] => (last, false),
-            [var after] => (after, true),
+            [var replaced] => (replaced, true),
             _ => null,
         };
     }
@@ -562,8 +586,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             || (line.Allowed is null && line.Adjustments.All(a => a.Group is "CO" or "PR") && Sum(line, "PR", "1") == 0 && Sum(line, "PR", "2") == 0));
 
     /// <summary>
-    /// Whether an adjustment is what another insurer paid first (S21 section 40.5.1: reason 23 conveys the primary payment
-    /// that affected Medicare's; S27 reports it with group OA).
+    /// Whether an adjustment is what another insurer's payment took off Medicare's (S21 section 40.5.1: reason 23 conveys
+    /// the primary payment that affected Medicare's; S27 reports it with group OA).
     /// </summary>
     private static bool IsAnotherInsurers(RemittanceAdjustment adjustment) => adjustment is { Group: "OA", Reason: "23", Amount: not 0 };
 
@@ -714,7 +738,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             return row with
             {
                 Status = Body(ReasonCodes.Denied),
-                Reasons = [.. reasons.Where(r => r.Reason is ReasonCodes.ChangedInAdjudication or ReasonCodes.UnitsDiffer or ReasonCodes.ClaimAdjustmentsNotAllocated)],
+                Reasons = [.. reasons.Where(r => r.Reason is ReasonCodes.ChangedInAdjudication or ReasonCodes.UnitsDiffer or ReasonCodes.ClaimAdjustmentsNotAllocated or ReasonCodes.AnotherInsurerPaidFirst)],
                 Comparisons =
                 [
                     .. local.Where(e => !KnownZero(e)).Select(e =>
@@ -910,14 +934,15 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     /// <summary>
     /// What an adjustment means, only where a CMS source documents the code (RCN-03): group PR with reason 1 or 2 is the
     /// deductible or coinsurance (S22 requirement 8297.2), reason 253 is sequestration (S23 requirement 8378.1), and group OA
-    /// with reason 23 is what another insurer paid first (S21 section 40.5.1, S27).
+    /// with reason 23 is what another insurer's payment took off Medicare's, not what that insurer paid (S21 section
+    /// 40.5.1, S27).
     /// </summary>
     internal static string? Meaning(RemittanceAdjustment adjustment) => (adjustment.Group, adjustment.Reason) switch
     {
         ("PR", "1") => "Deductible",
         ("PR", "2") => "Coinsurance",
         (_, "253") => "Sequestration",
-        ("OA", "23") => "Payment by another insurer",
+        ("OA", "23") => "Less because another insurer paid first",
         _ => null,
     };
 

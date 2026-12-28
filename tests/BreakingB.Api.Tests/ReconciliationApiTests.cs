@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using BreakingB.Bulk.Data;
+using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
 using BreakingB.Pricing;
 using Dapper;
@@ -36,14 +37,25 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
     private static IEnumerable<string> TakenBack(string claim) =>
         [.. Synthetic835.Claim(claim, -45m, -19.60m, -5m, "22"), .. Synthetic835.Line(TestWorld.Drug, -45m, -19.60m, -25m, First.Select(a => a with { Amount = -a.Amount }))];
 
+    /// <summary>The claim sent again with a cane, denied, beside the drug: 45 + 80 = 125 billed.</summary>
+    private static IEnumerable<string> Changed(string claim) => [.. Synthetic835.Claim(claim, 125m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated), .. Cane];
+
+    private static IEnumerable<string> Cane => Synthetic835.Line(TestWorld.Cane, 80m, 0m, 0m, [new("CO", "TEST1", 80m)], modifiers: "NU");
+
     /// <summary>CMS: a claim with status 22 negates the original, and another gives the corrected amounts (docs/bulk-and-edi.md, S28).</summary>
     [Fact]
     [Trait("Req", "RCN-02")]
     public async Task A_payment_taken_back_says_so_once_and_the_one_that_replaced_it_is_compared()
     {
         var client = api.As("owner-taken-back");
-        string[] names = ["TESTBACK", "TESTFIXED", "TESTLATER", "TESTPAIDTHENBACK", "TESTTWICE", "TESTSHARED"];
-        var location = await PricedJobAsync(client, names.SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(n), .. Synthetic837.Line(1, TestWorld.Drug)]));
+        string[] names = ["TESTBACK", "TESTFIXED", "TESTLATER", "TESTPAIDTHENBACK", "TESTTWICE", "TESTSHARED", "TESTUNREAD", "TESTSAMEDAY"];
+        var location = await PricedJobAsync(client,
+        [
+            .. names.SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(n), .. Synthetic837.Line(1, TestWorld.Drug)]),
+
+            // Sent again with a line added, so its charge is another.
+            Synthetic837.Claim("TESTCHANGED"), .. Synthetic837.Line(1, TestWorld.Drug), .. Synthetic837.Line(2, TestWorld.Cane, units: "1", charge: "80", modifiers: "NU"),
+        ]);
 
         // The later file is added first: the day each was paid orders them, not the order they were added in.
         await AttachAsync(client, location, Synthetic835.File(
@@ -55,12 +67,34 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
                 .. TakenBack("TESTPAIDTHENBACK"),
                 .. TakenBack("TESTTWICE"), .. Paid("TESTTWICE"), .. Paid("TESTTWICE"),
 
-                // Another claim with the same number, for another charge: neither is certain.
-                .. TakenBack("TESTSHARED"), .. Synthetic835.Claim("TESTSHARED", 80m, 0m), .. Synthetic835.Line(TestWorld.Cane, 80m, 0m, 0m, [new("CO", "TEST1", 80m)], modifiers: "NU"),
+                // Another claim with the same number and charge was never taken back: neither is certain.
+                .. TakenBack("TESTSHARED"), .. Paid("TESTSHARED"),
+
+                .. TakenBack("TESTCHANGED"), .. Changed("TESTCHANGED"),
+
+                // All on one day: the charge tells the payment taken back from the one that replaced it.
+                .. PaidFirst("TESTSAMEDAY"), .. TakenBack("TESTSAMEDAY"), .. Changed("TESTSAMEDAY"),
+
+                .. Paid("TESTUNREAD"),
             ],
             paid: "20261110"));
-        await AttachAsync(client, location, Synthetic835.File(39.20m, [.. PaidFirst("TESTFIXED"), .. PaidFirst("TESTPAIDTHENBACK")], paid: "20261010"));
+        await AttachAsync(client, location, Synthetic835.File(
+            78.40m,
+            [
+                .. PaidFirst("TESTFIXED"), .. PaidFirst("TESTPAIDTHENBACK"), .. PaidFirst("TESTCHANGED"), .. PaidFirst("TESTUNREAD"),
+                .. Synthetic835.Claim("TESTSHARED", 80m, 0m), .. Cane,
+            ],
+            paid: "20261010"));
         await AttachAsync(client, location, Synthetic835.File(23.52m, Paid("TESTLATER"), paid: "20261210"));
+
+        // A file whose reading did not finish counts for nothing, what it takes back included.
+        var job = Guid.Parse(location[(location.LastIndexOf('/') + 1)..]);
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync("INSERT INTO job.remittance_file (job_id, file, attached_at, payments, claims_read, claims_skipped) VALUES (@job, 9, now(), '[]', 1, 0)", new { job });
+            await ReconciliationStore.AddClaimsAsync(connection, job, 9, [new RemittanceClaim(1, "1", "TESTUNREAD", RemittanceClaim.Reversal, -45m, -19.60m, null, [], [], []) { Paid = new DateOnly(2026, 11, 10) }], Cancel);
+        }
+
         await api.RunJobsAsync();
         var rows = await RowsAsync(client, location);
 
@@ -80,13 +114,24 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             Assert.Equal((23.52m, 23.52m, 0m), Amounts(replaced, "Payment"));
         }
 
-        foreach (var name in (string[])["TESTTWICE", "TESTSHARED"])
+        // The same drug line, and in the claim sent again the line it added, which Medicare denied.
+        foreach (var name in (string[])["TESTCHANGED", "TESTSAMEDAY"])
+        {
+            var changed = rows.Where(r => r.GetProperty("controlNumber").GetString() == name).ToList();
+            Assert.Equal(2, changed.Count);
+            Assert.All(changed, r => Assert.Contains("payment_corrected", Reasons(r)));
+            Assert.Equal((23.52m, 23.52m, 0m), Amounts(changed.Single(r => Status(r) == "matches_estimate"), "Payment"));
+        }
+
+        Assert.Contains(rows, r => r.GetProperty("controlNumber").GetString() == "TESTCHANGED" && Status(r) == "denied");
+
+        foreach (var name in (string[])["TESTTWICE", "TESTSHARED", "TESTUNREAD"])
         {
             Assert.All(rows.Where(r => r.GetProperty("controlNumber").GetString() == name), r => Assert.Equal(("needs_review", "match_uncertain"), (Status(r), Assert.Single(Reasons(r)))));
         }
 
         // One row for each certain claim, then the uncertain ones: a priced line and every remittance line of its number.
-        Assert.Equal(4 + 4 + 3, rows.Count);
+        Assert.Equal(4 + 2 + 2 + (1 + 3) + (1 + 3) + (1 + 2), rows.Count);
     }
 
     /// <summary>What Medicare pays after another insurer is not estimated (spec, Explicit exclusions), so only the allowed amount is compared.</summary>
@@ -96,7 +141,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
     public async Task A_payment_after_another_insurers_is_not_compared_and_says_why()
     {
         var client = api.As("owner-other-insurer");
-        string[] names = ["TESTPART", "TESTWHOLE", "TESTNOTHING", "TESTCLAIMWIDE", "TESTMORE"];
+        string[] names = ["TESTPART", "TESTWHOLE", "TESTNOTHING", "TESTCLAIMWIDE", "TESTMORE", "TESTDENIED"];
         var location = await PricedJobAsync(client, names.SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(n), .. Synthetic837.Line(1, TestWorld.Drug)]));
         await AttachAsync(client, location, Synthetic835.File(
             37.92m,
@@ -106,6 +151,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
                 .. Synthetic835.Claim("TESTNOTHING", 45m, 0m, 0m, "2"), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("OA", "23", 45m)]),
                 .. Synthetic835.Claim("TESTCLAIMWIDE", 45m, 13.52m, 6m, "2", [new("OA", "23", 10m)]), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated),
                 .. Synthetic835.Claim("TESTMORE", 45m, 4.80m, 0m, "2"), .. Synthetic835.Line(TestWorld.Drug, 45m, 4.80m, 30m, [new("CO", "45", 15m), new("OA", "23", 20m), new("CO", "253", 0.20m), new("CO", "TEST1", 5m)]),
+                .. Synthetic835.Claim("TESTDENIED", 45m, 0m, 0m, "2", [new("OA", "23", 10m)]), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST1", 45m)]),
             ]));
         await api.RunJobsAsync();
         var rows = await RowsAsync(client, location);
@@ -128,7 +174,13 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var more = Row(rows, "TESTMORE");
         Assert.Equal(["another_insurer_paid_first", "adjustments_not_interpreted"], Reasons(more));
         Assert.Contains("(CO-TEST1)", more.GetProperty("reasons")[1].GetProperty("text").GetString(), StringComparison.Ordinal);
-        Assert.Contains("Payment by another insurer", Row(rows, "TESTPART").GetProperty("remittance").GetProperty("adjustments").EnumerateArray().Select(a => a.GetProperty("meaning").GetString()));
+
+        // A line Medicare denied on such a claim is denied, and says so too.
+        var denied = Row(rows, "TESTDENIED");
+        Assert.Equal(("denied", "another_insurer_paid_first"), (Status(denied), Assert.Single(Reasons(denied))));
+
+        // What the adjustment took off Medicare's payment, not what the other insurer paid.
+        Assert.Contains("Less because another insurer paid first", Row(rows, "TESTPART").GetProperty("remittance").GetProperty("adjustments").EnumerateArray().Select(a => a.GetProperty("meaning").GetString()));
     }
 
     [Fact]
@@ -837,6 +889,43 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         {
             snapshots.Use(TestWorld.Snapshot);
         }
+    }
+
+    // Chapter 20, 110.2: equipment, braces and supplies on such a hospital's bill are "subject to fee schedule", under
+    // whichever of its own revenue codes; a line that turns out to be another service of its own is paid at cost again.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-01")]
+    public async Task Equipment_on_a_critical_access_hospitals_claim_is_priced_from_its_fee_schedule()
+    {
+        var client = api.As("owner-critical-access-equipment");
+        var file = Synthetic837.File(
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"),
+            .. Synthetic837.OutpatientLine(1, TestWorld.Cane, revenue: "0274", modifiers: "NU", date: "20260501"),
+        ], version: Synthetic837.Institutional);
+        var location = (await UploadAsync(client, file)).Headers.Location!.ToString();
+        async Task<JsonElement> LineAsync() =>
+            Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims")[0].GetProperty("lines").EnumerateArray());
+
+        var read = await LineAsync();
+        Assert.Equal((false, JsonValueKind.Null), (read.GetProperty("fields").GetProperty("paidAtCost").GetBoolean(), read.GetProperty("restriction").ValueKind));
+        async Task<JsonElement> EditAsync(string code, params string[] modifiers)
+        {
+            var fields = new { code, modifiers, units = "1", dateOfService = "2026-05-01", charge = "100" };
+            var edit = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields } } } } };
+            Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).StatusCode);
+            return (await LineAsync()).GetProperty("fields");
+        }
+
+        Assert.True((await EditAsync(TestWorld.Visit)).GetProperty("paidAtCost").GetBoolean());
+        Assert.False((await EditAsync(TestWorld.Cane, "NU")).GetProperty("paidAtCost").GetBoolean());
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        var estimate = Assert.Single(line.GetProperty("requested").GetProperty("estimates").EnumerateArray());
+        Assert.Equal(("dmepos", "100.00"), (estimate.GetProperty("paymentSystem").GetString(), estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()));
     }
 
     // Said once for the job, the status prices every line, so one paid to the cent is not left to review (ADR 0070): outside a

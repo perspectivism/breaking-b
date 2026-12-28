@@ -1981,6 +1981,12 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             // The rule that asks says which months there are to choose from.
             Assert.Equal([(1, "dmepos.capped-rental"), (6, "dmepos.tens-rental")], flagged.Where(f => f.Value.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.String).Select(f => (f.Key, f.Value.GetProperty("rule").GetString()!)));
 
+            // It stays once the month is given, and is there for a month a modifier gives; a purchase has none.
+            var rules = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()
+                .ToDictionary(c => c.GetProperty("claim").GetInt32(), c => c.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("fields").GetProperty("rentalRule").GetString()).ToList());
+            Assert.Equal(["dmepos.capped-rental", null], rules[1]);
+            Assert.Equal(["dmepos.capped-rental", null], [.. rules[2], .. rules[3]]);
+
             // Both lines of claim 1 are sent back; only the first changes.
             var bed = new { line = 1, fields = (object)new { code = TestWorld.Bed, modifiers = new[] { "RR" }, units = "1", dateOfService = "2026-05-01", zip, rentalMonth = 2 } };
             var cane = new { line = 2, fields = (object)new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", zip } };

@@ -1,9 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Patience } from '../api/patience';
+import { AccountService } from '../core/account';
 import { CsvExample } from '../shared/csv-example';
 import { jobMostBytes, sizeProblem } from '../shared/field-checks';
 import { focusLater } from '../shared/focus-later';
@@ -19,9 +19,11 @@ import {
   fileKind,
   offered,
 } from './claim-files';
+import { ClaimUpload } from './claim-upload';
 import { JobsApi } from './jobs-api';
 import { jobName, stateKind, stateName } from './job-view';
 import { PaymentCheck } from './payment-check';
+import { PaymentFiles } from './payment-files';
 import { today } from '../worksheet/model';
 
 const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.';
@@ -87,10 +89,17 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             [attr.accept]="names"
             (change)="picked($event)"
           />
-          <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
+          <button
+            type="button"
+            class="primary"
+            [disabled]="sending() || checking()"
+            (click)="picker.click()"
+          >
             Choose claim file
           </button>
-          @if (!sending()) {
+          @if (checking()) {
+            <span class="hint">Your payment check is being added first</span>
+          } @else if (!sending()) {
             <span class="hint">or drop it here</span>
           }
           @if (sending()) {
@@ -101,10 +110,10 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
             }}</span>
           }
         </div>
-        @if (failure(); as text) {
+        @if (upload.failure(); as text) {
           <p role="alert">
             <app-status kind="critical">{{ text }}</app-status>
-            @if (retry()) {
+            @if (upload.retry()) {
               <button type="button" (click)="sendAgain()">Try again</button>
             }
           </p>
@@ -172,31 +181,28 @@ export class JobsPage {
   protected readonly jobs = signal<readonly Schemas['JobBody'][] | null>(null);
   protected readonly listFailed = signal(false);
   protected readonly provisional = signal(false);
-  protected readonly sending = signal(false);
+  /** What is being added goes on when this page is left, and is still here when it is opened again. */
+  protected readonly upload = inject(ClaimUpload);
+  private readonly payments = inject(PaymentFiles);
+  protected readonly sending = this.upload.sending;
+  protected readonly checking = computed(() => this.payments.sending() !== null);
   protected readonly starting = inject(Patience).starting;
   protected readonly over = signal(false);
-  protected readonly failure = signal<string | null>(null);
-  /** Whether the last upload can be sent again as it was: it stopped before the server answered. */
-  protected readonly retry = signal(false);
   private readonly check = viewChild.required(PaymentCheck);
   protected readonly when = when;
   protected readonly stateName = stateName;
   protected readonly jobName = jobName;
   protected readonly stateKind = stateKind;
 
-  // The file and key of the upload under way; a retry sends the same file with the same key (API-03).
-  private pending: {
-    file: File;
-    key: string;
-    provisional: boolean;
-  } | null = null;
-
-  /** This page was left: a file still being added goes on, and its job opens only from the list. */
-  private left = false;
-
   constructor() {
+    const state = inject(AccountService).state();
+    const person = state.kind === 'signedIn' ? state.id : null;
+    const open = (job: string) => this.router.navigate(['/jobs', job]);
+    this.upload.shown(person, open);
+    this.payments.shown(person, open);
     inject(DestroyRef).onDestroy(() => {
-      this.left = true;
+      this.upload.left();
+      this.payments.left();
     });
     void this.read();
   }
@@ -232,8 +238,7 @@ export class JobsPage {
     this.over.set(false);
     const { files, folders } = droppedFiles(event.dataTransfer);
     if (folders !== null) {
-      this.failure.set(folders);
-      this.retry.set(false);
+      this.upload.refuse(folders);
       return;
     }
     void this.start(files);
@@ -252,20 +257,20 @@ export class JobsPage {
       return;
     }
     // A file can still be dropped where the button is off.
-    if (this.sending()) {
-      this.failure.set(
-        'Your first file is still being added, so this one was not. Add it once the first one’s job opens.',
+    if (this.sending() || this.checking()) {
+      this.upload.refuse(
+        this.sending()
+          ? 'Your first file is still being added, so this one was not. Add it once the first one’s job opens.'
+          : 'Your payment check is still being added, so this file was not. Add it once the check’s job opens.',
       );
-      this.retry.set(false);
       return;
     }
-    this.failure.set(null);
-    this.retry.set(false);
+    this.upload.refuse(null);
     let kinds: FileKind[];
     try {
       kinds = await Promise.all(files.map(fileKind));
     } catch {
-      this.failure.set(
+      this.upload.refuse(
         'The file could not be read. Check that it is still there, then add it again.',
       );
       return;
@@ -275,7 +280,7 @@ export class JobsPage {
       return;
     }
     if (files.length > 1) {
-      this.failure.set(
+      this.upload.refuse(
         'Add one file at a time here. To check a payment that covers several claim files, use Check what Medicare paid.',
       );
       return;
@@ -283,66 +288,15 @@ export class JobsPage {
     // The server's limit and message (RequestLimits), before any of the file is sent.
     const large = sizeProblem(files[0], jobMostBytes, tooLarge);
     if (large) {
-      this.failure.set(large);
+      this.upload.refuse(large);
       return;
     }
-    this.pending = {
-      file: files[0],
-      key: crypto.randomUUID(),
-      provisional: this.provisional(),
-    };
-    await this.send();
+    await this.upload.add(files[0], this.provisional());
   }
 
   /** The button goes as the sending starts, so its section's heading takes the keyboard. */
   protected sendAgain(): void {
-    void this.send();
+    void this.upload.send();
     focusLater('add-file');
-  }
-
-  /** Opens the file's job, unless this page was left meanwhile: the job is in its list. */
-  private async open(job: string): Promise<void> {
-    if (!this.left) {
-      await this.router.navigate(['/jobs', job]);
-    }
-  }
-
-  async send(): Promise<void> {
-    const pending = this.pending;
-    if (!pending) {
-      return;
-    }
-    this.sending.set(true);
-    this.failure.set(null);
-    this.retry.set(false);
-    try {
-      const job = await firstValueFrom(
-        this.api.upload([pending.file], pending.provisional, pending.key),
-      );
-      this.pending = null;
-      await this.open(job.id);
-    } catch (error) {
-      const problem =
-        error instanceof HttpErrorResponse
-          ? (error.error as { detail?: unknown; job?: unknown } | null)
-          : null;
-      if (typeof problem?.job === 'string') {
-        // The file was refused: its job says why.
-        this.pending = null;
-        await this.open(problem.job);
-        return;
-      }
-      const answered = error instanceof HttpErrorResponse && error.status > 0;
-      this.retry.set(!answered || (error instanceof HttpErrorResponse && error.status >= 500));
-      this.failure.set(
-        typeof problem?.detail === 'string'
-          ? problem.detail
-          : answered
-            ? 'The file could not be added.'
-            : 'The upload stopped before it finished. Try again to send the same file.',
-      );
-    } finally {
-      this.sending.set(false);
-    }
   }
 }

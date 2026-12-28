@@ -12330,6 +12330,12 @@
             ],
             "format": "int32"
           },
+          "rentalRule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "patients": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [

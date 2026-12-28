@@ -66,16 +66,14 @@ interface EditLine {
   state: string;
   charge: string;
   rentalMonth: string;
-  /** The code the line's rental month was asked for, and the rule that asks, which gives the choices; null when it was not. */
+  /** The code that is rented by the month, and the rule that says for how many, which gives the choices; null for any other. */
   readonly asksMonth: { readonly code: string; readonly rule: string | null } | null;
-  /** Whether the line has a rental month to show: it was asked for one, or came with one. */
-  readonly hasMonth: boolean;
   patients: string;
   /** The hospital's CCN, for an 837I line (EDI-02). */
   ccn: string;
 }
 
-type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService' | 'asksMonth' | 'hasMonth'>;
+type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService' | 'asksMonth'>;
 
 /** Why a typed cell breaks the rule the server applies to it (LineShapes), with its message; null when it holds. */
 export function cellProblem(field: CellField, text: string): string | null {
@@ -449,10 +447,9 @@ export class JobPage implements OnInit {
         charge: l.fields.charge ?? '',
         rentalMonth: l.fields.rentalMonth?.toString() ?? '',
         asksMonth:
-          l.flag?.input === 'rentalMonth'
-            ? { code: l.fields.code ?? '', rule: l.flag.rule ?? null }
+          l.flag?.input === 'rentalMonth' || (l.fields.rentalRule ?? null) !== null
+            ? { code: l.fields.code ?? '', rule: l.flag?.rule ?? l.fields.rentalRule ?? null }
             : null,
-        hasMonth: l.flag?.input === 'rentalMonth' || (l.fields.rentalMonth ?? null) !== null,
         patients: l.fields.patients?.toString() ?? '',
         ccn: l.fields.ccn ?? '',
       })),
@@ -494,7 +491,7 @@ export class JobPage implements OnInit {
 
   protected type(
     line: EditLine,
-    field: keyof Omit<EditLine, 'line' | 'asksMonth' | 'hasMonth'>,
+    field: keyof Omit<EditLine, 'line' | 'asksMonth'>,
     event: Event,
   ): void {
     line[field] = (event.target as HTMLInputElement).value;
@@ -505,8 +502,8 @@ export class JobPage implements OnInit {
   }
 
   /**
-   * How to ask for a line's rental month (BULK-01); null for a line that was not asked, or has another code now: its months
-   * are not known here, and saving asks when it needs one.
+   * How to ask for a line's rental month (BULK-01); null for a line that is not rented by the month, or has another code
+   * now: its months are not known here, so none is saved, and saving asks when it needs one.
    */
   protected rental(line: EditLine): RentalMonth | null {
     const asked = line.asksMonth;
@@ -558,7 +555,7 @@ export class JobPage implements OnInit {
               zip: text(l.zip),
               state: text(l.state)?.toUpperCase() ?? null,
               charge: text(money(l.charge)),
-              rentalMonth: whole(l.rentalMonth),
+              rentalMonth: this.rental(l) ? whole(l.rentalMonth) : null,
               patients: whole(l.patients),
               ccn: text(l.ccn)?.toUpperCase() ?? null,
             },

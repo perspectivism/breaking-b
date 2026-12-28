@@ -335,7 +335,9 @@
                   </td>
                   <td role="cell" class="amount" data-label="Billed">
                     @if (first) {
-                      {{ money(r.remittance?.charge ?? r.priced?.charge) }}
+                      <span class="whole">{{
+                        money(r.remittance?.charge ?? r.priced?.charge)
+                      }}</span>
                     }
                   </td>
                   @let paid = payment(r, c);
@@ -345,9 +347,11 @@
                       <ng-container [ngTemplateOutlet]="mathLink" />
                     }
                   </td>
-                  <td role="cell" class="amount" data-label="Medicare paid">{{ paid.paid }}</td>
+                  <td role="cell" class="amount" data-label="Medicare paid">
+                    <span class="whole">{{ paid.paid }}</span>
+                  </td>
                   <td role="cell" class="amount difference" data-label="Difference">
-                    {{ paid.difference }}
+                    <span class="whole">{{ paid.difference }}</span>
                   </td>
                   <td role="cell" class="status" data-label="Result">
                     @if (first) {
@@ -372,6 +376,9 @@
                     @if (first) {
                       @for (a of r.remittance?.adjustments ?? []; track $index) {
                         <span class="adjustment">{{ adjustment(a) }}</span>
+                      }
+                      @for (a of r.remittance?.claimAdjustments ?? []; track $index) {
+                        <span class="adjustment">Whole claim: {{ adjustment(a) }}</span>
                       }
                       @if (r.remittance?.remarks?.length) {
                         <span class="hint"

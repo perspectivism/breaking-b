@@ -31,7 +31,7 @@ public static partial class ProfessionalClaims
 
     /// <summary>
     /// What the revenue codes of a clinician's service start with on a critical access hospital's claim: "096X, 097X, or
-    /// 098X" (chapter 4, section 250.2). Its other lines are the hospital's own services, paid at cost.
+    /// 098X" (chapter 4, section 250.2). Its other lines are the hospital's own services, paid at cost unless the equipment fee schedule pays for them.
     /// </summary>
     private static bool IsClinicians(string revenueCode) => revenueCode.StartsWith("096", StringComparison.Ordinal)
         || revenueCode.StartsWith("097", StringComparison.Ordinal) || revenueCode.StartsWith("098", StringComparison.Ordinal);

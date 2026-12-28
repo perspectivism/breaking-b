@@ -310,8 +310,12 @@
                                   {{ message }}
                                 </p>
                               }
-                            } @else if (choice === "rentalMonth" && !l.hasMonth) {
-                              —
+                            } @else if (choice === "rentalMonth") {
+                              @if (l.asksMonth) {
+                                <span class="hint">Asked again if the new code is rented</span>
+                              } @else {
+                                —
+                              }
                             } @else {
                               <input
                                 [attr.aria-label]="

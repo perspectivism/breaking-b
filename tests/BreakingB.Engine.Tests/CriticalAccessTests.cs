@@ -181,6 +181,13 @@ public sealed class CriticalAccessTests
         Assert.Equal(["30.00", ReasonCodes.CostBased], Allowed(limited, Service(Test, Interpretation), Service(Test, "TC")));
         Assert.Equal(["78.00", "78.00"], Allowed(limited, Service(Visit) with { Ccn = "151300" }, Service(Visit) with { Ccn = "151301" }));
         Assert.Equal(["78.00", "0.00"], Allowed(World.WithHospitalEdits(pairs: Pairs(edits: (Visit, Test, '0'))), Service(Visit), Service(Test)));
+
+        // What the hospital is paid its cost for is counted with its own lines only.
+        string[] Units(params LineRequest[] lines) =>
+            [.. PricingEngine.Standard.Price(Request([.. lines.Select((l, i) => l with { Id = $"{i + 1}" })]).With(DeductibleStatus.Met), limited).Requested!.Lines
+                .Select(l => Assert.Single(l.Estimates.Single().Checks, c => c.Rule == "common.mue").Findings.Single().Reason.Code)];
+        Assert.Equal([ReasonCodes.NoEditMatched, ReasonCodes.NoEditMatched], Units(Service(Test, "TC"), Service(Test, Interpretation)));
+        Assert.Equal([ReasonCodes.MueDayDenied, ReasonCodes.MueDayDenied], Units(Service(Test, "TC"), Service(Test, "TC")));
     }
 
     [Fact]
