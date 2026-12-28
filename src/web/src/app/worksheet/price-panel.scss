@@ -122,6 +122,10 @@ p {
   }
 }
 
+.some {
+  display: none;
+}
+
 #price {
   width: 100%;
   min-height: 3.5rem;
@@ -197,6 +201,20 @@ p {
     display: none;
   }
 
+  // Several claims beside each other, so the panel stays low.
+  .claims {
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    column-gap: var(--space-4);
+
+    .fade {
+      container-type: inline-size;
+    }
+
+    > .caption {
+      grid-column: 1 / -1;
+    }
+  }
+
   #price {
     min-height: 3rem;
     padding-inline: var(--space-3);
@@ -264,6 +282,37 @@ p {
 
   [role="alert"] {
     grid-column: 1 / -1;
+  }
+}
+
+// On a phone each of several claims takes one row, its name and its amount, over the button.
+@media (width < 40rem) {
+  .panel:has(.claims) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .claims {
+    grid-template-columns: minmax(0, 1fr);
+
+    .fade > p:first-child {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-3);
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .total {
+      margin-left: auto;
+    }
+
+    .without {
+      display: none;
+    }
+
+    .some {
+      display: block;
+    }
   }
 }
 

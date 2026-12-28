@@ -324,10 +324,10 @@ public sealed class OppsSystem : PaymentSystem
     internal static bool Invalid(LineContext line, LineRequest other) =>
         CodesFor(line, other) is { } codes && Evaluation.Invalid(other, codes, other.DateOfService, line.Data.DentalContent) is not null;
 
-    // Whether earlier rates are used and a line's code ended after their date: it is on no claim with this one, as on a date
-    // with rates, whose release has no row for it (ENG-12).
+    // Whether a line's code ended before its date: it is on no claim with this one, though the release of an earlier day, which
+    // stands in where the date has none or earlier rates are used, still has a row for it (ENG-12).
     private static bool Ended(LineContext line, LineRequest other) =>
-        line.Basis.Provisional && CodesFor(line, other)?.Check(other.Code, other.DateOfService) == CodeValidity.Ended;
+        CodesFor(line, other)?.Check(other.Code, other.DateOfService) == CodeValidity.Ended;
 
     // The code set for a line's date or, with earlier rates, the last one loaded before it, which can still say that a code
     // or modifier is not valid (ENG-12).

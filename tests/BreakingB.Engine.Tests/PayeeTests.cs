@@ -150,6 +150,49 @@ public sealed class PayeeTests
         Assert.Equal("0.00", office.Estimate(two == Test ? "2" : "1").Amounts[AmountKind.Allowed].Show());
     }
 
+    // A comprehensive service (status indicator J1) can take in the claim's therapy, so without the hospital's rates for the
+    // date neither payee is known. One whose code ended before the date is on no claim, though the newest hospital rates, from
+    // before it ended, still have it: the therapy stays the hospital's (ENG-12).
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "ENG-12")]
+    [InlineData(null, true)]
+    [InlineData("2026-07-31", true)]
+    [InlineData("2026-08-31", false)]
+    public void An_ended_code_past_the_hospitals_rates_changes_no_payee(string? last, bool hospitals)
+    {
+        var data = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([Code(Visit, last: last), Code(Therapy)], [Code("GP")]))),
+            Opps = Dataset("opps", Release(
+                new OppsRelease(new Dictionary<string, OppsRate> { [Visit] = new("J1", "5012", 100, null, 20, null, Row("rate_opps", 1)), [Therapy] = new("A", null, null, null, null, null, Row("rate_opps", 2)) }.ToFrozenDictionary()),
+                Span("2025-01-01", "2026-08-01"))),
+        };
+        var therapy = At(OppsSystem.Setting, Therapy, "1", "GP");
+        var result = last is null ? Priced(data, therapy) : Priced(data, therapy, At(OppsSystem.Setting, Visit, "2"));
+        Assert.Equal(hospitals ? [("physician-fee-schedule", Payee.Facility)] : [("opps", Payee.Facility), ("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
+    }
+
+    // A Level I code new to the newest fee schedule is on no older one: what the newest says of it is why, never that no fee
+    // schedule lists it. The code is made up.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_code_only_the_newest_fee_schedule_lists_is_refused_for_what_that_one_says()
+    {
+        var code = new string('0', 5);
+        var newest = World.Physician.Releases[0].Data;
+        var data = World with
+        {
+            Opps = Dataset("opps", Release(World.Opps.Releases[0].Data, Span("2025-01-01", "2026-07-01"))),
+            Physician = Dataset(
+                "physician-fee-schedule",
+                Release(newest, Span("2025-01-01", "2026-07-01")),
+                Release(new PhysicianRelease([(code, "", Rate(0) with { Status = "C" })], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]), Span("2026-07-01", "2026-08-01"))),
+        };
+        var offer = PricingEngine.Standard.Price(Request(At(OppsSystem.Setting, code, "1")), data).Offer!;
+        Assert.Equal(ReasonCodes.ContractorPriced, offer.Refused["1"].Code);
+    }
+
     private static (string System, Payee? Payee)[] Paid(Encounter result, string line) => [.. result.Line(line).Estimates.Select(e => (e.System, e.Payee))];
 
     private static (string System, Payee? Payee, string Allowed)[] Totals(Encounter result) =>

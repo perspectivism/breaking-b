@@ -15,7 +15,7 @@ html {
 // bottom (WS-09, WCAG 2.4.11).
 @media (width < 66rem) {
   html:has(app-price-panel) {
-    scroll-padding-bottom: 10rem;
+    scroll-padding-bottom: calc(var(--panel-height, 9rem) + 1rem);
   }
 
   // It gives way to what the code search found, which opens downwards.

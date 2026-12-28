@@ -206,6 +206,69 @@ public sealed class ReferenceDateTests
         Assert.Equal(expected, Price(Request(Line("1")), data, rates, other).Offer!.Refused["1"].Code);
     }
 
+    // A claim's lines can have different dates of service: each is looked up on the day before its own.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_line_dated_before_the_others_is_not_refused_by_data_older_than_its_own()
+    {
+        CodeSet Codes(params string[] codes) => new(codes.Select(c => Code(c)), []);
+        var data = Data() with { Codes = Dataset("hcpcs", Release(Codes(B), Half), Release(Codes(A, B), Span("2026-07-01", "2026-08-01"))) };
+        var rates = new SyntheticSystem((A, 100, Half), (B, 80, Half));
+        var offer = Price(Request(Line("1", on: On("2026-07-20")), Line("2", B)), data, rates).Offer;
+        Assert.Equal(["2 2026-06-30", "1 refused: no_reference_date"], Show(offer));
+    }
+
+    // Lines priced on two earlier days: one without an estimate holds back an amount only where it goes with that line on
+    // that line's own day.
+    [Theory]
+    [InlineData(null, true, ReasonCodes.LinkedLineUnavailable)]
+    [InlineData("ZZ", true, ReasonCodes.LinkedLineUnavailable)]
+    [InlineData(null, false, "100.00")]
+    [InlineData("ZZ", false, "100.00")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "ENG-12")]
+    public void A_refused_line_is_seen_on_the_day_of_each_line_beside_it(string? modifier, bool linked, string allowed)
+    {
+        var rates = new SyntheticSystem((A, 100, Span("2026-03-01", "2026-07-01")), (B, 80, Always), (C, 60, Span("2026-01-01", "2026-03-01")))
+        {
+            Rules = [new LinksByDay(linked ? On("2026-07-01") : On("2026-03-01"))],
+            Status = (line, draft) =>
+            {
+                if (line.Line.Code == B)
+                {
+                    draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
+                }
+
+                return line.Line.Code == B;
+            },
+        };
+        var request = Request([.. new[] { Line("1"), Line("2", B, modifiers: modifier is null ? [] : [modifier]), Line("3", C) }.Select(l => l with { Setting = OppsSystem.Setting })]);
+        var data = Data(codes: Half);
+        var offer = Price(request, data, rates).Offer!;
+        Assert.Equal([On("2026-06-30"), On("2026-02-28")], offer.Sets.Select(s => s.Date));
+        var result = Price(offer.Sets.Aggregate(request, (r, s) => r.Accept($"{s.Date:O}", [.. s.Lines])), data, rates).Provisional;
+        Assert.Equal(allowed, result.Estimate("1").Show()[1]);
+        Assert.Equal(modifier is null ? ReasonCodes.ContractorPriced : ReasonCodes.ModifierUnknownBefore, result.Line("2").Unavailable!.Code);
+    }
+
+    // Links line 1 with line 2 as the latter is by the data before a day, like therapy that is on the clinician's claim or
+    // the hospital's by what the hospital's rates say of it.
+    private sealed class LinksByDay(DateOnly until) : Adjustment
+    {
+        public override string Rule => "synthetic.half";
+
+        public override int Position => 1;
+
+        public override DateRange Dates => Always;
+
+        public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+            line.Line.Id == "1" || (line.Line.Id == "2" && line.Day < until) ? "x" : null;
+
+        public override void Apply(IReadOnlyList<Draft> linked)
+        {
+        }
+    }
+
     // The limit is 1 unit a day. A line with a modifier that is not valid is no service of that day: the other line is paid
     // with earlier rates, as it is on a date with rates. A valid second line still takes the claim over the limit.
     [Theory]

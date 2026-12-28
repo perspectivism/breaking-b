@@ -176,6 +176,39 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
     expect(row[header.indexOf('unavailable')]).toBe('No fee schedule lists the code.');
   });
 
+  it('says why a line has no estimate with earlier rates where the requested date does not', () => {
+    const without = (id: string, text: string) =>
+      ({
+        ...line,
+        id,
+        unavailable: { text },
+        estimates: [],
+      }) as unknown as Schemas['LineBodyResult'];
+    const text = exportCsv(
+      {
+        lines: [without('1', 'Rates are not loaded.'), without('2', 'Rates are not loaded.')],
+        note: '',
+        provisional: {
+          lines: [without('1', 'Set by the contractor.'), without('2', 'Rates are not loaded.')],
+          totals: [],
+          labels: [],
+        },
+      },
+      () => '',
+      '',
+    );
+    const [header, ...rows] = Papa.parse<string[]>(text, { skipEmptyLines: true }).data;
+    expect(
+      rows.map((r) => ['line', 'estimate', 'unavailable'].map((c) => r[header.indexOf(c)])),
+    ).toEqual([
+      ['1', 'requested', 'Rates are not loaded.'],
+      ['2', 'requested', 'Rates are not loaded.'],
+      ['1', 'provisional', 'Set by the contractor.'],
+    ]);
+    // Nothing was calculated, for that date or another.
+    expect(rows[2][header.indexOf('date_basis')]).toBe('');
+  });
+
   it('tells apart the settings, qualifying statuses and estimates shown side by side', () => {
     const [base] = line.estimates;
     const alternatives = (['facility', 'nonFacility'] as const).flatMap((setting) =>

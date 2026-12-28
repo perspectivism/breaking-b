@@ -133,13 +133,13 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     }
 
     /// <summary>
-    /// The day to see each refused line on beside the lines priced with earlier rates, so that the rules across lines count it
+    /// The days to see each refused line on beside the lines priced with earlier rates, so that the rules across lines count it
     /// as they do on a date with rates. One whose code or modifier is not valid is left out instead.
     /// </summary>
     /// <param name="chosen">By line, the earlier day it is priced on.</param>
-    public IReadOnlyDictionary<string, (DateOnly Day, Reason Why)> Beside(IReadOnlyList<LineRequest> claim, ReferenceOffer? offer, IReadOnlyDictionary<string, DateOnly> chosen)
+    public IReadOnlyDictionary<string, (IReadOnlyList<DateOnly> Days, Reason Why)> Beside(IReadOnlyList<LineRequest> claim, ReferenceOffer? offer, IReadOnlyDictionary<string, DateOnly> chosen)
     {
-        var beside = new Dictionary<string, (DateOnly, Reason)>();
+        var beside = new Dictionary<string, (IReadOnlyList<DateOnly>, Reason)>();
         if (offer is null || chosen.Count == 0)
         {
             return beside;
@@ -155,24 +155,31 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
             }
 
             // The day of the lines at the same place first: a hospital's packaging and edits see its whole claim on one day,
-            // which is an earlier one where its other fee schedules have newer rates. Then its own.
-            var days = claim.Where(l => chosen.ContainsKey(l.Id)).Select(l => (Same: l.Setting == line.Setting, Day: chosen[l.Id])).Where(l => l.Day <= last).ToList();
-            foreach (var day in days.OrderByDescending(d => d.Same).ThenBy(d => line.Setting == OppsSystem.Setting ? d.Day.DayNumber : -d.Day.DayNumber).Select(d => d.Day).Append(last).Distinct())
+            // which is an earlier one where its other fee schedules have newer rates. Then its own, and those of newer rates.
+            var days = claim.Where(l => chosen.ContainsKey(l.Id)).Select(l => (Same: l.Setting == line.Setting, Day: chosen[l.Id])).ToList();
+            List<DateOnly> seen =
+            [
+                .. days.Where(d => d.Day <= last).OrderByDescending(d => d.Same).ThenBy(d => line.Setting == OppsSystem.Setting ? d.Day.DayNumber : -d.Day.DayNumber).Select(d => d.Day)
+                    .Append(last).Concat(days.Select(d => d.Day)).Distinct().Where(d => WithoutEstimate(line.Id, d)),
+            ];
+            if (seen.Count > 0)
             {
-                if (!on.TryGetValue(day, out var seen))
-                {
-                    on[day] = seen = On(claim, day).ToDictionary(l => l.Request.Id);
-                }
-
-                if (!seen[line.Id].HasBase && !CodingEdits.IsInvalid(seen[line.Id].Gap))
-                {
-                    beside.Add(line.Id, (day, offer.Refused[line.Id]));
-                    break;
-                }
+                beside.Add(line.Id, (seen, offer.Refused[line.Id]));
             }
         }
 
         return beside;
+
+        // Whether the day's data has the line and gives it no amount.
+        bool WithoutEstimate(string id, DateOnly day)
+        {
+            if (!on.TryGetValue(day, out var lines))
+            {
+                on[day] = lines = On(claim, day).ToDictionary(l => l.Request.Id);
+            }
+
+            return !lines[id].HasBase && !CodingEdits.IsInvalid(lines[id].Gap);
+        }
     }
 
     /// <summary>Why a date the caller accepted can no longer be used for the lines; null when it can.</summary>
@@ -196,18 +203,23 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     {
         var found = new Dictionary<string, EvaluatedLine>();
         var valid = new Dictionary<string, EvaluatedLine>();
-        foreach (var day in Days(lines, lines.Count == 0 ? DateOnly.MinValue : lines.Max(l => l.DateOfService)))
+        foreach (var day in Days(lines, [.. lines.Select(l => l.DateOfService)]))
         {
             var seen = On(claim, day).Where(l => day < l.Request.DateOfService && lines.Any(o => o.Id == l.Request.Id)).ToList();
             foreach (var line in seen.Where(l => !CodingEdits.IsInvalid(l.Gap) && data.Codes.On(day) is not null))
             {
-                valid.TryAdd(line.Request.Id, line);
+                // The newest that says more than which rates are missing, else the newest.
+                if (!valid.TryGetValue(line.Request.Id, out var newest) || (line.Drafts.Any(d => d.Gaps.Any(g => !g.Definition.AnotherDate)) && newest.Gaps.All(g => g.Definition.AnotherDate)))
+                {
+                    valid[line.Request.Id] = line;
+                }
             }
 
             foreach (var line in seen.Where(l => l.HasBase || Refuses(l)))
             {
                 // Older data that does not have the code says nothing of a line that newer data has it for.
-                found.TryAdd(line.Request.Id, CodingEdits.IsInvalid(line.Gap) && valid.TryGetValue(line.Request.Id, out var newer) ? Refused(newer) : line);
+                // So does older data without the row of a code that a newer fee schedule lists.
+                found.TryAdd(line.Request.Id, valid.TryGetValue(line.Request.Id, out var newer) && (CodingEdits.IsInvalid(line.Gap) || (line.Gap?.Code == ReasonCodes.NoPaymentSystem && newer.Drafts.Count > 0)) ? Refused(newer) : line);
             }
 
             if (found.Count == lines.Count)
@@ -241,13 +253,13 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     private DateOnly? Find(IReadOnlyList<EvaluatedLine> set, Func<EvaluatedLine, bool> supports)
     {
         var lines = set.Select(l => l.Request).ToList();
-        return Days(lines, lines.Min(l => l.DateOfService)).Select(day => (Day: day, Lines: On(lines, day))).TakeWhile(d => !d.Lines.Any(Refuses))
+        return Days(lines, [lines.Min(l => l.DateOfService)]).Select(day => (Day: day, Lines: On(lines, day))).TakeWhile(d => !d.Lines.Any(Refuses))
             .Where(d => d.Lines.All(supports)).Select(d => (DateOnly?)d.Day).FirstOrDefault();
     }
 
-    // The last day of every stretch over which nothing changes, newest first.
-    private IEnumerable<DateOnly> Days(IReadOnlyList<LineRequest> lines, DateOnly before) =>
-        Changes(lines).Append(before).Where(day => day <= before && day > DateOnly.MinValue).Select(day => day.AddDays(-1)).Distinct().OrderDescending();
+    // The last day of every stretch over which nothing changes, and the day before each date given, newest first.
+    private IEnumerable<DateOnly> Days(IReadOnlyList<LineRequest> lines, IReadOnlyList<DateOnly> before) =>
+        Changes(lines).Concat(before).Where(day => before.Any(b => day <= b) && day > DateOnly.MinValue).Select(day => day.AddDays(-1)).Distinct().OrderDescending();
 
     /// <summary>
     /// Why the nearest data refuses a line, in words for its date of service; null where that data only has a code or modifier

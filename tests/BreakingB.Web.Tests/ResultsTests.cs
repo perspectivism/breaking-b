@@ -1430,6 +1430,78 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // Along the bottom of a narrow window the panel stays low with several claims, and what the keyboard moves to is never
+    // under it, going forward or back (WCAG 2.4.11).
+    [Theory]
+    [InlineData(1024, 768)]
+    [InlineData(768, 1024)]
+    [InlineData(375, 667)]
+    [Trait("Req", "DSN-07")]
+    [Trait("Req", "WS-09")]
+    public async Task With_three_claims_the_panel_along_the_bottom_hides_no_focused_control(int width, int height)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForThreePayees);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.SetViewportSizeAsync(width, height);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (Visit, 1), (Cane, 2), (Unpriced, 3) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.GetByLabel("Line 2 modifiers").First.FillAsync("NU ");
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+            await page.Locator("#price").ClickAsync();
+            var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
+            await Expect(panel.Locator(".fade")).ToHaveCountAsync(3);
+
+            // A phone has room for one note; the estimate names the lines.
+            await Expect(panel.GetByText("Without line 3: ")).ToBeVisibleAsync(new() { Visible = width >= 640 });
+            await Expect(panel.GetByText("Not every line is included. See below.")).ToBeVisibleAsync(new() { Visible = width < 640 });
+            var box = (await panel.BoundingBoxAsync())!;
+            Assert.True(box.Height <= height * 0.36, $"The panel is {box.Height} px high in a window of {height}.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.GetByLabel("Line 1 code").EvaluateAsync("e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8)");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"three-bottom-{width}.png") });
+            }
+
+            await page.GetByLabel("ZIP code").FocusAsync();
+            var stops = 0;
+            foreach (var key in new[] { "Tab", "Shift+Tab" })
+            {
+                for (var n = 0; n < 45; n++)
+                {
+                    await page.Keyboard.PressAsync(key);
+                    var under = await page.EvaluateAsync<string?>(
+                        """
+                        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+                          const [e, panel] = [document.activeElement, document.querySelector('app-price-panel')];
+                          if (panel.contains(e) || e === document.body) { done(null); return; }
+                          const [a, b] = [e.getBoundingClientRect(), panel.getBoundingClientRect()];
+                          const hidden = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                          done(hidden > 1 ? `${e.id || e.textContent.trim()}: ${hidden} px` : '');
+                        })))
+                        """);
+                    Assert.True(string.IsNullOrEmpty(under), $"Under the panel after {key}: {under}");
+                    stops += under is null ? 0 : 1;
+                }
+            }
+
+            Assert.True(stops > 60, $"Only {stops} controls had the focus.");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // Wherever the service was given, the panel beside the button says who pays, once for each claim: also where the place is
     // not known and makes no difference to the amount.
     [Theory]

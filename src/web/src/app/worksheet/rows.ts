@@ -329,10 +329,16 @@ export function exportCsv(
     ['provisional', result.provisional?.lines ?? []],
     ['supplied', result.supplied?.lines ?? []],
   ] as const;
+  // A line another estimate does not price is already a row of the requested one, unless it says more of why.
+  const said = new Set(result.lines.map((l) => `${l.id} ${l.unavailable?.text ?? ''}`));
   for (const [estimate, lines] of sets) {
     for (const line of lines) {
-      // A line the other estimates do not price is already a row of the requested one.
-      if (estimate !== 'requested' && line.estimates.length === 0) {
+      const why = line.unavailable?.text;
+      if (
+        estimate !== 'requested' &&
+        line.estimates.length === 0 &&
+        (!why || said.has(`${line.id} ${why}`))
+      ) {
         continue;
       }
       rows.push(...lineRows(line, estimate));
@@ -360,7 +366,7 @@ export function exportCsv(
       rows.push([
         ...base,
         ...Array<string>(11).fill(''),
-        line.dateBasis.text,
+        estimate === 'requested' ? line.dateBasis.text : '',
         line.unavailable?.text ?? '',
         // With no estimate to carry the not-covered item, the status comes from the coverage (CODE-06, DSN-06).
         [

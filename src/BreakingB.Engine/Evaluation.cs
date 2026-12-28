@@ -44,10 +44,11 @@ internal sealed record EvaluationOptions
     public IReadOnlyDictionary<string, Reason> LeftOut { get; init; } = FrozenDictionary<string, Reason>.Empty;
 
     /// <summary>
-    /// By line, the day to see it on beside the others, and why it has no estimate: the rules across lines count it as on a
-    /// date with rates, and only the reason is shown (ENG-12).
+    /// By line, the days to see it on beside the others, and why it has no estimate: the rules across lines count it as on a
+    /// date with rates, and only the reason is shown (ENG-12). A line priced on one of the days has it beside it on that day,
+    /// any other on the first.
     /// </summary>
-    public IReadOnlyDictionary<string, (DateOnly Day, Reason Why)> Beside { get; init; } = FrozenDictionary<string, (DateOnly, Reason)>.Empty;
+    public IReadOnlyDictionary<string, (IReadOnlyList<DateOnly> Days, Reason Why)> Beside { get; init; } = FrozenDictionary<string, (IReadOnlyList<DateOnly>, Reason)>.Empty;
 
     /// <summary>The lines to price with the rate supplied for them.</summary>
     public IReadOnlySet<string> Supplied { get; init; } = FrozenSet<string>.Empty;
@@ -67,26 +68,27 @@ internal sealed class Evaluation
     private readonly IReadOnlyList<LineRequest> _claim;
     private readonly IReadOnlyList<LinkedLine> _linked;
     private readonly IReadOnlyList<HeldLine> _heldOut;
+    private readonly DateOnly? _day;
 
-    private Evaluation(IReadOnlyList<PaymentSystem> systems, IReadOnlyList<LineRequest> lines, IReadOnlyList<LinkedLine> linked, IReadOnlyList<HeldLine> heldOut, Snapshot data, EvaluationOptions options)
+    private Evaluation(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions options, DateOnly? day)
     {
-        (_systems, _data, _options, _claim, _linked, _heldOut) = (systems, data, options, lines, linked, heldOut);
-        Lines = [.. lines.Select(Start)];
+        (_systems, _data, _options, _claim, _linked, _heldOut, _day) = (systems, data, options, request.Lines, request.Linked, request.HeldOut, day);
+        Lines = [.. request.Lines.Select(Start)];
     }
 
     public IReadOnlyList<EvaluatedLine> Lines { get; private set; }
 
     public static Evaluation Of(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions? options = null)
     {
-        var evaluation = new Evaluation(systems, request.Lines, request.Linked, request.HeldOut, data, options ?? EvaluationOptions.Default);
+        options ??= EvaluationOptions.Default;
 
-        // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
-        CodingEdits.Apply(evaluation.Lines, data, request);
-        var refused = evaluation.Refused();
-        foreach (var claim in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => (d.System, d.Line.ForHospital)))
+        // Lines priced on different earlier days each have the lines without an estimate beside them on their own day.
+        var days = options.ReferenceDates.Values.Distinct().ToList();
+        var evaluation = Across(systems, request, data, options, days.Count == 1 ? days[0] : null);
+        if (days.Count > 1 && (options.Beside.Count > 0 || options.LeftOut.Count > 0))
         {
-            var (system, hospital) = claim.Key;
-            Adjust([.. claim], evaluation.Encounter(system, hospital), [.. refused.Where(system.Applies).SelectMany(system.Parts).Where(l => l.ForHospital == hospital)]);
+            var on = days.ToDictionary(d => d, d => Across(systems, request, data, options, d).Lines.ToDictionary(l => l.Request.Id));
+            evaluation.Lines = [.. evaluation.Lines.Select(l => options.ReferenceDates.TryGetValue(l.Request.Id, out var day) ? on[day][l.Request.Id] : l)];
         }
 
         foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && (d.System is not PhysicianSystem || d.Line.ForHospital)))
@@ -99,6 +101,23 @@ internal sealed class Evaluation
 
         CostSharing.Apply(evaluation.Lines, request);
         evaluation.Lines = [.. evaluation.Lines.Select(evaluation.Shown)];
+        return evaluation;
+    }
+
+    // The lines with the rules across them, for the lines priced on one earlier day, or for all.
+    private static Evaluation Across(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions options, DateOnly? day)
+    {
+        var evaluation = new Evaluation(systems, request, data, options, day);
+
+        // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
+        CodingEdits.Apply(evaluation.Lines, data, request);
+        var refused = evaluation.Refused();
+        foreach (var claim in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => (d.System, d.Line.ForHospital)))
+        {
+            var (system, hospital) = claim.Key;
+            Adjust([.. claim], evaluation.Encounter(system, hospital), [.. refused.Where(system.Applies).SelectMany(system.Parts).Where(l => l.ForHospital == hospital)]);
+        }
+
         return evaluation;
     }
 
@@ -307,8 +326,8 @@ internal sealed class Evaluation
     // with priced lines leaves those without an amount rather than priced as if it were not there (ENG-11).
     private List<LineContext> Refused()
     {
-        // A line that earlier rates leave out is seen on every day the others are priced on: its own date has no rates.
-        var earlier = Lines.Where(l => l.Basis.Provisional).Select(l => l.Basis).Distinct().ToList();
+        // A line that earlier rates leave out is seen on the days the others are priced on: its own date has no rates.
+        var earlier = (_day is { } day ? [day] : _options.ReferenceDates.Values.Distinct()).Select(d => new DateBasis(d, true)).ToList();
         return [.. Lines
             .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierUnknownBefore or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
             .SelectMany(l => (_options.LeftOut.ContainsKey(l.Request.Id) && earlier.Count > 0 ? earlier : [l.Basis])
@@ -333,7 +352,7 @@ internal sealed class Evaluation
     private EvaluatedLine Start(LineRequest request)
     {
         var basis = _options.ReferenceDates.TryGetValue(request.Id, out var reference) ? new DateBasis(reference, true)
-            : _options.Beside.TryGetValue(request.Id, out var beside) ? new DateBasis(beside.Day, true)
+            : _options.Beside.TryGetValue(request.Id, out var beside) ? new DateBasis(_day is { } day && beside.Days.Contains(day) ? day : beside.Days[0], true)
             : new DateBasis(request.DateOfService, false);
         var line = new EvaluatedLine(request, basis);
         if (_options.LeftOut.TryGetValue(request.Id, out var why))

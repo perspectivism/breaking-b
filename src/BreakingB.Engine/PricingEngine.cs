@@ -305,7 +305,7 @@ public sealed class PricingEngine
         }
 
         // One refused for anything else is on the claim all the same: the others are priced as if it were seen on their day.
-        var beside = dates.Beside(request.Lines, offer, chosen).ToDictionary(b => b.Key, b => (b.Value.Day, leftOut.GetValueOrDefault(b.Key, b.Value.Why)));
+        var beside = dates.Beside(request.Lines, offer, chosen).ToDictionary(b => b.Key, b => (b.Value.Days, leftOut.GetValueOrDefault(b.Key, b.Value.Why)));
         foreach (var line in beside.Keys)
         {
             leftOut.Remove(line);

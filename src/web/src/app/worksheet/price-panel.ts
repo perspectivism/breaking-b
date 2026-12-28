@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, input, output } from '@angular/core';
 import {
   amountText,
   claimPaysNothing,
@@ -52,7 +52,12 @@ const finals = {
   styleUrl: './price-panel.scss',
   template: `
     <aside class="panel" aria-label="Claim summary">
-      <div class="figures" [class.dim]="store.markers().pending" [appKeepsHeight]="keeps()">
+      <div
+        class="figures"
+        [class.dim]="store.markers().pending"
+        [class.claims]="apart().length > 0"
+        [appKeepsHeight]="keeps()"
+      >
         <!-- The claim's total, or its range where an answer decides (WS-09). -->
         @if (claim(); as c) {
           <div class="fade">
@@ -101,7 +106,7 @@ const finals = {
               </p>
               @if (c.total; as t) {
                 @if (withoutText(t); as text) {
-                  <p class="caption">{{ text }}</p>
+                  <p class="caption without">{{ text }}</p>
                 }
                 <ng-container
                   [ngTemplateOutlet]="split"
@@ -111,7 +116,11 @@ const finals = {
             </div>
           }
           @if (onNone(); as text) {
-            <p class="caption">{{ text }}</p>
+            <p class="caption without">{{ text }}</p>
+          }
+          <!-- On a phone, in place of each claim's own: the estimate names the lines. -->
+          @if (leavesOut()) {
+            <p class="caption some">Not every line is included. See below.</p>
           }
           <p class="caption more">{{ paidSeparately }}</p>
         }
@@ -224,6 +233,22 @@ export class PricePanel {
   readonly price = output();
   readonly canceled = output();
 
+  constructor() {
+    // What the keyboard brings into view stops above the panel, however much it says (WCAG 2.4.11; styles.scss).
+    if (typeof ResizeObserver === 'function') {
+      const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+      const page = host.ownerDocument.documentElement;
+      const observer = new ResizeObserver(() => {
+        page.style.setProperty('--panel-height', `${String(host.offsetHeight)}px`);
+      });
+      observer.observe(host);
+      inject(DestroyRef).onDestroy(() => {
+        observer.disconnect();
+        page.style.removeProperty('--panel-height');
+      });
+    }
+  }
+
   protected readonly claimPaysNothing = claimPaysNothing;
   protected readonly spanText = spanText;
   protected readonly paidSeparately = paidSeparately;
@@ -274,12 +299,14 @@ export class PricePanel {
       : '';
   });
 
+  /** Whether a line is on none of several claims, or has no amount on one. */
+  protected readonly leavesOut = computed(
+    () => this.onNone() !== '' || this.apart().some((c) => c.total && withoutText(c.total)),
+  );
+
   /** Whether who pays each claim takes more height than a laptop's window has: over two claims, or with more to say of one. */
   protected readonly tall = computed(
-    () =>
-      this.apart().length > 2 ||
-      this.onNone() !== '' ||
-      this.apart().some((c) => c.total && (c.total.exceeds || withoutText(c.total))),
+    () => this.apart().length > 2 || this.leavesOut() || this.apart().some((c) => c.total?.exceeds),
   );
 
   /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */
