@@ -394,6 +394,10 @@ public sealed record LineInputs(
     ReasonBody? Unavailable,
     IReadOnlyList<DateRangeBody> AvailablePricingDates)
 {
+    /// <summary>The payment systems that take the code on the nearest date with data, when its own has none, for bulk intake to locate the line (ADR 0027).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> OtherDateSystems { get; init; } = [];
+
     /// <summary>Why no payment system has an amount for the line as entered, for bulk review to name before pricing (BULK-01).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Engine.Reason? Lacks { get; init; }

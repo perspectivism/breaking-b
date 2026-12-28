@@ -82,10 +82,12 @@ public sealed class DrugSystem : PaymentSystem
     // against the DME supplier MUEs (NCCI Policy Manual, introduction); other drugs, against the practitioner edits.
     protected override IReadOnlyList<string> OtherDatasets { get; } = ["ncci-mue-dme-supplier", "seasonal-vaccines"];
 
-    public override EditSetting? EditSettingOf(LineContext line) => IsSuppliers(line) ? Engine.EditSetting.Supplier : EditSetting;
+    // A critical access hospital's claim is held to the hospital tables (NCCI policy manual, chapter 1, V).
+    public override EditSetting? EditSettingOf(LineContext line) =>
+        IsSuppliers(line) ? Engine.EditSetting.Supplier : CriticalAccess.At(line) ? Engine.EditSetting.OutpatientHospital : EditSetting;
 
     // A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home (MLN3191598).
-    public override EditSetting? OtherEditSetting(LineContext line) => IsSuppliers(line) ? null : Engine.EditSetting.Supplier;
+    public override EditSetting? OtherEditSetting(LineContext line) => IsSuppliers(line) || CriticalAccess.At(line) ? null : Engine.EditSetting.Supplier;
 
     // From February 1, 2001, "payment for any drug or biological covered under Part B of Medicare may be made only on an
     // assignment-related basis" (chapter 17, 50). A pharmacy's fee is not for a drug.

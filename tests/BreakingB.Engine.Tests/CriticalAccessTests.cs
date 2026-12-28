@@ -131,6 +131,11 @@ public sealed class CriticalAccessTests
         };
         Assert.Equal("12.34", Estimate(Service(LabTest) with { Setting = "facility" }, data).Show()[0]);
         var test = Estimate(Service(LabTest), data).Amounts[AmountKind.FeeSchedule].Reason!;
+
+        // Two lines of a test are over the practitioner's limit of 1, and within the hospital's, which is the one that applies.
+        var limited = data.WithEdits(practitioner: Limits(false, (LabTest, 1, 2))).WithHospitalEdits(limits: Limits(false, (LabTest, 5, 2)));
+        var tests = PricingEngine.Standard.Price(Request(Service(LabTest) with { Id = "1" }, Service(LabTest) with { Id = "2" }), limited).Requested!.Lines;
+        Assert.All(tests, l => Assert.Equal(ReasonCodes.NoEditMatched, Assert.Single(l.Estimates.Single().Checks, c => c.Rule == "common.mue").Findings.Single().Reason.Code));
         Assert.Equal((ReasonCodes.CostBased, "Medicare pays a critical access hospital 101 percent of its reasonable cost for its outpatients' laboratory tests, and publishes no amount."), (test.Code, test.Text));
 
         // The hospital list says which services are a hospital's: a clinic visit (V) or a packaged one (N), not one it

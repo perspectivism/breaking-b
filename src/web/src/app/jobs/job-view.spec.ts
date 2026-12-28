@@ -384,6 +384,13 @@ describe('job view', () => {
         ]),
       ),
     ).toEqual(['rentalMonth', 'patients']);
+    // A line that is not asked for its month, such as a stimulator's, can still be given one.
+    const stimulator = { ...bed, code: 'E0720', rentalRule: 'dmepos.tens-rental' };
+    expect(
+      choices(
+        claim([{ line: 1, fields: stimulator, flag: null, original: null, restriction: null }]),
+      ),
+    ).toEqual(['rentalMonth']);
   });
 
   it('carries review choices into the worksheet unmarked [BULK-01] [WS-05]', () => {

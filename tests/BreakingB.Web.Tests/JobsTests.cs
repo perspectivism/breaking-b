@@ -1414,7 +1414,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         foreach (var width in new[] { 1280, 1920 })
         {
             await page.SetViewportSizeAsync(width, 800);
-            var edges = await rows.EvaluateAsync<int[]>("r => { const text = e => { const g = document.createRange(); g.selectNodeContents([...e.childNodes].find(n => n.nodeType === 3 && n.data.trim())); return Math.round(g.getBoundingClientRect().right); }; return [3, 4, 5, 6].map(n => new Set([...r.querySelectorAll(`tr > :nth-child(${n})`)].map(text)).size); }");
+            var edges = await rows.EvaluateAsync<int[]>("r => { const text = e => { const g = document.createRange(); g.selectNodeContents([...(e.querySelector(':scope > .whole') ?? e).childNodes].find(n => n.nodeType === 3 && n.data.trim())); return Math.round(g.getBoundingClientRect().right); }; return [3, 4, 5, 6].map(n => new Set([...r.querySelectorAll(`tr > :nth-child(${n})`)].map(text)).size); }");
             Assert.Equal([1, 1, 1, 1], edges);
         }
 

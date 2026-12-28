@@ -12334,7 +12334,8 @@
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "The rule that says how many months of rent Medicare pays for the line\u0027s code; null when it is not rented by the month. Set by Breaking B and ignored when sent."
           },
           "patients": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",

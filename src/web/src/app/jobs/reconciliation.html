@@ -375,10 +375,16 @@
                   <td role="cell" class="adjustments" data-label="Adjustments as reported">
                     @if (first) {
                       @for (a of r.remittance?.adjustments ?? []; track $index) {
-                        <span class="adjustment">{{ adjustment(a) }}</span>
+                        <span class="adjustment"
+                          ><span class="whole">{{ adjustment(a) }}</span
+                          >&ngsp;{{ a.meaning }}</span
+                        >
                       }
                       @for (a of r.remittance?.claimAdjustments ?? []; track $index) {
-                        <span class="adjustment">Whole claim: {{ adjustment(a) }}</span>
+                        <span class="adjustment"
+                          >Whole claim:&ngsp;<span class="whole">{{ adjustment(a) }}</span
+                          >&ngsp;{{ a.meaning }}</span
+                        >
                       }
                       @if (r.remittance?.remarks?.length) {
                         <span class="hint"

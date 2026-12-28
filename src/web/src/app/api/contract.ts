@@ -9189,6 +9189,7 @@ export interface components {
       providerType?: null | string;
       /** Format: int32 */
       rentalMonth?: null | number | string;
+      /** @description The rule that says how many months of rent Medicare pays for the line's code; null when it is not rented by the month. Set by Breaking B and ignored when sent. */
       rentalRule?: null | string;
       setting?: null | string;
       state?: null | string;

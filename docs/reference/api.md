@@ -7671,7 +7671,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `state` | string |  |  |
 | `charge` | string |  |  |
 | `rentalMonth` | integer |  |  |
-| `rentalRule` | string |  |  |
+| `rentalRule` | string |  | The rule that says how many months of rent Medicare pays for the line's code; null when it is not rented by the month. Set by Breaking B and ignored when sent. |
 | `patients` | integer |  |  |
 | `placeOfService` | string |  |  |
 | `setting` | string |  |  |

@@ -345,10 +345,15 @@ export function asksCcn(claim: Schemas['JobClaimBody']): boolean {
   return claim.lines.some((l) => l.fields.setting === 'outpatientHospital');
 }
 
-/** The choices a claim's review form shows: those a line is flagged for or already has, in a fixed order. */
+/** The choices a claim's review form shows: those a line is flagged for, can take or already has, in a fixed order. */
 export function choices(claim: Schemas['JobClaimBody']): Choice[] {
   return (['rentalMonth', 'patients'] as const).filter((choice) =>
-    claim.lines.some((l) => l.flag?.input === choice || (l.fields[choice] ?? null) !== null),
+    claim.lines.some(
+      (l) =>
+        l.flag?.input === choice ||
+        (l.fields[choice] ?? null) !== null ||
+        (choice === 'rentalMonth' && (l.fields.rentalRule ?? null) !== null),
+    ),
   );
 }
 

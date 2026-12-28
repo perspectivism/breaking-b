@@ -405,7 +405,7 @@ export function moneyText(value: string | number | null | undefined): string {
   return value === null || value === undefined ? '—' : dollars(String(value));
 }
 
-/** An adjustment as reported: group and reason code, amount, and a meaning only where CMS documents one (RCN-03). */
+/** An adjustment as reported: group and reason code, and amount. What it means stands beside it, only where CMS documents it (RCN-03). */
 export function adjustmentText(a: Schemas['ReportedAdjustment']): string {
-  return `${a.group}-${a.reason} ${dollars(a.amount)}` + (a.meaning ? ` ${a.meaning}` : '');
+  return `${a.group}-${a.reason} ${dollars(a.amount)}`;
 }

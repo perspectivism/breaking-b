@@ -239,7 +239,7 @@ describe('reconciliation view', () => {
     expect(rowCode(row)).toBe('J0739 JW');
     expect(row.remittance?.adjustments?.map(adjustmentText)).toEqual([
       'CO-45 $15.00',
-      'PR-2 $6.00 Coinsurance',
+      'PR-2 $6.00',
     ]);
     expect(moneyText(null)).toBe('—');
     expect(moneyText('-1.96')).toBe('−$1.96');

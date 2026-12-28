@@ -154,8 +154,13 @@ public sealed class PricingEngine
         {
             var day = before[^1].Until.AddDays(-1);
             basis = new DateBasis(day, true);
-            systems = [.. Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data, new EvaluationOptions { ReferenceDates = new Dictionary<string, DateOnly> { [line.Id] = day } })
-                .Lines[0].Drafts.Select(d => d.System).Distinct()];
+            systems = SystemsOn(line, data, day);
+        }
+        // Bulk intake asks for the same as on a date with rates: a job can be priced with earlier ones.
+        else if (!dates && evaluated.Drafts.Count == 0 && evaluated.NeedsAnotherDate && CodesDay(data, line.DateOfService) is { } listed)
+        {
+            basis = new DateBasis(listed, true);
+            systems = SystemsOn(line, data, listed);
         }
 
         var context = new LineContext(line, basis, data);
@@ -182,10 +187,23 @@ public sealed class PricingEngine
             evaluated.Gap ?? Refused(evaluated),
             available)
         {
+            OtherDateSystems = basis.Provisional ? [.. systems.Select(s => s.Id)] : [],
             Lacks = evaluated.Drafts.Count > 0 && evaluated.Drafts.All(d => d.FeeGap is not null) ? evaluated.Drafts[0].FeeGap : null,
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, parts.Select(p => p.System.EditSettingOf(p.Line)).OfType<EditSetting>(), data),
         };
+    }
+
+    private List<PaymentSystem> SystemsOn(LineRequest line, Snapshot data, DateOnly day) =>
+        [.. Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data, new EvaluationOptions { ReferenceDates = new Dictionary<string, DateOnly> { [line.Id] = day } })
+            .Lines[0].Drafts.Select(d => d.System).Distinct()];
+
+    // The last day before a date that a code set serves or, when every one is later, the first day of the first.
+    private static DateOnly? CodesDay(Snapshot data, DateOnly date)
+    {
+        var served = data.Codes.Releases.SelectMany(r => r.Serves).ToList();
+        var before = served.Where(s => s.From < date).ToList();
+        return before.Count > 0 ? before.Max(s => s.Until).AddDays(-1) : served.Count > 0 ? served.Min(s => s.From) : null;
     }
 
     // Why every payment system for the line refuses it as entered, such as for modifiers that conflict or a fraction of a
@@ -463,6 +481,9 @@ public sealed record SystemDates(string System, IReadOnlyList<string> Datasets, 
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
 public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates)
 {
+    /// <summary>The payment systems that take the code on the nearest date with data, when none is known on its own; else empty.</summary>
+    public IReadOnlyList<string> OtherDateSystems { get; init; } = [];
+
     /// <summary>Why no payment system has a fee schedule amount for the line as entered; null when one has.</summary>
     public Reason? Lacks { get; init; }
 

@@ -48,7 +48,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
     public async Task A_payment_taken_back_says_so_once_and_the_one_that_replaced_it_is_compared()
     {
         var client = api.As("owner-taken-back");
-        string[] names = ["TESTBACK", "TESTFIXED", "TESTLATER", "TESTPAIDTHENBACK", "TESTTWICE", "TESTSHARED", "TESTUNREAD", "TESTSAMEDAY"];
+        string[] names = ["TESTBACK", "TESTFIXED", "TESTLATER", "TESTPAIDTHENBACK", "TESTTWICE", "TESTSHARED", "TESTUNREAD", "TESTSAMEDAY", "TESTSTANDS", "TESTOTHERCHARGE"];
         var location = await PricedJobAsync(client,
         [
             .. names.SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(n), .. Synthetic837.Line(1, TestWorld.Drug)]),
@@ -59,7 +59,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
 
         // The later file is added first: the day each was paid orders them, not the order they were added in.
         await AttachAsync(client, location, Synthetic835.File(
-            50.96m,
+            7.84m,
             [
                 .. TakenBack("TESTBACK"),
                 .. TakenBack("TESTFIXED"), .. Paid("TESTFIXED"),
@@ -76,11 +76,18 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
                 .. PaidFirst("TESTSAMEDAY"), .. TakenBack("TESTSAMEDAY"), .. Changed("TESTSAMEDAY"),
 
                 .. Paid("TESTUNREAD"),
+
+                // One of two payments of the same charge is taken back, so the other still stands.
+                .. TakenBack("TESTSTANDS"),
+
+                // The payment taken back was for the claim sent again with another line, all in one new charge.
+                .. Synthetic835.Claim("TESTOTHERCHARGE", -125m, -23.52m, -6m, "22"), .. Synthetic835.Line(TestWorld.Cane, -125m, -23.52m, -30m, [new("CO", "45", -95m), new("PR", "2", -6m), new("CO", "253", -0.48m)], modifiers: "NU"),
             ],
             paid: "20261110"));
         await AttachAsync(client, location, Synthetic835.File(
-            78.40m,
+            121.52m,
             [
+                .. PaidFirst("TESTSTANDS"), .. Paid("TESTSTANDS"),
                 .. PaidFirst("TESTFIXED"), .. PaidFirst("TESTPAIDTHENBACK"), .. PaidFirst("TESTCHANGED"), .. PaidFirst("TESTUNREAD"),
                 .. Synthetic835.Claim("TESTSHARED", 80m, 0m), .. Cane,
             ],
@@ -125,13 +132,18 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
 
         Assert.Contains(rows, r => r.GetProperty("controlNumber").GetString() == "TESTCHANGED" && Status(r) == "denied");
 
-        foreach (var name in (string[])["TESTTWICE", "TESTSHARED", "TESTUNREAD"])
+        // No line of it answers the job's, and both sides still say it was taken back.
+        var other = rows.Where(r => r.GetProperty("controlNumber").GetString() == "TESTOTHERCHARGE").ToList();
+        Assert.Equal(2, other.Count);
+        Assert.All(other, r => Assert.Equal(("unmatched", "payment_taken_back"), (Status(r), Reasons(r)[^1])));
+
+        foreach (var name in (string[])["TESTTWICE", "TESTSHARED", "TESTUNREAD", "TESTSTANDS"])
         {
             Assert.All(rows.Where(r => r.GetProperty("controlNumber").GetString() == name), r => Assert.Equal(("needs_review", "match_uncertain"), (Status(r), Assert.Single(Reasons(r)))));
         }
 
         // One row for each certain claim, then the uncertain ones: a priced line and every remittance line of its number.
-        Assert.Equal(4 + 2 + 2 + (1 + 3) + (1 + 3) + (1 + 2), rows.Count);
+        Assert.Equal(4 + 2 + 2 + 2 + (1 + 3) + (1 + 3) + (1 + 2) + (1 + 3), rows.Count);
     }
 
     /// <summary>What Medicare pays after another insurer is not estimated (spec, Explicit exclusions), so only the allowed amount is compared.</summary>
@@ -926,6 +938,48 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
         var estimate = Assert.Single(line.GetProperty("requested").GetProperty("estimates").EnumerateArray());
         Assert.Equal(("dmepos", "100.00"), (estimate.GetProperty("paymentSystem").GetString(), estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()));
+    }
+
+    // Without a code set for its date, a cane is still the fee schedule's, so it says its rates are missing and gets the
+    // estimate with earlier ones; a visit is the hospital's own whatever the date. A code or modifier no list has is flagged.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "PS-01")]
+    public async Task A_critical_access_hospitals_line_past_the_loaded_rates_or_with_an_unknown_code_is_not_said_to_be_paid_at_cost()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        var codes = TestWorld.Snapshot.Codes;
+        snapshots.Use(TestWorld.Snapshot with { Codes = codes with { Releases = [codes.Releases[0] with { Serves = [TestWorld.Span("2026-01-01", "2026-07-01")] }] } });
+        try
+        {
+            var client = api.As("owner-critical-access-late");
+            var file = Synthetic837.File(
+            [
+                .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"),
+                .. Synthetic837.OutpatientLine(1, TestWorld.Cane, revenue: "0274", modifiers: "NU", date: "20260815"),
+                .. Synthetic837.OutpatientLine(2, TestWorld.Visit, revenue: "0510", date: "20260815"),
+                .. Synthetic837.OutpatientLine(3, "Z9999", revenue: "0274", date: "20260501"),
+                .. Synthetic837.OutpatientLine(4, TestWorld.Cane, revenue: "0274", modifiers: "ZZ", date: "20260501"),
+                .. Synthetic837.OutpatientLine(5, TestWorld.Cane, revenue: "0274", date: "20260815"),
+            ], version: Synthetic837.Institutional);
+            var location = (await UploadAsync(client, file, "?provisional=true")).Headers.Location!.ToString();
+            var read = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims")[0].GetProperty("lines").EnumerateArray().ToList();
+            Assert.Equal([false, true, false, false, false], read.Select(l => l.GetProperty("fields").GetProperty("paidAtCost").GetBoolean()));
+            Assert.Equal([null, null, "code_unknown", "modifier_unknown", "missing_input"], read.Select(l => l.GetProperty("flag") is { ValueKind: JsonValueKind.Object } flag ? flag.GetProperty("reason").GetString() : null));
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+            Assert.Equal(["provisional", "unavailable", "unavailable", "unavailable"], lines.Take(4).Select(l => l.GetProperty("status").GetString()));
+            Assert.Equal(["no_data_for_date", "cost_based", "code_unknown", "modifier_unknown"], lines.Take(4).Select(l => l.GetProperty("reason").GetProperty("reason").GetString()));
+            var estimate = Assert.Single(lines[0].GetProperty("provisional").GetProperty("estimates").EnumerateArray());
+            Assert.Equal(("dmepos", "100.00"), (estimate.GetProperty("paymentSystem").GetString(), estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
     }
 
     // Said once for the job, the status prices every line, so one paid to the cent is not left to review (ADR 0070): outside a

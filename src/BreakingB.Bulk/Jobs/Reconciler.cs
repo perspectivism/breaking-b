@@ -254,7 +254,7 @@ internal sealed class ClaimNumbers
     /// Which of the remittance claims with one number stands, when Medicare took a payment back (S28: a reversed claim
     /// negates the original, and another claim gives the corrected amounts, whose charge can be another): the one paid
     /// with or after the last reversal, or that reversal when nothing replaced it. Null, so the match stays uncertain,
-    /// when a payment of another charge was never taken back, as when a clinic uses one number for two claims, when a
+    /// when a payment before it was never taken back, as when a clinic uses one number for two claims, when a
     /// date is missing, or when several could have replaced it.
     /// </summary>
     internal static (PaidClaim Claim, bool Corrected)? Settle(IReadOnlyList<PaidClaim> claims)
@@ -273,23 +273,21 @@ internal sealed class ClaimNumbers
         var last = reversals[^1];
         var before = claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid < last.Paid).ToList();
         var after = claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid >= last.Paid).ToList();
-        if (claims.Select(c => Math.Abs(c.Charge)).Distinct().Count() > 1)
+
+        // The charge tells which payments the reversals took back: one left standing is another claim's.
+        int Reversed(decimal charge) => reversals.Count(r => -r.Charge == charge);
+        if (before.CountBy(c => c.Charge).Any(c => c.Value > Reversed(c.Key)))
         {
-            // The charge tells which payments the reversals took back: one paid the same day as they were is not what
-            // replaced it, and one left standing is another claim's.
-            int Reversed(decimal charge) => reversals.Count(r => -r.Charge == charge);
-            if (before.CountBy(c => c.Charge).Any(c => c.Value > Reversed(c.Key)))
+            return null;
+        }
+
+        // With more than one charge, it also tells a payment taken back the day it was made from what replaced it.
+        if (after.Count > 1 && claims.Select(c => Math.Abs(c.Charge)).Distinct().Count() > 1)
+        {
+            after.RemoveAll(c => c.Paid == last.Paid && Reversed(c.Charge) > before.Count(b => b.Charge == c.Charge));
+            if (after.Count != 1)
             {
                 return null;
-            }
-
-            if (after.Count > 1)
-            {
-                after.RemoveAll(c => c.Paid == last.Paid && Reversed(c.Charge) > before.Count(b => b.Charge == c.Charge));
-                if (after.Count != 1)
-                {
-                    return null;
-                }
             }
         }
 
@@ -525,8 +523,10 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             rows.Add(Remitted(stored, claim, remittance, uncertainRemittances.Contains(remittance) ? ReasonCodes.NeedsReview : ReasonCodes.Unmatched, why, lease));
         }
 
-        // Said last, after what decides each row's status.
-        return numbers.Corrected(answer) ? [.. rows.Select(r => r with { Reasons = [.. r.Reasons, Body(ReasonCodes.PaymentCorrected)] })] : rows;
+        // Said last, after what decides each row's status, on every row that does not say it already.
+        var history = claim.Status == RemittanceClaim.Reversal ? ReasonCodes.PaymentTakenBack : numbers.Corrected(answer) ? ReasonCodes.PaymentCorrected : null;
+        return history is null ? rows
+            : [.. rows.Select(r => r.Reasons.Any(o => o.Reason == history) ? r : r with { Reasons = [.. r.Reasons, Body(history)] })];
     }
 
     /// <summary>

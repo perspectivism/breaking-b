@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
@@ -88,6 +89,12 @@ public static class JobLines
         ReasonCodes.ModifiersConflict,
         ReasonCodes.VisitComplexityReplaced,
     };
+
+    /// <summary>Those that say the code or a modifier is not in the code set for the date.</summary>
+    private static readonly FrozenSet<string> Unlisted = new[]
+    {
+        ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown,
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The fields a line's inputs came from, so results and worksheets opened from them stay upload-marked (WS-05).</summary>
     public static IReadOnlyList<string> Marked(LineFields fields) =>
@@ -191,8 +198,9 @@ public static class JobLines
             byLine.TryGetValue(Key(line.Number), out var needs);
             if (fields.PaidAtCost is not null)
             {
-                // Equipment, braces and supplies on the hospital's bill are "subject to fee schedule" (chapter 20, 110.2).
-                fields = fields with { PaidAtCost = needs?.PaymentSystems.Contains(Equipment) != true };
+                // Equipment, braces and supplies on the hospital's bill are "subject to fee schedule" (chapter 20, 110.2), also
+                // when the rates for their date are not loaded. A code or modifier review must correct says nothing yet.
+                fields = fields with { PaidAtCost = !Systems(needs).Contains(Equipment) && !(needs?.Unavailable is { } unlisted && Unlisted.Contains(unlisted.Reason)) };
                 if (fields.PaidAtCost == true)
                 {
                     return (fields with { Zip = null, State = null, RentalRule = null }, null);
@@ -247,6 +255,10 @@ public static class JobLines
 
     private const string Equipment = "dmepos";
 
+    // The payment systems that take a line, from the nearest date with data when its own has none.
+    private static IReadOnlyList<string> Systems(LineInputs? needs) =>
+        needs is null ? [] : needs.PaymentSystems.Count > 0 ? needs.PaymentSystems : needs.OtherDateSystems;
+
     private static string Key(int line) => line.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -275,10 +287,10 @@ public static class JobLines
     /// locates it again, so it is never priced at a ZIP code meant for another party.
     /// </summary>
     public static LineFields Locate(LineFields fields, LineInputs? needs, ClaimPlaces at) =>
-        needs is null || needs.PaymentSystems.Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason)
+        needs is null || Systems(needs).Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason)
             ? fields with { Zip = null, State = at.PatientState }
-        : needs.PaymentSystems.Contains(Equipment) ? fields with { Zip = at.PatientZip, State = at.PatientState }
-        : needs.PaymentSystems.Contains("ambulance") ? fields with { Zip = at.PickupZip, State = null }
+        : Systems(needs).Contains(Equipment) ? fields with { Zip = at.PatientZip, State = at.PatientState }
+        : Systems(needs).Contains("ambulance") ? fields with { Zip = at.PickupZip, State = null }
         : !needs.Required.Concat(needs.Optional).Any(n => n.Input == "zip") ? fields with { Zip = null, State = null }
         : fields.PlaceOfService == Home && at.ServiceAtBilling ? fields with { Zip = null, State = at.PatientState }
         : fields with { Zip = at.ServiceZip, State = null };
