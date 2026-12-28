@@ -1580,7 +1580,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             {
                 await answer.FocusAsync();
                 await answer.SelectOptionAsync(choice);
-                await again.PressAsync("Enter");
+                // The message shows while the answer is still being sent; the job is queued only once the server has it.
+                await page.RunAndWaitForResponseAsync(() => again.PressAsync("Enter"), r => r.Request.Method == "PATCH" && r.Ok);
                 await Expect(pricing).ToBeVisibleAsync();
                 await Expect(matches).ToHaveCountAsync(0);
                 await web.RunJobsAsync();
