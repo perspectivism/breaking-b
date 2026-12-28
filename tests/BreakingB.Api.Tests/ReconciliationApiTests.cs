@@ -897,7 +897,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
     public async Task A_job_says_whether_any_line_depends_on_the_qualifying_status(string? asked, string? units, bool depends)
     {
         var snapshots = api.Services.GetRequiredService<Snapshots>();
-        snapshots.Use(TestWorld.ForQualifyingStatus);
+        snapshots.Use(TestWorld.ForQualifyingStatusWithLimit);
         try
         {
             var client = api.As("owner-reconcile-depends");

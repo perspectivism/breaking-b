@@ -297,7 +297,6 @@ public static class TestWorld
     public static readonly Snapshot ForQualifyingStatus = Snapshot with
     {
         Bundle = 4,
-        PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(new Dictionary<string, UnitLimit> { [PhysicianService] = new(5, 1, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
         Policy = new Policy([.. Snapshot.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name is Policy.CriticalAccessShare or "pfs-practitioner-npp")]),
         Codes = Dataset("hcpcs", new CodeSet(
             [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(PhysicianService, pricing: "11")],
@@ -311,6 +310,12 @@ public static class TestWorld
             })],
             [(PhysicianService, string.Empty, new QpRate(31, new OppsValues(0, 0, 0), Row("rate_pfs_qp", 1)))],
             [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))]), Always),
+    };
+
+    /// <summary><see cref="ForQualifyingStatus"/> where a line of more than 5 units of its service is denied.</summary>
+    public static readonly Snapshot ForQualifyingStatusWithLimit = ForQualifyingStatus with
+    {
+        PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(new Dictionary<string, UnitLimit> { [PhysicianService] = new(5, 1, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
     };
 
     /// <summary>

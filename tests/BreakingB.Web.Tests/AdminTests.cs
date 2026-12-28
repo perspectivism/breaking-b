@@ -1538,7 +1538,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             var typed = page.GetByLabel("Use for Unusual services");
             await typed.FillAsync("QX");
             await page.OpenRowAsync("Where CPT codes show");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync();
+            // Saving reads the lists again: a read still under way when the license ends would take them off the page.
+            await page.RunAndWaitForResponseAsync(
+                () => page.GetByRole(AriaRole.Button, new() { Name = "Save places" }).ClickAsync(),
+                "**/api/v1/admin/cpt/payment-modifiers");
             await Expect(page.GetByText("Places saved.", new() { Exact = false })).ToBeVisibleAsync();
             await Expect(typed).ToHaveValueAsync("QX");
 
