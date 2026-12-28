@@ -1201,8 +1201,8 @@ public sealed class PhysicianTests
     [Trait("Req", "ENG-03")]
     [Trait("Req", "PS-05")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
-    // A global-only code (indicator 4) counts as its professional-only and technical-only codes (CR 7848), which CMS's file
-    // does not link to it; a global row with no TC row cannot be split either. Neither is reduced on a guess, and the other
+    // A global-only code (indicator 4) counts as its professional-only and technical-only codes (CR 7848), here with none
+    // beside it in the file; a global row with no TC row cannot be split either. Neither is reduced on a guess, and the other
     // lines of the family, whose rank depends on it, are not either; the fee schedule amounts stand.
     [InlineData(CardiovascularGlobalOnly)]
     [InlineData(CardiovascularUnsplit)]
@@ -1220,6 +1220,48 @@ public sealed class PhysicianTests
         var professional = Price(Request(Imaged(code, "1"), Imaged(CardiovascularProfessional, "2"))).Requested!.Lines[1].Estimates[0];
         Assert.Equal("12.00", professional.Amounts[AmountKind.Allowed].Show());
         Assert.Equal(CheckStatus.Checked, Assert.Single(professional.Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status);
+    }
+
+    // CR 7848 (Transmittal 1149, 2012-11-06), "Sample Cardiovascular Payment Reduction": tests billed whole at $504.00 and
+    // $213.00, with technical components of $427.00 and $148.00, pay $142 + $427 + (.75 x $148) = $680.00 of $717.00. Here
+    // each is a code of its own (PC/TC indicator 4), split as requirement 7848.13 says into its professional and technical
+    // codes, which CMS's file lists right after it and which add up to it (RVU27A.pdf, attachment A). Synthetic rows whose
+    // relative values are the example's dollars, at a factor of 1.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    [InlineData(148, 0, "504.00", "176.00")]
+    [InlineData(147, 0, ReasonCodes.NotImplementedInRelease, ReasonCodes.NotImplementedInRelease)] // Its codes do not add up to it.
+    [InlineData(100, 48, ReasonCodes.NotImplementedInRelease, ReasonCodes.NotImplementedInRelease)] // Two technical codes: CMS does not say how the test ranks.
+    public void A_test_billed_whole_by_its_own_code_is_split_into_the_codes_listed_after_it(int technical, int second, string first, string other)
+    {
+        static PhysicianRate Listed(int row, decimal work, decimal practice, string pctc) =>
+            Rate("A", work, practice, practice, 0, pctc: pctc, multiple: "6") with { ConversionFactor = 1, Row = Row("rate_pfs", row) };
+        List<(string, string, PhysicianRate)> rates =
+        [
+            (CardiovascularGlobalOnly, "", Listed(1, 77, 427, "4")),
+            (CardiovascularTechnical, "", Listed(2, 0, 427, "3")),
+            (CardiovascularProfessional, "", Listed(3, 77, 0, "2")),
+            (Cardiovascular, "", Listed(4, 65, 148, "4")),
+            (CardiovascularLarge, "", Listed(5, 0, technical, "3")),
+        ];
+        if (second > 0)
+        {
+            rates.Add((CardiovascularUnsplit, "", Listed(6, 0, second, "3")));
+        }
+
+        rates.Add((Ophthalmology, "", Listed(7, 65, 0, "2")));
+        var world = World with { Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(rates, [], Indices))) };
+        var encounter = Price(Request(Imaged(CardiovascularGlobalOnly, "1"), Imaged(Cardiovascular, "2")), world).Requested!;
+        Assert.Equal([first, other], encounter.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // Alone, a test billed whole has nothing to rank against.
+        Assert.Equal("213.00", Price(Request(Imaged(Cardiovascular, "1")), world).Requested!.Lines[0].Estimates[0].Amounts[AmountKind.Allowed].Show());
+
+        // On an earlier claim that day it ranks by its technical code: 427.00 there keeps this line's at 75 percent.
+        var linked = new LinkedLine(3, 1, CardiovascularGlobalOnly, Day, 1);
+        var later = Price(Request(Imaged(CardiovascularTechnical, "1")) with { Linked = [linked] }, world).Requested!.Lines[0].Estimates[0];
+        Assert.Equal("320.25", later.Amounts[AmountKind.Allowed].Show());
     }
 
     // T1149, 7848.5: the cardiovascular and ophthalmology reductions apply to separate claims for the same beneficiary,

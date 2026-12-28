@@ -244,7 +244,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
 
             // Provisional estimates only when the owner asked for them (ENG-12), from the dates pricing offers.
             var offer = outcome.Result?.Offer ?? outcome.Unpriced?.Offer;
-            if (lease.Provisional && offer is not null)
+            if (lease.SaysWhyLeftOut && offer is not null)
             {
                 // Why a line gets none, unless it is only that no earlier day has rates.
                 foreach (var line in offer.Refused.Where(r => r.Reason != ReasonCodes.NoReferenceDate))

@@ -91,6 +91,7 @@ public sealed class PhysicianRelease(
 
     private FrozenSet<string>? _codes;
     private FrozenDictionary<string, string>? _professional;
+    private FrozenDictionary<string, (string Code, PhysicianRate Rate)>? _technical;
 
     /// <summary>Every code with a row, with any modifier.</summary>
     public FrozenSet<string> Codes => _codes ??= _rates.Keys.Select(k => k.Item1).ToFrozenSet();
@@ -106,6 +107,45 @@ public sealed class PhysicianRelease(
         (_professional ??= _rates.Where(r => r.Key.Item2 is not ("" or PhysicianSystem.TechnicalComponent) && r.Value.Pctc == "1")
             .GroupBy(r => r.Key.Item1, r => r.Key.Item2).Where(g => g.Count() == 1).ToFrozenDictionary(g => g.Key, g => g.Single()))
         .GetValueOrDefault(code);
+
+    /// <summary>
+    /// The technical-only code (PC/TC indicator 3) of a test billed whole by a code of its own (indicator 4), when it has
+    /// exactly one. The file does not name it, but lists a test's component codes right after it, and "the total RVUs for
+    /// global procedure only codes equals the sum of the total RVUs for the professional and technical components only
+    /// codes combined" (RVU27A.pdf): so it is taken from the codes that follow only when each of their relative values
+    /// adds up to the test's. Null when they do not, or when the test has several technical codes.
+    /// </summary>
+    public (string Code, PhysicianRate Rate)? TechnicalOnly(string code) =>
+        (_technical ??= Split().ToFrozenDictionary(t => t.Whole, t => t.Technical)).TryGetValue(code, out var technical) ? technical : null;
+
+    private IEnumerable<(string Whole, (string Code, PhysicianRate Rate) Technical)> Split()
+    {
+        var rows = _rates.Where(r => r.Key.Item2.Length == 0).Select(r => (Code: r.Key.Item1, Rate: r.Value)).OrderBy(r => r.Rate.Row.Number).ToList();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var (code, whole) = rows[i];
+            // Rows without values, which the contractor prices, would add up to anything.
+            if (whole.Pctc != "4" || whole.ContractorPriced)
+            {
+                continue;
+            }
+
+            var parts = rows.Skip(i + 1).TakeWhile(r => r.Rate.Pctc is "2" or "3" && r.Rate.Row.File == whole.Row.File && r.Rate.Row.Number > whole.Row.Number).ToList();
+            var count = Enumerable.Range(2, Math.Max(parts.Count - 1, 0)).FirstOrDefault(n => AddUp(whole, parts.Take(n)));
+            var technical = parts.Take(count).Where(p => p.Rate.Pctc == "3").ToList();
+            if (technical.Count == 1)
+            {
+                yield return (code, technical[0]);
+            }
+        }
+
+        static bool AddUp(PhysicianRate whole, IEnumerable<(string Code, PhysicianRate Rate)> parts)
+        {
+            var rates = parts.Select(p => p.Rate).ToList();
+            return rates.Sum(r => r.Work) == whole.Work && rates.Sum(r => r.PeNonfacility) == whole.PeNonfacility
+                && rates.Sum(r => r.PeFacility) == whole.PeFacility && rates.Sum(r => r.Malpractice) == whole.Malpractice;
+        }
+    }
 
     public QpRate? Qualifying(string code, string modifier = "") => _qualifying.GetValueOrDefault((code, modifier));
 

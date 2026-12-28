@@ -239,7 +239,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       clinician are each paid, under the claim they are on (PS-04). -->
     <div [class.columns]="beside()">
       @for (claim of claims(); track claim.key) {
-        <div class="on-claim">
+        <div class="on-claim" [class.level]="beside()">
           @if (apart()) {
             <app-claim-lines
               [claim]="claim"

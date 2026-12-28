@@ -1,8 +1,21 @@
-import { distinctNames, droppedFiles, fileKind, namedProblem, sameBytes } from './claim-files';
+import {
+  distinctNames,
+  droppedFiles,
+  fileKind,
+  namedProblem,
+  performanceYears,
+  sameBytes,
+} from './claim-files';
 
 const header = (version: string) => `ISA*00*~GS*HC*A*B*20261210*1200*1*X*${version}~`;
 
 describe('claim files', () => {
+  it('names the performance year for services of last year and this one [ADJ-10]', () => {
+    expect(performanceYears(2026)).toBe('2024 for 2026');
+    expect(performanceYears(2027)).toBe('2024 for 2026, 2025 for 2027');
+    expect(performanceYears(2028)).toBe('2025 for 2027, 2026 for 2028');
+  });
+
   it('takes the files let go on a box and names a folder among them [BULK-01]', () => {
     const item = (name: string, isDirectory: boolean) => ({
       kind: 'file',

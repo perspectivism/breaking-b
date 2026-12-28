@@ -23,8 +23,14 @@ public sealed record ReconciliationLease(Guid Job, Guid Run, int Number, long? B
     /// <summary>The number of the first claim of each claim file after the first; null for a job of one file.</summary>
     public int[]? ClaimFiles { get; init; }
 
-    /// <summary>The job lease shape the claim pricer takes; a reconciliation never prices provisional estimates.</summary>
-    public Lease AsJobLease() => new(Job, Number, BundleId, false, QpStatus, Expires);
+    /// <summary>Whether the job was asked for estimates with earlier rates, so its results say why a line gets none.</summary>
+    public bool EarlierRates { get; init; }
+
+    /// <summary>
+    /// The job lease shape the claim pricer takes; a reconciliation never prices provisional estimates, but gives the same
+    /// reason for a line without an estimate as the job's results.
+    /// </summary>
+    public Lease AsJobLease() => new(Job, Number, BundleId, false, QpStatus, Expires) { SaysWhyLeftOut = EarlierRates };
 }
 
 /// <summary>A stored remittance claim: where it is, and its fields or why it was skipped.</summary>
@@ -288,7 +294,8 @@ public static class ReconciliationStore
         if (lease is not null)
         {
             await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @Job", new { lease.Job }, transaction);
-            lease = lease with { ClaimFiles = await connection.ExecuteScalarAsync<int[]?>("SELECT claim_files FROM job.job WHERE id = @Job", new { lease.Job }, transaction) };
+            var (files, earlier) = await connection.QuerySingleAsync<(int[]? Files, bool Earlier)>("SELECT claim_files, provisional FROM job.job WHERE id = @Job", new { lease.Job }, transaction);
+            lease = lease with { ClaimFiles = files, EarlierRates = earlier };
         }
 
         await transaction.CommitAsync();

@@ -297,4 +297,5 @@ public static class ReasonCodes
     public const string ZipNeedsPlusFour = "zip_needs_plus_four";
     public const string ZipPlusFourUnknown = "zip_plus_four_unknown";
     public const string ZipUnknown = "zip_unknown";
+    public const string ZipUnknownBefore = "zip_unknown_before";
 }

@@ -10,6 +10,7 @@ import {
   leftBox,
   offered,
   paymentNames,
+  performanceYears,
   qualifyingChoices,
 } from './claim-files';
 import { ClaimUpload } from './claim-upload';
@@ -93,7 +94,7 @@ import { type Chosen, PaymentFiles } from './payment-files';
               rel="noopener noreferrer"
               target="_blank"
               >Look up an NPI on CMS’s site</a
-            >, for the performance year two years before the service: 2024 for 2026.
+            >, for the performance year two years before the service: {{ years }}.
           </p>
           <select
             aria-labelledby="check-qp"
@@ -164,6 +165,7 @@ export class PaymentCheck {
   /** The claim file of the box beside it, added first: a job opens when each is in. */
   protected readonly other = inject(ClaimUpload).sending;
   protected readonly qualifying = qualifyingChoices;
+  protected readonly years = performanceYears();
   protected readonly over = signal(false);
   protected readonly sending = this.check.sending;
   protected readonly starting = inject(Patience).starting;

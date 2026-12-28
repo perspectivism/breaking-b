@@ -94,6 +94,13 @@ p {
   margin-top: var(--space-2);
 }
 
+// One claim ends before the next begins.
+@media (width >= 60rem) {
+  .fade + .fade {
+    margin-top: var(--space-4);
+  }
+}
+
 #price {
   width: 100%;
   min-height: 3.5rem;

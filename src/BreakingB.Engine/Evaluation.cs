@@ -292,10 +292,14 @@ internal sealed class Evaluation
 
     // Lines refused for a modifier that is not valid on the date: still billed with their code, so a rule that links one
     // with priced lines leaves those without an amount rather than priced as if it were not there (ENG-11).
-    private List<LineContext> Refused() =>
-        [.. Lines
-            .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
-            .Select(l => new LineContext(l.Request, l.Basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut })];
+    private List<LineContext> Refused()
+    {
+        // A line that earlier rates leave out is seen on the day the others are priced on: its own date has no rates.
+        var earlier = Lines.Where(l => l.Basis.Provisional).MaxBy(l => l.Basis.Day)?.Basis;
+        return [.. Lines
+            .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierUnknownBefore or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
+            .Select(l => new LineContext(l.Request, _options.LeftOut.ContainsKey(l.Request.Id) ? earlier ?? l.Basis : l.Basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut })];
+    }
 
     // Every line one payment system prices, once each, that no coding edit denies. What it pays a hospital and what it pays
     // the clinician are on two claims, whose rules never see each other's lines (PS-04).

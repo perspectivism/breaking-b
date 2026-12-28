@@ -932,6 +932,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
             await page.Locator("#price").ClickAsync();
 
+            // The deductible is not known, so who pays is not one amount: the panel has the totals alone.
             var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
             await Expect(panel).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Hospital’s claim\s*\$180\.00\s*Clinician’s claim\s*\$60\.00"));
             var hospital = page.GetByRole(AriaRole.Region, new() { Name = "Hospital’s claim" });
@@ -1304,6 +1305,127 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // The hospital's claim has two lines and the clinician's one. Side by side their lists are as high as each other, so what
+    // is under them starts level; on a phone each keeps its own height. The panel says who pays each claim, as its card does.
+    [Theory]
+    [InlineData(320, ColorScheme.Light)]
+    [InlineData(375, ColorScheme.Dark)]
+    [InlineData(768, ColorScheme.Light)]
+    [InlineData(1280, ColorScheme.Light)]
+    [InlineData(1280, ColorScheme.Dark)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-09")]
+    [Trait("Req", "RESP-02")]
+    public async Task Two_claims_side_by_side_start_level_and_the_panel_says_who_pays_each(int width, ColorScheme scheme)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync(width, scheme);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (Visit, 1), (TestWorld.OutpatientDrug, 2) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+            await page.Locator("#price").ClickAsync();
+
+            var results = page.Locator("app-estimate-set");
+            var shares = page.Locator("app-claim-totals dl");
+            await Expect(shares).ToHaveCountAsync(2);
+            var split = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" }).Locator("dl");
+            await Expect(split).ToHaveCountAsync(2);
+            for (var claim = 0; claim < 2; claim++)
+            {
+                foreach (var name in new[] { "Medicare pays", "Federal cut", "Patient pays" })
+                {
+                    var paid = await shares.Nth(claim).Locator("div").Filter(new() { HasText = name }).Locator("dd").InnerTextAsync();
+                    Assert.Contains("$", paid, StringComparison.Ordinal);
+                    await Expect(split.Nth(claim).Locator("div").Filter(new() { HasText = name }).Locator("dd")).ToHaveTextAsync(paid);
+                }
+            }
+
+            // Along the bottom of a narrow window the panel keeps to the two totals.
+            await Expect(split.First).ToBeVisibleAsync(new() { Visible = width >= 960 });
+
+            var lists = results.Locator("app-claim-lines");
+            var (first, second) = ((await lists.Nth(0).BoundingBoxAsync())!, (await lists.Nth(1).BoundingBoxAsync())!);
+            var under = results.Locator(".on-claim .group");
+            await Expect(under).ToHaveCountAsync(2);
+            var (left, right) = ((await under.Nth(0).BoundingBoxAsync())!, (await under.Nth(1).BoundingBoxAsync())!);
+            if (width >= 1280)
+            {
+                Assert.Equal(first.Y, second.Y, 1f);
+                Assert.Equal(first.Height, second.Height, 1f);
+                Assert.Equal(left.Y, right.Y, 1f);
+                Assert.True(first.X < second.X);
+            }
+            else
+            {
+                Assert.True(second.Height < first.Height, "The shorter list keeps its own height.");
+            }
+
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"level-{width}-{scheme}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Wherever the service was given, the panel beside the button says who pays, once for each claim: also where the place is
+    // not known and makes no difference to the amount.
+    [Theory]
+    [InlineData("nonFacility", 1)]
+    [InlineData("facility", 1)]
+    [InlineData("asc", 2)]
+    [InlineData("outpatientHospital", 2)]
+    [InlineData("criticalAccessHospital", 1)]
+    [InlineData("", 1)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-09")]
+    public async Task The_panel_says_who_pays_at_every_place_of_service(string setting, int claims)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(setting == "asc" ? TestWorld.ForSurgeryCenters with { Physician = TestWorld.ForPayees.Physician } : TestWorld.ForPayees);
+        try
+        {
+            var page = await OpenAsync(1280);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(Visit);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.Locator("#setting").SelectOptionAsync(setting);
+            if (setting == "outpatientHospital")
+            {
+                await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            }
+
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-claim-totals section").First).ToBeVisibleAsync();
+            var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
+            await Expect(panel.Locator("dl")).ToHaveCountAsync(claims);
+            await Expect(panel.GetByText("Patient pays")).ToHaveCountAsync(claims);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"place-{setting}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // The hospital's claim comes to more than the patient's whole deductible, which was not entered: only its lines depend on
     // it. The clinician's claim has one amount each for Medicare and the patient, and says nothing of two cases.
     [Fact]
@@ -1335,6 +1457,12 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(clinician).ToContainTextAsync("$94.08");
             await Expect(clinician).ToContainTextAsync("$24.00");
             await Expect(clinician).Not.ToContainTextAsync("deductible");
+
+            // Beside the button too: who pays the clinician's claim is certain, who pays the hospital's is not.
+            var split = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" }).Locator("dl");
+            await Expect(split).ToHaveCountAsync(1);
+            await Expect(split).ToContainTextAsync("$94.08");
+            await Expect(split).ToContainTextAsync("$24.00");
             var claims = page.Locator("app-estimate-set .on-claim");
             await Expect(claims.Nth(0)).ToContainTextAsync("If none of the deductible is paid");
             await Expect(claims.Nth(1)).ToContainTextAsync("Assumes Medicare applies the deductible to the hospital's claim before anyone else's.");

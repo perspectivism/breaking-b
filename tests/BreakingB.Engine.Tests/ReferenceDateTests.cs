@@ -159,6 +159,48 @@ public sealed class ReferenceDateTests
         Assert.Equal("TEST-9999 is not in the code set for 2026-06-30, the latest one loaded before the date of service.", offer.Refused["2"].Text);
     }
 
+    // A ZIP code's file is looked up on the last loaded day too, which is not the claim's date.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_ZIP_code_the_nearest_file_does_not_list_is_said_in_words_for_the_date_of_service()
+    {
+        var rates = new SyntheticSystem((A, 100, Half))
+        {
+            Status = (line, draft) =>
+            {
+                if (line.Day < On("2026-07-01"))
+                {
+                    draft.Unavailable(new Reason(ReasonCodes.ZipUnknown, ("zip", "00099"), ("date", $"{line.Day:O}"), ("field", "zip")));
+                }
+
+                return line.Day < On("2026-07-01");
+            },
+        };
+        var refused = Price(Request(Line("1")), Data(), rates).Offer!.Refused["1"];
+        Assert.Equal("CMS's ZIP code file for 2026-06-30, the latest one loaded before the date of service, does not list 00099.", refused.Text);
+    }
+
+    // The limit is 1 unit a day. A line with a modifier that is not valid is no service of that day: the other line is paid
+    // with earlier rates, as it is on a date with rates. A valid second line still takes the claim over the limit.
+    [Theory]
+    [InlineData("2026-08-10", "ZZ", "100.00", ReasonCodes.ModifierUnknownBefore)]
+    [InlineData("2026-06-30", "ZZ", "100.00", ReasonCodes.ModifierUnknown)]
+    [InlineData("2026-08-10", null, "0.00", null)]
+    [InlineData("2026-06-30", null, "0.00", null)]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "ENG-03")]
+    public void A_line_earlier_rates_leave_out_as_not_valid_counts_in_no_edit_of_the_others(string day, string? modifier, string allowed, string? why)
+    {
+        var rates = new SyntheticSystem((A, 100, Half)) { Edits = EditSetting.Practitioner };
+        var data = Data(codes: Half).WithEdits(Pairs(), Limits(limits: (A, 1, 2)), Limits(), AddOns());
+        var other = Line("2", on: On(day));
+        var request = Request(Line("1", on: On(day)), modifier is null ? other : other with { Modifiers = [modifier] });
+        var requested = Price(request, data, rates);
+        var result = requested.Offer is { } offer ? Price(offer.Sets.Aggregate(request, (r, s) => r.Accept($"{s.Date:O}", [.. s.Lines])), data, rates).Provisional : requested.Requested;
+        Assert.Equal(allowed, result.Estimate("1").Show()[1]);
+        Assert.Equal(why, result.Line("2").Unavailable?.Code);
+    }
+
     [Fact]
     [Trait("Req", "ENG-12")]
     public void Refused_when_the_contractor_prices_it()

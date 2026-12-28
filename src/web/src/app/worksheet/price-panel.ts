@@ -75,40 +75,36 @@ const finals = {
               <p class="caption">{{ text }}</p>
             }
             <!-- Single amounts only: ranges make the panel too tall, and the estimate shows them at its top. -->
-            @if (!c.choice && !c.deductible && c.split.length > 0) {
-              <dl class="split more">
-                @for (part of c.split; track part.name) {
-                  <div>
-                    <dt>{{ part.name }}</dt>
-                    <dd>{{ spanText(part) }}</dd>
-                  </div>
-                }
-              </dl>
-              @if (c.exceeds) {
-                <p class="caption more">{{ moreText(c) }}</p>
-              }
-            }
+            <ng-container [ngTemplateOutlet]="split" [ngTemplateOutletContext]="{ $implicit: c }" />
           </div>
         }
         <!-- The hospital's claim beside the clinician's, each with its own total (PS-04). -->
         @if (apart().length > 0) {
           @for (c of apart(); track c.key) {
-            <p class="fade">
-              <span class="caption">{{ c.name }}</span>
-              <span
-                class="total small"
-                [style.--all]="c.total ? spanText(c.total.allowed).length : null"
-              >
-                @if (c.total; as t) {
-                  <ng-container
-                    [ngTemplateOutlet]="amount"
-                    [ngTemplateOutletContext]="{ $implicit: t.allowed }"
-                  />
-                } @else {
-                  {{ claimPaysNothing(c) ? 'Medicare pays nothing' : 'No total yet' }}
-                }
-              </span>
-            </p>
+            <div class="fade">
+              <p>
+                <span class="caption">{{ c.name }}</span>
+                <span
+                  class="total small"
+                  [style.--all]="c.total ? spanText(c.total.allowed).length : null"
+                >
+                  @if (c.total; as t) {
+                    <ng-container
+                      [ngTemplateOutlet]="amount"
+                      [ngTemplateOutletContext]="{ $implicit: t.allowed }"
+                    />
+                  } @else {
+                    {{ claimPaysNothing(c) ? 'Medicare pays nothing' : 'No total yet' }}
+                  }
+                </span>
+              </p>
+              @if (c.total; as t) {
+                <ng-container
+                  [ngTemplateOutlet]="split"
+                  [ngTemplateOutletContext]="{ $implicit: t }"
+                />
+              }
+            </div>
           }
           <p class="caption more">{{ paidSeparately }}</p>
         }
@@ -184,6 +180,22 @@ const finals = {
         }
       </div>
     </aside>
+    <!-- Who pays a claim's total. -->
+    <ng-template #split let-c>
+      @if (!c.choice && !c.deductible && c.split.length > 0) {
+        <dl class="split more">
+          @for (part of c.split; track part.name) {
+            <div>
+              <dt>{{ part.name }}</dt>
+              <dd>{{ spanText(part) }}</dd>
+            </div>
+          }
+        </dl>
+        @if (c.exceeds) {
+          <p class="caption more">{{ moreText(c) }}</p>
+        }
+      }
+    </ng-template>
     <ng-template #amount let-span>
       @for (part of spanParts(span); track $index) {
         {{ $first ? '' : ' ' }}<span class="part" [style.--chars]="part.length">{{ part }}</span>

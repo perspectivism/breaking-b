@@ -43,9 +43,14 @@ internal static class CodingEdits
     // A line that is not valid on its date is not on a claim the edits could see.
     private static readonly FrozenSet<string> Invalid = new[]
     {
-        ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown,
+        ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.CodeUnknownBefore,
+        ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown, ReasonCodes.ModifierUnknownBefore,
         ReasonCodes.VisitComplexityReplaced,
     }.ToFrozenSet();
+
+    /// <summary>The lines whose code or modifier is not valid, of those refused for a reason: no edit counts them.</summary>
+    public static IReadOnlyDictionary<string, Reason> NotValid(IReadOnlyDictionary<string, Reason> refused) =>
+        refused.Where(r => Invalid.Contains(r.Value.Code)).ToDictionary();
 
     // What an edit family found for a line.
     private sealed record Outcome(string Rule, string Name, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<Finding> Findings)

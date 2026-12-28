@@ -116,7 +116,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     {
         var before = requested.Lines.ToDictionary(l => l.Request.Id);
         var chosen = sets.SelectMany(s => s.Lines.Select(l => (Line: l, s.Date))).ToDictionary(c => c.Line, c => c.Date);
-        var after = Evaluate([.. requested.Lines.Select(l => l.Request)], new EvaluationOptions { ReferenceDates = chosen }).Lines.ToDictionary(l => l.Request.Id);
+        var after = Evaluate([.. requested.Lines.Select(l => l.Request)], new EvaluationOptions { ReferenceDates = chosen, LeftOut = CodingEdits.NotValid(refused) }).Lines.ToDictionary(l => l.Request.Id);
         var useful = sets.Where(s => s.Lines.Any(l => before[l].NeedsAnotherDate && after[l].HasBase && (after[l].HasAll || !before[l].HasBase))).ToList();
         foreach (var line in sets.Except(useful).SelectMany(s => s.Lines).Where(l => before[l].NeedsAnotherDate))
         {
@@ -194,10 +194,14 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     public static Reason? Why(EvaluatedLine refused) => refused.Gaps.First() switch
     {
         { Code: ReasonCodes.CodeNotYet or ReasonCodes.ModifierNotYet } => null,
-        { Code: ReasonCodes.CodeUnknown } unknown => new Reason(ReasonCodes.CodeUnknownBefore, [.. unknown.Details.Select(d => (d.Key, d.Value))]),
-        { Code: ReasonCodes.ModifierUnknown } unknown => new Reason(ReasonCodes.ModifierUnknownBefore, [.. unknown.Details.Select(d => (d.Key, d.Value))]),
+        { Code: ReasonCodes.CodeUnknown } unknown => Before(ReasonCodes.CodeUnknownBefore, unknown),
+        { Code: ReasonCodes.ModifierUnknown } unknown => Before(ReasonCodes.ModifierUnknownBefore, unknown),
+        { Code: ReasonCodes.ZipUnknown } unknown => Before(ReasonCodes.ZipUnknownBefore, unknown),
         var gap => gap,
     };
+
+    // The same, said of the day it was looked up on.
+    private static Reason Before(string code, Reason unknown) => new(code, [.. unknown.Details.Select(d => (d.Key, d.Value))]);
 
     /// <summary>A line on the first later day with a code set, for what its code is; its rates are never used for an older date.</summary>
     public EvaluatedLine? Later(LineRequest line)

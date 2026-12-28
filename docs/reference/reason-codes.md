@@ -51,7 +51,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
 | `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
-| `code_unknown_before` | {code} is not in the code set for {date}, the latest one loaded before the date of service. | The code is not in the latest code set loaded before the date of service. | offer | Enter |
+| `code_unknown_before` | {code} is not in the code set for {date}, the latest one loaded before the date of service. | The code is not in the latest code set loaded before the date of service. | offer, result | Enter |
 | `conditionally_packaged_kept` | Paid separately: the highest paid of the conditionally packaged services on the claim, into which the others are packaged. |  | label |  |
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
 | `contractor_opps_cap` | The Medicare contractor's amount already caps the technical component at the OPPS amount. |  | label |  |
@@ -115,7 +115,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
 | `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
-| `modifier_unknown_before` | Modifier {modifier} is not in the code set for {date}, the latest one loaded before the date of service. | A modifier is not in the latest code set loaded before the date of service. | offer | Enter |
+| `modifier_unknown_before` | Modifier {modifier} is not in the code set for {date}, the latest one loaded before the date of service. | A modifier is not in the latest code set loaded before the date of service. | offer, result | Enter |
 | `modifiers_conflict` | Modifiers {modifiers} cannot be used together. Keep only the one that applies. | The modifiers cannot be used together. | amount, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
 | `mue_both_sides_undetermined` | Medically unlikely edit: {units} units of {code} are more than the {limit} allowed, but a surgical center bills each side of the body as a unit and the limit counts both sides as one. CMS does not say how it counts these, so no unit is denied ({release}). | Units above a medically unlikely edit may be the two sides of one procedure at a surgical center; not denied. | finding |  |
@@ -231,6 +231,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
 | `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |
 | `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |
+| `zip_unknown_before` | CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}. | CMS's latest ZIP code file loaded before the date of service does not list the ZIP code. | offer | Enter |
 
 A next step is offered only where it is available:
 

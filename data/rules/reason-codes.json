@@ -285,7 +285,7 @@
       "code": "code_unknown_before",
       "text": "{code} is not in the code set for {date}, the latest one loaded before the date of service.",
       "summary": "The code is not in the latest code set loaded before the date of service.",
-      "appliesTo": ["offer"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -706,7 +706,7 @@
       "code": "modifier_unknown_before",
       "text": "Modifier {modifier} is not in the code set for {date}, the latest one loaded before the date of service.",
       "summary": "A modifier is not in the latest code set loaded before the date of service.",
-      "appliesTo": ["offer"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -1465,6 +1465,13 @@
       "text": "CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it.",
       "summary": "CMS's ZIP code file does not list the ZIP code.",
       "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "zip_unknown_before",
+      "text": "CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}.",
+      "summary": "CMS's latest ZIP code file loaded before the date of service does not list the ZIP code.",
+      "appliesTo": ["offer"],
       "nextSteps": ["enterInput"]
     }
   ]

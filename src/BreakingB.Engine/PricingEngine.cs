@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Reflection;
 
 namespace BreakingB.Engine;
@@ -89,7 +90,7 @@ public sealed class PricingEngine
         var presentation = new Presentation(data, dates, offer);
         var rates = request.Lines.Where(l => l.SuppliedRate is not null).ToDictionary(l => l.Id, l => Refuse(l, requested, data));
         var supplied = rates.Where(r => r.Value is null).Select(r => r.Key).ToHashSet();
-        var provisional = Provisional(request, data, dates);
+        var provisional = Provisional(request, data, dates, offer);
         return result with
         {
             Notes = [.. result.Notes, .. StillLoading(requested, data)],
@@ -269,7 +270,7 @@ public sealed class PricingEngine
 
     private static Reason Invalid(string input, string problem, string field) => new(ReasonCodes.InputInvalid, ("input", input), ("problem", problem), ("field", field));
 
-    private Evaluation? Provisional(PricingRequest request, Snapshot data, ReferenceDates dates)
+    private Evaluation? Provisional(PricingRequest request, Snapshot data, ReferenceDates dates, ReferenceOffer? offer)
     {
         if (request.ReferenceDates.Count == 0)
         {
@@ -294,6 +295,13 @@ public sealed class PricingEngine
                     chosen.Add(line, accepted.Date);
                 }
             }
+        }
+
+        // A line whose code or modifier the nearest data says is not valid is out for that, not for want of rates: it counts
+        // in no edit of the others, as on a date with rates.
+        foreach (var (line, reason) in CodingEdits.NotValid(offer?.Refused ?? FrozenDictionary<string, Reason>.Empty).Where(r => !chosen.ContainsKey(r.Key)))
+        {
+            leftOut.TryAdd(line, reason);
         }
 
         return Evaluation.Of(_systems, request, data, new EvaluationOptions { ReferenceDates = chosen, LeftOut = leftOut });

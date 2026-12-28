@@ -36,7 +36,11 @@ public sealed record JobRow(
 
 /// <summary>A worker's hold on a job (BULK-10): its writes count only while the lease number is current and unexpired.</summary>
 /// <param name="QpStatus">qp or notQp, when the job says it for all its claims (ADJ-10).</param>
-public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, string? QpStatus, DateTime Expires);
+public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, string? QpStatus, DateTime Expires)
+{
+    /// <summary>Whether a line that earlier rates leave out says why (ENG-12), also where no estimate is made with them.</summary>
+    public bool SaysWhyLeftOut { get; init; } = Provisional;
+}
 
 /// <summary>An 837P claim's places (ADR 0027) and the per-job numbers of its patient and billing provider (EDI-14).</summary>
 public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? Provider);

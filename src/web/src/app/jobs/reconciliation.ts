@@ -27,6 +27,7 @@ import {
   leftBox,
   offered,
   paymentNames,
+  performanceYears,
   qualifyingChoices,
 } from './claim-files';
 import { JobsApi, reconciliationPage, type ReconciliationDownload } from './jobs-api';
@@ -97,6 +98,7 @@ export class Reconciliation implements OnInit {
   protected readonly only = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly qualifying = qualifyingChoices;
+  protected readonly years = performanceYears();
   /** The answer chosen and not yet sent; null for none. */
   private readonly pickedAnswer = signal<string | null>(null);
   protected readonly chosen = computed(() => this.pickedAnswer() ?? this.qpStatus() ?? '');

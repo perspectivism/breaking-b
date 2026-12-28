@@ -75,6 +75,9 @@ public sealed class PhysicianLicensedTests
         var rates = data.Physician.Releases.Single().Data;
         var mismatched = new ConcurrentBag<string>();
         var (compared, refused) = (0, 0);
+
+        // Three tests billed whole by a code of their own have one technical code after them that adds up with the rest.
+        Assert.Equal(levelOne ? 3 : 0, rates.Codes.Count(c => rates.Find(c) is { MultipleProcedure: "6" } && rates.TechnicalOnly(c) is not null));
         Parallel.ForEach(rows, row =>
         {
             foreach (var (setting, expected) in new[] { (PhysicianSystem.NonFacility, row.NonFacility), (PhysicianSystem.Facility, row.Facility) })

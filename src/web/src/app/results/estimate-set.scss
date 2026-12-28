@@ -22,6 +22,17 @@
   }
 }
 
+// Two claims side by side: their tables are as high as the taller one, so what is under them starts level.
+.level {
+  @media (width >= 60rem) {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+}
+
 .paid-to {
   margin: 0 0 var(--space-3);
 }

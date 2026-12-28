@@ -115,3 +115,14 @@ export const qualifyingChoices = [
   { value: 'qp', name: 'Yes, all of them' },
   { value: 'notQp', name: 'No, none of them' },
 ] as const;
+
+/**
+ * The performance year to look up for services of last year and this one, two years before each (ADJ-10): claims of last
+ * year are still being paid. The higher rate starts with 2026.
+ */
+export function performanceYears(year = new Date().getFullYear()): string {
+  return [year - 1, year]
+    .filter((service) => service >= 2026)
+    .map((service) => `${String(service - 2)} for ${String(service)}`)
+    .join(', ');
+}

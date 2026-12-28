@@ -984,6 +984,38 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // The payment check compares nothing with earlier rates, and says of a line without an estimate what the job's results
+    // say of it: the discarded amount of a drug is not priced without the amount given, whatever the rates.
+    [Theory]
+    [InlineData(false, "no_data_for_date")]
+    [InlineData(true, "discarded_drug_unpaired")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RCN-02")]
+    public async Task A_line_without_an_estimate_has_the_reason_the_jobs_results_give(bool earlier, string reason)
+    {
+        var client = api.As("owner-reconcile-left-out");
+        var file = Synthetic837.File(
+        [
+            .. Synthetic837.Parties(),
+            Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug, modifiers: "JW", date: "20261102"),
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug, date: "20261102"),
+        ]);
+        var location = (await UploadAsync(client, file, $"?priceAll=true&provisional={(earlier ? "true" : "false")}")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("claim").GetInt32());
+        Assert.Equal([reason, "no_data_for_date"], results.Select(l => l.GetProperty("reason").GetProperty("reason").GetString()));
+        await AttachAsync(client, location, Synthetic835.File(47.04m,
+        [
+            .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, modifiers: "JW", date: "20261102"),
+            .. Synthetic835.Claim("TESTCLAIM2", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, date: "20261102"),
+        ]));
+        await api.RunJobsAsync();
+        var rows = await RowsAsync(client, location);
+        Assert.All(rows, r => Assert.Equal("no_comparable_estimate", Status(r)));
+        Assert.Equal([reason], Reasons(Row(rows, "TESTCLAIM1")));
+        Assert.Equal(["no_data_for_date"], Reasons(Row(rows, "TESTCLAIM2")));
+    }
+
     // Said once for the job, the status prices every line, so one paid to the cent is not left to review (ADR 0070): outside a
     // facility $60.00, or $62.00 with QP status; (60 - 12) x 0.98 = 47.04 paid.
     [Theory]
