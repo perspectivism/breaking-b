@@ -241,6 +241,17 @@ public static class TestWorld
             [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]), Always),
     };
 
+    /// <summary><see cref="ForPayees"/> with the equipment, which its supplier bills on a claim of its own.</summary>
+    public static readonly Snapshot ForThreePayees = ForPayees with
+    {
+        Codes = Dataset("hcpcs", new CodeSet([Code(Visit), Code(Cane), Code(Unpriced)], Modifiers.Select(m => Code(m))), Always),
+        Opps = Dataset("opps", new OppsRelease(new Dictionary<string, OppsRate>
+        {
+            [Cane] = new("Y", null, null, null, null, null, Row("rate_opps", 5)),
+            [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)),
+        }.ToFrozenDictionary()), Always),
+    };
+
     // A made-up service of so many relative value units of work, at $30.00 each.
     private static PhysicianRate Work(decimal units, string components = "0") => new()
     {

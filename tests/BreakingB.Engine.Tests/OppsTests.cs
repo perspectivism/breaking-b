@@ -1467,6 +1467,32 @@ public sealed class OppsTests
         Assert.Equal(("opps", ReasonCodes.LinkedLineUnavailable), (test.System, test.Show()[0]));
     }
 
+    // With earlier rates a hospital's claim is planned as on a date with rates: a service the OPPS does not pay, or whose code
+    // ended since, takes nothing off it, and one with an invalid modifier withholds what it could package.
+    [Theory]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Rule", "opps.packaging")]
+    [InlineData(Excluded, null, Service, "224.00")]
+    [InlineData(Clinic, null, Service, "224.00")]
+    [InlineData(Stv, "ZZ", Service, ReasonCodes.LinkedLineUnavailable)]
+    [InlineData(Stv, "ZZ", HigherStv, ReasonCodes.LinkedLineUnavailable)]
+    [InlineData(Stv, "ZZ", Lab, ReasonCodes.LinkedLineUnavailable)]
+    public void With_earlier_rates_a_claim_is_planned_as_on_a_date_with_rates(string first, string? modifier, string second, string expected)
+    {
+        var data = World with
+        {
+            // The clinic visit's code ends on the last day with rates.
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. World.Codes.Releases[0].Data.Codes.Keys.Select(c => Code(c, last: c == Clinic ? $"{LastDay:O}" : null))], []))),
+            Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate> { [(Lab, "")] = new(On("2026-01-01"), "N", 12, Row("clfs", 2)) }.ToFrozenDictionary()))),
+        };
+        var line = Done(first) with { Modifiers = modifier is null ? [] : [modifier] };
+        var engine = new PricingEngine([new OppsSystem(), new LabSystem()]);
+        var (loaded, earlier) = LastDayAndAfter(engine, data, line, Done(second, "2"));
+        Assert.Equal(expected, loaded[1]);
+        Assert.Equal(expected, earlier[1]);
+    }
+
     // EDI-07: a line the plan cannot rate (a Level I code while CPT content is off, a device credit) could package the
     // claim, so the services that depend on it are withheld, and so is a test it could package; a drug is not packaged.
     [Fact]

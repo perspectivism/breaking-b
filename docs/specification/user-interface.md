@@ -48,7 +48,7 @@ _Neutral_ uses text color and _muted_ secondary text.
 | Corners | 10 px controls, 16 px cards, 20 px claim panel |
 | Elevation | Cards just above the page; popovers and dialogs over it |
 | Motion | [Design values](non-functional-requirements.md#design-values) |
-| Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
+| Widths | Phone below 640 px, tablet to 1023, desktop from 1024, with the claim panel beside the lines from 1056; text column at most 1200 |
 | Cursor | Hand on whatever one click acts on: buttons, links, checkboxes and radio buttons with their labels, dropdowns, expandable rows, suggestion lists, file choosers; "not allowed" while disabled; help on glossary terms |
 | Buttons | Hover tints the button and edges it in the accent; pressing deepens the tint and nudges it down 1 px; links and glossary terms keep their own look |
 | Number fields | A phone shows the keypad for it. A key that can never be right, such as a letter or a second decimal point, does nothing. A paste loses its currency sign, thousands separators, percent sign and outer spaces; anything else wrong in it stays and is reported, never dropped |

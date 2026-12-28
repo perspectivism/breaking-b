@@ -818,7 +818,7 @@ public sealed class PhysicianSystem : PaymentSystem
         // Medicare returns a claim whose CQ is not paired with GP, or CO with GO, as unprocessable (chapter 5, 20.1).
         if ((line.Line.Modifiers.Contains("CQ") && !line.Line.Modifiers.Contains("GP")) || (line.Line.Modifiers.Contains("CO") && !line.Line.Modifiers.Contains("GO")))
         {
-            return new Reason(ReasonCodes.InputInvalid, ("input", "The modifiers"), ("problem", "CQ goes with GP and CO with GO, or Medicare returns the claim as unprocessable"), ("field", "modifiers"));
+            return new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {(line.Line.Modifiers.Contains("CQ") && !line.Line.Modifiers.Contains("GP") ? "CQ" : "CO")}"), ("problem", "CQ goes with GP and CO with GO, or Medicare returns the claim as unprocessable"), ("field", "modifiers"));
         }
 
         // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021).

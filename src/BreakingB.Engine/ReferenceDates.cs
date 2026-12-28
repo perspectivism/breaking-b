@@ -55,24 +55,26 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
         // A line that nearer data refuses, such as one with a code Medicare stopped paying, gets no older rates and moves no
         // other line's date.
         var refused = new Dictionary<string, Reason>();
+        var on = new Dictionary<string, DateOnly>();
         foreach (var (id, last) in Nearest([.. lines.Where(l => l.NeedsAnotherDate).Select(l => l.Request)], [.. lines.Select(l => l.Request)]))
         {
             if (Refuses(last))
             {
                 refused.Add(id, Why(last) ?? new Reason(ReasonCodes.NoReferenceDate));
+                on.Add(id, last.Basis.Day);
             }
         }
 
         lines.RemoveAll(l => refused.ContainsKey(l.Request.Id));
         if (!lines.Any(l => l.NeedsAnotherDate))
         {
-            return new ReferenceOffer([], refused);
+            return new ReferenceOffer([], refused) { RefusedOn = on };
         }
 
         // One date for the encounter, if it supports everything.
         if (Find(lines, l => l.HasAll) is { } common)
         {
-            return Useful(requested, [new OfferedSet(Ids(lines), common, true, Why(lines))], refused);
+            return Useful(requested, [new OfferedSet(Ids(lines), common, true, Why(lines))], refused, on);
         }
 
         var own = lines.Where(l => l.NeedsAnotherDate).Select(l => (l.Request, Best: Search([l]))).Where(l => l.Best is not null)
@@ -107,23 +109,70 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
             }
         }
 
-        return Useful(requested, sets, refused);
+        return Useful(requested, sets, refused, on);
     }
 
     // The offer without the sets that would give nothing on the whole claim, where a line left out of them can hold back their
     // amounts, as with a service paid only beside another.
-    private ReferenceOffer Useful(Evaluation requested, IReadOnlyList<OfferedSet> sets, Dictionary<string, Reason> refused)
+    private ReferenceOffer Useful(Evaluation requested, IReadOnlyList<OfferedSet> sets, Dictionary<string, Reason> refused, Dictionary<string, DateOnly> on)
     {
         var before = requested.Lines.ToDictionary(l => l.Request.Id);
         var chosen = sets.SelectMany(s => s.Lines.Select(l => (Line: l, s.Date))).ToDictionary(c => c.Line, c => c.Date);
-        var after = Evaluate([.. requested.Lines.Select(l => l.Request)], new EvaluationOptions { ReferenceDates = chosen, LeftOut = CodingEdits.NotValid(refused) }).Lines.ToDictionary(l => l.Request.Id);
+        IReadOnlyList<LineRequest> claim = [.. requested.Lines.Select(l => l.Request)];
+        var offer = new ReferenceOffer(sets, refused) { RefusedOn = on };
+        var after = Evaluate(claim, new EvaluationOptions { ReferenceDates = chosen, LeftOut = CodingEdits.NotValid(refused), Beside = Beside(claim, offer, chosen) }).Lines.ToDictionary(l => l.Request.Id);
         var useful = sets.Where(s => s.Lines.Any(l => before[l].NeedsAnotherDate && after[l].HasBase && (after[l].HasAll || !before[l].HasBase))).ToList();
-        foreach (var line in sets.Except(useful).SelectMany(s => s.Lines).Where(l => before[l].NeedsAnotherDate))
+        foreach (var (line, date) in sets.Except(useful).SelectMany(s => s.Lines.Select(l => (l, s.Date))).Where(l => before[l.l].NeedsAnotherDate))
         {
-            refused[line] = new Reason(ReasonCodes.NoReferenceDate);
+            // Another line that no date can price is said, since correcting that one is what helps.
+            refused[line] = after[line].Gaps.FirstOrDefault(g => g.Code == ReasonCodes.LinkedLineUnavailable) ?? new Reason(ReasonCodes.NoReferenceDate);
+            on[line] = date;
         }
 
-        return new ReferenceOffer(useful, refused);
+        return new ReferenceOffer(useful, refused) { RefusedOn = on };
+    }
+
+    /// <summary>
+    /// The day to see each refused line on beside the lines priced with earlier rates, so that the rules across lines count it
+    /// as they do on a date with rates. One whose code or modifier is not valid is left out instead.
+    /// </summary>
+    /// <param name="chosen">By line, the earlier day it is priced on.</param>
+    public IReadOnlyDictionary<string, (DateOnly Day, Reason Why)> Beside(IReadOnlyList<LineRequest> claim, ReferenceOffer? offer, IReadOnlyDictionary<string, DateOnly> chosen)
+    {
+        var beside = new Dictionary<string, (DateOnly, Reason)>();
+        if (offer is null || chosen.Count == 0)
+        {
+            return beside;
+        }
+
+        var on = new Dictionary<DateOnly, Dictionary<string, EvaluatedLine>>();
+        var invalid = CodingEdits.NotValid(offer.Refused);
+        foreach (var line in claim.Where(l => !chosen.ContainsKey(l.Id) && !invalid.ContainsKey(l.Id)))
+        {
+            if (!offer.RefusedOn.TryGetValue(line.Id, out var last))
+            {
+                continue;
+            }
+
+            // The day of the lines at the same place first: a hospital's packaging and edits see its whole claim on one day,
+            // which is an earlier one where its other fee schedules have newer rates. Then its own.
+            var days = claim.Where(l => chosen.ContainsKey(l.Id)).Select(l => (Same: l.Setting == line.Setting, Day: chosen[l.Id])).Where(l => l.Day <= last).ToList();
+            foreach (var day in days.OrderByDescending(d => d.Same).ThenBy(d => line.Setting == OppsSystem.Setting ? d.Day.DayNumber : -d.Day.DayNumber).Select(d => d.Day).Append(last).Distinct())
+            {
+                if (!on.TryGetValue(day, out var seen))
+                {
+                    on[day] = seen = On(claim, day).ToDictionary(l => l.Request.Id);
+                }
+
+                if (!seen[line.Id].HasBase && !CodingEdits.IsInvalid(seen[line.Id].Gap))
+                {
+                    beside.Add(line.Id, (day, offer.Refused[line.Id]));
+                    break;
+                }
+            }
+        }
+
+        return beside;
     }
 
     /// <summary>Why a date the caller accepted can no longer be used for the lines; null when it can.</summary>
@@ -146,11 +195,19 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     public IReadOnlyDictionary<string, EvaluatedLine> Nearest(IReadOnlyList<LineRequest> lines, IReadOnlyList<LineRequest> claim)
     {
         var found = new Dictionary<string, EvaluatedLine>();
+        var valid = new Dictionary<string, EvaluatedLine>();
         foreach (var day in Days(lines, lines.Count == 0 ? DateOnly.MinValue : lines.Max(l => l.DateOfService)))
         {
-            foreach (var line in On(claim, day).Where(l => day < l.Request.DateOfService && (l.HasBase || Refuses(l)) && lines.Any(o => o.Id == l.Request.Id)))
+            var seen = On(claim, day).Where(l => day < l.Request.DateOfService && lines.Any(o => o.Id == l.Request.Id)).ToList();
+            foreach (var line in seen.Where(l => !CodingEdits.IsInvalid(l.Gap) && data.Codes.On(day) is not null))
             {
-                found.TryAdd(line.Request.Id, line);
+                valid.TryAdd(line.Request.Id, line);
+            }
+
+            foreach (var line in seen.Where(l => l.HasBase || Refuses(l)))
+            {
+                // Older data that does not have the code says nothing of a line that newer data has it for.
+                found.TryAdd(line.Request.Id, CodingEdits.IsInvalid(line.Gap) && valid.TryGetValue(line.Request.Id, out var newer) ? Refused(newer) : line);
             }
 
             if (found.Count == lines.Count)
@@ -161,6 +218,11 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
 
         return found;
     }
+
+    // A line the newest data has the code for but not every rate, and older data does not have at all: no day can price it,
+    // for what the newest says besides the missing rates, such as of its ZIP code.
+    private static EvaluatedLine Refused(EvaluatedLine line) =>
+        new(line.Request, line.Basis) { Gap = line.Gaps.FirstOrDefault(g => !g.Definition.AnotherDate) ?? new Reason(ReasonCodes.NoReferenceDate) };
 
     /// <summary>Whether the data for the day is there and gives the line no amount.</summary>
     public static bool Refuses(EvaluatedLine line) =>

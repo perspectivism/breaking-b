@@ -302,7 +302,7 @@ public sealed class OppsSystem : PaymentSystem
     /// results is on the clinician's claim.
     /// </summary>
     internal static IReadOnlyList<LineRequest> ClaimOf(LineContext line) =>
-        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => SameClaim(l, line.Line with { Setting = Setting }) && !PhysicianSystem.ReadsOnly(l, line.Data, l.DateOfService))];
+        line.Claim.Count == 0 ? [line.Line] : [.. line.Claim.Where(l => SameClaim(l, line.Line with { Setting = Setting }) && !PhysicianSystem.ReadsOnly(l, line.Data, l.DateOfService) && !Ended(line, l))];
 
     /// <summary>Whether two lines of a request are one hospital's outpatient claim.</summary>
     internal static bool SameClaim(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && a.Ccn == b.Ccn;
@@ -322,7 +322,17 @@ public sealed class OppsSystem : PaymentSystem
 
     // A line whose code or a modifier is not valid on its date has no estimate, so nothing may rest on it (EDI-07, MOD-03).
     internal static bool Invalid(LineContext line, LineRequest other) =>
-        line.Data.Codes.On(other.DateOfService) is { } codes && Evaluation.Invalid(other, codes.Data, other.DateOfService, line.Data.DentalContent) is not null;
+        CodesFor(line, other) is { } codes && Evaluation.Invalid(other, codes, other.DateOfService, line.Data.DentalContent) is not null;
+
+    // Whether earlier rates are used and a line's code ended after their date: it is on no claim with this one, as on a date
+    // with rates, whose release has no row for it (ENG-12).
+    private static bool Ended(LineContext line, LineRequest other) =>
+        line.Basis.Provisional && CodesFor(line, other)?.Check(other.Code, other.DateOfService) == CodeValidity.Ended;
+
+    // The code set for a line's date or, with earlier rates, the last one loaded before it, which can still say that a code
+    // or modifier is not valid (ENG-12).
+    private static CodeSet? CodesFor(LineContext line, LineRequest other) =>
+        (line.Data.Codes.On(other.DateOfService) ?? (line.Basis.Provisional ? line.Data.Codes.Before(other.DateOfService) : null))?.Data;
 
     // The lines that could decide whether a Q4 test is packaged but that the claim cannot see.
     private static List<string> Unseen(LineContext line) =>
@@ -1192,10 +1202,10 @@ internal sealed class OppsClaim
     public IReadOnlyList<string> Unseen { get; private set; } = [];
 
     // Each line of a claim asks for the same plan, which depends only on the claim, the data, the date and the hospital.
-    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateOnly Day, string? Ccn), OppsClaim>>> Plans = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateBasis Basis, string? Ccn), OppsClaim>>> Plans = new();
 
     public static OppsClaim Of(LineContext line) =>
-        line.Claim.Count == 0 ? Make(line) : Plans.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data).GetOrAdd((line.Day, line.Line.Ccn), _ => Make(line));
+        line.Claim.Count == 0 ? Make(line) : Plans.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data).GetOrAdd((line.Basis, line.Line.Ccn), _ => Make(line));
 
     /// <summary>The lines of the line's claim the plan considers: the code editor ignores those it rejects.</summary>
     internal static IReadOnlyList<LineRequest> Considered(LineContext line) => [.. OppsSystem.ClaimOf(line).Where(l => !OppsSystem.Rejected(line with { Line = l }))];

@@ -604,7 +604,7 @@
       "code": "linked_line_unavailable",
       "text": "It depends on {lines}, which {is} unavailable.",
       "summary": "It depends on a line that is unavailable.",
-      "appliesTo": ["amount", "check"],
+      "appliesTo": ["amount", "check", "offer"],
       "nextSteps": []
     },
     {
@@ -919,7 +919,7 @@
     {
       "code": "no_reference_date",
       "text": "There is no earlier date that Breaking B can price this on.",
-      "appliesTo": ["offer"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": []
     },
     {
@@ -1471,7 +1471,7 @@
       "code": "zip_unknown_before",
       "text": "CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}.",
       "summary": "CMS's latest ZIP code file loaded before the date of service does not list the ZIP code.",
-      "appliesTo": ["offer"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["enterInput"]
     }
   ]

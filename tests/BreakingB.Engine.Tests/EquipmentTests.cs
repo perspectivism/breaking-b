@@ -173,6 +173,29 @@ public sealed class EquipmentTests
         Assert.Equal("3.00", Fee(Item(Strips, "NU")));
     }
 
+    // An amount without a modifier is a choice too: naming only the mail-order modifier would lead to the wrong price.
+    [Fact]
+    [Trait("Req", "RES-04")]
+    [Trait("Rule", "dmepos.modifiers")]
+    public void The_modifiers_to_enter_instead_include_none()
+    {
+        var data = World with
+        {
+            Equipment = Dataset("dmepos", Release(new EquipmentRelease(
+                new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
+                {
+                    [Strips] = new Dictionary<string, EquipmentPrices> { [""] = Uniform(3), ["KL"] = Uniform(2) }.ToFrozenDictionary(),
+                    [Cane] = new Dictionary<string, EquipmentPrices> { ["NU"] = Uniform(3) }.ToFrozenDictionary(),
+                }.ToFrozenDictionary()),
+                new EquipmentAreas([], [])))),
+        };
+        var reason = Price(Request(Item(Strips, "NU")), data, new EquipmentSystem()).Requested.Estimate().Amounts[AmountKind.FeeSchedule].Reason!;
+        Assert.Equal("Medicare's price list has A4253 with no modifier or with KL (delivered by mail), not with NU (new).", reason.Text);
+
+        static EquipmentPrices Uniform(decimal fee) =>
+            new() { Category = "SU", MailOrder = new EquipmentPrice("", fee, null, false, Row("rate_dme", 1)), States = FrozenDictionary<string, EquipmentPrice>.Empty, Areas = FrozenDictionary<string, EquipmentPrice>.Empty };
+    }
+
     [Theory]
     [Trait("Req", "MOD-03")]
     [Trait("Rule", "dmepos.maintenance")]

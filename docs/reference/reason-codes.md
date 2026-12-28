@@ -100,7 +100,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `line_not_balanced` | The line's adjustments do not add up to its charge less its payment, so its amounts are not compared. |  | reconciliation |  |
 | `line_unavailable` | {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |
-| `linked_line_unavailable` | It depends on {lines}, which {is} unavailable. | It depends on a line that is unavailable. | amount, check |  |
+| `linked_line_unavailable` | It depends on {lines}, which {is} unavailable. | It depends on a line that is unavailable. | amount, check, offer |  |
 | `location_not_published` | CMS publishes no amounts for {location}. | CMS publishes no amounts for the location. | amount, result | Supply a rate |
 | `match_uncertain` | More than one {what} could match, so no comparison is shown. | The match is uncertain, so no comparison is shown. | reconciliation |  |
 | `matches_estimate` | Matches estimate: the reported amounts are within one cent of the estimate. |  | reconciliation |  |
@@ -147,7 +147,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | No fee schedule that Breaking B prices from lists the code. | result | Supply a rate, Look up |
 | `no_rate_listed` | The {source} lists no rate for {code} on {date}. | The fee schedule lists no rate for the code on the date. | amount, result | Supply a rate |
-| `no_reference_date` | There is no earlier date that Breaking B can price this on. |  | offer |  |
+| `no_reference_date` | There is no earlier date that Breaking B can price this on. |  | offer, result |  |
 | `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | Medicare makes no separate payment for the service. | amount, charge |  |
 | `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | CMS's code file has a coverage note. This is general information, not a coverage decision. | label |  |
 | `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | This version of Breaking B does not do this yet. | amount, check, offer, result |  |
@@ -231,7 +231,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
 | `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |
 | `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |
-| `zip_unknown_before` | CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}. | CMS's latest ZIP code file loaded before the date of service does not list the ZIP code. | offer | Enter |
+| `zip_unknown_before` | CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}. | CMS's latest ZIP code file loaded before the date of service does not list the ZIP code. | offer, result | Enter |
 
 A next step is offered only where it is available:
 

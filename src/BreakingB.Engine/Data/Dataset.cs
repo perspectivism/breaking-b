@@ -29,6 +29,9 @@ public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>
     /// <summary>The release that prices the date, if one is loaded.</summary>
     public Served<T>? On(DateOnly day) => Releases.FirstOrDefault(r => r.Serves.Any(s => s.Contains(day)));
 
+    /// <summary>The last release that prices only dates before the date; null when there is none.</summary>
+    public Served<T>? Before(DateOnly day) => Releases.Where(r => r.Serves.Any(s => s.Until <= day)).MaxBy(r => r.Serves.Where(s => s.Until <= day).Max(s => s.Until));
+
     /// <summary>For a dataset published in parts that price together, every part that prices the date.</summary>
     public IReadOnlyList<Served<T>> AllOn(DateOnly day) => [.. Releases.Where(r => r.Serves.Any(s => s.Contains(day)))];
 

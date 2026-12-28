@@ -180,6 +180,32 @@ public sealed class ReferenceDateTests
         Assert.Equal("CMS's ZIP code file for 2026-06-30, the latest one loaded before the date of service, does not list 00099.", refused.Text);
     }
 
+    // The newest codes have the code but not every rate, and the older ones do not have it: what is wrong is the ZIP code, or
+    // that no date has rates for it, never that the code is on no list.
+    [Theory]
+    [InlineData(true, ReasonCodes.ZipUnknownBefore)]
+    [InlineData(false, ReasonCodes.NoReferenceDate)]
+    [Trait("Req", "ENG-12")]
+    public void A_code_newer_than_the_older_rates_is_not_said_to_be_on_no_list(bool unlisted, string expected)
+    {
+        var rates = new SyntheticSystem((A, 100, Half))
+        {
+            Status = (line, draft) =>
+            {
+                draft.Unavailable(line.Day >= On("2026-07-01") && unlisted
+                    ? new Reason(ReasonCodes.ZipUnknown, ("zip", "00099"), ("date", $"{line.Day:O}"), ("field", "zip"))
+                    : new Reason(ReasonCodes.NoDataForDate, ("source", "The synthetic rates"), ("date", $"{line.Day:O}")));
+                return true;
+            },
+        };
+        CodeSet Codes(params string[] codes) => new(codes.Select(c => Code(c)), []);
+        var data = Data() with { Codes = Dataset("hcpcs", Release(Codes(B), Half), Release(Codes(A, B), Span("2026-07-01", "2026-08-01"))) };
+
+        // Another system's rates for the newest codes are missing as well.
+        var other = new SyntheticSystem((A, 50, Half)) { Name = "other" };
+        Assert.Equal(expected, Price(Request(Line("1")), data, rates, other).Offer!.Refused["1"].Code);
+    }
+
     // The limit is 1 unit a day. A line with a modifier that is not valid is no service of that day: the other line is paid
     // with earlier rates, as it is on a date with rates. A valid second line still takes the claim over the limit.
     [Theory]

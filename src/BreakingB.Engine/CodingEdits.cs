@@ -52,6 +52,9 @@ internal static class CodingEdits
     public static IReadOnlyDictionary<string, Reason> NotValid(IReadOnlyDictionary<string, Reason> refused) =>
         refused.Where(r => Invalid.Contains(r.Value.Code)).ToDictionary();
 
+    /// <summary>Whether a line has no estimate because its code or a modifier is not valid.</summary>
+    public static bool IsInvalid(Reason? gap) => gap is not null && Invalid.Contains(gap.Code);
+
     // What an edit family found for a line.
     private sealed record Outcome(string Rule, string Name, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<Finding> Findings)
     {
@@ -114,6 +117,10 @@ internal static class CodingEdits
         _ => PhysicianLines.SamePractitioner(a, b),
     };
 
+    // At an ambulatory surgical center a laboratory test, equipment or an ambulance trip is a supplier's of its own, not the
+    // clinician's (PS-04). Null for a line without an estimate, which may be anyone's.
+    private static bool? Suppliers(List<Draft> drafts) => drafts.Count == 0 ? null : drafts.All(d => d.System.PayeeOf(d.Line) == Payee.Supplier);
+
     private static Dataset<PairEdits> PairsOf(EditSetting setting, Snapshot data) => setting == EditSetting.OutpatientHospital ? data.HospitalPairs : data.PractitionerPairs;
 
     private static Dataset<UnitLimits> LimitsOf(EditSetting setting, Snapshot data) => setting switch
@@ -131,7 +138,7 @@ internal static class CodingEdits
         // is seen as entered, not as the part of it one side bills.
         var billed = lines
             .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
-            .Select(l => (AtCost: AtCost(l), Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
+            .Select(l => (AtCost: AtCost(l), Supplier: Suppliers(l.Drafts), Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         // Whether an add-on code's primary code is paid is known only once every line's own edits are.
         var pending = new List<Tested>();
@@ -145,10 +152,12 @@ internal static class CodingEdits
                 // access hospital is paid its cost for is its own service, beside its clinician's with the same code, such
                 // as a visit or the two parts of a test, so each is seen with its own kind.
                 var atCost = AtCost(line);
+                var supplier = Suppliers(drafts);
                 var sameDay = billed
                     .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService
                         && (b.Settings.Count == 0 || b.Settings.Contains(setting) || setting == EditSetting.OutpatientHospital))
                     .Where(b => b.AtCost == atCost && (atCost ? CriticalAccess.SameClaim(b.Context.Line, context.Line) : SameProvider(setting, b.Context, context)))
+                    .Where(b => setting == EditSetting.OutpatientHospital || b.Supplier is null || b.Supplier == supplier)
                     .Select(b => b.Context)
                     .ToList();
                 var minutes = drafts[0].System.CountsMinutes && context.Line.CountsMinutes != false;

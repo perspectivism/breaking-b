@@ -1358,6 +1358,67 @@ public sealed class PhysicianTests
         Assert.Equal(["157.50"], encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => t.Amount.Show()));
     }
 
+    // "same individual NPI or the same Group NPI" (CR 7848), and for therapy the billing provider (CR 7050): a claim's lines
+    // rank together whichever practitioner gave each. The other practitioner's share comes after the reduction. A surgery is
+    // ranked with the same practitioner's only.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    [InlineData(Therapy, Therapy)]
+    [InlineData(CardiovascularLarge, CardiovascularTechnical)]
+    public void Therapy_and_heart_tests_of_two_practitioners_on_one_claim_rank_together(string first, string second)
+    {
+        var one = AllowedOf(Imaged(first, "1"), Imaged(second, "2"));
+        var two = AllowedOf(Imaged(first, "1") with { ProviderType = ProviderType.NursePractitioner }, Imaged(second, "2"));
+        Assert.Equal(one[1], two[1]);
+        Assert.True(decimal.Parse(two[1], CultureInfo.InvariantCulture) < decimal.Parse(AllowedOf(Imaged(second, "1"))[0], CultureInfo.InvariantCulture));
+        Assert.Equal("270.00", AllowedOf(Surgical(Surgery, "1") with { ProviderType = ProviderType.NursePractitioner }, Surgical(Surgery, "2"))[1]);
+
+        static string[] AllowedOf(params LineRequest[] lines) =>
+            [.. Price(Request(lines)).Requested!.Lines.Select(l => Assert.Single(l.Estimates).Amounts[AmountKind.Allowed].Show())];
+    }
+
+    // Medicare pays the hospital for a test's technical component, so nothing of the clinician's lines is left to rank.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.hospital-patients")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Tests_with_nothing_for_the_clinician_rank_nothing()
+    {
+        var data = World with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [Cardiovascular] = new("S", "5521", 100, 20, 20, null, Row("opps_rate", 1)) }.ToFrozenDictionary()))),
+        };
+        var line = Imaged(Cardiovascular, "1", "TC") with { Setting = "outpatientHospital" };
+        Assert.Equal([ReasonCodes.MedicareDoesNotPay], Allowed(line));
+        Assert.Equal([ReasonCodes.MedicareDoesNotPay, ReasonCodes.MedicareDoesNotPay], Allowed(line, line with { Id = "2" }));
+
+        string[] Allowed(params LineRequest[] lines) =>
+            [.. Price(Request(lines), data).Requested!.Lines.Select(l => Assert.Single(l.Estimates).Amounts[AmountKind.Allowed].Show())];
+    }
+
+    // With earlier rates the lines see what they see on a date with rates: a service whose price is the contractor's, or
+    // whose ZIP code is not listed, still ranks with the others, so none of those has an amount.
+    [Theory]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_line_earlier_rates_cannot_price_still_ranks_with_the_others(bool unlisted)
+    {
+        var engine = new PricingEngine([new PhysicianSystem()]);
+        var other = unlisted ? Surgical(SmallSurgery, "2") with { Zip = Zip('9') } : Surgical(ContractorZeroDay, "2");
+        var (loaded, earlier) = LastDayAndAfter(engine, World, Surgical(SmallSurgery, "1") with { Zip = Listed }, other);
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, loaded[0]);
+        Assert.Equal(loaded[0], earlier[0]);
+
+        // On its own it has its amount.
+        var alone = LastDayAndAfter(engine, World, Surgical(SmallSurgery, "1") with { Zip = Listed });
+        Assert.Equal(["106.50"], alone.Loaded);
+        Assert.Equal(alone.Loaded, alone.Earlier);
+    }
+
     [Fact]
     [Trait("Req", "PS-04")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]

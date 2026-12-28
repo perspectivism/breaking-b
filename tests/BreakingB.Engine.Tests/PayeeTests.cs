@@ -131,6 +131,25 @@ public sealed class PayeeTests
         return Assert.IsType<Encounter>(result.Requested);
     }
 
+    // At a surgical center a laboratory test is another supplier's claim: the edits of one provider's services deny neither
+    // the clinician's line for it nor it for the clinician's (chapter 14, 10.4; NCCI Policy Manual, introduction).
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData(Test, Surgery)]
+    [InlineData(Surgery, Test)]
+    public void A_laboratorys_test_and_a_clinicians_service_at_a_surgical_center_deny_nothing_of_each_other(string one, string two)
+    {
+        var data = World.WithEdits(pairs: Pairs(edits: (one, two, '0')));
+        var result = Priced(data, At(AscSystem.Setting, Surgery, "1"), At(AscSystem.Setting, Test, "2"));
+        Assert.Equal("150.00", result.Line("1").Estimates.Single(e => e.Payee == Payee.Clinician).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("12.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
+
+        // In an office they are one claim's.
+        var office = Priced(data, At("nonFacility", Surgery, "1"), At("nonFacility", Test, "2"));
+        Assert.Equal("0.00", office.Estimate(two == Test ? "2" : "1").Amounts[AmountKind.Allowed].Show());
+    }
+
     private static (string System, Payee? Payee)[] Paid(Encounter result, string line) => [.. result.Line(line).Estimates.Select(e => (e.System, e.Payee))];
 
     private static (string System, Payee? Payee, string Allowed)[] Totals(Encounter result) =>

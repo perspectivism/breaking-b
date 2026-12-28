@@ -13,7 +13,7 @@ html {
 
 // Whatever the keyboard or a step brings into view stops above the claim's panel, which a narrow window keeps along its
 // bottom (WS-09, WCAG 2.4.11).
-@media (width < 60rem) {
+@media (width < 66rem) {
   html:has(app-price-panel) {
     scroll-padding-bottom: 10rem;
   }

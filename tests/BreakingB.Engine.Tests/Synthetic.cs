@@ -18,6 +18,9 @@ internal static class Synthetic
 
     public static readonly DateRange Always = Span("2025-01-01", "2028-01-01");
 
+    /// <summary>The last day of <see cref="Always"/>.</summary>
+    public static readonly DateOnly LastDay = On("2027-12-31");
+
     /// <summary>The day most tests price.</summary>
     public static readonly DateOnly Day = On("2026-08-10");
 
@@ -155,6 +158,24 @@ internal static class Synthetic
         var result = new PricingEngine(systems).Price(request, data);
         Invariants.Hold(result);
         return result;
+    }
+
+    /// <summary>
+    /// Each line's allowed amounts, or the code of the reason it has none, on the last day that has data and, with every
+    /// earlier rate offered, weeks after it.
+    /// </summary>
+    public static (string[] Loaded, string[] Earlier) LastDayAndAfter(PricingEngine engine, Snapshot data, params LineRequest[] lines)
+    {
+        var loaded = engine.Price(Request([.. lines.Select(l => l with { DateOfService = LastDay })]), data);
+        var late = Request([.. lines.Select(l => l with { DateOfService = LastDay.AddDays(40) })]);
+        var offer = engine.Price(late, data).Offer!;
+        var after = engine.Price(offer.Sets.Aggregate(late, (r, s) => r.Accept($"{s.Date:O}", [.. s.Lines])), data);
+        Invariants.Hold(loaded);
+        Invariants.Hold(after);
+        return (Shown(loaded.Requested!), after.Provisional is { } provisional ? Shown(provisional) : [.. lines.Select(l => offer.Refused[l.Id].Code)]);
+
+        static string[] Shown(Encounter encounter) =>
+            [.. encounter.Lines.Select(l => l.Unavailable?.Code ?? string.Join(", ", l.Estimates.Select(e => e.Amounts[AmountKind.Allowed].Show()).Distinct()))];
     }
 
     public static LineEstimate Estimate(this Encounter? encounter, string line = "1") => Assert.Single(encounter.Line(line).Estimates);

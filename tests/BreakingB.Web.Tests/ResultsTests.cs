@@ -260,7 +260,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
 
-        if (width >= 960)
+        if (width >= 1056)
         {
             var groups = page.Locator("section.group");
             await Expect(groups).ToHaveCountAsync(2);
@@ -1351,7 +1351,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             }
 
             // Along the bottom of a narrow window the panel keeps to the two totals.
-            await Expect(split.First).ToBeVisibleAsync(new() { Visible = width >= 960 });
+            await Expect(split.First).ToBeVisibleAsync(new() { Visible = width >= 1056 });
 
             var lists = results.Locator("app-claim-lines");
             var (first, second) = ((await lists.Nth(0).BoundingBoxAsync())!, (await lists.Nth(1).BoundingBoxAsync())!);
@@ -1374,6 +1374,54 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
             {
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"level-{width}-{scheme}.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Three claims beside the lines: the hospital's, the clinician's and an equipment supplier's. In a low window the panel
+    // keeps to the totals and what they leave out, so its buttons never leave the window.
+    [Theory]
+    [InlineData(1056, 600, false)]
+    [InlineData(1366, 657, false)]
+    [InlineData(1920, 945, true)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-09")]
+    public async Task With_three_claims_the_panel_keeps_its_buttons_in_the_window(int width, int height, bool split)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForThreePayees);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.SetViewportSizeAsync(width, height);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (code, line) in new[] { (Visit, 1), (Cane, 2), (Unpriced, 3) })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} date of service").FillAsync(Day);
+            }
+
+            await page.GetByLabel("Line 2 modifiers").First.FillAsync("NU ");
+
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+            await page.Locator("#price").ClickAsync();
+            var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
+            await Expect(panel.Locator(".fade")).ToHaveCountAsync(3);
+            await Expect(panel).ToContainTextAsync("Without line 3: ");
+            await Expect(panel.Locator("dl").First).ToBeVisibleAsync(new() { Visible = split });
+
+            // As while changing the first line: the panel has moved to the top of the window.
+            await page.GetByLabel("Line 1 code").EvaluateAsync("e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8)");
+            await Expect(page.Locator("#price")).ToBeInViewportAsync(new() { Ratio = 1 });
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"three-{width}.png") });
             }
         }
         finally

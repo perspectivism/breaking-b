@@ -571,9 +571,11 @@ public sealed class EquipmentSystem : PaymentSystem
         // Such as NU on an item that is only rented: what there is an amount for is what to enter instead.
         if (modifiers.Count > 0 && ModifierChoices.ToAdd(Sets(line.Line.Code, item), []) is { Count: > 0 } others)
         {
+            // An amount for the item without a modifier is a choice too, such as for test strips not sent by mail.
+            var words = $"{(item.ContainsKey(string.Empty) ? "no modifier or with " : string.Empty)}{ModifierChoices.Words(others, Named)}";
             return (null, null, new Reason(
                 ReasonCodes.OtherModifiersPublished,
-                ("code", line.Line.Code), ("modifiers", string.Join(" and ", modifiers.Select(Named))), ("others", ModifierChoices.Words(others, Named)), ("field", "modifiers")));
+                ("code", line.Line.Code), ("modifiers", string.Join(" and ", modifiers.Select(Named))), ("others", words), ("field", "modifiers")));
         }
 
         var shown = modifiers.Count == 0 ? "no modifier that sets the amount" : string.Join(" and ", modifiers.Select(Named));

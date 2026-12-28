@@ -2862,7 +2862,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             }
 
             var share = await panel.EvaluateAsync<double>("e => e.getBoundingClientRect().height / innerHeight");
-            Assert.True(share < (width < 960 ? 0.3 : 0.5), $"The panel takes {share:P0} of a window of {width} by {height} px.");
+            Assert.True(share < (width < 1056 ? 0.3 : 0.5), $"The panel takes {share:P0} of a window of {width} by {height} px.");
             await Expect(page.Locator("#price")).ToBeInViewportAsync(new() { Ratio = 1 });
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
             var violations = await page.AccessibilityAsync();

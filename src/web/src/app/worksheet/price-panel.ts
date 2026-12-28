@@ -17,6 +17,7 @@ import {
   totalMeans,
   moreText,
   whyUnpriced,
+  whyNoAmount,
   withoutText,
 } from '../results/view';
 import { Patience } from '../api/patience';
@@ -81,7 +82,7 @@ const finals = {
         <!-- The hospital's claim beside the clinician's, each with its own total (PS-04). -->
         @if (apart().length > 0) {
           @for (c of apart(); track c.key) {
-            <div class="fade">
+            <div class="fade" [class.tall]="tall()">
               <p>
                 <span class="caption">{{ c.name }}</span>
                 <span
@@ -99,12 +100,18 @@ const finals = {
                 </span>
               </p>
               @if (c.total; as t) {
+                @if (withoutText(t); as text) {
+                  <p class="caption">{{ text }}</p>
+                }
                 <ng-container
                   [ngTemplateOutlet]="split"
                   [ngTemplateOutletContext]="{ $implicit: t }"
                 />
               }
             </div>
+          }
+          @if (onNone(); as text) {
+            <p class="caption">{{ text }}</p>
           }
           <p class="caption more">{{ paidSeparately }}</p>
         }
@@ -254,6 +261,26 @@ export class PricePanel {
     const found = this.claims();
     return found.length > 1 && found.some((c) => c.total) ? found : [];
   });
+
+  /** The lines on none of several claims, since nothing Breaking B prices from has them, and why. */
+  protected readonly onNone = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    return this.apart().length > 0 && outcome?.kind === 'priced'
+      ? withoutText({
+          without: outcome.result.lines
+            .filter((l) => l.estimates.length === 0)
+            .map((l) => ({ id: l.id, why: whyNoAmount(l) })),
+        })
+      : '';
+  });
+
+  /** Whether who pays each claim takes more height than a laptop's window has: over two claims, or with more to say of one. */
+  protected readonly tall = computed(
+    () =>
+      this.apart().length > 2 ||
+      this.onNone() !== '' ||
+      this.apart().some((c) => c.total && (c.total.exceeds || withoutText(c.total))),
+  );
 
   /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */
   protected readonly totals = computed(() => {

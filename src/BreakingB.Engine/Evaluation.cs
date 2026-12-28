@@ -43,6 +43,12 @@ internal sealed record EvaluationOptions
     /// <summary>The lines to leave out, and why.</summary>
     public IReadOnlyDictionary<string, Reason> LeftOut { get; init; } = FrozenDictionary<string, Reason>.Empty;
 
+    /// <summary>
+    /// By line, the day to see it on beside the others, and why it has no estimate: the rules across lines count it as on a
+    /// date with rates, and only the reason is shown (ENG-12).
+    /// </summary>
+    public IReadOnlyDictionary<string, (DateOnly Day, Reason Why)> Beside { get; init; } = FrozenDictionary<string, (DateOnly, Reason)>.Empty;
+
     /// <summary>The lines to price with the rate supplied for them.</summary>
     public IReadOnlySet<string> Supplied { get; init; } = FrozenSet<string>.Empty;
 }
@@ -68,7 +74,7 @@ internal sealed class Evaluation
         Lines = [.. lines.Select(Start)];
     }
 
-    public IReadOnlyList<EvaluatedLine> Lines { get; }
+    public IReadOnlyList<EvaluatedLine> Lines { get; private set; }
 
     public static Evaluation Of(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions? options = null)
     {
@@ -92,6 +98,7 @@ internal sealed class Evaluation
         }
 
         CostSharing.Apply(evaluation.Lines, request);
+        evaluation.Lines = [.. evaluation.Lines.Select(evaluation.Shown)];
         return evaluation;
     }
 
@@ -253,7 +260,7 @@ internal sealed class Evaluation
 
         foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
         {
-            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id)], all);
+            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id).Distinct()], all);
         }
     }
 
@@ -270,7 +277,13 @@ internal sealed class Evaluation
         }
         else
         {
-            adjustment.Apply([.. linked.Where(d => d.Running is not null)], all);
+            // Where Medicare pays nothing for any of them, such as a clinician's part that a hospital is paid for, there is
+            // nothing to change.
+            if (linked.Exists(d => d.Running is not null))
+            {
+                adjustment.Apply([.. linked.Where(d => d.Running is not null)], all);
+            }
+
             foreach (var draft in linked)
             {
                 var (unseen, status) = draft.UnseenBy(adjustment.Rule) is { } own
@@ -294,12 +307,19 @@ internal sealed class Evaluation
     // with priced lines leaves those without an amount rather than priced as if it were not there (ENG-11).
     private List<LineContext> Refused()
     {
-        // A line that earlier rates leave out is seen on the day the others are priced on: its own date has no rates.
-        var earlier = Lines.Where(l => l.Basis.Provisional).MaxBy(l => l.Basis.Day)?.Basis;
+        // A line that earlier rates leave out is seen on every day the others are priced on: its own date has no rates.
+        var earlier = Lines.Where(l => l.Basis.Provisional).Select(l => l.Basis).Distinct().ToList();
         return [.. Lines
             .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierUnknownBefore or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
-            .Select(l => new LineContext(l.Request, _options.LeftOut.ContainsKey(l.Request.Id) ? earlier ?? l.Basis : l.Basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut })];
+            .SelectMany(l => (_options.LeftOut.ContainsKey(l.Request.Id) && earlier.Count > 0 ? earlier : [l.Basis])
+                .Select(b => new LineContext(l.Request, b, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut }))];
     }
+
+    // A line seen beside the others only has its reason.
+    private EvaluatedLine Shown(EvaluatedLine line) =>
+        _options.Beside.TryGetValue(line.Request.Id, out var beside)
+            ? new EvaluatedLine(line.Request, new DateBasis(line.Request.DateOfService, false)) { Gap = beside.Why }
+            : line;
 
     // Every line one payment system prices, once each, that no coding edit denies. What it pays a hospital and what it pays
     // the clinician are on two claims, whose rules never see each other's lines (PS-04).
@@ -312,7 +332,9 @@ internal sealed class Evaluation
 
     private EvaluatedLine Start(LineRequest request)
     {
-        var basis = _options.ReferenceDates.TryGetValue(request.Id, out var reference) ? new DateBasis(reference, true) : new DateBasis(request.DateOfService, false);
+        var basis = _options.ReferenceDates.TryGetValue(request.Id, out var reference) ? new DateBasis(reference, true)
+            : _options.Beside.TryGetValue(request.Id, out var beside) ? new DateBasis(beside.Day, true)
+            : new DateBasis(request.DateOfService, false);
         var line = new EvaluatedLine(request, basis);
         if (_options.LeftOut.TryGetValue(request.Id, out var why))
         {

@@ -14,7 +14,7 @@
 // Several payment systems sit side by side where each column has room; otherwise one below another (RESP-02).
 .columns,
 .systems.several {
-  @media (width >= 60rem) {
+  @media (width >= 66rem) {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
     gap: var(--space-4);
@@ -24,7 +24,7 @@
 
 // Two claims side by side: their tables are as high as the taller one, so what is under them starts level.
 .level {
-  @media (width >= 60rem) {
+  @media (width >= 66rem) {
     display: grid;
     grid-row: span 2;
     grid-template-rows: subgrid;

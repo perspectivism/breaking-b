@@ -277,7 +277,12 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         PhysicianLines.Indicated(line) ?? (PhysicianSystem.RateOf(line) is { ContractorPriced: true, MultipleProcedure: "2" or "3" } rate ? rate : null);
 
     private static string Key(LineContext line, string category) =>
-        $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category != Imaging ? string.Empty : OwnSession(line) is null ? $"|{line.Line.Session}" : $"|{line.Line.Session}|{line.Line.Id}")}";
+        $"{line.Line.DateOfService:yyyy-MM-dd}|{Billed(line, category)}|{category}{(category != Imaging ? string.Empty : OwnSession(line) is null ? $"|{line.Line.Session}" : $"|{line.Line.Session}|{line.Line.Id}")}";
+
+    // Whose lines rank together: for therapy and for cardiovascular and ophthalmology tests the billing provider's, whichever
+    // practitioner gave each (change requests 7050 and 7848), and a request is one billing provider's; else the practitioner's.
+    private static string Billed(LineContext line, string category) =>
+        category is Therapy or Cardiovascular or Ophthalmology ? (PhysicianLines.Assists(line) ? "assistant" : string.Empty) : PhysicianLines.Practitioner(line);
 
     /// <summary>
     /// The modifier that says an imaging service was in a session of its own: CMS takes the services of one day as one
@@ -923,7 +928,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         [.. line.Linked
             .Where(l => l.DateOfService == line.Line.DateOfService)
             .Select(l => (Line: l, Context: line with { Line = line.Line with { Id = $"{l.Claim}.{l.Line}", Code = l.Code, Modifiers = l.Modifiers, Units = l.Units, Charge = null, SuppliedRate = null } }))
-            .Where(e => Ranking(e.Context) is { } rate && Category(rate) == category && PhysicianLines.Practitioner(e.Context) == PhysicianLines.Practitioner(line))];
+            .Where(e => Ranking(e.Context) is { } rate && Category(rate) == category && Billed(e.Context, category) == Billed(line, category))];
 
     private static bool RanksWithEarlier(LineContext line) =>
         Ranking(line) is { } rate && Category(rate) is Cardiovascular or Ophthalmology && Earlier(line, Category(rate)!).Count > 0;

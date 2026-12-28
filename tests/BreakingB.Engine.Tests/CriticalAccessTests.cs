@@ -207,6 +207,20 @@ public sealed class CriticalAccessTests
         Assert.Equal([ReasonCodes.MueDayDenied, ReasonCodes.MueDayDenied], Units(Service(Test, "TC"), Service(Test, "TC")));
     }
 
+    // The hospital's own part of a test is paid at cost on any date, so with earlier rates too it is counted with its own
+    // lines only: it denies no clinician's service.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void Its_own_services_deny_no_clinicians_line_with_earlier_rates()
+    {
+        var data = World.WithHospitalEdits(pairs: Pairs(edits: (Test, Visit, '0')));
+        var (loaded, earlier) = LastDayAndAfter(PricingEngine.Standard, data, Service(Test, "TC"), Service(Visit) with { Id = "2" });
+        Assert.Equal([ReasonCodes.CostBased, "78.00"], loaded);
+        Assert.Equal(loaded, earlier);
+    }
+
     [Fact]
     [Trait("Req", "ENG-06")]
     public void The_setting_is_offered_with_the_others()

@@ -304,7 +304,14 @@ public sealed class PricingEngine
             leftOut.TryAdd(line, reason);
         }
 
-        return Evaluation.Of(_systems, request, data, new EvaluationOptions { ReferenceDates = chosen, LeftOut = leftOut });
+        // One refused for anything else is on the claim all the same: the others are priced as if it were seen on their day.
+        var beside = dates.Beside(request.Lines, offer, chosen).ToDictionary(b => b.Key, b => (b.Value.Day, leftOut.GetValueOrDefault(b.Key, b.Value.Why)));
+        foreach (var line in beside.Keys)
+        {
+            leftOut.Remove(line);
+        }
+
+        return Evaluation.Of(_systems, request, data, new EvaluationOptions { ReferenceDates = chosen, LeftOut = leftOut, Beside = beside });
     }
 
     // Why a line's supplied rate cannot be used (ENG-13).

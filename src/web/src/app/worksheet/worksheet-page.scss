@@ -29,7 +29,7 @@ app-price-panel {
   top: var(--space-4);
 }
 
-@media (width < 60rem) {
+@media (width < 66rem) {
   .work {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -68,7 +68,7 @@ h2 {
   margin: 0;
 }
 
-@media (width < 60rem) {
+@media (width < 66rem) {
   // New claim first, then the ways to start one; what New claim says has a row of its own, so nothing beside it moves.
   .tools {
     flex: 1 0 100%;

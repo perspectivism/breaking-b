@@ -296,7 +296,11 @@ public sealed record ExcludedLine(string Line, Reason Reason);
 
 /// <param name="Sets">What each set of linked lines would be priced as of.</param>
 /// <param name="Refused">The lines no earlier date can price, and why.</param>
-public sealed record ReferenceOffer(IReadOnlyList<OfferedSet> Sets, IReadOnlyDictionary<string, Reason> Refused);
+public sealed record ReferenceOffer(IReadOnlyList<OfferedSet> Sets, IReadOnlyDictionary<string, Reason> Refused)
+{
+    /// <summary>By refused line, the day whose data refuses it, where there is one.</summary>
+    internal IReadOnlyDictionary<string, DateOnly> RefusedOn { get; init; } = FrozenDictionary<string, DateOnly>.Empty;
+}
 
 /// <param name="Split">Whether the Medicare and patient shares would be available, not only the fee schedule amount.</param>
 /// <param name="Reason">Why the date of service cannot be used, or why the shares are unavailable.</param>

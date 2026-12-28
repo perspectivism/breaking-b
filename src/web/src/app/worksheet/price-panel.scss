@@ -95,9 +95,30 @@ p {
 }
 
 // One claim ends before the next begins.
-@media (width >= 60rem) {
+@media (width >= 66rem) {
   .fade + .fade {
     margin-top: var(--space-4);
+  }
+}
+
+// Where the window is too low for who pays each of several claims, only their totals stay, so the buttons do too (WS-09); the
+// estimate says who pays.
+@media (width >= 66rem) and (height < 45rem) {
+  .fade:has(+ .fade),
+  .fade + .fade {
+    .split,
+    .split + .caption {
+      display: none;
+    }
+  }
+}
+
+@media (width >= 66rem) and (height < 57rem) {
+  .tall {
+    .split,
+    .split + .caption {
+      display: none;
+    }
   }
 }
 
@@ -158,7 +179,7 @@ p {
 }
 
 // Along the bottom of a narrow window: the amount and the button in one row, what is happening under them.
-@media (width < 60rem) {
+@media (width < 66rem) {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2) var(--space-3);
