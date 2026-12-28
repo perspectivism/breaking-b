@@ -394,9 +394,17 @@ public sealed record LineInputs(
     ReasonBody? Unavailable,
     IReadOnlyList<DateRangeBody> AvailablePricingDates)
 {
-    /// <summary>The payment systems that take the code on the nearest date with data, when its own has none, for bulk intake to locate the line (ADR 0027).</summary>
+    /// <summary>Whether the Medicare contractor sets the price of an item the equipment fee schedule would otherwise list, for bulk intake.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyList<string> OtherDateSystems { get; init; } = [];
+    public bool ContractorEquipment { get; init; }
+
+    /// <summary>For a line whose date has no rates, the payment systems that take its code on the last day before it with data, for bulk intake to locate the line; else empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> NearestSystems { get; init; } = [];
+
+    /// <summary>Why that day's data gives the line no amount as entered, for bulk review; null when it gives one or asks for an input.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReasonBody? NearestRefusal { get; init; }
 
     /// <summary>Why no payment system has an amount for the line as entered, for bulk review to name before pricing (BULK-01).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

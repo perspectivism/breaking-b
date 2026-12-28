@@ -137,10 +137,10 @@ public static class JobLines
     /// Why a line whose count is not what its code is paid by waits for review (EDI-12), or null: minutes for a code only
     /// other payment systems price, or a count that is not minutes for anesthesia paid by its time.
     /// </summary>
-    private static LineFlag? BasisFlag(LineFields fields, LineInputs needs) => fields.CountsMinutes switch
+    private static LineFlag? BasisFlag(LineFields fields, LineInputs needs, IReadOnlyList<string> systems) => fields.CountsMinutes switch
     {
-        true when needs.PaymentSystems.Count > 0 && !needs.PaymentSystems.Contains(Anesthesia) => new(ReasonCodes.InputInvalid, "The line counts minutes, and Medicare pays only anesthesia by the minute.", UnitBasis),
-        false when needs.PaymentSystems.Count > 0 && needs.PaymentSystems.All(s => s == Anesthesia) && needs.Required.Any(n => n.Input == "units") => new(ReasonCodes.InputInvalid, "The line does not count minutes, and Medicare pays anesthesia by the minute.", UnitBasis),
+        true when systems.Count > 0 && !systems.Contains(Anesthesia) => new(ReasonCodes.InputInvalid, "The line counts minutes, and Medicare pays only anesthesia by the minute.", UnitBasis),
+        false when systems.Count > 0 && systems.All(s => s == Anesthesia) && needs.Required.Any(n => n.Input == "units") => new(ReasonCodes.InputInvalid, "The line does not count minutes, and Medicare pays anesthesia by the minute.", UnitBasis),
         _ => null,
     };
 
@@ -164,20 +164,22 @@ public static class JobLines
     /// Checks a claim against the catalogs the way a worksheet would, and returns each line's fields and flag, or null.
     /// From an 837 (<paramref name="places"/> given), each line is first located by its payment system (ADR 0027):
     /// except the lines in <paramref name="entered"/>, whose location a reviewer typed and which keep it.
+    /// A line whose date has no rates is located by the last day before it with data, and asked for what an estimate with
+    /// that day's rates needs only where the job gives one (<paramref name="earlier"/>, ENG-12).
     /// </summary>
     public static async Task<IReadOnlyList<(LineFields Fields, LineFlag? Flag)>> CheckAsync(
-        PricingService pricing, IReadOnlyList<ReadLine> lines, ClaimPlaces? places, bool levelOneServed, IReadOnlySet<int>? entered = null)
+        PricingService pricing, IReadOnlyList<ReadLine> lines, ClaimPlaces? places, bool levelOneServed, IReadOnlySet<int>? entered = null, bool earlier = false)
     {
         var professional = places is not null;
         var checkable = lines.Where(l => l.Flag is null && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
-        var byLine = await NeedsAsync(pricing, checkable.Select(l => (l.Number, l.Fields)));
+        var byLine = await NeedsAsync(pricing, checkable.Select(l => (l.Number, l.Fields)), earlier);
 
         // A line's location depends on its payment systems, so a line whose location changes is checked again: the
         // engine then decides whether what it has prices it.
         var located = places is null ? [] : lines.Where(l => entered?.Contains(l.Number) != true)
             .ToDictionary(l => l.Number, l => Locate(l.Fields, byLine.GetValueOrDefault(Key(l.Number)), places.For(l.Places)));
         var moved = checkable.Where(l => located.TryGetValue(l.Number, out var f) && f != l.Fields).Select(l => (l.Number, located[l.Number])).ToList();
-        foreach (var (key, needs) in await NeedsAsync(pricing, moved))
+        foreach (var (key, needs) in await NeedsAsync(pricing, moved, earlier))
         {
             byLine[key] = needs;
         }
@@ -198,9 +200,7 @@ public static class JobLines
             byLine.TryGetValue(Key(line.Number), out var needs);
             if (fields.PaidAtCost is not null)
             {
-                // Equipment, braces and supplies on the hospital's bill are "subject to fee schedule" (chapter 20, 110.2), also
-                // when the rates for their date are not loaded. A code or modifier review must correct says nothing yet.
-                fields = fields with { PaidAtCost = !Systems(needs).Contains(Equipment) && !(needs?.Unavailable is { } unlisted && Unlisted.Contains(unlisted.Reason)) };
+                fields = fields with { PaidAtCost = !OnFeeSchedule(needs) };
                 if (fields.PaidAtCost == true)
                 {
                     return (fields with { Zip = null, State = null, RentalRule = null }, null);
@@ -214,7 +214,7 @@ public static class JobLines
 
             fields = fields with { RentalRule = needs.Required.Concat(needs.Optional).FirstOrDefault(n => n.Input == "rentalMonth")?.Rule };
 
-            if (BasisFlag(fields, needs) is { } basis)
+            if (BasisFlag(fields, needs, earlier ? Systems(needs) : needs.PaymentSystems) is { } basis)
             {
                 return (fields, basis);
             }
@@ -222,6 +222,11 @@ public static class JobLines
             if (needs.Unavailable is { } unavailable && ReviewReasons.Contains(unavailable.Reason))
             {
                 return (fields, new LineFlag(unavailable.Reason, unavailable.Text));
+            }
+
+            if (earlier && needs.NearestRefusal is { } refused && ReviewReasons.Contains(refused.Reason))
+            {
+                return (fields, new LineFlag(refused.Reason, refused.Text));
             }
 
             // A hospital outpatient line of a bulk job, which only an 837I gives, is priced by the CCN the user confirmed
@@ -246,7 +251,7 @@ public static class JobLines
             // A modifier missing beside those it has, which no list of required inputs says.
             var beside = needs.Lacks is { Code: ReasonCodes.MissingInput } lacks && lacks.Details.GetValueOrDefault("field") == "modifiers" && fields.Modifiers.Count > 0 ? lacks : null;
             return missing is null ? (fields, beside is null ? null : new LineFlag(beside.Code, beside.Text, "modifiers"))
-                : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(needs.PaymentSystems, fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
+                : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(Systems(needs), fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
                 : missing.Input == "modifiers" && ModifierChoices.ToAdd(missing.Choices, []) is { Count: > 0 } ways ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs modifier {ModifierChoices.Words(ways)}. {missing.Reason}", missing.Input))
                 : missing.Choices.Count > 0 ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs one of these {missing.Input}: {string.Join(", ", missing.Choices)}. {missing.Reason}", missing.Input))
                 : (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}: {missing.Reason}", missing.Input, missing.Input == "rentalMonth" ? missing.Rule : null));
@@ -255,9 +260,16 @@ public static class JobLines
 
     private const string Equipment = "dmepos";
 
-    // The payment systems that take a line, from the nearest date with data when its own has none.
+    // Whether a line under a critical access hospital's own revenue code is not known to be paid at cost: equipment, braces and
+    // supplies are "subject to fee schedule" (chapter 20, 110.2), also when the rates for their date are not loaded or the
+    // contractor sets their price, and a code or modifier that is on no list says nothing of what the service is.
+    private static bool OnFeeSchedule(LineInputs? needs) =>
+        needs is not null && (Systems(needs).Contains(Equipment) || needs.ContractorEquipment
+            || new[] { needs.Unavailable, needs.NearestRefusal }.Any(r => r is not null && Unlisted.Contains(r.Reason)));
+
+    // The payment systems that take a line, from the last day before it with data when its own has none.
     private static IReadOnlyList<string> Systems(LineInputs? needs) =>
-        needs is null ? [] : needs.PaymentSystems.Count > 0 ? needs.PaymentSystems : needs.OtherDateSystems;
+        needs is null ? [] : needs.PaymentSystems.Count > 0 ? needs.PaymentSystems : needs.NearestSystems;
 
     private static string Key(int line) => line.ToString(CultureInfo.InvariantCulture);
 
@@ -269,12 +281,12 @@ public static class JobLines
     public static string? SettingOf(LineFields stored, LineFields edited) =>
         stored.Setting is CriticalAccess.Setting or OppsSystem.Setting ? stored.Setting : PlacesOfService.Setting(stored.PlaceOfService, edited.DateOfService, edited.Modifiers);
 
-    private static async Task<Dictionary<string, LineInputs>> NeedsAsync(PricingService pricing, IEnumerable<(int Number, LineFields Fields)> lines)
+    private static async Task<Dictionary<string, LineInputs>> NeedsAsync(PricingService pricing, IEnumerable<(int Number, LineFields Fields)> lines, bool earlier)
     {
         var bodies = lines.Select(l => Body(l.Number, l.Fields)).ToList();
         // A request the service refuses checks nothing, so each of its lines reads as not checked.
         return bodies.Count == 0 ? []
-            : (await pricing.InputsAsync(new PriceRequestBody { Lines = bodies }, dates: false)).Result?.Lines.ToDictionary(l => l.Line, StringComparer.Ordinal) ?? [];
+            : (await pricing.InputsAsync(new PriceRequestBody { Lines = bodies }, dates: false, earlier)).Result?.Lines.ToDictionary(l => l.Line, StringComparer.Ordinal) ?? [];
     }
 
     /// <summary>
@@ -288,6 +300,7 @@ public static class JobLines
     /// </summary>
     public static LineFields Locate(LineFields fields, LineInputs? needs, ClaimPlaces at) =>
         needs is null || Systems(needs).Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason)
+            || needs.NearestRefusal is { } refused && ReviewReasons.Contains(refused.Reason)
             ? fields with { Zip = null, State = at.PatientState }
         : Systems(needs).Contains(Equipment) ? fields with { Zip = at.PatientZip, State = at.PatientState }
         : Systems(needs).Contains("ambulance") ? fields with { Zip = at.PickupZip, State = null }

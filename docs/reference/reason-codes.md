@@ -48,7 +48,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `claim_repeated_skipped` | Another claim with this number was skipped, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. The skipped one is at {why} | Another claim with this number was skipped, so which one this payment is for is not known. | reconciliation |  |
 | `claims_not_linked` | Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably. |  | check |  |
 | `co_surgery_documentation` | Medicare pays two surgeons for this procedure only with documentation that both were medically necessary. |  | label |  |
-| `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
+| `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | offer, result | Other date |
 | `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
 | `conditionally_packaged_kept` | Paid separately: the highest paid of the conditionally packaged services on the claim, into which the others are packaged. |  | label |  |
@@ -110,7 +110,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
 | `modifier_changed_by_admin` | An Admin confirmed modifier {modifier} for this payment rule otherwise than CMS's manual names it. | An Admin confirmed a payment modifier otherwise than CMS's manual. | label |  |
-| `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
+| `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | offer, result | Enter |
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
 | `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
@@ -225,7 +225,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
 | `visit_complexity_not_paid` | Medicare does not pay the increase of modifier {modifier} on a visit billed with modifier {separate}, unless the same practitioner also gave a vaccine or a preventive service that day. This estimate leaves the increase out. If there was one, add its line. | The visit complexity increase is not paid on a visit billed as separate from another service. | label |  |
-| `visit_complexity_replaced` | Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit. | The visit complexity add-on became a modifier of the visit in 2027. | result | Enter |
+| `visit_complexity_replaced` | Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit. | The visit complexity add-on became a modifier of the visit in 2027. | offer, result | Enter |
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
 | `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |
 | `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |

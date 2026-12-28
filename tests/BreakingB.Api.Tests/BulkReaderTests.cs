@@ -224,6 +224,53 @@ public sealed class BulkReaderTests
         Assert.StartsWith("Needs the ZIP code of the pickup point", unpicked[0].Flag?.Text, StringComparison.Ordinal);
     }
 
+    // Rates end on June 30, 2026, with the code set or before it. A job with earlier rates asks for what they need, in the
+    // same words as on a date with rates; another asks nothing, since no answer gives an estimate. Nor does one from before
+    // every rate.
+    [Theory]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "ENG-12")]
+    [InlineData("2026-07-01")]
+    [InlineData("2028-01-01")]
+    public async Task A_line_past_the_loaded_rates_is_asked_for_what_earlier_rates_need(string codesUntil)
+    {
+        await using var database = NpgsqlDataSource.Create("Host=unused.invalid");
+        using var snapshots = new Snapshots(database, TimeProvider.System);
+        var world = TestWorld.ForLocations;
+        var half = TestWorld.Span("2026-01-01", "2026-07-01");
+        snapshots.Use(world with
+        {
+            Ambulance = world.Ambulance with { Releases = [world.Ambulance.Releases[0] with { Serves = [half] }] },
+            Codes = world.Codes with { Releases = [world.Codes.Releases[0] with { Serves = [TestWorld.Span("2026-01-01", codesUntil)] }] },
+            Equipment = world.Equipment with { Releases = [world.Equipment.Releases[0] with { Serves = [half] }] },
+        });
+        async Task<string?[]> FlagsAsync(string date, bool earlier)
+        {
+            var file = Synthetic837.File(
+            [
+                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
+                .. Synthetic837.Line(1, TestWorld.Ambulance, units: "1", date: date),
+                .. Synthetic837.Line(2, TestWorld.Cane, units: "1", date: date),
+                .. Synthetic837.Line(3, TestWorld.Bed, units: "1", modifiers: "RR", date: date),
+                .. Synthetic837.Line(4, TestWorld.Bed, units: "1", modifiers: "NU:RR", date: date),
+                .. Synthetic837.Line(5, TestWorld.Cane, units: "30", modifiers: "NU", date: date, unitBasis: "MJ"),
+                .. Synthetic837.Line(6, TestWorld.Cane, units: "1", modifiers: "NU", date: date),
+            ]);
+            var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(file)));
+            return [.. (await JobLines.CheckAsync(new PricingService(snapshots), claim.Lines, claim.Places, levelOneServed: true, earlier: earlier)).Select(l => l.Flag?.Text)];
+        }
+
+        var onDate = await FlagsAsync("20260501", earlier: false);
+        Assert.Equal([true, true, true, true, true, false], onDate.Select(f => f is not null));
+        Assert.StartsWith("Needs the ZIP code of the pickup point", onDate[0], StringComparison.Ordinal);
+        Assert.Contains("cannot be used together", onDate[3], StringComparison.Ordinal);
+        Assert.Equal(onDate, await FlagsAsync("20260815", earlier: true));
+        Assert.All((await FlagsAsync("20250615", earlier: true)).Concat(await FlagsAsync("20250615", earlier: false)), Assert.Null);
+
+        // Where the code set covers the date, a count in minutes is known to be wrong whatever the rates.
+        Assert.Equal(codesUntil == "2026-07-01" ? 0 : 1, (await FlagsAsync("20260815", earlier: false)).Count(f => f is not null && !f.Contains("cannot be used together", StringComparison.Ordinal)));
+    }
+
     // A line whose modifiers Medicare's price list has only beside another, or not at all, waits for review with what it has.
     // The stimulator is listed only with KF beside NU, RR or UE, the cane only with NU (synthetic amounts).
     [Fact]

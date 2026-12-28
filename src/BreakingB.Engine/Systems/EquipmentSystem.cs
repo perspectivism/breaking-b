@@ -89,6 +89,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     private static readonly FrozenSet<string> FlowModifiers = new[] { "QA", "QB", "QE", "QF", "QG", "QR" }.ToFrozenSet();
 
+    /// <summary>Whether the code is equipment, a brace or a supply that the HCPCS file leaves to the contractor to price.</summary>
+    internal static bool ForContractor(LineContext line) => line.Code?.Pricing is "45" or "46";
+
     public override string Id => "dmepos";
 
     // The fee schedule, and the ZIP code's state.

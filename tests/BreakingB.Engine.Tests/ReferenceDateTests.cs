@@ -124,6 +124,19 @@ public sealed class ReferenceDateTests
     public void Refused_when_the_code_is_newer_than_the_data() =>
         Assert.Equal(["1 refused: no_reference_date"], Show(Price(Request(Line("1")), Data(entries: Code(A, added: "2026-07-15")), Rates(Half)).Offer));
 
+    // The code set of June says A ended in March. March's rates are not offered for August, accepted or not, and B keeps
+    // its own date. G2211 as of 2026-12-31 for a day in 2027 was the case found with CMS's files.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_code_the_nearest_data_says_ended_gets_no_older_rates_and_moves_no_other_line()
+    {
+        var data = Data(codes: Half, entries: Code(A, last: "2026-03-31"));
+        var request = Request(Line("1"), Line("2", B));
+        Assert.Equal(["2 2026-06-30", "1 refused: code_ended"], Show(Price(request, data, Rates(Half, Half)).Offer));
+        Assert.Equal(["1 refused: code_ended"], Show(Price(Request(Line("1")), data, Rates(Half)).Offer));
+        Assert.Equal(ReasonCodes.CodeEnded, Price(Request(Line("1")).Accept("2026-03-31"), data, Rates(Half)).Provisional.Line().Unavailable!.Code);
+    }
+
     [Fact]
     [Trait("Req", "ENG-12")]
     public void Refused_when_the_contractor_prices_it()

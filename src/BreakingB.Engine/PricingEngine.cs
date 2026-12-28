@@ -133,7 +133,8 @@ public sealed class PricingEngine
 
     /// <summary>The inputs that matter for a line, and the dates it can be priced on (ENG-06, ENG-11).</summary>
     /// <param name="dates">Whether to find the dates, which evaluates the line once for each day its data changes.</param>
-    public RequiredInputs Inputs(LineRequest line, Snapshot data, bool dates = true)
+    /// <param name="earlier">Whether a line without rates for its date will be priced with earlier ones, so what they need is required.</param>
+    public RequiredInputs Inputs(LineRequest line, Snapshot data, bool dates = true, bool earlier = false)
     {
         if (Problems(line).FirstOrDefault() is { } problem)
         {
@@ -149,18 +150,15 @@ public sealed class PricingEngine
 
         // Without rates for its date, a line may still get an estimate with earlier ones, and that asks for what its code needs
         // on their date (ENG-12). None of it gives an amount on the date of service, so none is required here.
-        var before = !evaluated.HasBase && evaluated.NeedsAnotherDate ? available.Where(r => r.From < line.DateOfService).ToList() : [];
-        if (before.Count > 0)
+        var nearest = !evaluated.HasBase && evaluated.NeedsAnotherDate
+            ? new ReferenceDates(_systems, data).Nearest([line], [line]).GetValueOrDefault(line.Id)
+            : null;
+        var refused = nearest is not null && ReferenceDates.Refuses(nearest) ? nearest : null;
+        var before = refused is null ? nearest : null;
+        if (before is not null)
         {
-            var day = before[^1].Until.AddDays(-1);
-            basis = new DateBasis(day, true);
-            systems = SystemsOn(line, data, day);
-        }
-        // Bulk intake asks for the same as on a date with rates: a job can be priced with earlier ones.
-        else if (!dates && evaluated.Drafts.Count == 0 && evaluated.NeedsAnotherDate && CodesDay(data, line.DateOfService) is { } listed)
-        {
-            basis = new DateBasis(listed, true);
-            systems = SystemsOn(line, data, listed);
+            basis = before.Basis;
+            systems = [.. before.Drafts.Select(d => d.System).Distinct()];
         }
 
         var context = new LineContext(line, basis, data);
@@ -182,29 +180,23 @@ public sealed class PricingEngine
 
         InputNeed[] needs = [.. own, .. common.Where(c => own.All(o => o.Input != c.Input))];
         return new RequiredInputs(
-            before.Count == 0 ? needs : [.. needs.Select(n => n with { Required = false })],
+            before is null || earlier ? needs : [.. needs.Select(n => n with { Required = false })],
             [.. paid.Select(s => s.Id)],
             evaluated.Gap ?? Refused(evaluated),
             available)
         {
-            OtherDateSystems = basis.Provisional ? [.. systems.Select(s => s.Id)] : [],
-            Lacks = evaluated.Drafts.Count > 0 && evaluated.Drafts.All(d => d.FeeGap is not null) ? evaluated.Drafts[0].FeeGap : null,
+            ContractorEquipment = (refused ?? evaluated) is { Gap.Code: ReasonCodes.ContractorPriced } unpriced && EquipmentSystem.ForContractor(new LineContext(line, unpriced.Basis, data)),
+            NearestSystems = nearest is null ? [] : [.. nearest.Drafts.Select(d => d.System.Id).Distinct()],
+            NearestRefusal = refused?.Gaps.First(),
+            Lacks = LackOf(before is not null && earlier ? before : evaluated),
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, parts.Select(p => p.System.EditSettingOf(p.Line)).OfType<EditSetting>(), data),
         };
     }
 
-    private List<PaymentSystem> SystemsOn(LineRequest line, Snapshot data, DateOnly day) =>
-        [.. Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data, new EvaluationOptions { ReferenceDates = new Dictionary<string, DateOnly> { [line.Id] = day } })
-            .Lines[0].Drafts.Select(d => d.System).Distinct()];
-
-    // The last day before a date that a code set serves or, when every one is later, the first day of the first.
-    private static DateOnly? CodesDay(Snapshot data, DateOnly date)
-    {
-        var served = data.Codes.Releases.SelectMany(r => r.Serves).ToList();
-        var before = served.Where(s => s.From < date).ToList();
-        return before.Count > 0 ? before.Max(s => s.Until).AddDays(-1) : served.Count > 0 ? served.Min(s => s.From) : null;
-    }
+    // Why no payment system has a fee schedule amount for a line; null when one has.
+    private static Reason? LackOf(EvaluatedLine line) =>
+        line.Drafts.Count > 0 && line.Drafts.All(d => d.FeeGap is not null) ? line.Drafts[0].FeeGap : null;
 
     // Why every payment system for the line refuses it as entered, such as for modifiers that conflict or a fraction of a
     // unit, which only an edit to the line can change (EDI-07); null when one can price it.
@@ -481,8 +473,14 @@ public sealed record SystemDates(string System, IReadOnlyList<string> Datasets, 
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
 public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates)
 {
-    /// <summary>The payment systems that take the code on the nearest date with data, when none is known on its own; else empty.</summary>
-    public IReadOnlyList<string> OtherDateSystems { get; init; } = [];
+    /// <summary>Whether the Medicare contractor sets the price of an item the equipment fee schedule would otherwise list.</summary>
+    public bool ContractorEquipment { get; init; }
+
+    /// <summary>For a line whose date has no rates, the payment systems that take its code on the last day before it with data; else empty.</summary>
+    public IReadOnlyList<string> NearestSystems { get; init; } = [];
+
+    /// <summary>Why that day's data gives the line no amount as entered; null when it gives one or asks for an input.</summary>
+    public Reason? NearestRefusal { get; init; }
 
     /// <summary>Why no payment system has a fee schedule amount for the line as entered; null when one has.</summary>
     public Reason? Lacks { get; init; }

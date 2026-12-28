@@ -76,7 +76,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, heartbeat, clock);
         try
         {
-            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, options.FileSizes ?? [], levelOneServed, limits, cancellationToken);
+            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, options, levelOneServed, limits, cancellationToken);
 
             // The user confirms a CCN suggested from the billing provider's NPI (EDI-02), so such a job waits in review.
             var queue = options.PriceAll && !suggested;
@@ -224,10 +224,10 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
     }
 
     private async Task<(int Claims, int Lines, int Skipped, int Flagged, bool Suggested)> ReadIntoAsync(
-        Guid job, Stream bytes, IReadOnlyList<long> sizes, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
+        Guid job, Stream bytes, UploadOptions options, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
     {
         var (format, all) = await FormatAsync(bytes, cancellationToken);
-        using TextReader reader = format != "csv" && sizes.Count > 0
+        using TextReader reader = format != "csv" && options.FileSizes is { Count: > 0 } sizes
             ? new FilesReader(all, sizes)
             : new StreamReader(all, new UTF8Encoding(false, false), detectEncodingFromByteOrderMarks: true, bufferSize: 16_384, leaveOpen: true);
         if (format != "csv")
@@ -271,7 +271,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     break;
                 case ReadClaim read:
                     var claim = read.Institutional ? await HospitalAsync(read) : Practitioners(read);
-                    var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed);
+                    var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed, earlier: options.Provisional);
                     flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
                     lines += claim.Lines.Count;
                     inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag, l.Places, l.Flag)));

@@ -264,7 +264,7 @@
       "code": "code_ended",
       "text": "{code} ended on {day}, before the date of service.",
       "summary": "The code ended before the date of service.",
-      "appliesTo": ["result"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["otherDate"]
     },
     {
@@ -671,7 +671,7 @@
       "code": "modifier_ended",
       "text": "Modifier {modifier} ended on {day}, before the date of service.",
       "summary": "A modifier ended before the date of service.",
-      "appliesTo": ["result"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -1429,7 +1429,7 @@
       "code": "visit_complexity_replaced",
       "text": "Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit.",
       "summary": "The visit complexity add-on became a modifier of the visit in 2027.",
-      "appliesTo": ["result"],
+      "appliesTo": ["offer", "result"],
       "nextSteps": ["enterInput"]
     },
     {

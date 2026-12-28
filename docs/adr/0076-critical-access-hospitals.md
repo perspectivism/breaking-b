@@ -21,7 +21,7 @@ Option 1.
 - The setting means that the hospital bills for its clinicians. Where they bill for themselves, the facility setting already prices them.
 - The physician fee schedule and anesthesia take their facility rates and one payment factor, 115 percent, after the deductible and coinsurance. Telehealth (modifier GT) is paid without it ([chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 190.6.1).
 - What Medicare pays at cost has no estimate, with the reason `cost_based`, never $0.
-- On an 837I claim of type of bill 85x, the revenue code tells the clinicians' lines from the hospital's own. The hospital's are not flagged for review, since nothing in them can be corrected, and hold back no other line's price.
+- On an 837I claim of type of bill 85x, the revenue code tells the clinicians' lines from the hospital's own. The hospital's equipment, braces and supplies are priced from their fee schedule ("subject to fee schedule", [chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), 110.2), or left to the contractor where it sets the price. The rest of what the hospital provides is paid at cost: it is flagged for review only when its code or a modifier is not in the code set, and holds back no other line's price.
 
 ### Consequences
 

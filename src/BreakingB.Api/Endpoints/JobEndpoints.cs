@@ -423,7 +423,7 @@ public static class JobEndpoints
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
                 : null;
-            var checkedLines = await JobLines.CheckAsync(pricing, lines, kept?.Claim, levelOne, entered);
+            var checkedLines = await JobLines.CheckAsync(pricing, lines, kept?.Claim, levelOne, entered, job.Provisional);
             edits.AddRange(lines.Select((l, i) => (claim.Claim, l.Number, checkedLines[i].Fields, checkedLines[i].Flag)));
         }
 

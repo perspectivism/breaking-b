@@ -158,7 +158,8 @@ public sealed class PricingService(Snapshots snapshots)
     }
 
     /// <param name="dates">Whether to list the dates each line can be priced on; bulk intake does not need them.</param>
-    public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body, bool dates = true)
+    /// <param name="earlier">Whether lines without rates for their date will be priced with earlier ones, so what they need is required.</param>
+    public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body, bool dates = true, bool earlier = false)
     {
         var (request, errors, data) = await ReadAsync(body);
         if (request is null)
@@ -168,7 +169,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         return (new RequiredInputsResponse([.. request.Lines.Select(line =>
         {
-            var inputs = Engine.Inputs(line, data!, dates);
+            var inputs = Engine.Inputs(line, data!, dates, earlier);
             return new LineInputs(
                 line.Id,
                 inputs.Systems,
@@ -177,7 +178,9 @@ public sealed class PricingService(Snapshots snapshots)
                 inputs.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
                 [.. inputs.AvailableDates.Select(ResultWriter.Range)])
             {
-                OtherDateSystems = inputs.OtherDateSystems,
+                ContractorEquipment = inputs.ContractorEquipment,
+                NearestSystems = inputs.NearestSystems,
+                NearestRefusal = inputs.NearestRefusal is { } refusal ? ResultWriter.Reason(refusal) : null,
                 Lacks = inputs.Lacks,
                 Coverage = inputs.Coverage is { } coverage ? ResultWriter.Coverage(coverage) : null,
                 Edits = [.. inputs.Edits.Select(e => new EditFactBody(e.Rule, e.Table, ResultWriter.Reason(e.Text), e.Source is { } source ? ResultWriter.Source(source) : null)

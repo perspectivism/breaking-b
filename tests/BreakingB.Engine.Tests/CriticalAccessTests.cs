@@ -148,6 +148,15 @@ public sealed class CriticalAccessTests
         Assert.Equal([ReasonCodes.NoPaymentSystem, ReasonCodes.FacilityListOnly, ReasonCodes.NoPaymentSystem], [Unlisted("A"), Unlisted("B"), Unlisted(null)]);
     }
 
+    // HCPCS pricing indicators 45 and 46 leave equipment, braces and supplies to the contractor, 13 other services.
+    [Theory]
+    [Trait("Req", "PS-01")]
+    [InlineData("45", true)]
+    [InlineData("46", true)]
+    [InlineData("13", false)]
+    public void Equipment_the_contractor_prices_is_told_from_other_services(string pricing, bool equipment) =>
+        Assert.Equal(equipment, PricingEngine.Standard.Inputs(Line("1") with { Setting = "criticalAccessHospital" }, Data(entries: Code(A, pricing: pricing))).ContractorEquipment);
+
     [Fact]
     [Trait("Req", "ADJ-08")]
     [Trait("Rule", "physician-fee-schedule.participation")]
