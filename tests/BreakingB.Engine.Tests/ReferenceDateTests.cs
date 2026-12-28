@@ -137,6 +137,28 @@ public sealed class ReferenceDateTests
         Assert.Equal(ReasonCodes.CodeEnded, Price(Request(Line("1")).Accept("2026-03-31"), data, Rates(Half)).Provisional.Line().Unavailable!.Code);
     }
 
+    // The last code set loaded, June's, says A or its modifier ends with it: no day without A is loaded, and August is past it.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_code_or_modifier_that_ends_on_the_last_loaded_day_gets_no_earlier_rates()
+    {
+        Assert.Equal(["1 refused: code_ended"], Show(Price(Request(Line("1")), Data(codes: Half, entries: Code(A, last: "2026-06-30")), Rates(Half)).Offer));
+        var world = Data(codes: Half);
+        var ending = world with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(A)], [Code("ZA", last: "2026-06-30")]), Half)) };
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1", modifiers: "ZA")), world, Rates(Half)).Offer));
+        Assert.Equal(["1 refused: modifier_ended"], Show(Price(Request(Line("1", modifiers: "ZA")), ending, Rates(Half)).Offer));
+    }
+
+    // What the nearest data says is wrong with a line is said, in words for the date of service.
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void A_line_the_nearest_data_refuses_says_why()
+    {
+        var offer = Price(Request(Line("1"), Line("2", "TEST-9999"), Line("3", modifiers: "ZZ")), Data(codes: Half), Rates(Half)).Offer!;
+        Assert.Equal(["1 2026-06-30", "2 refused: code_unknown_before", "3 refused: modifier_unknown_before"], Show(offer));
+        Assert.Equal("TEST-9999 is not in the code set for 2026-06-30, the latest one loaded before the date of service.", offer.Refused["2"].Text);
+    }
+
     [Fact]
     [Trait("Req", "ENG-12")]
     public void Refused_when_the_contractor_prices_it()

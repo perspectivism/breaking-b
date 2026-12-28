@@ -962,11 +962,13 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
                 .. Synthetic837.OutpatientLine(3, "Z9999", revenue: "0274", date: "20260501"),
                 .. Synthetic837.OutpatientLine(4, TestWorld.Cane, revenue: "0274", modifiers: "ZZ", date: "20260501"),
                 .. Synthetic837.OutpatientLine(5, TestWorld.Cane, revenue: "0274", date: "20260815"),
+                .. Synthetic837.OutpatientLine(6, TestWorld.Cane, revenue: "0274", modifiers: "NU", date: "20250615"),
+                .. Synthetic837.OutpatientLine(7, TestWorld.Visit, revenue: "0510", date: "20250615"),
             ], version: Synthetic837.Institutional);
             var location = (await UploadAsync(client, file, "?provisional=true")).Headers.Location!.ToString();
             var read = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims")[0].GetProperty("lines").EnumerateArray().ToList();
-            Assert.Equal([false, true, false, false, false], read.Select(l => l.GetProperty("fields").GetProperty("paidAtCost").GetBoolean()));
-            Assert.Equal([null, null, "code_unknown", "modifier_unknown", "missing_input"], read.Select(l => l.GetProperty("flag") is { ValueKind: JsonValueKind.Object } flag ? flag.GetProperty("reason").GetString() : null));
+            Assert.Equal([false, true, false, false, false, false, true], read.Select(l => l.GetProperty("fields").GetProperty("paidAtCost").GetBoolean()));
+            Assert.Equal([null, null, "code_unknown", "modifier_unknown", "missing_input", null, null], read.Select(l => l.GetProperty("flag") is { ValueKind: JsonValueKind.Object } flag ? flag.GetProperty("reason").GetString() : null));
 
             await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
             await api.RunJobsAsync();

@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Globalization;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
@@ -82,19 +81,15 @@ public static class JobLines
         ReasonCodes.CodeEnded,
         ReasonCodes.CodeNotYet,
         ReasonCodes.CodeUnknown,
+        ReasonCodes.CodeUnknownBefore,
         ReasonCodes.InputInvalid,
         ReasonCodes.ModifierEnded,
         ReasonCodes.ModifierNotYet,
         ReasonCodes.ModifierUnknown,
+        ReasonCodes.ModifierUnknownBefore,
         ReasonCodes.ModifiersConflict,
         ReasonCodes.VisitComplexityReplaced,
     };
-
-    /// <summary>Those that say the code or a modifier is not in the code set for the date.</summary>
-    private static readonly FrozenSet<string> Unlisted = new[]
-    {
-        ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown,
-    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The fields a line's inputs came from, so results and worksheets opened from them stay upload-marked (WS-05).</summary>
     public static IReadOnlyList<string> Marked(LineFields fields) =>
@@ -200,7 +195,9 @@ public static class JobLines
             byLine.TryGetValue(Key(line.Number), out var needs);
             if (fields.PaidAtCost is not null)
             {
-                fields = fields with { PaidAtCost = !OnFeeSchedule(needs) };
+                // Equipment, braces and supplies on the hospital's bill are "subject to fee schedule" (chapter 20, 110.2), also
+                // when the rates for their date are not loaded or the contractor sets their price.
+                fields = fields with { PaidAtCost = needs?.MayBeEquipment != true };
                 if (fields.PaidAtCost == true)
                 {
                     return (fields with { Zip = null, State = null, RentalRule = null }, null);
@@ -231,7 +228,7 @@ public static class JobLines
 
             // A hospital outpatient line of a bulk job, which only an 837I gives, is priced by the CCN the user confirmed
             // (EDI-02), never by the ZIP code's area fallback (ADR 0041), so the CCN stays required.
-            var asked = fields.Setting == OppsSystem.Setting ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "ccn")) : needs.Required;
+            var asked = fields.Setting == OppsSystem.Setting && (!needs.NoRates || (earlier && needs.NearestSystems.Count > 0)) ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "ccn")) : needs.Required;
             var missing = asked.FirstOrDefault(n => n.Input switch
             {
                 "zip" => fields.Zip is null,
@@ -259,13 +256,6 @@ public static class JobLines
     }
 
     private const string Equipment = "dmepos";
-
-    // Whether a line under a critical access hospital's own revenue code is not known to be paid at cost: equipment, braces and
-    // supplies are "subject to fee schedule" (chapter 20, 110.2), also when the rates for their date are not loaded or the
-    // contractor sets their price, and a code or modifier that is on no list says nothing of what the service is.
-    private static bool OnFeeSchedule(LineInputs? needs) =>
-        needs is not null && (Systems(needs).Contains(Equipment) || needs.ContractorEquipment
-            || new[] { needs.Unavailable, needs.NearestRefusal }.Any(r => r is not null && Unlisted.Contains(r.Reason)));
 
     // The payment systems that take a line, from the last day before it with data when its own has none.
     private static IReadOnlyList<string> Systems(LineInputs? needs) =>

@@ -15,7 +15,9 @@ internal static class Invariants
         }
 
         All(result.RefusedRates.Values, "rate");
-        All(result.Offer?.Refused.Values ?? [], "offer");
+
+        // A line gets no earlier rates for what the nearest data says of its amount, or for want of a date.
+        All(result.Offer?.Refused.Values ?? [], "amount", "offer", "result");
     }
 
     private static void Hold(Encounter encounter)

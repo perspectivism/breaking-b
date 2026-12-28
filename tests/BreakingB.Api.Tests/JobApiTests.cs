@@ -1525,6 +1525,26 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal((1, 0), (Assert.Single(summary.GetProperty("totals").EnumerateArray()).GetProperty("included").GetInt32(), summary.GetProperty("totals")[0].GetProperty("excluded").GetInt32()));
     }
 
+    // Asked for, earlier rates that a line does not get are explained, as on the worksheet: a line for the discarded amount
+    // of a drug is not priced without the amount given, whatever the rates.
+    [Theory]
+    [InlineData(false, "no_data_for_date")]
+    [InlineData(true, "discarded_drug_unpaired")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    public async Task A_line_earlier_rates_leave_out_says_why(bool earlier, string reason)
+    {
+        var client = api.As("owner-left-out");
+        var late = $"claim,code,modifier,units,date,zip,charge\n1,{TestWorld.Drug},JW,3,2026-11-02,,45\n2,{TestWorld.Drug},,3,2026-11-02,,45\n";
+        var asked = (await UploadAsync(client, late, $"?priceAll=true&provisional={(earlier ? "true" : "false")}")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var lines = (await (await client.Get(asked + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal(["unavailable", earlier ? "provisional" : "unavailable"], lines.Select(l => l.GetProperty("status").GetString()));
+        Assert.Equal([reason, "no_data_for_date"], lines.Select(l => l.GetProperty("reason").GetProperty("reason").GetString()));
+        var summary = await (await client.Get(asked + "/summary")).JsonAsync();
+        Assert.Contains(summary.GetProperty("reasons").EnumerateArray(), r => r.GetProperty("reason").GetString() == reason);
+    }
+
     [Fact]
     [Trait("Req", "API-03")]
     public async Task A_retry_after_the_response_is_lost_gets_the_job_the_first_upload_made()

@@ -117,6 +117,7 @@ public static class ReasonCodes
     public const string CodeEnded = "code_ended";
     public const string CodeNotYet = "code_not_yet";
     public const string CodeUnknown = "code_unknown";
+    public const string CodeUnknownBefore = "code_unknown_before";
     public const string ConditionallyPackagedKept = "conditionally_packaged_kept";
     public const string ContractorDependent = "contractor_dependent";
     public const string ContractorOppsCap = "contractor_opps_cap";
@@ -180,6 +181,7 @@ public static class ReasonCodes
     public const string ModifierNotYet = "modifier_not_yet";
     public const string ModifierRuleUnconfirmed = "modifier_rule_unconfirmed";
     public const string ModifierUnknown = "modifier_unknown";
+    public const string ModifierUnknownBefore = "modifier_unknown_before";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
     public const string OtherModifiersPublished = "other_modifiers_published";

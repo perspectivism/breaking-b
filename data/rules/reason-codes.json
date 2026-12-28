@@ -264,7 +264,7 @@
       "code": "code_ended",
       "text": "{code} ended on {day}, before the date of service.",
       "summary": "The code ended before the date of service.",
-      "appliesTo": ["offer", "result"],
+      "appliesTo": ["result"],
       "nextSteps": ["otherDate"]
     },
     {
@@ -279,6 +279,13 @@
       "text": "{code} is not in the code set for {date}.",
       "summary": "The code is not in the code set for the date of service.",
       "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "code_unknown_before",
+      "text": "{code} is not in the code set for {date}, the latest one loaded before the date of service.",
+      "summary": "The code is not in the latest code set loaded before the date of service.",
+      "appliesTo": ["offer"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -671,7 +678,7 @@
       "code": "modifier_ended",
       "text": "Modifier {modifier} ended on {day}, before the date of service.",
       "summary": "A modifier ended before the date of service.",
-      "appliesTo": ["offer", "result"],
+      "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -693,6 +700,13 @@
       "text": "Modifier {modifier} is not in the code set for {date}.",
       "summary": "A modifier is not in the code set for the date of service.",
       "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifier_unknown_before",
+      "text": "Modifier {modifier} is not in the code set for {date}, the latest one loaded before the date of service.",
+      "summary": "A modifier is not in the latest code set loaded before the date of service.",
+      "appliesTo": ["offer"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -1429,7 +1443,7 @@
       "code": "visit_complexity_replaced",
       "text": "Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit.",
       "summary": "The visit complexity add-on became a modifier of the visit in 2027.",
-      "appliesTo": ["offer", "result"],
+      "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
     {

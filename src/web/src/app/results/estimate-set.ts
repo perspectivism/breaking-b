@@ -553,6 +553,14 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
           }}</app-status>
           {{ line.unavailable?.text }}
         </p>
+        <!-- Said by the offer too, but the way here from the total passes it by (ENG-12). -->
+        @if (groups().length > 0) {
+          @for (r of noEarlier(); track r.line) {
+            @if (r.line === line.id && r.text !== line.unavailable?.text) {
+              <p>{{ r.text }}</p>
+            }
+          }
+        }
         <!-- A typed rate the reply refused is said here too, where the person is looking (ENG-13). -->
         @for (r of refused(); track r.line) {
           @if (r.line === line.id) {
@@ -601,6 +609,8 @@ export class EstimateSet {
   readonly pricedOnlySaid = input(false);
   /** Typed rates the reply refused, said under each unavailable line they were for (ENG-13). */
   readonly refused = input<readonly Schemas['LineReason'][]>([]);
+  /** Why a line gets no estimate with earlier rates either, said under it (ENG-12). */
+  readonly noEarlier = input<readonly Schemas['LineReason'][]>([]);
 
   protected readonly totalKinds = totalKinds;
   protected readonly amountName = amountName;

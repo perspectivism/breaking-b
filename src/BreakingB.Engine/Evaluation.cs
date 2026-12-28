@@ -322,7 +322,10 @@ internal sealed class Evaluation
         {
             var then = _data.Codes.On(request.DateOfService)?.Data;
             line.Unverified = then is null;
-            line.Gap = (then is null ? null : Invalid(request, then, request.DateOfService, _data.DentalContent)) ?? line.Gap;
+
+            // Without a code set for the date of service, the earlier one can still say that the code or a modifier ended before it.
+            var known = then ?? (line.Gap is null ? codes : null);
+            line.Gap = (known is null ? null : Invalid(request, known, request.DateOfService, _data.DentalContent)) ?? line.Gap;
         }
 
         if (line.Gap is null)

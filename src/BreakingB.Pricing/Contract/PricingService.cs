@@ -178,7 +178,8 @@ public sealed class PricingService(Snapshots snapshots)
                 inputs.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
                 [.. inputs.AvailableDates.Select(ResultWriter.Range)])
             {
-                ContractorEquipment = inputs.ContractorEquipment,
+                NoRates = inputs.NoRates,
+                MayBeEquipment = inputs.MayBeEquipment,
                 NearestSystems = inputs.NearestSystems,
                 NearestRefusal = inputs.NearestRefusal is { } refusal ? ResultWriter.Reason(refusal) : null,
                 Lacks = inputs.Lacks,

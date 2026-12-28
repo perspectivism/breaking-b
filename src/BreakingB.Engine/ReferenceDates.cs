@@ -59,7 +59,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
         {
             if (Refuses(last))
             {
-                refused.Add(id, WhyNot(last));
+                refused.Add(id, Why(last) ?? new Reason(ReasonCodes.NoReferenceDate));
             }
         }
 
@@ -187,10 +187,24 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     private IEnumerable<DateOnly> Days(IReadOnlyList<LineRequest> lines, DateOnly before) =>
         Changes(lines).Append(before).Where(day => day <= before && day > DateOnly.MinValue).Select(day => day.AddDays(-1)).Distinct().OrderDescending();
 
-    // A code or modifier the nearest code set lacks may be new on the date of service, so only what ended is said as such.
-    private static Reason WhyNot(EvaluatedLine refused) =>
-        refused.Gaps.FirstOrDefault(g => g.Code is ReasonCodes.CodeEnded or ReasonCodes.ContractorPriced or ReasonCodes.ModifierEnded or ReasonCodes.NotImplementedInRelease or ReasonCodes.VisitComplexityReplaced)
-        ?? new Reason(ReasonCodes.NoReferenceDate);
+    /// <summary>
+    /// Why the nearest data refuses a line, in words for its date of service; null where that data only has a code or modifier
+    /// starting later, which may be good on that date.
+    /// </summary>
+    public static Reason? Why(EvaluatedLine refused) => refused.Gaps.First() switch
+    {
+        { Code: ReasonCodes.CodeNotYet or ReasonCodes.ModifierNotYet } => null,
+        { Code: ReasonCodes.CodeUnknown } unknown => new Reason(ReasonCodes.CodeUnknownBefore, [.. unknown.Details.Select(d => (d.Key, d.Value))]),
+        { Code: ReasonCodes.ModifierUnknown } unknown => new Reason(ReasonCodes.ModifierUnknownBefore, [.. unknown.Details.Select(d => (d.Key, d.Value))]),
+        var gap => gap,
+    };
+
+    /// <summary>A line on the first later day with a code set, for what its code is; its rates are never used for an older date.</summary>
+    public EvaluatedLine? Later(LineRequest line)
+    {
+        var days = data.Codes.Releases.SelectMany(r => r.Serves).Select(s => s.From).Where(d => d > line.DateOfService).ToList();
+        return days.Count == 0 ? null : On([line], days.Min())[0];
+    }
 
     private IReadOnlyList<EvaluatedLine> On(IReadOnlyList<LineRequest> lines, DateOnly day) =>
         Evaluate(lines, new EvaluationOptions { ReferenceDates = lines.ToDictionary(l => l.Id, _ => day) }).Lines;

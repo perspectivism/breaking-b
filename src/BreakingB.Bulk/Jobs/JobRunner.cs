@@ -221,6 +221,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         var requested = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
         var provisional = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
         var unpriced = new Dictionary<string, ReasonBody>(StringComparer.Ordinal);
+        var refused = new Dictionary<string, ReasonBody>(StringComparer.Ordinal);
         if (priced.Count > 0)
         {
             var body = new PriceRequestBody
@@ -243,6 +244,15 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
 
             // Provisional estimates only when the owner asked for them (ENG-12), from the dates pricing offers.
             var offer = outcome.Result?.Offer ?? outcome.Unpriced?.Offer;
+            if (lease.Provisional && offer is not null)
+            {
+                // Why a line gets none, unless it is only that no earlier day has rates.
+                foreach (var line in offer.Refused.Where(r => r.Reason != ReasonCodes.NoReferenceDate))
+                {
+                    refused[line.Line] = new ReasonBody(line.Reason, line.Text);
+                }
+            }
+
             if (lease.Provisional && offer is { Sets.Count: > 0 })
             {
                 var accepted = body with { ReferenceDates = [.. offer.Sets.Select(s => new AcceptedDateBody { Lines = s.Lines, Date = s.Date })] };
@@ -282,6 +292,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             var missing = JobLines.Shown(asked?.Estimates)?.Amounts.GetValueOrDefault("allowed") is { Status: "unavailable", Reason: { } unshown } ? unshown : null;
             var reason = atCost.Contains(line.Line) ? new ReasonBody(JobLines.HospitalsOwn.Reason, JobLines.HospitalsOwn.Text)
                 : held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
+                : status == "unavailable" && refused.TryGetValue(id, out var none) ? none
                 : unpriced.TryGetValue(id, out var why) ? why
                 : asked?.Unavailable ?? missing;
             var denied = JobLines.Denial(JobLines.Shown((status == "provisional" ? asOf : asked)?.Estimates));

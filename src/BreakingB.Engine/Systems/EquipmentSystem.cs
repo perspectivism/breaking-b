@@ -89,8 +89,12 @@ public sealed class EquipmentSystem : PaymentSystem
 
     private static readonly FrozenSet<string> FlowModifiers = new[] { "QA", "QB", "QE", "QF", "QG", "QR" }.ToFrozenSet();
 
-    /// <summary>Whether the code is equipment, a brace or a supply that the HCPCS file leaves to the contractor to price.</summary>
-    internal static bool ForContractor(LineContext line) => line.Code?.Pricing is "45" or "46";
+    /// <summary>
+    /// Whether a code that the HCPCS file leaves to the contractor to price is equipment, a brace or a supply: by its pricing
+    /// indicator or, with one that says only that the contractor sets the price, by its HCPCS section: enteral and parenteral
+    /// therapy (B), durable medical equipment (E, K), orthotics and prosthetics (L).
+    /// </summary>
+    internal static bool ForContractor(LineContext line) => line.Code?.Pricing is "45" or "46" || line.Line.Code[0] is 'B' or 'E' or 'K' or 'L';
 
     public override string Id => "dmepos";
 

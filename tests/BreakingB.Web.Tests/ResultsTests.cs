@@ -770,6 +770,48 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         }
     }
 
+    // The way from the total to a line without an estimate ends at the reason earlier rates gave it, not only at the date's.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    public async Task A_line_earlier_rates_leave_out_says_why_where_the_total_leads(int width)
+    {
+        var snapshots = web.Services.GetRequiredService<Snapshots>();
+        var codes = TestWorld.ForReview.Codes;
+        snapshots.Use(TestWorld.ForReview with { Codes = codes with { Releases = [codes.Releases[0] with { Serves = [TestWorld.Span("2026-01-01", "2026-07-01")] }] } });
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            foreach (var (line, code, modifier) in new[] { (1, TestWorld.Cane, "NU "), (2, "Z9999", "") })
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} modifiers").FillAsync(modifier);
+                await page.GetByLabel($"Line {line} date of service").FillAsync("2026-08-10");
+            }
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Estimate with earlier rates (2026-06-30)" }).ClickAsync();
+            var earlier = page.GetByRole(AriaRole.Region, new() { Name = "Estimate with earlier rates" });
+            await earlier.GetByRole(AriaRole.Button, new() { Name = "Why line 2 has no estimate" }).ClickAsync();
+            var card = earlier.GetByRole(AriaRole.Region, new() { Name = "Line 2 Z9999" });
+            await Expect(card.GetByRole(AriaRole.Heading)).ToBeFocusedAsync();
+            await Expect(card).ToContainTextAsync("Z9999 is not in the code set for 2026-06-30, the latest one loaded before the date of service.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"noearlier-{width}.png") });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"noearlier-{width}-full.png"), FullPage = true });
+            }
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     public static TheoryData<int, ColorScheme> Screens()
     {
         var data = new TheoryData<int, ColorScheme>();

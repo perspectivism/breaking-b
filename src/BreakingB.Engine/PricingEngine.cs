@@ -150,9 +150,9 @@ public sealed class PricingEngine
 
         // Without rates for its date, a line may still get an estimate with earlier ones, and that asks for what its code needs
         // on their date (ENG-12). None of it gives an amount on the date of service, so none is required here.
-        var nearest = !evaluated.HasBase && evaluated.NeedsAnotherDate
-            ? new ReferenceDates(_systems, data).Nearest([line], [line]).GetValueOrDefault(line.Id)
-            : null;
+        var search = new ReferenceDates(_systems, data);
+        var noRates = !evaluated.HasBase && evaluated.NeedsAnotherDate;
+        var nearest = noRates ? search.Nearest([line], [line]).GetValueOrDefault(line.Id) : null;
         var refused = nearest is not null && ReferenceDates.Refuses(nearest) ? nearest : null;
         var before = refused is null ? nearest : null;
         if (before is not null)
@@ -185,14 +185,27 @@ public sealed class PricingEngine
             evaluated.Gap ?? Refused(evaluated),
             available)
         {
-            ContractorEquipment = (refused ?? evaluated) is { Gap.Code: ReasonCodes.ContractorPriced } unpriced && EquipmentSystem.ForContractor(new LineContext(line, unpriced.Basis, data)),
+            NoRates = noRates,
+            MayBeEquipment = MayBeEquipment(evaluated.Drafts.Count > 0 || !noRates ? evaluated : nearest ?? search.Later(line) ?? evaluated, data),
             NearestSystems = nearest is null ? [] : [.. nearest.Drafts.Select(d => d.System.Id).Distinct()],
-            NearestRefusal = refused?.Gaps.First(),
-            Lacks = LackOf(before is not null && earlier ? before : evaluated),
+            NearestRefusal = refused is null ? null : ReferenceDates.Why(refused),
+            Lacks = LackOf(earlier && nearest is not null ? nearest : evaluated),
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, parts.Select(p => p.System.EditSettingOf(p.Line)).OfType<EditSetting>(), data),
         };
     }
+
+    // Whether the equipment fee schedule takes the line, or the contractor prices such an item, or its code or a modifier is on
+    // no list for the day, so nothing says what the service is.
+    private static bool MayBeEquipment(EvaluatedLine line, Snapshot data) =>
+        line.Drafts.Any(d => d.System is EquipmentSystem)
+        || line.Gap?.Code switch
+        {
+            ReasonCodes.ContractorPriced => EquipmentSystem.ForContractor(new LineContext(line.Request, line.Basis, data)),
+            ReasonCodes.CodeEnded or ReasonCodes.CodeNotYet or ReasonCodes.CodeUnknown
+                or ReasonCodes.ModifierEnded or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierUnknown => true,
+            _ => false,
+        };
 
     // Why no payment system has a fee schedule amount for a line; null when one has.
     private static Reason? LackOf(EvaluatedLine line) =>
@@ -473,8 +486,14 @@ public sealed record SystemDates(string System, IReadOnlyList<string> Datasets, 
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
 public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates)
 {
-    /// <summary>Whether the Medicare contractor sets the price of an item the equipment fee schedule would otherwise list.</summary>
-    public bool ContractorEquipment { get; init; }
+    /// <summary>Whether the line has no rates for its date.</summary>
+    public bool NoRates { get; init; }
+
+    /// <summary>
+    /// Whether the line is equipment, a brace or a supply, which a fee schedule or the contractor prices, or may be one, its
+    /// code or a modifier being on no list. For a date without data, as the nearest day that has some says, earlier or later.
+    /// </summary>
+    public bool MayBeEquipment { get; init; }
 
     /// <summary>For a line whose date has no rates, the payment systems that take its code on the last day before it with data; else empty.</summary>
     public IReadOnlyList<string> NearestSystems { get; init; } = [];

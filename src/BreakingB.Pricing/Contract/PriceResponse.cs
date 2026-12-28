@@ -394,9 +394,13 @@ public sealed record LineInputs(
     ReasonBody? Unavailable,
     IReadOnlyList<DateRangeBody> AvailablePricingDates)
 {
-    /// <summary>Whether the Medicare contractor sets the price of an item the equipment fee schedule would otherwise list, for bulk intake.</summary>
+    /// <summary>Whether the line has no rates for its date, for bulk intake.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool ContractorEquipment { get; init; }
+    public bool NoRates { get; init; }
+
+    /// <summary>Whether the line is, or may be, equipment, a brace or a supply that a fee schedule or the contractor prices, for bulk intake.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool MayBeEquipment { get; init; }
 
     /// <summary>For a line whose date has no rates, the payment systems that take its code on the last day before it with data, for bulk intake to locate the line; else empty.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

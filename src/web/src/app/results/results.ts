@@ -203,6 +203,7 @@ import { bringIntoView } from '../shared/bring-into-view';
             [leftOut]="pricedOnly(r)"
             [pricedOnlySaid]="saysPricedOnly(r)"
             [refused]="r.refusedRates"
+            [noEarlier]="r.offer?.refused ?? []"
             prefix=""
           />
           <div class="export">
@@ -223,6 +224,7 @@ import { bringIntoView } from '../shared/bring-into-view';
                 [note]="r.note"
                 [leftOut]="pricedOnly(prov)"
                 [pricedOnlySaid]="saysPricedOnly(prov)"
+                [noEarlier]="r.offer?.refused ?? []"
                 prefix="provisional-"
               />
               <button

@@ -271,6 +271,28 @@ public sealed class BulkReaderTests
         Assert.Equal(codesUntil == "2026-07-01" ? 0 : 1, (await FlagsAsync("20260815", earlier: false)).Count(f => f is not null && !f.Contains("cannot be used together", StringComparison.Ordinal)));
     }
 
+    // A hospital's CCN prices its line, so it is asked for only where the line will get an estimate.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "ENG-12")]
+    public async Task A_hospitals_CCN_is_not_asked_for_a_line_without_rates()
+    {
+        await using var database = NpgsqlDataSource.Create("Host=unused.invalid");
+        using var snapshots = new Snapshots(database, TimeProvider.System);
+        var world = TestWorld.Snapshot;
+        snapshots.Use(world with { Codes = world.Codes with { Releases = [world.Codes.Releases[0] with { Serves = [TestWorld.Span("2026-01-01", "2026-07-01")] }] } });
+        async Task<string?> AskedAsync(DateOnly date, bool earlier)
+        {
+            var line = new ReadLine(1, new LineFields { Code = TestWorld.Visit, Modifiers = [], Units = "1", DateOfService = date, Setting = OppsSystem.Setting }, null);
+            return Assert.Single(await JobLines.CheckAsync(new PricingService(snapshots), [line], null, levelOneServed: true, earlier: earlier)).Flag?.Input;
+        }
+
+        Assert.Equal("ccn", await AskedAsync(new(2026, 5, 1), earlier: false));
+        Assert.Equal("ccn", await AskedAsync(new(2026, 8, 15), earlier: true));
+        Assert.Null(await AskedAsync(new(2026, 8, 15), earlier: false));
+        Assert.Null(await AskedAsync(new(2025, 6, 15), earlier: true));
+    }
+
     // A line whose modifiers Medicare's price list has only beside another, or not at all, waits for review with what it has.
     // The stimulator is listed only with KF beside NU, RR or UE, the cane only with NU (synthetic amounts).
     [Fact]
@@ -289,6 +311,12 @@ public sealed class BulkReaderTests
         ];
         var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body))));
         var lines = await JobLines.CheckAsync(new PricingService(snapshots), claim.Lines, claim.Places, levelOneServed: true);
+
+        // The same after the last code set, in a job priced with earlier rates.
+        var codes = TestWorld.ForModifierSets.Codes;
+        snapshots.Use(TestWorld.ForModifierSets with { Codes = codes with { Releases = [codes.Releases[0] with { Serves = [TestWorld.Span("2026-01-01", "2026-07-01")] }] } });
+        var late = await JobLines.CheckAsync(new PricingService(snapshots), [.. claim.Lines.Select(l => l with { Fields = l.Fields with { DateOfService = new DateOnly(2026, 8, 15) } })], claim.Places, levelOneServed: true, earlier: true);
+        Assert.Equal(lines.Select(l => l.Flag?.Text), late.Select(l => l.Flag?.Text));
         Assert.Equal(ReasonCodes.MissingInput, lines[0].Flag?.Reason);
         Assert.Contains("KF", lines[0].Flag!.Text, StringComparison.Ordinal);
         Assert.Null(lines[1].Flag);
