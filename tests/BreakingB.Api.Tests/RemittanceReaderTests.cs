@@ -32,6 +32,7 @@ public sealed class RemittanceReaderTests
 
         var claim = Assert.IsType<RemittanceClaim>(items[0]);
         Assert.Equal(("TESTCLAIM1", "1", 45m, 23.52m, 6m), (claim.ControlNumber, claim.Status, claim.Charge, claim.Payment, claim.PatientResponsibility));
+        Assert.Equal(new DateOnly(2026, 12, 10), claim.Paid);
         Assert.Equal(["MA01"], claim.Remarks);
         Assert.Empty(claim.Adjustments);
         var line = Assert.Single(claim.Lines);

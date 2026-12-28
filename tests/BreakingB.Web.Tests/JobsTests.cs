@@ -287,7 +287,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
         await page.EvaluateAsync("() => Promise.allSettled(document.getAnimations().map(a => a.finished)).then(() => {})");
         await page.LookAsync($"drag-over-dark-{width}");
-        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        // Forced colors drop the background and the shadow, so the words keep an outline.
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light, ForcedColors = ForcedColors.Active });
+        await Expect(go.Locator("span")).ToHaveCSSAsync("border-top-style", "solid");
+        await Expect(go.Locator("span")).ToHaveCSSAsync("border-top-width", "2px");
+        await page.LookAsync($"drag-over-forced-{width}");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light, ForcedColors = ForcedColors.None });
         await DragAsync(check, "dragleave", "h2");
         await Expect(check).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bover\b"));
         await DragAsync(check, "dragleave", "h1");
@@ -368,7 +373,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         {
             var page = await OpenAsync($"user-{Guid.NewGuid():N}");
             await page.GotoAsync("/jobs");
-            await AddAsync(page, $"claim,code,modifiers,units,date,charge,zip\n1,{TestWorld.Bed},RR,1,2026-05-01,90,{TestWorld.Zip}\n");
+            await AddAsync(page, $"claim,code,modifiers,units,date,charge,zip\n1,{TestWorld.Bed},RR,1,2026-05-01,90,{TestWorld.Zip}\n1,{TestWorld.Cane},NU,1,2026-05-01,45,{TestWorld.Zip}\n");
             var claim = page.GetByRole(AriaRole.Region, new() { NameRegex = new Regex("^Claim 1\\b") });
             await Expect(claim).ToContainTextAsync("Needs the rental month: Medicare pays the full monthly fee for months 1 to 3", new() { Timeout = 15_000 });
             await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
@@ -387,6 +392,16 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, "month-job.png"), FullPage = true });
             }
 
+            // The months are those of the code that asked. The cane beside it is not asked for one.
+            await Expect(claim.GetByLabel("Line 2 code")).ToBeVisibleAsync();
+            await Expect(claim.GetByLabel("Line 2 rental month")).ToHaveCountAsync(0);
+            await claim.GetByLabel("Line 1 code").FillAsync(TestWorld.Stimulator);
+            await Expect(month.Locator("option")).ToHaveCountAsync(0);
+            await Expect(month).ToHaveValueAsync("4");
+            await claim.GetByLabel("Line 1 code").FillAsync(TestWorld.Bed);
+            await Expect(month.Locator("option")).ToHaveCountAsync(4);
+            await Expect(month).ToHaveValueAsync("4");
+
             await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
             await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();
         }
@@ -396,10 +411,13 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         }
     }
 
-    // BULK-01: a file dropped while Breaking B starts waits for it, says so, and is then read, once.
-    [Fact]
+    // BULK-01: a file dropped while Breaking B starts waits for it, says so, and is then read, once. A second one is refused
+    // meanwhile, and whoever went to another page stays there: the job is in the list.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Req", "BULK-01")]
-    public async Task A_file_added_while_Breaking_B_starts_waits_for_it()
+    public async Task A_file_added_while_Breaking_B_starts_waits_for_it(bool leaves)
     {
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         var (starting, keys) = (true, new ConcurrentBag<string>());
@@ -424,6 +442,28 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "claims.csv", MimeType = "text/csv", Buffer = Encoding.UTF8.GetBytes($"claim,code,modifiers,units,date,zip\n1,{TestWorld.Cane},NU,1,2026-05-01,{TestWorld.Zip}\n") });
         await Expect(page.GetByText("Breaking B is still starting. It reads your file as soon as it is ready…")).ToBeVisibleAsync();
         await page.LookAsync("upload-starting");
+        if (leaves)
+        {
+            await page.GetByRole(AriaRole.Link, new() { Name = "Worksheet", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
+            await page.RunAndWaitForResponseAsync(() => { starting = false; return Task.CompletedTask; }, r => r.Ok && r.Request.Method == "POST" && new Uri(r.Url).AbsolutePath == "/api/v1/jobs");
+            await page.EvaluateAsync("() => new Promise(done => setTimeout(done, 500))");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Price a claim", Level = 1 })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Bulk jobs", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Your jobs" }).GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
+            return;
+        }
+
+        await page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" }).EvaluateAsync(
+            """
+            el => {
+              const data = new DataTransfer();
+              data.items.add(new File(['claim,code\n2,E0100\n'], 'second.csv'));
+              el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+            }
+            """);
+        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Your first file is still being added, so this one was not.");
+        await page.LookAsync("upload-second");
         starting = false;
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         Assert.Single(keys.Distinct());
@@ -1463,6 +1503,99 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
 
             await page.GetByRole(AriaRole.Button, new() { Name = "claim 1 in the worksheet", Exact = false }).First.ClickAsync();
             await Expect(page.Locator("#qp-status")).ToHaveValueAsync("notQp");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // RCN-02: what a biller's payment usually holds besides claims paid as estimated: one Medicare took back, one it took back
+    // and paid again, and one after another insurer. Each is one row that says which. Three units allowed 30.00: (30 - 6) x
+    // 0.98 = 23.52; first paid 19.60 on 25.00 (a synthetic mistake).
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Req", "RCN-05")]
+    public async Task A_payment_taken_back_corrected_or_made_after_another_insurer_says_so_in_one_row()
+    {
+        var drug = TestWorld.Drug;
+        string[] names = ["TESTPAID", "TESTBACK", "TESTFIXED", "TESTSECOND"];
+        Adjustment[] first = [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)];
+        IEnumerable<string> Paid(string claim) => [.. Synthetic835.Claim(claim, 45m, 23.52m, 6m), .. Synthetic835.Line(drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)])];
+        IEnumerable<string> TakenBack(string claim) => [.. Synthetic835.Claim(claim, -45m, -19.60m, -5m, "22"), .. Synthetic835.Line(drug, -45m, -19.60m, -25m, first.Select(a => a with { Amount = -a.Amount }))];
+        static FilePayload Text(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await CheckPaymentAsync(
+            page,
+            Text("claims.837", Synthetic837.File([.. Synthetic837.Parties(), .. names.SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim(n), .. Synthetic837.Line(1, drug)])])),
+            Text("october.835", Synthetic835.File(39.20m, names[1..3].SelectMany(n => (IEnumerable<string>)[.. Synthetic835.Claim(n, 45m, 19.60m, 5m), .. Synthetic835.Line(drug, 45m, 19.60m, 25m, first)]), paid: "20261010")),
+            Text("november.835", Synthetic835.File(
+                17.64m,
+                [
+                    .. Paid("TESTPAID"), .. TakenBack("TESTBACK"), .. TakenBack("TESTFIXED"), .. Paid("TESTFIXED"),
+                    .. Synthetic835.Claim("TESTSECOND", 45m, 9.80m, 0m, "2"), .. Synthetic835.Line(drug, 45m, 9.80m, 30m, [new("CO", "45", 15m), new("OA", "23", 20m), new("CO", "253", 0.20m)]),
+                ],
+                paid: "20261110")));
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+
+        var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        ILocator Row(string claim) => report.GetByRole(AriaRole.Row).Filter(new() { Has = page.GetByRole(AriaRole.Rowheader, new() { Name = claim }) });
+        await Expect(Row("TESTBACK")).ToContainTextAsync("Medicare took this payment back. If it paid the claim again later, add that 835 file too.");
+        await Expect(Row("TESTBACK")).ToContainTextAsync("\u2212$19.60");
+        await Expect(Row("TESTBACK")).Not.ToContainTextAsync("Medicare allowed");
+        await Expect(Row("TESTFIXED")).ToContainTextAsync("Medicare took back an earlier payment for this claim. This row shows the result that replaced it.");
+        await Expect(Row("TESTFIXED")).ToContainTextAsync("Matches estimate");
+        await Expect(Row("TESTSECOND")).ToContainTextAsync("Another insurer paid first, which lowers what Medicare pays, so the payment is not compared.");
+        foreach (var name in names)
+        {
+            await Expect(Row(name)).ToHaveCountAsync(1);
+        }
+
+        foreach (var width in Pages.Widths)
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            await page.LookAsync($"taken-back-{width}");
+        }
+
+        await FitsEveryWidthAsync(page, "Payment check");
+    }
+
+    // ADJ-10: a job that waits in review has no prices yet, so an answer is kept for them, and nothing says it is pricing.
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "RCN-01")]
+    public async Task An_answer_changed_in_review_is_saved_for_the_pricing_to_come()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            // A hospital's claims always wait. A clinician's at a critical access hospital: (45 - 9) x 1.15 x 0.98 = 40.57.
+            var claims = Synthetic837.File([.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "85"), .. Synthetic837.OutpatientLine(1, TestWorld.PhysicianService, revenue: "0983")], version: Synthetic837.Institutional);
+            var remittance = Synthetic835.File(40.57m, [.. Synthetic835.Claim("TESTCLAIM1", 100m, 40.57m, 9m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 40.57m, 45m, [new("CO", "45", 50.43m), new("PR", "2", 9m)])]);
+            static FilePayload Text(string name, string text) => new() { Name = name, MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(text) };
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Are the clinicians qualifying Alternative Payment Model (APM) participants?" }).SelectOptionAsync("Yes, all of them");
+            await CheckPaymentAsync(page, Text("claims.837", claims), Text("payment.835", remittance));
+            await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync();
+            var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+            var answer = report.GetByRole(AriaRole.Combobox);
+            await answer.SelectOptionAsync("No, none of them");
+            var save = report.GetByRole(AriaRole.Button, new() { Name = "Save this answer" });
+            await save.ClickAsync();
+            await Expect(report.GetByText("Saved. It is used when you price the claims.")).ToBeVisibleAsync();
+            await Expect(save).ToHaveCountAsync(0);
+            await Expect(report.GetByText("again with your answer")).ToHaveCountAsync(0);
+            await page.LookAsync("answer-in-review");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price all and compare" }).ClickAsync();
+            await Expect(page.GetByText("Ready for review")).ToHaveCountAsync(0);
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+            await Expect(answer).ToHaveValueAsync("notQp");
+            await Expect(report.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToHaveCountAsync(1);
+            await Expect(report.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("$40.57");
         }
         finally
         {

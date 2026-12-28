@@ -88,6 +88,7 @@ public static class ReasonCodes
     public const string AnesthesiaSupervised = "anesthesia_supervised";
     public const string AnesthesiaTimeUnconfirmed = "anesthesia_time_unconfirmed";
     public const string AnesthesiaWithoutTime = "anesthesia_without_time";
+    public const string AnotherInsurerPaidFirst = "another_insurer_paid_first";
     public const string AreaWageIndex = "area_wage_index";
     public const string AscFinalRuleRates = "asc_final_rule_rates";
     public const string AssistantDocumentation = "assistant_documentation";
@@ -226,6 +227,8 @@ public static class ReasonCodes
     public const string PaidAtCost = "paid_at_cost";
     public const string PaidThroughApc = "paid_through_apc";
     public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
+    public const string PaymentCorrected = "payment_corrected";
+    public const string PaymentTakenBack = "payment_taken_back";
     public const string PostoperativeShared = "postoperative_shared";
     public const string PotentialOverpayment = "potential_overpayment";
     public const string PotentialUnderpayment = "potential_underpayment";

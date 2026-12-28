@@ -292,6 +292,9 @@ describe('reconciliation view', () => {
     expect(
       allowedText({ ...row, remittance: { ...row.remittance, allowed: '25.00' } as never }, null),
     ).toBe('Medicare allowed $25.00 for this service.');
+    expect(
+      allowedText({ ...row, remittance: { ...row.remittance, allowed: '-25.00' } as never }, null),
+    ).toBeNull();
   });
 
   it('names the estimate a comparison is with [ADJ-10]', () => {

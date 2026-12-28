@@ -73,11 +73,15 @@
             [attr.aria-disabled]="answering() ? true : null"
             (click)="answer(answered)"
           >
-            Price again with this answer
+            {{ act() }}
           </button>
         }
         <span role="status">
-          @if (answering() || (repricing() && (!priced() || summary()))) {
+          @if (waits()) {
+            @if (kept()) {
+              Saved. It is used when you price the claims.
+            }
+          } @else if (answering() || (repricing() && (!priced() || summary()))) {
             {{ summary() ? "Pricing and comparing" : "Pricing" }} again with your answer…
           }
         </span>

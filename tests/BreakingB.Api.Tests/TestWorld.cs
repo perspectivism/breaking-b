@@ -297,6 +297,7 @@ public static class TestWorld
     public static readonly Snapshot ForQualifyingStatus = Snapshot with
     {
         Bundle = 4,
+        PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(new Dictionary<string, UnitLimit> { [PhysicianService] = new(5, 1, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
         Policy = new Policy([.. Snapshot.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name is Policy.CriticalAccessShare or "pfs-practitioner-npp")]),
         Codes = Dataset("hcpcs", new CodeSet(
             [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(PhysicianService, pricing: "11")],

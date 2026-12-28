@@ -66,14 +66,16 @@ interface EditLine {
   state: string;
   charge: string;
   rentalMonth: string;
-  /** The rule that asks for the month, which gives the choices. */
-  readonly rentalRule: string | null;
+  /** The code the line's rental month was asked for, and the rule that asks, which gives the choices; null when it was not. */
+  readonly asksMonth: { readonly code: string; readonly rule: string | null } | null;
+  /** Whether the line has a rental month to show: it was asked for one, or came with one. */
+  readonly hasMonth: boolean;
   patients: string;
   /** The hospital's CCN, for an 837I line (EDI-02). */
   ccn: string;
 }
 
-type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService' | 'rentalRule'>;
+type CellField = Exclude<keyof EditLine, 'line' | 'dateOfService' | 'asksMonth' | 'hasMonth'>;
 
 /** Why a typed cell breaks the rule the server applies to it (LineShapes), with its message; null when it holds. */
 export function cellProblem(field: CellField, text: string): string | null {
@@ -446,7 +448,11 @@ export class JobPage implements OnInit {
         state: l.fields.state ?? '',
         charge: l.fields.charge ?? '',
         rentalMonth: l.fields.rentalMonth?.toString() ?? '',
-        rentalRule: l.flag?.rule ?? null,
+        asksMonth:
+          l.flag?.input === 'rentalMonth'
+            ? { code: l.fields.code ?? '', rule: l.flag.rule ?? null }
+            : null,
+        hasMonth: l.flag?.input === 'rentalMonth' || (l.fields.rentalMonth ?? null) !== null,
         patients: l.fields.patients?.toString() ?? '',
         ccn: l.fields.ccn ?? '',
       })),
@@ -488,7 +494,7 @@ export class JobPage implements OnInit {
 
   protected type(
     line: EditLine,
-    field: keyof Omit<EditLine, 'line' | 'rentalRule'>,
+    field: keyof Omit<EditLine, 'line' | 'asksMonth' | 'hasMonth'>,
     event: Event,
   ): void {
     line[field] = (event.target as HTMLInputElement).value;
@@ -498,9 +504,15 @@ export class JobPage implements OnInit {
     }
   }
 
-  /** How to ask for a line's rental month (BULK-01). */
-  protected rental(line: EditLine): RentalMonth {
-    return rentalMonth(line.rentalMonth, line.modifiers.split(/[\s,]+/), line.rentalRule);
+  /**
+   * How to ask for a line's rental month (BULK-01); null for a line that was not asked, or has another code now: its months
+   * are not known here, and saving asks when it needs one.
+   */
+  protected rental(line: EditLine): RentalMonth | null {
+    const asked = line.asksMonth;
+    return asked && line.code.trim().toUpperCase() === asked.code
+      ? rentalMonth(line.rentalMonth, line.modifiers.split(/[\s,]+/), asked.rule)
+      : null;
   }
 
   protected cellId(line: EditLine, field: CellField): string {

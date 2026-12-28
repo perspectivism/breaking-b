@@ -279,8 +279,8 @@
                         }
                         @for (choice of editing()!.choices; track choice) {
                           <td>
-                            @if (choice === "rentalMonth") {
-                              @let month = rental(l);
+                            @let month = choice === "rentalMonth" ? rental(l) : null;
+                            @if (month) {
                               @if (month.said) {
                                 {{ month.said }}
                               } @else {
@@ -310,6 +310,8 @@
                                   {{ message }}
                                 </p>
                               }
+                            } @else if (choice === "rentalMonth" && !l.hasMonth) {
+                              —
                             } @else {
                               <input
                                 [attr.aria-label]="
@@ -950,6 +952,7 @@
         [qpStatus]="j.qpStatus"
         [depends]="j.dependsOnQpStatus ?? null"
         [priced]="j.state === 'complete'"
+        [waits]="j.state === 'review'"
         (answered)="read()"
       />
     }

@@ -100,11 +100,12 @@ internal static class CodingEdits
     }
 
     // NCCI edits apply to one provider's services: an assistant's lines, or another practitioner type's, are another
-    // provider's, as they are for the reductions across lines. A hospital's are those of one claim.
+    // provider's, as they are for the reductions across lines. A hospital's are those of one claim. A critical access
+    // hospital's claim has the services of each clinician it bills for, who are providers of their own.
     private static bool SameProvider(EditSetting setting, LineContext a, LineContext b) => setting switch
     {
         EditSetting.AmbulatorySurgicalCenter => AscSystem.SameCenter(a, b),
-        EditSetting.OutpatientHospital => OppsSystem.SameClaim(a.Line, b.Line),
+        EditSetting.OutpatientHospital => OppsSystem.SameClaim(a.Line, b.Line) || (CriticalAccess.SameClaim(a.Line, b.Line) && PhysicianLines.SamePractitioner(a, b)),
         _ => PhysicianLines.SamePractitioner(a, b),
     };
 
@@ -122,9 +123,10 @@ internal static class CodingEdits
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data, PricingRequest request)
     {
         // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it. Another line
-        // is seen as entered, not as the part of it one side bills.
+        // is seen as entered, not as the part of it one side bills. What a critical access hospital is paid its cost for is
+        // its own service, beside its clinician's with the same code, such as a visit or the two parts of a test.
         var billed = lines
-            .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
+            .Where(l => (l.Gap is null || !Invalid.Contains(l.Gap.Code)) && !(l.Request.Setting == CriticalAccess.Setting && AtCost(l)))
             .Select(l => (Context: (l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data)) with { Line = l.Request, ForHospital = false, Component = ServiceComponent.AsEntered }, Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         // Whether an add-on code's primary code is paid is known only once every line's own edits are.
@@ -169,6 +171,9 @@ internal static class CodingEdits
             }
         }
     }
+
+    private static bool AtCost(EvaluatedLine line) =>
+        line.Gap?.Code == ReasonCodes.CostBased || (line.Drafts.Count > 0 && line.Drafts.All(d => d.FeeGap?.Code == ReasonCodes.CostBased));
 
     // Where the line's contractor is not known and the other setting's MUE would decide its units otherwise, the check
     // says which table it took.
@@ -395,7 +400,7 @@ internal static class CodingEdits
         // An earlier claim's line is the same provider's as this one unless it marks an assistant at surgery.
         var linked = line.Linked
             .Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService)
-            .Where(l => setting == EditSetting.OutpatientHospital || PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
+            .Where(l => (setting == EditSetting.OutpatientHospital && !CriticalAccess.At(line)) || PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
             .ToList();
         var own = same.Sum(l => PerDay(l.Units, l.Line.Days));
         var total = own + linked.Sum(l => PerDay(l.Units, l.Days));

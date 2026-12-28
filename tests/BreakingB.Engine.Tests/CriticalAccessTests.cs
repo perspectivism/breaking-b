@@ -160,6 +160,29 @@ public sealed class CriticalAccessTests
         Assert.DoesNotContain(ReasonCodes.MueDayDenied, Estimate(Service(Visit) with { Units = 2, Setting = "facility" }, data).Facts.Labels.Codes());
     }
 
+    // One claim, so the units of one clinician's lines with a code add up, and its code pairs meet. Another practitioner's
+    // service, and the hospital's own part of a test, which Medicare pays at cost, are not the same service twice.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void A_claims_lines_are_seen_together()
+    {
+        var limited = World.WithHospitalEdits(limits: Limits(false, (Visit, 1, 2), (Test, 1, 2)));
+        string[] Allowed(Snapshot data, params LineRequest[] lines)
+        {
+            var result = PricingEngine.Standard.Price(Request([.. lines.Select((l, i) => l with { Id = $"{i + 1}" })]).With(DeductibleStatus.Met), data);
+            Invariants.Hold(result);
+            return [.. result.Requested!.Lines.Select(l => l.Unavailable?.Code ?? l.Estimates.Single().Show()[1])];
+        }
+
+        Assert.Equal(["0.00", "0.00"], Allowed(limited, Service(Visit), Service(Visit)));
+        Assert.Equal(["78.00", "66.30"], Allowed(limited, Service(Visit), Service(Visit, "GF")));
+        Assert.Equal(["30.00", ReasonCodes.CostBased], Allowed(limited, Service(Test, Interpretation), Service(Test, "TC")));
+        Assert.Equal(["78.00", "78.00"], Allowed(limited, Service(Visit) with { Ccn = "151300" }, Service(Visit) with { Ccn = "151301" }));
+        Assert.Equal(["78.00", "0.00"], Allowed(World.WithHospitalEdits(pairs: Pairs(edits: (Visit, Test, '0'))), Service(Visit), Service(Test)));
+    }
+
     [Fact]
     [Trait("Req", "ENG-06")]
     public void The_setting_is_offered_with_the_others()

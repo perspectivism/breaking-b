@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
@@ -191,7 +191,13 @@ export class JobsPage {
     provisional: boolean;
   } | null = null;
 
+  /** This page was left: a file still being added goes on, and its job opens only from the list. */
+  private left = false;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+    });
     void this.read();
   }
 
@@ -245,6 +251,14 @@ export class JobsPage {
     if (files.length === 0) {
       return;
     }
+    // A file can still be dropped where the button is off.
+    if (this.sending()) {
+      this.failure.set(
+        'Your first file is still being added, so this one was not. Add it once the first one’s job opens.',
+      );
+      this.retry.set(false);
+      return;
+    }
     this.failure.set(null);
     this.retry.set(false);
     let kinds: FileKind[];
@@ -286,6 +300,13 @@ export class JobsPage {
     focusLater('add-file');
   }
 
+  /** Opens the file's job, unless this page was left meanwhile: the job is in its list. */
+  private async open(job: string): Promise<void> {
+    if (!this.left) {
+      await this.router.navigate(['/jobs', job]);
+    }
+  }
+
   async send(): Promise<void> {
     const pending = this.pending;
     if (!pending) {
@@ -299,7 +320,7 @@ export class JobsPage {
         this.api.upload([pending.file], pending.provisional, pending.key),
       );
       this.pending = null;
-      await this.router.navigate(['/jobs', job.id]);
+      await this.open(job.id);
     } catch (error) {
       const problem =
         error instanceof HttpErrorResponse
@@ -308,7 +329,7 @@ export class JobsPage {
       if (typeof problem?.job === 'string') {
         // The file was refused: its job says why.
         this.pending = null;
-        await this.router.navigate(['/jobs', problem.job]);
+        await this.open(problem.job);
         return;
       }
       const answered = error instanceof HttpErrorResponse && error.status > 0;

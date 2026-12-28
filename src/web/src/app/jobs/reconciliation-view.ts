@@ -351,7 +351,8 @@ function signed(value: string | number | null | undefined): string {
 
 /**
  * What Medicare allowed for the service beside its estimate, in words: it is why a payment differs, or shows that the
- * difference came after it. Nothing for a line that matches, or without an allowed amount on either side.
+ * difference came after it. Nothing for a line that matches, for a payment taken back, whose amounts are negative, or
+ * without an allowed amount on either side.
  */
 export function allowedText(
   row: Schemas['ReconciliationResult'],
@@ -360,7 +361,7 @@ export function allowedText(
   const status = row.status.reason;
   const estimate = comparison?.estimatedAllowed ?? null;
   const allowed = comparison ? comparison.reportedAllowed : row.remittance?.allowed;
-  if (status === 'matches_estimate') {
+  if (status === 'matches_estimate' || Number(allowed ?? 0) < 0) {
     return null;
   }
   if (status === 'denied') {

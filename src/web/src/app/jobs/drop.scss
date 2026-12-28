@@ -53,7 +53,7 @@
     padding: var(--space-4) var(--space-6);
 
     // Drawn only in forced colors, which drop the background and the shadow.
-    border: var(--border-emphasis) solid transparent;
+    border: 2px solid transparent;
     border-radius: var(--radius-panel);
     background: var(--color-accent);
     box-shadow: var(--shadow-raised);

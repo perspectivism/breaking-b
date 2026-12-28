@@ -14,7 +14,7 @@ namespace BreakingB.Bulk.Jobs;
 /// An adjustment as reported, with what it means only where a CMS source documents the code (RCN-03). Amounts are
 /// strings, as every amount in the API is.
 /// </summary>
-/// <param name="Meaning">Deductible, Coinsurance or Sequestration; null for any other code, which is shown without a description.</param>
+/// <param name="Meaning">Deductible, Coinsurance, Sequestration or Payment by another insurer; null for any other code, which is shown without a description.</param>
 public sealed record ReportedAdjustment(string Group, string Reason, string Amount, string? Quantity, string? Meaning);
 
 /// <summary>The priced line a report row names: its place in the job and the inputs it was priced from.</summary>
@@ -155,7 +155,8 @@ public sealed record ReconciliationResult
 /// The claim control numbers of a job and of its remittances. A remittance repeats the claim's number (RCN-02), but Medicare
 /// keeps and returns only its first 20 characters (docs/bulk-and-edi.md, Matching), so a longer one is also answered by
 /// those 20. A skipped 837 claim counts as one of the job's claims, so a number it shares is never matched as certain;
-/// it is never compared, so a remittance claim that answers it alone says so instead.
+/// it is never compared, so a remittance claim that answers it alone says so instead. A payment Medicare took back, and
+/// the one it took back, are settled first, so what replaced them can still be the one answer.
 /// </summary>
 internal sealed class ClaimNumbers
 {
@@ -165,6 +166,7 @@ internal sealed class ClaimNumbers
     private readonly IReadOnlyDictionary<string, SkippedNumber> _skipped;
     private readonly IReadOnlyDictionary<string, int> _remittances;
     private readonly Dictionary<string, (int Count, int Numbers, string Claim)> _shortened;
+    private readonly Dictionary<string, (PaidClaim Claim, bool Corrected)> _settled = new(StringComparer.Ordinal);
 
     /// <param name="counts">How many claims have each number: priced and skipped in the job, and in the remittances.</param>
     public ClaimNumbers(ControlNumberCounts counts)
@@ -175,7 +177,17 @@ internal sealed class ClaimNumbers
             claims[number] = claims.GetValueOrDefault(number) + skipped.Count;
         }
 
-        (_claims, _skipped, _remittances) = (claims, counts.Skipped, counts.Remittance);
+        var remittances = new Dictionary<string, int>(counts.Remittance, StringComparer.Ordinal);
+        foreach (var (number, paid) in counts.TakenBack)
+        {
+            if (Settle(paid) is { } settled)
+            {
+                _settled[number] = settled;
+                remittances[number] = 1;
+            }
+        }
+
+        (_claims, _skipped, _remittances) = (claims, counts.Skipped, remittances);
         _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.Count(), g.First().Key), StringComparer.Ordinal);
     }
 
@@ -231,6 +243,40 @@ internal sealed class ClaimNumbers
     public bool Answers(string remittance) =>
         Claims(remittance) == 1 && Remittances(Whole(remittance)) == 1;
 
+    /// <summary>Whether this is the remittance claim that answers for its number: the only one, or the one left once payments taken back are settled.</summary>
+    public bool Stands(StoredRemittance remittance) =>
+        !_settled.TryGetValue(remittance.ControlNumber!, out var settled) || (settled.Claim.File, settled.Claim.Claim) == (remittance.File, remittance.Claim);
+
+    /// <summary>Whether Medicare took back an earlier payment and the claim that answers for this number replaced it.</summary>
+    public bool Corrected(string remittance) => _settled.TryGetValue(remittance, out var settled) && settled.Corrected;
+
+    /// <summary>
+    /// Which of the remittance claims with one number stands, when Medicare took a payment back (S28: a reversed claim
+    /// negates the original, and another claim gives the corrected amounts): the one paid with or after the last
+    /// reversal, or that reversal when nothing replaced it. Null, so the match stays uncertain, when their charges
+    /// differ, as when a clinic uses one number for two claims, when a date is missing, or when several came after.
+    /// </summary>
+    internal static (PaidClaim Claim, bool Corrected)? Settle(IReadOnlyList<PaidClaim> claims)
+    {
+        if (claims is [var only])
+        {
+            return (only, false);
+        }
+
+        if (claims.Any(c => c.Paid is null) || claims.Select(c => Math.Abs(c.Charge)).Distinct().Count() > 1)
+        {
+            return null;
+        }
+
+        var last = claims.Where(c => c.Status == RemittanceClaim.Reversal).OrderBy(c => c.Paid).ThenBy(c => c.File).ThenBy(c => c.Claim).Last();
+        return claims.Where(c => c.Status != RemittanceClaim.Reversal && c.Paid >= last.Paid).ToList() switch
+        {
+            [] => (last, false),
+            [var after] => (after, true),
+            _ => null,
+        };
+    }
+
     private static string Shorten(string number) => number.Length > Kept ? number[..Kept].TrimEnd() : number;
 }
 
@@ -283,7 +329,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
                 // A file finished since the counts were read requeues the reconciliation, so this run publishes nothing;
                 // until it stops, a number now held twice is left unmatched rather than stopping the worker.
                 remittances = certain.Count == 0 ? [] : (await ReconciliationStore.RemittancesAsync(connection, lease.Job, certain))
-                    .Where(r => r.Fields is not null).GroupBy(r => r.ControlNumber!, StringComparer.Ordinal).Where(g => g.Count() == 1)
+                    .Where(r => r.Fields is not null && numbers.Stands(r)).GroupBy(r => r.ControlNumber!, StringComparer.Ordinal).Where(g => g.Count() == 1)
                     .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             }
 
@@ -417,7 +463,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         }
 
         var claim = stored.Fields!;
-        var (pairs, uncertainLines, uncertainRemittances) = Match(lines, claim.Lines);
+        var (pairs, uncertainLines, uncertainRemittances) = Match(lines, claim.Lines, claim.Status == RemittanceClaim.Reversal);
 
         // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2). A line paid
         // nothing that reports neither, denied or not, does not say that the patient owes nothing.
@@ -455,17 +501,19 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             rows.Add(Remitted(stored, claim, remittance, uncertainRemittances.Contains(remittance) ? ReasonCodes.NeedsReview : ReasonCodes.Unmatched, why, lease));
         }
 
-        return rows;
+        // Said last, after what decides each row's status.
+        return numbers.Corrected(answer) ? [.. rows.Select(r => r with { Reasons = [.. r.Reasons, Body(ReasonCodes.PaymentCorrected)] })] : rows;
     }
 
     /// <summary>
     /// Pairs remittance lines with priced lines by the code, modifiers and charge the claim gave, and the date when the
-    /// remittance reports one (S21 section 50.4). A pair counts only when neither side could match anything else.
+    /// remittance reports one (S21 section 50.4). A pair counts only when neither side could match anything else. A
+    /// payment taken back reports the charge as a negative amount (S28).
     /// </summary>
     internal static (Dictionary<InputRow, RemittanceLine> Pairs, HashSet<InputRow> UncertainLines, HashSet<RemittanceLine> UncertainRemittances) Match(
-        IReadOnlyList<InputRow> lines, IReadOnlyList<RemittanceLine> remittances)
+        IReadOnlyList<InputRow> lines, IReadOnlyList<RemittanceLine> remittances, bool takenBack)
     {
-        var candidates = remittances.ToDictionary(r => r, r => lines.Where(l => Fits(l, r)).ToList());
+        var candidates = remittances.ToDictionary(r => r, r => lines.Where(l => Fits(l, r, takenBack)).ToList());
         var claimedBy = lines.ToDictionary(l => l, l => candidates.Count(c => c.Value.Contains(l)));
         var pairs = new Dictionary<InputRow, RemittanceLine>();
         var uncertainLines = new HashSet<InputRow>();
@@ -486,13 +534,13 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         return (pairs, uncertainLines, uncertainRemittances);
     }
 
-    private static bool Fits(InputRow line, RemittanceLine remittance)
+    private static bool Fits(InputRow line, RemittanceLine remittance, bool takenBack)
     {
         var (qualifier, code, modifiers) = remittance.Submitted;
         return qualifier is "HC" or "HP"
             && string.Equals(code, line.Fields.Code, StringComparison.Ordinal)
             && modifiers.SequenceEqual(line.Fields.Modifiers, StringComparer.Ordinal)
-            && decimal.TryParse(line.Fields.Charge, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var charge) && charge == remittance.Charge
+            && decimal.TryParse(line.Fields.Charge, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var charge) && charge == (takenBack ? -remittance.Charge : remittance.Charge)
             && (remittance.From is not { } from || (line.Fields.DateOfService is { } day && day >= from && day <= (remittance.Through ?? from)));
     }
 
@@ -506,12 +554,18 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     /// Whether Medicare allowed nothing and paid nothing for the line, its adjustments accounting for the whole charge
     /// (RCN-02). A denied line often has no allowed amount at all: then every adjustment must be the provider's to write
     /// off or the patient's to pay (groups CO and PR, S20 section 60.1), none of them the deductible or coinsurance,
-    /// since those, or an amount another payer covered, come with a service Medicare allowed.
+    /// since those, or an amount another insurer paid, come with a service Medicare allowed.
     /// </summary>
     internal static bool IsDenied(RemittanceLine line) =>
-        line.Charge > 0 && line.Payment == 0 && line.Adjustments.Sum(a => a.Amount) == line.Charge
+        line.Charge > 0 && line.Payment == 0 && line.Adjustments.Sum(a => a.Amount) == line.Charge && !line.Adjustments.Any(IsAnotherInsurers)
         && (line.Allowed == 0
             || (line.Allowed is null && line.Adjustments.All(a => a.Group is "CO" or "PR") && Sum(line, "PR", "1") == 0 && Sum(line, "PR", "2") == 0));
+
+    /// <summary>
+    /// Whether an adjustment is what another insurer paid first (S21 section 40.5.1: reason 23 conveys the primary payment
+    /// that affected Medicare's; S27 reports it with group OA).
+    /// </summary>
+    private static bool IsAnotherInsurers(RemittanceAdjustment adjustment) => adjustment is { Group: "OA", Reason: "23", Amount: not 0 };
 
     /// <summary>A matched pair's row: its status, the reasons and the comparison (RCN-02).</summary>
     private static ReconciliationResult Compare(InputRow line, JobLineResult priced, RemittanceClaim claim, StoredRemittance stored, RemittanceLine remittance, ReconciliationLease lease)
@@ -526,6 +580,11 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             PublishedAsOf = lease.PublishedAsOf,
             BundleId = priced.BundleId,
         };
+
+        if (claim.Status == RemittanceClaim.Reversal)
+        {
+            return row with { Reasons = [Body(ReasonCodes.PaymentTakenBack)] };
+        }
 
         if (Negative(claim, remittance))
         {
@@ -609,9 +668,21 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             reasons.Add(Body(ReasonCodes.UnitsDiffer, ("billed", UnitCount(billed)), ("claimed", UnitCount(claimed))));
         }
 
-        if (claim.Adjustments.Any(a => a.Amount != 0))
+        // What Medicare owes after another insurer is outside the estimates. An allowed amount of nothing then says only
+        // that nothing was left to pay, so it is not compared either.
+        var anotherPaid = remittance.Adjustments.Concat(claim.Adjustments).Any(IsAnotherInsurers);
+        if (anotherPaid)
         {
-            var claimLevel = Body(ReasonCodes.ClaimAdjustmentsNotAllocated, ("codes", Codes(claim.Adjustments)));
+            var first = Body(ReasonCodes.AnotherInsurerPaidFirst);
+            paymentNotCompared ??= first;
+            allowedCompared &= remittance.Allowed != 0;
+            reasons.Add(first);
+        }
+
+        var claimWide = claim.Adjustments.Where(a => a.Amount != 0 && !IsAnotherInsurers(a)).ToList();
+        if (claimWide.Count > 0)
+        {
+            var claimLevel = Body(ReasonCodes.ClaimAdjustmentsNotAllocated, ("codes", Codes(claimWide)));
             paymentNotCompared ??= claimLevel;
             reasons.Add(claimLevel);
         }
@@ -622,14 +693,19 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             // The one that alone brings the charge down to the allowed amount is on lines that match too: the message names
             // only what can have reduced the payment further.
             var others = remittance.Adjustments.Where(a => Meaning(a) is null).ToList();
-            if (others.Count > 1 && others.Count(a => a.Amount == remittance.Charge - allowed) == 1)
+            if ((others.Count > 1 || anotherPaid) && others.Count(a => a.Amount == remittance.Charge - allowed) == 1)
             {
                 others.RemoveAll(a => a.Amount == remittance.Charge - allowed);
             }
 
-            var uninterpreted = Body(ReasonCodes.AdjustmentsNotInterpreted, ("codes", others.Count == 0 ? "none reported" : Codes(others)));
-            paymentNotCompared ??= uninterpreted;
-            reasons.Add(uninterpreted);
+            // With another insurer's payment, only adjustments that also reduce Medicare's are left to name.
+            var insurer = remittance.Adjustments.Where(IsAnotherInsurers).Sum(a => a.Amount);
+            if (!anotherPaid || (others.Count > 0 && allowed - interpreted - insurer != remittance.Payment))
+            {
+                var uninterpreted = Body(ReasonCodes.AdjustmentsNotInterpreted, ("codes", others.Count == 0 ? "none reported" : Codes(others)));
+                paymentNotCompared ??= uninterpreted;
+                reasons.Add(uninterpreted);
+            }
         }
 
         if (denied)
@@ -833,13 +909,15 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
     /// <summary>
     /// What an adjustment means, only where a CMS source documents the code (RCN-03): group PR with reason 1 or 2 is the
-    /// deductible or coinsurance (S22 requirement 8297.2), and reason 253 is sequestration (S23 requirement 8378.1).
+    /// deductible or coinsurance (S22 requirement 8297.2), reason 253 is sequestration (S23 requirement 8378.1), and group OA
+    /// with reason 23 is what another insurer paid first (S21 section 40.5.1, S27).
     /// </summary>
     internal static string? Meaning(RemittanceAdjustment adjustment) => (adjustment.Group, adjustment.Reason) switch
     {
         ("PR", "1") => "Deductible",
         ("PR", "2") => "Coinsurance",
         (_, "253") => "Sequestration",
+        ("OA", "23") => "Payment by another insurer",
         _ => null,
     };
 

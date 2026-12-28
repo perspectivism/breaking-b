@@ -42,6 +42,7 @@ From an 835 remittance advice attached to a job ([ADR 0042](0042-payment-reconci
 | The remittance claim's patient control number | Matches it to the job's claim; **treated as PHI** |
 | The claim's status code, charge, payment, patient responsibility, adjustments and remark codes, as reported | Shown in the report (charge, payment and patient responsibility in the REST API rows and JSON downloads) |
 | For each line: the code qualifier, code and modifiers paid, and those submitted when Medicare changed them; charge; payment; units paid and submitted; dates of service; allowed amount; adjustments and remark codes | Matching and comparison |
+| The day the claim was paid | Orders a payment, the reversal that took it back and the one that replaced it |
 | For each transaction: the total payment, and each provider-level adjustment's fiscal period date, reason code and amount | Shown apart from the claims |
 | A keyed digest of the file | Keeping one copy of the same bytes |
 | Why a remittance claim could not be read, with its position | Listed in the report |

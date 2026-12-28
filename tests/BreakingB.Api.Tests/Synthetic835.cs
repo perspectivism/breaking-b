@@ -16,12 +16,12 @@ public static class Synthetic835
     public const string Implementation = "005010X221A1";
 
     /// <summary>A whole file: the envelopes around one transaction's payment, the claims, and any provider-level adjustments.</summary>
-    public static string File(decimal totalPayment, IEnumerable<string> claims, IEnumerable<string>? providerAdjustments = null, Delimiters? delimiters = null, string version = Implementation)
+    public static string File(decimal totalPayment, IEnumerable<string> claims, IEnumerable<string>? providerAdjustments = null, Delimiters? delimiters = null, string version = Implementation, string paid = "20261210")
     {
         var segments = new List<string>
         {
             $"ST*835*0001*{version}",
-            $"BPR*I*{Money(totalPayment)}*C*CHK************20261210",
+            $"BPR*I*{Money(totalPayment)}*C*CHK************{paid}",
             "TRN*1*TEST0001*1000000000",
             "N1*PR*SYNTHETIC PAYER",
             $"N1*PE*SYNTHETIC TEST CLINIC*XX*{Synthetic837.FakeNpi}",

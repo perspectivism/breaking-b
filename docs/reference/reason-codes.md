@@ -22,6 +22,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
 | `anesthesia_time_unconfirmed` | Medicare pays one anesthesia code without time units, and an Admin has not confirmed which. If this is that code, the amount is too high. |  | check |  |
 | `anesthesia_without_time` | Medicare pays this anesthesia service in base units alone, so its time is not used. |  | label |  |
+| `another_insurer_paid_first` | Another insurer paid first, which lowers what Medicare pays, so the payment is not compared. |  | reconciliation |  |
 | `area_wage_index` | Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate. | Estimated with an area's wage index, not the hospital's own. | label | Enter |
 | `asc_final_rule_rates` | CMS has not posted its quarterly surgical center rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's surgical center rates until CMS's quarterly ones are loaded. | label |  |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
@@ -159,6 +160,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `paid_through_apc` | Paid once through {apc}, which covers the services it packages. | Paid once through another APC, which covers the services it packages. | label |  |
 | `part_of_visit` | Assumes the patient takes this home. Used during a physician's visit, it is part of the visit, and Medicare pays nothing more for it. |  | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
+| `payment_corrected` | Medicare took back an earlier payment for this claim. This row shows the result that replaced it. |  | reconciliation |  |
+| `payment_taken_back` | Medicare took this payment back. If it paid the claim again later, add that 835 file too. |  | reconciliation |  |
 | `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
 | `potential_overpayment` | Potential overpayment: the remittance reports more than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
 | `potential_underpayment` | Potential underpayment: the remittance reports less than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |

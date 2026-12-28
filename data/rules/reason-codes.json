@@ -94,6 +94,12 @@
       "nextSteps": []
     },
     {
+      "code": "another_insurer_paid_first",
+      "text": "Another insurer paid first, which lowers what Medicare pays, so the payment is not compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "area_wage_index",
       "text": "Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate.",
       "summary": "Estimated with an area's wage index, not the hospital's own.",
@@ -995,6 +1001,18 @@
       "code": "patient_responsibility_unknown",
       "text": "The facts given do not establish what the patient owes.",
       "appliesTo": ["amount"],
+      "nextSteps": []
+    },
+    {
+      "code": "payment_corrected",
+      "text": "Medicare took back an earlier payment for this claim. This row shows the result that replaced it.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "payment_taken_back",
+      "text": "Medicare took this payment back. If it paid the claim again later, add that 835 file too.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {

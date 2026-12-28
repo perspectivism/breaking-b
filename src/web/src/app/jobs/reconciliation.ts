@@ -76,6 +76,8 @@ export class Reconciliation implements OnInit {
   readonly depends = input<boolean | null>(null);
   /** The job has its prices: an answer prices it again. */
   readonly priced = input(true);
+  /** The job waits for the person to price it: an answer is kept for that, and prices nothing. */
+  readonly waits = input(false);
   /** The job changed and is to be read again. */
   readonly answered = output();
 
@@ -113,6 +115,11 @@ export class Reconciliation implements OnInit {
   });
   protected readonly answering = signal(false);
   protected readonly repricing = signal(false);
+  /** An answer was saved for the pricing still to come. */
+  protected readonly kept = signal(false);
+  protected readonly act = computed(() =>
+    this.waits() ? 'Save this answer' : 'Price again with this answer',
+  );
   protected readonly over = signal(false);
   protected readonly notice = signal<string | null>(null);
   protected readonly traces = signal(false);
@@ -326,10 +333,14 @@ export class Reconciliation implements OnInit {
 
   protected choose(answer: string): void {
     this.asked.set(true);
+    this.kept.set(false);
     this.pickedAnswer.set(answer);
   }
 
-  /** Prices the job and compares its payments again with the answer (ADJ-10); one that is refused stays chosen. */
+  /**
+   * Prices the job and compares its payments again with the answer (ADJ-10), or keeps it for a job not priced yet; one that
+   * is refused stays chosen.
+   */
   protected async answer(field: HTMLSelectElement): Promise<void> {
     if (this.answering()) {
       return;
@@ -347,7 +358,8 @@ export class Reconciliation implements OnInit {
       );
       // The button goes with the answer sent, so the keyboard goes back to the choice.
       field.focus();
-      this.repricing.set(true);
+      this.repricing.set(!this.waits());
+      this.kept.set(this.waits());
       this.showAll();
       this.answered.emit();
       await this.read();
@@ -355,7 +367,7 @@ export class Reconciliation implements OnInit {
       this.notice.set(
         error instanceof HttpErrorResponse && error.status === 409
           ? 'The job is being priced, so your answer was not saved. Choose “Price again with this answer” once it is complete.'
-          : 'Your answer was not saved. Choose “Price again with this answer” to try again.',
+          : `Your answer was not saved. Choose “${this.act()}” to try again.`,
       );
     } finally {
       this.answering.set(false);

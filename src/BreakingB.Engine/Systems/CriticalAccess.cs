@@ -30,6 +30,9 @@ public static class CriticalAccess
 
     internal static bool At(LineContext line) => line.Line.Setting == Setting;
 
+    /// <summary>Whether two lines of a request are one critical access hospital's claim.</summary>
+    internal static bool SameClaim(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && a.Ccn == b.Ccn;
+
     /// <summary>Whether the modifier is one such a hospital bills with, for who provided a service or for telehealth.</summary>
     internal static bool Reads(LineContext line, string modifier) => At(line) && (modifier is NonParticipating or Telehealth || Practitioners.ContainsKey(modifier));
 

@@ -48,9 +48,18 @@ public sealed record ReconciliationCodeCount(
     public ReconciliationCount Count => new(Kind, Status, Lines, PaymentDifference, PaymentLines, AllowedDifference, AllowedLines, Charge);
 }
 
-/// <summary>How many claims share each control number: priced claims, skipped 837 claims and remittance claims (RCN-02).</summary>
+/// <summary>
+/// How many claims share each control number: priced claims, skipped 837 claims and remittance claims (RCN-02); and, for
+/// each number with a payment taken back, every remittance claim that has it.
+/// </summary>
 public sealed record ControlNumberCounts(
-    IReadOnlyDictionary<string, int> Job, IReadOnlyDictionary<string, SkippedNumber> Skipped, IReadOnlyDictionary<string, int> Remittance);
+    IReadOnlyDictionary<string, int> Job,
+    IReadOnlyDictionary<string, SkippedNumber> Skipped,
+    IReadOnlyDictionary<string, int> Remittance,
+    IReadOnlyDictionary<string, IReadOnlyList<PaidClaim>> TakenBack);
+
+/// <summary>What orders the remittance claims of one number: where each is, its status, its charge and the day it was paid.</summary>
+public sealed record PaidClaim(int File, int Claim, string Status, decimal Charge, DateOnly? Paid);
 
 /// <summary>How many skipped claims have a control number, and the position and reason of the first.</summary>
 public sealed record SkippedNumber(int Count, string Position, string Reason);
@@ -367,13 +376,19 @@ public static class ReconciliationStore
             SELECT control_number, position, reason FROM job.job_skipped WHERE job_id = @job AND control_number IS NOT NULL ORDER BY claim;
             SELECT c.control_number, count(*)::int FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
             WHERE c.job_id = @job AND c.control_number IS NOT NULL AND f.digest IS NOT NULL GROUP BY c.control_number;
+            SELECT c.control_number, c.file, c.claim, c.fields->>'status', (c.fields->>'charge')::numeric, (c.fields->>'paid')::date
+            FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
+            WHERE c.job_id = @job AND f.digest IS NOT NULL AND c.control_number IN (
+              SELECT r.control_number FROM job.remittance_claim r WHERE r.job_id = @job AND r.fields->>'status' = @reversal);
             """,
-            new { job });
+            new { job, reversal = RemittanceClaim.Reversal });
         var claims = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
         var skipped = (await grid.ReadAsync<(string Number, string Position, string Reason)>()).GroupBy(s => s.Number, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => new SkippedNumber(g.Count(), g.First().Position, g.First().Reason), StringComparer.Ordinal);
         var remittances = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
-        return new ControlNumberCounts(claims, skipped, remittances);
+        var takenBack = (await grid.ReadAsync<(string Number, int File, int Claim, string Status, decimal Charge, DateOnly? Paid)>()).GroupBy(c => c.Number, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<PaidClaim>)[.. g.Select(c => new PaidClaim(c.File, c.Claim, c.Status, c.Charge, c.Paid))], StringComparer.Ordinal);
+        return new ControlNumberCounts(claims, skipped, remittances, takenBack);
     }
 
     /// <summary>The remittance claims with these control numbers, from files whose reading finished.</summary>

@@ -78,7 +78,14 @@ public sealed record RemittanceClaim(
     decimal? PatientResponsibility,
     IReadOnlyList<RemittanceAdjustment> Adjustments,
     IReadOnlyList<string> Remarks,
-    IReadOnlyList<RemittanceLine> Lines) : RemittanceItem;
+    IReadOnlyList<RemittanceLine> Lines) : RemittanceItem
+{
+    /// <summary>The claim status code of a payment taken back: "reversal of previous payment" (S28). Its amounts are negative.</summary>
+    public const string Reversal = "22";
+
+    /// <summary>The day of the check or transfer the claim is in, which orders a payment, its reversal and its correction; null when the file gives none.</summary>
+    public DateOnly? Paid { get; init; }
+}
 
 /// <summary>A remittance claim that cannot be used: its position and why, with no value from it (EDI-07).</summary>
 public sealed record RemittanceSkipped(int Claim, string Position, string Reason) : RemittanceItem;
@@ -123,7 +130,7 @@ public static partial class RemittanceAdvice
     /// </summary>
     public const int MostEntriesPerClaim = 10_000;
 
-    /// <summary>The claim status codes CMS's 835 layout lists for Medicare (S19, CLP02); shown as reported, never interpreted.</summary>
+    /// <summary>The claim status codes CMS's 835 layout lists for Medicare (S19, CLP02); shown as reported, and only a reversal is interpreted.</summary>
     private static readonly HashSet<string> Statuses = ["1", "2", "3", "4", "19", "20", "21", "22", "23"];
 
     /// <summary>The code qualifiers that apply to Medicare (S18, SVC01-1 and SVC06-1).</summary>
@@ -142,6 +149,7 @@ public static partial class RemittanceAdvice
         var adjustments = 0;
         ClaimDraft? draft = null;
         decimal? total = null;
+        DateOnly? paid = null;
         List<ProviderAdjustment> provider = [];
 
         while (await x12.NextAsync(cancellationToken) is { } segment)
@@ -173,6 +181,7 @@ public static partial class RemittanceAdvice
                         yield return new RemittancePayment(
                             transaction, total ?? throw new UploadRejectedException($"Transaction {transaction} has no total payment amount (BPR02)."), provider);
                         total = null;
+                        paid = null;
                         provider = [];
                     }
 
@@ -184,8 +193,9 @@ public static partial class RemittanceAdvice
 
                     break;
                 case "BPR":
-                    // The total actual provider payment (S19, BPR02).
+                    // The total actual provider payment, and the check issue or transfer date (S19, BPR02 and BPR16).
                     total = Money(segment[2]);
+                    paid = Day(segment[16], out var day) ? day : null;
                     break;
                 case "CLP":
                     if (++claim > limits.MostClaims)
@@ -193,7 +203,7 @@ public static partial class RemittanceAdvice
                         throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
                     }
 
-                    draft = new ClaimDraft(claim, segment);
+                    draft = new ClaimDraft(claim, segment, paid);
                     break;
                 case "MOA":
                     // Claim payment remark codes, MOA03 to MOA07 (S19; S20 section 60.3).
@@ -307,16 +317,18 @@ public static partial class RemittanceAdvice
     {
         private readonly int _number;
         private readonly Segment _clp;
+        private readonly DateOnly? _paid;
         private readonly List<RemittanceAdjustment> _adjustments = [];
         private readonly List<string> _remarks = [];
         private readonly List<LineDraft> _lines = [];
         private int _entries;
         private string? _skip;
 
-        public ClaimDraft(int number, Segment clp)
+        public ClaimDraft(int number, Segment clp, DateOnly? paid)
         {
             _number = number;
             _clp = clp;
+            _paid = paid;
             if (clp[1].Length is 0 or > 38)
             {
                 Skip("The claim has no patient control number (CLP01) of at most 38 characters.");
@@ -540,7 +552,10 @@ public static partial class RemittanceAdvice
                 _clp[5].Length == 0 ? null : Money(_clp[5]),
                 _adjustments,
                 _remarks,
-                [.. _lines.Select(l => l.Read())]);
+                [.. _lines.Select(l => l.Read())])
+            {
+                Paid = _paid,
+            };
         }
 
         private void Remark(string code)
