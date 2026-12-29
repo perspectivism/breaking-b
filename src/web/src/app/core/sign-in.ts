@@ -39,6 +39,9 @@ export function readSignIn(document: Document): SignInSettings {
 export class SignIn {
   readonly settings = readSignIn(inject(DOCUMENT));
   private client: Promise<IPublicClientApplication> | null = null;
+  private forgetting: Promise<void> = Promise.resolve();
+  /** Signed out here or in another tab: signing in again loads the page anew. */
+  private left = false;
 
   get entra(): boolean {
     return this.settings.mode === 'entra';
@@ -54,38 +57,63 @@ export class SignIn {
     return account;
   }
 
-  async signIn(): Promise<void> {
-    await (await this.msal()).loginRedirect({ scopes: [this.scope] });
+  /**
+   * Goes to Microsoft to sign in. Silently, Microsoft shows nothing: it signs in the one person it already knows in this
+   * browser, or comes back without an account, such as when it needs a password.
+   */
+  async signIn(silently = false): Promise<void> {
+    const client = await this.msal();
+    await this.forgetting;
+    await client.loginRedirect({ scopes: [this.scope], ...(silently && { prompt: 'none' }) });
+  }
+
+  /** Drops the tokens this tab keeps, after a sign-out in another tab. */
+  forget(): void {
+    this.left = true;
+    this.forgetting = this.msal()
+      .then((client) => client.clearCache())
+      .catch(() => undefined);
   }
 
   async signOut(): Promise<void> {
+    this.left = true;
     const client = await this.msal();
     await client.logoutRedirect({ account: client.getActiveAccount() });
   }
 
-  /** An access token for the API, or never, while the browser goes to sign in. */
+  /**
+   * An access token for the API, or never, while the browser goes to sign in and after a sign-out: a request still
+   * under way then must not send the browser to sign in.
+   */
   async token(): Promise<string> {
     const client = await this.msal();
     const { InteractionRequiredAuthError } = await import('@azure/msal-browser');
     const account = client.getActiveAccount();
-    if (account) {
+    if (account && !this.hasLeft()) {
       try {
         return (await client.acquireTokenSilent({ scopes: [this.scope], account })).accessToken;
       } catch (error) {
-        if (!(error instanceof InteractionRequiredAuthError)) {
+        if (!(error instanceof InteractionRequiredAuthError) && !this.hasLeft()) {
           throw error;
         }
       }
     }
-    await client.acquireTokenRedirect({ scopes: [this.scope] });
+    if (!this.hasLeft()) {
+      await client.acquireTokenRedirect({ scopes: [this.scope] });
+    }
     return new Promise<string>(() => undefined);
+  }
+
+  /** Asked again after each wait, since a sign-out may come in between. */
+  private hasLeft(): boolean {
+    return this.left;
   }
 
   private get scope(): string {
     return this.settings.scope ?? '';
   }
 
-  private msal(): Promise<IPublicClientApplication> {
+  protected msal(): Promise<IPublicClientApplication> {
     this.client ??= import('@azure/msal-browser').then(
       ({ createStandardPublicClientApplication }) =>
         createStandardPublicClientApplication({

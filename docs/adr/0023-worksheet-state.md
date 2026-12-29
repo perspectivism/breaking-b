@@ -27,7 +27,7 @@ The worksheet keeps edits, undo history, the last priced inputs and a draft that
 - Good: undo, restore and markers are comparisons of plain values, testable without a browser.
 - Good: the Representational State Transfer (REST) application programming interface (API), the Model Context Protocol (MCP) server and the worksheet give the same message for the same field.
 - Bad: one request at start-up to learn the account. It is small and needed anyway for roles.
-- Bad: until B8, development sign-in has no real sign-out; **Sign out** clears the browser's state and **Sign in** asks the server again, once for every tab, since it has one person. With Entra each tab signs in for itself.
+- Bad: until B8, development sign-in has no real sign-out; **Sign out** clears the browser's state and **Sign in** asks the server again, once for every tab, since it has one person. With Entra each tab signs in for itself, [without a button where Microsoft allows it](../security/access-control.md#sign-in).
 
 ## Related
 

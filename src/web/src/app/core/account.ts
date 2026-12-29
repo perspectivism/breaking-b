@@ -5,8 +5,14 @@ import { Api } from '../api/api';
 import { Drafts, signedOutAt, signedOutKey } from '../worksheet/drafts';
 import { SignIn } from './sign-in';
 
-/** When this tab signed in, in session storage: a tab that signed in before the last sign-out is signed out. */
+/**
+ * When this tab signed in, in session storage: a tab that signed in before the last sign-out is signed out. In local
+ * storage, the last sign-in of any tab.
+ */
 export const signedInKey = 'breakingb.signedIn';
+
+/** When this tab last tried to sign in without asking, in session storage, so that it tries only once. */
+export const triedKey = 'breakingb.signInTried';
 
 export type AccountState =
   | { readonly kind: 'checking' }
@@ -32,8 +38,8 @@ export type AccountState =
 
 /**
  * Who is signed in, and sign-out across tabs (WS-07, ADR 0023). Nothing is shown until this is known. With Entra
- * (IAM-01), sign-in and sign-out go to Microsoft's sign-in page and back. Development sign-in has no real sign-out:
- * Sign out clears this browser's state and Sign in asks the server again.
+ * (IAM-01), sign-in and sign-out go to Microsoft's sign-in page and back, and a new tab goes there without being asked.
+ * Development sign-in has no real sign-out: Sign out clears this browser's state and Sign in asks the server again.
  */
 @Injectable({ providedIn: 'root' })
 export class AccountService {
@@ -132,6 +138,10 @@ export class AccountService {
   check(): void {
     if (signedOutAt() > 0 && this.signedInAt() < signedOutAt()) {
       this.signedOut();
+      // Someone signed in again since, in another tab: this one starts afresh as whoever Microsoft knows now.
+      if (this.signInService.entra && stored('local', signedInKey) > signedOutAt()) {
+        this.signInSilently();
+      }
       return;
     }
     this.state.set({ kind: 'checking' });
@@ -141,22 +151,55 @@ export class AccountService {
     }
     this.signInService.account().then(
       (account) => {
+        if (this.state().kind !== 'checking') {
+          return;
+        }
         if (account) {
           this.ask();
         } else {
-          this.state.set({ kind: 'needsSignIn' });
+          this.signInSilently();
         }
       },
       () => {
-        this.state.set({ kind: 'failed' });
+        // Back from a silent try that Microsoft refused: the person signs in with the button.
+        this.state.set({ kind: this.tried() ? 'needsSignIn' : 'failed' });
       },
     );
+  }
+
+  /** Signs this tab in without asking, once; the page with **Sign in** shows when that does not work. */
+  private signInSilently(): void {
+    if (this.tried()) {
+      this.state.set({ kind: 'needsSignIn' });
+      return;
+    }
+    this.state.set({ kind: 'checking' });
+    this.since = Date.now();
+    write(() => {
+      sessionStorage.setItem(signedInKey, String(this.since));
+      sessionStorage.setItem(triedKey, String(this.since));
+    });
+    // Without storage it could not tell that it had tried, and would go back and forth.
+    if (!this.tried()) {
+      this.state.set({ kind: 'needsSignIn' });
+      return;
+    }
+    this.signInService.signIn(true).catch(() => {
+      this.state.set({ kind: 'needsSignIn' });
+    });
+  }
+
+  /** This tab tried to sign in without asking, and no tab has signed in since. */
+  private tried(): boolean {
+    const at = stored('session', triedKey);
+    return at > 0 && at >= stored('local', signedInKey);
   }
 
   signIn(): void {
     this.since = Date.now();
     write(() => {
       this.signInStore().setItem(signedInKey, String(this.since));
+      sessionStorage.removeItem(triedKey);
     });
     if (this.signInService.entra) {
       this.signInService.signIn().catch(() => {
@@ -171,7 +214,7 @@ export class AccountService {
     write(() => {
       localStorage.setItem(signedOutKey, String(Date.now()));
     });
-    this.signedOut();
+    this.signedOut(true);
     if (this.signInService.entra) {
       void this.signInService.signOut();
     }
@@ -181,8 +224,11 @@ export class AccountService {
     this.api.account().subscribe({
       next: (account) => {
         // Signed out meanwhile, here or in another tab: it stays so.
-        if (behind && this.state().kind !== 'signedIn') {
+        if (this.state().kind !== (behind ? 'signedIn' : 'checking')) {
           return;
+        }
+        if (this.signInService.entra) {
+          this.keepSignedIn();
         }
         this.state.set({
           kind: 'signedIn',
@@ -197,28 +243,38 @@ export class AccountService {
         });
       },
       error: () => {
-        if (!behind) {
+        if (!behind && this.state().kind === 'checking') {
           this.state.set({ kind: 'failed' });
         }
       },
     });
   }
 
-  private signedOut(): void {
+  /** Tells tabs opened from now on that someone has signed in since the last sign-out. */
+  private keepSignedIn(): void {
+    write(() => {
+      sessionStorage.removeItem(triedKey);
+      if (this.signedInAt() > stored('local', signedInKey)) {
+        localStorage.setItem(signedInKey, String(this.signedInAt()));
+      }
+    });
+  }
+
+  private signedOut(here = false): void {
     this.drafts.clear();
     write(() => {
       sessionStorage.removeItem(signedInKey);
     });
+    // Signing out here clears this tab's tokens on the way to Microsoft.
+    if (this.signInService.entra && !here) {
+      this.signInService.forget();
+    }
     this.state.set({ kind: 'signedOut' });
   }
 
   /** The last sign-in that counts for this tab, or 0. */
   private signedInAt(): number {
-    try {
-      return Number(this.signInStore().getItem(signedInKey) ?? 0) || 0;
-    } catch {
-      return 0;
-    }
+    return stored(this.signInService.entra ? 'session' : 'local', signedInKey);
   }
 
   /**
@@ -227,6 +283,16 @@ export class AccountService {
    */
   private signInStore(): Storage {
     return this.signInService.entra ? sessionStorage : localStorage;
+  }
+}
+
+/** A time kept in this browser, or 0. */
+function stored(where: 'local' | 'session', key: string): number {
+  try {
+    const store = where === 'local' ? localStorage : sessionStorage;
+    return Number(store.getItem(key) ?? 0) || 0;
+  } catch {
+    return 0;
   }
 }
 

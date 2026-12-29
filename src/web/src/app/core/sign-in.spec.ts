@@ -1,4 +1,45 @@
-import { readSignIn } from './sign-in';
+import { TestBed } from '@angular/core/testing';
+import type { IPublicClientApplication } from '@azure/msal-browser';
+import { SignIn, readSignIn } from './sign-in';
+
+/** Counts the times the browser would go to Microsoft for a token. */
+class WatchedSignIn extends SignIn {
+  redirects = 0;
+
+  protected override msal(): Promise<IPublicClientApplication> {
+    return Promise.resolve({
+      getActiveAccount: () => null,
+      acquireTokenRedirect: () => {
+        this.redirects++;
+        return Promise.resolve();
+      },
+      logoutRedirect: () => Promise.resolve(),
+      clearCache: () => Promise.resolve(),
+    } as unknown as IPublicClientApplication);
+  }
+}
+
+describe('SignIn', () => {
+  it('sends the browser to sign in for a token, and never after a sign-out here or in another tab [IAM-01]', async () => {
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+    for (const [leave, redirects] of [
+      [() => undefined, 1],
+      [(s: SignIn) => void s.signOut(), 0],
+      [
+        (s: SignIn) => {
+          s.forget();
+        },
+        0,
+      ],
+    ] as const) {
+      const signIn = TestBed.runInInjectionContext(() => new WatchedSignIn());
+      leave(signIn);
+      void signIn.token();
+      await settled();
+      expect(signIn.redirects).toBe(redirects);
+    }
+  });
+});
 
 function page(content: string | null): Document {
   const document = new DOMParser().parseFromString(
