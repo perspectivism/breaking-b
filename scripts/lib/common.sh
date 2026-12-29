@@ -148,6 +148,7 @@ bb_title() {
   [[ $BB_LOOK == 1 ]] || return 0
   if { : >/dev/tty; } 2>/dev/null; then
     BB_SPINS=1
+    printf '\033[?25l' >/dev/tty
     # Whatever ends the script, the cursor comes back.
     [[ -n $(trap -p EXIT) ]] || trap bb_on_exit EXIT
   fi
@@ -250,8 +251,13 @@ bb_row() {
   } >&2
 }
 
-# bb_wipe: wipe the line bb_spin left, if any, and show the cursor again.
+# bb_wipe: wipe the line bb_spin left, if any. The cursor stays hidden, but
+# for a question.
 bb_wipe() {
+  if [[ $BB_SPINS == 1 ]]; then printf '\r\033[2K' >/dev/tty; fi
+}
+# bb_cursor: wipe that line and show the cursor, for another program or the end.
+bb_cursor() {
   if [[ $BB_SPINS == 1 ]]; then printf '\r\033[2K\033[?25h' >/dev/tty; fi
 }
 
@@ -271,7 +277,6 @@ bb_spin() {
     return "$status"
   fi
   width=$(($(bb_width) - 6))
-  printf '\033[?25l' >/dev/tty
   (
     signs="|/-\\" turn=0 now=''
     while kill -0 "$caller" 2>/dev/null; do
@@ -321,7 +326,7 @@ bb_on_exit() {
   local status=$? path
   for path in ${BB_REMOVE_AT_EXIT[@]+"${BB_REMOVE_AT_EXIT[@]}"}; do rm -rf -- "$path"; done
   bb_restore_subscription
-  bb_wipe
+  bb_cursor
   exit "$status"
 }
 bb_at_exit() {
@@ -511,21 +516,22 @@ bb_config_unset() {
 bb_tty_read() {
   local answer hint=${2-} shown=${3-} tty=${BB_TTY:-/dev/tty}
   [[ -r $tty ]] || bb_die "No terminal to ask on. Pass the value as a flag, an environment variable or in the config file, or use --yes."
-  bb_wipe
   if [[ $tty == /dev/tty && $BB_LOOK == 1 ]]; then
-    {
-      printf '\n  %s%s%s\n' "$BB_BOLD" "$1" "$BB_OFF"
+    if [[ -n $hint ]]; then
       hint=$(tr '[:lower:]' '[:upper:]' <<<"${hint:0:1}")${hint:1}
       hint=${hint//"[Enter]"/"${BB_KEY}[Enter]$BB_OFF"}
       hint=${hint/"Type y"/"Type ${BB_KEY}y$BB_OFF"}
       [[ -z $shown ]] || hint="${hint%"$shown"}$BB_LABEL$shown$BB_OFF"
-      [[ -z $hint ]] || printf '  %s\n' "$hint"
-      printf '  %s%s%s ' "$BB_KEY" "$BB_PROMPT" "$BB_OFF"
-    } >/dev/tty
+      hint="  $hint"$'\n'
+    fi
+    # Written at once, and the cursor shown only at the end, so it does not
+    # move about.
+    printf '\r\033[2K\n  %s%s%s\n%s  %s%s%s \033[?25h' "$BB_BOLD" "$1" "$BB_OFF" "$hint" "$BB_KEY" "$BB_PROMPT" "$BB_OFF" >/dev/tty
   elif [[ $tty == /dev/tty ]]; then
     printf '%s' "$1${hint:+ ($hint)}: " >/dev/tty
   fi
   IFS= read -r answer <"$tty" || answer=""
+  if [[ $BB_SPINS == 1 ]]; then printf '\033[?25l' >/dev/tty; fi
   if [[ $tty == /dev/tty && $BB_LOOK == 1 && -z $answer && -n $shown ]]; then
     printf '\033[1A\r\033[2K  %s%s%s %s\n' "$BB_KEY" "$BB_PROMPT" "$BB_OFF" "$shown" >/dev/tty
   fi
