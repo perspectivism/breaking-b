@@ -541,7 +541,8 @@ export class TheMath {
       return '';
     }
     const claim = source.estimate ? claimOf(source.estimate) : '';
-    const other = claim !== '' && source.estimate?.payee !== this.of().split('|')[1];
+    const [paymentSystem, payee] = this.of().split('|');
+    const other = claim !== '' && claim !== claimOf({ paymentSystem, payee });
     return ` of line ${source.line}${other ? ` on ${claim}` : ''}`;
   }
 

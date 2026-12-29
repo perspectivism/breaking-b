@@ -56,6 +56,10 @@ import {
                   }
                 </p>
               }
+              <!-- Under the amount, so that those of claims beside each other are in one line. -->
+              @if (claim.from) {
+                <p class="hint">{{ claim.from }}</p>
+              }
             </div>
             @if (claim.total; as c) {
               @if (c.split.length > 0 || keeps()) {

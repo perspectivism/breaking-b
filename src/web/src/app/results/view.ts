@@ -1,6 +1,7 @@
 import type { Schemas } from '../api/api';
 import { releaseText, sourceText } from '../shared/source-text';
 import type { Deductible } from '../worksheet/model';
+import { billerOf } from './step-links';
 
 export type Line = Schemas['LineBodyResult'];
 type Estimate = Schemas['EstimateBody'];
@@ -963,6 +964,10 @@ export interface Claim {
   readonly key: string;
   /** "Hospital’s claim"; empty where there is only one claim. */
   readonly name: string;
+  /** "the hospital"; empty where there is only one claim. */
+  readonly biller: string;
+  /** "Priced from the ambulance fee schedule.", on a supplier's claim; empty on any other. */
+  readonly from: string;
   /** The lines it has a payment for. */
   readonly lines: readonly string[];
   readonly groups: readonly Group[];
@@ -975,16 +980,24 @@ const payees = ['facility', 'clinician', 'supplier', null];
 
 /**
  * The claims the lines are paid on (PS-04): one, or, at a facility with a claim of its own, one for each payee, the
- * facility's first. A line paid to two of them is on both, with each one's amount; their totals are never added.
+ * facility's first. A line paid to two of them is on both, with each one's amount; their totals are never added. Equipment,
+ * laboratory tests and ambulance trips each have a supplier of their own, so a claim of their own.
  */
 export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[] {
   const parts = groups(lines, totals);
-  const paid = payees.filter((p) => parts.some((g) => g.payee === p));
-  if (paid.length < 2) {
+  const asc = lines.some((l) => l.input.setting === 'asc');
+  const billerIn = (of: { paymentSystem: string; payee?: string | null }) => billerOf(of, asc);
+  const inGroup = (g: Group) => billerIn({ paymentSystem: g.system, payee: g.payee });
+  const billers = payees.flatMap((p) => [
+    ...new Set(parts.filter((g) => g.payee === p).map((g) => inGroup(g))),
+  ]);
+  if (billers.length < 2) {
     return [
       {
         key: '',
         name: '',
+        biller: '',
+        from: '',
         lines: lines.map((l) => l.id),
         groups: parts,
         total: claimTotal(lines, totals),
@@ -992,16 +1005,19 @@ export function claims(lines: readonly Line[], totals: readonly Total[]): Claim[
       },
     ];
   }
-  return paid.map((payee) => {
+  return billers.map((biller) => {
     const own = lines
-      .map((l) => ({ ...l, estimates: l.estimates.filter((e) => (e.payee ?? null) === payee) }))
+      .map((l) => ({ ...l, estimates: l.estimates.filter((e) => billerIn(e) === biller) }))
       .filter((l) => l.estimates.length > 0);
-    const ownTotals = totals.filter((t) => (t.payee ?? null) === payee);
+    const ownTotals = totals.filter((t) => billerIn(t) === biller);
+    const ownGroups = parts.filter((g) => inGroup(g) === biller);
     return {
-      key: payee ?? 'other',
-      name: claimName(payee, lines),
+      key: biller.replace(' ', '-') || 'other',
+      name: biller === '' ? 'Other services' : `${capital(biller)}’s claim`,
+      biller: biller === '' ? 'another provider' : `the ${biller}`,
+      from: ownGroups[0].payee === 'supplier' ? suppliedFrom(ownGroups) : '',
       lines: own.map((l) => l.id),
-      groups: parts.filter((g) => g.payee === payee),
+      groups: ownGroups,
       total: claimTotal(own, ownTotals),
       why: whyNoTotal(own, ownTotals),
     };
@@ -1077,19 +1093,18 @@ function partName(estimate: Estimate): string {
   return has(testOnly) ? 'The test itself' : has(readingOnly) ? 'Reading the results' : '';
 }
 
-function claimName(payee: string | null, lines: readonly Line[]): string {
-  switch (payee) {
-    case 'facility':
-      return lines.some((l) => l.input.setting === 'asc')
-        ? 'Surgery center’s claim'
-        : 'Hospital’s claim';
-    case 'clinician':
-      return 'Clinician’s claim';
-    case 'supplier':
-      return 'Another supplier’s claim';
-    default:
-      return 'Other services';
-  }
+/** What a supplier's claim is priced from, as its card says it. */
+const supplierLists: Readonly<Record<string, string>> = {
+  ambulance: 'the ambulance fee schedule',
+  'clinical-lab': 'the clinical laboratory fee schedule',
+  dmepos: 'the equipment and supplies (DMEPOS) fee schedule',
+  'part-b-drugs': 'the Part B drug prices',
+  'vaccine-administration': 'the vaccine administration rates',
+};
+
+function suppliedFrom(of: readonly Group[]): string {
+  const lists = [...new Set(of.map((g) => supplierLists[g.system] ?? systemName(g.system)))];
+  return `Priced from ${listing(lists)}.`;
 }
 
 /** Why the panel has several totals and no sum of them; the estimate says more. */
@@ -1097,7 +1112,7 @@ export const paidSeparately = 'Medicare pays each one separately, so they are no
 
 /** Who bills what, for someone new to it: under the totals of several claims (PS-04). */
 export function claimsText(of: readonly Claim[]): string {
-  const who = of.map((c) => billers[c.name] ?? 'another provider');
+  const who = of.map((c) => c.biller);
   const shared = of.some((c) =>
     c.lines.some((id) => of.some((o) => o !== c && o.lines.includes(id))),
   );
@@ -1109,13 +1124,6 @@ export function claimsText(of: readonly Claim[]): string {
         : ' A line that is paid to more than one of them is on each of their claims.'
   }`;
 }
-
-const billers: Readonly<Record<string, string>> = {
-  'Another supplier’s claim': 'another supplier',
-  'Clinician’s claim': 'the clinician',
-  'Hospital’s claim': 'the hospital',
-  'Surgery center’s claim': 'the surgery center',
-};
 
 const priceLists: Readonly<Record<string, string>> = {
   ambulance: 'the ambulance fee schedule',

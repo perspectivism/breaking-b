@@ -12,21 +12,35 @@ export function estimateOf(estimate: {
     .join('|');
 }
 
-/** "the hospital’s claim": the claim that who is paid for an estimate has it on (PS-04); empty where there is one claim. */
-export function claimOf(estimate: {
-  readonly paymentSystem: string;
-  readonly payee?: string | null;
-}): string {
+/** Who bills a supplier's claim, by the fee schedule that prices it (PS-04). */
+const suppliers: Readonly<Record<string, string>> = {
+  ambulance: 'ambulance supplier',
+  'clinical-lab': 'laboratory',
+  dmepos: 'equipment supplier',
+  'vaccine-administration': 'vaccine provider',
+};
+
+/** "hospital": who bills the claim an estimate is on, at a facility (PS-04); empty where there is one claim. */
+export function billerOf(
+  estimate: { readonly paymentSystem: string; readonly payee?: string | null },
+  surgeryCenter = estimate.paymentSystem === 'asc',
+): string {
   switch (estimate.payee) {
     case 'facility':
-      return `the ${estimate.paymentSystem === 'asc' ? 'surgery center' : 'hospital'}’s claim`;
+      return surgeryCenter ? 'surgery center' : 'hospital';
     case 'clinician':
-      return 'the clinician’s claim';
+      return 'clinician';
     case 'supplier':
-      return 'another supplier’s claim';
+      return suppliers[estimate.paymentSystem] ?? 'supplier';
     default:
       return '';
   }
+}
+
+/** "the hospital’s claim", for an estimate on it; empty where there is one claim. */
+export function claimOf(estimate: Parameters<typeof billerOf>[0]): string {
+  const biller = billerOf(estimate);
+  return biller === '' ? '' : `the ${biller}’s claim`;
 }
 
 /** A step of another estimate's math that a number came from: that one opens its math at it (EXP-10). */

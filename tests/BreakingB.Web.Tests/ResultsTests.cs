@@ -1415,6 +1415,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(panel.Locator(".fade")).ToHaveCountAsync(3);
             await Expect(panel).ToContainTextAsync("Without line 3: ");
             await Expect(panel.Locator("dl").First).ToBeVisibleAsync(new() { Visible = split });
+            await Expect(panel.GetByText("Equipment supplier’s claim")).ToBeVisibleAsync();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Equipment supplier’s claim" })).ToContainTextAsync("Priced from the equipment and supplies (DMEPOS) fee schedule.");
+            await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("The hospital, the clinician and the equipment supplier each bill Medicare for their own part and are paid separately, so these totals are not added together.");
 
             // As while changing the first line: the panel has moved to the top of the window.
             await page.GetByLabel("Line 1 code").EvaluateAsync("e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 8)");

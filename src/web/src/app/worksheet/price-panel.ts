@@ -56,6 +56,7 @@ const finals = {
         class="figures"
         [class.dim]="store.markers().pending"
         [class.claims]="apart().length > 0"
+        [class.many]="apart().length > 3"
         [appKeepsHeight]="keeps()"
       >
         <!-- The claim's total, or its range where an answer decides (WS-09). -->

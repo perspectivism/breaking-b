@@ -508,6 +508,54 @@ describe('The estimated total of a claim (WS-09)', () => {
     ]);
   });
 
+  it('is one for each supplier, named by what it supplies [PS-04]', () => {
+    const paid = (id: string, system: string, payee: string) => {
+      const own = lineOf(id, system);
+      own.input.setting = 'asc';
+      own.estimates[0].payee = payee;
+      return own;
+    };
+    const total = (system: string, amount: string, id: string, payee: string) => ({
+      ...totalOf(system, amount, [id]),
+      payee,
+    });
+    const lines = [
+      paid('1', 'dmepos', 'supplier'),
+      paid('2', 'clinical-lab', 'supplier'),
+      paid('3', 'ambulance', 'supplier'),
+      paid('4', 'asc', 'facility'),
+    ];
+    const totals = [
+      total('dmepos', '20.00', '1', 'supplier'),
+      total('clinical-lab', '7.00', '2', 'supplier'),
+      total('ambulance', '300.00', '3', 'supplier'),
+      total('asc', '500.00', '4', 'facility'),
+    ];
+    const found = claims(lines, totals);
+    expect(
+      found
+        .map((c) => [c.name, c.from, c.total && spanText(c.total.allowed), ...c.lines])
+        .sort((a, b) => String(a[3]).localeCompare(String(b[3]))),
+    ).toEqual([
+      [
+        'Equipment supplier’s claim',
+        'Priced from the equipment and supplies (DMEPOS) fee schedule.',
+        '$20.00',
+        '1',
+      ],
+      ['Laboratory’s claim', 'Priced from the clinical laboratory fee schedule.', '$7.00', '2'],
+      ['Ambulance supplier’s claim', 'Priced from the ambulance fee schedule.', '$300.00', '3'],
+      ['Surgery center’s claim', '', '$500.00', '4'],
+    ]);
+    expect(found[0].name).toBe('Surgery center’s claim');
+    // Two suppliers and nobody else are two claims too.
+    const two = claims(lines.slice(0, 2), totals.slice(0, 2));
+    expect(two).toHaveLength(2);
+    expect(claimsText(two)).toBe(
+      'The equipment supplier and the laboratory each bill Medicare for their own part and are paid separately, so these totals are not added together.',
+    );
+  });
+
   it('says which part of a test each side is paid for [PS-04]', () => {
     const part = (id: string, payee: string, reason?: string) => {
       const own = lineOf(id, 'physician-fee-schedule');

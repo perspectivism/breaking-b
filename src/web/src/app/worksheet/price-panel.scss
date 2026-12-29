@@ -122,6 +122,33 @@ p {
   }
 }
 
+// Four claims or more, such as a surgery center's with equipment and a laboratory test, take a row each.
+@media (width >= 66rem) {
+  .many {
+    .fade > p:first-child {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-3);
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .fade + .fade {
+      margin-top: 0;
+    }
+
+    .split,
+    .split + .caption {
+      display: none;
+    }
+
+    .total.small {
+      margin-left: auto;
+      font-size: var(--font-size-large);
+    }
+  }
+}
+
 .some {
   display: none;
 }
