@@ -149,7 +149,7 @@ fi
 
 world
 jq '.[0].currentValue = 95' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute .* 5 are free" "$FAKE/out"; then
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; then
   pass "too little quota stops the run before anything is created, saying how to fix it"
 else
   fail "too little quota stops the run before anything is created, saying how to fix it"

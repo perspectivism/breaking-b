@@ -431,7 +431,7 @@ check "--no-deployer-admin without other Admins refuses before anything is creat
 world
 jq '.[0].currentValue = 98' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # Small starts two 4-vCPU system nodes and one 2-vCPU app node: 10 vCPUs.
-t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 10 standardSyntheticFamily vCPU quota in eastus2 to start; 2 are free. Request more" "$FAKE/out"; }
+t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 10 standardSyntheticFamily vCPU quota in eastus2 to start, but your subscription has only 2 left. Request more" "$FAKE/out"; }
 check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
 
 world
@@ -443,7 +443,7 @@ check "quota for the start but not the autoscaling maximum deploys and records t
 world
 jq '.[0].currentValue = 88' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # An automatic upgrade adds a node first: 4 vCPUs more than the 10 in use, of which 2 are free.
-t5n() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"need room for one more node (4 vCPUs), and 2 of the standardSyntheticFamily vCPU quota in eastus2 stay free, so they will fail and autoscaling cannot add nodes. Request at least 2 more in the Azure portal, Quotas; 10 more covers autoscaling too."* ]]; }
+t5n() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"need room for one more node (4 vCPUs), and 2 of the standardSyntheticFamily vCPU quota in eastus2 stay unused, so they will fail and autoscaling cannot add nodes. Request at least 2 more in the Azure portal, Quotas; 10 more covers autoscaling too."* ]]; }
 check "quota without room for the node an automatic upgrade adds is said, with how much to request (DEP-04)" t5n
 
 world
@@ -819,7 +819,7 @@ check "AI on deploys one checked model a role and passes first-install limits (A
 
 world
 jq '.[0].currentValue = 95' "$FAKE/ai-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/ai-usage.json"
-t15() { ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute .* 5 are free" "$FAKE/out"; }
+t15() { ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; }
 check "too little model quota stops the run before anything is created (DEP-04, DS-05)" t15
 
 world
@@ -832,7 +832,7 @@ world
 # 100 free: one role of 60 fits, a second role on the same model does not.
 t15c() {
   ! deploy --yes --name breakingbsyn --size standard --ai on --proposals-model gpt-6-luna && [[ $(created) == 0 ]] &&
-    grep -q "proposals: gpt-6-luna needs 60 thousand tokens per minute .* 40 are free" "$FAKE/out"
+    grep -q "proposals: gpt-6-luna needs 60 thousand tokens per minute in .*, but your subscription has only 40 thousand left " "$FAKE/out"
 }
 check "roles on one model share its quota (DEP-04)" t15c
 

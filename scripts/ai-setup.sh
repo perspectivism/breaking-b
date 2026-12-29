@@ -385,8 +385,10 @@ for role in "${ROLES[@]}"; do
   [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
   free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
   [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
+  # An existing resource stays in its region.
+  elsewhere=$([[ -n $ACCOUNT_JSON ]] || echo " choose another --location,")
   ((free >= CAPACITY)) ||
-    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $SKU quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
+    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute in $LOCATION, but your subscription has only $free thousand left of its $SKU quota there. Quota is a limit, not a cost. Lower --capacity,$elsewhere or request more in the Foundry portal."
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
   # Lifecycle, as the Models API names it: Deprecated, or a past

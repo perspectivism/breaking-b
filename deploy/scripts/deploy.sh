@@ -765,12 +765,12 @@ for quota in $(printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")
   free=$((free + held))
   label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$quota vCPU")
   ((free >= start)) ||
-    bb_die "The $SIZE size needs $start $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
+    bb_die "The $SIZE size needs $start $label quota in $LOCATION to start, but your subscription has only $free left. Request more in the Azure portal, Quotas, or choose another --location or --size."
   in_use=$((held > start ? held : start))
   if ((free < in_use + spare)); then
-    attend "Azure's automatic node upgrades need room for one more node ($spare vCPUs), and $((free - in_use)) of the $label quota in $LOCATION stay free, so they will fail and autoscaling cannot add nodes. Request at least $((in_use + spare - free)) more in the Azure portal, Quotas; $((max + spare - free)) more covers autoscaling too."
+    attend "Azure's automatic node upgrades need room for one more node ($spare vCPUs), and $((free - in_use)) of the $label quota in $LOCATION stay unused, so they will fail and autoscaling cannot add nodes. Request at least $((in_use + spare - free)) more in the Azure portal, Quotas; $((max + spare - free)) more covers autoscaling too."
   elif ((free < max)); then
-    attend "Autoscaling can reach $max vCPUs; $free of the $label quota in $LOCATION are free, so it stops below its maximum. Request more in the Azure portal, Quotas."
+    attend "Autoscaling can reach $max vCPUs; $free of the $label quota in $LOCATION are unused, so it stops below its maximum. Request more in the Azure portal, Quotas."
   fi
 done
 
@@ -1027,8 +1027,10 @@ if on "$AI"; then
     ((!REDEPLOY)) || free=$((free + $(jq -r --arg m "${found:+$(jq -r .name <<<"$found")}" --arg sku "$AI_SKU" \
       '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
     planned=$(jq -c --arg m "$model" --argjson c "$AI_CAPACITY" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
+    # A deployment stays in its region.
+    elsewhere=$( ((REDEPLOY)) || echo " choose another --location,")
     ((free >= AI_CAPACITY)) ||
-      bb_die "$role: $wanted needs $AI_CAPACITY thousand tokens per minute of $AI_SKU quota in $LOCATION; $free are free. Lower --ai-capacity, or request quota in the Foundry portal."
+      bb_die "$role: $wanted needs $AI_CAPACITY thousand tokens per minute in $LOCATION, but your subscription has only $free thousand left of its $AI_SKU quota there. Quota is a limit, not a cost. Lower --ai-capacity,$elsewhere or request more in the Foundry portal."
     AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$AI_CAPACITY" \
       '. + [{role: $role, deployment: ($role + "-" + $f.name), format: $f.format, model: $f.name, version: $f.version, sku: $sku, capacity: $capacity}]' \
       <<<"$AI_DEPLOYMENTS")
