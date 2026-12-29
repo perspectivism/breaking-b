@@ -78,6 +78,12 @@ public sealed class X12Segments
     public static async Task<X12Segments> OpenAsync(TextReader reader, UploadLimits limits, CancellationToken cancellationToken)
     {
         var segments = new X12Segments(reader, limits);
+        // Blank lines before the header, as some programs and editors leave, are no part of the interchange.
+        while (await segments.FillAsync(cancellationToken) && char.IsWhiteSpace(segments._buffer[segments._bufferAt]))
+        {
+            segments._bufferAt++;
+        }
+
         await segments.HeaderAsync(cancellationToken);
         return segments;
     }

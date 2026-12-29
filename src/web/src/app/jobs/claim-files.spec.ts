@@ -50,6 +50,7 @@ describe('claim files', () => {
     expect(await fileKind(new Blob([header('005010X223A2')]))).toBe('837i');
     expect(await fileKind(new Blob([header('005010X221A1')]))).toBe('835');
     expect(await fileKind(new Blob([`\uFEFF${header('005010X222A1')}`]))).toBe('837p');
+    expect(await fileKind(new Blob([`\r\n  ${header('005010X223A2')}`]))).toBe('837i');
     expect(await fileKind(new Blob([header('005010X279A1')]))).toBe('other');
     expect(await fileKind(new Blob(['claim,code\n005010X222A1,E0100\n']))).toBe('other');
     expect(await fileKind(new Blob([]))).toBe('other');

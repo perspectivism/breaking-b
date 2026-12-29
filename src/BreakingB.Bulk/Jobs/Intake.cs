@@ -379,7 +379,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
     /// <summary>
     /// Reads the first bytes to tell the format: an 837 starts with its interchange header (ISA), after any byte order
-    /// mark; any other text is read as CSV. A workbook, a PDF, a picture or a web page is refused as what it is. The bytes
+    /// mark and blank lines; any other text is read as CSV. A workbook, a PDF, a picture or a web page is refused as what it is. The bytes
     /// read stay in front of the rest.
     /// </summary>
     private static async Task<(string Format, Stream Bytes)> FormatAsync(Stream bytes, CancellationToken cancellationToken)
@@ -388,31 +388,41 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         // waited for.
         var start = new byte[512];
         var read = await bytes.ReadAtLeastAsync(start, 6, throwOnEndOfStream: false, cancellationToken);
+        while (read < start.Length && Text(start.AsSpan(0, read)).TrimStart(Blank).Length < 3)
+        {
+            var more = await bytes.ReadAsync(start.AsMemory(read), cancellationToken);
+            if (more == 0)
+            {
+                break;
+            }
+
+            read += more;
+        }
 
         if (read == 0)
         {
             throw new UploadRejectedException("The file is empty.");
         }
 
-        var text = start.AsSpan(0, read);
-        if (text.StartsWith("\uFEFF"u8))
-        {
-            text = text[3..];
-        }
-
+        var text = Text(start.AsSpan(0, read));
         if (NotClaims(text) is { } what)
         {
             throw new UploadRejectedException(what);
         }
 
-        return (text.StartsWith("ISA"u8) ? "837p" : "csv", new PrefixStream(start[..read], bytes));
+        return (text.TrimStart(Blank).StartsWith("ISA"u8) ? "837p" : "csv", new PrefixStream(start[..read], bytes));
     }
+
+    private static ReadOnlySpan<byte> Blank => " \t\r\n"u8;
+
+    // The first bytes without a byte order mark.
+    private static ReadOnlySpan<byte> Text(ReadOnlySpan<byte> start) => start.StartsWith("\uFEFF"u8) ? start[3..] : start;
 
     /// <summary>What a file that is no text of claims is, and what to add in its place; null for one that can be read.</summary>
     private static string? NotClaims(ReadOnlySpan<byte> start) =>
         start.StartsWith("PK\u0003\u0004"u8) || start.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0]) ? "This is an Excel workbook or a ZIP file, not a CSV file. In Excel, save it as CSV UTF-8 (comma delimited), then add that file."
         : start.StartsWith("%PDF"u8) ? "This is a PDF, which Breaking B can't read claims from. Export the claims as a CSV or 837 file."
-        : start.TrimStart(" \t\r\n"u8) is [(byte)'<', ..] ? "This is a web page or an XML file, not claims. Export the claims as a CSV or 837 file."
+        : start.TrimStart(Blank) is [(byte)'<', ..] ? "This is a web page or an XML file, not claims. Export the claims as a CSV or 837 file."
         // Text has no zero bytes, but for UTF-16, which starts with a mark of its own.
         : start.Contains((byte)0) && start is not [0xFF, 0xFE, ..] and not [0xFE, 0xFF, ..] ? "This is not a text file, so it holds no claims Breaking B can read. Add a CSV or 837 file."
         : null;

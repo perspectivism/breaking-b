@@ -24,7 +24,7 @@ public static class McpHosting
     /// <summary>The JSON shape REST uses, so a tool result matches its endpoint's.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(McpJsonUtilities.DefaultOptions.TypeInfoResolver, new DefaultJsonTypeInfoResolver()),
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(McpJsonUtilities.DefaultOptions.TypeInfoResolver, new DefaultJsonTypeInfoResolver()).WithAddedModifier(RequestNulls.Refuse),
     };
 
     public static IServiceCollection AddMcp(this IServiceCollection services)
@@ -139,6 +139,19 @@ public static class McpHosting
                 var throttle = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Items[Throttled] as Throttle
                     ?? (context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, BreakingB.Pricing.Channels.Mcp, cancellationToken) : null);
 
+                // An argument sent as null is one left out.
+                foreach (var (name, value) in context.Params?.Arguments?.ToList() ?? [])
+                {
+                    if (value.ValueKind == JsonValueKind.Null)
+                    {
+                        context.Params!.Arguments!.Remove(name);
+                    }
+                    else if (RequestNulls.Problem(name, value) is { } field)
+                    {
+                        return Invalid($"{field}: {UnreadableBody.NoValue}");
+                    }
+                }
+
                 return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }
             catch (JsonException e)
@@ -154,7 +167,7 @@ public static class McpHosting
             {
                 return Error("unavailable", e.Message, e.Starting ? Problems.RetryStarting : Problems.RetryUnavailable);
             }
-            catch (Npgsql.NpgsqlException)
+            catch (Npgsql.NpgsqlException e) when (BreakingB.Api.Endpoints.ApiEndpoints.Passing(e))
             {
                 return Error("unavailable", "The database is unavailable.", Problems.RetryUnavailable);
             }

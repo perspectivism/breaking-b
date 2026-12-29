@@ -49,6 +49,21 @@ public sealed class DownloaderTests
             (await Assert.ThrowsAsync<DownloadException>(() => downloader.ReadPageAsync(new Uri(address), TestContext.Current.CancellationToken))).Message;
     }
 
+    // It says nothing about the publisher's server, so the address is not blamed and the file not asked for again.
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task A_full_disk_is_not_the_servers_failure()
+    {
+        var site = new Site(_ => Ok(Zip));
+        await Assert.ThrowsAsync<StorageException>(() => site.DownloadAsync(new FullDisk()));
+        Assert.Single(site.Requests);
+    }
+
+    private sealed class FullDisk : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("No space left on device");
+    }
+
     [Fact]
     public async Task Transient_failure_is_retried_with_backoff()
     {

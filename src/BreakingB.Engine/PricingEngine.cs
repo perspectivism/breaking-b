@@ -233,7 +233,7 @@ public sealed class PricingEngine
         yield return new Reason(ReasonCodes.PublishedAsOf, ("cutoff", Reason.Day(cutoff)));
         foreach (var release in data.LeftOut.Where(r => request.Lines.Any(l => r.Dates.Contains(l.DateOfService))))
         {
-            yield return new Reason(ReasonCodes.ObservedAfterCutoff, ("release", release.Name), ("day", Reason.Day(release.FirstObserved)), ("cutoff", Reason.Day(cutoff)));
+            yield return release.Why(cutoff);
         }
     }
 

@@ -957,15 +957,7 @@ public sealed class OppsSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with status indicator G or K, not to packaged ones (N), and change no rate.
         var drug = RowOf(line)?.Indicator is "G" or "K" or "N";
-        var unknown = line.Line.Modifiers.Where(m => !OppsModifiers.Reads(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !OppsModifiers.Reads(m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && (DrugSystem.IsWaste(m) || OppsDrug340B.Reads(line, m)))));
     }
 
     // The 2027 rules: the 340B modifier of a separately paid drug, and the cost of living in Alaska and Hawaii.

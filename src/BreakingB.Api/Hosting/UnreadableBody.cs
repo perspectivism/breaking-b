@@ -13,8 +13,16 @@ internal static partial class UnreadableBody
 {
     private const string Form = "Its value has the wrong type or form. Amounts are text, such as \"400.00\"; dates are text as YYYY-MM-DD; lists are in brackets.";
 
-    public static FieldError Explain(JsonException exception) =>
-        new(exception.Path is { Length: > 2 } path && path.StartsWith("$.", StringComparison.Ordinal) ? path[2..] : "request", Form);
+    /// <summary>Of a null or a NUL character, which <see cref="RequestNulls"/> refuses.</summary>
+    public const string NoValue = "It needs a value: null and the character NUL are not accepted.";
+
+    public static FieldError Explain(JsonException exception)
+    {
+        var path = exception.Path is ['$', '.', .. var inside] ? inside : string.Empty;
+        return exception.Data[RequestNulls.Field] is string field
+            ? new(path.Length == 0 ? field : $"{path}.{field}", NoValue)
+            : new(path.Length == 0 ? "request" : path, Form);
+    }
 
     /// <summary>
     /// The same for a tool's arguments, which are read one by one: the exception's path starts inside the argument, so the
@@ -24,6 +32,11 @@ internal static partial class UnreadableBody
     {
         var path = exception.Path is ['$', .. var inside] ? inside : string.Empty;
         var holding = arguments.Where(a => Holds(a.Value, path)).Select(a => a.Key).ToList();
+        if (exception.Data[RequestNulls.Field] is string field)
+        {
+            return new(holding is [var one] ? $"{one}{path}.{field}" : field, NoValue);
+        }
+
         return new(holding is [var only] ? only + path : "request", Form);
     }
 

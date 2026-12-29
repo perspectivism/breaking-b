@@ -311,6 +311,118 @@ public sealed class PageFetcherTests
         Assert.Equal((Publisher.Contractor, "Synthetic Contractor"), (publisher.Kind, publisher.Name));
     }
 
+    // A small file that unfolds into far more work than its size: each is refused, and before it takes long.
+    [Theory]
+    [Trait("Req", "SEC-06")]
+    [InlineData("letters")]
+    [InlineData("unpacks")]
+    [InlineData("same content many times")]
+    [InlineData("form drawn many times")]
+    [InlineData("tags")]
+    public async Task A_page_that_unfolds_past_a_limit_is_refused(string kind)
+    {
+        var page = kind switch
+        {
+            "letters" => Pdf(Packed("BT /F1 12 Tf 72 720 Td " + Repeat("(A) Tj ", 400_000) + " ET")),
+            "unpacks" => Pdf(Packed("BT /F1 12 Tf 72 720 Td (A) Tj ET" + new string(' ', 60_000_000))),
+            "same content many times" => Pdf(Plain("BT /F1 12 Tf 72 720 Td (A) Tj ET" + new string(' ', 100_000)), contents: "[" + Repeat("4 0 R ", 1000) + "]"),
+            "form drawn many times" => Pdf(Packed(Repeat("/X1 Do ", 2_000)), form: Plain("BT /F1 12 Tf 72 720 Td " + Repeat("(A) Tj ", 1_000) + " ET")),
+            _ => Encoding.UTF8.GetBytes(Repeat("<b><p>", 300_000)),
+        };
+        Assert.True(page.Length < 3_000_000, $"{page.Length} bytes");
+        var site = new Site { [Page.AbsolutePath] = _ => Content(page, kind == "tags" ? "text/html" : "application/pdf") };
+        var started = System.Diagnostics.Stopwatch.StartNew();
+
+        var e = await Assert.ThrowsAsync<FetchException>(() => Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken));
+
+        Assert.Equal(FetchFailure.TooLarge, e.Failure);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"took {started.Elapsed}");
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-06")]
+    public async Task An_ordinary_PDF_is_read_whether_or_not_its_content_is_packed()
+    {
+        foreach (var content in new[] { Packed("BT /F1 12 Tf 72 720 Td (Fee schedule) Tj ET"), Plain("BT /F1 12 Tf 72 720 Td (Fee schedule) Tj ET") })
+        {
+            var site = new Site { [Page.AbsolutePath] = _ => Content(Pdf(content), "application/pdf") };
+            Assert.Equal("Fee schedule", (await Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken)).Text);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-06")]
+    public async Task Styling_that_spans_blocks_does_not_multiply_the_page_and_its_words_stay()
+    {
+        // As a browser reads it, every paragraph repeats all 1,000 open styles.
+        var html = "<p>" + string.Concat(Enumerable.Range(0, 1_000).Select(i => $"<font size={i}>")) + "</p>" + Repeat("<p>x</p>", 50_000) + "<table><tr><td><b>K0001</b><td><i>$1.23</i></table>";
+        var site = new Site { [Page.AbsolutePath] = _ => Html(html) };
+        var started = System.Diagnostics.Stopwatch.StartNew();
+
+        var text = (await Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken)).Text;
+
+        Assert.EndsWith("K0001\t$1.23", text, StringComparison.Ordinal);
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"took {started.Elapsed}");
+    }
+
+    private static string Repeat(string text, int times) => new StringBuilder(text.Length * times).Insert(0, text, times).ToString();
+
+    private static HttpResponseMessage Content(byte[] bytes, string type) =>
+        new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) { Headers = { ContentType = new(type) } } };
+
+    private static (string Dictionary, byte[] Data) Plain(string content) => ("", Encoding.ASCII.GetBytes(content));
+
+    private static (string Dictionary, byte[] Data) Packed(string content)
+    {
+        using var packed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            zlib.Write(Encoding.ASCII.GetBytes(content));
+        }
+
+        return ("/Filter /FlateDecode", packed.ToArray());
+    }
+
+    /// <summary>A PDF of one page, written by hand: its content is object 4 and a form it may draw, object 6.</summary>
+    private static byte[] Pdf((string Dictionary, byte[] Data) content, string contents = "4 0 R", (string Dictionary, byte[] Data)? form = null)
+    {
+        using var file = new MemoryStream();
+        var offsets = new List<long>();
+        Write("%PDF-1.4\n");
+        Object("<< /Type /Catalog /Pages 2 0 R >>");
+        Object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Object($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {contents} /Resources << /Font << /F1 5 0 R >> /XObject << /X1 6 0 R >> >> >>");
+        Stream(content.Dictionary, content.Data);
+        Object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        var drawn = form ?? Plain("q Q");
+        Stream($"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> {drawn.Dictionary}", drawn.Data);
+        var table = file.Length;
+        Write($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+        {
+            Write($"{offset:D10} 00000 n \n");
+        }
+
+        Write($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
+        return file.ToArray();
+
+        void Write(string text) => file.Write(Encoding.ASCII.GetBytes(text));
+
+        void Object(string text)
+        {
+            offsets.Add(file.Length);
+            Write($"{offsets.Count} 0 obj\n{text}\nendobj\n");
+        }
+
+        void Stream(string dictionary, byte[] data)
+        {
+            offsets.Add(file.Length);
+            Write($"{offsets.Count} 0 obj\n<< /Length {data.Length} {dictionary} >>\nstream\n");
+            file.Write(data);
+            Write("\nendstream\nendobj\n");
+        }
+    }
+
     private static byte[] V6(byte a, byte b, byte c, byte d)
     {
         var bytes = new byte[16];

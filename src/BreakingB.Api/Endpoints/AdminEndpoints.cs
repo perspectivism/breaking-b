@@ -824,7 +824,7 @@ public static class AdminEndpoints
         {
             return Refused(e.Message);
         }
-        catch (NpgsqlException)
+        catch (NpgsqlException e) when (ApiEndpoints.Passing(e))
         {
             return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
         }

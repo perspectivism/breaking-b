@@ -137,6 +137,27 @@ public abstract class PaymentSystem
     /// <summary>Whether only the code pair edits read the modifier: XE, XP, XS or XU, or a confirmed one that changes no rate.</summary>
     protected bool OnlyForEdits(LineContext line, string modifier) => CodingEdits.BypassFromEither.Contains(modifier) || IsNeutral(line, modifier);
 
+    /// <summary>Records the check of the line's modifiers: those no rule here reads, and that are not known to change nothing, are named.</summary>
+    /// <param name="rule">The system's rule for modifiers.</param>
+    /// <param name="unread">The modifiers the system itself does not read.</param>
+    protected void CheckModifiers(string rule, LineContext line, Draft draft, IEnumerable<string> unread)
+    {
+        if (CoverageModifiers.Expected(this, line.Line) is { } expected)
+        {
+            draft.Label(expected);
+        }
+
+        var unknown = unread.Where(m => !CoverageModifiers.Reads(this, m)).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(rule, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(rule, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
     /// <summary>Whether the modifier names the hospital's off-campus department, which changes nothing this system pays a hospital (chapter 4, 20.6.12).</summary>
     protected static bool NamesDepartment(LineContext line, string modifier) => line.Line.Setting == OppsSystem.Setting && OppsModifiers.NamesDepartment(modifier);
 
@@ -274,6 +295,9 @@ public abstract class Adjustment
 
     /// <summary>What it depends on and cannot see, if anything. It is then only partly checked.</summary>
     public virtual Reason? Unseen => null;
+
+    /// <summary>Whether the line's amount is the same whatever the lines it is linked with come to, so it stands where one of them has none.</summary>
+    public virtual bool StandsAlone(LineContext line) => false;
 
     /// <summary>Changes the running amounts, with a step in each trace.</summary>
     public virtual void Apply(IReadOnlyList<Draft> linked)

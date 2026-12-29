@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
+using BreakingB.Identity;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.Extensions.DependencyInjection;
@@ -202,6 +203,70 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("lines[0].id", problem.GetProperty("errors")[0].GetProperty("field").GetString());
         Assert.StartsWith("lines[0].id: Its value has the wrong type", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
+
+    // Many programs write null for a list with nothing in it: it reads as the field left out.
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Null_for_a_field_with_a_default_is_the_field_left_out()
+    {
+        var priced = await _client.PostAsync(
+            new Uri("/api/v1/price", UriKind.Relative), Body($"{{\"lines\":[{{\"id\":\"1\",\"code\":\"{Cane}\",\"modifiers\":null,\"dateOfService\":\"2026-05-01\",\"uploadMarked\":null}}],\"include\":null,\"compareDates\":null}}"), Http.Cancel);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, priced.StatusCode);
+        Assert.NotEqual(HttpStatusCode.BadRequest, priced.StatusCode);
+
+        var none = await _client.PostAsync(new Uri("/api/v1/price", UriKind.Relative), Body("{\"lines\":null}"), Http.Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Equal("lines", (await none.JsonAsync()).GetProperty("errors")[0].GetProperty("field").GetString());
+    }
+
+    // Each is the caller's error, named by field; the server answered 500, or that the database was unavailable.
+    [Theory]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "SEC-07")]
+    [InlineData("/api/v1/price", "{\"lines\":[null]}", "lines[0]")]
+    [InlineData("/api/v1/required-inputs", "{\"lines\":[null]}", "lines[0]")]
+    [InlineData("/api/v1/policy-evaluation", "{\"lines\":[{\"code\":null}]}", "lines[0].code")]
+    [InlineData("/api/v1/explanations", "{\"lines\":[{\"modifiers\":[null]}]}", "lines[0].modifiers[0]")]
+    [InlineData("/api/v1/questions", "{\"question\":\"Why?\",\"request\":{\"lines\":[null]}}", "request.lines[0]")]
+    [InlineData("/api/v1/codes/search", "{\"q\":null}", "q")]
+    [InlineData("/api/v1/codes/search", "{\"q\":\"\\u0000\"}", "q")]
+    [InlineData("/api/v1/modifiers/search", "{\"q\":\"a\\u0000\"}", "q")]
+    [InlineData("/api/v1/codes/explain", "{\"code\":null}", "code")]
+    [InlineData("/api/v1/catalog/loads", "{\"releaseIds\":null}", "releaseIds")]
+    [InlineData("/api/v1/admin/webhooks", "{}", "address")]
+    [InlineData("/api/v1/admin/webhooks", "{\"address\":null}", "address")]
+    public async Task Nothing_where_a_value_is_needed_is_a_bad_request_that_names_the_field(string path, string body, string field)
+    {
+        using var admin = api.As("nulls", Roles.Admin);
+        var response = await admin.PostAsync(new Uri(path, UriKind.Relative), Body(body), Http.Cancel);
+
+        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(Http.Cancel)}");
+        Assert.Contains(field, (await response.JsonAsync()).GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()));
+    }
+
+    [Theory]
+    [Trait("Req", "API-03")]
+    [InlineData("{\"claims\":[null]}", "claims[0]")]
+    [InlineData("{\"claims\":[{\"claim\":1,\"lines\":null}]}", "claims[0].lines")]
+    [InlineData("{\"claims\":[{\"claim\":1,\"lines\":[null]}]}", "claims[0].lines[0]")]
+    [InlineData("{\"claims\":[{\"claim\":1,\"lines\":[{\"line\":1,\"fields\":null}]}]}", "claims[0].lines[0].fields")]
+    [InlineData("{\"claims\":[{\"claim\":1,\"lines\":[{\"line\":1,\"fields\":{\"code\":\"E0100\",\"units\":\"1\\u0000\"}}]}]}", "claims[0].lines[0].fields.units")]
+    public async Task A_jobs_edits_name_what_is_missing_too(string body, string field)
+    {
+        var response = await _client.PatchAsync(new Uri($"/api/v1/jobs/{Guid.NewGuid()}", UriKind.Relative), Body(body), Http.Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(field, (await response.JsonAsync()).GetProperty("errors")[0].GetProperty("field").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-07")]
+    public async Task A_NUL_character_in_an_address_is_refused_before_anything_reads_it()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.Get("/api/v1/counties?q=a%00")).StatusCode);
+    }
+
+    private static StringContent Body(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
 
     [Fact]
     [Trait("Req", "API-03")]

@@ -20,9 +20,21 @@ An image that cannot be pulled never starts, so it never restarts and does not r
 
 | Reason | Do |
 | --- | --- |
-| `OOMKilled` | Raise the memory limit in the Helm values |
+| `OOMKilled` | Raise the memory limit: [Out of memory](#out-of-memory) |
 | Fails at start after a deployment | Roll back ([deploy and roll back](deploy-and-rollback.md)) |
 | Database unreachable | Check Azure Database for PostgreSQL and the network policies |
+
+### Out of memory
+
+With your own Helm installation, raise the unit's `resources.limits.memory` in your values and upgrade.
+
+On Azure the limits come with the release, and no `deploy.sh` option changes them. Until a release raises one, set it on the cluster; the next upgrade sets it back:
+
+```bash
+kubectl set resources deployment <deployment> -n breaking-b --limits=memory=<new limit>
+```
+
+`kubectl describe pod` shows the limit now. A pod whose limit is above what a node has free stays `Pending`; a larger `--size` has larger nodes. [Report it](https://github.com/perspectivism/breaking-b/issues), so that a release can raise the limit.
 
 ## Related
 

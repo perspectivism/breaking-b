@@ -34,7 +34,7 @@ public sealed class AnesthesiaTests
             Release(new AnesthesiaFactors([("00001", "01", new AnesthesiaFactor(20m, 20.2m, Row("anesthesia_conversion", 1)))]), Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
             [Code(Anesthesia, pricing: "12")],
-            new[] { "AA", "AD", "AQ", "KX", "QK", "QS", "QX", "QY", "QZ", LevelOneShaped, "9Y" }.Select(m => Code(m))))),
+            new[] { "AA", "AD", "AQ", "ET", "GY", "GZ", "KX", "QK", "QS", "QX", "QY", "QZ", LevelOneShaped, "9Y" }.Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             [
                 (Local, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 1)),
@@ -299,7 +299,8 @@ public sealed class AnesthesiaTests
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "anesthesia.modifiers")]
     [InlineData("QS", CheckStatus.Checked)]
-    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    [InlineData("ET", CheckStatus.PartiallyChecked)]
+    [InlineData("KX", CheckStatus.Checked)]
     public void Modifiers_without_a_rule_here_are_reported(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Single(Case(60, "AA", modifier)).Checks.Single(c => c.Rule == "anesthesia.modifiers").Status);
 

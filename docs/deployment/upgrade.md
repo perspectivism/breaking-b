@@ -28,7 +28,9 @@ Run the new release's `deploy.sh` with the same resource group and `--name`, as 
 curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
 ```
 
-It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. Azure Kubernetes Service (AKS) applies Kubernetes patches and node images by itself.
+It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. The database's disk grows as it fills and Azure cannot make it smaller, so an upgrade, or a smaller `--size`, keeps the larger disk.
+
+Azure Kubernetes Service (AKS) installs Kubernetes patches and new node images on its own, which restarts the app's pods. It starts them only in a weekly window of four hours, from Sunday 07:00 Coordinated Universal Time (UTC); `--update-window Saturday-22:30` moves it. Azure may still act outside the window for an [urgent fix](https://learn.microsoft.com/azure/aks/planned-maintenance). Each upgrade adds one node for a while, so keep quota for one more: `deploy.sh` says when there is not enough.
 
 ## Helm into your own cluster
 

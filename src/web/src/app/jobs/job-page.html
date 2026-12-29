@@ -108,9 +108,12 @@
         @if (j.format === "837i") {
           <h3>Claims</h3>
           <p>
-            @if (ccnsFound()) {
+            @if (ccns() === "found") {
               Breaking B looked up each hospital’s CCN from the billing provider’s NPI. Check them
               and edit any that are wrong, then choose Price all.
+            } @else if (ccns() === "none") {
+              CMS’s files list no CCN for the billing provider’s NPI. Choose Edit claim and enter
+              each hospital’s CCN, then choose Price all.
             } @else {
               Check the claims and edit any that are wrong, then choose Price all.
             }

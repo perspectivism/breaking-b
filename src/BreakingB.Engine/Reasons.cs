@@ -107,6 +107,7 @@ public static class ReasonCodes
     public const string ChargeBelow = "charge_below";
     public const string ChargeBelowUncapped = "charge_below_uncapped";
     public const string ChargeEqual = "charge_equal";
+    public const string ChargeOwed = "charge_owed";
     public const string ChargeZero = "charge_zero";
     public const string ClaimAdjustmentsNotAllocated = "claim_adjustments_not_allocated";
     public const string ClaimNumbersShortened = "claim_numbers_shortened";
@@ -129,6 +130,7 @@ public static class ReasonCodes
     public const string DeductibleNotTheSame = "deductible_not_the_same";
     public const string Denied = "denied";
     public const string DeniedShareUnknown = "denied_share_unknown";
+    public const string DenialExpected = "denial_expected";
     public const string DentalContentDisabled = "dental_content_disabled";
     public const string DeductibleTooLarge = "deductible_too_large";
     public const string DefaultAssignment = "default_assignment";
@@ -177,6 +179,7 @@ public static class ReasonCodes
     public const string MixedDates = "mixed_dates";
     public const string MixedLocations = "mixed_locations";
     public const string ModifierChangedByAdmin = "modifier_changed_by_admin";
+    public const string ModifierDenied = "modifier_denied";
     public const string ModifierEnded = "modifier_ended";
     public const string ModifierNotYet = "modifier_not_yet";
     public const string ModifierRuleUnconfirmed = "modifier_rule_unconfirmed";
@@ -267,6 +270,7 @@ public static class ReasonCodes
     public const string ReferenceStatusAsEntered = "reference_status_as_entered";
     public const string ReferenceUnavailable = "reference_unavailable";
     public const string ReferenceYear = "reference_year";
+    public const string ReferenceYearDeductible = "reference_year_deductible";
     public const string RemittanceAnswersSkippedClaim = "remittance_answers_skipped_claim";
     public const string RemittanceClaimSkipped = "remittance_claim_skipped";
     public const string RemittanceClaimUnmatched = "remittance_claim_unmatched";
@@ -298,6 +302,7 @@ public static class ReasonCodes
     public const string UnverifiedOnDate = "unverified_on_date";
     public const string ZipNeedsPlusFour = "zip_needs_plus_four";
     public const string ZipPlusFourUnknown = "zip_plus_four_unknown";
+    public const string ZipStateDiffers = "zip_state_differs";
     public const string ZipUnknown = "zip_unknown";
     public const string ZipUnknownBefore = "zip_unknown_before";
 }

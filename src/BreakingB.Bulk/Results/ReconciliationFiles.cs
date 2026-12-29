@@ -311,6 +311,8 @@ public static class ReconciliationFiles
         await writer.WriteAsync("]}");
     }
 
+    private static string Lines(int count) => count == 1 ? "1 line" : $"{count} lines";
+
     /// <summary>The summary as CSV: what the report comes to, counts by kind and status, then each file's claims and payments, then provider-level adjustments.</summary>
     public static string SummaryCsv(ReconciliationSummary summary)
     {
@@ -322,13 +324,13 @@ public static class ReconciliationFiles
         foreach (var (name, difference) in new[] { ("Potential underpayment", totals.Underpaid), ("Potential overpayment", totals.Overpaid) })
         {
             text.Append(ResultFiles.Row([name, null, "lines", Number(difference.Lines)]));
-            text.Append(ResultFiles.Row([name, $"Medicare payment, reported less estimated, {difference.PaymentLines} lines", "dollars", difference.Payment]));
-            text.Append(ResultFiles.Row([name, $"allowed amount, reported less estimated, {difference.AllowedLines} lines", "dollars", difference.Allowed]));
+            text.Append(ResultFiles.Row([name, $"Medicare payment, reported less estimated, {Lines(difference.PaymentLines)}", "dollars", difference.Payment]));
+            text.Append(ResultFiles.Row([name, $"allowed amount, reported less estimated, {Lines(difference.AllowedLines)}", "dollars", difference.Allowed]));
         }
 
         text.Append(ResultFiles.Row(["Denied", null, "lines", Number(totals.Denied.Lines)]));
         text.Append(ResultFiles.Row(["Denied", "billed", "dollars", totals.Denied.Charge]));
-        text.Append(ResultFiles.Row(["Denied", $"estimated allowed, {totals.Denied.EstimatedLines} lines", "dollars", totals.Denied.EstimatedAllowed]));
+        text.Append(ResultFiles.Row(["Denied", $"estimated allowed, {Lines(totals.Denied.EstimatedLines)}", "dollars", totals.Denied.EstimatedAllowed]));
         text.Append(ResultFiles.Row(["Not compared", null, "lines", Number(totals.NotCompared)]));
         foreach (var code in summary.Codes)
         {
@@ -336,13 +338,13 @@ public static class ReconciliationFiles
             {
                 if (difference.Lines > 0)
                 {
-                    text.Append(ResultFiles.Row([name, $"{code.Code}, {difference.Lines} lines", "dollars", difference.Payment]));
+                    text.Append(ResultFiles.Row([name, $"{code.Code}, {Lines(difference.Lines)}", "dollars", difference.Payment]));
                 }
             }
 
             if (code.Denied.Lines > 0)
             {
-                text.Append(ResultFiles.Row(["Denied by code", $"{code.Code}, {code.Denied.Lines} lines, billed", "dollars", code.Denied.Charge]));
+                text.Append(ResultFiles.Row(["Denied by code", $"{code.Code}, {Lines(code.Denied.Lines)}, billed", "dollars", code.Denied.Charge]));
             }
         }
 

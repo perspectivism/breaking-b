@@ -207,7 +207,7 @@ stateDiagram-v2
 | Reason | Means | Ends when |
 | --- | --- | --- |
 | `approval` | Every check passed; publication waits by choice | An Admin approves |
-| `error` | Something unexpected went wrong | The next check, which tries again, succeeds |
+| `error` | Something unexpected went wrong, such as a full disk, which the hold names | The next check, which tries again, succeeds |
 | `file` | The download failed, or the file is not what it should be | The next check downloads it, CMS replaces it, or a newer source definition reads it |
 | `layout` | A column is new, missing or unknown | CMS replaces the file, or a newer source definition reads it |
 | `license` | Nobody has accepted the license text CMS shows | An Admin accepts it |

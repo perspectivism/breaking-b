@@ -65,7 +65,7 @@ public sealed class AscTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "FC", "JW", "JZ", "KX", "LT", "PT", "RT" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "FC", "JW", "JZ", "ET", "GY", "GZ", "KX", "LT", "PT", "RT" }.Select(m => Code(m))))),
         Asc = Dataset("asc", Release(Rates)),
         Policy = new Policy(
         [
@@ -409,7 +409,7 @@ public sealed class AscTests
     [Trait("Rule", "asc.quality-reporting")]
     public void What_is_not_worked_out_is_said()
     {
-        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Surgery, modifiers: "KX")).Checks, c => c.Rule == "asc.modifiers").Status);
+        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Surgery, modifiers: "ET")).Checks, c => c.Rule == "asc.modifiers").Status);
 
         var checks = Estimate(Done(Surgery)).Checks;
         Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.quality-reporting").Status);

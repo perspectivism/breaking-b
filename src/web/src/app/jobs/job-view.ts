@@ -275,12 +275,15 @@ export function resultRow(
   // line lacks is what the flag asks for, and says better.
   const lacks = line.flag != null && line.reason?.reason === 'missing_input';
   const decided = line.status === 'unavailable' || lacks ? undefined : line.reason?.text;
-  const texts = decided
-    ? [decided, line.flag?.text]
-    : [line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text];
-  const reason = [...new Set(texts.filter((t) => t))].join(' ');
   // A line without any amount shows no estimate, as in the CSV: its reason says why.
   const estimate = line.status === 'unavailable' ? undefined : shownEstimate(used?.estimates);
+  const said = decided
+    ? [decided, line.flag?.text]
+    : [line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text];
+  // A state that is not the ZIP code's is a mistake in the claim, to correct before it is billed, so it never waits in a
+  // column the page leaves out.
+  const texts = [...said, estimate?.attention.find((a) => a.reason === 'zip_state_differs')?.text];
+  const reason = [...new Set(texts.filter((t) => t))].join(' ');
   // An amount for one deductible case, or the amount itself when it does not depend on the deductible, as the CSV.
   const amount = (kind: string, deductible?: 'met' | 'notMet'): string => {
     const found = estimate?.amounts[kind];
@@ -343,6 +346,11 @@ export type Choice = 'rentalMonth' | 'patients';
 /** Whether a claim's lines are paid by the hospital's CCN: a hospital outpatient department's are, a critical access hospital's not (EDI-02). */
 export function asksCcn(claim: Schemas['JobClaimBody']): boolean {
   return claim.lines.some((l) => l.fields.setting === 'outpatientHospital');
+}
+
+/** The CCN of the hospital a claim's lines have, or nothing. */
+export function ccnOf(claim: Schemas['JobClaimBody']): string {
+  return claim.lines.find((l) => l.fields.ccn)?.fields.ccn ?? '';
 }
 
 /** The choices a claim's review form shows: those a line is flagged for, can take or already has, in a fixed order. */
@@ -472,7 +480,7 @@ export function claimWorksheet(
   const state = claim.lines.find((l) => !l.fields.zip && l.fields.state)?.fields.state ?? '';
   // An 837I claim is the hospital's (EDI-02): its setting, and the CCN matched from its billing provider's NPI.
   const setting = shared(claim, (l) => l.fields.setting);
-  const ccn = claim.lines.find((l) => l.fields.ccn)?.fields.ccn ?? '';
+  const ccn = ccnOf(claim);
   // An 837P rendering provider's taxonomy (EDI-01): the worksheet has one provider type, so it is set only when every
   // line has the same one; otherwise the worksheet keeps its default, as a request without one does.
   const providerType = shared(claim, (l) => l.fields.providerType);

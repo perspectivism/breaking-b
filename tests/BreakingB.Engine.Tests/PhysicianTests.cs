@@ -233,7 +233,7 @@ public sealed class PhysicianTests
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
             new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, TherapyOneCode, ImagingOneCode, ImagingBothSides, ImagingEachSide, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, CardiovascularLarge, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, TenDayProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
-            new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
+            new[] { "AQ", "AS", "CQ", "CT", "ET", "EY", "FX", "FY", "GA", "GL", "GP", "GX", "GY", "GZ", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             [
@@ -1570,6 +1570,121 @@ public sealed class PhysicianTests
         // Different sessions reduce nothing.
         var apart = Price(Request(Imaged(Imaging, "1") with { Session = "a" }, Imaged(LargeImaging, "2") with { Session = "b" })).Requested;
         Assert.Equal(["37.50", "78.00"], apart!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    // Chapter 13, 20.2.4 to 20.2.6: 15, 20 and 10 percent less for the technical component, billed alone or within the whole
+    // service. G0278 is 37.50 with a technical component of 27.90; G0279 is 78.00 with one of 55.50, capped at 1.55 x 30 =
+    // 46.50 when billed alone. The reduction comes first, so the cap takes the lesser of it and the reduced amount.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.older-imaging")]
+    [InlineData(Imaging, "FX", "31.92")] // 27.90 - 22.32 = 5.58 less.
+    [InlineData(Imaging, "FY", "34.71")] // 27.90 - 25.11 = 2.79 less.
+    [InlineData(Imaging, "CT", "33.32")] // 27.90 x 0.85 = 23.715, so 27.90 - 23.72 = 4.18 less.
+    [InlineData(LargeImaging, "FX", "66.90")] // 55.50 - 44.40 = 11.10 less.
+    [InlineData(Imaging, "FX,TC", "22.32")]
+    [InlineData(Imaging, "FY,TC", "25.11")]
+    [InlineData(LargeImaging, "FX,TC", "44.40")] // Below the cap.
+    [InlineData(LargeImaging, "FY,TC", "46.50")] // 49.95, capped.
+    [InlineData(Imaging, "FX,FY", ReasonCodes.ModifiersConflict)]
+    public void Imaging_on_older_equipment_pays_less_for_its_technical_part(string code, string modifiers, string allowed)
+    {
+        var estimate = Single(Imaged(code, "1", modifiers.Split(',')));
+        Assert.Equal(allowed, estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(CheckStatus.Checked, estimate.Checks.Single(c => c.Rule == "physician-fee-schedule.modifiers").Status);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.older-imaging")]
+    public void The_older_equipment_reduction_comes_before_the_one_for_several_images()
+    {
+        // G0278 with CT is 37.50 - 4.18 = 33.32: technical 23.72, less half (11.86); professional 9.60, less 5 percent (0.48).
+        Assert.Equal(["20.98", "78.00"], Allowed(Imaged(Imaging, "1", "CT"), Imaged(LargeImaging, "2")));
+
+        // Two units of the technical component: 2 x 27.90 x 0.8 = 44.64, 22.32 each, and half of the second.
+        Assert.Equal("33.48", Allowed(Imaged(Imaging, "1", "FX", "TC") with { Units = 2 })[0]);
+    }
+
+    // The visit has no technical component: what the modifier means there is not known, and is said.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "physician-fee-schedule.older-imaging")]
+    public void An_older_equipment_modifier_on_a_service_without_a_technical_part_is_reported()
+    {
+        var estimate = Single(Imaged(Visit, "1", "FX"));
+        Assert.Equal(Single(Imaged(Visit, "1")).Show(), estimate.Show());
+        Assert.Equal(CheckStatus.PartiallyChecked, estimate.Checks.Single(c => c.Rule == "physician-fee-schedule.modifiers").Status);
+    }
+
+    // Claims Processing Manual, chapter 1, 60.4.2 (GX and GY: denied, the patient liable) and 60.5 (GZ: denied, group code CO,
+    // the provider liable).
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    [InlineData("GZ", 100, "0.00", "and the patient cannot be billed for it.")]
+    [InlineData("GY", 100, "100.00", "and the patient owes your charge.")]
+    [InlineData("GX", 100, "100.00", "and the patient owes your charge.")]
+    [InlineData("GX,GY", 100, "100.00", "and the patient owes your charge.")]
+    [InlineData("GY,GZ", 100, "0.00", "and the patient cannot be billed for it.")]
+    [InlineData("GZ", null, "0.00", "and the patient cannot be billed for it.")]
+    [InlineData("GY", null, ReasonCodes.ChargeOwed, "and the patient owes your charge.")]
+    public void A_modifier_that_says_medicare_does_not_cover_a_line_denies_it(string modifiers, int? charge, string patient, string says)
+    {
+        var line = Imaged(Visit, "1", modifiers.Split(',')) with { Charge = charge };
+        var estimate = Single(line);
+        Assert.Equal([Single(Imaged(Visit, "1")).Show()[0], "0.00", "0.00", patient], estimate.Show());
+        var why = Assert.Single(estimate.Attention, a => a.Reason.Code == ReasonCodes.ModifierDenied);
+        Assert.EndsWith(says, why.Reason.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(estimate.Attention, a => a.Reason.Code == ReasonCodes.NotImplementedInRelease);
+    }
+
+    // Nothing the line lacks matters then: no ZIP code, contractor's price or paid status is asked for.
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    [InlineData(NotCovered)]
+    [InlineData(ByContractor)]
+    [InlineData(Bundled)]
+    public void A_line_its_modifier_denies_needs_no_rate(string code)
+    {
+        var estimate = Single(Imaged(code, "1", "GY") with { Charge = 100 });
+        Assert.Equal([ReasonCodes.ModifierDenied, "0.00", "0.00", "100.00"], estimate.Show());
+        Assert.Equal([ReasonCodes.ModifierDenied], estimate.Attention.Select(a => a.Reason.Code).Distinct());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    public void A_denied_line_is_in_no_rule_across_lines()
+    {
+        // The larger surgery is denied, so the smaller one ranks first and is paid in full.
+        var alone = Single(Surgical(SmallSurgery, "1")).Amounts[AmountKind.Allowed].Show();
+        Assert.Equal([alone, "0.00"], Allowed(Surgical(SmallSurgery, "1"), Surgical(MajorSurgery, "2", "GZ")));
+    }
+
+    // They identify the service or the notice, and no source gives them an amount (chapter 1, 60.4.2; chapter 5, 10.3).
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    public void Modifiers_that_change_no_amount_are_read()
+    {
+        var plain = Single(Imaged(Visit, "1"));
+        foreach (var modifier in (string[])["GA", "KX"])
+        {
+            var estimate = Single(Imaged(Visit, "1", modifier));
+            Assert.Equal(plain.Show(), estimate.Show());
+            Assert.Equal(CheckStatus.Checked, estimate.Checks.Single(c => c.Rule == "physician-fee-schedule.modifiers").Status);
+            Assert.Equal(modifier == "GA", estimate.Attention.Any(a => a.Reason.Code == ReasonCodes.DenialExpected));
+        }
+
+        // GL and EY are read on equipment only.
+        foreach (var modifier in (string[])["ET", "EY", "GL"])
+        {
+            var estimate = Single(Imaged(Visit, "1", modifier));
+            Assert.Equal(plain.Show(), estimate.Show());
+            Assert.Equal(CheckStatus.PartiallyChecked, estimate.Checks.Single(c => c.Rule == "physician-fee-schedule.modifiers").Status);
+        }
     }
 
     // Change request 7747, requirement 7747.4: services of one day are taken as one session "unless the provider has used"

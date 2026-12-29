@@ -24,6 +24,9 @@ public sealed class DownloadException(DownloadFailure failure, string message) :
     public DownloadFailure Failure { get; } = failure;
 }
 
+/// <summary>A file could not be written on this computer, such as on a full disk.</summary>
+public sealed class StorageException(Exception inner) : Exception("The file could not be saved.", inner);
+
 public sealed record DownloadedFile(
     Uri Address, string Sha256, long Length, DateTimeOffset RetrievedAt, string? ETag, DateTimeOffset? LastModified);
 
@@ -247,7 +250,16 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             }
 
             hash.AppendData(buffer, 0, read);
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            try
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            }
+            catch (IOException e)
+            {
+                // This computer's disk, not the publisher's server: another attempt would fail the same.
+                throw new StorageException(e);
+            }
+
             read = await body.ReadAsync(buffer, cancellationToken);
         }
 

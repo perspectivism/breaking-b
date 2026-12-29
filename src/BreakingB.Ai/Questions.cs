@@ -480,6 +480,20 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     [GeneratedRegex(@"\$\s?(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)|(?<![0-9.,])(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:dollars?|usd)\b|\busd\s*(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)", RegexOptions.IgnoreCase)]
     internal static partial Regex Dollars();
 
+    // The same amount without its currency: the number a word for money leads to, such as "pays 80" or "allowed amount is
+    // 412.37", unless it counts something else or is a year.
+    [GeneratedRegex(
+        @"\b(?:allowed|amounts?|charges?|co-?insurance|co-?payments?|costs?|deductible|fees?|owes?|paid|payments?|pays?|prices?|rates?|totals?)\s*(?:(?:a|about|amount|are|at|be|becomes|comes|for|is|just|now|of|only|out|this|to|was|will|would)\s+|[:=]\s*){0,5}(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)(?![0-9,]*(?:\.?[0-9]|\s*(?:%|-?(?:claims?|codes?|days?|hours?|lines?|miles?|minutes?|modifiers?|months?|percent|services?|times|units?|visits?|years?)\b)))(?<!(?<![0-9,.])(?:19|20)[0-9]{2})",
+        RegexOptions.IgnoreCase)]
+    internal static partial Regex MoneyWords();
+
+    // Any number with a fraction, other than one that names a place in a document, such as section 20.2 or 42 CFR 414.22.
+    [GeneratedRegex(@"(?<![\w.,]|\b(?:CFR|chapters?|parts?|sections?|tables?|version)\s*|§\s*)(?<n>[0-9][0-9,]*\.[0-9]+)(?!\w|\.[0-9])(?<p>\s*(?:%|percent\b))?", RegexOptions.IgnoreCase)]
+    private static partial Regex Fractions();
+
+    [GeneratedRegex(@"[0-9][0-9,]*(?:\.[0-9]+)?")]
+    private static partial Regex Numbers();
+
     /// <summary>What the model is sent, and what each ID it may cite stands for.</summary>
     internal sealed class Data
     {
@@ -491,6 +505,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         // Each web finding's amount, by its citation ID.
         private readonly Dictionary<string, decimal> _findingAmounts = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<decimal>> _passageNumbers = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
 
         public Dictionary<string, CitationBody> Citations { get; } = new(StringComparer.Ordinal);
@@ -719,6 +734,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                     FirstPage = passage.FirstPage,
                     LastPage = passage.LastPage,
                 };
+                _passageNumbers[id] = In(passage.Text);
                 _passages.Add(new { id, document = passage.Title, section = passage.Section, heading = passage.Heading, text = passage.Text });
             }
         }
@@ -731,11 +747,23 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         /// <summary>
         /// Whether every amount of money in the text is one the engine produced, or the amount of a web finding the sentence
-        /// itself cites, so a finding's amount is never told as part of a calculation (ai.md: invented prices).
+        /// itself cites, so a finding's amount is never told as part of a calculation (ai.md: invented prices). An amount
+        /// without its currency counts too: a number after a word for money, or any with a fraction, must be one of the
+        /// calculation's own, or stand in a passage the sentence cites.
         /// </summary>
-        public bool AmountsKnown(string text, IReadOnlyList<string> citations) =>
-            Dollars().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } amount
-                && (_amounts.Contains(amount) || citations.Any(c => _findingAmounts.TryGetValue(c, out var found) && found == amount)));
+        public bool AmountsKnown(string text, IReadOnlyList<string> citations)
+        {
+            var calculated = In(StepsJson() + ResultsJson());
+            var quoted = citations.SelectMany(c => _passageNumbers.GetValueOrDefault(c) ?? []).ToHashSet();
+            return Dollars().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && Amount(n))
+                && MoneyWords().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && (Amount(n) || calculated.Contains(n)))
+                && Fractions().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n
+                    && (Amount(n) || calculated.Contains(n) || quoted.Contains(n) || (m.Groups["p"].Success && calculated.Contains(n / 100))));
+
+            bool Amount(decimal n) => _amounts.Contains(n) || citations.Any(c => _findingAmounts.TryGetValue(c, out var found) && found == n);
+        }
+
+        private static HashSet<decimal> In(string text) => [.. Numbers().Matches(text).Select(m => Parse(m.Value)).OfType<decimal>()];
 
         private void Remember(string value)
         {

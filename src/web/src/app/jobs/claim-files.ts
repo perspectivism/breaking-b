@@ -59,7 +59,7 @@ export function droppedFiles(data: Pick<DataTransfer, 'items' | 'files'> | null)
 
 export async function fileKind(file: Blob): Promise<FileKind> {
   const start = await file.slice(0, 4096).text();
-  if (!start.replace(/^\uFEFF/, '').startsWith('ISA')) {
+  if (!start.trimStart().startsWith('ISA')) {
     return 'other';
   }
   if (start.includes('005010X221')) {

@@ -977,10 +977,16 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             await page.ScreenshotAsync(new() { Path = Path.Combine(look, "licenses.png"), FullPage = true });
         }
 
-        // The whole of it is saved, or nothing: refused, every tick is there to try again.
+        // The whole of it is saved, or nothing: with the database's disk full, every tick is there to try again.
         await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
         {
-            await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation ADD CONSTRAINT refused_for_a_test CHECK (destination <> 'mcp') NOT VALID");
+            await connection.ExecuteAsync("""
+                CREATE FUNCTION ops.full_for_a_test() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'The disk is full, for a test' USING ERRCODE = 'disk_full';
+                END $$;
+                CREATE TRIGGER full_for_a_test BEFORE INSERT ON ops.ai_attestation FOR EACH ROW WHEN (NEW.destination = 'mcp') EXECUTE FUNCTION ops.full_for_a_test();
+                """);
             try
             {
                 await accept.PressAsync("Enter");
@@ -992,7 +998,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
             }
             finally
             {
-                await connection.ExecuteAsync("ALTER TABLE ops.ai_attestation DROP CONSTRAINT refused_for_a_test");
+                await connection.ExecuteAsync("DROP FUNCTION ops.full_for_a_test() CASCADE");
             }
 
             // A text that changed meanwhile: the new one shows, only its own tick goes, and the places ticked stay.

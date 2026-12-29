@@ -73,6 +73,15 @@ export function findings() {
       "api: a stopping pod does not wait for traffic to move away, then finish its requests",
     );
 
+  // ADR 0014: the pods AKS makes for the gateway's certificate and address record run as this account, and Microsoft
+  // requires both marks on it (https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls, retrieved 2026-12-29).
+  const holder = find(render([]), "ServiceAccount", "breaking-b-certificate")?.metadata;
+  if (
+    holder?.labels?.["azure.workload.identity/use"] !== "true" ||
+    !holder?.annotations?.["azure.workload.identity/client-id"]
+  )
+    out.push("certificate: its service account lacks Workload ID's label or client ID");
+
   // K8S-02: the archive claim's access mode.
   const many = render([...portable, "archive.accessMode=ReadWriteMany"]);
   if (

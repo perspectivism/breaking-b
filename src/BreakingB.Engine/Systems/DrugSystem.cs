@@ -219,15 +219,7 @@ public sealed class DrugSystem : PaymentSystem
             draft.Check(PharmacyFees, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !OnlyForEdits(line, m)).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !OnlyForEdits(line, m)));
     }
 
     public override CostShare CostShare(LineContext line)

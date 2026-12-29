@@ -2,13 +2,15 @@ namespace BreakingB.Bulk.Reading;
 
 /// <summary>
 /// Refuses a CSV record longer than the limit while it streams, so no record is ever held whole however many fields
-/// it has (BULK-03, SEC-04). A record ends at a line break outside double quotes, as in RFC 4180; a doubled quote
-/// inside a quoted field turns quoting off and on again, which leaves the count right.
+/// it has (BULK-03, SEC-04). A record ends at a line break outside double quotes, as in RFC 4180, or at a carriage return
+/// alone, as older Mac programs write; a doubled quote inside a quoted field turns quoting off and on again, which leaves
+/// the count right.
 /// </summary>
 public sealed class RecordLimitedReader(TextReader inner, int most) : TextReader
 {
     private int _length;
     private bool _quoted;
+    private bool _returned;
     private int _records = 1;
 
     public override int Peek() => inner.Peek();
@@ -56,11 +58,19 @@ public sealed class RecordLimitedReader(TextReader inner, int most) : TextReader
     {
         foreach (var c in chars)
         {
+            var feed = c == '\n' && _returned;
+            _returned = c == '\r' && !_quoted;
+            if (feed)
+            {
+                // The second half of a line break already counted.
+                continue;
+            }
+
             if (c == '"')
             {
                 _quoted = !_quoted;
             }
-            else if (c == '\n' && !_quoted)
+            else if (c is '\n' or '\r' && !_quoted)
             {
                 _length = 0;
                 _records++;

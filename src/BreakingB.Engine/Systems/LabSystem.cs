@@ -204,15 +204,7 @@ public sealed class LabSystem : PaymentSystem
             draft.Check(BloodMatching, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the rule that some tests billed with blood products are taken to match the blood and are not paid on this fee schedule")), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
         }
 
-        var unknown = line.Line.Modifiers.Where(m => m != Waived && !NamesDepartment(line, m) && !OnlyForEdits(line, m)).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => m != Waived && !NamesDepartment(line, m) && !OnlyForEdits(line, m)));
     }
 
     // Neither the deductible nor coinsurance applies to tests paid on the fee schedule; assignment is mandatory (S2, 30.1, 30.2).

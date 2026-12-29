@@ -129,15 +129,7 @@ public sealed class VaccineAdministrationSystem : PaymentSystem
             draft.Check(CostSharing, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "cost sharing for dates before the earliest one its rules record")));
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !OnlyForEdits(line, m)).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !OnlyForEdits(line, m)));
     }
 
     // Neither the deductible nor coinsurance applies to these vaccines or to giving them (chapter 18, 10; 42 CFR 410.152(l), 410.160(b)).

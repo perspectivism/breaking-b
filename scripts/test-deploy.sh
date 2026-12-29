@@ -121,9 +121,12 @@ case "$*" in
   "ad app delete --id "*) sed "/^${5#app-}\$/d" "$FAKE/apps" >"$FAKE/apps.new" && mv "$FAKE/apps.new" "$FAKE/apps" ;;
   "provider show -n "*" --query registrationState -o tsv") grep -qx "$4" "$FAKE/unregistered" 2>/dev/null && echo NotRegistered || echo Registered ;;
   "provider show -n "*) echo '["East US 2"]' ;;
-  "vm list-skus "*) cat "$FAKE/sku.json" ;;
+  # Without --all the real CLI leaves out a size the subscription may not use.
+  "vm list-skus "*) if [[ $* == *" --all "* ]]; then cat "$FAKE/sku.json"; else jq 'map(select(all(.restrictions[]; .type != "Location")))' "$FAKE/sku.json"; fi ;;
   "vm list-usage "*) cat "$FAKE/vm-usage.json" ;;
-  "postgres flexible-server list-skus "*) echo '[{"supportedServerEditions": [{"supportedServerSkus": [{"name": "Standard_SyntheticDb"}]}], "supportedServerVersions": [{"name": "18"}]}]' ;;
+  "postgres flexible-server list-skus "*) echo '[{"supportedServerEditions": [{"supportedServerSkus": [{"name": "Standard_SyntheticDb"}]}], "supportedServerVersions": [{"name": "18"}]}]' |
+    jq --argjson features "$(cat "$FAKE/pg-features.json" 2>/dev/null || echo '[{"name": "OfferRestricted", "status": "Disabled"}, {"name": "ZoneRedundantHa", "status": "Enabled"}]')" '.[0].supportedFeatures = $features' ;;
+  "resource show --api-version 2025-08-01 --query {gib"*) [[ ! -f $FAKE/server-denied ]] || denied; cat "$FAKE/server.json" 2>/dev/null || exit 3 ;;
   *"/servicePrincipals/"*"/appRoleAssignedTo"*)
     if [[ $1 == rest && $3 == get ]]; then
       [[ ! -f $FAKE/graph-down ]] || exit 1
@@ -168,7 +171,9 @@ case "$*" in
   "keyvault list-deleted "*"--query "*) ;;
   "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || echo '[]' ;;
   "keyvault certificate show "*) exit 3 ;;
-  "keyvault certificate import "*) ;;
+  "keyvault certificate import "*)
+    if [[ -f $FAKE/vault-forbidden-once ]]; then rm "$FAKE/vault-forbidden-once"; echo "ERROR: (Forbidden) Caller is not authorized to perform action on resource. (synthetic)" >&2; exit 1; fi
+    if [[ -f $FAKE/import-error ]]; then cat "$FAKE/import-error" >&2; exit 1; fi ;;
   "keyvault purge "* | "cognitiveservices account purge "*) ;;
   "cognitiveservices account list-deleted --query "*) ;;
   "cognitiveservices account list-deleted "*) cat "$FAKE/deleted-accounts" 2>/dev/null || echo '[]' ;;
@@ -430,10 +435,46 @@ t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "n
 check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
 
 world
-jq '.[0].currentValue = 88' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+jq '.[0].currentValue = 84' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # Its maximum is three system nodes and three app nodes: 18 vCPUs.
-t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 18 vCPUs; 12 of the standardSyntheticFamily vCPU quota"* ]]; }
+t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 18 vCPUs; 16 of the standardSyntheticFamily vCPU quota"* ]]; }
 check "quota for the start but not the autoscaling maximum deploys and records the shortfall for the summary" t5
+
+world
+jq '.[0].currentValue = 88' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+# An automatic upgrade adds a node first: 4 vCPUs more than the 10 in use, of which 2 are free.
+t5n() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"need room for one more node (4 vCPUs), and 2 of the standardSyntheticFamily vCPU quota in eastus2 stay free, so they will fail and autoscaling cannot add nodes. Request at least 2 more in the Azure portal, Quotas; 10 more covers autoscaling too."* ]]; }
+check "quota without room for the node an automatic upgrade adds is said, with how much to request (DEP-04)" t5n
+
+world
+jq '(.[] | select(.name == "Standard_Synthetic2") | .restrictions) = [{type: "Location", reasonCode: "NotAvailableForSubscription"}]' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+t5r() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic2 is restricted for this subscription in eastus2" "$FAKE/out"; }
+check "a node size the subscription may not use says so, not that the region lacks it (DEP-04)" t5r
+
+world
+t5p() {
+  echo '[{"name": "OfferRestricted", "status": "Enabled"}]' >"$FAKE/pg-features.json"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Azure does not let this subscription create PostgreSQL servers in eastus2. Choose another --location" "$FAKE/out" || return 1
+  echo '[{"name": "OfferRestricted", "status": "Disabled"}, {"name": "ZoneRedundantHa", "status": "Disabled"}]' >"$FAKE/pg-features.json"
+  ! deploy --yes --name breakingbsyn --size standard --zone-redundant on && [[ $(created) == 0 ]] && grep -q "Azure does not offer a zone-redundant database in eastus2 now" "$FAKE/out" || return 1
+  # A server that already stands is updated whatever the region allows now.
+  deploy --yes --name breakingbsyn --size standard || return 1
+  echo '{"gib": 64, "ha": "ZoneRedundant"}' >"$FAKE/server.json"
+  echo '[{"name": "OfferRestricted", "status": "Enabled"}, {"name": "ZoneRedundantHa", "status": "Disabled"}]' >"$FAKE/pg-features.json"
+  deploy --yes --name breakingbsyn --zone-redundant on
+}
+check "a region where the subscription may not create the database, or not a zone-redundant one, stops before anything is created (DEP-04, INF-01)" t5p
+
+world
+t5d() {
+  deploy --yes --name breakingbsyn --size standard && [[ $(param databaseStorageGiB) == 0 ]] && grep -q "PostgreSQL 18 Standard_SyntheticDb, 64 GiB" "$FAKE/out" || return 1
+  echo '{"gib": 128, "ha": "Disabled"}' >"$FAKE/server.json"
+  deploy --yes --name breakingbsyn --size small && [[ $(param databaseStorageGiB) == 128 ]] &&
+    grep -q "128 GiB (its disk now; Azure cannot make it smaller)" "$FAKE/out" || return 1
+  touch "$FAKE/server-denied"
+  ! deploy --yes --name breakingbsyn && [[ $(grep -c "^deployment group create " "$FAKE/az.log") == 2 ]] && grep -q "Could not read the database server psql-breakingbsyn; nothing was changed" "$FAKE/out"
+}
+check "an update never asks for a smaller database disk than the server has, which Azure refuses (DEP-02, INF-01)" t5d
 
 world
 jq 'map(select(.name != "Standard_Synthetic4"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
@@ -722,6 +763,36 @@ t44() {
 }
 check "before the long deployment, the run prints how to finish if the terminal closes, and in Cloud Shell warns of its 20-minute limit (DEP-05)" t44
 
+# certificate_text KIND: the marks of a certificate file, without its content; SYNTHETIC.
+certificate_text() { local kind; for kind in "$@"; do printf -- '-----%s %s-----\nSYNTHETIC\n' BEGIN "$kind"; done; }
+world
+t44c() {
+  local file=$FAKE/bb.txt
+  refused() { ! deploy --yes --name breakingbsyn --certificate-file "$file" && [[ $(created) == 0 ]] && grep -qF -- "$1" "$FAKE/out"; }
+  certificate_text CERTIFICATE >"$file" && refused "holds no private key. Put the certificate, its chain and the private key in one file" || return 1
+  certificate_text CERTIFICATE "RSA PRIVATE KEY" >"$file" && refused "Convert the key with openssl pkcs8 -topk8 -nocrypt" || return 1
+  certificate_text "PRIVATE KEY" >"$file" && refused "holds no certificate" || return 1
+  certificate_text CERTIFICATE "PRIVATE KEY" >"$file" && deploy --yes --name breakingbsyn --certificate-file "$file"
+}
+check "a certificate file without its private key, or with one the Key Vault does not take, stops before anything is created (DEP-04)" t44c
+
+world
+t44p() {
+  echo "SYNTHETIC, not a certificate" >"$FAKE/bb.pfx"
+  echo "ERROR: (BadParameter) The specified content can not be read. (synthetic)" >"$FAKE/import-error"
+  deploy --yes --name breakingbsyn --certificate-file "$FAKE/bb.pfx" &&
+    [[ $(grep -c "^keyvault certificate import " "$FAKE/az.log") == 1 ]] &&
+    grep -q "Azure did not take the certificate file .*(BadParameter)" "$FAKE/out" && grep -q -- "--password '<password>'" "$FAKE/out" || return 1
+  # Access that is not in force yet is waited for.
+  world
+  mkdir "$FAKE/quick" && printf '#!/usr/bin/env bash\n' >"$FAKE/quick/sleep" && chmod +x "$FAKE/quick/sleep"
+  echo "SYNTHETIC, not a certificate" >"$FAKE/bb.pfx" && touch "$FAKE/vault-forbidden-once"
+  (cd "$FAKE" && PATH="$FAKE/quick:$WORK/bin:$PATH" "$DEPLOY" --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com \
+    --release v1.2.3 --image-digest "$DIGEST" --yes --name breakingbsyn --certificate-file "$FAKE/bb.pfx") >"$FAKE/out" 2>&1 &&
+    [[ $(grep -c "^keyvault certificate import " "$FAKE/az.log") == 2 ]] && ! grep -q "did not take" "$FAKE/out"
+}
+check "a certificate file Azure refuses says why at once; access not in force yet is waited for (DEP-05)" t44p
+
 world
 t45() {
   # No cluster yet: the printed command names the group and the ID, so the
@@ -787,6 +858,15 @@ t15o() {
     grep -q "^postgres flexible-server restart -g rg-synthetic -n psql-breakingbsyn" "$FAKE/az.log"
 }
 check "turning audit logs off restarts the server too, so the preload setting set back takes effect (SEC-15)" t15o
+
+world
+t15w() {
+  deploy --yes --name breakingbsyn && [[ $(param updateWindow) == '"Sunday-07:00"' ]] && grep -q "Sundays from 07:00 UTC" "$FAKE/out" &&
+    deploy --yes --name breakingbsyn --update-window saturday-22:30 && [[ $(param updateWindow) == '"Saturday-22:30"' ]] &&
+    deploy --yes --name breakingbsyn && [[ $(param updateWindow) == '"Saturday-22:30"' ]] &&
+    ! deploy --yes --name breakingbsyn --update-window 22:30 && grep -q "a day and a time in UTC, such as Sunday-07:00" "$FAKE/out"
+}
+check "Azure's automatic upgrades keep to a weekly window, which an update keeps (DEP-02, INF-01)" t15w
 
 world
 t15f() {

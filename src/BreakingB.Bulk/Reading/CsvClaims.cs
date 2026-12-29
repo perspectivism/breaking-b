@@ -147,7 +147,8 @@ public static class CsvClaims
             }
 
             var key = byClaimColumn ? cells.First(c => c.Column == Column.Claim).Value : null;
-            if (pending is not null && (key is null || key != pending.Key))
+            // A row with no claim number names no claim, so nothing says it belongs with the row before it.
+            if (pending is not null && (key is null or "" || key != pending.Key))
             {
                 yield return pending.Finish(limits);
                 pending = null;
@@ -266,7 +267,7 @@ public static class CsvClaims
             }
             else if (Day(date) is null)
             {
-                Skip(date.Length == 0 ? $"Row {row} has no date of service." : $"Row {row} has a malformed date of service.");
+                Skip(date.Length == 0 ? $"Row {row} has no date of service." : $"Row {row} has a malformed date of service. Write it as 2026-11-03 or 11/3/2026.");
             }
 
             _lines.Add(new ReadLine(_lines.Count + 1, fields with { Zip = fields.Zip is null ? null : Zip(fields.Zip) }));

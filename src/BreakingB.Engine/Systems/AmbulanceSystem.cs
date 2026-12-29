@@ -156,15 +156,7 @@ public sealed class AmbulanceSystem : PaymentSystem
             draft.Label(new Reason(ReasonCodes.Assumes, ("what", "another ambulance service is within a 35 mile drive of the hospital. Without one, Medicare pays the hospital its cost for the trip")));
         }
 
-        var unknown = line.Line.Modifiers.Except(KnownModifiers).Except(Trips(line)).ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Except(KnownModifiers).Except(Trips(line)));
     }
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)

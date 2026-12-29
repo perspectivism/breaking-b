@@ -8,6 +8,7 @@ param tags object
 param skuName string
 @allowed(['Burstable', 'GeneralPurpose', 'MemoryOptimized'])
 param skuTier string
+@description('Never below what the server has: storage grows by itself and cannot shrink.')
 param storageGiB int
 @description('Zone-redundant standby (ADR 0019); needs a General Purpose or Memory Optimized server.')
 param zoneRedundant bool

@@ -18,7 +18,7 @@ Each pod loads the newest published bundle into memory. One that cannot, for lac
 
 ## Fix
 
-Delete the lagging pod: `kubectl delete pod <pod> -n breaking-b`. Its replacement loads the newest bundle before it takes traffic. If replacements also fall behind, raise the `api` memory limit in the Helm values: the snapshot grew.
+Delete the lagging pod: `kubectl delete pod <pod> -n breaking-b`. Its replacement loads the newest bundle before it takes traffic. If replacements also fall behind, the snapshot has outgrown the `api` memory limit: [raise it](crash-loop.md#out-of-memory).
 
 ## Related
 

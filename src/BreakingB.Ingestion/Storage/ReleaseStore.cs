@@ -202,16 +202,17 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         connection.ExecuteAsync(
             """
             WITH old AS (SELECT status, held_reason, held_detail FROM release.release WHERE id = @Id),
+            said AS (SELECT title || ', ' || @message AS message FROM release.dataset WHERE id = @DatasetId),
             held AS (UPDATE release.release SET status = 'held', held_stage = @stage, held_reason = @reason, held_detail = @detail WHERE id = @Id),
-            resolved AS (UPDATE release.notice SET resolved_at = now() WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND message <> @message),
+            resolved AS (UPDATE release.notice SET resolved_at = now() WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND message <> (SELECT message FROM said)),
             told AS (INSERT INTO release.notice (kind, dataset_id, release_id, message)
-              SELECT 'held', @DatasetId, @Id, @message
-              WHERE NOT EXISTS (SELECT FROM release.notice WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND message = @message))
+              SELECT 'held', @DatasetId, @Id, said.message FROM said
+              WHERE NOT EXISTS (SELECT FROM release.notice WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND notice.message = said.message))
             INSERT INTO release.release_event (release_id, from_status, to_status, cause, actor)
             SELECT @Id, old.status, 'held', @reason || ': ' || @detail, @actor FROM old
             WHERE (old.status, old.held_reason, old.held_detail) IS DISTINCT FROM ('held', @reason, @detail)
             """,
-            new { release.Id, release.DatasetId, stage, reason, detail, actor, message = $"{release.Name} is held: {detail}" });
+            new { release.Id, release.DatasetId, stage, reason, detail, actor, message = $"{release.Name}, is held: {detail}" });
 
     public Task RejectAsync(Guid release, string cause, string actor) => MoveAsync(release, ReleaseStatus.Rejected, cause, actor);
 

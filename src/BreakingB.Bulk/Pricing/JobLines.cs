@@ -66,6 +66,7 @@ public static class JobLines
     public static readonly IReadOnlySet<string> Denials = new HashSet<string>(StringComparer.Ordinal)
     {
         ReasonCodes.AddOnPrimaryDenied,
+        ReasonCodes.ModifierDenied,
         ReasonCodes.MueDayDenied,
         ReasonCodes.MueDayDeniedWithClaims,
         ReasonCodes.MueDaysDenied,
@@ -113,7 +114,7 @@ public static class JobLines
         Units = fields.Units is { } units && decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count) ? count : null,
         CountsMinutes = fields.CountsMinutes,
         Days = fields.Days,
-        Location = fields.Zip is null && fields.State is null && fields.Ccn is null ? null : new LocationBody { Zip = fields.Zip, State = fields.Zip is null ? fields.State : null, Ccn = fields.Ccn },
+        Location = fields.Zip is null && fields.State is null && fields.Ccn is null ? null : new LocationBody { Zip = fields.Zip, State = fields.State, Ccn = fields.Ccn },
         Setting = fields.Setting,
         Charge = fields.Charge,
         RentalMonth = fields.RentalMonth,
@@ -250,6 +251,8 @@ public static class JobLines
             return missing is null ? (fields, beside is null ? null : new LineFlag(beside.Code, beside.Text, "modifiers"))
                 : professional && missing.Input == "zip" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Where(Systems(needs), fields)}, which Breaking B could not take from the file: {missing.Reason}", missing.Input))
                 : missing.Input == "modifiers" && ModifierChoices.ToAdd(missing.Choices, []) is { Count: > 0 } ways ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs modifier {ModifierChoices.Words(ways)}. {missing.Reason}", missing.Input))
+                // A job has no CBSA or ZIP code's area to fall back on, as the worksheet's reason says.
+                : missing.Input == "ccn" ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}. Without it the line gets no estimate: enter it when you review the claims.", missing.Input))
                 : missing.Choices.Count > 0 ? (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs one of these {missing.Input}: {string.Join(", ", missing.Choices)}. {missing.Reason}", missing.Input))
                 : (fields, new LineFlag(ReasonCodes.MissingInput, $"Needs {Needed(missing.Input)}: {missing.Reason}", missing.Input, missing.Input == "rentalMonth" ? missing.Rule : null));
         })];

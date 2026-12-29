@@ -38,7 +38,7 @@ public sealed class AmbulanceTests
     private static readonly Snapshot World = new Snapshot
     {
         Ambulance = Dataset("ambulance", Release(Rates)),
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Codes.Append("E0100").Select(c => Code(c, pricing: "52")), new[] { "GJ", "GM", "KX", "QL", "QN" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Codes.Append("E0100").Select(c => Code(c, pricing: "52")), new[] { "GJ", "GM", "ET", "GY", "GZ", "KX", "TQ", "QL", "QN" }.Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             new[] { (Urban, "urban", "01"), (Rural, "rural", "01"), (SuperRural, "super_rural", "01"), (Elsewhere, "urban", "99"), (RuralElsewhere, "rural", "99") }
                 .Select((z, i) => (z.Item1, new Place("XX", "00001", z.Item3, z.Item2), false, Row("zip_locality", i + 1))), []))),
@@ -185,8 +185,24 @@ public sealed class AmbulanceTests
     [Trait("Rule", "ambulance.modifiers")]
     [InlineData("RH", CheckStatus.Checked)]
     [InlineData("QN", CheckStatus.Checked)]
-    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    [InlineData("ET", CheckStatus.PartiallyChecked)]
+    [InlineData("KX", CheckStatus.Checked)]
     public void Modifiers_without_a_rule_are_reported(string modifier, CheckStatus expected) => Assert.Equal(expected, Check(Estimate(Trip(Basic, modifier)), "ambulance.modifiers").Status);
+
+    // Claims Processing Manual, chapter 1, 60.4.2: TQ, a volunteer ambulance's transport, is denied with the provider liable.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    public void A_volunteer_ambulances_transport_is_denied_and_the_patient_owes_nothing() =>
+        Assert.Equal(["400.00", "0.00", "0.00", "0.00"], Estimate(Trip(Basic, "TQ")).Show());
+
+    // Claims Processing Manual, chapter 15, 30 A: on a trip, GX says where it began and ended, not that it is not covered.
+    // From a dialysis facility, the trip pays 77 percent of the made-up rate of $400.00 (20.6).
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "common.coverage-modifiers")]
+    public void A_trips_origin_and_destination_never_deny_it() =>
+        Assert.Equal("308.00", Estimate(Trip(Basic, "GX")).Show()[1]);
 
     // Medicare Benefit Policy Manual, chapter 10, 10.2.6 and 10.4.9: the basic life support or air base rate, with no mileage or rural adjustment.
     [Theory]

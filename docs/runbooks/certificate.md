@@ -2,7 +2,7 @@
 
 **Alert** `Certificate`, critical: the certificate the web app's address serves expires within 14 days.
 
-Abbreviations: architecture decision record (ADR).
+Abbreviations: architecture decision record (ADR), identity and access management (IAM), Personal Information Exchange (PFX).
 
 ## What it means
 
@@ -14,7 +14,17 @@ The certificate's expiry and issuer, from a browser or `openssl s_client -connec
 
 ## Fix
 
-The gateway serves a certificate kept in Azure Key Vault ([ADR 0014](../adr/0014-aks-hosting.md)). Put a renewed certificate in the vault as a new version; the cluster's application routing picks it up ([Microsoft Learn](https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls)). If renewal was meant to be automatic, check why the issuer did not renew it. The alert resolves within an hour of the new certificate being served.
+The gateway serves a certificate kept in Azure Key Vault ([ADR 0014](../adr/0014-aks-hosting.md)). Import the renewed certificate under the same name, `breaking-b`, which adds a version; the cluster's application routing picks it up ([Microsoft Learn](https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls)):
+
+```bash
+az keyvault certificate import --vault-name <key vault> -n breaking-b -f <certificate file>
+```
+
+- **The role:** Key Vault Certificates Officer on the vault, which `deploy.sh` gives only the person who deployed. Someone who may assign roles gives it to others under the vault's **Access control (IAM)**.
+- **The file:** the certificate, its chain and the private key in one file ([what the Key Vault takes](../deployment/azure.md#the-certificate-file)). Add `--password` if a PFX file has one.
+- **The vault's name:** `az keyvault list -g rg-breaking-b --query "[].name"`.
+
+If renewal was meant to be automatic, check why the issuer did not renew it. The alert resolves within an hour of the new certificate being served.
 
 ## Related
 

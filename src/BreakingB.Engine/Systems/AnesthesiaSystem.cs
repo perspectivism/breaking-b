@@ -186,15 +186,7 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        var unknown = line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && !CriticalAccess.Reads(line, m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m)).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !Payment.Contains(m) && !Informational.Contains(m) && !CriticalAccess.Reads(line, m) && m != PreventiveServices.BecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m)));
 
         if (PaymentModifiers(line) is [not Supervised] && HasTime(line) is null)
         {

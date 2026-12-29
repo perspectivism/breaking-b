@@ -9,9 +9,9 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
     private static readonly FrozenSet<string> ForAttention =
         new[]
         {
-            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueDayDeniedWithClaims, ReasonCodes.MueDaysDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied,
+            ReasonCodes.AddOnPrimaryDenied, ReasonCodes.DenialExpected, ReasonCodes.ModifierDenied, ReasonCodes.MueDayDenied, ReasonCodes.MueDayDeniedWithClaims, ReasonCodes.MueDaysDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied,
             ReasonCodes.PtpDeniedSameModifier, ReasonCodes.PtpDeniedWithoutModifier,
-            ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate,
+            ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate, ReasonCodes.ZipStateDiffers,
         }.ToFrozenSet();
 
     private readonly Dictionary<string, IReadOnlyList<DateRange>> _available = [];

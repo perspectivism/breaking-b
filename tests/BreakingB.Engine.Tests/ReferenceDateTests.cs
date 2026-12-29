@@ -410,6 +410,15 @@ public sealed class ReferenceDateTests
         Assert.Contains(ReasonCodes.ReferenceYear, other.Provisional.Estimate().Facts.Labels.Codes());
         Assert.DoesNotContain(ReasonCodes.ReferenceStatusAsEntered, other.Provisional.Estimate().Facts.Labels.Codes());
         Assert.Equal(DeductibleStatus.Met, other.Request.Deductibles[2026].Status);
+
+        // The question was answered, for the year of the service: the estimate says why it shows both cases, and asks nothing.
+        var labels = other.Provisional.Estimate().Facts.Labels;
+        Assert.DoesNotContain(ReasonCodes.DefaultDeductible, labels.Codes());
+        Assert.Equal(
+            "Your answer about the Part B deductible is for 2026. This estimate uses the amounts of 2025, so both cases are shown.",
+            labels.Single(l => l.Code == ReasonCodes.ReferenceYearDeductible).Text);
+        var unanswered = Price(Request(Line("1")).Accept("2025-12-31"), Data(), Rates(Span("2025-01-01", "2026-01-01")));
+        Assert.Contains(ReasonCodes.DefaultDeductible, unanswered.Provisional.Estimate().Facts.Labels.Codes());
     }
 
     [Fact]

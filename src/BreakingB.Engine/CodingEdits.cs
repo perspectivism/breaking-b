@@ -98,7 +98,7 @@ internal static class CodingEdits
     // each round denies at least one more line.
     private static HashSet<(EditSetting Setting, string Line)> Denied(IReadOnlyList<Tested> lines, Snapshot data)
     {
-        var denied = lines.Where(p => p.Outcomes.Any(o => o.Denial is not null)).Select(p => (p.Setting, p.Line.Line.Id)).ToHashSet();
+        var denied = lines.Where(p => p.Outcomes.Any(o => o.Denial is not null) || CoverageModifiers.Denies(p.Line.Line)).Select(p => (p.Setting, p.Line.Line.Id)).ToHashSet();
         var candidates = denied.Count == 0 ? [] : lines.Where(p => p.Setting != EditSetting.Supplier).ToList();
         while (candidates.RemoveAll(p => AddOnOutcome(p.Line, p.SameDay, data, id => denied.Contains((p.Setting, id))).Denial is not null && denied.Add((p.Setting, p.Line.Line.Id))) > 0)
         {
@@ -205,8 +205,10 @@ internal static class CodingEdits
     {
         // How to bill for the units is no help on a line Medicare pays nothing for.
         IReadOnlyList<Finding> findings = draft.PaysNothing is null ? outcome.Findings : [.. outcome.Findings.Where(f => f.Reason.Code != ReasonCodes.MueDaysNeeded)];
-        draft.Check(new CheckResult(outcome.Rule, outcome.Status, outcome.Reasons, outcome.Unevaluated ? Draft.AfterFee : []) { Findings = findings });
-        if (outcome.Unevaluated)
+        // Nor can an edit that could not be evaluated change what one of its own modifiers already denies.
+        var open = outcome.Unevaluated && draft.Owes is null;
+        draft.Check(new CheckResult(outcome.Rule, outcome.Status, outcome.Reasons, open ? Draft.AfterFee : []) { Findings = findings });
+        if (open)
         {
             draft.BeforeEdits.Add(outcome.Name);
         }

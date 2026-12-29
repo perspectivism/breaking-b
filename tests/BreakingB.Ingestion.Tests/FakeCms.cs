@@ -118,6 +118,19 @@ internal sealed class Bench : IAsyncDisposable
 
     public Ingestor Ingestor { get; }
 
+    /// <summary>Stands in for a full disk: a file where each folder of the archive would be made. Disposing of it frees the disk.</summary>
+    public IDisposable FillDisk()
+    {
+        var blocks = Enumerable.Range(0, 256).Select(i => Path.Combine(_directory.FullName, $"{i:x2}")).Where(p => !Directory.Exists(p)).ToList();
+        blocks.ForEach(p => File.WriteAllBytes(p, []));
+        return new Freed(blocks);
+    }
+
+    private sealed class Freed(List<string> blocks) : IDisposable
+    {
+        public void Dispose() => blocks.ForEach(File.Delete);
+    }
+
     public IEnumerable<string> Archived => _directory.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName);
 
     private static CancellationToken Cancel => Xunit.TestContext.Current.CancellationToken;

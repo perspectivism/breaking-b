@@ -36,7 +36,9 @@
 #                              the record at your DNS provider. An update keeps
 #                              its zone; none stops using it
 #   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
-#                              the hostname, imported into the Key Vault
+#                              the hostname, imported into the Key Vault. One
+#                              file with the certificate, its chain and the
+#                              private key, without a password
 #   --admins LIST              ADMINS: comma-separated users or groups, by
 #                              sign-in name, object ID, or a display name
 #                              that only one of them has
@@ -70,6 +72,10 @@
 #   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
 #                              cluster's API server (default none). An update
 #                              keeps its list; none empties it
+#   --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
+#                              cluster each week, which restarts the app: a day
+#                              and a time in UTC, for four hours (default
+#                              Sunday-07:00)
 #   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
 #                              (default off)
 #   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat
@@ -120,7 +126,7 @@ STAMPED_REPOSITORY=""
 readonly SYSTEM_MIN_NODES=2 SYSTEM_MAX_NODES=3
 # Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
 # pay as you go, starting node counts, before AI usage).
-cost() { case $1 in small) echo 420 ;; standard) echo 770 ;; large) echo 1180 ;; esac; }
+cost() { case $1 in small) echo 450 ;; standard) echo 810 ;; large) echo 1230 ;; esac; }
 readonly NAMESPACE=breaking-b
 readonly CERTIFICATE=breaking-b
 readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
@@ -143,7 +149,7 @@ while (($#)); do
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
     --subscription | --location | --resource-group | --name | --size | --hostname | --dns-zone | --certificate-file | \
       --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --budget | --budget-email | \
-      --api-server-cidrs | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
+      --api-server-cidrs | --update-window | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
       --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
       case $key in MAX_OUTPUT_TOKENS | BATCH_* | DAILY_*) key=AI_$key ;; esac
@@ -164,6 +170,20 @@ while (($#)); do
 done
 
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+# certificate_ok FILE: stops when the certificate file cannot be read or, for
+# a PEM file, is not what the Key Vault takes: the certificate and its private
+# key in one file, the key in PKCS #8 without a password
+# (https://learn.microsoft.com/azure/key-vault/certificates/certificate-scenarios,
+# retrieved 2026-12-29). What a PFX file holds only Azure can say.
+certificate_ok() {
+  [[ -r $1 ]] || bb_die "Cannot read the certificate file $1."
+  grep -aq -- '-----BEGIN ' "$1" || return 0
+  grep -aq 'BEGIN CERTIFICATE' "$1" || bb_die "The file $1 holds no certificate. Put the certificate, its chain and the private key in one file."
+  grep -aqE 'BEGIN ([A-Z]+ )?PRIVATE KEY' "$1" ||
+    bb_die "The file $1 holds no private key. Put the certificate, its chain and the private key in one file: cat certificate.pem private-key.pem > breaking-b.pem"
+  grep -aq 'BEGIN PRIVATE KEY' "$1" ||
+    bb_die "The Key Vault does not take the private key in $1 as it is. Convert the key with openssl pkcs8 -topk8 -nocrypt -in private-key.pem -out new-key.pem, then put the certificate, its chain and the new key in one file."
+}
 on() { [[ $(lower "$1") =~ ^(on|1|yes|true)$ ]]; }
 # split LIST: comma-separated items, one a line, trimmed.
 split() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d'; }
@@ -299,7 +319,7 @@ summary() {
     *) attention+=("Whether Breaking B may read who holds its roles could not be checked. Without that permission, neither the No Admin alert nor its banner can appear: see Let Breaking B list its role holders in the deployment guide (docs/deployment/azure.md).") ;;
   esac
   if ! az keyvault certificate show --vault-name "$vault" -n "$CERTIFICATE" --query id -o tsv >/dev/null 2>&1; then
-    attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. HTTPS starts once it is there (ADR 0031).")
+    attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. The file holds the certificate, its chain and the private key; if it has a password, add --password. HTTPS starts once it is there (ADR 0031).")
   fi
   # Flux's state: whether the requested release is what runs (DEP-06, DEP-07).
   local flux release
@@ -437,10 +457,19 @@ after_deployment() {
   if [[ -n $CERTIFICATE_FILE ]]; then
     bb_step "7. Certificate"
     VAULT=$(jq -r .keyVault.value <<<"$OUTPUTS")
-    # A new role assignment can take a few minutes to apply.
+    # A new role assignment can take a few minutes to apply. Anything else
+    # Azure refuses, such as a file with a password, it says at once.
     for attempt in 1 2 3 4 5 6; do
-      az keyvault certificate import --vault-name "$VAULT" -n "$CERTIFICATE" -f "$CERTIFICATE_FILE" -o none 2>/dev/null && break
-      ((attempt < 6)) || { bb_warn "Could not import the certificate yet; the summary shows the command."; break; }
+      problem=$(az keyvault certificate import --vault-name "$VAULT" -n "$CERTIFICATE" -f "$CERTIFICATE_FILE" -o none 2>&1) && break
+      if ! grep -qiE 'forbidden|not authorized' <<<"$problem"; then
+        bb_warn "Azure did not take the certificate file $CERTIFICATE_FILE: $(head -n 3 <<<"$problem")
+  The file must hold the certificate, its chain and the private key. If it has a password, import it with:
+  az keyvault certificate import --vault-name $VAULT -n $CERTIFICATE -f $(printf %q "$CERTIFICATE_FILE") --password '<password>'"
+        break
+      fi
+      ((attempt < 6)) || { bb_warn "Azure still refuses you access to the Key Vault, so the certificate is not imported: $(head -n 3 <<<"$problem")
+  The summary shows the command to run later."; break; }
+      ((attempt > 1)) || bb_info "Waiting for your access to the Key Vault to take effect (up to 3 minutes)."
       sleep 30
     done
   fi
@@ -521,7 +550,7 @@ if ((AFTER)); then
   fi
   bb_id_ok "$ID" || bb_die "A deployment ID is 3 to 40 letters, digits and hyphens, not starting or ending with a hyphen: $ID"
   CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
-  [[ -z $CERTIFICATE_FILE || -r $CERTIFICATE_FILE ]] || bb_die "Cannot read the certificate file $CERTIFICATE_FILE."
+  [[ -z $CERTIFICATE_FILE ]] || certificate_ok "$CERTIFICATE_FILE"
   after_deployment
   exit 0
 fi
@@ -570,7 +599,7 @@ if [[ -n $DNS_ZONE ]]; then
   [[ $HOST == *."$zone_name" || $HOST == "$zone_name" ]] || bb_die "$HOST is not in the DNS zone $zone_name."
 fi
 CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
-[[ -z $CERTIFICATE_FILE || -r $CERTIFICATE_FILE ]] || bb_die "Cannot read the certificate file $CERTIFICATE_FILE."
+[[ -z $CERTIFICATE_FILE ]] || certificate_ok "$CERTIFICATE_FILE"
 AI=$(bb_value AI "$(was aiEnabled off)" "AI features (on, off)")
 # opt NAME DEFAULT: a setting DEP-02 does not ask for.
 opt() { local value; value=$(bb_optional "$1"); printf '%s' "${value:-$2}"; }
@@ -579,6 +608,10 @@ if on "$ZONES" && [[ $SIZE == small ]]; then
   bb_warn "Zone redundancy needs standard or large; small stays in one zone."
   ZONES=off
 fi
+UPDATE_WINDOW=$(lower "$(opt UPDATE_WINDOW "$(was updateWindow Sunday-07:00)")")
+[[ $UPDATE_WINDOW =~ ^(mon|tues|wednes|thurs|fri|satur|sun)day-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
+  bb_die "The update window is a day and a time in UTC, such as Sunday-07:00, not $UPDATE_WINDOW."
+UPDATE_WINDOW=${UPDATE_WINDOW^}
 # Optional security features, off by default for their cost (SEC-15).
 DEFENDER=$(opt DEFENDER "$(was defender off)")
 AUDIT_LOGS=$(opt AUDIT_LOGS "$(was auditLogs off)")
@@ -685,7 +718,8 @@ PRESET=$(bb_preset "$TEMPLATE" "$SIZE") || bb_die "The template's $SIZE preset i
 VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
 SYSTEM_VM_SIZE=$(jq -r .systemVmSize <<<"$PRESET")
 SKUS=$(for size in $(printf '%s\n' "$SYSTEM_VM_SIZE" "$VM_SIZE" | sort -u); do
-  az vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines -o json
+  # --all: without it, a size this subscription may not use looks like one that is not offered.
+  az vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines --all -o json
 done | jq -cs --arg user "$VM_SIZE" --arg system "$SYSTEM_VM_SIZE" 'add | map(select(.name == $user or .name == $system))')
 # Each pool's size must be offered, unrestricted and, with zones, in three.
 for size in "$SYSTEM_VM_SIZE" "$VM_SIZE"; do
@@ -694,8 +728,8 @@ for size in "$SYSTEM_VM_SIZE" "$VM_SIZE"; do
   jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$sku" >/dev/null ||
     bb_die "$size is restricted for this subscription in $LOCATION. Choose another --location, or ask Azure support to lift the restriction."
   if on "$ZONES"; then
-    jq -e '[.locationInfo[]?.zones[]?] | length >= 3' <<<"$sku" >/dev/null ||
-      bb_die "$size has fewer than three zones in $LOCATION. Choose another --location, or --zone-redundant off."
+    jq -e '([.locationInfo[]?.zones[]?] | unique) - [.restrictions[]? | select(.type == "Zone") | .restrictionInfo.zones[]?] | length >= 3' <<<"$sku" >/dev/null ||
+      bb_die "$size has fewer than three zones for this subscription in $LOCATION. Choose another --location, or --zone-redundant off."
   fi
 done
 vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | [.capabilities[]? | select(.name == "vCPUs") | .value] | first // 0' <<<"$SKUS"; }
@@ -714,13 +748,15 @@ if ((REDEPLOY)); then
     bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
 fi
 # Quota in each family the pools use, and in total.
+# An automatic upgrade adds one node of a pool while it replaces the others.
 for quota in $(printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")" | sort -u) cores; do
-  start=0 max=0 held=0
+  start=0 max=0 held=0 spare=0
   if [[ $quota == cores || $quota == "$(family "$SYSTEM_VM_SIZE")" ]]; then
-    start=$((start + SYSTEM_MIN_NODES * SYSTEM_VCPUS)) max=$((max + SYSTEM_MAX_NODES * SYSTEM_VCPUS))
+    start=$((start + SYSTEM_MIN_NODES * SYSTEM_VCPUS)) max=$((max + SYSTEM_MAX_NODES * SYSTEM_VCPUS)) spare=$SYSTEM_VCPUS
   fi
   if [[ $quota == cores || $quota == "$(family "$VM_SIZE")" ]]; then
     start=$((start + $(jq -r .userMin <<<"$PRESET") * VCPUS)) max=$((max + $(jq -r .userMax <<<"$PRESET") * VCPUS))
+    ((spare >= VCPUS)) || spare=$VCPUS
   fi
   for pool in $(jq -r '.[] | "\(.vmSize)=\(.count)"' <<<"$POOLS"); do
     [[ $quota == cores || $quota == "$(family "${pool%=*}")" ]] && held=$((held + ${pool#*=} * $(vcpus "${pool%=*}")))
@@ -730,17 +766,45 @@ for quota in $(printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")
   label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$quota vCPU")
   ((free >= start)) ||
     bb_die "The $SIZE size needs $start $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
-  ((free >= max)) ||
+  in_use=$((held > start ? held : start))
+  if ((free < in_use + spare)); then
+    attend "Azure's automatic node upgrades need room for one more node ($spare vCPUs), and $((free - in_use)) of the $label quota in $LOCATION stay free, so they will fail and autoscaling cannot add nodes. Request at least $((in_use + spare - free)) more in the Azure portal, Quotas; $((max + spare - free)) more covers autoscaling too."
+  elif ((free < max)); then
     attend "Autoscaling can reach $max vCPUs; $free of the $label quota in $LOCATION are free, so it stops below its maximum. Request more in the Azure portal, Quotas."
+  fi
 done
 
-# PostgreSQL 18 and the preset's compute in the region.
+# The database server an update already has. Its disk grows by itself and
+# Azure cannot make one smaller, so the deployment never asks for less.
+SERVER_NOW=
+if ((REDEPLOY)); then
+  SERVER_NOW=$(bb_az_read resource show --api-version 2025-08-01 --query '{gib: properties.storage.storageSizeGB, ha: properties.highAvailability.mode}' --ids \
+    "/subscriptions/$SUBSCRIPTION/resourceGroups/$GROUP/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-$NAME") ||
+    bb_die "Could not read the database server psql-$NAME; nothing was changed."
+fi
+[[ -n $SERVER_NOW ]] || SERVER_NOW='{}'
+DB_GIB_NOW=$(jq -r '.gib // 0' <<<"$SERVER_NOW")
+DB_DISK="$(jq -r .dbGiB <<<"$PRESET") GiB"
+((DB_GIB_NOW <= $(jq -r .dbGiB <<<"$PRESET"))) || DB_DISK="$DB_GIB_NOW GiB (its disk now; Azure cannot make it smaller)"
+
+# PostgreSQL 18 and the preset's compute in the region. Azure keeps some
+# subscriptions from making servers in some regions, and says so in the
+# region's features (https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors,
+# retrieved 2026-12-29).
 DB_SKU=$(jq -r .dbSku <<<"$PRESET")
 if PG=$(az postgres flexible-server list-skus -l "$LOCATION" -o json 2>/dev/null); then
   jq -e --arg sku "$DB_SKU" '[.. | objects | .name? // empty] | index($sku)' <<<"$PG" >/dev/null ||
     bb_die "PostgreSQL compute $DB_SKU is not offered in $LOCATION. Choose another --location."
   jq -e '[.. | objects | select(has("supportedServerVersions")) | .supportedServerVersions[]? | .name? // .] | index("18")' <<<"$PG" >/dev/null ||
     bb_die "PostgreSQL 18 is not offered in $LOCATION. Choose another --location."
+  feature() { jq -r --arg name "$1" '[.[] | .supportedFeatures[]? | select(.name == $name) | .status] | first // empty' <<<"$PG"; }
+  ELSEWHERE="Choose another --location"
+  ((!REDEPLOY)) || ELSEWHERE="Remove what the earlier run created (teardown.sh) and deploy with another --location"
+  [[ $SERVER_NOW != '{}' || $(feature OfferRestricted) != Enabled ]] ||
+    bb_die "Azure does not let this subscription create PostgreSQL servers in $LOCATION. $ELSEWHERE, or ask Azure support for access to PostgreSQL in the region."
+  if on "$ZONES" && [[ $(jq -r .ha <<<"$SERVER_NOW") != ZoneRedundant && $(feature ZoneRedundantHa) == Disabled ]]; then
+    bb_die "Azure does not offer a zone-redundant database in $LOCATION now. Choose another --location, or --zone-redundant off."
+  fi
 else
   bb_warn "Could not list PostgreSQL offerings in $LOCATION; the deployment checks them."
 fi
@@ -993,7 +1057,8 @@ Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo "existing; reused,
 Region:         $LOCATION
 Name prefix:    $NAME (--name; give it again to update or retry this deployment)
 Deployment ID:  $ID
-Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") $VM_SIZE nodes for the app plus $SYSTEM_MIN_NODES to $SYSTEM_MAX_NODES $SYSTEM_VM_SIZE for the system; PostgreSQL 18 $DB_SKU, $(jq -r .dbGiB <<<"$PRESET") GiB$(on "$ZONES" && echo "; zone-redundant")
+Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") $VM_SIZE nodes for the app plus $SYSTEM_MIN_NODES to $SYSTEM_MAX_NODES $SYSTEM_VM_SIZE for the system; PostgreSQL 18 $DB_SKU, $DB_DISK$(on "$ZONES" && echo "; zone-redundant")
+Azure upgrades: ${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC, for four hours; they restart the app
 Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record"))
 Release:        $RELEASE ($DIGEST)
 Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
@@ -1061,6 +1126,7 @@ jq -n \
   --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
+  --arg window "$UPDATE_WINDOW" --argjson disk "$DB_GIB_NOW" \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
@@ -1070,7 +1136,7 @@ jq -n \
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
      dnsZoneResourceId: $zone, previousDnsZones: $previousZones, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
-     zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
+     zoneRedundant: $zones, updateWindow: $window, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
      budgetEmails: $emails, budgetCoversNodes: $nodes, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
      + (if $start == "" then {} else {budgetStartDate: $start} end)
      | map_values({value: .}))}' >"$WORK/parameters.json"

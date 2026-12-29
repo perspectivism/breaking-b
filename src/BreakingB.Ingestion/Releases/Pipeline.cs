@@ -64,8 +64,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
         catch (Exception e) when (DatasetLock.IsPossibleOn(store.Connection) && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
         {
-            // Whatever it is, it must not stop the other releases. Its message may quote licensed content.
-            await store.HoldAsync(run.Release, run.Stage, HeldReason.Error, $"It could not be loaded ({e.GetType().Name}).", actor);
+            // Whatever it is, it must not stop the other releases. Its message may quote licensed content. The network's and the
+            // database's failures have types of their own, so one of these is the disk's.
+            await store.HoldAsync(run.Release, run.Stage, HeldReason.Error, e is StorageException or IOException or UnauthorizedAccessException
+                ? "Its file could not be saved: the disk is full, or Breaking B may not write to it. Make room or fix the folder's permissions. Breaking B tries again at the next check."
+                : $"It could not be loaded ({e.GetType().Name}).", actor);
             Unexpected.Add(e);
         }
 

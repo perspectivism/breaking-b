@@ -23,6 +23,8 @@ McpHosting.RequireResource(builder.Environment, builder.Configuration);
 
 builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = UnreadableBody.Describe);
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(
+    o.SerializerOptions.TypeInfoResolver!, RequestNulls.Refuse));
 
 // In every environment, so that the answer can name the field that does not fit the contract.
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
@@ -184,8 +186,24 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException,
 });
 app.UseStatusCodePages();
+
+// At a public https address, browsers are told to use HTTPS only for a year, so one that has been here never asks over
+// HTTP again (SEC-07). The gateway ends TLS, so the address says so, not the request; without one, as on Compose, none is sent.
+var strictTransport = BreakingB.Mcp.PublicAddress.Configured(app.Configuration) is not null;
 app.Use(async (context, next) =>
 {
+    if (strictTransport)
+    {
+        context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
+    }
+
+    // NUL is in no code, place or name, and the database cannot take it.
+    if (context.Request.QueryString.Value?.Contains("%00", StringComparison.Ordinal) == true)
+    {
+        await Problems.Invalid([new("request", UnreadableBody.NoValue)]).ExecuteAsync(context);
+        return;
+    }
+
     // Responses from the API carry user data, so nothing may cache them (API-03, SEC-07).
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";

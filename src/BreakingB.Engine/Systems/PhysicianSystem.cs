@@ -23,6 +23,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string Mips = "physician-fee-schedule.mips";
     internal const string Modifiers = "physician-fee-schedule.modifiers";
     internal const string MultipleProcedures = "physician-fee-schedule.multiple-procedures";
+    internal const string OlderImaging = "physician-fee-schedule.older-imaging";
     internal const string SameDayReduction = "physician-fee-schedule.same-day-reduction";
     internal const string ParticipationRule = "physician-fee-schedule.participation";
     internal const string Practitioner = "physician-fee-schedule.practitioner";
@@ -81,22 +82,23 @@ public sealed class PhysicianSystem : PaymentSystem
     [
         new GlobalPackageRule(0),
         new InjectionRule(1),
-        new BilateralRule(2),
+        new OlderImagingRule(2),
+        new BilateralRule(3),
 
         // Multiple surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.10), so before the shares of
         // split care and of two surgeons, which each surgeon is paid of that amount (40.4, 40.8.C).
-        new MultipleProcedureRule(3),
-        new VisitComplexityRule(4),
-        new GlobalShareRule(5),
-        new CoSurgeryRule(6),
-        new ImagingCapRule(7),
-        new AssistantRule(8),
-        new PractitionerRule(9),
-        new ParticipationRule(10),
+        new MultipleProcedureRule(4),
+        new VisitComplexityRule(5),
+        new GlobalShareRule(6),
+        new CoSurgeryRule(7),
+        new ImagingCapRule(8),
+        new AssistantRule(9),
+        new PractitionerRule(10),
+        new ParticipationRule(11),
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
-        new ChargeCap(LesserOf, 11, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
-        new TherapyThresholdRule(12),
+        new ChargeCap(LesserOf, 12, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
+        new TherapyThresholdRule(13),
     ];
 
     /// <summary>The release and the row that price the line, or why there is none.</summary>
@@ -510,15 +512,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         // Of the modifiers for a separate service, only the CPT one is in CMS's instruction on imaging sessions.
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CriticalAccess.Reads(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !OlderImagingRule.Reads(line, m) && !VisitComplexityRule.Is(m) && !NamesDepartment(line, m) && !CriticalAccess.Reads(line, m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m && !(OnlyForEdits(line, m) && RateOf(line)?.MultipleProcedure != "4")));
 
         PreventiveServices.Check(draft, CostShare(line));
     }

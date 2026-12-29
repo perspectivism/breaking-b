@@ -46,7 +46,9 @@ file; flags win, then the environment, then the file, then a prompt):
                              the record at your DNS provider. An update keeps
                              its zone; none stops using it
   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
-                             the hostname, imported into the Key Vault
+                             the hostname, imported into the Key Vault. One
+                             file with the certificate, its chain and the
+                             private key, without a password
   --admins LIST              ADMINS: comma-separated users or groups, by
                              sign-in name, object ID, or a display name
                              that only one of them has
@@ -80,6 +82,10 @@ file; flags win, then the environment, then the file, then a prompt):
   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
                              cluster's API server (default none). An update
                              keeps its list; none empties it
+  --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
+                             cluster each week, which restarts the app: a day
+                             and a time in UTC, for four hours (default
+                             Sunday-07:00)
   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
                              (default off)
   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat

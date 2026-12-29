@@ -25,6 +25,10 @@ param nodeSubnetName string
 @description('Addresses allowed to reach the API server. Empty holds AKS\'s placeholder, which allows only the cluster\'s own outbound address (ADR 0014).')
 param authorizedIpRanges array
 
+@description('The day and the time in UTC the weekly window for automatic upgrades opens.')
+param updateDay string
+param updateTime string
+
 // A cluster in its own virtual network needs Network Contributor, or its permissions, on the node subnet for its
 // identity (https://learn.microsoft.com/azure/aks/concepts-network-cni-overview, AKS CNI networking prerequisites,
 // retrieved 2026-12-18). A system-assigned identity exists only once the cluster does, so the control plane uses a
@@ -128,6 +132,28 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
       }
     ]
   }
+}
+
+// The automatic upgrades restart the app's pods, so they start only in this window; four hours is the least Microsoft
+// advises (https://learn.microsoft.com/azure/aks/planned-maintenance, retrieved 2026-12-29).
+var updateWindow = {
+  schedule: { weekly: { intervalWeeks: 1, dayOfWeek: updateDay } }
+  startTime: updateTime
+  utcOffset: '+00:00'
+  durationHours: 4
+}
+
+resource patchWindow 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-03-01' = {
+  parent: cluster
+  name: 'aksManagedAutoUpgradeSchedule'
+  properties: { maintenanceWindow: updateWindow }
+}
+
+resource nodeImageWindow 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-03-01' = {
+  parent: cluster
+  name: 'aksManagedNodeOSUpgradeSchedule'
+  properties: { maintenanceWindow: updateWindow }
+  dependsOn: [patchWindow]
 }
 
 output id string = cluster.id

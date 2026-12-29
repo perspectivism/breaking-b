@@ -295,15 +295,7 @@ public sealed class EquipmentSystem : PaymentSystem
             return;
         }
 
-        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m) && !Stated.Contains(m) && !(m == ByMouth && IsNutrition(line))).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m) && !Stated.Contains(m) && !(m == ByMouth && IsNutrition(line))));
     }
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)

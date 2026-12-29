@@ -65,6 +65,8 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
 
+        // This instance has no public https address, as on Compose: a browser told to use HTTPS for a year could not come back.
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
     }
 
     [Theory]
@@ -284,6 +286,8 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
     [InlineData("/.well-known/oauth-protected-resource/mcp")]
     public async Task Mcp_metadata_names_the_resource_its_tenant_and_scope(string path)
     {
+        // With a public https address, every answer tells browsers to use HTTPS only, for a year (SEC-07).
+        Assert.Equal("max-age=31536000", Assert.Single((await api.CreateClient().Get(path)).Headers.GetValues("Strict-Transport-Security")));
         var response = await api.CreateClient().Get(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var metadata = await response.JsonAsync();

@@ -32,7 +32,7 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 - Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention (`--skip-consent` does the same on purpose). Nobody can sign in until an administrator grants it: Breaking B requires assignment, and Entra allows no user consent to such an application ([Manage access to an application](https://learn.microsoft.com/entra/identity/enterprise-apps/what-is-access-management), retrieved 2026-12-18).
 - A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider. With `--dns-zone` you also need Contributor on the zone's resource group and the right to assign roles on the zone.
 - For interactive sign-in from MCP clients, that hostname on a domain verified in your Entra tenant, or a subdomain of one. `deploy.sh` checks; without it, everything else works and the summary warns that MCP clients cannot sign in interactively ([ADR 0011](../adr/0011-sign-in.md)).
-- A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file (`--certificate-file`), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
+- A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file ([`--certificate-file`](#the-certificate-file)), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
 - **A terminal of your own** (recommended): Linux, macOS, or Windows Subsystem for Linux (WSL) on Windows, with bash 5 or later, the Azure command-line interface (CLI) 2.73.0 or later, jq and curl. macOS ships bash 3.2: install a current one with `brew install bash`. Nothing else: no Docker, editor or copy of the repository. `deploy.sh` checks all of them first and lists everything missing at once, with the command that installs it on macOS (Homebrew) or Debian and Ubuntu, WSL's default. Git Bash on Windows does not work: it turns Azure resource IDs into Windows paths. Only a `deploy.sh` run from a checkout of the repository also needs Bicep 0.36.1 or later (`az bicep upgrade`); a release's carries its template already built. The two versions are the minimums for the template's Microsoft Graph resources ([Microsoft Graph Bicep tools](https://learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools), retrieved 2026-12-11).
 - **Or Azure Cloud Shell** (Bash), which has every tool and needs nothing installed, with two limits. It ends a session after 20 minutes without typing ([Cloud Shell FAQ](https://learn.microsoft.com/azure/cloud-shell/faq-troubleshooting#is-there-a-time-limit-for-cloud-shell-sessions), retrieved 2026-12-21), and a deployment runs longer, so the run may stop before its last steps: [If the run stops partway](#if-the-run-stops-partway) finishes it. And a certificate file you upload there, private key included, stays in Cloud Shell's file share until you delete it, when Cloud Shell uses a storage account.
 - The Admins, Users and readers lists name users or groups by sign-in name, object ID, or a display name that only one of them has; `deploy.sh` stops and lists the matches when a display name is shared. After the deployment, `deploy.sh` gives each Admins or Users group its app role. Assigning a group to an application needs Microsoft Entra ID P1 or P2: if an assignment fails, `deploy.sh` says so and lists the group under what needs attention, and the rest of the deployment stands. Reader groups need no license; they get a database login.
@@ -65,6 +65,15 @@ For an unattended run, pass every answer and `--yes`:
 ```bash
 bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jane@example.com
 ```
+
+### The certificate file
+
+`--certificate-file` takes one file that holds the certificate, its chain and the private key:
+
+- **PEM:** many issuers give the certificate and the key as separate files. Join them, the certificate first: `cat certificate.pem private-key.pem > breaking-b.pem`. The key must be in Public-Key Cryptography Standards (PKCS) #8 form without a password, which starts with `BEGIN PRIVATE KEY`; `openssl pkcs8 -topk8 -nocrypt -in private-key.pem -out new-key.pem` converts one that is not.
+- **PFX:** without a password. `deploy.sh` has no option for one; import such a file yourself after the deployment, with the command the summary shows and `--password`.
+
+`deploy.sh` checks a PEM file before it creates anything. The [formats](https://learn.microsoft.com/azure/key-vault/certificates/certificate-scenarios#formats-of-import-we-support) are Azure Key Vault's (retrieved 2026-12-29). Keep the file out of the repository. To renew, see the [certificate runbook](../runbooks/certificate.md).
 
 ## What you get
 
@@ -154,7 +163,9 @@ bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
 | Preflight: quota | Request more vCPU or model quota for the region, choose a smaller size, or another region. |
 | Preflight: name taken | Choose another `--name`, or purge the soft-deleted resource that holds it (`teardown.sh --purge`). |
 | Preflight: permission | Ask for the role it names on the subscription or resource group. |
-| The app does not answer over Hypertext Transfer Protocol Secure (HTTPS) | Look at **Needs attention**: the certificate must be in the Key Vault as `breaking-b`, and the hostname's address record must point to the gateway's address. |
+| Preflight: Azure does not let the subscription create PostgreSQL servers in the region | Some subscriptions, such as Visual Studio, student and sponsored ones, may use [only some regions](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors). Choose another `--location`, or ask Azure support for access. A deployment cannot move: if an earlier run already created resources, [tear them down](teardown.md) first. |
+| Azure did not take the certificate file | See [The certificate file](#the-certificate-file); the message shows Azure's reason. |
+| The app does not answer over Hypertext Transfer Protocol Secure (HTTPS) | Look at **Needs attention**: the certificate must be in the Key Vault as `breaking-b`, and the hostname's address record must point to the gateway's address. If both are so, see [HTTPS and the address](troubleshooting.md#https-and-the-address). |
 | Flux has not finished | `deploy.sh --show-endpoints` again later; the [troubleshooting guide](troubleshooting.md#flux) shows how to read Flux's status. |
 | The deployment failed | Run `deploy.sh` again with the `--name` the failure message names and the same other settings, or tear down what was created. Without `--name`, it picks a new name and creates a second set of resources. |
 

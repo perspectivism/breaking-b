@@ -3114,7 +3114,7 @@ Response `200`:
           "title": "Medicare Claims Processing Manual, chapter 15",
           "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
           "section": "20.3",
-          "retrieved": "2026-12-08"
+          "retrieved": "2026-12-29"
         }
       ]
     },

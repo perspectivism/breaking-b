@@ -415,6 +415,8 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.Equal(0.60m, await PriceAsync(tuesday.AddDays(2)));
         Assert.Single((await PublishedByAsync(tuesday.AddDays(2))).Notes);
 
+        Assert.Equal("dmepos", Assert.Single((await SnapshotAsync(tuesday)).LeftOut).Dataset);
+
         // It matters only on the dates it is for.
         Assert.Single(PricingEngine.Standard.Price(Request("A4216", on: new DateOnly(2026, 9, 1)), await SnapshotAsync(tuesday)).Notes);
     }

@@ -51,8 +51,8 @@
     },
     {
       "code": "adjustments_not_interpreted",
-      "text": "The remittance reduces the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared.",
-      "summary": "Adjustments Breaking B does not interpret reduce the payment.",
+      "text": "The remittance changes the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared.",
+      "summary": "Adjustments Breaking B does not interpret change the payment.",
       "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
@@ -215,6 +215,12 @@
       "text": "The charge equals the fee schedule amount.",
       "appliesTo": ["charge"],
       "nextSteps": []
+    },
+    {
+      "code": "charge_owed",
+      "text": "The patient owes your charge for this line. Enter the charge to see it here.",
+      "appliesTo": ["amount"],
+      "nextSteps": ["enterInput"]
     },
     {
       "code": "charge_zero",
@@ -394,6 +400,13 @@
       "text": "Assumes 1 unit.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "denial_expected",
+      "text": "Modifier {modifier} says you expect Medicare to deny this line and the patient signed a notice (ABN). These amounts are for the case that Medicare covers it. If Medicare denies it, the patient owes your charge.",
+      "summary": "A modifier says the biller expects a denial, and the patient signed a notice (ABN). The amounts are for the case that Medicare covers the line.",
+      "appliesTo": ["label"],
+      "nextSteps": []
     },
     {
       "code": "denied",
@@ -675,6 +688,13 @@
       "nextSteps": []
     },
     {
+      "code": "modifier_denied",
+      "text": "Modifier {modifier} says {says}. Medicare denies the line, {owes}.",
+      "summary": "A modifier says Medicare does not cover the line, so Medicare denies it.",
+      "appliesTo": ["amount", "charge", "label"],
+      "nextSteps": []
+    },
+    {
       "code": "modifier_ended",
       "text": "Modifier {modifier} ended on {day}, before the date of service.",
       "summary": "A modifier ended before the date of service.",
@@ -713,7 +733,7 @@
       "code": "modifiers_conflict",
       "text": "Modifiers {modifiers} cannot be used together. Keep only the one that applies.",
       "summary": "The modifiers cannot be used together.",
-      "appliesTo": ["amount", "result"],
+      "appliesTo": ["amount", "check", "result"],
       "nextSteps": ["enterInput"]
     },
     {
@@ -979,8 +999,9 @@
       "code": "observed_after_cutoff",
       "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
       "summary": "A release with no publication date was left out.",
-      "appliesTo": ["label"],
-      "nextSteps": []
+      "appliesTo": ["amount", "label", "result"],
+      "nextSteps": ["referenceDate", "otherDate", "suppliedRate"],
+      "anotherDate": true
     },
     {
       "code": "opps_final_rule_rates",
@@ -1263,6 +1284,13 @@
       "nextSteps": []
     },
     {
+      "code": "reference_year_deductible",
+      "text": "Your answer about the Part B deductible is for {year}. This estimate uses the amounts of {reference}, so both cases are shown.",
+      "summary": "The answer about the Part B deductible is for another year than the estimate's amounts, so both cases are shown.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "remittance_answers_skipped_claim",
       "text": "The claim this remittance claim answers was skipped, so there is nothing to compare: {why}",
       "summary": "The claim this remittance claim answers was skipped, so there is nothing to compare.",
@@ -1420,7 +1448,7 @@
     },
     {
       "code": "units_differ",
-      "text": "The remittance reports {billed} billed, and the claim's line has {claimed}. The estimate prices the claim's.",
+      "text": "The remittance reports {billed} billed, and the claim's line has {claimed}, which the estimate prices.",
       "summary": "The remittance reports other units than the claim's line.",
       "appliesTo": ["reconciliation"],
       "nextSteps": []
@@ -1470,6 +1498,13 @@
       "text": "CMS does not list ZIP code {zip} with the four digits {plusFour}.",
       "summary": "CMS does not list the ZIP code with those four digits.",
       "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "zip_state_differs",
+      "text": "ZIP code {zip} is in {found}, not {entered}. This estimate is for the ZIP code: correct whichever is wrong.",
+      "summary": "The ZIP code entered is in another state than the state entered. The estimate is for the ZIP code.",
+      "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
     },
     {

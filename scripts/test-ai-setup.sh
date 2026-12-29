@@ -52,6 +52,7 @@ case "$*" in
   "cognitiveservices usage list "*) cat "$FAKE/usage.json" ;;
   "group create "*) echo true >"$FAKE/group-exists" ;;
   "cognitiveservices account create "*) cp "$FAKE/account.json" "$FAKE/account" ;;
+  "resource update "*) ;;
   "rest --method get "*) cat "$FAKE/permissions.json" ;;
   "role assignment list "*) ;;
   "role assignment create "*) echo "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleAssignments/synthetic" ;;
@@ -118,10 +119,25 @@ if run --runtime-object-id "$RUNTIME" --daily-requests 50 &&
   grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-gpt-6-sol" "$ENV" &&
   ! grep -qi "key\|token\|secret" "$ENV" &&
   [[ $(stat -c %a "$ENV") == 600 ]] &&
+  grep -qx "resource update --ids $ACCOUNT_ID --set properties.disableLocalAuth=true -o none" "$FAKE/az.log" &&
   grep -q "AI: available" "$FAKE/out"; then
-  pass "a new setup creates the resource, one deployment a role and one role assignment, sets the limits given, and writes no key"
+  pass "a new setup creates the resource without access keys, one deployment a role and one role assignment, sets the limits given, and writes no key"
 else
-  fail "a new setup creates the resource, one deployment a role and one role assignment, sets the limits given, and writes no key"
+  fail "a new setup creates the resource without access keys, one deployment a role and one role assignment, sets the limits given, and writes no key"
+fi
+
+# The resource is there already: what else uses it is not ours to know, so keys are only warned about.
+world
+echo true >"$FAKE/group-exists"
+cp "$FAKE/account.json" "$FAKE/account"
+cp "$FAKE/check-1" "$FAKE/check-2"
+if run --runtime-object-id "$RUNTIME" && ! grep -q "^resource update " "$FAKE/az.log" &&
+  grep -q "synthetic-ai also accepts access keys.*az resource update --ids $ACCOUNT_ID --set properties.disableLocalAuth=true" "$FAKE/out" &&
+  jq '.properties.disableLocalAuth = true' "$FAKE/account" >"$FAKE/a" && mv "$FAKE/a" "$FAKE/account" &&
+  run --runtime-object-id "$RUNTIME" && ! grep -q "accepts access keys" "$FAKE/out"; then
+  pass "an existing resource that accepts access keys is said, with the command that turns them off, and not changed"
+else
+  fail "an existing resource that accepts access keys is said, with the command that turns them off, and not changed"
 fi
 
 world

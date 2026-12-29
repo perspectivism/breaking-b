@@ -15,7 +15,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `add_on_primary_denied` | Add-on code {code} is not paid, because a coding edit denies its primary code {primary} on line {primaryLine} ({release}). | An add-on code is not paid when an edit denies its primary code. | charge, finding, label |  |
 | `add_on_with_primary` | Add-on code {code} is reported with its primary code {primary} on line {primaryLine} ({release}). | An add-on code is reported with its primary code. | finding |  |
 | `add_on_without_primary` | Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}). | An add-on code has no primary code on the date. | finding |  |
-| `adjustments_not_interpreted` | The remittance reduces the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared. | Adjustments Breaking B does not interpret reduce the payment. | reconciliation |  |
+| `adjustments_not_interpreted` | The remittance changes the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared. | Adjustments Breaking B does not interpret change the payment. | reconciliation |  |
 | `allowed_not_reported` | The remittance reports no allowed amount for the line, so neither amount is compared. |  | reconciliation |  |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
 | `amounts_differ_both_ways` | The reported allowed amount and payment differ from the estimate in opposite directions. |  | reconciliation |  |
@@ -41,6 +41,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. |  | charge |  |
 | `charge_below_uncapped` | The charge is below the fee schedule amount. |  | charge |  |
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
+| `charge_owed` | The patient owes your charge for this line. Enter the charge to see it here. |  | amount | Enter |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
 | `claim_numbers_shortened` | Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand. |  | reconciliation |  |
@@ -69,6 +70,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_deductible_payee` | Assumes Medicare applies the deductible to the {facility}'s claim before anyone else's. | Assumes Medicare applies the deductible to the facility's claim before anyone else's. | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
+| `denial_expected` | Modifier {modifier} says you expect Medicare to deny this line and the patient signed a notice (ABN). These amounts are for the case that Medicare covers it. If Medicare denies it, the patient owes your charge. | A modifier says the biller expects a denial, and the patient signed a notice (ABN). The amounts are for the case that Medicare covers the line. | label |  |
 | `denied` | Denied: Medicare allowed nothing and paid nothing for this line. The adjustment codes on the remittance say why. |  | reconciliation |  |
 | `denied_share_unknown` | The payment is not compared: a denied line reports no deductible or coinsurance to work out Medicare's share with. |  | reconciliation |  |
 | `dental_content_disabled` | {code} is a dental code, and dental codes are not enabled on this instance. | Dental codes are not enabled on this instance. | result |  |
@@ -111,12 +113,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
 | `modifier_changed_by_admin` | An Admin confirmed modifier {modifier} for this payment rule otherwise than CMS's manual names it. | An Admin confirmed a payment modifier otherwise than CMS's manual. | label |  |
+| `modifier_denied` | Modifier {modifier} says {says}. Medicare denies the line, {owes}. | A modifier says Medicare does not cover the line, so Medicare denies it. | amount, charge, label |  |
 | `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
 | `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
 | `modifier_unknown_before` | Modifier {modifier} is not in the code set for {date}, the latest one loaded before the date of service. | A modifier is not in the latest code set loaded before the date of service. | offer, result | Enter |
-| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. Keep only the one that applies. | The modifiers cannot be used together. | amount, result | Enter |
+| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. Keep only the one that applies. | The modifiers cannot be used together. | amount, check, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
 | `mue_both_sides_undetermined` | Medically unlikely edit: {units} units of {code} are more than the {limit} allowed, but a surgical center bills each side of the body as a unit and the limit counts both sides as one. CMS does not say how it counts these, so no unit is denied ({release}). | Units above a medically unlikely edit may be the two sides of one procedure at a surgical center; not denied. | finding |  |
 | `mue_day_denied` | Medically unlikely edit: {counted} of {code} on {date}, on {lines}, {are} more than the {limit} allowed. Medicare denies every unit, and the patient cannot be billed for any ({release}). | Units above a medically unlikely edit for the day: denied. | charge, finding, label |  |
@@ -156,7 +159,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observation_lines` | The claim has more than one observation line ({code}), and Medicare returns such a claim. Enter all the hours on one line, with the date observation began. | Put all the observation hours on one line. | amount, check |  |
-| `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
+| `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | amount, label, result | Reference date, Other date, Supply a rate |
 | `opps_final_rule_rates` | CMS has not posted its quarterly rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's rates until CMS's quarterly ones are loaded. | label |  |
 | `opps_not_paid` | The hospital outpatient prospective payment system does not pay this: {status}. | Not paid under the hospital outpatient prospective payment system. | amount, result |  |
 | `other_modifiers_published` | Medicare's price list has {code} with {others}, not with {modifiers}. | CMS publishes amounts for the code only with other modifiers than these. | amount, result | Enter |
@@ -200,6 +203,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reference_status_as_entered` | Deductible status as entered. |  | label |  |
 | `reference_unavailable` | CMS reference amount unavailable: {why} | CMS reference amount unavailable. | reference |  |
 | `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. |  | label |  |
+| `reference_year_deductible` | Your answer about the Part B deductible is for {year}. This estimate uses the amounts of {reference}, so both cases are shown. | The answer about the Part B deductible is for another year than the estimate's amounts, so both cases are shown. | label |  |
 | `remittance_answers_skipped_claim` | The claim this remittance claim answers was skipped, so there is nothing to compare: {why} | The claim this remittance claim answers was skipped, so there is nothing to compare. | reconciliation |  |
 | `remittance_claim_skipped` | The remittance claim could not be read: {why} | The remittance claim could not be read. | reconciliation |  |
 | `remittance_claim_unmatched` | No claim in the job has this remittance claim's control number. |  | reconciliation |  |
@@ -224,7 +228,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |
 | `technical_component_only` | The {facility} is paid for the test itself (the technical component). The clinician bills for reading the results. | The facility is paid for the test itself; the clinician bills for reading the results. | label |  |
-| `units_differ` | The remittance reports {billed} billed, and the claim's line has {claimed}. The estimate prices the claim's. | The remittance reports other units than the claim's line. | reconciliation |  |
+| `units_differ` | The remittance reports {billed} billed, and the claim's line has {claimed}, which the estimate prices. | The remittance reports other units than the claim's line. | reconciliation |  |
 | `unmatched` | Unmatched: listed for review, with no comparison. |  | reconciliation |  |
 | `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
@@ -232,6 +236,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `visit_complexity_replaced` | Medicare stopped paying {code} on January 1, 2027. The increase is now a modifier on the visit itself: B1, or B2 for a practitioner in a Medicare Accountable Care Organization. Delete this line and add the modifier to the visit. | The visit complexity add-on became a modifier of the visit in 2027. | result | Enter |
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
 | `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |
+| `zip_state_differs` | ZIP code {zip} is in {found}, not {entered}. This estimate is for the ZIP code: correct whichever is wrong. | The ZIP code entered is in another state than the state entered. The estimate is for the ZIP code. | label | Enter |
 | `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |
 | `zip_unknown_before` | CMS's ZIP code file for {date}, the latest one loaded before the date of service, does not list {zip}. | CMS's latest ZIP code file loaded before the date of service does not list the ZIP code. | offer, result | Enter |
 

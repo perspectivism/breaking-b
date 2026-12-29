@@ -106,14 +106,14 @@ As built in B10:
 - **Passages** are found from the question alone, never from the request: full-text search and, with an embedding index, meaning, fused as in code search; at most 6, all without Level I content and on cms.gov.
 - **The trace** is sent as numbered steps (`S1`, …) with the files they read (`F1`, …); passages are `P1`, …. A request whose trace passes 60,000 characters must name a line.
 - **The price tool** is a field of the structured answer rather than a function call: the model names a line and changes to units, modifiers (Level II only), setting or rental month. The engine prices it, and the model is asked once more with its steps (`W1`, …). Both calls are in the ledger. This keeps every reply schema-checked and recordable for tests.
-- **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with a dollar amount the engine did not produce is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
+- **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with an amount of money the engine did not produce, with or without a dollar sign, is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
 - **Upload screens** send only a predefined question ID, with no estimate.
 
 **Mapping proposals (AI-05)** send the definition in use and the recorded layout change. Sample values go only from files whose terms need no license, and never one shaped like a CPT code. The model returns only the `files` list; Breaking B splices it into the definition in use with the next version, so it cannot change pages, links or terms, then saves it as a waiting edit (source `foundry`) and queues a trial on the held release. An invalid list is refused and nothing is saved.
 
 **Policy change analysis (AI-06)** sends the passages of a document's newest version whose text is not in the version it replaced, at most 8 without Level I content, and the rule list. Findings must name a passage that was sent and a rule that exists (otherwise none); text with an address is dropped. Analyses are kept in `ops.policy_analysis` for an Admin to review or set aside; nothing is applied.
 
-**Plain-language explanations (AI-14)** send only the description shown. A reply with a web address or a dollar amount, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
+**Plain-language explanations (AI-14)** send only the description shown. A reply with a web address or an amount of money, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
 
 ## Web lookup
 
@@ -214,7 +214,7 @@ No row means the limit `$2` is reached; a limit of zero is refused before this. 
 | --- | --- |
 | Instructions hidden in questions, documents or pages | Content is sent as marked data; tools are read-only; Prompt Shields detects; a test suite of attacks must all fail ([Prompt attacks](#prompt-attacks)) |
 | Invented sources | Citations are IDs checked against the provenance index; addresses in output are dropped |
-| Invented prices | Amount fields accept only engine output; a sentence with an amount of money in any form ($80, 80 dollars, USD 80) is kept only when the engine produced it or it is the amount of a web finding the sentence cites |
+| Invented prices | Amount fields accept only engine output; a sentence with an amount of money in any form ($80, 80 dollars, USD 80, or a plain 80.00) is kept only when the engine produced it or it is the amount of a web finding the sentence cites |
 | Leaking claims | `Bulk` cannot reference `Ai`; upload marks; no free text on upload screens |
 | Runaway cost | Slots, token maximum, thresholds |
 | Drift | Model and prompt versions recorded with every output; evaluation sets |

@@ -82,7 +82,7 @@ public static class ReconciliationStore
     /// <summary>
     /// Starts attaching a file to the owner's 837 job: null when the job is not the owner's, not an 837 job, refused,
     /// failed or still being read; 0 when it already holds <see cref="MostFiles"/> files; else the file's number, never
-    /// one an earlier file of the job had, so a reader of a deleted file writes into no other (BULK-10).
+    /// one another file of the job was kept or is still being read under, so a reader of a deleted file writes into no other (BULK-10).
     /// </summary>
     public static async Task<int?> StartFileAsync(NpgsqlConnection connection, Guid job, string owner, DateTimeOffset now)
     {
@@ -166,7 +166,7 @@ public static class ReconciliationStore
         if (await connection.ExecuteScalarAsync<bool>(
                 "SELECT EXISTS (SELECT FROM job.remittance_file WHERE job_id = @job AND file <> @file AND digest = @digest)", new { job, file, digest }, transaction))
         {
-            await connection.ExecuteAsync("DELETE FROM job.remittance_file WHERE job_id = @job AND file = @file", new { job, file }, transaction);
+            await connection.ExecuteAsync(Abandon, new { job, file }, transaction);
             await transaction.CommitAsync();
             return "repeated";
         }
@@ -186,9 +186,18 @@ public static class ReconciliationStore
         return "attached";
     }
 
+    // The number goes to the next file, unless another started meanwhile: this file's only reader is done, so it writes into
+    // no other, and the first file a job keeps is file 1 to the person reading the report.
+    private const string Abandon =
+        """
+        WITH gone AS (DELETE FROM job.remittance_file WHERE job_id = @job AND file = @file RETURNING file)
+        UPDATE job.job SET remittance_files_started = remittance_files_started - 1
+        WHERE id = @job AND remittance_files_started = @file AND EXISTS (SELECT FROM gone)
+        """;
+
     /// <summary>Removes a file whose reading stopped or was refused, with its claims.</summary>
     public static async Task AbandonFileAsync(NpgsqlConnection connection, Guid job, int file) =>
-        await connection.ExecuteAsync("DELETE FROM job.remittance_file WHERE job_id = @job AND file = @file", new { job, file });
+        await connection.ExecuteAsync(Abandon, new { job, file });
 
     /// <summary>Queues the owner's reconciliation again with a new publication cutoff, or none; false when it has none.</summary>
     public static async Task<bool> RequeueAsync(NpgsqlConnection connection, Guid job, string owner, DateOnly? publishedAsOf, DateTimeOffset now)

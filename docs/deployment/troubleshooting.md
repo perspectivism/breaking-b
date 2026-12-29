@@ -40,6 +40,7 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 | --- | --- |
 | The hostname does not resolve | Add the address record that the summary names, or give `--dns-zone` to let the cluster publish it. |
 | The browser reports a certificate error | Import a certificate for the hostname into the Key Vault as `breaking-b` ([ADR 0031](../adr/0031-gateway-certificate.md)); the gateway picks it up within minutes. |
+| On Azure, the certificate and the address record are in place and nothing answers | [Reach the cluster](../runbooks/README.md#reaching-the-cluster), then `kubectl describe gateway breaking-b -n breaking-b` and `kubectl get secretproviderclass,secret,pods -n breaking-b`. Azure copies the certificate into the secret `kv-gw-cert-breaking-b-https` through a pod of that name; without the secret, HTTPS never starts, and that pod's events (`kubectl describe pod`) say why. `AADSTS700211` there means the service account `breaking-b-certificate` lacks its Workload ID label ([Microsoft's guide](https://learn.microsoft.com/troubleshoot/azure/azure-kubernetes/extensions/application-routing-gateway-api-dns-tls)). |
 | The certificate is about to expire | See the [certificate runbook](../runbooks/certificate.md). |
 
 ## Flux
@@ -67,6 +68,7 @@ az k8s-configuration flux show -g rg-breaking-b -c <cluster name> -t managedClus
 | --- | --- |
 | No prices for any date after deployment | The first data load is still running; watch the **Status** page. |
 | A dataset is held | See the [release held runbook](../runbooks/release-held.md). |
+| A release says its file could not be saved | The volume for downloaded files is full, or Breaking B may not write to it. Make room; the next check tries again. |
 | Data is out of date | See the [data stale runbook](../runbooks/data-stale.md). |
 
 ## Related

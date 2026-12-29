@@ -13,7 +13,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 ## Local setup
 
-`scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token.
+`scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token, and it turns off the access keys of a resource it creates; for one you already had, it says when keys are still on and how to turn them off.
 
 **Needs:** the Azure command-line interface (CLI) signed in as an account that can create resources and assign roles (Owner, or Contributor with User Access Administrator), `jq`, Docker Compose for the check, and a second account or service principal for the instance to use: the **runtime identity**.
 

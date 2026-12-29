@@ -539,11 +539,19 @@ public static class ApiEndpoints
         {
             return e.Starting ? Problems.Starting(context.HttpContext, e.Message) : Problems.Unavailable(context.HttpContext, e.Message);
         }
-        catch (Npgsql.NpgsqlException)
+        catch (Npgsql.NpgsqlException e) when (Passing(e))
         {
             return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
         }
     }
+
+    /// <summary>
+    /// Whether the same request can work later: no connection, no answer in time, or a server that is stopping, starting or
+    /// out of room (PostgreSQL's error classes 08, 53 and 57P). Any other error is a fault to look at, so it is logged.
+    /// </summary>
+    internal static bool Passing(Npgsql.NpgsqlException e) =>
+        e is not Npgsql.PostgresException { SqlState: var state } || e.IsTransient
+            || state.StartsWith("08", StringComparison.Ordinal) || state.StartsWith("53", StringComparison.Ordinal) || state.StartsWith("57P", StringComparison.Ordinal);
 
     /// <summary>
     /// Reads each <c>web_lookup</c> supplied rate's amount and qualifiers from the caller's finding records before the

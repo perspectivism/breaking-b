@@ -3,9 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using AngleSharp.Dom;
-using AngleSharp.Html.Parser;
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace BreakingB.Ai;
 
@@ -17,7 +14,7 @@ public enum FetchFailure
     /// <summary>The site's robots.txt asks not to fetch the page.</summary>
     Blocked,
 
-    /// <summary>Larger than <see cref="PageFetcher.MostBytes"/>.</summary>
+    /// <summary>Larger than <see cref="PageFetcher.MostBytes"/>, or past a limit of <see cref="PageReader"/>.</summary>
     TooLarge,
 
     /// <summary>Not a web page, plain text or PDF, or not readable as one.</summary>
@@ -43,7 +40,7 @@ public sealed record FetchedPage(Uri Address, string ContentType, string Text, s
 /// Fetches pages anywhere on the public web for web lookup, with the server-side request forgery (SSRF) protections of
 /// SEC-06: HTTPS on the standard port only; every address the host resolves to must be public, and the connection goes
 /// to the address that was checked, so a second resolution cannot swap in an internal one; every redirect is checked
-/// again; size and time are limited; and a site's robots.txt is respected. Page text is untrusted data (SEC-02).
+/// again; size, time and the work of reading are limited; and a site's robots.txt is respected. Page text is untrusted data (SEC-02).
 /// </summary>
 public sealed class PageFetcher(HttpClient client, TimeProvider time)
 {
@@ -57,6 +54,10 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
     public const string RobotName = "breakingb";
 
     private static readonly TimeSpan RobotsKept = TimeSpan.FromHours(24);
+    private const int MostRobots = 1000;
+
+    // One page is read at a time, so that pages at their limits never add up.
+    private static readonly SemaphoreSlim Reading = new(1, 1);
     private readonly ConcurrentDictionary<string, (Robots Rules, DateTimeOffset Until)> _robots = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The production client: no proxy, no automatic redirects, and connections only to public addresses.</summary>
@@ -105,7 +106,7 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             var bytes = await ReadAsync(response, limit.Token);
             // The address as it is shown and stored: no default port, whatever form the request was built in.
             var final = new Uri(response.RequestMessage!.RequestUri!.AbsoluteUri);
-            var (text, links) = Read(type, bytes, final);
+            var (text, links) = await ReadOneAsync(type, bytes, final, limit.Token);
             return new FetchedPage(final, type, text, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length, time.GetUtcNow(), links)
             {
                 Markup = type is "text/html" or "application/xhtml+xml" ? System.Text.Encoding.UTF8.GetString(bytes) : null,
@@ -246,19 +247,24 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         return length <= MostBytes ? buffer[..length] : throw new FetchException(FetchFailure.TooLarge, "The page is too large to check.");
     }
 
-    private static (string Text, IReadOnlyList<Uri> Links) Read(string type, byte[] bytes, Uri address)
+    private static async Task<(string Text, IReadOnlyList<Uri> Links)> ReadOneAsync(string type, byte[] bytes, Uri address, CancellationToken cancellationToken)
+    {
+        await Reading.WaitAsync(cancellationToken);
+        try
+        {
+            return Read(type, bytes, address, cancellationToken);
+        }
+        finally
+        {
+            Reading.Release();
+        }
+    }
+
+    private static (string Text, IReadOnlyList<Uri> Links) Read(string type, byte[] bytes, Uri address, CancellationToken cancellationToken)
     {
         if (type == "application/pdf")
         {
-            try
-            {
-                using var pdf = PdfDocument.Open(bytes);
-                return (Lines(string.Join('\n', pdf.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)))), []);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                throw new FetchException(FetchFailure.WrongContent, "The PDF could not be read.");
-            }
+            return (Lines(PageReader.Pdf(bytes, cancellationToken)), []);
         }
 
         var text = System.Text.Encoding.UTF8.GetString(bytes);
@@ -268,7 +274,7 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             return (Lines(text), []);
         }
 
-        var document = new HtmlParser().ParseDocument(text);
+        var document = PageReader.Html(text);
         var links = document.QuerySelectorAll("a[href]")
             .Select(a => Uri.TryCreate(address, a.GetAttribute("href"), out var link) ? link : null)
             .Where(link => link is not null && link.Scheme == Uri.UriSchemeHttps)
@@ -408,6 +414,11 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         catch (FetchException e) when (e.Failure is FetchFailure.TooLarge or FetchFailure.Unavailable)
         {
             rules = Robots.None;
+        }
+
+        if (_robots.Count >= MostRobots)
+        {
+            _robots.Clear();
         }
 
         _robots[key] = (rules, time.GetUtcNow() + RobotsKept);

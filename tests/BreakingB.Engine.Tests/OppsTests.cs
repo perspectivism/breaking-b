@@ -142,7 +142,7 @@ public sealed class OppsTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PN", "PO", "PT" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "ET", "GY", "GZ", "KX", "PN", "PO", "PT" }.Select(m => Code(m))))),
         Opps = Dataset("opps", Release(new OppsRelease(Rows.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
         OppsApc = Dataset("opps-apc", Release(AllGroups().ToFrozenDictionary())),
         OppsRule = Dataset("opps-rule", Release(new OppsRule(
@@ -704,7 +704,7 @@ public sealed class OppsTests
     [Trait("Rule", "opps.modifiers")]
     public void Other_modifiers_are_partly_checked()
     {
-        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Procedure, modifiers: "KX")).Checks, c => c.Rule == "opps.modifiers").Status);
+        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Procedure, modifiers: "ET")).Checks, c => c.Rule == "opps.modifiers").Status);
     }
 
     // PS-04: the OPPS pays only in the outpatient hospital setting, so a code only it lists asks for that setting.

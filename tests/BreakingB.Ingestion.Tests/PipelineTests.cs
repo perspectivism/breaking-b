@@ -50,6 +50,27 @@ public sealed class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task A_full_disk_is_named_and_the_next_check_loads_what_it_kept_out()
+    {
+        using (_bench.FillDisk())
+        {
+            await Assert.ThrowsAnyAsync<Exception>(_bench.CheckAsync);
+        }
+
+        Assert.Empty(await _bench.InUseAsync());
+        const string Why = "Its file could not be saved: the disk is full, or Breaking B may not write to it. Make room or fix the folder's permissions. Breaking B tries again at the next check.";
+        // Each names its price list, as another's release may have the same name.
+        Assert.Equal(
+            [$"Ambulance fee schedule, {Cy2026}, is held: {Why}", $"Ambulance fee schedule, {Cy2027}, is held: {Why}"],
+            (await _bench.NoticesAsync()).Order(StringComparer.Ordinal));
+
+        await _bench.CheckAsync();
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
     [Trait("Req", "ING-08")]
     [Trait("Req", "ING-22")]
     public async Task Last_year_loads_after_every_dataset_has_this_years()

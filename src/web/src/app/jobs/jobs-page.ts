@@ -134,33 +134,37 @@ const tooLarge = 'Upload at most 100 MB; split a larger file into several jobs.'
       @if (list.length === 0) {
         <p class="hint">No jobs yet.</p>
       } @else {
-        <div class="scroll" tabindex="0" role="region" aria-label="Your jobs">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Added</th>
-                <th scope="col">Type</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="amount">Claims</th>
-                <th scope="col" class="amount">Lines</th>
-                <th scope="col">Expires</th>
+        <div class="scroll cards" tabindex="0" role="region" aria-label="Your jobs">
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Added</th>
+                <th role="columnheader" scope="col">Type</th>
+                <th role="columnheader" scope="col">Status</th>
+                <th role="columnheader" scope="col" class="amount">Claims</th>
+                <th role="columnheader" scope="col" class="amount">Lines</th>
+                <th role="columnheader" scope="col">Expires</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               @for (job of list; track job.id) {
-                <tr>
-                  <th scope="row">
+                <tr role="row">
+                  <th role="rowheader" scope="row" data-label="Added">
                     <a [routerLink]="['/jobs', job.id]">{{ when(job.createdAt) }}</a>
                   </th>
-                  <td>{{ jobName(job) }}</td>
-                  <td>
+                  <td role="cell" data-label="Type">{{ jobName(job) }}</td>
+                  <td role="cell" data-label="Status">
                     <app-status [kind]="stateKind(job.state)">{{
                       stateName(job.state)
                     }}</app-status>
                   </td>
-                  <td class="amount">{{ job.progress.claimsRead }}</td>
-                  <td class="amount">{{ job.progress.linesRead }}</td>
-                  <td>{{ when(job.expiresAt) }}</td>
+                  <td role="cell" class="amount" data-label="Claims">
+                    {{ job.progress.claimsRead }}
+                  </td>
+                  <td role="cell" class="amount" data-label="Lines">
+                    {{ job.progress.linesRead }}
+                  </td>
+                  <td role="cell" data-label="Expires">{{ when(job.expiresAt) }}</td>
                 </tr>
               }
             </tbody>

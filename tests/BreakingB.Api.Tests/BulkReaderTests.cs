@@ -1003,6 +1003,48 @@ public sealed class BulkReaderTests
         Assert.Equal("row 4", Assert.IsType<ReadClaim>(items[1]).Position);
     }
 
+    // Nothing says that two rows with no claim number are one claim's, and one claim's lines change each other's amounts.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task CSV_rows_with_no_claim_number_are_each_a_claim_of_their_own()
+    {
+        var items = await ReadCsvAsync($"claim,code,date\nA1,{TestWorld.Drug},2026-05-01\n,{TestWorld.Drug},2026-05-01\n,{TestWorld.Drug},2026-05-01\nA2,{TestWorld.Drug},2026-05-01\nA2,{TestWorld.Drug},2026-05-01\n");
+        Assert.Equal(["row 2", "row 3", "row 4", "rows 5 to 6"], items.Cast<ReadClaim>().Select(c => c.Position));
+        Assert.Equal(["A1", null, null, "A2"], items.Cast<ReadClaim>().Select(c => c.ControlNumber));
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [Trait("Req", "EDI-07")]
+    public async Task A_CSV_file_is_read_with_any_line_ends_however_long_it_is(string end)
+    {
+        var most = UploadLimits.Standard.MostSegmentCharacters;
+        var row = $"{TestWorld.Drug},2026-05-01{end}";
+        var rows = (2 * most / row.Length) + 1;
+        Assert.Equal(rows, (await ReadCsvAsync($"code,date{end}{string.Concat(Enumerable.Repeat(row, rows))}")).Count);
+
+        // The row too long is named by its number, each line break counted once.
+        var error = await Assert.ThrowsAsync<UploadRejectedException>(() => ReadCsvAsync($"code,date{end}{row}{new string('x', most + 1)}{end}"));
+        Assert.Equal($"Row 3 is longer than {most:N0} characters.", error.Message);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-02")]
+    public async Task A_malformed_CSV_date_says_how_to_write_one()
+    {
+        var items = await ReadCsvAsync($"code,date\n{TestWorld.Drug},May 1\n");
+        Assert.Equal("Row 2 has a malformed date of service. Write it as 2026-11-03 or 11/3/2026.", Assert.IsType<SkippedClaim>(Assert.Single(items)).Reason);
+    }
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("  \n\n")]
+    [Trait("Req", "EDI-07")]
+    public async Task Blank_lines_before_an_837_files_header_are_passed_over(string before) =>
+        Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(before + Synthetic837.File(Synthetic837.OneDrugClaim()))));
+
     // A skipped 837 claim keeps its control number for matching remittances (RCN-02, ADR 0009), cut to 38 characters as a
     // priced claim's is, so the two compare equal and the stored value fits its column.
     [Fact]

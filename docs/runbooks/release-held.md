@@ -17,7 +17,7 @@ The release is waiting for a person, or for something to change. Nothing from it
 | Reason | Do |
 | --- | --- |
 | `approval` | Review and **Approve**, or **Reject** |
-| `error` | **Retry**; if it fails again, see [Ingestion failing](ingestion-failing.md) |
+| `error` | If the detail says the file could not be saved, make room on the volume for downloaded files. **Retry**; if it fails again, see [Ingestion failing](ingestion-failing.md) |
 | `file` | **Retry**, or supply the file on **Releases** |
 | `layout` | Apply a mapping pack, edit the definition on **Sources**, or ask Foundry for a proposal ([when CMS changes something](../data-pipeline.md#when-cms-changes-something)) |
 | `license` | An Admin reads and accepts the license text on **CPT content** |

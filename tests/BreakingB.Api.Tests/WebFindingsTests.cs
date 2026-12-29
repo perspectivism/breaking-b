@@ -1,4 +1,5 @@
 using BreakingB.Ai;
+using BreakingB.Pricing.Contract;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -458,6 +459,37 @@ public sealed class WebFindingsTests
         Assert.True(data.AmountsKnown("The page lists $123.45.", ["G1"]));
         Assert.False(data.AmountsKnown("Medicare pays $123.45.", ["S1"]));
         Assert.False(data.AmountsKnown("Medicare pays 123.45 dollars.", ["S1"]));
+        Assert.True(data.AmountsKnown("The page lists 123.45 per unit.", ["G1"]));
+        Assert.False(data.AmountsKnown("Medicare pays 123.45.", ["S1"]));
+    }
+
+    // SYNTHETIC amounts. Models often write an amount as plain digits, above all when they show arithmetic they were told not to do.
+    [Theory]
+    [Trait("Req", "AI-07")]
+    [InlineData("Medicare pays 93.47 for this line.", false)]
+    [InlineData("The allowed amount is 412.37, and 80 percent of it is 329.90.", false)]
+    [InlineData("The payment is 1,204.10 after the 2 percent reduction.", false)]
+    [InlineData("The patient owes 25 for this visit.", false)]
+    [InlineData("80.00 times 1.05 is 84.00.", false)]
+    [InlineData("80.00 times 1.02 is 81.60.", true)]
+    [InlineData("The fee is 81.60 after an adjustment of 1.02.", true)]
+    [InlineData("The allowed amount is 80.00, and Medicare pays 80 percent of it.", true)]
+    [InlineData("The fee is raised by 2.0 percent.", true)]
+    [InlineData("The payment for 2 units uses the rate for 2027.", true)]
+    [InlineData("See section 20.2 of the manual and 42 CFR 414.22.", true)]
+    [InlineData("The amount for line 1 is not available.", true)]
+    [InlineData("The manual gives 0.85 as the share.", true, "P1")]
+    [InlineData("The manual gives 0.85 as the share.", false, "S1")]
+    [InlineData("Medicare pays 0.85.", false, "P1")]
+    public void An_amount_without_a_currency_sign_must_be_one_of_the_calculations_own(string sentence, bool known, string cited = "S1")
+    {
+        var data = new Questions.Data();
+        data.AddResult(
+            new PricingOutcome([], new UnpricedBody { Reason = "synthetic", Detail = "80.00 × 1.02 = 81.60, a rise of 0.02", AvailablePricingDates = [], Amounts = new Dictionary<string, string?>(), NextSteps = [] }, null),
+            null);
+        data.AddPassages([new Passage(Guid.NewGuid(), 1, "Synthetic manual", null, null, 1, 1, "https://www.example.org/manual", "The share is 0.85 of the fee.", false)]);
+
+        Assert.Equal(known, data.AmountsKnown(sentence, [cited]));
     }
 
     [Fact]

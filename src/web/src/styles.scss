@@ -659,6 +659,11 @@ ul.tabs {
   }
 
   // What a line's code is: a row of its own under the line, so it takes no width from the columns.
+  // However long the reason beside both is, the code's row stays as high as its own text, and what it is right under it.
+  .results .described {
+    height: 1px;
+  }
+
   .results .described > :not([rowspan]) {
     padding-block-end: 0;
     border-block-end: 0;

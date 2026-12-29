@@ -57,6 +57,11 @@ param zoneRedundant bool = false
 param defender bool = false
 @description('Database audit logs of schema and role changes (SEC-15).')
 param auditLogs bool = false
+@description('The disk the database server has now, in GiB, read by deploy.sh; 0 for a new one. It grows by itself, and Azure cannot make it smaller (https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-limits, retrieved 2026-12-29), so an update never asks for less.')
+param databaseStorageGiB int = 0
+
+@description('When AKS upgrades Kubernetes patches and node images: a day and a time in UTC, such as Sunday-07:00, for four hours.')
+param updateWindow string = 'Sunday-07:00'
 
 param aiEnabled bool = false
 @description('Each role\'s model deployment, from deploy.sh\'s preflight: role, deployment, format, model, version, sku, capacity.')
@@ -156,6 +161,8 @@ module cluster 'modules/cluster.bicep' = {
     vnetName: network.outputs.vnetName
     nodeSubnetName: network.outputs.nodeSubnetName
     authorizedIpRanges: apiServerAllowedCidrs
+    updateDay: split(updateWindow, '-')[0]
+    updateTime: split(updateWindow, '-')[1]
   }
 }
 
@@ -181,7 +188,7 @@ module database 'modules/database.bicep' = {
     tags: tags
     skuName: preset.dbSku
     skuTier: preset.dbTier
-    storageGiB: preset.dbGiB
+    storageGiB: max(preset.dbGiB, databaseStorageGiB)
     zoneRedundant: zoneRedundant && size != 'small'
     subnetId: network.outputs.databaseSubnetId
     privateDnsZoneId: network.outputs.databaseZoneId

@@ -20,31 +20,31 @@ In US dollars, East US 2, pay as you go, 730 hours, with nodes at their starting
 | --- | --- | --- | --- |
 | Azure Kubernetes Service (AKS) control plane | 0 (see below) | 73 | 73 |
 | Nodes | 314 | 502 | 753 |
-| Node disks, 128 GiB each | 29 | 38 | 58 |
+| Node disks, 128 GiB each | 54 | 72 | 108 |
 | PostgreSQL server | 50 | 130 | 260 |
 | PostgreSQL storage | 4 | 7 | 15 |
-| Load balancer and address | 22 | 22 | 22 |
-| **Total** | **about 420** | **about 770** | **about 1,180** |
+| Load balancer and two addresses | 26 | 26 | 26 |
+| **Total** | **about 450** | **about 810** | **about 1,230** |
 
-Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
+Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Each has the disk AKS gives a node of its size by default, a [128 GiB Premium SSD](https://learn.microsoft.com/azure/aks/concepts-storage#default-os-disk-sizing-in-aks). The two addresses are the web app's and the one the cluster calls out from. The database's disk grows when it fills, and its cost with it. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
 
 **Uncertain:** Microsoft's documentation says the [Free tier has no cluster management charge](https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers), but its price list has, since October 2026, a meter named `FreeTierInfrastructureCost` at $0.05 an hour. If it applies, Small costs about $37 more. To be checked on a real bill in P5.
 
 ## Unit prices
 
-From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, for East US 2. The load balancer is the lower of the prices listed across regions.
+From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, the disk 2026-12-29, for East US 2. The load balancer is the lower of the prices listed across regions.
 
 | Meter                           | Price                       |
 | ------------------------------- | --------------------------- |
 | D2as v5 node, Linux             | $0.086 an hour              |
 | D4as v5 node, Linux             | $0.172 an hour              |
 | AKS Standard tier               | $0.10 an hour               |
-| Standard SSD E10 disk           | $9.60 a month               |
+| Premium SSD P10 disk, LRS       | $17.92 a month              |
 | PostgreSQL B2s                  | $0.068 an hour              |
 | PostgreSQL Dds v5, 2 and 4 vCPU | $0.178 and $0.356 an hour   |
 | PostgreSQL storage              | $0.115 per GB a month       |
 | Load balancer, first rules      | $0.025 an hour              |
-| Public address                  | $0.005 an hour              |
+| Public address, each            | $0.005 an hour              |
 | Blob storage, hot               | about $0.018 per GB a month |
 
 ## Not included

@@ -25,7 +25,7 @@ public sealed class VaccineAdministrationTests
     private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            [Code(Influenza), Code(Pneumococcal), Code(HepatitisB), Code(Home), Code(Visit), Code(Vaccine, pricing: "51"), Code(Flu, pricing: "54")], new[] { "KX" }.Select(m => Code(m))))),
+            [Code(Influenza), Code(Pneumococcal), Code(HepatitisB), Code(Home), Code(Visit), Code(Vaccine, pricing: "51"), Code(Flu, pricing: "54")], new[] { "ET", "GY", "GZ", "KX" }.Select(m => Code(m))))),
         CovidVaccineAdministration = Dataset("covid-vaccine-administration", Release(Rates((Covid, 47.50m)))),
         Places = Dataset("zip-locality", Release(new Places(
             [
@@ -213,7 +213,7 @@ public sealed class VaccineAdministrationTests
     public void Modifiers_are_reported_not_evaluated()
     {
         Assert.Equal(CheckStatus.Checked, Modifiers(Given(Influenza)));
-        Assert.Equal(CheckStatus.PartiallyChecked, Modifiers(Given(Influenza) with { Modifiers = ["KX"] }));
+        Assert.Equal(CheckStatus.PartiallyChecked, Modifiers(Given(Influenza) with { Modifiers = ["ET"] }));
 
         static CheckStatus Modifiers(LineRequest line) => Assert.Single(Estimate(line).Checks, c => c.Rule == "vaccine-administration.modifiers").Status;
     }

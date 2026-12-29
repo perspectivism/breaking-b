@@ -35,6 +35,7 @@ import {
   chargeReviewName,
   type Choice,
   asksCcn as hasCcn,
+  ccnOf,
   choices,
   claimWorksheet,
   countOf,
@@ -157,8 +158,11 @@ export class JobPage implements OnInit {
     /** Whether its lines have a hospital's CCN to confirm. */
     asksCcn: boolean;
   } | null>(null);
-  /** Whether any claim shown has a hospital's CCN to confirm. */
-  protected readonly ccnsFound = computed(() => this.flagged().some(hasCcn));
+  /** Whether the hospitals' claims shown have any CCN to confirm, or only ones to enter; null without such a claim. */
+  protected readonly ccns = computed(() => {
+    const hospital = this.flagged().filter(hasCcn);
+    return hospital.length === 0 ? null : hospital.some((c) => ccnOf(c) !== '') ? 'found' : 'none';
+  });
   /** Whether the open claim's fields hold anything not saved. */
   private readonly typed = signal(false);
   private asOpened = '';

@@ -38,7 +38,7 @@ public sealed class LabTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere), Code(Travel, pricing: "22"), Code(FlatTravel, pricing: "22"), Code(RedCells)], new[] { "QW", "KX" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere), Code(Travel, pricing: "22"), Code(FlatTravel, pricing: "22"), Code(RedCells)], new[] { "QW", "ET", "GY", "GZ", "KX" }.Select(m => Code(m))))),
         Lab = Dataset("clinical-lab", Release(Lab)),
         Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source), .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name == Engine.Policy.LabMileageRate)]),
     }.WithEmptyEdits();
@@ -113,7 +113,8 @@ public sealed class LabTests
     [Trait("Req", "ENG-07")]
     [Trait("Rule", "clinical-lab.modifiers")]
     [InlineData("QW", CheckStatus.Checked)]
-    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    [InlineData("ET", CheckStatus.PartiallyChecked)]
+    [InlineData("KX", CheckStatus.Checked)]
     public void Modifiers_other_than_qw_are_not_read(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Assert.Single(Estimate(Ordered(Waivable, modifier)).Checks, c => c.Rule == "clinical-lab.modifiers").Status);
 

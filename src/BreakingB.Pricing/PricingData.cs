@@ -30,9 +30,9 @@ public static class PricingData
     {
         var first = await connection.ExecuteScalarAsync<DateOnly?>(
             "SELECT min(coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date)) FROM release.release WHERE status = 'published'");
-        var leftOut = await connection.QueryAsync<(string Title, string Name, DateOnly FirstObserved, DateOnly From, DateOnly Until)>(
+        var leftOut = await connection.QueryAsync<(string Dataset, string Title, string Name, DateOnly FirstObserved, DateOnly From, DateOnly Until)>(
             """
-            SELECT d.title, r.name, (r.first_observed_at AT TIME ZONE 'UTC')::date, lower(r.service_dates), upper(r.service_dates)
+            SELECT d.id, d.title, r.name, (r.first_observed_at AT TIME ZONE 'UTC')::date, lower(r.service_dates), upper(r.service_dates)
             FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
             WHERE r.status = 'published' AND r.publisher_date IS NULL AND (r.first_observed_at AT TIME ZONE 'UTC')::date > @cutoff
             ORDER BY d.title, r.id
@@ -42,7 +42,7 @@ public static class PricingData
             cutoff,
             releases.Key,
             first > cutoff ? first : null,
-            [.. leftOut.Select(l => new LeftOutRelease($"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))]);
+            [.. leftOut.Select(l => new LeftOutRelease(l.Dataset, $"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))]);
     }
 
     /// <summary>The payment modifiers and code lists an Admin confirmed, by role, and the roles where they differ from CMS's (ADR 0021).</summary>

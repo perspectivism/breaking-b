@@ -137,6 +137,19 @@ internal sealed class Evaluation
     {
         var evaluation = new Evaluation(systems, request, data, options, day);
 
+        foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts))
+        {
+            if (CoverageModifiers.Denial(draft.System, draft.Line.Line) is { } denial)
+            {
+                draft.Deny(denial.Reason, denial.Owes);
+            }
+
+            if (OtherState(draft) is { } other)
+            {
+                draft.Label(other);
+            }
+        }
+
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
         CodingEdits.Apply(evaluation.Lines, data, request);
         var refused = evaluation.Refused();
@@ -151,6 +164,14 @@ internal sealed class Evaluation
 
         return evaluation;
     }
+
+    // Medicare prices by the ZIP code (chapter 1, 10.1.1), so a state entered beside it changes nothing: said where CMS
+    // lists the ZIP code in another state and the amount depends on the place (GEO-04).
+    private static Reason? OtherState(Draft draft) =>
+        draft.Geography == Geography.Local && draft.Line is { Line: { Zip: { } zip, State: { } entered, Cbsa: null, Ccn: null } line } context
+            && context.Data.Places.On(context.Day)?.Data.FindByFiveDigits(zip[..5]) is { } place && place.State != entered
+            ? new Reason(ReasonCodes.ZipStateDiffers, ("zip", zip[..5]), ("found", place.State), ("entered", entered), ("field", "zip"))
+            : null;
 
     /// <summary>Whether a code or modifier of the line is known not to be valid on a day; null when all are.</summary>
     /// <remarks>
@@ -355,6 +376,12 @@ internal sealed class Evaluation
         {
             foreach (var draft in drafts)
             {
+                if (adjustment.StandsAlone(draft.Line))
+                {
+                    draft.Check(adjustment.Rule, CheckStatus.Checked);
+                    continue;
+                }
+
                 draft.Incomplete(reason);
                 draft.Check(adjustment.Rule, CheckStatus.Skipped, reason, Draft.AfterFee);
             }

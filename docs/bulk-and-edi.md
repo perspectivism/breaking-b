@@ -50,7 +50,7 @@ Over the Representational State Transfer (REST) application programming interfac
 
 ## CSV files
 
-One row per service line, with the column names in the first row. Rows with the same claim are priced together, as one encounter, and numbered in row order; without a claim column, each row is its own claim. A claim's rows must be next to each other. Columns are matched by name, ignoring case, punctuation and extra spaces; every other column is ignored and never kept. Values follow the worksheet's rules (code, modifiers, units, charge, ZIP code and state); a claim with a value outside them is skipped with its row and the rule.
+One row per service line, with the column names in the first row. Rows with the same claim are priced together, as one encounter, and numbered in row order; without a claim column, or with none in the row, each row is its own claim. A claim's rows must be next to each other. Columns are matched by name, ignoring case, punctuation and extra spaces; every other column is ignored and never kept. Values follow the worksheet's rules (code, modifiers, units, charge, ZIP code and state); a claim with a value outside them is skipped with its row and the rule.
 
 | Input | Column names |
 | --- | --- |
@@ -65,7 +65,7 @@ One row per service line, with the column names in the first row. Rows with the 
 
 A charge or a number of units can have thousands separators where they belong, as in `$1,090.00` (in quotation marks, as any value with a comma); a comma anywhere else, as in `12,50`, skips the claim, since the amount meant is not certain.
 
-Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column is the ZIP code that prices the line, as in the worksheet.
+Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column is the ZIP code that prices the line, as in the worksheet. When it is in another state than the state column's, the estimate is for the ZIP code and its reason says so (`zip_state_differs`). Rows may end as Windows, Linux or older Mac programs end them.
 
 **Spreadsheets.** A spreadsheet app that opens a CSV file directly may drop a ZIP code's leading zero or read a code as a number. Import a downloaded CSV instead, with the code, modifier and ZIP code columns set to text. The JavaScript Object Notation (JSON) downloads keep codes, modifiers and ZIP codes as strings.
 
@@ -349,7 +349,9 @@ When claim-level adjustments or uninterpreted adjustments reduce the payment, th
 
 **Provider-level adjustments** (`PLB`) and each transaction's total payment are shown in the summary, as reported, and never allocated to claims. A positive adjustment lowers the payment and a negative one raises it ([Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), retrieved 2026-12-26).
 
-**Publication cutoff.** **Compare with the rates of an earlier day** reruns the comparison with the releases CMS had published by a date ([as published on a date](pricing-explanations.md#as-published-on-a-date)), instead of the data the job was priced with. The report labels it a publication cutoff: an effective date, a publication date and the date a contractor put a release in place can differ, so these are not necessarily the rates the contractor used.
+**File numbers.** The report numbers the 835 files in the order they were kept; a refused file takes no number.
+
+**Publication cutoff.** **Compare with the rates of an earlier day** reruns the comparison with the releases CMS had published by a date ([as published on a date](pricing-explanations.md#as-published-on-a-date)), instead of the data the job was priced with. The report labels it a publication cutoff: an effective date, a publication date and the date a contractor put a release in place can differ, so these are not necessarily the rates the contractor used. A line whose rates have no publication date, and were first seen after the day, is not compared and says so (`observed_after_cutoff`): on a new installation, that is any day before its first load.
 
 **Totals.** The report opens with the share of compared lines that match; how much less, and how much more, Medicare paid than estimated, never netted, since each is worked on its own ([ADR 0069](adr/0069-reconciliation-totals.md)); the denied lines, with what was billed and what the estimates would have allowed; and the lines not compared, by status, with remittance claims that could not be read counted as claims, apart. A line with several estimates counts its difference from the closest one. Provider-level adjustments are in no total.
 

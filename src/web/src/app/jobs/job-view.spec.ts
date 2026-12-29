@@ -102,6 +102,7 @@ describe('job view', () => {
         },
         patientResponsibility: { status: 'available', value: '2.00', beforeEdits: [] },
       },
+      attention: [],
     } as unknown as Schemas['EstimateBody'];
     const line = {
       claim: 1,
@@ -233,6 +234,35 @@ describe('job view', () => {
       'No rate for this date.',
       'Not covered. Rule x.units: Not checked: units. Load 2026.',
     ]);
+  });
+
+  it("says with the line's reason that its state is not its ZIP code's, and not twice [BULK-11]", () => {
+    // Synthetic texts: only where each goes matters here.
+    const line = {
+      claim: 1,
+      line: 1,
+      input: { code: 'E0100', modifiers: ['NU'] },
+      status: 'priced',
+      requested: {
+        dateBasis: { date: '2026-05-01' },
+        estimates: [
+          {
+            setting: null,
+            qpStatus: null,
+            paymentSystem: 'dmepos',
+            facts: { chargeReview: { status: 'withinRange', reason: { text: '' } } },
+            amounts: {},
+            attention: [
+              { reason: 'zip_state_differs', text: 'The ZIP code is elsewhere.' },
+              { reason: 'other', text: 'Something else.' },
+            ],
+          },
+        ],
+        attention: [],
+      },
+    } as unknown as Schemas['JobLineResult'];
+    const row = resultRow(line, (rule) => rule);
+    expect([row.reason, row.attention]).toEqual(['The ZIP code is elsewhere.', 'Something else.']);
   });
 
   it('shows the non-facility, not-qualifying estimate of a line that has several [BULK-11]', () => {

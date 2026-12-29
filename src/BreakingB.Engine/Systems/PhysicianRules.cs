@@ -71,14 +71,40 @@ internal static class PhysicianLines
     public static TraceValue? Percent(LineContext line, string parameter, string name) =>
         line.Data.Policy.Find(parameter, line.Day) is { } found ? new TraceValue(name, found.Value, new PolicySource(found), ValueFormat.Percent) : null;
 
+    /// <summary>The row of a whole service's technical component: its TC row (indicator 1), or its technical-only code's (indicator 4).</summary>
+    public static PhysicianRate? Technical(PhysicianRelease release, string code, PhysicianRate whole) => whole.Pctc switch
+    {
+        "1" => release.Find(code, PhysicianSystem.TechnicalComponent),
+        "4" => release.TechnicalOnly(code)?.Rate,
+        _ => null,
+    };
+
+    /// <summary>The amount of the technical component of one unit of a line billed whole, from the component's own row.</summary>
+    public static TraceValue TechnicalUnit(Draft draft, Served<PhysicianRelease> served, PhysicianRate row, TraceValue factor)
+    {
+        var line = draft.Line;
+        return PhysicianSystem.Amount(
+            line,
+            draft,
+            PhysicianSystem.Rvu(line, served, row, "Technical component work RVU", row.Work, "work"),
+            draft.Setting == PhysicianSystem.Facility
+                ? PhysicianSystem.Rvu(line, served, row, "Technical component facility practice expense RVU", row.PeFacility, "pe_facility")
+                : PhysicianSystem.Rvu(line, served, row, "Technical component non-facility practice expense RVU", row.PeNonfacility, "pe_nonfacility"),
+            PhysicianSystem.Rvu(line, served, row, "Technical component malpractice RVU", row.Malpractice, "malpractice"),
+            factor,
+            "Technical component for one unit",
+            []);
+    }
+
     public static Reason NoParameter(LineContext line, string name) => new(ReasonCodes.NoDataForDate, ("source", name), ("date", Reason.Day(line.Day)));
 
     public static TraceValue Count(string name, decimal value, ValueSource source) => new(name, value, source, ValueFormat.Number);
 }
 
 /// <summary>
-/// Status T: an injection is paid only when the same provider bills no other service payable under the fee schedule that
-/// day (RVU file layout, attachment A). Another injection does not count as such a service here.
+/// Status T: injections, and a few other services such as glaucoma screening, are paid only when the same provider bills no
+/// other service payable under the fee schedule that day (RVU file layout, attachment A). Another one with status T does not
+/// count as such a service here.
 /// </summary>
 internal sealed class InjectionRule(int position) : Adjustment
 {
@@ -96,7 +122,7 @@ internal sealed class InjectionRule(int position) : Adjustment
         foreach (var draft in linked)
         {
             draft.Trace.Add(Rule, "Estimated Medicare payment", Operation.Take, [new TraceValue("With another fee schedule service that day", 0, new StatedByRule(Rule))]);
-            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", "status T, an injection bundled into the other fee schedule services that day")));
+            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", "status T, paid only when the same provider bills no other fee schedule service that day")));
         }
     }
 
@@ -104,6 +130,89 @@ internal sealed class InjectionRule(int position) : Adjustment
 
     private static bool Others(LineContext line, IReadOnlyList<LineContext> encounter) =>
         encounter.Any(o => o.Line.Id != line.Line.Id && o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line) && PhysicianSystem.RateOf(o)?.Status is "A" or "C" or "R");
+}
+
+/// <summary>
+/// Imaging on older equipment: the technical component is 15 percent less for a CT scan (CT), 20 percent less for an X-ray
+/// on film (FX) and 10 percent less for one by computed radiography (FY), billed alone or as part of the whole service
+/// (Claims Processing Manual, chapter 13, 20.2.4 to 20.2.6). It comes before every other adjustment (section 1848(b)(9) of
+/// the Act, quoted in 20.2.6). The modifier says what the image is, so the code is not checked against a list.
+/// </summary>
+internal sealed class OlderImagingRule(int position) : Adjustment
+{
+    private static readonly (string Modifier, string Parameter, string Name)[] Shares =
+    [
+        ("CT", "pfs-older-scanner-share", "Share paid with modifier CT"),
+        ("FX", "pfs-film-xray-share", "Share paid with modifier FX"),
+        ("FY", "pfs-computed-radiography-share", "Share paid with modifier FY"),
+    ];
+
+    public override string Rule => PhysicianSystem.OlderImaging;
+
+    public override int Position => position;
+
+    /// <summary>Whether the rule reads the modifier on the line: it cuts the technical component, or the line has none to cut.</summary>
+    internal static bool Reads(LineContext line, string modifier) => Shares.Any(s => s.Modifier == modifier) && Part(line) is not null;
+
+    /// <summary>A technical component on the line, less what its modifier takes off; unchanged without one.</summary>
+    internal static TraceValue Reduced(LineContext line, Draft draft, TraceValue technical) =>
+        Of(line) is [var only] && PhysicianLines.Percent(line, only.Parameter, only.Name) is { } share
+            ? draft.Trace.Add(PhysicianSystem.OlderImaging, "Technical component on older equipment", Operation.Multiply, [technical, share], true)
+            : technical;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Of(line).Count > 0 && Part(line) is "technical" or "whole" ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Link(line, encounter) is null ? null
+        : Of(line) is not [var only] ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", Of(line).Select(s => s.Modifier))), ("field", "modifiers"))
+        : PhysicianLines.Percent(line, only.Parameter, only.Name) is null ? PhysicianLines.NoParameter(line, only.Name)
+        : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            var line = draft.Line;
+            var (release, rate, _, _) = PhysicianSystem.Find(line);
+            if (Part(line) == "technical")
+            {
+                var only = Of(line)[0];
+                draft.Change(Rule, "Technical component on older equipment", Operation.Multiply, PhysicianLines.Percent(line, only.Parameter, only.Name)!, true);
+                continue;
+            }
+
+            var row = PhysicianLines.Technical(release!.Data, line.Line.Code, rate!)!;
+            if (PhysicianSystem.ConversionFactor(line, draft, release, row) is not { } factor)
+            {
+                draft.Incomplete(PhysicianLines.NoParameter(line, "Conversion factor for the technical component"));
+                continue;
+            }
+
+            var unit = PhysicianLines.TechnicalUnit(draft, release, row, factor);
+            var less = draft.Trace.Add(Rule, "Taken off the technical component of one unit", Operation.Subtract, [unit, Reduced(line, draft, unit)]);
+            draft.Change(Rule, "Amount with the technical component on older equipment", Operation.Subtract, line.Units == 1 ? less : draft.Trace.Add(Rule, "Taken off the line", Operation.Multiply, [less, line.UnitsValue], true));
+        }
+    }
+
+    private static List<(string Modifier, string Parameter, string Name)> Of(LineContext line) => [.. Shares.Where(s => line.Line.Modifiers.Contains(s.Modifier))];
+
+    // Which part of a test the line is for; null for a service without a technical component, or one whose own part CMS's
+    // file does not give.
+    private static string? Part(LineContext line)
+    {
+        if (PhysicianLines.Indicated(line) is not { } rate || PhysicianSystem.Find(line) is not { Release: { } release } found)
+        {
+            return null;
+        }
+
+        return (found.Modifier, rate.Pctc) switch
+        {
+            (PhysicianSystem.TechnicalComponent, _) or ("", "3") => "technical",
+            ({ Length: > 0 }, _) or (_, "2") => "professional",
+            _ => PhysicianLines.Priced(line) is not null && PhysicianLines.Technical(release.Data, line.Line.Code, rate) is { } row && PhysicianSystem.Priced.Contains(row.Status) ? "whole" : null,
+        };
+    }
 }
 
 /// <summary>
@@ -958,14 +1067,14 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             return new TraceValue("None", 0, new StatedByRule(PhysicianSystem.MultipleProcedures));
         }
 
-        var row = technicalOnly ? rate : Technical(release.Data, other.Line.Code, rate);
+        var row = technicalOnly ? rate : PhysicianLines.Technical(release.Data, other.Line.Code, rate);
         if (row is null || !PhysicianSystem.Priced.Contains(row.Status) || PhysicianSystem.ConversionFactor(draft.Line, draft, release, row) is not { } factor)
         {
             return null;
         }
 
         var name = $"claim {linked.Claim} line {linked.Line}";
-        return PhysicianSystem.Amount(
+        return OlderImagingRule.Reduced(other, draft, PhysicianSystem.Amount(
             draft.Line,
             draft,
             PhysicianSystem.Rvu(other, release, row, $"Technical component work RVU, {name}", row.Work, "work"),
@@ -975,7 +1084,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             PhysicianSystem.Rvu(other, release, row, $"Technical component malpractice RVU, {name}", row.Malpractice, "malpractice"),
             factor,
             $"Technical component for one unit, {name}",
-            []);
+            []));
     }
 
     // The technical and professional components of one unit, by modifier, else by PC/TC indicator. A service billed whole
@@ -989,7 +1098,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var (release, rate, modifier, _) = PhysicianSystem.Find(line);
         var technicalOnly = modifier == PhysicianSystem.TechnicalComponent || (modifier.Length == 0 && rate!.Pctc == "3");
         var professionalOnly = modifier.Length > 0 ? !technicalOnly : rate!.Pctc == "2";
-        var tc = technicalOnly || professionalOnly ? null : Technical(release!.Data, line.Line.Code, rate!);
+        var tc = technicalOnly || professionalOnly ? null : PhysicianLines.Technical(release!.Data, line.Line.Code, rate!);
         var factor = tc is null ? null : PhysicianSystem.ConversionFactor(line, draft, release!, tc);
         if (!technicalOnly && !professionalOnly && factor is null)
         {
@@ -1007,18 +1116,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             return (zero, unit);
         }
 
-        var (served, row, rateFactor) = (release!, tc!, factor!);
-        var technical = PhysicianSystem.Amount(
-            line,
-            draft,
-            PhysicianSystem.Rvu(line, served, row, "Technical component work RVU", row.Work, "work"),
-            draft.Setting == PhysicianSystem.Facility
-                ? PhysicianSystem.Rvu(line, served, row, "Technical component facility practice expense RVU", row.PeFacility, "pe_facility")
-                : PhysicianSystem.Rvu(line, served, row, "Technical component non-facility practice expense RVU", row.PeNonfacility, "pe_nonfacility"),
-            PhysicianSystem.Rvu(line, served, row, "Technical component malpractice RVU", row.Malpractice, "malpractice"),
-            rateFactor,
-            "Technical component for one unit",
-            []);
+        var technical = OlderImagingRule.Reduced(line, draft, PhysicianLines.TechnicalUnit(draft, release!, tc!, factor!));
         if (Times(draft) is { } times)
         {
             technical = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Technical component for this line", Operation.Multiply, [technical, times]);
@@ -1027,14 +1125,6 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         technical = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Technical component for one unit", Operation.LesserOf, [technical, unit]);
         return (technical, draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Professional component for one unit", Operation.Subtract, [unit, technical]));
     }
-
-    // The row of a whole service's technical component: its TC row (indicator 1), or its technical-only code's (indicator 4).
-    private static PhysicianRate? Technical(PhysicianRelease release, string code, PhysicianRate whole) => whole.Pctc switch
-    {
-        "1" => release.Find(code, PhysicianSystem.TechnicalComponent),
-        "4" => release.TechnicalOnly(code)?.Rate,
-        _ => null,
-    };
 
     private static decimal PracticeExpense(Draft draft) =>
         PhysicianLines.Priced(draft.Line) is { } rate ? draft.Setting == PhysicianSystem.Facility ? rate.PeFacility : rate.PeNonfacility : 0;

@@ -46,6 +46,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-11"
     },
+    "chapter-13-older-imaging": {
+      "title": "Medicare Claims Processing Manual, chapter 13, 20.2.4 to 20.2.6: modifiers CT, FX and FY",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf",
+      "retrieved": "2026-12-29"
+    },
     "chapter-14": {
       "title": "Medicare Claims Processing Manual, chapter 14, 40.2 and 40.5",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf",
@@ -451,6 +456,18 @@
       "source": "chapter-12-surgery"
     },
     {
+      "name": "pfs-computed-radiography-share",
+      "from": "2023-01-01",
+      "value": 0.9,
+      "source": "chapter-13-older-imaging"
+    },
+    {
+      "name": "pfs-film-xray-share",
+      "from": "2017-01-01",
+      "value": 0.8,
+      "source": "chapter-13-older-imaging"
+    },
+    {
       "name": "pfs-hpsa-bonus",
       "from": "2026-01-01",
       "value": 0.1,
@@ -485,6 +502,12 @@
       "from": "1994-01-01",
       "value": 0.95,
       "source": "chapter-12-nonparticipating"
+    },
+    {
+      "name": "pfs-older-scanner-share",
+      "from": "2017-01-01",
+      "value": 0.85,
+      "source": "chapter-13-older-imaging"
     },
     {
       "name": "pfs-ophthalmology-tc",

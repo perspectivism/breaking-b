@@ -445,6 +445,9 @@ bb_info "Cost: model calls are billed by Microsoft per use at the published rate
 bb_info "Breaking B's own limits apply once AI is turned on in Settings. A partner model sold through Azure Marketplace needs its terms accepted by you in the Foundry portal first."
 bb_confirm "Create or change these?" || bb_die "Nothing was changed."
 
+# keys_off: the command that makes the Foundry resource accept Entra sign-in only.
+keys_off() { echo "az resource update --ids $(jq -r .id <<<"$ACCOUNT_JSON") --set properties.disableLocalAuth=true"; }
+
 # 3. The resource group and Foundry resource.
 bb_step "3. Foundry resource"
 read -r -a TAGS <<<"$(bb_tags "$TOOL" "$RESOURCE")"
@@ -461,7 +464,14 @@ if [[ -z $ACCOUNT_JSON ]]; then
   az cognitiveservices account create -n "$RESOURCE" -g "$GROUP" -l "$LOCATION" --kind AIServices --sku S0 \
     --custom-domain "$RESOURCE" --tags "${TAGS[@]}" --yes >/dev/null
   record "account=$SUBSCRIPTION/$GROUP/$RESOURCE"
+  # Breaking B signs in with Entra and never uses a key, so the resource
+  # accepts none (SEC-11, ADR 0029; Microsoft Learn: disable-local-auth,
+  # retrieved 2026-12-29).
   ACCOUNT_JSON=$(az cognitiveservices account show -g "$GROUP" -n "$RESOURCE" -o json)
+  az resource update --ids "$(jq -r .id <<<"$ACCOUNT_JSON")" --set properties.disableLocalAuth=true -o none ||
+    bb_warn "Could not turn off key access on $RESOURCE. Breaking B never uses a key; run: $(keys_off)"
+elif [[ $(jq -r .properties.disableLocalAuth <<<"$ACCOUNT_JSON") != true ]]; then
+  bb_warn "$RESOURCE also accepts access keys, which work for anyone who holds one. Breaking B never uses a key. If nothing else does, turn them off: $(keys_off)"
 fi
 
 # 4. A deployment for each role that needs one.

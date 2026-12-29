@@ -17,7 +17,7 @@ The deployment costs more than planned. The budget counts the resource group and
 ## Fix
 
 - AI: lower the daily limits, or turn web lookup or AI off, on **Settings** in administration.
-- Compute: lower the autoscaler maximums in the Helm values, or the node pool's size.
+- Compute: run `deploy.sh` with a smaller `--size`, which lowers the number and size of the nodes. The database's disk keeps its size, since Azure cannot make one smaller. Stopping the cluster when idle [saves most](../specification/costs.md#spending-less).
 - Expected growth: raise the amount with `deploy.sh --budget`.
 
 ## Related

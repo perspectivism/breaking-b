@@ -34,6 +34,23 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     /// <summary>One drug line on August 1, 2026: 3 units at $10.00 (synthetic) is $30.00.</summary>
     private static readonly string DrugCsv = $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-08-01,45\n";
 
+    // GEO-04: the ZIP code prices the line, so a state it is not in is said beside the amount.
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    [Trait("Req", "BULK-01")]
+    public async Task A_row_whose_ZIP_code_is_in_another_state_says_so()
+    {
+        var client = api.As("owner-other-state");
+        var csv = $"code,modifiers,units,date,zip,state\n{TestWorld.Cane},NU,1,2026-05-01,{TestWorld.Zip},GA\n{TestWorld.Cane},NU,1,2026-05-01,{TestWorld.Zip},{TestWorld.State}\n";
+        var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("claim").GetInt32()).ToList();
+        var estimates = lines.Select(l => l.GetProperty("requested").GetProperty("estimates")[0]).ToList();
+        Assert.Equal(estimates[1].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString(), estimates[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        Assert.Contains($"ZIP code {TestWorld.Zip} is in {TestWorld.State}, not GA. This estimate is for the ZIP code: correct whichever is wrong.", estimates[0].GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("zip_state_differs", estimates[1].GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "BULK-11")]
@@ -553,6 +570,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         { [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, .. new byte[100]], "Excel workbook" },
         { [.. "%PDF-1.7\n1 0 obj\n"u8], "This is a PDF" },
         { [.. "\r\n<!DOCTYPE html><html></html>"u8], "web page" },
+        { Encoding.UTF8.GetBytes("\uFEFF" + new string('\n', 40) + "ISA*00*"), "interchange header" },
         { [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, 0, 0, 0, 13], "not a text file" },
     };
 
@@ -1209,6 +1227,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var line = Assert.Single(Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray(), l => l.GetProperty("line").GetInt32() == 1);
         Assert.Equal("missing_input", line.GetProperty("flag").GetProperty("reason").GetString());
         Assert.Equal(JsonValueKind.Null, line.GetProperty("fields").GetProperty("ccn").ValueKind);
+        Assert.EndsWith("Without it the line gets no estimate: enter it when you review the claims.", line.GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
 
         object Edit(string? ccn, string? other) => new
         {

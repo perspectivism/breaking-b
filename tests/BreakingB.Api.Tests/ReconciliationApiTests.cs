@@ -435,7 +435,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Contains("Potential underpayment,\"Medicare payment, reported less estimated, 2 lines\",dollars,-24.50\r\n", summary, StringComparison.Ordinal);
         Assert.Contains("Denied,billed,dollars,135.00\r\n", summary, StringComparison.Ordinal);
         Assert.Contains($"Potential underpayment by code,\"{TestWorld.Drug}, 2 lines\",dollars,-24.50\r\n", summary, StringComparison.Ordinal);
-        Assert.Contains($"Denied by code,\"{TestWorld.Unpriced}, 1 lines, billed\",dollars,45.00\r\n", summary, StringComparison.Ordinal);
+        Assert.Contains($"Denied by code,\"{TestWorld.Unpriced}, 1 line, billed\",dollars,45.00\r\n", summary, StringComparison.Ordinal);
         Assert.DoesNotContain(", 0 lines\"", summary, StringComparison.Ordinal);
 
         static int Count(JsonElement of, string name) => of.GetProperty(name).GetInt32();
@@ -629,6 +629,10 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unreadable.StatusCode);
         Assert.Contains("remittance claim 1", (await unreadable.JsonAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, await api.CountAsync("job.remittance_file", location));
+
+        // The first file kept is file 1, whatever was refused before it.
+        var kept = await (await AttachAsync(client, location, remittance)).JsonAsync();
+        Assert.Equal(1, Assert.Single(kept.GetProperty("files").EnumerateArray()).GetProperty("file").GetInt32());
     }
 
     [Fact]
@@ -1354,7 +1358,7 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         var paid = Row(rows, "TESTCLAIM2");
         Assert.Equal("needs_review", Status(paid));
         Assert.Equal(["units_differ"], Reasons(paid));
-        Assert.Contains("reports 1 unit billed, and the claim's line has 3", paid.GetProperty("reasons")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Contains("reports 1 unit billed, and the claim's line has 3 units, which the estimate prices.", paid.GetProperty("reasons")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
         var submitted = Row(rows, "TESTCLAIM3");
         Assert.Equal("needs_review", Status(submitted));
         Assert.Equal(["changed_in_adjudication", "units_differ"], Reasons(submitted));

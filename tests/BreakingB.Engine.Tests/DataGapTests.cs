@@ -37,6 +37,27 @@ public sealed class DataGapTests
         Assert.Equal([NextAction.ReferenceDate, NextAction.OtherDate], Assert.Single(result.Requested.Line().Attention).NextSteps.Select(s => s.Action));
     }
 
+    // What a cutoff left out is loaded: the line says why it is not used, not that it is missing.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "ING-19")]
+    public void Data_left_out_by_a_publication_cutoff_is_said_to_be()
+    {
+        var data = Data(codes: First) with
+        {
+            Bundle = null,
+            Cutoff = On("2026-04-15"),
+            LeftOut = [new LeftOutRelease("hcpcs", "HCPCS codes, April 2026", On("2026-04-20"), Span("2026-04-01", "2026-07-01"))],
+        };
+        var gap = Price(Request(Line("1", on: On("2026-05-01"))), data, SyntheticSystem.Of(100)).Requested.Line().Unavailable!;
+        Assert.Equal(
+            (ReasonCodes.ObservedAfterCutoff, "HCPCS codes, April 2026 has no publication date, and Breaking B first saw it on 2026-04-20. It cannot tell whether CMS had published it by 2026-04-15, so it left it out."),
+            (gap.Code, gap.Text));
+
+        // It is for no other day.
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Line("1", on: On("2026-07-01"))), data, SyntheticSystem.Of(100)).Requested.Line().Unavailable!.Code);
+    }
+
     [Fact]
     [Trait("Req", "ENG-11")]
     public void Adjustment_without_data_withholds_what_depends_on_it()

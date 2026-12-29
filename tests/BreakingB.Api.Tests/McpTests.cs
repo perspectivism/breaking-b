@@ -455,6 +455,9 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
             (new { lines = new[] { new { id = "1", code = Cane, dateOfService = "2026-05-01", charge = 400 } } }, "lines[0].charge: Its value has the wrong type"),
             (new { lines = new[] { new { id = "1", code = Cane, dateOfService = "next week" } } }, "lines[0].dateOfService: Its value has the wrong type"),
             (new { }, "lines: Required."),
+            (new { lines = (object?)null }, "lines: Required."),
+            (new { lines = new object?[] { null } }, "lines[0]: It needs a value"),
+            (new { lines = new[] { new { id = "1", code = Cane, modifiers = new string?[] { null } } } }, "lines[0].modifiers[0]: It needs a value"),
         })
         {
             var result = await client.CallToolAsync("price", Arguments(arguments), cancellationToken: Http.Cancel);

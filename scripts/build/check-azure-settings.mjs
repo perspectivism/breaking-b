@@ -202,6 +202,16 @@ export function problems(template) {
     if (typeof ranges !== "string" || !ranges.includes("0.0.0.0/32"))
       out.push("the API server's allowed addresses lack the placeholder for an empty list");
   }
+  // INF-01: both automatic upgrades, of Kubernetes patches and of node images, keep to a window.
+  for (const window of ["aksManagedAutoUpgradeSchedule", "aksManagedNodeOSUpgradeSchedule"])
+    if (
+      !all.some(
+        (r) =>
+          r.type === "Microsoft.ContainerService/managedClusters/maintenanceConfigurations" &&
+          String(r.name).includes(`'${window}'`),
+      )
+    )
+      out.push(`automatic upgrades have no window: ${window}`);
   // INF-02: what carries no Azure tags says whose it is another way, which deploy.sh and teardown.sh read.
   for (const r of all.filter((r) => r.type === "Microsoft.Consumption/budgets"))
     if (

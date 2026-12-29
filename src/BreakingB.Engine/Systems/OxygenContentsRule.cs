@@ -20,10 +20,13 @@ internal sealed class OxygenContentsRule(int position) : Adjustment
     public override int Position => position;
 
     // A line for contents, with the stationary equipment rented for the month it is in, if the request has one, and that
-    // rent: the contents are withheld only where it is paid, so a rent that cannot be estimated leaves them unestimated.
+    // rent: the contents are withheld only where it is paid, so a rent that cannot be estimated leaves them unestimated. The
+    // rent does not depend on them, so it stands alone where they have no amount.
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
         Contents.Contains(line.Line.Code) ? RentedFor(line, encounter) is { } rental ? $"rented: {rental.Line.Id}" : null
         : encounter.Any(c => Contents.Contains(c.Line.Code) && RentedFor(c, encounter) == line) ? $"rented: {line.Line.Id}" : null;
+
+    public override bool StandsAlone(LineContext line) => !Contents.Contains(line.Line.Code);
 
     public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
         Contents.Contains(line.Line.Code) ? new Reason(ReasonCodes.RequiresClaimHistory) : null;

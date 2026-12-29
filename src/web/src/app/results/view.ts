@@ -321,6 +321,7 @@ const notSeparate = new Set(['no_separate_payment']);
 const notLoaded = new Set([
   'no_data_for_date',
   'no_dataset_for_date_or_setting',
+  'observed_after_cutoff',
   'source_held',
   'still_loading',
 ]);
@@ -963,6 +964,10 @@ const unassignedText =
 const raisedText =
   'Medicare pays this hospital 15 percent more for clinicians, so these add up to more than it allows.';
 
+/** The same for a line Medicare does not cover, by its modifier. */
+const owedText =
+  'Medicare does not cover one or more lines, and the patient owes their charge, so these add up to more than it allows.';
+
 /** Why it comes to less than the total: a therapy assistant's service (ADJ-05). */
 const assistedText =
   'Medicare pays only part of its usual share for a therapy assistant’s service, so these add up to less than it allows.';
@@ -971,15 +976,26 @@ const assistedText =
 const qualityText =
   'The quality payment adjustment entered (MIPS) changes what Medicare pays, so these do not add up to what it allows.';
 
+/** Whether the patient owes the charge of a line of the group that Medicare does not cover. */
+function owesCharge(group: Group): boolean {
+  return group.entries.some(
+    ({ estimate }) =>
+      estimate.facts.defaults.some((d) => d.reason === 'modifier_denied') &&
+      (cents(estimate.amounts['patientResponsibility'].value) ?? 0n) > 0n,
+  );
+}
+
 /** Why who pays what of these fee schedules can come to more than Medicare allows; empty where it cannot. */
 function moreText(parts: readonly Group[]): string {
   return parts.some(unassigned)
     ? unassignedText
     : parts.some(raised)
       ? raisedText
-      : parts.some((g) => hasStep(g, isQuality))
-        ? qualityText
-        : '';
+      : parts.some(owesCharge)
+        ? owedText
+        : parts.some((g) => hasStep(g, isQuality))
+          ? qualityText
+          : '';
 }
 
 /** The same, for less than it allows. */
@@ -1335,9 +1351,10 @@ export function facts(group: Group): Facts {
   };
 }
 
-/** Why Medicare denies a line, by a coding edit (ENG-10). */
+/** Why Medicare denies a line: a modifier that says it does not cover it, or a coding edit (ENG-10). */
 export const denials: ReadonlySet<string> = new Set([
   'add_on_primary_denied',
+  'modifier_denied',
   'mue_day_denied',
   'mue_day_denied_with_claims',
   'mue_days_denied',

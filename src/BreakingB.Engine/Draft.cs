@@ -39,6 +39,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>The coding edit that denies the line (ENG-10): nothing is allowed, and the patient cannot be billed.</summary>
     internal Reason? Denied { get; private set; }
 
+    /// <summary>Who owes the charge of a line its own modifier denies; null when a coding edit does, or nothing.</summary>
+    internal Owes? Owes { get; private set; }
+
     /// <summary>Whether the charge was below what Medicare would have paid on.</summary>
     /// <summary>The amount a charge cap compared with the charge (CHG-01); null until one has.</summary>
     internal decimal? BeforeCap { get; set; }
@@ -102,6 +105,7 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         AllowedGap = AllowedGap,
         PaysNothing = PaysNothing,
         Denied = Denied,
+        Owes = Owes,
         BeforeCap = BeforeCap,
         Whole = Whole,
     };
@@ -202,6 +206,26 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         var share = new TraceValue("Share allowed after a denial", 0, new StatedByRule(rule), ValueFormat.Percent);
         Running = Trace.Add(rule, "Allowed amount after the edit", Operation.Multiply, [Running ?? Fee!, share], facts: [new TraceFact(edit.Name, edit.ToString(), edit.Source)]);
         Label(reason);
+    }
+
+    /// <summary>
+    /// A modifier on the line denies it (<see cref="CoverageModifiers"/>): Medicare allows nothing for it, whether or not it
+    /// has a rate.
+    /// </summary>
+    internal void Deny(Reason reason, Owes owes)
+    {
+        (Denied, Owes, PaysNothing, AllowedGap) = (reason, owes, null, null);
+        const string rule = CommonRules.CoverageModifiers;
+        Running = Fee is { } fee
+            ? Trace.Add(rule, "Allowed amount after the denial", Operation.Multiply, [Running ?? fee, new TraceValue("Share allowed after a denial", 0, new StatedByRule(rule), ValueFormat.Percent)])
+            : Trace.Add(rule, "Allowed amount after the denial", Operation.Take, [new TraceValue("Allowed on a denied line", 0, new StatedByRule(rule))]);
+        if (Fee is null)
+        {
+            FeeGap = reason;
+        }
+
+        Label(reason);
+        Check(rule, CheckStatus.Checked);
     }
 
     public void Reference(ReferenceAmount amount) => _references.Add(amount);

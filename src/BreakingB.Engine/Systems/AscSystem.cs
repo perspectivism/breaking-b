@@ -318,15 +318,7 @@ public sealed class AscSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
         var drug = RateOf(line)?.Indicator is "K2" or "N1";
-        var unknown = line.Line.Modifiers.Where(m => !Credits.Contains(m) && m != ScreeningBecameDiagnostic && m != PhysicianSystem.TechnicalComponent && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
-        if (unknown.Count == 0)
-        {
-            draft.Check(Modifiers, CheckStatus.Checked);
-        }
-        else
-        {
-            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
-        }
+        CheckModifiers(Modifiers, line, draft, line.Line.Modifiers.Where(m => !Credits.Contains(m) && m != ScreeningBecameDiagnostic && m != PhysicianSystem.TechnicalComponent && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !OnlyForEdits(line, m) && !(drug && DrugSystem.IsWaste(m))));
     }
 
     // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark; for the

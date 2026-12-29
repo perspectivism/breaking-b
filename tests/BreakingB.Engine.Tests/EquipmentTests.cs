@@ -164,6 +164,24 @@ public sealed class EquipmentTests
         Assert.Equal(ReasonCodes.LocationNotPublished, Fee(Item(Lens) with { Zip = Elsewhere }));
     }
 
+    // The ZIP code decides the amount, so a state that is not the ZIP code's is named instead of passed over.
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    [Trait("Rule", "dmepos.location")]
+    public void A_state_the_ZIP_code_is_not_in_is_named()
+    {
+        var line = Item(Cane, "UE");
+        var estimate = Estimate(line with { State = "GG" });
+        var differs = Assert.Single(estimate.Attention, a => a.Reason.Code == ReasonCodes.ZipStateDiffers);
+        Assert.Equal($"ZIP code {line.Zip![..5]} is in XX, not GG. This estimate is for the ZIP code: correct whichever is wrong.", differs.Reason.Text);
+        Assert.Equal([new NextStep(NextAction.EnterInput, "zip")], differs.NextSteps);
+        Assert.Equal(Fee(line), Fee(line with { State = "GG" }));
+        Assert.DoesNotContain(ReasonCodes.ZipStateDiffers, Estimate(line with { State = "XX" }).Facts.Labels.Codes());
+
+        // An amount that is the same everywhere does not depend on it.
+        Assert.DoesNotContain(ReasonCodes.ZipStateDiffers, Estimate(Item(Lens) with { State = "GG" }).Facts.Labels.Codes());
+    }
+
     [Fact]
     [Trait("Rule", "dmepos.mail-order")]
     public void Mail_order_amount_is_the_same_everywhere()
@@ -222,16 +240,28 @@ public sealed class EquipmentTests
     public void Modifier_without_a_payment_rule_is_reported()
     {
         // One the code file has and no rule reads, and those that only state a side or that the documentation is on file.
-        var world = World with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(Cane)], [Code("EY"), Code("KX"), Code("LT"), Code("NU"), Code("RT")]))) };
-        var estimate = Estimate(Item(Cane, "NU", "EY"), world);
+        var world = World with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(Cane)], [Code("ET"), Code("EY"), Code("GK"), Code("GL"), Code("KX"), Code("LT"), Code("NU"), Code("RT")]))) };
+        var estimate = Estimate(Item(Cane, "NU", "ET"), world);
         Assert.Equal(CheckStatus.PartiallyChecked, Check(estimate, "dmepos.modifiers").Status);
-        Assert.Contains(estimate.Attention, a => a.Reason.Text.Contains("payment rules for modifier EY", StringComparison.Ordinal));
+        Assert.Contains(estimate.Attention, a => a.Reason.Text.Contains("payment rules for modifier ET", StringComparison.Ordinal));
         foreach (var stated in (string[])["KX", "LT", "RT"])
         {
             Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU", stated), world), "dmepos.modifiers").Status);
         }
 
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU")), "dmepos.modifiers").Status);
+
+        // Chapter 20, 120 and 120.1: GL is on the item Medicare covers when an upgrade was free, and GK on the covered item
+        // beside an upgrade: both are paid as usual.
+        foreach (var upgrade in (string[])["GK", "GL"])
+        {
+            Assert.Equal(Estimate(Item(Cane, "NU"), world).Show(), Estimate(Item(Cane, "NU", upgrade), world).Show());
+        }
+
+        // Chapter 20, 100.4: an item without an order is billed with EY "to secure a Medicare denial".
+        var unordered = Estimate(Item(Cane, "NU", "EY"), world);
+        Assert.Equal(["0.00", "0.00", ReasonCodes.PatientResponsibilityUnknown], unordered.Show()[1..]);
+        Assert.Contains(unordered.Attention, a => a.Reason.Code == ReasonCodes.ModifierDenied);
     }
 
     [Fact]
@@ -550,6 +580,19 @@ public sealed class EquipmentTests
         var contents = result.Requested.Estimate("2");
         Assert.Equal(ReasonCodes.LinkedLineUnavailable, contents.Show()[1]);
         Assert.DoesNotContain(contents.Checks, c => c.Rule == "dmepos.oxygen-contents" && c.Status == CheckStatus.Checked);
+    }
+
+    // The rent does not depend on the contents, so a mistake on their line leaves it as it is.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Rule", "dmepos.oxygen-contents")]
+    public void A_rent_beside_oxygen_contents_that_cannot_be_estimated_stands()
+    {
+        var alone = Estimate(Item(Concentrator, "RR"));
+        var result = PricingEngine.Standard.Price(Request(Item(Concentrator, "RR"), Item("E0441") with { Id = "2", Units = 2 }), World);
+        Invariants.Hold(result);
+        Assert.Equal(alone.Show()[..2], result.Requested.Estimate("1").Show()[..2]);
+        Assert.Equal(ReasonCodes.InputInvalid, result.Requested.Estimate("2").Show()[1]);
     }
 
     // A52514, Oxygen contents: "No more than 1 unit of service (UOS) for stationary contents and/or 1 UOS for portable

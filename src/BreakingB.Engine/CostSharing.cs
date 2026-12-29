@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace BreakingB.Engine;
 
 /// <summary>Splits allowed amounts between Medicare and the patient (ADJ-05 to ADJ-08).</summary>
@@ -71,7 +73,14 @@ internal static class CostSharing
         if (draft.Denied is not null)
         {
             // Neither Medicare nor the patient pays for a line a coding edit denies (Medicare NCCI Policy Manual, introduction).
-            draft.Medicare = draft.Patient = Amount.Of(0);
+            draft.Medicare = Amount.Of(0);
+            draft.Patient = (draft.Owes, draft.Line.Line.Charge) switch
+            {
+                (Owes.Patient, { } charge) => Amount.Of(charge),
+                (Owes.Patient, null) => Amount.None(new Reason(ReasonCodes.ChargeOwed, ("field", "charge"))),
+                (Owes.NotSaid, _) => Amount.None(new Reason(ReasonCodes.PatientResponsibilityUnknown)),
+                _ => Amount.Of(0),
+            };
             return [];
         }
 
@@ -410,7 +419,10 @@ internal static class CostSharing
 
                 if (Entered(draft.Line, request).Status == DeductibleStatus.Unknown && draft.Medicare?.Status != AmountStatus.Available)
                 {
-                    draft.Label(new Reason(ReasonCodes.DefaultDeductible, ("field", "deductible")));
+                    // An answer is for the year of the service, and this estimate takes another year's amounts: asking again helps nobody.
+                    draft.Label(draft.Line.Basis.Provisional && draft.Line.Day.Year != year.Key && request.Deductibles.TryGetValue(year.Key, out var answer) && answer.Status != DeductibleStatus.Unknown
+                        ? new Reason(ReasonCodes.ReferenceYearDeductible, ("year", year.Key.ToString(CultureInfo.InvariantCulture)), ("reference", draft.Line.Day.Year.ToString(CultureInfo.InvariantCulture)))
+                        : new Reason(ReasonCodes.DefaultDeductible, ("field", "deductible")));
                 }
             }
 

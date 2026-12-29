@@ -305,6 +305,30 @@ describe('The estimated total of a claim (WS-09)', () => {
     ]);
   });
 
+  it('says why the patient owes more than Medicare allows for a line it does not cover [ADJ-07]', () => {
+    const excluded = line('1', []);
+    excluded.estimates[0].amounts = {
+      allowed: available('0.00'),
+      medicarePayment: available('0.00'),
+      patientResponsibility: available('200.00'),
+    };
+    excluded.estimates[0].facts = {
+      ...excluded.estimates[0].facts,
+      defaults: [{ reason: 'modifier_denied', text: 'Modifier GY says so.' }],
+    };
+    const covered = line('2', [reduction('1.28', null)]);
+    const found = claimTotal(
+      [excluded, covered],
+      [
+        total('allowed', available('80.00'), ['1', '2']),
+        total('medicarePayment', available('62.72'), ['1', '2']),
+        total('patientResponsibility', available('216.00'), ['1', '2']),
+      ],
+    );
+    expect(found?.split.map((s) => spanText(s))).toEqual(['$62.72', '$1.28', '$216.00']);
+    expect(found?.differs).toContain('the patient owes their charge');
+  });
+
   it('splits it where one line is packaged into another, for which Medicare pays nothing more', () => {
     const packaged = line('2', []);
     packaged.estimates[0].amounts = { medicarePayment: available('0.00') };

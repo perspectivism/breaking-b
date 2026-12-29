@@ -98,6 +98,8 @@ The percentages, each year's deductible and the limit on insulin's coinsurance a
 
 When you do not say how much of the deductible is left, both cases are shown, except for a line that earlier ones leave nothing of it to: it has one amount. What you enter counts for its calendar year only. Across lines, each year's balance is drawn down by date of service, then in the order entered, and a facility's claim draws on it before the others: the patient has one deductible, whoever bills. When an unanswered question about an earlier line decides how much is left, the line has no split yet, and its reason names the question. Medicare uses the order in which it processes claims, which no estimate can know, so the order is labeled as assumed.
 
+On a line that a [modifier says Medicare does not cover](payment-systems/README.md#modifiers-that-say-medicare-does-not-cover-a-line), Medicare pays $0 and the patient owes nothing or the whole charge, so the patient can owe more than Medicare allows.
+
 ## Step-by-step math
 
 The math opens short. Steps that lead to one change are written as one equation, such as `$100.00 × 60% × 0.9 + $100.00 × 40% = $94.00` for a hospital's wage index, with the same equation in words under it. Steps that change nothing are left out: times 1, minus $0.00, or a limit that was not reached. An amount with more than four decimals is written to four and marked `≈`; the calculation keeps them all. Each deductible case starts with what the patient and Medicare pay.
@@ -148,11 +150,11 @@ If data is missing for the date of service, Breaking B can offer an estimate wit
 
 Several lines share one date if any supports them all; otherwise each linked set has its own, and there is no total. A date you accepted is kept while its data is loaded, and never silently replaced.
 
-It is not offered where the earlier date would give no amount either, for prices the contractor sets, for a code or modifier known to be invalid on the date of service, or across a change of method this version cannot calculate. Across a calendar year, the deductible you entered no longer applies.
+It is not offered where the earlier date would give no amount either, for prices the contractor sets, for a code or modifier known to be invalid on the date of service, or across a change of method this version cannot calculate. Across a calendar year, the deductible you entered no longer applies: both cases are shown, and the estimate says why.
 
 ## As published on a date
 
-A publication cutoff checks an older estimate or a payment; it is not the date of service. The worksheet has none: it is **Compare with the rates of an earlier day** on a [payment reconciliation](bulk-and-edi.md#payment-reconciliation), and `publishedAsOf` in the REST API and the MCP server. It prices with what CMS had published by that day, whenever Breaking B loaded it, so a later correction is left out; a table published in parts, such as a coding edit table, counts once every part CMS had published by then is loaded. The date of service still decides which release applies. A release without a publication date counts from the day Breaking B first saw it; if that is after the cutoff, the result says it was left out. A cutoff before the first release is refused. It shows what CMS had published, not what a contractor used on a claim.
+A publication cutoff checks an older estimate or a payment; it is not the date of service. The worksheet has none: it is **Compare with the rates of an earlier day** on a [payment reconciliation](bulk-and-edi.md#payment-reconciliation), and `publishedAsOf` in the REST API and the MCP server. It prices with what CMS had published by that day, whenever Breaking B loaded it, so a later correction is left out; a table published in parts, such as a coding edit table, counts once every part CMS had published by then is loaded. The date of service still decides which release applies. A release without a publication date counts from the day Breaking B first saw it; if that is after the cutoff, the result says it was left out, and so does a line it leaves without an estimate. A cutoff before the first release is refused. It shows what CMS had published, not what a contractor used on a claim.
 
 ## Other dates
 

@@ -188,6 +188,8 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
 | `503` | Breaking B is still starting (`reason: starting`), or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations), [Web lookup](#web-lookup)) |
 
+A `null` counts as the field left out. A `null` inside a list, or in a field that needs a value, and the NUL character anywhere in a request are `400`, naming the field.
+
 ## Compatibility
 
 Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); every instance also serves it, without sign-in, at `/openapi/v1.json` (`/openapi` redirects there).

@@ -2,8 +2,14 @@ using System.Collections.Frozen;
 
 namespace BreakingB.Engine;
 
+/// <param name="Dataset">The dataset it is a release of.</param>
 /// <param name="Dates">The dates of service it is for.</param>
-public sealed record LeftOutRelease(string Name, DateOnly FirstObserved, DateRange Dates);
+public sealed record LeftOutRelease(string Dataset, string Name, DateOnly FirstObserved, DateRange Dates)
+{
+    /// <summary>Why nothing of it is used (ING-19).</summary>
+    internal Reason Why(DateOnly cutoff) =>
+        new(ReasonCodes.ObservedAfterCutoff, ("release", Name), ("day", Reason.Day(FirstObserved)), ("cutoff", Reason.Day(cutoff)));
+}
 
 /// <summary>Everything the engine prices with. It never changes.</summary>
 public sealed record Snapshot
@@ -217,9 +223,10 @@ public sealed record Snapshot
         : places.Data.FindByFiveDigits(zip) is { } place ? (place, null)
         : (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(day)), ("field", "zip")));
 
-    /// <summary>Why a dataset does not price a day.</summary>
+    /// <summary>Why a dataset does not price a day. A release left out by the cutoff is loaded, so it is not said to be missing.</summary>
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>
-        Loading.Contains(dataset.Id) ? StillLoading(dataset.Title)
+        Cutoff is { } cutoff && LeftOut.FirstOrDefault(r => r.Dataset == dataset.Id && r.Dates.Contains(day)) is { } left ? left.Why(cutoff)
+        : Loading.Contains(dataset.Id) ? StillLoading(dataset.Title)
         : Held.TryGetValue(dataset.Id, out var since) && dataset.Releases.SelectMany(r => r.Serves).All(s => s.Until <= day)
             ? new Reason(ReasonCodes.SourceHeld, ("source", dataset.Title), ("since", Reason.Day(since)))
             : new Reason(ReasonCodes.NoDataForDate, ("source", dataset.Title), ("date", Reason.Day(day)));

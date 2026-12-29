@@ -192,7 +192,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false), false, null);
     }
 
-    /// <summary>The reply's text when it is one Breaking B can show: no address, no dollar amount, not too long.</summary>
+    /// <summary>The reply's text when it is one Breaking B can show: no address, no amount of money, not too long.</summary>
     internal static string? Checked(string reply)
     {
         string? text;
@@ -205,7 +205,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             return null;
         }
 
-        return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) ? text : null;
+        return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) && !Questions.MoneyWords().IsMatch(text) ? text : null;
     }
 
     private static ExplainCodeResponse Response(DescriptionRow row, string text, string? model, bool cached) => new()

@@ -51,6 +51,7 @@ public static class RuleCatalog
 public static class CommonRules
 {
     public const string Coinsurance = "common.coinsurance";
+    public const string CoverageModifiers = "common.coverage-modifiers";
     public const string Deductible = "common.deductible";
     public const string PreventiveServices = "common.preventive-services";
     public const string Sequestration = "common.sequestration";
