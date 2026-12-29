@@ -410,7 +410,7 @@ done < <(jq -r '.[]' <<<"$OUR_IPS")
 
 if ((WHOLE_GROUP)); then
   bb_info "Deleting the resource group $GROUP (about 15 minutes)."
-  az group delete -n "$GROUP" --yes -o none || FAILED+=("resource group $GROUP")
+  BB_WAITING="Deleting the resource group $GROUP" az group delete -n "$GROUP" --yes -o none || FAILED+=("resource group $GROUP")
 else
   # Dependents first; a resource that still has dependents is retried.
   order='["/managedclusters/", "/flexibleservers/", "/accounts/", "/vaults/", "/storageaccounts/",
@@ -421,7 +421,7 @@ else
     while IFS= read -r resource; do
       [[ -n $resource ]] || continue
       bb_info "Deleting $resource"
-      az resource delete --ids "$resource" -o none 2>/dev/null || left=$(jq -c --arg r "$resource" '. + [$r]' <<<"$left")
+      BB_WAITING="Deleting ${resource##*/}" az resource delete --ids "$resource" -o none 2>/dev/null || left=$(jq -c --arg r "$resource" '. + [$r]' <<<"$left")
     done < <(jq -r '.[]' <<<"$remaining")
     remaining=$left
     [[ $(jq length <<<"$remaining") == 0 ]] && break
@@ -439,10 +439,12 @@ while IFS= read -r app; do
 done < <(jq -r '.[].id' <<<"$APPS")
 
 if [[ -n $NODE_GROUP ]]; then
+  BB_WAITING_SINCE=$SECONDS BB_WAITING="Waiting for Azure to remove $NODE_GROUP"
   for _ in $(seq "${BB_NODE_GROUP_WAITS:-40}"); do
     [[ $(az group exists -n "$NODE_GROUP") == false ]] && break
-    sleep "${BB_NODE_GROUP_SLEEP:-15}"
+    bb_spin "$BB_WAITING" sleep "${BB_NODE_GROUP_SLEEP:-15}"
   done
+  unset BB_WAITING_SINCE BB_WAITING
 fi
 
 if ((PURGE)); then

@@ -192,7 +192,7 @@ remove_entry() {
         bb_warn "The deployment $deployment on $name was created at $now, not by this script at $recorded; it was kept."
         return 0
       fi
-      az cognitiveservices account deployment delete --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null ;;
+      BB_WAITING="Deleting the deployment $deployment" az cognitiveservices account deployment delete --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null ;;
     account)
       if ! json=$(bb_az_read cognitiveservices account show --subscription "$sub" -g "$group" -n "$name"); then
         bb_warn "Could not look up the Foundry resource $name in $group; it was kept."
@@ -215,7 +215,7 @@ remove_entry() {
         bb_warn "Foundry resource $name still has deployments: $(jq -r 'map(.name) | join(", ")' <<<"$json"); it was kept."
         return 1
       fi
-      az cognitiveservices account delete --subscription "$sub" -g "$group" -n "$name" >/dev/null ;;
+      BB_WAITING="Deleting the Foundry resource $name" az cognitiveservices account delete --subscription "$sub" -g "$group" -n "$name" >/dev/null ;;
     group)
       if ! now=$(az group exists --subscription "$sub" -n "$group"); then
         bb_warn "Could not look up the resource group $group; it was kept."
@@ -235,7 +235,7 @@ remove_entry() {
         bb_warn "Resource group $group still holds resources; it was kept."
         return 1
       else
-        az group delete --subscription "$sub" -n "$group" --yes >/dev/null
+        BB_WAITING="Deleting the resource group $group" az group delete --subscription "$sub" -n "$group" --yes >/dev/null
       fi ;;
     *)
       bb_warn "Unknown entry $kind=$value; it was kept."
@@ -288,13 +288,13 @@ remove_all() {
     if grep -qx "$COMPOSE_SERVICE" <(printf '%s\n' "${restart[@]}"); then
       compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-out || true
     fi
-    compose rm --stop --force "${SIGN_IN_SERVICES[@]}" >/dev/null || failed=1
+    bb_spin "Stopping what uses the sign-in" compose rm --stop --force "${SIGN_IN_SERVICES[@]}" >/dev/null || failed=1
     if ! docker volume rm --force "$SIGN_IN_VOLUME" >/dev/null; then
       bb_warn "The sign-in volume $SIGN_IN_VOLUME is still in use; stop what uses it (docker ps --all --filter volume=$SIGN_IN_VOLUME) and run --remove again."
       failed=1
     fi
     if ((${#restart[@]})); then
-      compose up -d "${restart[@]}" >/dev/null || failed=1
+      bb_spin "Restarting Breaking B without AI" compose up -d "${restart[@]}" >/dev/null || failed=1
     fi
   fi
   if ((failed)); then
@@ -475,7 +475,7 @@ keys_off() { echo "az resource update --ids $(jq -r .id <<<"$ACCOUNT_JSON") --se
 bb_step "3. Foundry resource"
 read -r -a TAGS <<<"$(bb_tags "$TOOL" "$RESOURCE")"
 if [[ $GROUP_EXISTS != true ]]; then
-  az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" >/dev/null
+  BB_WAITING="Creating the resource group $GROUP" az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" >/dev/null
   # The permissions can only be read once the group exists.
   if ! may_assign; then
     az group delete -n "$GROUP" --yes >/dev/null
@@ -484,7 +484,7 @@ if [[ $GROUP_EXISTS != true ]]; then
   record "group=$SUBSCRIPTION/$GROUP"
 fi
 if [[ -z $ACCOUNT_JSON ]]; then
-  az cognitiveservices account create -n "$RESOURCE" -g "$GROUP" -l "$LOCATION" --kind AIServices --sku S0 \
+  BB_WAITING="Creating the Foundry resource $RESOURCE" az cognitiveservices account create -n "$RESOURCE" -g "$GROUP" -l "$LOCATION" --kind AIServices --sku S0 \
     --custom-domain "$RESOURCE" --tags "${TAGS[@]}" --yes >/dev/null
   record "account=$SUBSCRIPTION/$GROUP/$RESOURCE"
   # Breaking B signs in with Entra and never uses a key, so the resource
@@ -507,7 +507,7 @@ for role in "${ROLES[@]}"; do
   [[ -n ${!spec_var:-} ]] || continue
   IFS='|' read -r model version format <<<"${!spec_var}"
   deployment_var="DEPLOYMENT_$ROLE_KEY"
-  az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
+  BB_WAITING="Deploying $model" az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
     --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$CAPACITY" >/dev/null
   now=$(deployment_created "$SUBSCRIPTION" "$GROUP" "$RESOURCE" "${!deployment_var}") || now=unknown
   [[ ${now:-unknown} != unknown ]] ||
@@ -521,7 +521,7 @@ bb_step "5. Runtime identity"
 ACCOUNT_ID=$(jq -r .id <<<"$ACCOUNT_JSON")
 ASSIGNED=$(az role assignment list --assignee-object-id "$RUNTIME" --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query '[0].id' -o tsv)
 if [[ -z $ASSIGNED ]]; then
-  ASSIGNED=$(az role assignment create --assignee-object-id "$RUNTIME" --assignee-principal-type "$RUNTIME_TYPE" \
+  ASSIGNED=$(BB_WAITING="Giving the runtime identity access" az role assignment create --assignee-object-id "$RUNTIME" --assignee-principal-type "$RUNTIME_TYPE" \
     --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query id -o tsv)
   record "role-assignment=$ASSIGNED"
 fi
@@ -572,11 +572,11 @@ bb_require docker "Install Docker to run the check, or pass --skip-check."
 # Every running service that reads the Foundry settings is recreated with
 # them, so no unit keeps the previous ones (AI-10).
 mapfile -t ACTIVATE < <(printf '%s\n' "$COMPOSE_SERVICE"; among "${AI_SERVICES[@]}" | grep -vxF "$COMPOSE_SERVICE")
-compose up -d "${ACTIVATE[@]}" >/dev/null
+bb_spin "Restarting Breaking B with the new settings" compose up -d "${ACTIVATE[@]}" >/dev/null
 if [[ $LIMITS != '{}' ]]; then
   compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai limits "$LIMITS"
 fi
-check() { compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
+check() { bb_spin "Testing the connection to each model" compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
 if ! OUTPUT=$(check); then
   if grep -q "Sign in to Foundry again" <<<"$OUTPUT"; then
     bb_info "Sign in as the runtime identity in the browser this prints a code for:"
@@ -587,12 +587,13 @@ if ! OUTPUT=$(check); then
   fi
   # A new role can take minutes to work. Another account than the runtime
   # identity has no role to wait for.
-  tries=20
+  tries=20 BB_WAITING_SINCE=$SECONDS
   while ((tries-- > 0)) && grep -q "a new role can take" <<<"$OUTPUT" && ! grep -q "not the runtime identity" <<<"$OUTPUT"; do
     ((tries < 19)) || bb_info "Foundry does not accept the runtime identity yet. A new role can take 5 minutes or more, so this checks again every 30 seconds for up to 10 minutes."
-    sleep "${BB_CHECK_WAIT:-30}"
+    bb_spin "Waiting for Foundry to accept the new role" sleep "${BB_CHECK_WAIT:-30}"
     OUTPUT=$(check) || true
   done
+  unset BB_WAITING_SINCE
 fi
 bb_results "$OUTPUT"
 if grep -q '^AI: available$' <<<"$OUTPUT"; then
@@ -620,7 +621,7 @@ elif ((CHANGED)); then
     fi
   done
   bb_info "The previous Foundry settings were restored, since the new connection failed the check."
-  compose up -d "${ACTIVATE[@]}" >/dev/null
+  bb_spin "Restarting Breaking B with the previous settings" compose up -d "${ACTIVATE[@]}" >/dev/null
 else
   # Same connection: a role that failed keeps the deployment it had (AI-11).
   for role in "${ROLES[@]}"; do
@@ -639,6 +640,6 @@ else
       fi
     fi
   done
-  compose up -d "${ACTIVATE[@]}" >/dev/null
+  bb_spin "Restarting Breaking B" compose up -d "${ACTIVATE[@]}" >/dev/null
 fi
 exit 1

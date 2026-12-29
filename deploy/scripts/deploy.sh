@@ -453,7 +453,7 @@ after_deployment() {
     "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.DBforPostgreSQL/flexibleServers/$SERVER/configurations/shared_preload_libraries" \
     2>/dev/null) == true ]]; then
     bb_info "Restarting the database server so that the audit logging setting takes effect (a few minutes)."
-    az postgres flexible-server restart -g "$GROUP" -n "$SERVER" -o none ||
+    BB_WAITING="Restarting the database server" az postgres flexible-server restart -g "$GROUP" -n "$SERVER" -o none ||
       bb_warn "Could not restart $SERVER; the audit logging setting takes effect at its next restart: az postgres flexible-server restart -g $GROUP -n $SERVER"
   fi
 
@@ -473,17 +473,19 @@ after_deployment() {
       ((attempt < 6)) || { bb_warn "Azure still refuses you access to the Key Vault, so the certificate is not imported: $(head -n 3 <<<"$problem")
   The summary shows the command to run later."; break; }
       ((attempt > 1)) || bb_info "Waiting for your access to the Key Vault to take effect (up to 3 minutes)."
-      sleep 30
+      bb_spin "Waiting for your access to the Key Vault" sleep 30
     done
   fi
 
   bb_step "8. Waiting for Flux to install the chart (up to 30 minutes)"
   FLUX=$CLUSTER_ID/providers/Microsoft.KubernetesConfiguration/fluxConfigurations/breaking-b
+  BB_WAITING_SINCE=$SECONDS BB_WAITING="Installing the app"
   for _ in $(seq 60); do
     state=$(az resource show --ids "$FLUX" --api-version 2025-04-01 --query properties.complianceState -o tsv 2>/dev/null || true)
     [[ $state == Compliant ]] && break
-    sleep 30
+    bb_spin "$BB_WAITING" sleep 30
   done
+  unset BB_WAITING_SINCE BB_WAITING
   if [[ $state == Compliant ]]; then
     bb_done "The app is installed."
   else
@@ -1116,7 +1118,7 @@ fi
 TAGS=(app=breaking-b "breaking-b-deployment=$ID")
 if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
   bb_step "5. Resource group"
-  az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" "breaking-b-created-by=$ID" -o none
+  BB_WAITING="Creating the resource group $GROUP" az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" "breaking-b-created-by=$ID" -o none
   bb_done "Created the resource group $GROUP."
 fi
 
@@ -1193,7 +1195,7 @@ FINISH="deploy.sh --after-deployment --subscription $SUBSCRIPTION --resource-gro
 bb_info "Deployment ID $ID in resource group $GROUP. If this terminal closes before the summary, the deployment carries on in Azure. When the Deployments page of $GROUP in the Azure portal shows breaking-b-$ID as Succeeded, finish with:
   $FINISH"
 bb_cloud_shell_note "Then finish with the command above, from a terminal of your own if you can."
-az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
+BB_WAITING="Creating the Azure resources" az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
   bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
 bb_done "The Azure resources are ready."

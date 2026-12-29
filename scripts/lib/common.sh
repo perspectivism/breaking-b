@@ -233,6 +233,50 @@ bb_row() {
   } >&2
 }
 
+# bb_spin TEXT COMMAND...: run COMMAND, on a terminal with a turning slash,
+# TEXT and, after five seconds, how long it has taken, all wiped when it ends;
+# what it says on standard error follows then, when it failed or is az, whose
+# warnings matter. BB_WAITING_SINCE, a value of SECONDS, counts the time from
+# there, for a wait made of several commands. The slash stops on its own when
+# the script is interrupted.
+bb_spin() {
+  local text=$1 status=0 errors='' caller=${BASHPID:-$$} since=${BB_WAITING_SINCE:-$SECONDS} width spinner
+  shift
+  if [[ $BB_LOOK != 1 ]] || ! { : >/dev/tty; } 2>/dev/null; then
+    "$@"
+    return
+  fi
+  width=$(($(bb_width) - 6))
+  (
+    signs="|/-\\" turn=0
+    while kill -0 "$caller" 2>/dev/null; do
+      elapsed=$((SECONDS - since)) note=''
+      if ((elapsed >= 60)); then
+        note=" ($((elapsed / 60)) min $((elapsed % 60)) s)"
+      elif ((elapsed >= 5)); then
+        note=" ($elapsed s)"
+      fi
+      line="$text$note"
+      printf '\r\033[2K  %s%s%s %s' "$BB_KEY" "${signs:turn++ % 4:1}" "$BB_OFF" "${line:0:width}"
+      sleep 0.1
+    done
+  ) >/dev/tty 2>/dev/null </dev/null &
+  spinner=$!
+  { errors=$("$@" 2>&1 >&3 3>&-) || status=$?; } 3>&1
+  kill "$spinner" 2>/dev/null || true
+  wait "$spinner" 2>/dev/null || true
+  printf '\r\033[2K' >/dev/tty
+  if [[ -n $errors && ( $status != 0 || $1 == bb_az ) ]]; then printf '%s\n' "$errors" >&2; fi
+  return "$status"
+}
+
+# az ARGS...: every Azure command of the scripts, behind bb_spin with the text
+# BB_WAITING. A what-if prints its own answer to read, so it runs as it is.
+bb_az() { AZURE_CORE_DISABLE_PROGRESS_BAR=true command az "$@"; }
+az() {
+  if [[ $BB_LOOK != 1 || "$*" == *' what-if '* ]]; then command az "$@"; else bb_spin "${BB_WAITING:-Waiting for Azure}" bb_az "$@"; fi
+}
+
 # bb_at_exit PATH: remove PATH, a directory this run created, when the
 # script exits. One EXIT trap runs every removal, so a bundled release
 # asset and the script inside it each remove only their own directory.
@@ -274,7 +318,7 @@ bb_root() { (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); }
 
 # bb_require COMMAND HINT: stop with HINT when COMMAND is missing.
 bb_require() {
-  command -v "$1" >/dev/null 2>&1 || bb_die "$1 is not installed. $2"
+  type -P "$1" >/dev/null || bb_die "$1 is not installed. $2"
 }
 
 # bb_system: macos, debian (Debian, Ubuntu and their derivatives, WSL's
@@ -315,7 +359,7 @@ bb_require_tools() {
   local tool system lines="" missing=0
   system=$(bb_system)
   for tool in "$@"; do
-    command -v "$tool" >/dev/null 2>&1 && continue
+    type -P "$tool" >/dev/null && continue
     missing=$((missing + 1))
     lines="$lines
   $tool: $(bb_install_hint "$tool" "$system")"

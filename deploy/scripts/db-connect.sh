@@ -113,7 +113,7 @@ ADDED=0
 
 ranges() { az aks show -g "$GROUP" -n "$CLUSTER" --query 'apiServerAccessProfile.authorizedIpRanges' -o json | jq -c '. // []'; }
 set_ranges() {
-  az aks update -g "$GROUP" -n "$CLUSTER" --api-server-authorized-ip-ranges "$(jq -r 'join(",")' <<<"$1")" -o none
+  BB_WAITING="Updating the addresses the cluster allows" az aks update -g "$GROUP" -n "$CLUSTER" --api-server-authorized-ip-ranges "$(jq -r 'join(",")' <<<"$1")" -o none
 }
 
 # Removes only what this run added; the list is reread first, since another
@@ -173,7 +173,7 @@ tries=13
 for ((try = 1; ; try++)); do
   IMAGE=$(k get deployment "$RELEASE-api" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>"$WORK/get.err") && break
   ((try < tries)) || bb_die "Could not reach the cluster's API server from $CIDR: $(tail -n1 "$WORK/get.err")"
-  sleep "${BB_PROPAGATION_SLEEP:-10}"
+  bb_spin "Waiting for the cluster to allow $CIDR" sleep "${BB_PROPAGATION_SLEEP:-10}"
 done
 POD=$RELEASE-db-tunnel-$(bb_random 6)
 # The network policy for this component lets it reach only the database.
@@ -212,7 +212,7 @@ spec:
     - name: tmp
       emptyDir: { sizeLimit: 64Mi }
 EOF
-k wait --for=condition=Ready "pod/$POD" --timeout=180s >/dev/null ||
+bb_spin "Starting the relay pod" k wait --for=condition=Ready "pod/$POD" --timeout=180s >/dev/null ||
   bb_die "The relay pod did not start. See: kubectl -n $NAMESPACE describe pod $POD"
 
 bb_step "3. Tunnel"

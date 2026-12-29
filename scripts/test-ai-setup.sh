@@ -493,4 +493,25 @@ Error: $expected" ]]
 name="output is plain text away from a terminal, and in colour with whole commands on one (AI-10, DEP-02)"
 if look 0 && look 1; then pass "$name"; else fail "$name"; fi
 
+# A slow command on a terminal (util-linux script makes one): the turning slash and its text are on the terminal
+# only, and the command's answer, errors and exit code are its own.
+waiting() {
+  world
+  cat >"$FAKE/wait.sh" <<EOF
+set -euo pipefail
+source "$ROOT/scripts/lib/common.sh"
+status=0
+answer=\$(BB_WAITING="Synthetic wait" az slow 2>"$FAKE/errors") || status=\$?
+echo "answer=\$answer status=\$status" >"$FAKE/answer"
+EOF
+  mkdir "$FAKE/bin"
+  printf '#!/usr/bin/env bash\nsleep 0.3; echo synthetic; echo problem >&2; exit 7\n' >"$FAKE/bin/az"
+  chmod +x "$FAKE/bin/az"
+  PATH="$FAKE/bin:$PATH" TERM=xterm NO_COLOR='' script -qec "bash $FAKE/wait.sh" "$FAKE/out" >/dev/null </dev/null || return 1
+  [[ $(cat "$FAKE/answer") == "answer=synthetic status=7" && $(cat "$FAKE/errors") == problem ]] &&
+    grep -q "Synthetic wait" "$FAKE/out"
+}
+name="while Azure works, a terminal says what it waits for, and the answer, errors and exit code stay the command's own (AI-10)"
+if waiting; then pass "$name"; else fail "$name"; fi
+
 exit "$FAILED"
