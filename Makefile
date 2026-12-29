@@ -5,7 +5,8 @@
 PRETTIER := src/web/node_modules/.bin/prettier
 
 help: ## List the targets
-	@sed -n 's/^\([a-z]*\):.*## /\1\t/p' $(MAKEFILE_LIST) | expand -t 12
+	@if [ -t 1 ] && [ -z "$$NO_COLOR" ] && [ "$${TERM:-dumb}" != dumb ]; then key=$$(printf '\033[1;36m') off=$$(printf '\033[0m'); fi; \
+	sed -n 's/^\([a-z]*\):.*## /\1\t/p' $(MAKEFILE_LIST) | expand -t 12 | sed "s/^[a-z]*/$$key&$$off/"
 
 setup: ## Install the locked dependencies
 	dotnet restore --locked-mode

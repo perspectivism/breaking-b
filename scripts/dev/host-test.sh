@@ -58,8 +58,12 @@
 set -euo pipefail
 
 usage() { sed -n '/^# Usage:/,/^# From a temporary/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//' >&2; exit 2; }
-say() { printf '\n== %s\n' "$*"; }
-die() { printf 'host-test: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+# A heading in color only on a terminal; the log and pipes get plain text.
+say() { if [[ -t 1 ]]; then bb_step "$*" 2>&1; else printf '\n== %s\n' "$*"; fi; }
+note() { if [[ -t 1 ]]; then printf '\n  %s%s%s\n' "$1" "$2" "$BB_OFF"; else printf '%s\n' "$2"; fi; }
+die() { printf '%shost-test:%s %s\n' "$BB_BAD" "$BB_OFF" "$*" >&2; exit 1; }
 
 rev=HEAD
 previous=""
@@ -83,21 +87,23 @@ repo="$(git rev-parse --show-toplevel)"
 commit="$(git -C "$repo" rev-parse --verify "$rev^{commit}")" || die "no commit $rev."
 short="${commit:0:12}"
 [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] \
-  || echo "host-test: note: uncommitted changes are not tested; the candidate is $short."
+  || note "$BB_CAUTION" "host-test: note: uncommitted changes are not tested; the candidate is $short."
 
 # The host-run files: what runs on the host, outside every container
 # (K8S-03, AGENTS.md).
-host_paths=(.devcontainer Dockerfile Dockerfile.dockerignore compose.yaml deploy/compose scripts/build/image.sh scripts/dev scripts/guards/check-host-config.sh)
+host_paths=(.devcontainer Dockerfile Dockerfile.dockerignore compose.yaml deploy/compose scripts/build/image.sh scripts/dev scripts/guards/check-host-config.sh scripts/lib/common.sh)
 last="$(jq -r '.commit // empty' "$repo/.tmp/host-test-result.json" 2>/dev/null || true)"
 if [ -n "$last" ] && git -C "$repo" cat-file -e "$last^{commit}" 2>/dev/null; then
-  say "Host-run files changed since the last run (${last:0:12}); full diff: git diff ${last:0:12} $short -- ${host_paths[*]}"
+  say "Host-run files changed since the last run (${last:0:12})"
+  printf 'Full diff:\n  %s\n\n' "git diff ${last:0:12} $short -- ${host_paths[*]}"
   git -C "$repo" diff --stat "$last" "$commit" -- "${host_paths[@]}"
 else
   say "First run: every host-run file"
   git -C "$repo" ls-tree -r --name-only "$commit" -- "${host_paths[@]}"
 fi
 if [ -t 0 ] && [ -z "${CI:-}" ]; then
-  read -r -p "Have you reviewed these? [y/N] " answer
+  printf '\n%s%s%s\n%s' "$BB_BOLD" "Have you reviewed these?" "$BB_OFF" "Type ${BB_KEY}y$BB_OFF for yes, or press ${BB_KEY}[Enter]$BB_OFF for no: " >&2
+  read -r answer
   [ "$answer" = y ] || [ "$answer" = yes ] || die "not reviewed; nothing was run."
 fi
 
@@ -147,10 +153,13 @@ dc() { env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME docker co
 # errexit in a command tested with ||), records pass or fail and seconds; the
 # first failure ends the run (cleanup still runs). Steps change no variable
 # of this shell.
+step_number=0
 step() {
-  local name="$1" start rc
+  local name="$1" start rc seconds
   shift
-  say "$name" | tee -a "$log"
+  step_number=$((step_number + 1))
+  say "$step_number. $name"
+  printf '\n== %s\n' "$name" >>"$log"
   start="$(date +%s)"
   set +e
   (
@@ -159,14 +168,17 @@ step() {
   ) 2>&1 | tee -a "$log"
   rc="${PIPESTATUS[0]}"
   set -e
+  seconds=$(($(date +%s) - start))
   jq -cn --arg name "$name" --arg result "$([ "$rc" -eq 0 ] && echo pass || echo fail)" \
-    --argjson seconds $(($(date +%s) - start)) '{name: $name, result: $result, seconds: $seconds}' >>"$steps_file"
+    --argjson seconds "$seconds" '{name: $name, result: $result, seconds: $seconds}' >>"$steps_file"
   if [ "$rc" -ne 0 ]; then
     failed=1
     ( set +e; diagnose "$1" ) 2>&1 | tee -a "$log" >&2 || true
-    echo "host-test: step failed: $name" | tee -a "$log" >&2
+    echo "host-test: step failed: $name" >>"$log"
+    printf '%shost-test: step failed:%s %s\n' "$BB_BAD" "$BB_OFF" "$name" >&2
     exit 1
   fi
+  [[ ! -t 1 ]] || printf '  %s%s%s %s, %d seconds\n' "$BB_GOOD" "$BB_TICK" "$BB_OFF" "$name" "$seconds"
 }
 
 # What a failed step leaves behind, printed before cleanup removes it: the
@@ -244,9 +256,9 @@ cleanup() {
   write_result || echo "host-test: could not write .tmp/host-test-result.json." >&2
   rm -rf -- "${work:?}"
   if [ "$failed" -eq 0 ]; then
-    echo "host-test: passed $commit"
+    note "$BB_GOOD" "host-test: passed $commit"
   else
-    echo "host-test: FAILED $commit (.tmp/host-test-result.json, .tmp/host-test.log)" >&2
+    printf '%shost-test: FAILED %s%s (.tmp/host-test-result.json, .tmp/host-test.log)\n' "$BB_BAD" "$commit" "$BB_OFF" >&2
   fi
   exit "$([ "$failed" -eq 0 ] && echo 0 || echo 1)"
 }

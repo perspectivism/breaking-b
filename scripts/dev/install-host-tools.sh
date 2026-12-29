@@ -90,7 +90,11 @@ for tool in "${tools[@]}"; do
   else
     install -m 0755 "$file" "$dest/$tool"
   fi
-  echo "Installed $tool to $dest"
+  if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+    printf '\033[1;32mInstalled\033[0m \033[1m%s\033[0m to %s\n' "$tool" "$dest"
+  else
+    echo "Installed $tool to $dest"
+  fi
 done
 
 case ":$PATH:" in

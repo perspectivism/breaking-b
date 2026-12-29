@@ -45,7 +45,15 @@ cleanup() {
   rm -rf -- "${work:?}"
 }
 trap cleanup EXIT
-log() { printf '%s load-test: %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+# shellcheck source=scripts/lib/common.sh
+source scripts/lib/common.sh
+log() {
+  if [ -t 1 ]; then
+    printf '%s%s%s %s%s%s\n' "$BB_LABEL" "$(date -u +%H:%M:%S)" "$BB_OFF" "$BB_BOLD" "$*" "$BB_OFF"
+  else
+    printf '%s load-test: %s\n' "$(date -u +%H:%M:%S)" "$*"
+  fi
+}
 
 log "publishing in Release"
 dotnet publish src/BreakingB.Api -c Release -o "$work/api" -v q -nologo >/dev/null

@@ -18,6 +18,9 @@
 # data/licensed/ is ignored by git: nothing downloaded is committed.
 # =====================================================================
 set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+bad() { printf '%s%s%s %s\n' "$BB_BAD" "$1" "$BB_OFF" "$2" >&2; }
 
 usage() {
   if [ -n "${BB_USAGE:-}" ]; then printf '%s\n' "$BB_USAGE" >&2; else sed -n '/^# Usage:/,/^# Reads/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//' >&2; fi
@@ -52,13 +55,13 @@ while IFS=$'\t' read -r path address expected; do
       ok=$((ok + 1))
       continue
     fi
-    echo "differs: $path (not the file the tests expect; move it away to download the expected one)" >&2
+    bad "differs:" "$path (not the file the tests expect; move it away to download the expected one)"
     failed=$((failed + 1))
     continue
   fi
 
   if [ "$mode" = check ]; then
-    echo "missing: $path" >&2
+    bad "missing:" "$path"
     failed=$((failed + 1))
     continue
   fi
@@ -67,22 +70,23 @@ while IFS=$'\t' read -r path address expected; do
   part="$(mktemp "$target.part.XXXXXX")"
   if ! curl --fail --silent --show-error --location --max-time 900 --user-agent "$agent" --output "$part" "$address"; then
     rm -f "$part"
-    echo "failed: $path from $address" >&2
+    bad "failed:" "$path from $address"
     failed=$((failed + 1))
     continue
   fi
 
   if [ "$(sha "$part")" != "$expected" ]; then
     rm -f "$part"
-    echo "changed: $path at $address is no longer the file the tests expect; review the new one and update the manifest" >&2
+    bad "changed:" "$path at $address is no longer the file the tests expect; review the new one and update the manifest"
     failed=$((failed + 1))
     continue
   fi
 
   mv "$part" "$target"
-  echo "downloaded: $path"
+  if [ -t 1 ]; then echo "${BB_GOOD}downloaded:$BB_OFF $path"; else echo "downloaded: $path"; fi
   ok=$((ok + 1))
 done <"$manifest"
 
+if [ -t 1 ] && [ "$failed" -eq 0 ]; then printf '%s%s%s ' "$BB_GOOD" "$BB_TICK" "$BB_OFF"; fi
 echo "fetch-licensed: $ok in place, $failed missing or different."
 [ "$failed" -eq 0 ]

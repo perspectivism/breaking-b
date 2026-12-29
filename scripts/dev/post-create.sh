@@ -18,9 +18,11 @@ set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 cd -- "$repo_root"
 
-step() { printf '\n== %s\n' "$1"; }
-fail() { printf 'post-create: FAILED: %s\n' "$1" >&2; exit 1; }
-warn() { printf 'post-create: WARNING: %s\n' "$1" >&2; }
+# shellcheck source=scripts/lib/common.sh
+source scripts/lib/common.sh
+step() { bb_step "$1" 2>&1; }
+fail() { printf '%spost-create: FAILED:%s %s\n' "$BB_BAD" "$BB_OFF" "$1" >&2; exit 1; }
+warn() { printf '%spost-create: WARNING:%s %s\n' "$BB_CAUTION" "$BB_OFF" "$1" >&2; }
 
 # ---------------------------------------------------------------------
 step "Git hooks"
@@ -152,4 +154,4 @@ fi
 rm -rf -- "${mermaid_check:?}"
 echo "mmdc rendered a test diagram"
 
-printf '\npost-create: done.\n'
+printf '\n%spost-create: done.%s\n' "$BB_GOOD" "$BB_OFF"
