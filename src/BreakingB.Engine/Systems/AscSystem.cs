@@ -58,6 +58,9 @@ public sealed class AscSystem : PaymentSystem
 
     public override string Id => "asc";
 
+    /// <summary>A surgical center takes what Medicare allows as payment in full.</summary>
+    public override bool MayCollectMore(LineContext line) => false;
+
     // The wage index is no base for the rates paid everywhere alike, so a missing year is reported where it is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["asc", "hcpcs"];
 

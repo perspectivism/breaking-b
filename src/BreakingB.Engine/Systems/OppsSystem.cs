@@ -113,6 +113,9 @@ public sealed class OppsSystem : PaymentSystem
 
     public override string Id => "opps";
 
+    /// <summary>A hospital takes what Medicare allows as payment in full.</summary>
+    public override bool MayCollectMore(LineContext line) => false;
+
     // Chapter 4, 250.2: a critical access hospital's outpatient services are paid at cost, not under the OPPS.
     public override string? PaidAtCost => "its own services";
 

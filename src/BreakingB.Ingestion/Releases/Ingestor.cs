@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using BreakingB.Admin;
@@ -536,9 +537,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         IReadOnlyList<ListedRelease> listed;
+        var unread = new List<Uri>();
         try
         {
-            listed = await Listing.ReadAsync(downloader, definition, cancellationToken);
+            listed = await Listing.ReadAsync(downloader, definition, cancellationToken, unread);
         }
         catch (DownloadException e)
         {
@@ -549,11 +551,16 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             return;
         }
 
-        await store.NoticePageAsync(definition.Dataset, null);
         foreach (var release in listed)
         {
             await store.RecordListedAsync(definition.Dataset, release, now);
         }
+
+        await store.NoticePageAsync(
+            definition.Dataset,
+            unread is [var page, ..]
+                ? $"{definition.Title}: {Downloader.Named(page)} lists a release in a form Breaking B does not read, so it was not loaded. What is loaded stays in use. Install the newest version of Breaking B, or correct this dataset's definition."
+                : await OverdueAsync(store, definition, DateOnly.FromDateTime(now.UtcDateTime)));
 
         if (settings.AutoDownload && definition.Files.Count > 0)
         {
@@ -569,6 +576,15 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await store.MarkCheckedAsync(definition.Dataset, now, state);
         IngestionMetrics.Ran(definition.Dataset, ok: true);
     }
+
+    // A document under a new title is not found, which looks like one not published yet: once a year's is due, that nothing
+    // gives the year's amount is said (ADR 0078). A release of the year that is held or rolled back says so itself.
+    private static async Task<string?> OverdueAsync(ReleaseStore store, SourceDefinition definition, DateOnly today) =>
+        definition.ExpectedIn(today.Year) is { } due && today >= due
+            && Engine.Policy.BuiltIn.Find(definition.YearlyValue!, today) is null
+            && !await store.HasReleaseOfAsync(definition.Dataset, today.Year)
+            ? $"{definition.Title}: nothing was found for {today.Year}, though it is usually published by {due.ToString("MMMM d", CultureInfo.InvariantCulture)}. Until it is loaded, estimates that need it lack an amount. Its title may have changed: install the newest version of Breaking B, or correct this dataset's definition."
+            : null;
 
     /// <summary>Checks held releases again whose neighbors have changed: each publication can clear the next.</summary>
     private async Task RevalidateAsync(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, CancellationToken cancellationToken)

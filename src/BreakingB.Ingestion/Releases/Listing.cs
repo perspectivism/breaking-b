@@ -7,12 +7,14 @@ namespace BreakingB.Ingestion.Releases;
 internal static class Listing
 {
     /// <summary>The releases, oldest first as far as the pages tell.</summary>
-    public static async Task<IReadOnlyList<ListedRelease>> ReadAsync(Downloader downloader, SourceDefinition definition, CancellationToken cancellationToken)
+    /// <param name="unread">Takes the pages with a row for a release the definition does not read.</param>
+    public static async Task<IReadOnlyList<ListedRelease>> ReadAsync(
+        Downloader downloader, SourceDefinition definition, CancellationToken cancellationToken, ICollection<Uri>? unread = null)
     {
         var listed = new List<ListedRelease>();
         foreach (var (page, mayBeEmpty) in definition.PagesIn(downloader.Today.Year))
         {
-            foreach (var release in await ReadPageAsync(downloader, definition, page, mayBeEmpty, cancellationToken))
+            foreach (var release in await ReadPageAsync(downloader, definition, page, mayBeEmpty, unread, cancellationToken))
             {
                 listed.Add(await WithFileAsync(downloader, definition, release, cancellationToken));
             }
@@ -24,7 +26,7 @@ internal static class Listing
 
     /// <param name="mayBeEmpty">Whether a missing page, or one that lists nothing, is as expected: a new year's.</param>
     private static async Task<IReadOnlyList<ListedRelease>> ReadPageAsync(
-        Downloader downloader, SourceDefinition definition, Uri page, bool mayBeEmpty, CancellationToken cancellationToken)
+        Downloader downloader, SourceDefinition definition, Uri page, bool mayBeEmpty, ICollection<Uri>? unread, CancellationToken cancellationToken)
     {
         string? html = null;
         IReadOnlyList<ListedRelease> found;
@@ -42,9 +44,15 @@ internal static class Listing
             return [];
         }
 
+        if (html is not null && Discovery.HasUnreadRow(definition, page, html, found))
+        {
+            unread?.Add(page);
+            return found;
+        }
+
         return found.Count > 0 || mayBeEmpty || (html is not null && Discovery.HasNothingNew(definition, html))
             ? found
-            : throw new DownloadException(DownloadFailure.WrongContent, $"{page} lists no releases.");
+            : throw new DownloadException(DownloadFailure.WrongContent, $"{Downloader.Named(page)} lists no releases.");
     }
 
     private static async Task<ListedRelease> WithFileAsync(

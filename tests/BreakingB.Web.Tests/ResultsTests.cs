@@ -929,6 +929,13 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(page.Locator("app-estimate-set").GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" })).ToHaveCountAsync(0);
             await LookAsync("free");
 
+            // What is entered as paid of the deductible changes nothing here, so the card does not say the line pays it.
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
+            await page.Locator("#price").ClickAsync();
+            await Expect(said).ToHaveCountAsync(1);
+            await Expect(page.Locator("app-estimate-set").GetByText("as entered")).ToHaveCountAsync(0);
+            await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("unknown");
+
             await AddAsync(2, Drug, "1");
             await page.Locator("#price").ClickAsync();
             var lines = page.Locator("app-line-result");

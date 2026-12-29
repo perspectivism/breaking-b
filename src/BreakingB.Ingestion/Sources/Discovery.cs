@@ -157,6 +157,25 @@ public static class Discovery
     }
 
     /// <summary>
+    /// Whether a page has a row the definition looks for (<see cref="LinkRule.Row"/>) that gave none of the releases found on
+    /// it: something was published, in a form the definition does not read.
+    /// </summary>
+    public static bool HasUnreadRow(SourceDefinition definition, Uri page, string html, IReadOnlyList<ListedRelease> found)
+    {
+        if (definition.Links.Row is null)
+        {
+            return false;
+        }
+
+        var row = SourceDefinition.Pattern(definition.Links.Row);
+        var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
+        var links = found.Select(r => r.Link).ToHashSet();
+        return new HtmlParser().ParseDocument(html).QuerySelectorAll("tr").Any(r =>
+            PageText.Clean(r.TextContent) is var text && row.IsMatch(text) && exclude?.IsMatch(text) != true
+            && !r.QuerySelectorAll("a[href]").Any(a => Uri.TryCreate(page, a.GetAttribute("href"), out var link) && links.Contains(Secure(page, link))));
+    }
+
+    /// <summary>
     /// The releases a search of the Federal Register lists (ADR 0078): each document whose whole title the link text matches,
     /// with its page as the link, its text on govinfo.gov as the file, and the day it was published. Empty means the answer
     /// is not as expected; a malformed one throws <see cref="DownloadException"/>.
@@ -177,7 +196,7 @@ public static class Discovery
             var title = PageText.Clean(StringOf(notice, "title") ?? string.Empty);
             var match = text.Match(title);
             if (!match.Success || match.Length != title.Length || !match.Groups["year"].Success || exclude?.IsMatch(title) == true
-                || !Uri.TryCreate(StringOf(notice, "html_url"), UriKind.Absolute, out var link)
+                || !Uri.TryCreate(StringOf(notice, "html_url"), UriKind.Absolute, out var link) || link.Scheme != Uri.UriSchemeHttps || link.IdnHost != FederalRegister
                 || FederalRegisterPdf.Match(StringOf(notice, "pdf_url") ?? string.Empty) is not { Success: true } pdf)
             {
                 continue;
@@ -201,9 +220,12 @@ public static class Discovery
             .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select(r => r with { Name = $"{r.Name} [{System.IO.Path.GetFileNameWithoutExtension(r.File!.AbsolutePath)}]" }))];
     }
 
-    // The Government Publishing Office keeps each document's PDF and its text side by side, under one number.
+    private const string FederalRegister = "www.federalregister.gov";
+
+    // The Government Publishing Office keeps each document's PDF and its text side by side, under one number, such as
+    // 2026-23601, or C1-2026-23601 for the Federal Register's own correction of it.
     private static readonly Regex FederalRegisterPdf = new(
-        @"^(?<folder>https://www\.govinfo\.gov/content/pkg/FR-\d{4}-\d{2}-\d{2})/pdf/(?<number>[A-Z0-9]{1,8}-\d{1,8})\.pdf$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        @"^(?<folder>https://www\.govinfo\.gov/content/pkg/FR-\d{4}-\d{2}-\d{2})/pdf/(?<number>[A-Z0-9]{1,8}(-\d{1,8}){1,2})\.pdf$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private static JsonDocument ParseCatalog(Uri page, ReadOnlyMemory<byte> json)
     {
@@ -213,7 +235,7 @@ public static class Discovery
         }
         catch (JsonException)
         {
-            throw new DownloadException(DownloadFailure.WrongContent, $"{page} is not a JSON catalog.");
+            throw new DownloadException(DownloadFailure.WrongContent, $"{Downloader.Named(page)} is not a JSON catalog.");
         }
     }
 

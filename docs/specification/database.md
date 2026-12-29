@@ -116,7 +116,7 @@ Each payment system has its own rate table, because their columns differ and one
 | `yearly_value` | name | An amount a document sets for a year: the Part B deductible, the laboratory rate per mile and its parts | R1, R2 |
 | `zip_designation` | ZIP code, kind (rural, former bidding area, shortage area) | Area, dates | R1, R2 |
 
-Coinsurance, sequestration and the limit on insulin's coinsurance are not here: they come from law and notices, not files, so each is a dated, cited entry in `data/rules/policy.json`, built into the engine. The deductible and the laboratory rate per mile are there too; `yearly_value` adds the years it lacks ([decision 0078](../adr/0078-yearly-values-from-documents.md)).
+Coinsurance, sequestration and the limit on insulin's coinsurance are not here: they come from law and notices, not files, so each is a dated, cited entry in `data/rules/policy.json`, built into the engine. The deductible and the laboratory rate per mile are there too; an amount in `yearly_value` is used before them on the days it covers ([decision 0078](../adr/0078-yearly-values-from-documents.md)).
 
 **Effective dating (DB-02).** Service dates are a `daterange`. An exclusion constraint over release, key and dates refuses two rates for one date:
 

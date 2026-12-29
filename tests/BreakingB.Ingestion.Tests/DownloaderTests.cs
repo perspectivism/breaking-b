@@ -35,6 +35,20 @@ public sealed class DownloaderTests
         Assert.Single(site.Requests);
     }
 
+    // Such as a search's, which would fill the screen.
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task A_long_address_is_named_without_its_query()
+    {
+        var site = new Site(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        var downloader = new Downloader(new HttpClient(site), site.Hosts, site.Time);
+        Assert.Equal("https://www.cms.gov/a?file=b returned 404.", await FailAsync("https://www.cms.gov/a?file=b"));
+        Assert.Equal("https://www.cms.gov/a returned 404.", await FailAsync("https://www.cms.gov/a?file=" + new string('b', 200)));
+
+        async Task<string> FailAsync(string address) =>
+            (await Assert.ThrowsAsync<DownloadException>(() => downloader.ReadPageAsync(new Uri(address), TestContext.Current.CancellationToken))).Message;
+    }
+
     [Fact]
     public async Task Transient_failure_is_retried_with_backoff()
     {

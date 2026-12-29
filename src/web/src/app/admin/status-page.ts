@@ -34,8 +34,8 @@ const followEvery = 5000;
   template: `
     <h1 id="status-title" tabindex="-1">Status</h1>
     <p class="intro">
-      Is Breaking B ready to price claims? Anything that needs you comes first. Below it, open a row
-      for its details.
+      Is Breaking B ready to price claims? Anything that needs your attention is listed first.
+      Select a section below to see its details.
     </p>
     @if (status(); as s) {
       <h2>Needs attention</h2>

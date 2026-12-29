@@ -2109,7 +2109,15 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
         await Expect(admin.Locator("#price")).ToHaveTextAsync("Waiting for Medicare’s files…", new() { Timeout = 15_000 });
         await admin.Locator("#price").ClickAsync(new() { Force = true });
         var waits = admin.Locator("app-price-panel").GetByRole(AriaRole.Alert);
-        await Expect(waits).ToContainTextAsync("still loading");
+        await Expect(waits).ToContainTextAsync("still loading: HCPCS");
+
+        // What this line waits for, not every file any line could need, which filled the window.
+        await Expect(waits).Not.ToContainTextAsync("Ambulance");
+        Assert.True(await waits.EvaluateAsync<double>("e => e.getBoundingClientRect().height") < 200, "What Price claim waits for fills the page.");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } waiting)
+        {
+            await waits.ScreenshotAsync(new() { Path = Path.Combine(waiting, "waits.png") });
+        }
 
         // The load ends without the files: never called ready, with the way to the reason. What Price claim waited for is over.
         await connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = 1");

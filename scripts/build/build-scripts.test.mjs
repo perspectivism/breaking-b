@@ -148,7 +148,8 @@ files:
       `dataset: e
 title: E
 version: 1
-landingPages: [https://www.cms.gov/y]
+landingPages: ["https://www.cms.gov/{year}-y"]
+download: { format: page }
 links: { text: 'e' }
 terms: { source: https://www.cms.gov/t }
 files:
@@ -174,6 +175,9 @@ files:
     "Read 2026-12-08",
     "use: yes; serve the file: no",
     "| unknown, treated as yes |",
+    "| Listed on | <https://www.cms.gov/x> |",
+    "| Listed on | `https://www.cms.gov/{year}-y` |",
+    "| File | one web page, not a ZIP archive |",
     "`a|b`, fixed-width",
     "the calendar year its link names, up to but not including 2027-04-01. A row starts with `3` at character 1 and goes on with `4`.",
     "| `F`, characters 3 to 4 | `f` | choice | blank is urban |",

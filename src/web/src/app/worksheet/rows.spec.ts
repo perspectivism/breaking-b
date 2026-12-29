@@ -127,7 +127,10 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
           },
         },
         attention: [{ text: 'Check the rental month' }],
-        facts: { dateBasis: { text: 'Calculated for the requested date' } },
+        facts: {
+          dateBasis: { text: 'Calculated for the requested date' },
+          defaults: [{ reason: 'no_cost_sharing', text: 'The patient pays nothing.' }],
+        },
       },
     ],
   } as unknown as Schemas['LineBodyResult'];
@@ -148,6 +151,7 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
     expect(cell('medicare_payment_deductible_met')).toBe('78.40');
     expect(cell('medicare_payment_deductible_not_met')).toBe('0.00');
     expect(cell('patient_responsibility')).toBe('');
+    expect(cell('cost_sharing')).toBe('The patient pays nothing.');
     expect(cell('unavailable')).toBe('Estimated patient responsibility: Not established');
     expect(cell('attention')).toBe('Check the rental month');
     expect(cell('label')).toBe('Last priced estimate');
@@ -225,7 +229,10 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06] [PS-04] [ENG-12] [ENG-13]', () =
       estimates: [
         {
           ...base,
-          facts: { dateBasis: { text: 'Estimate with earlier rates, as of 2026-06-30' } },
+          facts: {
+            dateBasis: { text: 'Estimate with earlier rates, as of 2026-06-30' },
+            defaults: [],
+          },
         },
       ],
     } as unknown as Schemas['LineBodyResult'];

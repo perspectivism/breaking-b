@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 import type { Schemas } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
-import { amountName } from '../results/view';
+import { amountName, freeText } from '../results/view';
 import { sourceText } from '../shared/source-text';
 import {
   type LineDraft,
@@ -308,6 +308,7 @@ export function exportCsv(
     ...scenarios.map((s) => `medicare_payment_${column[s]}`),
     'patient_responsibility',
     ...scenarios.map((s) => `patient_responsibility_${column[s]}`),
+    'cost_sharing',
     'date_basis',
     'unavailable',
     'attention',
@@ -365,7 +366,7 @@ export function exportCsv(
     if (line.estimates.length === 0) {
       rows.push([
         ...base,
-        ...Array<string>(11).fill(''),
+        ...Array<string>(12).fill(''),
         estimate === 'requested' ? line.dateBasis.text : '',
         line.unavailable?.text ?? '',
         // With no estimate to carry the not-covered item, the status comes from the coverage (CODE-06, DSN-06).
@@ -392,6 +393,7 @@ export function exportCsv(
         ...scenarios.map((s) => value(e.amounts['medicarePayment'], s)),
         value(e.amounts['patientResponsibility'], null),
         ...scenarios.map((s) => value(e.amounts['patientResponsibility'], s)),
+        freeText(e),
         e.facts.dateBasis.text,
         unavailable.join('; '),
         [...line.attention, ...e.attention].map((a) => a.text).join(' '),

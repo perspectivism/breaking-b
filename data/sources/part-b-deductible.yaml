@@ -1,15 +1,16 @@
 dataset: part-b-deductible
 version: 1
 title: Medicare Part B deductible
-# The notice CMS publishes in the Federal Register each fall with the next year's Part B premiums and deductible (ADJ-05,
+# The notice CMS publishes in the Federal Register each fall with the next year's Part B premiums and deductible (ADJ-06,
 # ADR 0078). The Federal Register's public interface finds it by its title; the text read is the Government Publishing
 # Office's, since federalregister.gov turns programs away from its own web pages.
 landingPages:
   - https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22&conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services&conditions%5Btype%5D%5B%5D=NOTICE&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=pdf_url
 catalog: federalRegister
 links:
-  text: 'Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]|[3-9]\d))'
+  text: 'Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]|[3-9]\d))(; Correction)?'
   name: "Part B deductible {year}"
+expectedBy: "01-01"
 download: { minimumBytes: 10000, maximumBytes: 5000000, format: page }
 dependsOn: []
 terms:

@@ -388,10 +388,10 @@ public sealed class MappedFile
         foreach (var field in fields)
         {
             var found = SourceDefinition.Pattern(field.Pattern!).Matches(text).ToList();
-            var stated = found.Select(m => m.Groups["value"].Value).Distinct(StringComparer.Ordinal).ToList();
+            var stated = found.Select(m => m.Groups["value"].Value).DistinctBy(v => Same(field, v), StringComparer.Ordinal).ToList();
             if (stated.Count > 1)
             {
-                throw new ContentException($"{Member} states more than one {field.Column}: {string.Join(" and ", stated.Take(3))}.");
+                throw new ContentException($"{Member} states different values for {field.Column}: {string.Join(" and ", stated.Take(3))}.");
             }
 
             if (stated.Count == 0)
@@ -411,6 +411,12 @@ public sealed class MappedFile
                 Types = missing.DistinctBy(f => f.Column).ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type)),
             });
     }
+
+    // $301 and $301.00 are one amount.
+    private static string Same(FieldMapping field, string value) =>
+        field.Type == FieldType.Money && decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
+            ? amount.ToString("0.####", CultureInfo.InvariantCulture)
+            : value;
 
     // The sentences read, which the same patterns read again, and nothing else of the document.
     private void WriteSentences(Stream destination)

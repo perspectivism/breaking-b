@@ -120,6 +120,10 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { dataset, listedAt = listedAt.UtcDateTime })];
 
+    /// <summary>Whether the dataset's pages have listed a release for a year, whatever became of it.</summary>
+    public Task<bool> HasReleaseOfAsync(string dataset, int year) =>
+        connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM release.release WHERE dataset_id = @dataset AND year = @year)", new { dataset, year });
+
     /// <summary>The releases the dataset's pages listed at its last check that nothing has loaded yet.</summary>
     public async Task<IReadOnlyList<Release>> NotLoadedAsync(string dataset) =>
         [.. await connection.QueryAsync<Release>(

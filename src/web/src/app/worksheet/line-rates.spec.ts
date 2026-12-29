@@ -1,5 +1,5 @@
 import type { Line } from '../results/view';
-import { ratesOf } from './line-rates';
+import { ratesOf, waitText } from './line-rates';
 
 /** A synthetic line result: only what a rate reads of it. */
 function line(
@@ -28,6 +28,23 @@ function line(
     unavailable: unavailable ? { reason: 'x', text: unavailable } : null,
   } as unknown as Line;
 }
+
+describe('waitText [ENG-14]', () => {
+  const loading = (text: string) => ({ reason: 'still_loading', text });
+  const answer = (lines: object[], notes: object[]) =>
+    waitText({ lines, notes } as unknown as Parameters<typeof waitText>[0]);
+
+  it('names what the first waiting line waits for, not every file', () => {
+    const all = loading('Every file.');
+    expect(answer([{ estimates: [], unavailable: loading('The codes.') }], [all])).toBe(
+      'The codes.',
+    );
+    const withheld = { estimates: [{ amounts: { allowed: { reason: loading('The edits.') } } }] };
+    expect(answer([{ estimates: [] }, withheld], [all])).toBe('The edits.');
+    expect(answer([{ estimates: [] }], [all])).toBe('Every file.');
+    expect(answer([withheld], [])).toBe('');
+  });
+});
 
 describe('ratesOf [WS-08]', () => {
   it('shows one rate with no label when every estimate has the same', () => {

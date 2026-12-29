@@ -23,7 +23,7 @@ public static class ResultFiles
         "Claim", "Line", "Claim control number", "Code", "Description", "Modifiers", "Units", "Date of service", "ZIP code", "State", "Charge",
         "Status", "Reason code", "Reason", "Flagged", "Edited before pricing", "Payment system", "Setting", "Qualifying Alternative Payment Model participant", "Priced as of",
         "Allowed", "Medicare payment, deductible met", "Medicare payment, deductible not met",
-        "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Charge review", "Charge review reason", "Coverage indicator", "Attention", "Bundle",
+        "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Cost sharing", "Charge review", "Charge review reason", "Coverage indicator", "Attention", "Bundle",
     ];
 
     /// <summary>
@@ -86,6 +86,7 @@ public static class ResultFiles
             Amount("medicarePayment", "notMet"),
             Amount("patientResponsibility", "met"),
             Amount("patientResponsibility", "notMet"),
+            estimate?.Facts.Defaults.FirstOrDefault(d => d.Reason is ReasonCodes.NoCostSharing or ReasonCodes.NoCostSharingUnassigned)?.Text,
             estimate?.Facts.ChargeReview.Status,
             estimate?.Facts.ChargeReview.Reason.Text,
             used?.Coverage?.Text,

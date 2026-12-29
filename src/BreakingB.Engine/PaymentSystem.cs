@@ -152,6 +152,12 @@ public abstract class PaymentSystem
     /// <summary>Whether every claim for the line is paid as assigned, so assignment is no assumption.</summary>
     public virtual bool AssignmentRequired(LineContext line) => false;
 
+    /// <summary>
+    /// Whether a claim that is not assigned lets the biller collect more from the patient than Medicare allows: not where
+    /// assignment is required, nor from a hospital's or a surgical center's patient.
+    /// </summary>
+    public virtual bool MayCollectMore(LineContext line) => !AssignmentRequired(line) && !CriticalAccess.At(line);
+
     /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
     public virtual Reason? NoData(LineContext line) => null;
 

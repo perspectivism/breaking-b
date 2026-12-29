@@ -695,13 +695,14 @@ Laboratory travel allowance rate per mile.
 
 | | |
 | --- | --- |
-| Listed on | <https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals>, through a page for each release (`^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp$`) |
+| Listed on | `https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals`, through a page for each release (`^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp(-\d+)?$`) |
 | Link text | `(?<number>R\d+[A-Z]+)` |
+| File | one PDF document, not a ZIP archive |
 | Terms | [Read 2026-12-29](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Definition | version 1 |
 
-`r\d+cp(-\d+)?\.pdf`, undefined, fills `ref.yearly_value`. Service dates: the calendar year its link names.
+`r\d+cp(-\d+)?\.pdf`, a document, read by its sentences, fills `ref.yearly_value`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -1056,7 +1057,7 @@ Outpatient Provider Specific File.
 | Current Procedural Terminology content | no |
 | Definition | version 3 |
 
-`OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, undefined, fills `ref.opps_provider`. Service dates: from the month its link names, until a later release.
+`OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, Parquet, fills `ref.opps_provider`. Service dates: from the month its link names, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -1086,12 +1087,13 @@ Medicare Part B deductible.
 | | |
 | --- | --- |
 | Listed on | <https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22&conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services&conditions%5Btype%5D%5B%5D=NOTICE&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=pdf_url> |
-| Link text | `Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]\|[3-9]\d))` |
+| Link text | `Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]\|[3-9]\d))(; Correction)?` |
+| File | one web page, not a ZIP archive |
 | Terms | [Read 2026-12-29](https://www.govinfo.gov/about/policies). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Definition | version 1 |
 
-`.+\.htm`, undefined, fills `ref.yearly_value`. Service dates: the calendar year its link names.
+`.+\.htm`, a document, read by its sentences, fills `ref.yearly_value`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

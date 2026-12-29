@@ -91,6 +91,24 @@ function denialOf(estimate: Line['estimates'][number]): string | null {
     : null;
 }
 
+/**
+ * What prices still wait for, empty when nothing: what the first line that waits says of itself, since the note for the
+ * whole answer names every file any line could need.
+ */
+export function waitText(response: Pick<Schemas['PriceResponse'], 'lines' | 'notes'>): string {
+  const note = response.notes.find((n) => n.reason === stillLoading);
+  if (!note) {
+    return '';
+  }
+  const own = response.lines
+    .flatMap((l) => [
+      l.unavailable,
+      ...l.estimates.flatMap((e) => Object.values(e.amounts).map((a) => a.reason)),
+    ])
+    .find((r) => r?.reason === stillLoading);
+  return own?.text ?? note.text;
+}
+
 /** A line's rates in a price response: its fee schedule amounts, each value once. */
 export function ratesOf(line: Line): LineRate {
   const amounts = line.estimates.map((estimate) => ({
@@ -296,7 +314,7 @@ export class LineRates {
         const subscription = this.api.previewPrice({ ...body, lines: [...lines] }).subscribe({
           next: (response) => {
             last = text;
-            wait(response.notes.find((n) => n.reason === stillLoading)?.text ?? '');
+            wait(waitText(response));
             const byId = new Map(response.lines.map((l) => [l.input.id ?? '', l]));
             this.keep(
               new Map(

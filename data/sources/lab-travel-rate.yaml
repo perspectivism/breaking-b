@@ -1,21 +1,25 @@
 dataset: lab-travel-rate
 version: 1
 title: Laboratory travel allowance rate per mile
-# CMS sets the rate per mile for a technician's trip to collect a specimen by a transmittal, usually in January (PS-05, ADR
-# 0078). CMS lists every transmittal of a year on one page, the newest 25 first; its rules for robots close the filtered
+# CMS sets the rate per mile for a technician's trip to collect a specimen by a transmittal, usually in January (PS-CLFS,
+# ADR 0078). CMS lists every transmittal of a year on one page, the newest 25 first; its rules for robots close the filtered
 # list, so the plain one is read, and a transmittal is found while it is among those 25.
 landingPages:
   - https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals
-releasePage: '^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp$'
+# CMS ends some of these addresses in -0.
+releasePage: '^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp(-\d+)?$'
 links:
   text: '(?<number>R\d+[A-Z]+)'
   # Not the transmittals on billing the allowance, which set no rate.
   row: "Clinical Laboratory Fee Schedule .{1,3} Medicare Travel Allowance"
   published: '^R\d+[A-Z]+ (?<date>\d{4}-\d{2}-\d{2}) '
   # The row's second date is the day it is implemented, which has been in the rate's year even where it was issued before.
-  effective: '^R\d+[A-Z]+ \d{4}-\d{2}-\d{2} .+? (?<year>20\d{2})-\d{2}-\d{2} '
+  # A row without one takes the year it was issued; the document must state the same year.
+  effective: '^R\d+[A-Z]+ (\d{4}-\d{2}-\d{2} .+? (?<year>20\d{2})-\d{2}-\d{2} |(?<year>20\d{2})-\d{2}-\d{2} )'
   name: "Laboratory travel rate {year}, {number}"
   fileText: 'R\d+CP( \(PDF\))?'
+# The last of them was issued by the middle of January, in the years checked.
+expectedBy: "03-01"
 download: { minimumBytes: 20000, maximumBytes: 5000000, format: pdf }
 dependsOn: []
 terms:

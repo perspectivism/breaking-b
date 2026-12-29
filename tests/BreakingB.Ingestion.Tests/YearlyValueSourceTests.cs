@@ -123,6 +123,22 @@ public sealed class YearlyValueSourceTests
             ["Part B deductible 2027 [2026-24000]", "Part B deductible 2027 [2026-23601]"],
             Discovery.ReadNotices(Deductible, page, Search((2027, "2026-24000", "2026-12-20"), (2027, "2026-23601", "2026-11-19"))).Select(r => r.Name));
 
+        // The Federal Register's own corrections have a number of two parts, and some say so in their title.
+        var corrections = Encoding.UTF8.GetString(Search((2027, "C1-2026-23601", "2026-12-21"), (2027, "2026-23601", "2026-11-19")));
+        Assert.Equal(["Part B deductible 2027 [C1-2026-23601]", "Part B deductible 2027 [2026-23601]"], Discovery.ReadNotices(Deductible, page, Encoding.UTF8.GetBytes(corrections)).Select(r => r.Name));
+        Assert.Equal(2, Discovery.ReadNotices(Deductible, page, Encoding.UTF8.GetBytes(Replaced(corrections, "January 1, 2027\"", "January 1, 2027; Correction\""))).Count);
+
+        // An address of another site, or none a browser should open, is not taken for the notice's page.
+        Assert.All(
+            ["https://example.com/", "http://www.federalregister.gov/", "javascript:"],
+            other => Assert.Empty(Discovery.ReadNotices(Deductible, page, Encoding.UTF8.GetBytes(Replaced(Encoding.UTF8.GetString(Search((2027, "2026-23601", "2026-11-19"))), "https://www.federalregister.gov/", other)))));
+
+        static string Replaced(string text, string from, string to)
+        {
+            Assert.Contains(from, text, StringComparison.Ordinal);
+            return text.Replace(from, to, StringComparison.Ordinal);
+        }
+
         Assert.Empty(Discovery.ReadNotices(Deductible, page, "{\"count\": 0}"u8.ToArray()));
         Assert.Empty(Discovery.ReadNotices(Deductible, page, "[]"u8.ToArray()));
         Assert.Throws<DownloadException>(() => Discovery.ReadNotices(Deductible, page, "<html>"u8.ToArray()));
@@ -155,6 +171,23 @@ public sealed class YearlyValueSourceTests
             <a href="/files/document/mm14345.pdf">MM14345 - Travel Allowance Fees</a></main>
             """);
         Assert.Equal("https://www.cms.gov/files/document/r13576cp.pdf", release.File!.AbsoluteUri);
+
+        // A page whose address CMS ended in -0 is a page all the same.
+        var numbered = Assert.Single(Discovery.Read(Travel, page, Table(Row("R14100CP", "2027-01-08", Subject, "2027-01-05")).Replace("/r14100cp\"", "/r14100cp-0\"", StringComparison.Ordinal)));
+        Assert.Null(numbered.File);
+        Assert.EndsWith("/r14100cp.pdf", Discovery.ReadReleasePage(Travel, numbered, "<main><a href=\"/files/document/r14100cp.pdf\">R14100CP (PDF)</a></main>").File!.AbsoluteUri, StringComparison.Ordinal);
+
+        // Without an implementation date, the year it was issued.
+        var undated = Table(Row("R14100CP", "2027-01-08", Subject, "2027-01-05")).Replace("<time datetime=\"2027-01-05T13:42:48Z\">2027-01-05</time>", "N/A", StringComparison.Ordinal);
+        Assert.Contains("N/A", undated, StringComparison.Ordinal);
+        Assert.Equal(2027, Assert.Single(Discovery.Read(Travel, page, undated)).Year);
+
+        // A row for a rate that gives no release is not nothing new.
+        var unread = undated.Replace("2027-01-08", "January", StringComparison.Ordinal);
+        Assert.Empty(Discovery.Read(Travel, page, unread));
+        Assert.True(Discovery.HasUnreadRow(Travel, page, unread, []));
+        Assert.False(Discovery.HasUnreadRow(Travel, page, html, found));
+        Assert.True(Discovery.HasUnreadRow(Travel, page, html, [found[0]]));
 
         // Others only: nothing new, which is not a page that changed.
         Assert.True(Discovery.HasNothingNew(Travel, Table(Row("R14095MSP", "2026-12-22", Another, "2027-01-27"))));
@@ -189,7 +222,7 @@ public sealed class YearlyValueSourceTests
         await bench.CheckAsync();
         var policy = await PolicyAsync(bench);
         var found = policy.Find(Policy.Deductible, Cy2028)!;
-        Assert.Equal((301m, "Part B deductible 2028", Page("2027-1")), (found.Value, found.Source.Title, found.Source.Url.AbsoluteUri));
+        Assert.Equal((301m, "Part B deductible 2028", Text("2027-1", "2027-11-18")), (found.Value, found.Source.Title, found.Source.Url.AbsoluteUri));
         Assert.Null(policy.Find(Policy.Deductible, Cy2028.AddYears(1)));
         Assert.Equal((292m, "Part B deductible 2027"), (policy.Find(Policy.Deductible, new DateOnly(2027, 6, 1))!.Value, policy.Find(Policy.Deductible, new DateOnly(2027, 6, 1))!.Source.Title));
         Assert.Equal(Policy.BuiltIn.Find(Policy.Deductible, new DateOnly(2026, 6, 1)), policy.Find(Policy.Deductible, new DateOnly(2026, 6, 1)));
@@ -202,7 +235,7 @@ public sealed class YearlyValueSourceTests
     }
 
     [Fact]
-    [Trait("Req", "PS-05")]
+    [Trait("Req", "ING-11")]
     [Trait("Req", "ING-03")]
     [Trait("Req", "CPT-09")]
     public async Task The_years_rate_per_mile_loads_from_its_transmittal_and_only_the_sentences_read_are_kept()
@@ -251,6 +284,67 @@ public sealed class YearlyValueSourceTests
         Assert.Equal([name], await bench.InUseAsync());
     }
 
+    [Fact]
+    [Trait("Req", "ING-11")]
+    [Trait("Req", "ING-14")]
+    public async Task A_years_document_that_is_not_found_is_said_once_it_is_due()
+    {
+        await using var bench = await Bench.CreateAsync("lab-travel-rate");
+        bench.Time.Advance(new DateTimeOffset(2027, 2, 26, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
+        var list = $"{Transmittals}2027-transmittals";
+        bench.Cms.Page($"{Transmittals}2026-transmittals", Table(Row("R14095MSP", "2026-12-22", Another, "2027-01-27")));
+
+        // Under a subject the definition does not know, it looks like any other transmittal.
+        bench.Cms.Page(list, Table(Row("R14100CP", "2027-01-08", "Travel Fees for Specimens, Synthetic", "2027-01-05")));
+        await bench.CheckAsync();
+        await bench.CheckAsync();
+        Assert.Empty(await bench.NoticesAsync());
+        await bench.CheckAsync();
+        Assert.Contains("nothing was found for 2027, though it is usually published by March 1", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal(0, await bench.QueryAsync<int>("SELECT failed_runs FROM release.dataset WHERE id = 'lab-travel-rate'"));
+
+        // With the subject it looks for but no date it can read, it says so whatever the day.
+        bench.Cms.Page(list, Table(Row("R14100CP", "2027-01-08", Subject, "2027-01-05")).Replace("2027-01", "January", StringComparison.Ordinal));
+        await bench.CheckAsync();
+        var said = Assert.Single(await bench.NoticesAsync());
+        Assert.Contains($"{list} lists a release in a form Breaking B does not read", said, StringComparison.Ordinal);
+
+        // Found again: nothing left to say, and the rate is the year's.
+        bench.Cms.Page(list, Table(Row("R14100CP", "2027-01-08", Subject, "2027-01-05")));
+        bench.Cms.Page($"{list}/r14100cp", "<a href=\"/files/document/r14100cp.pdf\">R14100CP</a>");
+        bench.Cms.Pdf("/files/document/r14100cp.pdf", Transmittal(2027, "0.725", "0.545", "1.27"));
+        await bench.CheckAsync();
+        Assert.Empty(await bench.NoticesAsync());
+        Assert.Equal(["Laboratory travel rate 2027, R14100CP"], await bench.InUseAsync());
+    }
+
+    // The deductible is built in for 2027, so a search that finds only other notices is no news until 2028 begins.
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task A_year_the_built_in_values_cover_is_not_missed()
+    {
+        await using var bench = await Bench.CreateAsync("part-b-deductible");
+
+        // Before the first check, after an update that adds the dataset, Status has its name all the same.
+        await using (var source = NpgsqlDataSource.Create(bench.Database.ConnectionString))
+        {
+            await using var connection = await source.OpenConnectionAsync(Cancel);
+            Assert.Equal(0, await bench.QueryAsync<long>("SELECT count(*) FROM release.dataset"));
+            var data = await PricingData.ReadAsync(connection, await BundledReleases.PublishedByAsync(connection, DateOnly.MaxValue));
+            Assert.Equal(new Snapshot().Datasets.Select(d => (d.Id, d.Title)), data.Datasets.Select(d => (d.Id, d.Title)));
+        }
+
+        ServeTerms(bench.Cms);
+        bench.Cms.Json(Deductible.LandingPages[0], Search((2027, "2026-23601", "2026-11-19")));
+        bench.Cms.Whole(Text("2026-23601", "2026-11-19"), Notice(2027, "292.00"));
+        bench.Time.Advance(new DateTimeOffset(2027, 12, 30, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
+        await bench.CheckAsync();
+        Assert.Empty(await bench.NoticesAsync());
+        await bench.CheckAsync();
+        Assert.Contains("nothing was found for 2028, though it is usually published by January 1", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal(["Part B deductible 2027"], await bench.InUseAsync());
+    }
+
     [Theory]
     [Trait("Req", "ING-05")]
     // As published, and rounded up from 1.035, whose parts are printed whole.
@@ -293,7 +387,8 @@ public sealed class YearlyValueSourceTests
     public void A_document_in_other_words_or_with_two_amounts_is_refused()
     {
         Assert.Equal("292", Read(Notice(2027, "292")));
-        Assert.Contains("292 and 293", Assert.Throws<ContentException>(() => Read(Notice(2027, "292").Replace("calendar year 2027 is $292", "calendar year 2027 is $293", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Equal("292", Read(Notice(2027, "292").Replace("calendar year 2027 is $292", "calendar year 2027 is $292.00", StringComparison.Ordinal)));
+        Assert.Contains("states different values for the Part B deductible: 292 and 293.", Assert.Throws<ContentException>(() => Read(Notice(2027, "292").Replace("calendar year 2027 is $292", "calendar year 2027 is $293", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
         var changed = Assert.Throws<LayoutException>(() => Read(Notice(2027, "292").Replace("deductible for", "deductible in", StringComparison.Ordinal).Replace("deductible \nfor", "deductible in", StringComparison.Ordinal)));
         Assert.Equal(["the Part B deductible", "the deductible's year"], changed.Diff.Missing);
 
@@ -308,6 +403,8 @@ public sealed class YearlyValueSourceTests
     [Trait("Req", "ING-15")]
     [InlineData("part-b-deductible", "linkYear", "linkYearOnward", "by its words")]
     [InlineData("part-b-deductible", "(?<value>\\d{2,4}(\\.\\d{2})?)", "\\d{2,4}", "by its words")]
+    [InlineData("part-b-deductible", "expectedBy: \"01-01\"", "expectedBy: \"02-29\"", "month and day")]
+    [InlineData("part-b-deductible", "expectedBy: \"01-01\"", "expectedBy: January", "month and day")]
     [InlineData("part-b-deductible", "format: page", "format: zip", "download.format page")]
     [InlineData("part-b-deductible", "  name: \"Part B", "  row: x\n  name: \"Part B", "links.row")]
     [InlineData("part-b-deductible", "    fields:", "    notes: x\n    fields:", "by its words")]

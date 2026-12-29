@@ -45,6 +45,13 @@ public sealed partial class SourceDefinition
     /// </summary>
     public int? ReadAgainBelow { get; init; }
 
+    /// <summary>
+    /// For the amounts a document sets for a year (ADR 0078): the month and day, as in 01-01, by which a year's document is
+    /// out. From then on an Admin is told when none was found and nothing else gives the year's amount, since a publisher
+    /// that changes a document's title would otherwise look like one that has not published it.
+    /// </summary>
+    public string? ExpectedBy { get; init; }
+
     /// <summary>Other datasets needed to price with this one.</summary>
     public List<string> DependsOn { get; init; } = [];
 
@@ -249,6 +256,15 @@ public sealed partial class SourceDefinition
             : [(new Uri(p), false)]),
     ];
 
+    /// <summary>The day of a year by which its document is out; none where the definition does not say.</summary>
+    internal DateOnly? ExpectedIn(int year) => ExpectedBy is { } day ? DayOf(day, year) : null;
+
+    private static DateOnly? DayOf(string monthAndDay, int year) =>
+        DateOnly.TryParseExact($"{year:0000}-{monthAndDay}", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+    /// <summary>The amount its document sets, as data/rules/policy.json names it; none for any other dataset.</summary>
+    internal string? YearlyValue => Files.FirstOrDefault(f => f.Table == "yearly_value")?.Fields.GetValueOrDefault("name")?.Value;
+
     private static Uri InYear(string page, int year) => new(page.Replace(YearMark, year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
     /// <summary>Definitions can come from outside the build (ING-15), so a pattern must never run away.</summary>
@@ -390,6 +406,12 @@ public sealed partial class SourceDefinition
         if (Catalog == CatalogFormat.FederalRegister && (ReleasePage is not null || LicensePages.Count > 0 || Download.Format != DownloadFormat.Page || Terms.LicenseRequired))
         {
             throw new InvalidDataException("A federalRegister catalog lists notices as web pages: it takes no releasePage, licensePages or terms.licenseRequired, and download.format page.");
+        }
+
+        // Checked in a year that is no leap year, so the day exists in every year.
+        if (ExpectedBy is { } expected && (YearlyValue is null || DayOf(expected, 2001) is null))
+        {
+            throw new InvalidDataException("expectedBy is for an amount a document sets for a year, and is a month and day such as \"01-31\".");
         }
 
         if (Links.Row is not null && Catalog != CatalogFormat.Html)

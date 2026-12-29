@@ -798,6 +798,9 @@ public sealed class OppsTests
         Assert.Contains(ReasonCodes.PreventiveService, preventive.Facts.Labels.Codes());
         Assert.Contains(ReasonCodes.NoCostSharing, preventive.Facts.Labels.Codes());
         Assert.DoesNotContain(ReasonCodes.NoCostSharing, Estimate(Done(Procedure), DeductibleStatus.Met).Facts.Labels.Codes());
+
+        // The clinician's assignment changes nothing on the hospital's own claim.
+        Assert.Contains(ReasonCodes.NoCostSharing, Estimate(Done(Preventive) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
     }
 

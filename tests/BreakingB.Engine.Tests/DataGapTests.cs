@@ -235,7 +235,8 @@ public sealed class DataGapTests
     }
 
     // One load brings every dataset a line's payment system reads for its date (ING-23): each named is one the engine
-    // has, and each the engine prices with is some system's, the provider taxonomy aside, which bulk intake reads.
+    // has, and each the engine prices with is some system's, but for the provider taxonomy, which bulk intake reads, and the
+    // yearly amounts, which no line waits for since the engine has them built in.
     [Fact]
     [Trait("Req", "ING-23")]
     public void Every_dataset_the_engine_prices_with_belongs_to_a_payment_system()
@@ -243,7 +244,7 @@ public sealed class DataGapTests
         var known = new Snapshot().Datasets.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
         var named = PricingEngine.Standard.Datasets.Values.SelectMany(d => d).ToHashSet(StringComparer.Ordinal);
         Assert.Subset(known, named);
-        Assert.Equal(["provider-taxonomy"], known.Except(named).Order(StringComparer.Ordinal));
+        Assert.Equal(["lab-travel-rate", "part-b-deductible", "provider-taxonomy"], known.Except(named).Order(StringComparer.Ordinal));
         // Only a system's own: a hospital's wage index for the OPPS, a supplier's unit limits for equipment.
         Assert.Contains("ipps-wage-index", PricingEngine.Standard.Datasets["opps"]);
         Assert.All(PricingEngine.Standard.Datasets.Values, d => Assert.Contains("hcpcs", d));

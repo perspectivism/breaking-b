@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using BreakingB.Bulk.Jobs;
 using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
 using BreakingB.Bulk.Results;
@@ -354,6 +355,29 @@ public sealed class BulkReaderTests
 
         var system = ResultFiles.Columns.ToList().IndexOf("Payment system");
         Assert.Equal(["Setting", "Qualifying Alternative Payment Model participant"], ResultFiles.Columns.Skip(system + 1).Take(2));
+    }
+
+    [Theory]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "ADJ-06")]
+    [InlineData("no_cost_sharing", "The patient pays nothing.")]
+    [InlineData("no_cost_sharing_unassigned", "The patient pays nothing.")]
+    [InlineData("another", "")]
+    public void A_line_says_when_no_deductible_or_coinsurance_applies(string reason, string expected)
+    {
+        var facts = new FactsBody
+        {
+            DateOfService = new DateOnly(2026, 8, 1),
+            DateBasis = null!,
+            GeographicBasis = "local",
+            Defaults = [new("first", "Something else."), new(reason, "The patient pays nothing.")],
+            ChargeReview = new() { Status = "notCompared", Reason = new("none", "No charge.") },
+        };
+        var estimate = new EstimateBody { PaymentSystem = "synthetic", Amounts = new Dictionary<string, AmountBody>(), Facts = facts, Attention = [], References = [], Checks = [] };
+        var priced = new LineBodyResult { Id = "1", Input = null!, DateBasis = null!, AvailablePricingDates = [], Attention = [], Estimates = [estimate] };
+        var row = ResultFiles.LineRow(new JobLineResult { Claim = 1, Line = 1, Input = new LineFields(), Status = "priced", Requested = priced }).TrimEnd().Split(',');
+        Assert.Equal(ResultFiles.Columns.Count, row.Length);
+        Assert.Equal(expected, row[ResultFiles.Columns.ToList().IndexOf("Cost sharing")]);
     }
 
     [Fact]

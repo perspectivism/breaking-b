@@ -7,6 +7,9 @@ namespace BreakingB.Catalog;
 /// <summary>The releases to price with, and the dates each one prices (ING-19).</summary>
 public sealed class BundledReleases
 {
+    // A dataset an update of Breaking B adds is not in the database until its first check.
+    private static readonly Dictionary<string, string> BuiltInTitles = new Snapshot().Datasets.ToDictionary(d => d.Id, d => d.Title);
+
     private readonly NpgsqlConnection _connection;
     private readonly IReadOnlyList<Entry> _entries;
     private readonly IReadOnlyDictionary<string, string> _titles;
@@ -55,7 +58,7 @@ public sealed class BundledReleases
             releases.Add(new(one.Key.Id, one.Key.Name, one.Serves, await (one.Data ?? read(_connection, one.Key.Id))));
         }
 
-        return new Dataset<T>(dataset, _titles.GetValueOrDefault(dataset, dataset), releases);
+        return new Dataset<T>(dataset, _titles.GetValueOrDefault(dataset) ?? BuiltInTitles.GetValueOrDefault(dataset, dataset), releases);
     }
 
     /// <summary>Starts to read a dataset and gives the read to wait for later. Where releases are read one at a time, it is done by then.</summary>

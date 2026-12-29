@@ -332,7 +332,11 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       }
       <div class="first">
         <div class="summary">
-          @let entered = enteredDeductibles(f.dates, deductibles(), deductibleFirst(group));
+          <!-- Where no line takes the deductible, how much of it is paid changes nothing. -->
+          @let entered =
+            freeGroup(group)
+              ? []
+              : enteredDeductibles(f.dates, deductibles(), deductibleFirst(group));
           @if (without.length === 0 && (f.deductible || entered.length > 0)) {
             <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read; an entered
               deductible is said there too, so the amounts it reduces are explained (ADJ-07). -->

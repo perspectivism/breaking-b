@@ -279,6 +279,9 @@ public sealed class AscTests
         var estimate = Estimate(Done(Screening), DeductibleStatus.NotMet);
         Assert.Equal(["660.00", "660.00", "646.80", "0.00"], estimate.Show());
         Assert.Contains(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
+
+        // The surgeon's assignment changes nothing on the center's own claim.
+        Assert.Contains(ReasonCodes.NoCostSharing, Estimate(Done(Screening) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
     }
 
     // Addendum BB, note 1: the patient pays the copayment it lists, a share of the rate below 20 percent: 10 of 100.

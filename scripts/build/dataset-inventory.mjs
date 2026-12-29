@@ -25,7 +25,18 @@ const FOOTER = `## Related
 - [Database schema](database-schema.md)
 `;
 
-const FORMATS = { csv: "separated by commas, tabs or `|`", excel: "Excel", fixed: "fixed-width" };
+const FORMATS = {
+  csv: "separated by commas, tabs or `|`",
+  excel: "Excel",
+  fixed: "fixed-width",
+  parquet: "Parquet",
+  words: "a document, read by its sentences",
+};
+const DOWNLOADS = {
+  page: "one web page, not a ZIP archive",
+  pdf: "one PDF document, not a ZIP archive",
+  text: "one plain text file, not a ZIP archive",
+};
 const DATES = {
   linkMonthOnward: "from the month its link names, until a later release",
   linkQuarter: "the quarter that the month its link names starts",
@@ -75,12 +86,13 @@ function dataset(d) {
   const facts = [
     [
       "Listed on",
-      d.landingPages.map((p) => `<${p}>`).join(", ") +
+      // One with {year} in it stands for a page a year, and is no address itself.
+      d.landingPages.map((p) => (p.includes("{year}") ? code(p) : `<${p}>`)).join(", ") +
         (d.releasePage ? `, through a page for each release (${code(d.releasePage)})` : ""),
     ],
     ["Link text", code(d.links.text) + (d.links.exclude ? `, not ${code(d.links.exclude)}` : "")],
     ["License pages", (d.licensePages ?? []).map(code).join(", ")],
-    ["File", d.download?.format === "text" ? "one plain text file, not a ZIP archive" : ""],
+    ["File", DOWNLOADS[d.download?.format] ?? ""],
     ["Terms", terms],
     ["Current Procedural Terminology content", LEVEL_ONE[t.levelOne ?? "unknown"]],
     ["Needs", (d.dependsOn ?? []).join(", ")],

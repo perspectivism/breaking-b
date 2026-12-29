@@ -125,7 +125,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
         >
           <ng-container answer>
             @if (s.pageProblem) {
-              <app-status kind="caution">Landing pages cannot be read</app-status>
+              <app-status kind="caution">New releases cannot be found</app-status>
             } @else {
               {{ origins[s.origin] ?? s.origin }}, version {{ s.version }}
             }
@@ -303,7 +303,9 @@ export class SourcesPage {
     const wrong = this.shown().filter((s) => s.pageProblem).length;
     const said =
       found === all ? `${String(all)} datasets.` : `${String(found)} of ${String(all)} datasets.`;
-    return wrong === 0 ? said : `${said} ${String(wrong)} cannot be read, listed first.`;
+    return wrong === 0
+      ? said
+      : `${said} New releases cannot be found for ${String(wrong)}, listed first.`;
   });
 
   protected fold(dataset: string, open: boolean): void {

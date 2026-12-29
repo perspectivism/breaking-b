@@ -55,6 +55,21 @@ public sealed class VaccineAdministrationTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "vaccine-administration.cost-sharing").Status);
     }
 
+    // Without assignment the provider may collect its charge from the patient, so nothing says the patient pays nothing; a
+    // critical access hospital's clinician, whose claims are always assigned, may not.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "vaccine-administration.cost-sharing")]
+    public void Not_assigned_the_patient_is_not_said_to_pay_nothing()
+    {
+        var estimate = Estimate(Given(Influenza) with { Participation = Participation.NonAssigned });
+        Assert.Contains(ReasonCodes.NoCostSharingUnassigned, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.NoCostSharing, Estimate(Given(Influenza) with { Participation = Participation.NonParticipating }).Facts.Labels.Codes());
+        Assert.Contains(
+            ReasonCodes.NoCostSharing, Estimate(Given(Influenza) with { Participation = Participation.NonAssigned, Setting = CriticalAccess.Setting }).Facts.Labels.Codes());
+    }
+
     // Chapter 18, 10.2.2.1: a critical access hospital's professional revenue codes are paid the fee schedule rate, with no
     // addition stated; what its own staff gives is paid at cost.
     [Fact]

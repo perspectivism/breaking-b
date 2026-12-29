@@ -1,4 +1,4 @@
--- Amounts a document sets for one year (ADJ-05, PS-05, ADR 0078): the Part B deductible from its Federal Register notice, and
+-- Amounts a document sets for one year (ADJ-06, PS-CLFS, ADR 0078): the Part B deductible from its Federal Register notice, and
 -- the laboratory travel allowance's rate per mile from CMS's transmittal, under the names data/rules/policy.json gives them.
 -- The rate per mile is the sum of the two parts, which only the check of the document reads.
 CREATE TABLE ref.yearly_value (

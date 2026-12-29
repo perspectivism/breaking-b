@@ -88,7 +88,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/html")
                 {
-                    throw new DownloadException(DownloadFailure.WrongContent, $"{address} is not a web page.");
+                    throw new DownloadException(DownloadFailure.WrongContent, $"{Named(address)} is not a web page.");
                 }
 
                 await using var body = await response.Content.ReadAsStreamAsync(limit);
@@ -96,7 +96,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
                 var length = await body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, limit);
                 return length <= MaximumPageBytes
                     ? Encoding.UTF8.GetString(buffer, 0, length)
-                    : throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
+                    : throw new DownloadException(DownloadFailure.WrongContent, $"{Named(address)} is too large.");
             },
             cancellationToken);
 
@@ -109,7 +109,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             {
                 if (response.Content.Headers.ContentType?.MediaType != "application/json")
                 {
-                    throw new DownloadException(DownloadFailure.WrongContent, $"{address} is not a JSON catalog.");
+                    throw new DownloadException(DownloadFailure.WrongContent, $"{Named(address)} is not a JSON catalog.");
                 }
 
                 await using var body = await response.Content.ReadAsStreamAsync(limit);
@@ -120,7 +120,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
                 {
                     if (copy.Length + read > MaximumCatalogBytes)
                     {
-                        throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
+                        throw new DownloadException(DownloadFailure.WrongContent, $"{Named(address)} is too large.");
                     }
 
                     copy.Write(buffer, 0, read);
@@ -146,7 +146,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
                 using var response = await SendAsync(address, prepare, limit.Token);
                 if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
-                    throw new DownloadException(DownloadFailure.Gone, $"{address} returned {(int)response.StatusCode}.");
+                    throw new DownloadException(DownloadFailure.Gone, $"{Named(address)} returned {(int)response.StatusCode}.");
                 }
 
                 if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotModified)
@@ -154,7 +154,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
                     return await read(response, limit.Token);
                 }
 
-                problem = $"{address} returned {(int)response.StatusCode}";
+                problem = $"{Named(address)} returned {(int)response.StatusCode}";
                 if (!IsTransient(response.StatusCode))
                 {
                     throw new DownloadException(DownloadFailure.Unavailable, problem + ".");
@@ -165,7 +165,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             catch (Exception e) when (e is HttpRequestException or IOException
                 || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
-                problem = $"{address} could not be read ({e.GetType().Name})";
+                problem = $"{Named(address)} could not be read ({e.GetType().Name})";
             }
 
             var wait = asked is { } a && a > TimeSpan.Zero ? a : TimeSpan.FromSeconds(Math.Pow(4, attempt));
@@ -177,6 +177,9 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             await Task.Delay(wait, time, cancellationToken);
         }
     }
+
+    /// <summary>An address as a message says it: a long one, such as a search's, without what follows its path.</summary>
+    internal static string Named(Uri address) => address.AbsoluteUri.Length > 150 ? address.GetLeftPart(UriPartial.Path) : address.AbsoluteUri;
 
     private static bool IsTransient(HttpStatusCode status) =>
         status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
