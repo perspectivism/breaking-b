@@ -24,8 +24,8 @@ scripts/ai-setup.sh --runtime-object-id 00000000-0000-0000-0000-000000000000
 
 The script:
 
-1. Checks the Azure sign-in.
-2. Asks for the resource group, region and Foundry resource (Enter accepts each default), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region and not retired, and that the quota has room for it. It also checks that your account may assign roles. A deprecated model is planned with a warning, since Microsoft lets only subscriptions that deployed that version before deploy it again. It then shows what it will create and asks before changing anything. For each role, the plan shows:
+1. Checks the Azure sign-in, and that Azure AI services are switched on for the subscription; if not, it stops with the command that does it.
+2. Asks for the resource group, region and Foundry resource (each question says what Enter gives), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region and not retired, and that the quota has room for it. It also checks that your account may assign roles. A deprecated model is planned with a warning, since Microsoft lets only subscriptions that deployed that version before deploy it again. It then shows what it will create and asks before changing anything. For each role, the plan shows:
    - the billing route: **sold by Azure** for Azure OpenAI models, otherwise a pointer to the model card;
    - the capabilities the role needs;
    - the model status (AI-12): a committed default keeps its status (**provisional** until evaluated); an override or an existing deployment becomes **compatible** once step 7 passes.

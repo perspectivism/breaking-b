@@ -506,7 +506,8 @@ bb_version_at_least "$AZ_VERSION" "$MIN_AZ" ||
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login (or az login --use-device-code)."
 ENABLED=$(az account list --query "[?state=='Enabled'].id" -o tsv)
 if [[ -n $(bb_optional SUBSCRIPTION) || $(wc -l <<<"$ENABLED") -gt 1 ]]; then
-  SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
+  CURRENT=$(az account show --query id -o tsv)
+  SUBSCRIPTION=$(bb_value SUBSCRIPTION "$CURRENT" "Subscription" "$(az account show --query name -o tsv), $CURRENT")
   bb_use_subscription "$SUBSCRIPTION"
 fi
 SUBSCRIPTION=$(az account show --query id -o tsv)
@@ -1028,9 +1029,8 @@ if on "$AI"; then
       '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
     planned=$(jq -c --arg m "$model" --argjson c "$AI_CAPACITY" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
     # A deployment stays in its region.
-    elsewhere=$( ((REDEPLOY)) || echo " choose another --location,")
     ((free >= AI_CAPACITY)) ||
-      bb_die "$role: $wanted needs $AI_CAPACITY thousand tokens per minute in $LOCATION, but your subscription has only $free thousand left of its $AI_SKU quota there. Quota is a limit, not a cost. Lower --ai-capacity,$elsewhere or request more in the Foundry portal."
+      bb_quota_short "$role" "$wanted" "$AI_CAPACITY" "$LOCATION" "$free" "$AI_SKU" ai- "$( ((!REDEPLOY)) || echo fixed)"
     AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$AI_CAPACITY" \
       '. + [{role: $role, deployment: ($role + "-" + $f.name), format: $f.format, model: $f.name, version: $f.version, sku: $sku, capacity: $capacity}]' \
       <<<"$AI_DEPLOYMENTS")

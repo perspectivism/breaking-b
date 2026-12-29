@@ -311,8 +311,13 @@ fi
 # 1. Azure sign-in, as the provisioning account.
 bb_step "1. Azure sign-in"
 az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login --use-device-code"
-SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
+CURRENT=$(az account show --query id -o tsv)
+SUBSCRIPTION=$(bb_value SUBSCRIPTION "$CURRENT" "Subscription" "$(az account show --query name -o tsv), $CURRENT")
 bb_use_subscription "$SUBSCRIPTION"
+# A subscription that never used AI services answers with no quota at all.
+[[ $(az provider show -n Microsoft.CognitiveServices --query registrationState -o tsv 2>/dev/null) == Registered ]] ||
+  bb_die "Azure AI services are not switched on for this subscription. Switch them on, which creates nothing and costs nothing, then run this again:
+  az provider register --wait --namespace Microsoft.CognitiveServices"
 if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
   PROVISIONER=$(az ad sp show --id "$(az account show --query user.name -o tsv)" --query id -o tsv)
 else
@@ -365,7 +370,7 @@ ROLES=()
 while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
-  existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Existing deployment for $role, or - to deploy one")
+  existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Your own deployment to use for $role" "a new one")
   if [[ $existing != - ]]; then
     [[ -n $ACCOUNT_JSON ]] || bb_die "An existing deployment needs an existing resource: $existing"
     az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" >/dev/null 2>&1 ||
@@ -386,9 +391,8 @@ for role in "${ROLES[@]}"; do
   free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
   [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
   # An existing resource stays in its region.
-  elsewhere=$([[ -n $ACCOUNT_JSON ]] || echo " choose another --location,")
   ((free >= CAPACITY)) ||
-    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute in $LOCATION, but your subscription has only $free thousand left of its $SKU quota there. Quota is a limit, not a cost. Lower --capacity,$elsewhere or request more in the Foundry portal."
+    bb_quota_short "$role" "$wanted" "$CAPACITY" "$LOCATION" "$free" "$SKU" "" "$([[ -z $ACCOUNT_JSON ]] || echo fixed)"
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
   # Lifecycle, as the Models API names it: Deprecated, or a past
@@ -515,8 +519,8 @@ for role in "${ROLES[@]}"; do
   bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_$ROLE_KEY" "${!deployment_var}"
   bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL" "${!deployed_var}"
 done
-client=$(bb_value AI_CLIENT_ID "-" "Public client ID for the sign-in, or - for the default")
-tenant=$(bb_value AI_TENANT_ID "-" "Tenant ID for the sign-in, or - for the default")
+client=$(bb_value AI_CLIENT_ID "-" "Public client ID for the sign-in" "the default")
+tenant=$(bb_value AI_TENANT_ID "-" "Tenant ID for the sign-in" "the default")
 if [[ $client == - ]]; then
   bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID
 else

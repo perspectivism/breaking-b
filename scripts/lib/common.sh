@@ -223,10 +223,11 @@ bb_tty_read() {
   printf '%s' "$answer"
 }
 
-# bb_value NAME DEFAULT QUESTION: the setting NAME (without BREAKINGB_),
-# by the precedence above. An empty DEFAULT means the value is required.
+# bb_value NAME DEFAULT QUESTION [SHOWN]: the setting NAME (without
+# BREAKINGB_), by the precedence above. An empty DEFAULT means the value is
+# required. The question says what Enter gives: SHOWN, or DEFAULT without it.
 bb_value() {
-  local default=$2 question=$3 var="BB_FLAG_$1" env="BREAKINGB_$1" value
+  local default=$2 question=$3 shown=${4:-$2} var="BB_FLAG_$1" env="BREAKINGB_$1" value
   if [[ -n ${!var:-} ]]; then
     printf '%s' "${!var}"
     return
@@ -246,7 +247,7 @@ bb_value() {
     return
   fi
   if [[ -n $default ]]; then
-    value=$(bb_tty_read "$question [$default]: ")
+    value=$(bb_tty_read "$question (press Enter for $shown): ")
   else
     value=$(bb_tty_read "$question: ")
   fi
@@ -272,7 +273,7 @@ bb_optional() {
 bb_confirm() {
   [[ $BB_YES == 1 ]] && return 0
   local answer
-  answer=$(bb_tty_read "$1 [y/N]: ")
+  answer=$(bb_tty_read "$1 Type y for yes, or press Enter for no: ")
   [[ $answer == y || $answer == Y || $answer == yes ]]
 }
 
@@ -308,6 +309,18 @@ bb_model_free() {
   usage=$(jq -r --arg sku "$3" '[.skus[]? | select(.name == $sku) | .usageName] | first // empty' <<<"$1")
   [[ -n $usage ]] || return 0
   jq -r --arg name "$usage" '[.[] | select(.name.value == $name) | (.limit - .currentValue)] | first // 0' <<<"$2"
+}
+
+# bb_quota_short ROLE MODEL NEEDS REGION FREE SKU PREFIX [fixed]: stop, saying
+# how much quota the subscription has left for MODEL and what to do. PREFIX is
+# what the caller's --capacity and --sku start with; with fixed, the region
+# cannot be another.
+bb_quota_short() {
+  local left="only $5 thousand left" fix="Lower --$7capacity"
+  # Nothing is low enough for none.
+  (($5 > 0)) || left="none left" fix="Choose another --$7sku or --$1-model that it has quota for"
+  [[ ${8:-} == fixed ]] || fix+=", choose another --location"
+  bb_die "$1: $2 needs $3 thousand tokens per minute in $4, but your subscription has $left of its $6 quota there. Quota is a limit, not a cost. $fix, or request more in the Foundry portal."
 }
 
 # bb_model_retired FOUND: true when the Models API marks the version

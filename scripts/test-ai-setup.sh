@@ -29,8 +29,10 @@ printf '%s\n' "$*" >>"$FAKE/az.log"
 case "$*" in
   "account show") echo '{}' ;;
   "account show --query id -o tsv") cat "$FAKE/subscription" ;;
+  "account show --query name -o tsv") echo "Synthetic subscription" ;;
   "account show --query user.type -o tsv") echo user ;;
   "account set "*) ;;
+  "provider show -n Microsoft.CognitiveServices --query registrationState -o tsv") if [[ -f $FAKE/unregistered ]]; then echo NotRegistered; else echo Registered; fi ;;
   "ad signed-in-user show --query id -o tsv") cat "$FAKE/provisioner" ;;
   "group exists "*) cat "$FAKE/group-exists" ;;
   "group show "*) cat "$FAKE/group.json" ;;
@@ -153,6 +155,24 @@ if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "nee
   pass "too little quota stops the run before anything is created, saying how to fix it"
 else
   fail "too little quota stops the run before anything is created, saying how to fix it"
+fi
+
+world
+jq '.[0].currentValue = .[0].limit' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
+name="no quota at all is said without the advice to lower the capacity, which cannot help"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "your subscription has none left of its DataZoneStandard quota there.* Choose another --sku or --explanations-model that it has quota for, choose another --location, or request more" "$FAKE/out"; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+touch "$FAKE/unregistered"
+name="a subscription without AI services stops the run before anything is asked or created, with the command that switches them on"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "az provider register --wait --namespace Microsoft.CognitiveServices" "$FAKE/out" && ! grep -q "usage list" "$FAKE/az.log"; then
+  pass "$name"
+else
+  fail "$name"
 fi
 
 world
@@ -423,5 +443,27 @@ undated() {
 }
 name="a deployment Azure gives no creation time for is kept by --remove, as the run that made it said (DS-18)"
 if undated; then pass "$name"; else fail "$name"; fi
+
+# Every question says what Enter gives, and a required value has no such offer.
+questions() {
+  world
+  (
+    # shellcheck source=scripts/lib/common.sh
+    source "$ROOT/scripts/lib/common.sh"
+    # shellcheck disable=SC2329 # the library calls it
+    bb_tty_read() { printf '%s\n' "$1" >>"$FAKE/out"; }
+    BB_YES=0 BB_CONFIG=$CONFIG
+    [[ $(bb_value SYNTHETIC group "Resource group") == group ]]
+    [[ $(bb_value SYNTHETIC - "Tenant ID" "the default") == - ]]
+    (bb_value SYNTHETIC "" "Region") 2>/dev/null || true
+    ! bb_confirm "Delete these?"
+  ) || return 1
+  [[ $(cat "$FAKE/out") == "Resource group (press Enter for group): 
+Tenant ID (press Enter for the default): 
+Region: 
+Delete these? Type y for yes, or press Enter for no: " ]]
+}
+name="each question says what Enter gives (AI-10, DEP-02)"
+if questions; then pass "$name"; else fail "$name"; fi
 
 exit "$FAILED"

@@ -106,6 +106,7 @@ case "$*" in
   "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
   "account show") echo '{}' ;;
   "account show --query id -o tsv") cat "$FAKE/subscription" 2>/dev/null || echo "$SUB" ;;
+  "account show --query name -o tsv") echo "Synthetic subscription" ;;
   "account show --query user.type -o tsv") cat "$FAKE/user-type" 2>/dev/null || echo user ;;
   "ad sp show --id "*) echo "$PIPELINE" ;;
   "account show --query user.name -o tsv") echo jane@example.com ;;
