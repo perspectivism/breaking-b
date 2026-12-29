@@ -34,6 +34,7 @@ CMS publishes over several weeks, so expect to run this more than once:
 | November | The physician fee schedule final rule, and the hospital outpatient (OPPS) and ambulatory surgical center (ASC) final rule | OPPS/ASC: 2025-11-25 and 2026-11-06 |
 | Mid-November | The Part B deductible, and the inpatient deductible, which caps an outpatient copayment | 2025-11-19 and 2026-11-19 |
 | December | Corrected addenda, the first quarter's files, and CMS's change requests with the claims processing instructions | |
+| January of YEAR | The laboratory rate per mile | 2026-01-08 |
 
 ## Y0. Start or resume
 
@@ -44,6 +45,8 @@ CMS publishes over several weeks, so expect to run this more than once:
 ## Y1. Policy values
 
 In [`data/rules/policy.json`](../../data/rules/policy.json), add an entry for each value below, from January 1 of YEAR until January 1 of the next year, with its source. Give a `published` date where the source came out after people could price from it, as for the deductible.
+
+The first two also load by themselves ([ADR 0078](../../docs/adr/0078-yearly-values-from-documents.md)), so the check does not list them. Add them for instances first started after CMS's list no longer shows the document. Check on the Data page of a running instance that both loaded; if one was held, its wording changed: fix the patterns in its definition.
 
 | Value | What it is | Where to find it |
 | --- | --- | --- |

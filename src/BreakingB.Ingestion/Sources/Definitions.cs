@@ -46,7 +46,7 @@ public static class Definitions
     /// Medicare contractors whose fees are read (PS-09), and the Census Bureau, whose ZIP code areas by county place a ZIP
     /// code in a CBSA (PS-06).
     /// </summary>
-    public static OfficialHosts Hosts { get; } = new(["data.cms.gov", "medicare.fcso.com", "www.census.gov", "www.cms.gov", "www2.census.gov"]);
+    public static OfficialHosts Hosts { get; } = new(["data.cms.gov", "medicare.fcso.com", "www.census.gov", "www.cms.gov", "www.federalregister.gov", "www.govinfo.gov", "www2.census.gov"]);
 
     private static List<SourceDefinition> LoadBuiltIn()
     {

@@ -274,8 +274,12 @@ public sealed class AscTests
     [Fact]
     [Trait("Req", "ADJ-06")]
     [Trait("Rule", "asc.cost-sharing")]
-    public void A_preventive_service_costs_the_patient_nothing() =>
-        Assert.Equal(["660.00", "660.00", "646.80", "0.00"], Estimate(Done(Screening), DeductibleStatus.NotMet).Show());
+    public void A_preventive_service_costs_the_patient_nothing()
+    {
+        var estimate = Estimate(Done(Screening), DeductibleStatus.NotMet);
+        Assert.Equal(["660.00", "660.00", "646.80", "0.00"], estimate.Show());
+        Assert.Contains(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
+    }
 
     // Addendum BB, note 1: the patient pays the copayment it lists, a share of the rate below 20 percent: 10 of 100.
     [Fact]

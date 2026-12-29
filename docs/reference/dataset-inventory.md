@@ -23,6 +23,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [hpsa-primary-care](#hpsa-primary-care)
 - [ioce](#ioce)
 - [ipps-wage-index](#ipps-wage-index)
+- [lab-travel-rate](#lab-travel-rate)
 - [ncci-add-on](#ncci-add-on)
 - [ncci-mue-dme-supplier](#ncci-mue-dme-supplier)
 - [ncci-mue-outpatient-hospital](#ncci-mue-outpatient-hospital)
@@ -34,6 +35,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [opps-hospitals](#opps-hospitals)
 - [opps-rule](#opps-rule)
 - [opsf](#opsf)
+- [part-b-deductible](#part-b-deductible)
 - [part-b-drugs](#part-b-drugs)
 - [physician-fee-schedule](#physician-fee-schedule)
 - [provider-taxonomy](#provider-taxonomy)
@@ -687,6 +689,28 @@ Not used: `Area Name`, `State`, `GAF`, `Reclassified GAF`, `Eligible for Frontie
 
 Not used: `County Name`, `State`, `State Code`, `Fiscal Year Begin of Adjustment`.
 
+## lab-travel-rate
+
+Laboratory travel allowance rate per mile.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals>, through a page for each release (`^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp$`) |
+| Link text | `(?<number>R\d+[A-Z]+)` |
+| Terms | [Read 2026-12-29](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Definition | version 1 |
+
+`r\d+cp(-\d+)?\.pdf`, undefined, fills `ref.yearly_value`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| None: always `clfs-mileage-rate` | `name` | text |  |
+| `the rate per mile` | `amount` | money |  |
+| `the mileage part` | `mileage` | money |  |
+| `the personnel part` | `personnel` | money |  |
+| `the effective year` | `year` | year |  |
+
 ## ncci-add-on
 
 Add-on code edits.
@@ -1054,6 +1078,26 @@ Outpatient Provider Specific File.
 | `supplementalWageIndex` | `supplemental_wage_index` | number | blank is missing |
 
 Not used: `fiscalYearBeginDate`, `exportDate`, `intermediaryNumber`, `specialLocalityIndicator`, `changeCodeWageIndexReclassification`, `msaActualGeographicLocation`, `msaWageIndexLocation`, `costOfLivingAdjustment`, `topsIndicator`, `operatingCostToChargeRatio`, `esrdChildrenQualityIndicator`, `deviceCostToChargeRatio`, `paymentModelAdjustment`, `medicarePerformanceAdjustment`, `lastUpdated`, `carrierCode`, `localityCode`.
+
+## part-b-deductible
+
+Medicare Part B deductible.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22&conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services&conditions%5Btype%5D%5B%5D=NOTICE&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=pdf_url> |
+| Link text | `Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]\|[3-9]\d))` |
+| Terms | [Read 2026-12-29](https://www.govinfo.gov/about/policies). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`.+\.htm`, undefined, fills `ref.yearly_value`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| None: always `deductible` | `name` | text |  |
+| `the Part B deductible` | `amount` | money |  |
+| `the deductible's year` | `year` | year |  |
 
 ## part-b-drugs
 

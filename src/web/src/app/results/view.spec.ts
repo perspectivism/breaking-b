@@ -19,6 +19,8 @@ import {
   signed,
   enteredDeductibles,
   facts,
+  freeGroup,
+  freeText,
   groups,
   hospitalPaidText,
   inTwo,
@@ -444,6 +446,18 @@ describe('The estimated total of a claim (WS-09)', () => {
     const group = groups([denied], [])[0];
     expect(facts(group).defaults.map((d) => d.text)).toEqual(['Other.']);
     expect(attention(group).map((a) => a.text)).toEqual(['Too many units.']);
+  });
+
+  it('says that nothing is owed once where every line qualifies, else on the lines that do [RES-06]', () => {
+    const [first, second] = [line('1', []), line('2', [])];
+    const nothing = { reason: 'no_cost_sharing', text: 'The patient pays nothing.' };
+    first.estimates[0].facts.defaults = [nothing];
+    const mixed = groups([first, second], [])[0];
+    expect(freeGroup(mixed)).toBe('');
+    expect(mixed.entries.map((e) => freeText(e.estimate))).toEqual([nothing.text, '']);
+    expect(facts(mixed).defaults).toEqual([]);
+    second.estimates[0].facts.defaults = [nothing];
+    expect(freeGroup(groups([first, second], [])[0])).toBe(nothing.text);
   });
 
   it('names the lines an assumption is about, unless it is about every line [RES-06]', () => {

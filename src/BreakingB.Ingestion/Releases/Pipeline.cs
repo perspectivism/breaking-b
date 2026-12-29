@@ -164,11 +164,20 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     }
 
     private static ExpectedFile Expected(SourceDefinition definition) =>
-        new(definition.Download.Format == DownloadFormat.Text ? FileFormat.Text : FileFormat.Zip, definition.Download.MinimumBytes, definition.Download.MaximumBytes);
+        new(
+            definition.Download.Format switch
+            {
+                DownloadFormat.Text => FileFormat.Text,
+                DownloadFormat.Page => FileFormat.Html,
+                DownloadFormat.Pdf => FileFormat.Pdf,
+                _ => FileFormat.Zip,
+            },
+            definition.Download.MinimumBytes,
+            definition.Download.MaximumBytes);
 
-    /// <summary>The release's file; one published as plain text is read by the name in its address, or as the ZIP file an Admin supplied.</summary>
+    /// <summary>The release's file; one published as itself, not in a ZIP file, is read by the name in its address, or as the ZIP file an Admin supplied.</summary>
     private static SourceArchive Source(SourceDefinition definition, Release release, Stream content) =>
-        new(content, plainName: definition.Download.Format == DownloadFormat.Text && release.FileUrl is { } file
+        new(content, plainName: definition.Download.Format != DownloadFormat.Zip && release.FileUrl is { } file
             ? Uri.UnescapeDataString(new Uri(file).Segments[^1])
             : null);
 

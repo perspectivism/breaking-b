@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using BreakingB.Engine;
+using BreakingB.Ingestion.Documents;
 using BreakingB.Ingestion.Sources;
 using BreakingB.Ingestion.Storage;
 
@@ -37,6 +38,9 @@ public sealed class MappedFile
     private readonly int _headerRow;
     private readonly bool _mayHoldLevelOne;
     private readonly IReadOnlyList<string[]>? _sheet;
+
+    // The sentences a document's values were read from.
+    private readonly List<string> _sentences = [];
     private char _separator = ',';
 
     /// <summary>Opens the file and matches its structure.</summary>
@@ -54,6 +58,19 @@ public sealed class MappedFile
         _mayHoldLevelOne = mayHoldLevelOne;
         _spreadsCodes = mapping.Spread is { } byCode && LoadTarget.Find(mapping.Table).Columns.Any(c => c.Name == byCode.Name && c.Kind == ColumnKind.Code);
         Member = archive.Find(mapping.Member);
+        if (mapping.Format == MappedFormat.Words)
+        {
+            var fields = mapping.Fields.Where(f => f.Value.Pattern is not null).ToList();
+            _sheet = [Stated([.. fields.Select(f => f.Value)])];
+            foreach (var (index, (name, _)) in fields.Index())
+            {
+                _columns[name] = index;
+            }
+
+            Positions = [.. fields.Select((f, i) => new FieldPosition(f.Key, f.Value.Column!, i + 1, null, false))];
+            return;
+        }
+
         if (mapping.Format is MappedFormat.Excel or MappedFormat.Parquet)
         {
             using var member = archive.Open(Member);
@@ -148,7 +165,7 @@ public sealed class MappedFile
                 }
             }
 
-            if (_mapping.Format != MappedFormat.Fixed && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i]) && marks?.IsMatch(cells[i].Trim()) != true))
+            if (_mapping.Format is not (MappedFormat.Fixed or MappedFormat.Words) && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i]) && marks?.IsMatch(cells[i].Trim()) != true))
             {
                 throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }
@@ -272,6 +289,12 @@ public sealed class MappedFile
         // A table of Level I rows has none here.
         sameMember = [.. sameMember.Where(f => f._mapping.Only != RowSet.LevelOne)];
 
+        if (sameMember is [{ _mapping.Format: MappedFormat.Words } document])
+        {
+            document.WriteSentences(destination);
+            return;
+        }
+
         // The copy is text.
         if (sameMember.Any(f => f._sheet is not null))
         {
@@ -344,6 +367,61 @@ public sealed class MappedFile
             : [];
 
         Csv.Write(writer, Rows().Select(Keep));
+    }
+
+    // What a document's sentences state, in the order of the fields. A field no sentence states is a change of the document's
+    // wording; two values for one leave it to a person to say which is meant.
+    private string[] Stated(IReadOnlyList<FieldMapping> fields)
+    {
+        byte[] content;
+        using (var member = _archive.Open(Member))
+        using (var copy = new MemoryStream())
+        {
+            member.CopyTo(copy);
+            content = copy.ToArray();
+        }
+
+        var isPage = Encoding.Latin1.GetString(content, 0, Math.Min(content.Length, 512)).TrimStart('\u00ef', '\u00bb', '\u00bf', ' ', '\r', '\n', '\t').StartsWith('<');
+        var text = Clean(string.Join(' ', (isPage ? DocumentText.Page(content, "body", Member) : DocumentText.Read(content, Member)).Select(l => l.Text)));
+        var missing = new List<FieldMapping>();
+        var values = new List<string>();
+        foreach (var field in fields)
+        {
+            var found = SourceDefinition.Pattern(field.Pattern!).Matches(text).ToList();
+            var stated = found.Select(m => m.Groups["value"].Value).Distinct(StringComparer.Ordinal).ToList();
+            if (stated.Count > 1)
+            {
+                throw new ContentException($"{Member} states more than one {field.Column}: {string.Join(" and ", stated.Take(3))}.");
+            }
+
+            if (stated.Count == 0)
+            {
+                missing.Add(field);
+                continue;
+            }
+
+            values.Add(stated[0]);
+            _sentences.AddRange(found.Select(m => m.Value).Distinct(StringComparer.Ordinal).Except(_sentences));
+        }
+
+        return missing.Count == 0 ? [.. values] : throw new LayoutException(
+            $"{Member} does not state {string.Join(" or ", missing.Select(f => f.Column))} in the words expected.",
+            new LayoutDiff([.. missing.Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>())
+            {
+                Types = missing.DistinctBy(f => f.Column).ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type)),
+            });
+    }
+
+    // The sentences read, which the same patterns read again, and nothing else of the document.
+    private void WriteSentences(Stream destination)
+    {
+        if (_sentences.Any(CodeShape.MayQuoteLevelOne))
+        {
+            throw new ContentException($"{Member}: a sentence its values are read from may quote Level I content.");
+        }
+
+        using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
+        writer.Write(string.Join('\n', _sentences) + "\n");
     }
 
     private static Encoding CreateFallback()

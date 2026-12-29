@@ -53,6 +53,8 @@ import {
   rateName,
   reduces,
   sharedLabels,
+  freeGroup,
+  freeText,
   scenarioName,
   paidAtCost,
   shownValue,
@@ -449,6 +451,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               <app-status kind="info">{{ label.text }}</app-status>
             </p>
           }
+          @let nothing = freeGroup(group);
+          @if (nothing) {
+            <p>
+              <app-status kind="info">{{ nothing }}</app-status>
+            </p>
+          }
           @if (drawn.length > 0) {
             <section class="who-pays" [attr.aria-labelledby]="prefix() + group.key + '-who-pays'">
               <h4 [id]="prefix() + group.key + '-who-pays'">Who pays the allowed amount</h4>
@@ -538,6 +546,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             [note]="note()"
             [description]="description(entry.line.input)"
             [summarized]="group.entries.length === 1"
+            [free]="nothing ? '' : freeText(entry.estimate)"
           />
         }
       </div>
@@ -632,6 +641,8 @@ export class EstimateSet {
   protected readonly reduces = reduces;
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
+  protected readonly freeGroup = freeGroup;
+  protected readonly freeText = freeText;
   protected readonly partial = partial;
   protected readonly hospitalPaidText = hospitalPaidText;
   protected readonly shownValue = shownValue;

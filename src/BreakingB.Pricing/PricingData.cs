@@ -70,6 +70,7 @@ public static class PricingData
         var asc = await releases.EachAsync("asc", ReadAscAsync);
         var ascRule = await releases.EachAsync("asc-rule", ReadAscAsync);
         var modifiers = await ReadPaymentModifiersAsync(connection);
+        var yearly = new[] { await releases.EachAsync("lab-travel-rate", ReadYearlyValuesAsync), await releases.EachAsync("part-b-deductible", ReadYearlyValuesAsync) };
         return new Snapshot
         {
             AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
@@ -110,6 +111,7 @@ public static class PricingData
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
+            Policy = Policy.BuiltIn.After([.. yearly.SelectMany(d => d.Releases).SelectMany(r => r.Serves.SelectMany(days => r.Data.Select(v => v with { From = days.From, Until = days.Until })))]),
             PractitionerPairs = await practitionerPairs,
             PractitionerUnitLimits = await releases.EachAsync("ncci-mue-practitioner", ReadUnitLimitsAsync),
             PrimaryCareShortage = reference.PrimaryCareShortage,
@@ -120,6 +122,17 @@ public static class PricingData
             ZipCounties = await releases.EachAsync("zcta-county", ReadZipCountiesAsync),
         };
     }
+
+    // The amounts a document sets for its year (ADR 0078), each with that document as its source.
+    private static async Task<IReadOnlyList<PolicyParameter>> ReadYearlyValuesAsync(NpgsqlConnection connection, Guid release) =>
+        [.. (await connection.QueryAsync<(string Name, decimal Amount, string Title, string Address, DateOnly Retrieved)>(
+            """
+            SELECT v.name, v.amount, r.name, r.link, (a.retrieved_at AT TIME ZONE 'UTC')::date
+            FROM ref.yearly_value v JOIN release.release r ON r.id = v.release_id JOIN release.artifact a ON a.id = v.artifact_id
+            WHERE v.release_id = @release ORDER BY v.name
+            """,
+            new { release }))
+            .Select(v => new PolicyParameter(v.Name, default, null, null, v.Amount, new OfficialSource(v.Title, new Uri(v.Address), v.Retrieved)))];
 
     // The datasets with a release, at least as new as any published, held until its license or terms are accepted (ING-20).
     /// <summary>The datasets whose own terms an Admin has accepted (CPT-12, ADR 0050).</summary>
@@ -880,6 +893,7 @@ public sealed record PublishedBy(DateOnly Cutoff, string Releases, DateOnly? Fir
         Cutoff = Cutoff,
         FirstPublished = FirstPublished,
         LeftOut = LeftOut,
-        Policy = Policy.BuiltIn.PublishedBy(Cutoff),
+        // The loaded amounts are of releases published by then already.
+        Policy = data.Policy.PublishedBy(Cutoff),
     };
 }

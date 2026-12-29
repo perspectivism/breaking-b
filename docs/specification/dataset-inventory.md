@@ -107,10 +107,12 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Parameter | Value | Source |
 | --- | --- | --- |
 | Part B deductible, 2026 | $283 | [CMS fact sheet](https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles) |
+| Part B deductible, a new year | Loaded each fall ([decision 0078](../adr/0078-yearly-values-from-documents.md)) | The Federal Register notice of Part B premiums and deductible |
 | Part B deductible, 2027 | $292 | [MM14683](https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf) |
 | Part B coinsurance, 2027 | 20 percent | MM14683 |
 | Inpatient deductible, 2026 | $1,736 | The same fact sheet |
 | Inpatient deductible, 2027 (caps outpatient copayments) | $1,776 | MM14683 |
+| Laboratory travel allowance, a new year's rate per mile | Loaded when CMS issues it (decision 0078) | CMS's [transmittals](https://www.cms.gov/medicare/regulations-guidance/transmittals) |
 | Sequestration | 2 percent of Medicare's payment, through September 30, 2033: the order for a fiscal year begins in April, and covers the first 6 months of 2033's | [Budget office report for fiscal year 2027](https://www.whitehouse.gov/wp-content/uploads/2026/04/FY_2027_BBEDCA_Sequestration.pdf), which still says 5 months, and [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), section 308, which made it 6 |
 | Claim filing limit | One calendar year after the service, with exceptions | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), section 70 |
 

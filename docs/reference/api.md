@@ -192,7 +192,7 @@ Price one line or an encounter. Prices up to 50 lines of one patient. A single l
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
-| `preview` | query | no | boolean | True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. |
+| `preview` | query | no | boolean | True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. A line that cannot be priced is answered with 200 and its reason, not 422. |
 
 **Body:** [PriceRequestBody](#pricerequestbody)
 
@@ -4247,7 +4247,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 34 more"
+    "… 36 more"
   ]
 }
 ```
@@ -4303,7 +4303,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 34 more"
+    "… 36 more"
   ]
 }
 ```

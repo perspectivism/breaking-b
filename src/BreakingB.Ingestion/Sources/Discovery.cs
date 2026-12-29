@@ -48,6 +48,7 @@ public static class Discovery
         var heading = definition.Links.Heading is { } h ? SourceDefinition.Pattern(h) : null;
         var address = definition.Links.Address is { } a ? SourceDefinition.Pattern(a) : null;
         var releasePage = definition.ReleasePage is { } r ? SourceDefinition.Pattern(r) : null;
+        var row = definition.Links.Row is { } w ? SourceDefinition.Pattern(w) : null;
 
         // Each link's nearest heading above it, in document order: a heading, or bold words the heading pattern matches, as
         // a page labels its older periods.
@@ -80,7 +81,12 @@ public static class Discovery
 
             var link = Secure(page, found);
 
-            var around = PageText.Clean((anchor.Closest("li, td, p") ?? anchor).TextContent);
+            var around = PageText.Clean((anchor.Closest(row is null ? "li, td, p" : "tr") ?? anchor).TextContent);
+            if (row?.IsMatch(around) == false)
+            {
+                continue;
+            }
+
             if (exclude is not null && (exclude.IsMatch(link.AbsoluteUri) || exclude.IsMatch(around)))
             {
                 continue;
@@ -140,6 +146,81 @@ public static class Discovery
     }
 
     /// <summary>
+    /// Whether a page that lists no release is as expected all the same: a list of everything a publisher issues, which has
+    /// links of the form the definition describes, none of them in a row it looks for (<see cref="LinkRule.Row"/>).
+    /// </summary>
+    public static bool HasNothingNew(SourceDefinition definition, string html)
+    {
+        var text = SourceDefinition.Pattern(definition.Links.Text);
+        return definition.Links.Row is not null && new HtmlParser().ParseDocument(html).QuerySelectorAll("tr a[href]")
+            .Select(a => PageText.Clean(a.TextContent)).Any(t => text.Match(t) is { Success: true } match && match.Length == t.Length);
+    }
+
+    /// <summary>
+    /// The releases a search of the Federal Register lists (ADR 0078): each document whose whole title the link text matches,
+    /// with its page as the link, its text on govinfo.gov as the file, and the day it was published. Empty means the answer
+    /// is not as expected; a malformed one throws <see cref="DownloadException"/>.
+    /// </summary>
+    public static IReadOnlyList<ListedRelease> ReadNotices(SourceDefinition definition, Uri page, ReadOnlyMemory<byte> json)
+    {
+        var text = SourceDefinition.Pattern(definition.Links.Text);
+        var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
+        using var answer = ParseCatalog(page, json);
+        if (answer.RootElement.ValueKind != JsonValueKind.Object || !answer.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var releases = new List<ListedRelease>();
+        foreach (var notice in results.EnumerateArray())
+        {
+            var title = PageText.Clean(StringOf(notice, "title") ?? string.Empty);
+            var match = text.Match(title);
+            if (!match.Success || match.Length != title.Length || !match.Groups["year"].Success || exclude?.IsMatch(title) == true
+                || !Uri.TryCreate(StringOf(notice, "html_url"), UriKind.Absolute, out var link)
+                || FederalRegisterPdf.Match(StringOf(notice, "pdf_url") ?? string.Empty) is not { Success: true } pdf)
+            {
+                continue;
+            }
+
+            var name = definition.Links.Name is { } template
+                ? PageText.Clean(LinkRule.Placeholder.Replace(template, m => match.Groups[m.Groups["group"].Value].Value))
+                : title;
+            if (!Label.IsMatch(name))
+            {
+                continue;
+            }
+
+            releases.Add(new ListedRelease(
+                name, Year(match.Groups["year"].Value), null, null, Date(StringOf(notice, "publication_date")), page, link,
+                new Uri($"{pdf.Groups["folder"].Value}/html/{pdf.Groups["number"].Value}.htm"), NeedsLicense: false));
+        }
+
+        // A correction published under the notice's own title is a second release of the year, told apart by its number.
+        return [.. releases.DistinctBy(r => r.File).GroupBy(r => r.Name)
+            .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select(r => r with { Name = $"{r.Name} [{System.IO.Path.GetFileNameWithoutExtension(r.File!.AbsolutePath)}]" }))];
+    }
+
+    // The Government Publishing Office keeps each document's PDF and its text side by side, under one number.
+    private static readonly Regex FederalRegisterPdf = new(
+        @"^(?<folder>https://www\.govinfo\.gov/content/pkg/FR-\d{4}-\d{2}-\d{2})/pdf/(?<number>[A-Z0-9]{1,8}-\d{1,8})\.pdf$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static JsonDocument ParseCatalog(Uri page, ReadOnlyMemory<byte> json)
+    {
+        try
+        {
+            return JsonDocument.Parse(json);
+        }
+        catch (JsonException)
+        {
+            throw new DownloadException(DownloadFailure.WrongContent, $"{page} is not a JSON catalog.");
+        }
+    }
+
+    private static string? StringOf(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>
     /// The releases a Data Catalog Vocabulary (DCAT) catalog lists (ADR 0043): each dataset whose whole title the link
     /// text matches, with the address of its CSV distribution as its file and its modified date as published. Empty means
     /// the catalog is not as expected; a malformed one throws <see cref="DownloadException"/>.
@@ -148,17 +229,7 @@ public static class Discovery
     {
         var text = SourceDefinition.Pattern(definition.Links.Text);
         var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
-        JsonDocument catalog;
-        try
-        {
-            catalog = JsonDocument.Parse(json);
-        }
-        catch (JsonException)
-        {
-            throw new DownloadException(DownloadFailure.WrongContent, $"{page} is not a JSON catalog.");
-        }
-
-        using (catalog)
+        using (var catalog = ParseCatalog(page, json))
         {
             if (catalog.RootElement.ValueKind != JsonValueKind.Object || !catalog.RootElement.TryGetProperty("dataset", out var datasets) || datasets.ValueKind != JsonValueKind.Array)
             {
@@ -168,7 +239,7 @@ public static class Discovery
             var releases = new List<ListedRelease>();
             foreach (var dataset in datasets.EnumerateArray())
             {
-                var title = PageText.Clean(String(dataset, "title") ?? string.Empty);
+                var title = PageText.Clean(StringOf(dataset, "title") ?? string.Empty);
                 var match = text.Match(title);
                 if (!match.Success || match.Length != title.Length || !match.Groups["year"].Success)
                 {
@@ -179,8 +250,8 @@ public static class Discovery
                 var files = dataset.TryGetProperty("distribution", out var distributions) && distributions.ValueKind == JsonValueKind.Array
                     ? distributions.EnumerateArray()
                         .Where(d => d.ValueKind == JsonValueKind.Object
-                            && (string.Equals(String(d, "format"), "CSV", StringComparison.OrdinalIgnoreCase) || String(d, "mediaType") == "text/csv"))
-                        .Select(d => Uri.TryCreate(String(d, "downloadURL"), UriKind.Absolute, out var u) ? Secure(page, u) : null)
+                            && (string.Equals(StringOf(d, "format"), "CSV", StringComparison.OrdinalIgnoreCase) || StringOf(d, "mediaType") == "text/csv"))
+                        .Select(d => Uri.TryCreate(StringOf(d, "downloadURL"), UriKind.Absolute, out var u) ? Secure(page, u) : null)
                         .Distinct()
                         .ToList()
                     : [];
@@ -198,16 +269,13 @@ public static class Discovery
                     continue;
                 }
 
-                var published = DateOnly.TryParseExact(String(dataset, "modified"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var modified) ? modified : (DateOnly?)null;
+                var published = DateOnly.TryParseExact(StringOf(dataset, "modified"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var modified) ? modified : (DateOnly?)null;
                 releases.Add(new ListedRelease(
                     name, year, month, match.Groups["stated"] is { Success: true } stated ? Year(stated.Value) : null, published, page, link, link, NeedsLicense: false));
             }
 
             return [.. releases.DistinctBy(r => r.Link).GroupBy(r => r.Name).Where(g => g.Count() == 1).SelectMany(g => g)];
         }
-
-        static string? String(JsonElement element, string name) =>
-            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
     /// <summary>
@@ -277,7 +345,7 @@ public static class Discovery
         quarter.Length == 1 && "ABCD1234".IndexOf(char.ToUpperInvariant(quarter[0]), StringComparison.Ordinal) is >= 0 and var i ? 1 + (3 * (i % 4)) : null;
 
     private static DateOnly? Date(string? value) =>
-        DateOnly.TryParseExact(value, ["M/d/yyyy", "M/d/yy", "MMMM d, yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+        DateOnly.TryParseExact(value, ["M/d/yyyy", "M/d/yy", "MMMM d, yyyy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
 }

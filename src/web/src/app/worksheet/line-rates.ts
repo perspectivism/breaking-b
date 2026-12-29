@@ -9,7 +9,6 @@ import {
   rateName,
   systemName,
   whyNoAmount,
-  whyUnpriced,
 } from '../results/view';
 import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
 import { inputShapes } from '../core/input-shapes';
@@ -320,17 +319,12 @@ export class LineRates {
               );
               return;
             }
-            // A single line with no price says why (RES-04), and so does an input the server refuses. Any other
-            // failure says the rate could not be read, never that there is none, and is asked again until it is.
+            // An input the server refuses says why. Any other failure says the rate could not be read, never that
+            // there is none, and is asked again until it is.
             const why = refusal(error);
-            const waiting = reasonOf(error) === stillLoading;
             const rate: LineRate =
-              why === null
-                ? { kind: 'failed' }
-                : waiting
-                  ? { kind: 'none', text: loadingText, waiting }
-                  : { kind: 'none', text: why, why: whyRefused(error) };
-            wait(waiting ? (why ?? '') : '');
+              why === null ? { kind: 'failed' } : { kind: 'none', text: why, why: toCheck };
+            wait('');
             last = rate.kind === 'none' ? text : '';
             if (rate.kind === 'failed') {
               askAgain();
@@ -545,15 +539,12 @@ function codeOf(
   return (line?.input ?? body.lines?.find((l) => l.id === id))?.code?.toUpperCase() ?? '';
 }
 
-/** Why the server gives no rate: the line has none (422), or an input is refused (400) with its first reason. */
+/** Why the server gives no rate: an input is refused (400), with its first reason. */
 export function refusal(error: unknown): string | null {
   if (!(error instanceof HttpErrorResponse)) {
     return null;
   }
-  const body = error.error as { detail?: unknown; errors?: unknown } | null;
-  if (error.status === 422 && typeof body?.detail === 'string') {
-    return body.detail;
-  }
+  const body = error.error as { errors?: unknown } | null;
   const first: unknown = error.status === 400 ? Object.values(body?.errors ?? {}).flat()[0] : null;
   // The first field refused, with its message.
   const message: unknown =
@@ -563,12 +554,6 @@ export function refusal(error: unknown): string | null {
 
 /** An input the server refuses is the person's to correct; what its message says stands under the line. */
 const toCheck: NoAmount = { text: 'Check the line', mark: 'caution' };
-
-function whyRefused(error: unknown): NoAmount {
-  return error instanceof HttpErrorResponse && error.status === 422 && reasonOf(error) !== null
-    ? whyUnpriced(error.error as Schemas['UnpricedBody'])
-    : toCheck;
-}
 
 /** The lines a refused request (400) names, by ID, each with its first reason. */
 function refusedLines(
@@ -590,13 +575,6 @@ function refusedLines(
     }
   }
   return refused;
-}
-
-/** The code of the reason the server gives no price at all (422). */
-function reasonOf(error: unknown): string | null {
-  const body =
-    error instanceof HttpErrorResponse ? (error.error as { reason?: unknown } | null) : null;
-  return typeof body?.reason === 'string' ? body.reason : null;
 }
 
 /** Whether a line can be priced as it stands: its code and date are whole, and nothing on it is wrong. */

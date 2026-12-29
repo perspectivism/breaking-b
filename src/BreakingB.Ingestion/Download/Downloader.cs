@@ -46,6 +46,9 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
 
     private DateTimeOffset _nextRequest = DateTimeOffset.MinValue;
 
+    /// <summary>The day, for the pages a publisher keeps by year.</summary>
+    internal DateOnly Today => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+
     public static HttpClient CreateClient() =>
         new(new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All })
         {

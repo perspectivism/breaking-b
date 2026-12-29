@@ -796,6 +796,8 @@ public sealed class OppsTests
         var preventive = Estimate(Done(Preventive), DeductibleStatus.NotMet);
         Assert.Equal("0.00", preventive.Show()[3]);
         Assert.Contains(ReasonCodes.PreventiveService, preventive.Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.NoCostSharing, preventive.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.NoCostSharing, Estimate(Done(Procedure), DeductibleStatus.Met).Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
     }
 

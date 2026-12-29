@@ -15,14 +15,19 @@ public sealed partial class SourceDefinition
 
     public required string Title { get; init; }
 
+    /// <summary>
+    /// The pages, each an address. <c>{year}</c> in one stands for this year and the year before, for a publisher that lists
+    /// what it issues each year on a page of its own: the new year's page may be missing or empty until something is on it.
+    /// </summary>
     public required List<string> LandingPages { get; init; }
 
     /// <summary>Set when the landing page links a page for each release, which links the file.</summary>
     public string? ReleasePage { get; init; }
 
     /// <summary>
-    /// What the landing pages are: web pages (the default), or a data catalog in the federal Data Catalog Vocabulary
-    /// (DCAT) format, such as data.cms.gov's, for a dataset whose own page lists no file links (ADR 0043).
+    /// What the landing pages are: web pages (the default), a data catalog in the federal Data Catalog Vocabulary (DCAT)
+    /// format, such as data.cms.gov's, for a dataset whose own page lists no file links (ADR 0043), or a search of the
+    /// Federal Register (ADR 0078).
     /// </summary>
     public CatalogFormat Catalog { get; init; }
 
@@ -234,6 +239,18 @@ public sealed partial class SourceDefinition
         return writer.ToString().Replace("\n...\n", "\n", StringComparison.Ordinal);
     }
 
+    private const string YearMark = "{year}";
+
+    /// <summary>The landing pages to read in a year, each year's own page newest first, and whether each may still be missing or empty.</summary>
+    internal IReadOnlyList<(Uri Address, bool MayBeEmpty)> PagesIn(int year) =>
+    [
+        .. LandingPages.SelectMany(p => p.Contains(YearMark, StringComparison.Ordinal)
+            ? new[] { (InYear(p, year), true), (InYear(p, year - 1), false) }
+            : [(new Uri(p), false)]),
+    ];
+
+    private static Uri InYear(string page, int year) => new(page.Replace(YearMark, year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+
     /// <summary>Definitions can come from outside the build (ING-15), so a pattern must never run away.</summary>
     internal static Regex Pattern(string pattern) =>
         new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
@@ -259,7 +276,7 @@ public sealed partial class SourceDefinition
 
         // The parser lets a list have empty entries.
         if (new[] { DependsOn, LicensePages }.Any(l => l.Any(string.IsNullOrWhiteSpace)) || Files.Any(f => f is null)
-            || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, Links.FileText, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
+            || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, Links.FileText, Links.Row, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
         {
             throw new InvalidDataException("The source definition has a blank entry.");
         }
@@ -276,7 +293,7 @@ public sealed partial class SourceDefinition
             throw new InvalidDataException($"{CodeEditorDataset} needs terms.ownLicense: true, as CMS shows a license of its files' own.");
         }
 
-        if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p, UriKind.Absolute)))
+        if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p?.Replace(YearMark, "2000", StringComparison.Ordinal), UriKind.Absolute)))
         {
             throw new InvalidDataException("landingPages must list at least one address, and only addresses.");
         }
@@ -300,7 +317,7 @@ public sealed partial class SourceDefinition
             throw new InvalidDataException("links.startsOn is read on a release page, so it needs releasePage and a (?<date>) group.");
         }
 
-        foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, Links.FileText, ReleasePage }.OfType<string>())
+        foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, Links.FileText, Links.Row, ReleasePage }.OfType<string>())
         {
             _ = Pattern(pattern);
         }
@@ -370,6 +387,16 @@ public sealed partial class SourceDefinition
             throw new InvalidDataException("A dcat catalog lists plain files: it takes no releasePage, licensePages or terms.licenseRequired, and download.format text.");
         }
 
+        if (Catalog == CatalogFormat.FederalRegister && (ReleasePage is not null || LicensePages.Count > 0 || Download.Format != DownloadFormat.Page || Terms.LicenseRequired))
+        {
+            throw new InvalidDataException("A federalRegister catalog lists notices as web pages: it takes no releasePage, licensePages or terms.licenseRequired, and download.format page.");
+        }
+
+        if (Links.Row is not null && Catalog != CatalogFormat.Html)
+        {
+            throw new InvalidDataException("links.row is for web pages whose links are in a table.");
+        }
+
         if (LicensePages.Any(p => !p.StartsWith('/') || !p.EndsWith("=<path>", StringComparison.Ordinal)))
         {
             throw new InvalidDataException("A license page must look like /page?name=<path>.");
@@ -397,7 +424,14 @@ public sealed class LinkRule
     /// <summary>Found in the link's address or the text around it: not a release, such as a preliminary file.</summary>
     public string? Exclude { get; init; }
 
-    /// <summary>The publication date in the text around the link, as a <c>date</c> group (month/day/year or "Month d, yyyy").</summary>
+    /// <summary>
+    /// For links in a table: found in the text of the link's row, which is then the text around the link. A page whose table
+    /// lists links as <see cref="Text"/> describes, and no row this matches, has nothing new, for a list of everything a
+    /// publisher issues, such as CMS's transmittals (ADR 0078).
+    /// </summary>
+    public string? Row { get; init; }
+
+    /// <summary>The publication date in the text around the link, as a <c>date</c> group (month/day/year, "Month d, yyyy" or yyyy-mm-dd).</summary>
     public string? Published { get; init; }
 
     /// <summary>
@@ -454,7 +488,10 @@ public sealed class DownloadRule
 
     public required long MaximumBytes { get; init; }
 
-    /// <summary>A ZIP file, as CMS publishes; or one plain text file, as the Census Bureau publishes its relationship files.</summary>
+    /// <summary>
+    /// A ZIP file, as CMS publishes; one plain text file, as the Census Bureau publishes its relationship files; or one
+    /// document, a web page or a PDF, whose sentences are read (<see cref="Reading.MappedFormat.Words"/>).
+    /// </summary>
     public DownloadFormat Format { get; init; }
 }
 
@@ -466,12 +503,22 @@ public enum CatalogFormat
 
     /// <summary>A DCAT catalog in JSON: each dataset whose title the link text matches is a release, its CSV distribution the file.</summary>
     Dcat,
+
+    /// <summary>
+    /// A search of the Federal Register through its public interface, in JSON: each document whose title the link text matches
+    /// is a release, its text on govinfo.gov, the Government Publishing Office's site, the file.
+    /// </summary>
+    FederalRegister,
 }
 
 public enum DownloadFormat
 {
     Zip,
     Text,
+
+    /// <summary>A web page.</summary>
+    Page,
+    Pdf,
 }
 
 /// <summary>What the source's terms allow (ING-20). Without a verification date, nothing is retrieved.</summary>

@@ -1226,6 +1226,20 @@ export type Assumed = Schemas['ReasonBody'] & { readonly lines: readonly string[
 
 const unknownDeductible = 'default_deductible';
 
+/** What the engine records where neither the deductible nor coinsurance applies (ADJ-06), on a claim assigned or not. */
+const free: ReadonlySet<string> = new Set(['no_cost_sharing', 'no_cost_sharing_unassigned']);
+
+/** The sentence that says neither the deductible nor coinsurance applies to an estimate; empty where one does. */
+export function freeText(estimate: Estimate): string {
+  return estimate.facts.defaults.find((d) => free.has(d.reason))?.text ?? '';
+}
+
+/** The same for a fee schedule whose every line it holds for, said once for all of them; empty where it does not. */
+export function freeGroup(group: Group): string {
+  const texts = new Set(group.entries.map((e) => freeText(e.estimate)));
+  return texts.size === 1 ? [...texts][0] : '';
+}
+
 export function facts(group: Group): Facts {
   const unique = <T>(items: T[]) => [...new Set(items)];
   const defaults = new Map<string, Assumed>();
@@ -1247,6 +1261,7 @@ export function facts(group: Group): Facts {
       .filter(
         (d) =>
           d.reason !== unknownDeductible &&
+          !free.has(d.reason) &&
           !dateBases.includes(d.text) &&
           !(denials.has(d.reason) && said.has(d.text)),
       )

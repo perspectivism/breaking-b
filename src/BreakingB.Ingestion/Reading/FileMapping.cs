@@ -117,6 +117,13 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table}: spread, notes and ignoreLike are for files with column names.");
         }
 
+        if (Format == MappedFormat.Words && (Spread is not null || Notes is not null || UnnamedMarks is not null || Placeholder is not null || Where is not null || HeaderRows != 1
+            || Ignore.Count + IgnoreLike.Count + IgnoreIfPresent.Count > 0 || !Dates.LinkYear
+            || Fields.Values.OfType<FieldMapping>().Any(f => f.Value is null && (f.Pattern is null || f.Aliases.Count > 0 || !Sources.SourceDefinition.Pattern(f.Pattern).GetGroupNames().Contains("value")))))
+        {
+            throw new InvalidDataException($"The mapping for {Table}: a document read by its words takes dates.linkYear and, for each field, a constant or a pattern with a (?<value>) group, and nothing about columns.");
+        }
+
         if (Spread is not null && (Fields.ContainsKey(Spread.Name) || Fields.ContainsKey(Spread.Value) || Spread.Name == Spread.Value))
         {
             throw new InvalidDataException($"The mapping for {Table} fills a column twice.");
@@ -305,6 +312,12 @@ public enum MappedFormat
 
     /// <summary>An Apache Parquet file of flat columns, their names the header.</summary>
     Parquet,
+
+    /// <summary>
+    /// A document whose sentences state the values, such as a notice in the Federal Register (ADR 0078): it makes one row. Each
+    /// field has a pattern with a <c>value</c> group, and every place the document matches it must state the same value.
+    /// </summary>
+    Words,
 }
 
 public sealed class LayoutRule
@@ -443,9 +456,9 @@ public sealed class DateRule
             }
         }
 
-        if (!OtherFiles && mapping.Fields.Values.Any(f => f.Type == FieldType.Year))
+        if (!OtherFiles && mapping.Format != MappedFormat.Words && mapping.Fields.Values.Any(f => f.Type == FieldType.Year))
         {
-            throw new InvalidDataException("A year field needs dates.otherFiles.");
+            throw new InvalidDataException("A year field needs dates.otherFiles, or a document read by its words.");
         }
 
         if ((Quarter || YearToQuarter) && mapping.Fields.Values.All(f => f.Type != FieldType.YearQuarter))
@@ -465,7 +478,8 @@ public sealed class FieldMapping
 
     /// <summary>
     /// Pattern for the column's whole name, for a name that states a value that changes with each release, such as
-    /// a year or a national rate. <see cref="Column"/> stays its name in messages.
+    /// a year or a national rate; in a document read by its words, for the sentence that states the value, in a <c>value</c>
+    /// group. <see cref="Column"/> stays its name in messages.
     /// </summary>
     public string? Pattern { get; init; }
 

@@ -187,7 +187,7 @@ public static class ApiEndpoints
 
     private static async Task<Results<Ok<PriceResponse>, ProblemHttpResult>> PriceAsync(
         PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, InstanceGates gates, TimeProvider clock, HttpContext context,
-        [Description("True for rates shown while a person types (WS-08): priced the same, with no web lookup offered.")] bool preview = false)
+        [Description("True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. A line that cannot be priced is answered with 200 and its reason, not 422.")] bool preview = false)
     {
         var caller = Caller.From(context.User);
         var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), gates.ChannelOf(caller));
@@ -199,6 +199,7 @@ public static class ApiEndpoints
         return outcome switch
         {
             { Result: { } result } => TypedResults.Ok(result),
+            { Preview: { } unpriced } when preview => TypedResults.Ok(unpriced),
             { Unpriced: { } unpriced } => (ProblemHttpResult)Problems.Unpriced(unpriced),
             _ => (ProblemHttpResult)Problems.Invalid(outcome.Errors),
         };

@@ -23,7 +23,9 @@ public static class SourceLocations
     /// contractor's site, nor a contractor's to CMS's (ING-02).
     /// </summary>
     public static bool OwnSite(SourceDefinition definition, Uri page) =>
-        Official(page) && definition.LandingPages.Any(l => new Uri(l).IdnHost.Equals(page.IdnHost, StringComparison.OrdinalIgnoreCase));
+        Official(page) && (definition.LandingPages.Any(l => new Uri(l).IdnHost.Equals(page.IdnHost, StringComparison.OrdinalIgnoreCase))
+            // The Government Publishing Office publishes the Federal Register's documents.
+            || (definition.Catalog == CatalogFormat.FederalRegister && page.IdnHost.Equals("www.govinfo.gov", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The verdict on a candidate page Breaking B fetched; <paramref name="html"/> is null when it was not a web page.</summary>
     public static LocationVerdict Check(SourceDefinition definition, Uri page, string? html)
@@ -34,9 +36,9 @@ public static class SourceLocations
         }
 
         // A catalog is where its datasets are listed; a web page is never taken in its place (ADR 0043).
-        if (definition.Catalog == CatalogFormat.Dcat)
+        if (definition.Catalog != CatalogFormat.Html)
         {
-            return new("rejected", $"{definition.Title} is listed in a data catalog, not on a web page.");
+            return new("rejected", $"{definition.Title} is listed in {(definition.Catalog == CatalogFormat.Dcat ? "a data catalog" : "the Federal Register")}, not on a web page.");
         }
 
         if (Discovery.LooksLikeLicensePage(page) || page.PathAndQuery.Contains("agreement", StringComparison.OrdinalIgnoreCase))

@@ -7914,6 +7914,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "lab-travel-rate",
+            "title": "Laboratory travel allowance rate per mile",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "ncci-add-on",
             "title": "Add-on code edits",
             "version": 1,
@@ -8048,6 +8060,18 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "part-b-deductible",
+            "title": "Medicare Part B deductible",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.federalregister.gov/api/v1/documents.json?per_page=20\u0026order=newest\u0026conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22\u0026conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services\u0026conditions%5Btype%5D%5B%5D=NOTICE\u0026fields%5B%5D=title\u0026fields%5B%5D=publication_date\u0026fields%5B%5D=html_url\u0026fields%5B%5D=pdf_url"
+            ],
+            "termsSource": "https://www.govinfo.gov/about/policies",
             "pageProblem": null
           },
           {
@@ -8374,6 +8398,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "lab-travel-rate",
+            "title": "Laboratory travel allowance rate per mile",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "ncci-add-on",
             "title": "Add-on code edits",
             "version": 1,
@@ -8508,6 +8544,18 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "part-b-deductible",
+            "title": "Medicare Part B deductible",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.federalregister.gov/api/v1/documents.json?per_page=20\u0026order=newest\u0026conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22\u0026conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services\u0026conditions%5Btype%5D%5B%5D=NOTICE\u0026fields%5B%5D=title\u0026fields%5B%5D=publication_date\u0026fields%5B%5D=html_url\u0026fields%5B%5D=pdf_url"
+            ],
+            "termsSource": "https://www.govinfo.gov/about/policies",
             "pageProblem": null
           },
           {

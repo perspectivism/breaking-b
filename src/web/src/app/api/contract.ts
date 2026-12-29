@@ -7402,7 +7402,7 @@ export interface paths {
     post: {
       parameters: {
         query?: {
-          /** @description True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. */
+          /** @description True for rates shown while a person types (WS-08): priced the same, with no web lookup offered. A line that cannot be priced is answered with 200 and its reason, not 422. */
           preview?: boolean;
         };
         header?: never;

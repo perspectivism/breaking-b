@@ -904,6 +904,64 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         return page;
     }
 
+    // Two units of the preventive drug are $100.00, all of it Medicare's; the other drug's $10.00 has 20 percent and the
+    // deductible. The sentence stands on the card where every line qualifies, else on the line that does, and only once.
+    [Theory]
+    [InlineData(320, ColorScheme.Dark)]
+    [InlineData(375, ColorScheme.Light)]
+    [InlineData(768, ColorScheme.Light)]
+    [InlineData(1280, ColorScheme.Light)]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Req", "RES-06")]
+    public async Task A_service_without_a_deductible_or_coinsurance_says_the_patient_pays_nothing(int width, ColorScheme scheme)
+    {
+        const string Nothing = "No deductible or coinsurance applies, so the patient pays nothing.";
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForNoCostSharing);
+        try
+        {
+            var page = await OpenAsync(width, scheme);
+            await AddAsync(1, OutpatientDrug, "2");
+            await page.Locator("#price").ClickAsync();
+            var said = page.Locator("app-estimate-set").GetByText(Nothing);
+            await Expect(said).ToBeVisibleAsync();
+            await Expect(said).ToHaveCountAsync(1);
+            await Expect(page.Locator("app-line-result").GetByText(Nothing)).ToHaveCountAsync(0);
+            await Expect(page.Locator("app-estimate-set").GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" })).ToHaveCountAsync(0);
+            await LookAsync("free");
+
+            await AddAsync(2, Drug, "1");
+            await page.Locator("#price").ClickAsync();
+            var lines = page.Locator("app-line-result");
+            await Expect(lines).ToHaveCountAsync(2);
+            await Expect(said).ToHaveCountAsync(1);
+            await Expect(lines.Nth(0)).ToContainTextAsync(Nothing);
+            await Expect(lines.Nth(1)).Not.ToContainTextAsync(Nothing);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            Assert.Empty(await page.ViolationsAsync());
+            await LookAsync("free-mixed");
+
+            async Task AddAsync(int line, string code, string units)
+            {
+                await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+                await page.GetByLabel($"Line {line} code").FillAsync(code);
+                await page.GetByLabel($"Line {line} units").FillAsync(units);
+                await page.GetByLabel($"Line {line} date of service").FillAsync("2026-08-01");
+            }
+
+            async Task LookAsync(string name)
+            {
+                if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+                {
+                    await page.Locator("app-estimate-set").ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{width}.png") });
+                }
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
     // The visit is paid to both, $100 to the hospital and $60 to the clinician; the drug and the therapy, which comes from
     // the physician fee schedule, are the hospital's: $100 + $50 + $30. Each claim has its own total, in the panel and with
     // the estimate, its own lines, and no sum of the two anywhere.

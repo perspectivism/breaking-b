@@ -28,6 +28,8 @@ public sealed class FirstRunTests
         var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy" or "seasonal-vaccines")).SelectMany(d =>
             d is "asc-code-pairs" or "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "covid-vaccine-administration" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
+            // Last year's transmittal is listed and not loaded.
+            : d == "lab-travel-rate" ? [$"{d} discovered", $"{d} published"]
             : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
@@ -131,10 +133,19 @@ public sealed class FirstRunTests
         bench.Cms.Links(AscCodePairTests.Page, ("January 2026 ASC Code Pairs", " " + AscCodePairTests.License("january")));
         bench.Cms.Page(AscCodePairTests.License("january"), "<h1>The terms.</h1>");
 
+        // The amounts read from a document of their own (ADR 0078).
+        YearlyValueSourceTests.ServeTerms(bench.Cms);
+        bench.Cms.Json(YearlyValueSourceTests.Deductible.LandingPages[0], YearlyValueSourceTests.Search((2027, "2026-23601", "2026-11-19")));
+        bench.Cms.Whole(YearlyValueSourceTests.Text("2026-23601", "2026-11-19"), YearlyValueSourceTests.Notice(2027, "292.00"));
+        bench.Cms.Page(YearlyValueSourceTests.Transmittals + "2025-transmittals", YearlyValueSourceTests.Table(YearlyValueSourceTests.Row("R13037CP", "2025-01-10", YearlyValueSourceTests.Subject, "2025-01-06")));
+        bench.Cms.Page(YearlyValueSourceTests.Transmittals + "2026-transmittals", YearlyValueSourceTests.Table(YearlyValueSourceTests.Row("R13576CP", "2026-01-08", YearlyValueSourceTests.Subject, "2026-01-05")));
+        bench.Cms.Links(YearlyValueSourceTests.Transmittals + "2026-transmittals/r13576cp", ("R13576CP", "/files/document/r13576cp.pdf"));
+        bench.Cms.Pdf("/files/document/r13576cp.pdf", YearlyValueSourceTests.Transmittal(2026, "0.725", "0.52", "1.25"));
+
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 
         await bench.CheckAsync();
-        Assert.Equal(expected, await bench.ListAsync<string>("SELECT concat_ws(' ', dataset_id, status, held_reason) FROM release.release ORDER BY dataset_id"));
+        Assert.Equal(expected, await bench.ListAsync<string>("SELECT concat_ws(' ', dataset_id, status, held_reason) FROM release.release ORDER BY dataset_id, status, held_reason"));
 
         void Link(string page, string text, string file, byte[] content)
         {

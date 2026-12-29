@@ -109,6 +109,12 @@ internal static class CostSharing
         {
             if (share.Unknown is null)
             {
+                if (share is { Deductible: false, Coinsurance.Value: 0 } && allowed.Value > 0)
+                {
+                    // On a claim that is not assigned, the patient can still owe what the limiting charge allows above it.
+                    draft.Label(new Reason(draft.Ceiling is null ? ReasonCodes.NoCostSharing : ReasonCodes.NoCostSharingUnassigned));
+                }
+
                 Calculate(draft, allowed, share, null, null, months);
             }
 

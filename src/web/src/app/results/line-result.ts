@@ -96,6 +96,11 @@ import { sourceText } from '../shared/source-text';
           }
         }
       </dl>
+      @if (free()) {
+        <p>
+          <app-status kind="info">{{ free() }}</app-status>
+        </p>
+      }
       @for (reference of e.references; track $index) {
         @let label = referenceLabel(reference.label.text);
         <div class="reference">
@@ -180,6 +185,9 @@ export class LineResult {
   readonly description = input<string | null>(null);
   /** The only line of its group: its allowed, Medicare and patient amounts are the totals above, not repeated. */
   readonly summarized = input(false);
+
+  /** That neither the deductible nor coinsurance applies, where it holds for this line and not its whole group. */
+  readonly free = input('');
 
   /** No line of its group has an amount, and why is said once above. */
   readonly lacks = input(false);

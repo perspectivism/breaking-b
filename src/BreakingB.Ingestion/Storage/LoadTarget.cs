@@ -427,6 +427,14 @@ public sealed class LoadTarget
             new("subcategory", ColumnKind.Text),
             new("family", ColumnKind.Text, Optional: true),
         ]),
+        // One amount a document sets for its year, under the name data/rules/policy.json gives it, and the parts it is made of.
+        new("yearly_value",
+        [
+            new("name", ColumnKind.Text, Key: true),
+            new("amount", ColumnKind.Amount),
+            new("mileage", ColumnKind.Amount, Optional: true, OnlySome: true),
+            new("personnel", ColumnKind.Amount, Optional: true, OnlySome: true),
+        ], isShortList: true),
         new("zcta_county",
         [
             new("zcta", ColumnKind.Text, Key: true, Optional: true),

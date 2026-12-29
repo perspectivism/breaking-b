@@ -51,6 +51,7 @@ public sealed class VaccineAdministrationTests
         Assert.Equal(["28.51", "28.51", "27.94", "0.00"], estimate.Show());
         Assert.Equal(Geography.Local, estimate.Facts.Geography);
         Assert.Contains(ReasonCodes.PreventiveService, estimate.Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
         Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "vaccine-administration.cost-sharing").Status);
     }
 

@@ -101,6 +101,26 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.True(unpriced.GetProperty("notCovered").GetBoolean());
     }
 
+    // A code with no amount yet is expected while a person types: the live rate's answer is no error, and gives the same reason.
+    [Fact]
+    [Trait("Req", "WS-08")]
+    public async Task A_rate_shown_while_typing_says_why_there_is_none_without_an_error()
+    {
+        var body = new { lines = new[] { new { id = "1", code = Unpriced, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } } } };
+        var refused = await _client.Post("/api/v1/price", body);
+        var shown = await _client.Post("/api/v1/price?preview=true", body);
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, HttpStatusCode.OK), (refused.StatusCode, shown.StatusCode));
+        var line = Assert.Single((await shown.JsonAsync()).GetProperty("lines").EnumerateArray());
+        var reason = line.TryGetProperty("unavailable", out var none) && none.ValueKind == JsonValueKind.Object
+            ? none
+            : Assert.Single(line.GetProperty("estimates").EnumerateArray()).GetProperty("amounts").GetProperty("feeSchedule").GetProperty("reason");
+        Assert.Equal((await refused.JsonAsync()).GetProperty("detail").GetString(), reason.GetProperty("text").GetString());
+        Assert.True(line.GetProperty("coverage").GetProperty("notCovered").GetBoolean());
+
+        // Input that is wrong stays an error.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.Post("/api/v1/price?preview=true", new { lines = new[] { new { id = "1", code = "?" } } })).StatusCode);
+    }
+
     [Fact]
     [Trait("Req", "EXP-03")]
     [Trait("Req", "EXP-01")]

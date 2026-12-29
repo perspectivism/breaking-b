@@ -2644,6 +2644,27 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.Locator("app-line-result").First).ToContainTextAsync("$200.00");
     }
 
+    // A line with no rate says why and is no error, so the browser logs none (WS-08).
+    [Fact]
+    [Trait("Req", "WS-08")]
+    public async Task A_line_without_a_rate_leaves_no_error_in_the_browser()
+    {
+        var page = await OpenAsync();
+        var errors = new List<string>();
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error")
+            {
+                errors.Add(message.Text);
+            }
+        };
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Unpriced, "NU");
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Line 1 Medicare rate" })).ToContainTextAsync("Not covered");
+        Assert.Empty(errors);
+    }
+
     // A rate that could not be read says so, never that there is none, and is asked again by itself (WS-08).
     [Fact]
     [Trait("Req", "WS-08")]

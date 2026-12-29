@@ -877,6 +877,18 @@
       "nextSteps": []
     },
     {
+      "code": "no_cost_sharing",
+      "text": "No deductible or coinsurance applies, so the patient pays nothing.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "no_cost_sharing_unassigned",
+      "text": "No deductible or coinsurance applies.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "no_data_for_date",
       "text": "Medicare's rates for {date} are not loaded: {source}.",
       "summary": "Medicare's rates for the date of service are not loaded.",
@@ -1061,7 +1073,7 @@
     },
     {
       "code": "preventive_service",
-      "text": "CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service.",
+      "text": "This assumes Medicare's coverage conditions for this preventive service are met, such as how often it pays for the service.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

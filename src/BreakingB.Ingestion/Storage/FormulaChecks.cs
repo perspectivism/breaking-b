@@ -49,7 +49,70 @@ internal static partial class FormulaChecks
             return [VaccineAdministration([.. rows])];
         }
 
+        if (tables.FirstOrDefault(t => t.Target.Table == "yearly_value") is { } yearly)
+        {
+            var results = new List<CheckResult>();
+            foreach (var row in await connection.QueryAsync<YearlyRow>($"SELECT name, amount, mileage, personnel FROM {yearly.Name}"))
+            {
+                var loaded = await connection.QueryFirstOrDefaultAsync<(DateOnly From, decimal Amount)?>(
+                    """
+                    SELECT lower(r.service_dates), v.amount FROM ref.yearly_value v JOIN release.active_releases() r ON r.id = v.release_id
+                    WHERE v.name = @Name AND lower(r.service_dates) < @From ORDER BY lower(r.service_dates) DESC, r.listed DESC LIMIT 1
+                    """,
+                    new { row.Name, dates.From });
+                results.Add(Yearly(row, dates.From, loaded));
+            }
+
+            return results;
+        }
+
         return [];
+    }
+
+    // The deductible rose or fell by at most 15 percent a year from 2008 to 2027, and the laboratory rate per mile by 7 from
+    // 2017 to 2026.
+    private const decimal MostChangeInAYear = 0.25m;
+
+    /// <summary>
+    /// An amount read from the document that sets it for a year (ADR 0078): the laboratory rate per mile is the sum of the two
+    /// parts printed beside it, to within the cent they are rounded by; the Part B deductible is in whole dollars (Social
+    /// Security Act 1833(b)); it is what Breaking B already has for the year, where it has one; and it has not moved from the
+    /// latest earlier year's by more than a misread amount would. Anything else is for a person to read.
+    /// </summary>
+    /// <param name="loaded">The latest earlier year's amount read from such a document, if any.</param>
+    public static CheckResult Yearly(YearlyRow row, DateOnly from, (DateOnly From, decimal Amount)? loaded)
+    {
+        var name = $"yearly_value: {row.Name}";
+        var known = Policy.BuiltIn.Parameters.Where(p => p.Name == row.Name).ToList();
+        if (row is { Mileage: { } mileage, Personnel: { } personnel } && Math.Abs(mileage + personnel - row.Amount) > 0.01m)
+        {
+            return Failed($"The document's total, ${row.Amount:0.00##}, is not the sum of its parts, ${mileage:0.00##} and ${personnel:0.00##}.");
+        }
+
+        if (row.Name == Policy.Deductible && row.Amount != decimal.Truncate(row.Amount))
+        {
+            return Failed($"The document states ${row.Amount:0.00##}, and the deductible is in whole dollars.");
+        }
+
+        var same = known.FirstOrDefault(p => p.AppliesOn(from));
+        if (same is not null && same.Value != row.Amount)
+        {
+            return Failed($"The document states ${row.Amount:0.00##}, and Breaking B has ${same.Value:0.00##} for {from.Year} from {same.Source.Title}.");
+        }
+
+        var before = known.Where(p => p.From < from).Select(p => (p.From, Amount: p.Value)).Concat(loaded is { } l ? [l] : []).OrderBy(p => p.From).LastOrDefault();
+        if (before.Amount == 0)
+        {
+            return Failed($"Breaking B has no {row.Name} for an earlier year to compare ${row.Amount:0.00##} with.");
+        }
+
+        var most = (decimal)Math.Pow(1 + (double)MostChangeInAYear, from.Year - before.From.Year);
+        return row.Amount > before.Amount * most || row.Amount < before.Amount / most
+            ? Failed($"The document states ${row.Amount:0.00##} for {from.Year}, too far from ${before.Amount:0.00##} in {before.From.Year}.")
+            : new CheckResult(name, true, string.Create(CultureInfo.InvariantCulture,
+                $"${row.Amount:0.00##} for {from.Year}, after ${before.Amount:0.00##} in {before.From.Year}{(same is null ? "" : ", as Breaking B already has")}."));
+
+        CheckResult Failed(FormattableString why) => new(name, false, FormattableString.Invariant(why));
     }
 
     /// <summary>
@@ -379,3 +442,6 @@ internal sealed record AmbulanceRow(
     decimal? Rural,
     decimal? SuperRural,
     decimal? FirstMiles);
+
+/// <summary>An amount a document sets for a year, and the parts it is the sum of, where it has them.</summary>
+internal sealed record YearlyRow(string Name, decimal Amount, decimal? Mileage, decimal? Personnel);

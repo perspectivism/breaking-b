@@ -38,11 +38,12 @@ A new installation uses Level II only, until an Admin chooses [CPT content](#cpt
 | Holds some, or might, and its terms permit retrieval | Read without its CPT rows. Only the filtered copy is archived, with the checksums of both |
 | Needs a license accepted, by its license page or its definition | Listed, not downloaded |
 
-Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. The archived copy keeps only the fields that are loaded, because notes can quote CPT content. Three datasets are filtered whenever no license is accepted:
+Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. The archived copy keeps only the fields that are loaded, because notes can quote CPT content. Four datasets are filtered whenever no license is accepted:
 
 - [Part B drugs](reference/dataset-inventory.md#part-b-drugs) holds codes of both levels.
 - [HCPCS codes](reference/dataset-inventory.md#hcpcs) holds Level II codes, but its layout says descriptions can be the AMA's. A description with a word that looks like a CPT code is left out.
 - [Medicare service groups](reference/dataset-inventory.md#service-groups) lists codes of both levels, without descriptions.
+- [Laboratory travel allowance rate](reference/dataset-inventory.md#lab-travel-rate) is read from a document that can quote CPT codes. With or without a license, only the sentences that state the rate are kept.
 
 CMS's manuals quote CPT codes too. Breaking B keeps [only the passages found free of them](data-pipeline.md#cms-documents).
 
@@ -65,6 +66,8 @@ CMS's Medicare Provider and Supplier Taxonomy Crosswalk on `data.cms.gov`, which
 CMS's Restructured BETOS Classification System on `data.cms.gov`, which [search](search.md#everyday-names) reads for the group of services each code is in, rests on the same statement, and the site's catalog marks it a government work (read 2026-12-25). It has no descriptions but lists CPT codes, with no license page, so its CPT rows are kept only while CPT content is and an Admin's acceptance of the AMA license holds, and the file is never offered for download ([decision 0073](adr/0073-medicare-service-groups.md)).
 
 The Census Bureau's ZIP Code Tabulation Area (ZCTA) to county relationship file ([decision 0041](adr/0041-zip-code-areas.md)) rests on its [open government](https://www.census.gov/about/policies/open-gov.html) page, read 2026-12-12: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Works of the United States government have no copyright (17 U.S.C. 105).
+
+The notice of the Part B deductible is a Federal Register document, read from the Government Publishing Office's site ([decision 0078](adr/0078-yearly-values-from-documents.md)). Its [policies](https://www.govinfo.gov/about/policies), read 2026-12-29, quote the law: "Copyright protection under this title is not available for any work of the United States Government" (17 U.S.C. 105).
 
 ## License pages
 

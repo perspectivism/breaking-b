@@ -210,6 +210,8 @@ public static class ReasonCodes
     public const string NoCharge = "no_charge";
     public const string NoCommonDate = "no_common_date";
     public const string NoComparableEstimate = "no_comparable_estimate";
+    public const string NoCostSharing = "no_cost_sharing";
+    public const string NoCostSharingUnassigned = "no_cost_sharing_unassigned";
     public const string NoDataForDate = "no_data_for_date";
     public const string NoDatasetForDateOrSetting = "no_dataset_for_date_or_setting";
     public const string NoEditMatched = "no_edit_matched";

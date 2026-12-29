@@ -356,7 +356,7 @@ Once, before the first release, the maintainer sets on GitHub:
 
 ## Yearly update
 
-Most of a new year's data loads by itself, but a few things need a person each fall: the yearly values in `data/rules/policy.json` (the Part B deductible and four hospital outpatient values), the address of each year's final rule pages, and any change to how Medicare pays. Each yearly value ends on December 31, so a forgotten one leaves an amount unavailable, never priced from last year's value.
+Most of a new year's data loads by itself, but a few things need a person each fall: four hospital outpatient values in `data/rules/policy.json`, the address of each year's final rule pages, and any change to how Medicare pays. Each yearly value ends on December 31, so a forgotten one leaves an amount unavailable, never priced from last year's value. The Part B deductible and the laboratory rate per mile load from the documents that set them ([decision 0078](adr/0078-yearly-values-from-documents.md)); adding them there too gives them to a new instance before its first check.
 
 - **The reminder.** `yearly-update.yml` runs `node scripts/build/check-yearly.mjs` every week. From November 20 it fails while a value or a rule page for the next year is missing, and names each one. It cannot see rule changes. To look at a year yourself, add a date: `node scripts/build/check-yearly.mjs 2028-01-01`.
 - **The work.** Follow [specs/yearly-update/spec.md](../specs/yearly-update/spec.md) as a checklist, or have an AI coding agent do it: paste its [starter prompt](../specs/yearly-update/starter-prompt.md) with the year filled in, then review the commits before you push.

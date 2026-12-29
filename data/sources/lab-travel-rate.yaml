@@ -1,0 +1,55 @@
+dataset: lab-travel-rate
+version: 1
+title: Laboratory travel allowance rate per mile
+# CMS sets the rate per mile for a technician's trip to collect a specimen by a transmittal, usually in January (PS-05, ADR
+# 0078). CMS lists every transmittal of a year on one page, the newest 25 first; its rules for robots close the filtered
+# list, so the plain one is read, and a transmittal is found while it is among those 25.
+landingPages:
+  - https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals
+releasePage: '^/medicare/regulations-guidance/transmittals/\d{4}-transmittals/r\d+cp$'
+links:
+  text: '(?<number>R\d+[A-Z]+)'
+  # Not the transmittals on billing the allowance, which set no rate.
+  row: "Clinical Laboratory Fee Schedule .{1,3} Medicare Travel Allowance"
+  published: '^R\d+[A-Z]+ (?<date>\d{4}-\d{2}-\d{2}) '
+  # The row's second date is the day it is implemented, which has been in the rate's year even where it was issued before.
+  effective: '^R\d+[A-Z]+ \d{4}-\d{2}-\d{2} .+? (?<year>20\d{2})-\d{2}-\d{2} '
+  name: "Laboratory travel rate {year}, {number}"
+  fileText: 'R\d+CP( \(PDF\))?'
+download: { minimumBytes: 20000, maximumBytes: 5000000, format: pdf }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-29
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  # A transmittal can quote a Level I code, so it is not offered for download, and only the sentences read are kept.
+  mayServeFile: false
+  levelOne: present
+# Checked against the 11 transmittals for 2017 to 2026. The two parts are printed rounded, so they may differ from their sum
+# by a cent.
+files:
+  - table: yearly_value
+    member: 'r\d+cp(-\d+)?\.pdf'
+    format: words
+    dates: { linkYear: true }
+    fields:
+      name: { value: clfs-mileage-rate, type: text }
+      amount:
+        column: the rate per mile
+        pattern: 'at \$\d\.\d{1,4} per mile, plus an additional \$\d\.\d{1,4} per mile to cover [^$]{1,80} for a total of \$(?<value>\d\.\d{1,4}) per mile'
+        type: money
+      mileage:
+        column: the mileage part
+        pattern: 'at \$(?<value>\d\.\d{1,4}) per mile, plus an additional \$\d\.\d{1,4} per mile to cover'
+        type: money
+      personnel:
+        column: the personnel part
+        pattern: 'at \$\d\.\d{1,4} per mile, plus an additional \$(?<value>\d\.\d{1,4}) per mile to cover'
+        type: money
+      year:
+        column: the effective year
+        pattern: 'EFFECTIVE DATE: ?January 1, (?<value>20\d{2})'
+        type: year

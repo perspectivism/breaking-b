@@ -10,17 +10,9 @@ internal static class Listing
     public static async Task<IReadOnlyList<ListedRelease>> ReadAsync(Downloader downloader, SourceDefinition definition, CancellationToken cancellationToken)
     {
         var listed = new List<ListedRelease>();
-        foreach (var page in definition.LandingPages.Select(p => new Uri(p)))
+        foreach (var (page, mayBeEmpty) in definition.PagesIn(downloader.Today.Year))
         {
-            var found = definition.Catalog == CatalogFormat.Dcat
-                ? Discovery.ReadCatalog(definition, page, await downloader.ReadCatalogAsync(page, cancellationToken))
-                : Discovery.Read(definition, page, await downloader.ReadPageAsync(page, cancellationToken));
-            if (found.Count == 0)
-            {
-                throw new DownloadException(DownloadFailure.WrongContent, $"{page} lists no releases.");
-            }
-
-            foreach (var release in found)
+            foreach (var release in await ReadPageAsync(downloader, definition, page, mayBeEmpty, cancellationToken))
             {
                 listed.Add(await WithFileAsync(downloader, definition, release, cancellationToken));
             }
@@ -28,6 +20,31 @@ internal static class Listing
 
         // Pages list the newest first.
         return [.. listed.Index().OrderBy(x => x.Item.Year).ThenBy(x => x.Item.Month).ThenBy(x => x.Item.Replaces).ThenByDescending(x => x.Index).Select(x => x.Item)];
+    }
+
+    /// <param name="mayBeEmpty">Whether a missing page, or one that lists nothing, is as expected: a new year's.</param>
+    private static async Task<IReadOnlyList<ListedRelease>> ReadPageAsync(
+        Downloader downloader, SourceDefinition definition, Uri page, bool mayBeEmpty, CancellationToken cancellationToken)
+    {
+        string? html = null;
+        IReadOnlyList<ListedRelease> found;
+        try
+        {
+            found = definition.Catalog switch
+            {
+                CatalogFormat.Dcat => Discovery.ReadCatalog(definition, page, await downloader.ReadCatalogAsync(page, cancellationToken)),
+                CatalogFormat.FederalRegister => Discovery.ReadNotices(definition, page, await downloader.ReadCatalogAsync(page, cancellationToken)),
+                _ => Discovery.Read(definition, page, html = await downloader.ReadPageAsync(page, cancellationToken)),
+            };
+        }
+        catch (DownloadException e) when (mayBeEmpty && e.Failure == DownloadFailure.Gone)
+        {
+            return [];
+        }
+
+        return found.Count > 0 || mayBeEmpty || (html is not null && Discovery.HasNothingNew(definition, html))
+            ? found
+            : throw new DownloadException(DownloadFailure.WrongContent, $"{page} lists no releases.");
     }
 
     private static async Task<ListedRelease> WithFileAsync(

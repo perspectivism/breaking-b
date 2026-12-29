@@ -117,7 +117,7 @@ export class Api {
       .pipe(this.patience.patient());
   }
 
-  /** The same prices for rates shown while a person types (WS-08). */
+  /** The same prices for rates shown while a person types (WS-08); a single line with no price says why in the answer. */
   previewPrice(body: Schemas['PriceRequestBody']): Observable<Schemas['PriceResponse']> {
     return this.http
       .post<Schemas['PriceResponse']>('/api/v1/price?preview=true', body)

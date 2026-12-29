@@ -32,6 +32,9 @@ internal sealed class FakeCms : HttpMessageHandler
     public void Page(string address, string main) =>
         _answers[address] = (HttpStatusCode.OK, "text/html", System.Text.Encoding.UTF8.GetBytes($"<html><body><main>{main}</main></body></html>"));
 
+    /// <summary>A web page as it is, on a site whose pages have no main element.</summary>
+    public void Whole(string address, string html) => _answers[address] = (HttpStatusCode.OK, "text/html", System.Text.Encoding.UTF8.GetBytes(html));
+
     /// <summary>A landing page that lists links, newest first.</summary>
     public void Links(string address, params (string Text, string Href)[] links) =>
         Page(address, string.Concat(links.Select(l => $"<ul><li><a href=\"{l.Href}\">{l.Text}</a></li></ul>")));

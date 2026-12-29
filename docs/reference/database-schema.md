@@ -1733,6 +1733,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `INDEX btree (release_id)`
 - `INDEX gin (search_words)`
 
+### ref.yearly_value
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `name` | text | yes |  |
+| `amount` | numeric | yes |  |
+| `mileage` | numeric |  |  |
+| `personnel` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((amount > (0)::numeric))`
+- `CHECK ((mileage > (0)::numeric))`
+- `CHECK ((personnel > (0)::numeric))`
+- `INDEX btree (release_id)`
+
 ### ref.zcta_county
 
 | Column | Type | Required | Default |

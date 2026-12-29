@@ -55,12 +55,13 @@ public sealed class PreventiveServiceTests
         var wellness = encounter.Estimate("1");
         Assert.Equal(["108.00", "108.00", "105.84", "0.00"], wellness.Show());
         Assert.Contains(ReasonCodes.PreventiveService, wellness.Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.NoCostSharing, wellness.Facts.Labels.Codes());
         Assert.Contains(wellness.Checks, c => c.Rule == "common.preventive-services" && c.Status == CheckStatus.Checked);
         var none = Assert.Single(wellness.Trace.SelectMany(s => s.Inputs), v => v.Name == "Coinsurance for a preventive service");
         Assert.Equal("preventive-coinsurance", Assert.IsType<PolicySource>(none.Source).Parameter.Name);
 
         Assert.Equal("101.60", encounter.Estimate("2").Show()[3]);
-        Assert.DoesNotContain(ReasonCodes.PreventiveService, encounter.Estimate("2").Facts.Labels.Codes());
+        Assert.DoesNotContain(encounter.Estimate("2").Facts.Labels.Codes(), c => c is ReasonCodes.PreventiveService or ReasonCodes.NoCostSharing);
     }
 
     [Fact]
@@ -255,6 +256,8 @@ public sealed class PreventiveServiceTests
     {
         var estimate = Encounter(World, DeductibleStatus.NotMet, Of(Wellness) with { Participation = Participation.NonAssigned }).Estimate("1");
         Assert.Equal(["102.60", "100.55", "17.44"], estimate.Show()[1..]);
+        Assert.Contains(ReasonCodes.NoCostSharingUnassigned, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
     }
 
     private static LineRequest Of(string code, string id = "1", params string[] modifiers) =>

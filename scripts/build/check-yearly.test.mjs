@@ -16,8 +16,9 @@ test("the next year is checked from November 20, and the current one before (CI-
   assert.equal(yearToCheck("2032-01-05"), 2032);
 });
 
-test("a value that ends without a successor is missing (CI-11)", () => {
+test("a value that ends without a successor is missing, unless it loads by itself (CI-11)", () => {
   const values = [
+    { name: "deductible", from: "2030-01-01", until: "2031-01-01" },
     { name: "ends", from: "2030-01-01", until: "2031-01-01" },
     { name: "ends-midyear", from: "2030-01-01", until: "2031-07-01" },
     { name: "gap", from: "2030-01-01", until: "2031-01-01" },
@@ -48,20 +49,20 @@ test("landing pages are read from a source definition (CI-11)", () => {
 });
 
 // 2026's values and 2027's pages stay in the files, and no year as late as 2100 will be there, so neither check goes
-// stale. A year's values are not all there when it begins: CMS sets the laboratory mileage rate in January.
+// stale.
 test("the repository's own values and pages are found (CI-11)", () => {
   const { parameters, sources } = readRepository();
   assert.ok(sources.every((s) => s.pages.length > 0));
   assert.deepEqual([missingValues(parameters, 2026), missingPages(sources, 2027)], [[], []]);
-  assert.ok(missingValues(parameters, 2100).includes("deductible"));
+  assert.ok(missingValues(parameters, 2100).includes("opps-copayment-cap"));
   assert.ok(missingPages(sources, 2100).includes("opps-rule"));
 });
 
 test("the reminder names what is missing, and the spec an agent can run (CI-11)", () => {
-  const text = reminder(2031, ["deductible"], ["opps-rule"]);
+  const text = reminder(2031, ["opps-copayment-cap"], ["opps-rule"]);
   for (const part of [
     "2031",
-    "`deductible`",
+    "`opps-copayment-cap`",
     "`opps-rule`",
     "specs/yearly-update/spec.md",
     "YEAR=2031",

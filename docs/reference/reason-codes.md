@@ -141,6 +141,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
 | `no_comparable_estimate` | No comparable estimate for this line. |  | reconciliation |  |
+| `no_cost_sharing` | No deductible or coinsurance applies, so the patient pays nothing. |  | label |  |
+| `no_cost_sharing_unassigned` | No deductible or coinsurance applies. |  | label |  |
 | `no_data_for_date` | Medicare's rates for {date} are not loaded: {source}. | Medicare's rates for the date of service are not loaded. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check, fact | Load data |
 | `no_edit_matched` | No published edit matched the checks performed. |  | finding |  |
@@ -169,7 +171,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `potential_underpayment` | Potential underpayment: the remittance reports less than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
 | `preventive_became_diagnostic` | A colorectal cancer screening that became diagnostic or therapeutic (modifier PT): no deductible, and a lower coinsurance. |  | label |  |
 | `preventive_codes_unconfirmed` | Medicare pays some preventive services in full, and an Admin has not confirmed which of CMS's CPT codes they are. This code could be one of them, so what Medicare and the patient pay is unknown. |  | amount, check |  |
-| `preventive_service` | CMS lists this as a preventive service without a deductible, copayment or coinsurance. That holds when Medicare's coverage conditions are met, such as how often it pays for the service. |  | label |  |
+| `preventive_service` | This assumes Medicare's coverage conditions for this preventive service are met, such as how often it pays for the service. |  | label |  |
 | `preventive_support_unconfirmed` | A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and an Admin has not confirmed which CPT codes for anesthesia and sedation then have no deductible and a lower coinsurance, so what Medicare and the patient pay is unknown. |  | amount, check |  |
 | `preventive_support_unsettled` | A colorectal cancer screening became diagnostic or therapeutic (modifier PT), and CMS's list of the services that then have no deductible and a lower coinsurance does not settle whether this one does, so what Medicare and the patient pay is unknown. |  | amount, check |  |
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |

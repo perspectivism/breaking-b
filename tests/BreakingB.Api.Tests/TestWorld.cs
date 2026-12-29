@@ -123,6 +123,23 @@ public static class TestWorld
         }.ToFrozenDictionary()), Always),
     };
 
+    /// <summary><see cref="Snapshot"/> with <see cref="OutpatientDrug"/> at $50.00 a unit and no coinsurance, as CMS lists a preventive drug (synthetic).</summary>
+    public static readonly Snapshot ForNoCostSharing = Snapshot with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(OutpatientDrug, pricing: "51")],
+            Modifiers.Select(m => Code(m))), Always),
+        Drugs = Dataset(
+            "part-b-drugs",
+            new DrugRelease(new Dictionary<string, DrugLimit>
+            {
+                [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)),
+                [OutpatientDrug] = new(null, 50, 0m, Row("rate_drug", 2)),
+            }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
+            Span("2026-01-01", "2026-10-01")),
+    };
+
     /// <summary>
     /// <see cref="ForInpatientOnly"/> with made-up coding edits for hospitals: <see cref="Visit"/> is denied beside
     /// <see cref="OutpatientDrug"/> unless a modifier says otherwise, and the drug has a limit of 3 units a day; on bundle 4,

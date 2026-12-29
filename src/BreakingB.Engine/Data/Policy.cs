@@ -8,7 +8,10 @@ public sealed record PolicyParameter(string Name, DateOnly From, DateOnly? Until
     public bool AppliesOn(DateOnly day) => From <= day && (Until is null || day < Until);
 }
 
-/// <summary>The amounts and percentages behind cost sharing (ADJ-05, ADJ-06), built in from data/rules/policy.json.</summary>
+/// <summary>
+/// The amounts and percentages behind cost sharing (ADJ-05, ADJ-06), built in from data/rules/policy.json, with those read
+/// from Medicare's own notices before them (ADR 0078). The first that applies on a day is the one used.
+/// </summary>
 public sealed record Policy(IReadOnlyList<PolicyParameter> Parameters)
 {
     public const string Coinsurance = "coinsurance";
@@ -24,6 +27,9 @@ public sealed record Policy(IReadOnlyList<PolicyParameter> Parameters)
     public IEnumerable<DateOnly> Changes => Parameters.SelectMany(p => p.Until is { } until ? new[] { p.From, until } : [p.From]);
 
     public PolicyParameter? Find(string name, DateOnly day) => Parameters.FirstOrDefault(p => p.Name == name && p.AppliesOn(day));
+
+    /// <summary>These, after what was loaded: a loaded amount is used on its days, and a built-in one where none is loaded.</summary>
+    public Policy After(IReadOnlyList<PolicyParameter> loaded) => loaded.Count == 0 ? this : new([.. loaded, .. Parameters]);
 
     /// <summary>What had been published by a day (ING-19).</summary>
     public Policy PublishedBy(DateOnly cutoff) => new([.. Parameters.Where(p => p.Published is null || p.Published <= cutoff)]);

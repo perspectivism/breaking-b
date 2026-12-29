@@ -14,17 +14,20 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The calendar year of each OPPS/ASC final rule, since its page's address has only CMS's number for it. */
 const RULE_YEARS = { "cms-1834-fc": 2026, "cms-1850-fc": 2027 };
 
+/** The policy values each instance also loads from its own source, in data/sources/ (ADR 0078), so none is a reason to update. */
+const LOADED = new Set(["clfs-mileage-rate", "deductible"]);
+
 /** The year to check on a day (YYYY-MM-DD): CMS has published most of the next year's values by late November. */
 export function yearToCheck(day) {
   const year = Number(day.slice(0, 4));
   return day.slice(5) >= "11-20" ? year + 1 : year;
 }
 
-/** The names of the policy values that end by the year's last day with nothing in force after them. */
+/** The names of the policy values that end by the year's last day with nothing in force after them and no source of their own. */
 export function missingValues(parameters, year) {
   const missing = new Set();
   for (const { name, until } of parameters) {
-    if (!until || until > `${year}-12-31`) continue;
+    if (LOADED.has(name) || !until || until > `${year}-12-31`) continue;
     const day = until > `${year}-01-01` ? until : `${year}-01-01`;
     const covered = parameters.some(
       (p) => p.name === name && p.from <= day && (!p.until || day < p.until),

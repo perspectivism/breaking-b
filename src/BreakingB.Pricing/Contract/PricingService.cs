@@ -56,6 +56,12 @@ public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBo
 {
     /// <summary>The engine's result behind it, for telemetry; null when the request could not be read.</summary>
     internal PricingResult? Priced { get; init; }
+
+    /// <summary>
+    /// The whole answer of a request that cannot be priced, its line with the reason, for rates shown while a person types:
+    /// there, a line with no rate yet is expected, not an error (WS-08).
+    /// </summary>
+    public PriceResponse? Preview { get; init; }
 }
 
 /// <summary>Pricing for every channel: the REST API and MCP call the same methods (MCP-01).</summary>
@@ -122,7 +128,7 @@ public sealed class PricingService(Snapshots snapshots)
             return new PricingOutcome([], Unpriced(
                 why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer) with
             { Coverage = line.Coverage, RefusedRates = response.RefusedRates }, null)
-            { Priced = result };
+            { Priced = result, Preview = response };
         }
 
         return new PricingOutcome([], null, response) { Priced = result };
