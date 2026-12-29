@@ -528,7 +528,8 @@ SUBSCRIPTION=$(az account show --query id -o tsv)
 if ((SHOW)); then
   found=$(bb_find_deployment)
   read -r GROUP ID <<<"$found"
-  summary "$GROUP" "$ID"
+  SUMMARY=$(summary "$GROUP" "$ID")
+  show "$SUMMARY"
   exit 0
 fi
 

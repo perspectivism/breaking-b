@@ -142,6 +142,7 @@ cleanup() {
   fi
   rm -rf -- "${WORK:?}"
   bb_restore_subscription
+  bb_wipe
   exit "$status"
 }
 trap cleanup EXIT
@@ -241,6 +242,7 @@ bb_step "4. psql as $USER_NAME (Ctrl+D to leave)"
 # certificate and its real name while connecting to the tunnel (SEC-14).
 PGPASSWORD=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
 export PGPASSWORD
+bb_wipe
 set +e
 # From here Ctrl+C is psql's: caught and ignored here, not ignored by psql.
 trap : INT

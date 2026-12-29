@@ -106,14 +106,20 @@ bb_say() {
   if ((command)); then printf '\n'; fi
 }
 
+# Each of these wipes the line of bb_spin before it prints. BB_SPINS is 1 from
+# bb_title on, when there is a terminal to show it on.
+BB_SPINS=0
 bb_info() {
+  bb_wipe
   if [[ $BB_LOOK == 1 && -n $* ]]; then bb_say '' '' "$*" >&2; else printf '%s\n' "$*" >&2; fi
 }
 # bb_done TEXT: something finished.
 bb_done() {
+  bb_wipe
   if [[ $BB_LOOK == 1 ]]; then bb_say "$BB_GOOD$BB_TICK$BB_OFF " '' "$*" >&2; else printf '%s\n' "$*" >&2; fi
 }
 bb_warn() {
+  bb_wipe
   if [[ $BB_LOOK == 1 ]]; then
     { printf '\n'; bb_say "$BB_CAUTION!$BB_OFF " "${BB_CAUTION}Warning:$BB_OFF" "$*" 'Warning:'; } >&2
   else
@@ -121,6 +127,7 @@ bb_warn() {
   fi
 }
 bb_die() {
+  bb_wipe
   if [[ $BB_LOOK == 1 ]]; then
     { printf '\n'; bb_say "$BB_BAD$BB_CROSS$BB_OFF " "${BB_BAD}Error:$BB_OFF" "$*" 'Error:'; printf '\n'; } >&2
   else
@@ -139,10 +146,16 @@ bb_rule() {
 # bb_title NAME PURPOSE: what is running, at the start, on a terminal.
 bb_title() {
   [[ $BB_LOOK == 1 ]] || return 0
+  if { : >/dev/tty; } 2>/dev/null; then
+    BB_SPINS=1
+    # Whatever ends the script, the cursor comes back.
+    [[ -n $(trap -p EXIT) ]] || trap bb_on_exit EXIT
+  fi
   { printf '\n  %s Breaking B %s %s%s%s\n' "$BB_BADGE" "$BB_OFF" "$BB_BOLD" "$1" "$BB_OFF"; bb_say '' '' "$2"; } >&2
 }
 # bb_step TEXT: the heading of a step; "3. Name" shows its number as a badge.
 bb_step() {
+  bb_wipe
   if [[ $BB_LOOK != 1 ]]; then
     printf '\n== %s\n' "$*" >&2
     return
@@ -156,6 +169,7 @@ bb_step() {
 
 # bb_part TEXT: a smaller heading inside a step.
 bb_part() {
+  bb_wipe
   if [[ $BB_LOOK == 1 ]]; then printf '\n  %s%s%s\n' "$BB_BOLD" "$1" "$BB_OFF" >&2; else printf '\n%s\n' "$1" >&2; fi
 }
 
@@ -163,6 +177,7 @@ bb_part() {
 # tick where the line ends in ": available" and a cross where it is not.
 bb_results() {
   local line
+  bb_wipe
   if [[ $BB_LOOK != 1 || ! -t 1 ]]; then
     printf '%s\n' "$1"
     return
@@ -179,6 +194,7 @@ bb_results() {
 # bb_sheet: standard input, a summary or a list, as it is, or with BB_LOOK
 # coloured: numbered headings, labels, commands and list entries.
 bb_sheet() {
+  bb_wipe
   if [[ $BB_LOOK != 1 ]]; then
     cat
     return
@@ -218,6 +234,7 @@ bb_sheet() {
 # note's lines under it. As plain text: "LABEL: VALUE (NOTE; NOTE)".
 bb_row() {
   local label=$1 text note=${3-}
+  bb_wipe
   if [[ $BB_LOOK != 1 ]]; then
     printf '%-16s%s\n' "$label:" "$2${note:+ (${note//$'\n'/; })}" >&2
     return
@@ -233,22 +250,30 @@ bb_row() {
   } >&2
 }
 
+# bb_wipe: wipe the line bb_spin left, if any, and show the cursor again.
+bb_wipe() {
+  if [[ $BB_SPINS == 1 ]]; then printf '\r\033[2K\033[?25h' >/dev/tty; fi
+}
+
 # bb_spin TEXT COMMAND...: run COMMAND, on a terminal with a turning slash,
-# TEXT and, after five seconds, how long it has taken, all wiped when it ends;
-# what it says on standard error follows then, when it failed or is az, whose
-# warnings matter. BB_WAITING_SINCE, a value of SECONDS, counts the time from
+# TEXT and, after five seconds, how long it has taken. What it says on
+# standard error follows when it ends, if it failed or is az, whose warnings
+# matter. BB_WAITING_SINCE, a value of SECONDS, counts the time from
 # there, for a wait made of several commands. The slash stops on its own when
-# the script is interrupted.
+# the script is interrupted. After az or sleep the line stays, so that several
+# in a row do not flicker; whatever prints next wipes it first.
 bb_spin() {
   local text=$1 status=0 errors='' caller=${BASHPID:-$$} since=${BB_WAITING_SINCE:-$SECONDS} width spinner
   shift
-  if [[ $BB_LOOK != 1 ]] || ! { : >/dev/tty; } 2>/dev/null; then
-    "$@"
-    return
+  if [[ $BB_SPINS != 1 ]]; then
+    "$@" || status=$?
+    # Named: in an EXIT trap a bare return gives the script's status.
+    return "$status"
   fi
   width=$(($(bb_width) - 6))
+  printf '\033[?25l' >/dev/tty
   (
-    signs="|/-\\" turn=0
+    signs="|/-\\" turn=0 now=''
     while kill -0 "$caller" 2>/dev/null; do
       elapsed=$((SECONDS - since)) note=''
       if ((elapsed >= 60)); then
@@ -257,7 +282,10 @@ bb_spin() {
         note=" ($elapsed s)"
       fi
       line="$text$note"
-      printf '\r\033[2K  %s%s%s %s' "$BB_KEY" "${signs:turn++ % 4:1}" "$BB_OFF" "${line:0:width}"
+      # Turned by the clock, so the next command goes on where this one stopped.
+      now=${EPOCHREALTIME-}
+      if [[ -n $now ]]; then turn=$((${now//[^0-9]/} / 100000 % 4)); else turn=$(((turn + 1) % 4)); fi
+      printf '\r  %s%s%s %s\033[K' "$BB_KEY" "${signs:turn:1}" "$BB_OFF" "${line:0:width}"
       sleep 0.1
     done
   ) >/dev/tty 2>/dev/null </dev/null &
@@ -265,8 +293,12 @@ bb_spin() {
   { errors=$("$@" 2>&1 >&3 3>&-) || status=$?; } 3>&1
   kill "$spinner" 2>/dev/null || true
   wait "$spinner" 2>/dev/null || true
-  printf '\r\033[2K' >/dev/tty
-  if [[ -n $errors && ( $status != 0 || $1 == bb_az ) ]]; then printf '%s\n' "$errors" >&2; fi
+  if [[ -n $errors && ( $status != 0 || $1 == bb_az ) ]]; then
+    bb_wipe
+    printf '%s\n' "$errors" >&2
+  elif [[ $status != 0 || ( $1 != bb_az && $1 != sleep ) ]]; then
+    bb_wipe
+  fi
   return "$status"
 }
 
@@ -274,7 +306,11 @@ bb_spin() {
 # BB_WAITING. A what-if prints its own answer to read, so it runs as it is.
 bb_az() { AZURE_CORE_DISABLE_PROGRESS_BAR=true command az "$@"; }
 az() {
-  if [[ $BB_LOOK != 1 || "$*" == *' what-if '* ]]; then command az "$@"; else bb_spin "${BB_WAITING:-Waiting for Azure}" bb_az "$@"; fi
+  if [[ "$*" == *' what-if '* ]]; then
+    bb_wipe
+    command az "$@"
+  else bb_spin "${BB_WAITING:-Waiting for Azure}" bb_az "$@"
+  fi
 }
 
 # bb_at_exit PATH: remove PATH, a directory this run created, when the
@@ -285,6 +321,7 @@ bb_on_exit() {
   local status=$? path
   for path in ${BB_REMOVE_AT_EXIT[@]+"${BB_REMOVE_AT_EXIT[@]}"}; do rm -rf -- "$path"; done
   bb_restore_subscription
+  bb_wipe
   exit "$status"
 }
 bb_at_exit() {
@@ -474,6 +511,7 @@ bb_config_unset() {
 bb_tty_read() {
   local answer hint=${2-} shown=${3-} tty=${BB_TTY:-/dev/tty}
   [[ -r $tty ]] || bb_die "No terminal to ask on. Pass the value as a flag, an environment variable or in the config file, or use --yes."
+  bb_wipe
   if [[ $tty == /dev/tty && $BB_LOOK == 1 ]]; then
     {
       printf '\n  %s%s%s\n' "$BB_BOLD" "$1" "$BB_OFF"
@@ -636,6 +674,7 @@ bb_az_read() {
   if ((status == 0)); then
     printf '%s' "$answer"
   elif ((status != 3)) && ! grep -qE 'Not Found\(|\(((Parent)?Resource(Group)?)?NotFound\)' <<<"$message"; then
+    bb_wipe
     printf '%s\n' "$message" >&2
     return 1
   fi

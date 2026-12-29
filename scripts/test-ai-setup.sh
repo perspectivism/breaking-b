@@ -500,6 +500,7 @@ waiting() {
   cat >"$FAKE/wait.sh" <<EOF
 set -euo pipefail
 source "$ROOT/scripts/lib/common.sh"
+bb_title Synthetic Synthetic
 status=0
 answer=\$(BB_WAITING="Synthetic wait" az slow 2>"$FAKE/errors") || status=\$?
 echo "answer=\$answer status=\$status" >"$FAKE/answer"
@@ -509,7 +510,7 @@ EOF
   chmod +x "$FAKE/bin/az"
   PATH="$FAKE/bin:$PATH" TERM=xterm NO_COLOR='' script -qec "bash $FAKE/wait.sh" "$FAKE/out" >/dev/null </dev/null || return 1
   [[ $(cat "$FAKE/answer") == "answer=synthetic status=7" && $(cat "$FAKE/errors") == problem ]] &&
-    grep -q "Synthetic wait" "$FAKE/out"
+    grep -q "Synthetic wait" "$FAKE/out" && grep -qF $'\033[?25h' "$FAKE/out"
 }
 name="while Azure works, a terminal says what it waits for, and the answer, errors and exit code stay the command's own (AI-10)"
 if waiting; then pass "$name"; else fail "$name"; fi
