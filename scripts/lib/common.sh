@@ -33,8 +33,9 @@ fi
 BB_OFF='' BB_BOLD='' BB_KEY='' BB_LABEL='' BB_COMMAND='' BB_BADGE='' BB_GOOD='' BB_CAUTION='' BB_BAD='' BB_FAINT=''
 if [[ $BB_LOOK == 1 ]]; then
   BB_OFF=$'\033[0m' BB_BOLD=$'\033[1m' BB_KEY=$'\033[1;33m' BB_LABEL=$'\033[36m' BB_COMMAND=$'\033[1;36m'
-  # The badge is not bold: Windows Terminal shows bold black as gray.
-  BB_BADGE=$'\033[30;46m' BB_GOOD=$'\033[1;32m' BB_CAUTION=$'\033[1;33m' BB_BAD=$'\033[1;31m' BB_FAINT=$'\033[2;36m'
+  # The badge's black is color 16 of 256: Windows Terminal shows the
+  # standard black as gray when it is bold.
+  BB_BADGE=$'\033[1;38;5;16;46m' BB_GOOD=$'\033[1;32m' BB_CAUTION=$'\033[1;33m' BB_BAD=$'\033[1;31m' BB_FAINT=$'\033[2;36m'
 fi
 case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
   *[Uu][Tt][Ff]*) BB_TICK='✓' BB_CROSS='✗' BB_PROMPT='›' BB_LINE='─' ;;
