@@ -478,6 +478,10 @@ main.drawing > * {
   > div > .hint {
     display: block;
   }
+
+  app-status {
+    font-size: var(--font-size-small);
+  }
 }
 
 @media (width < 48rem) {
@@ -493,7 +497,7 @@ main.drawing > * {
     display: block;
   }
 
-  .settings label:has(> .marker) {
+  .settings .field > label:has(> .marker) {
     position: relative;
 
     &::before {
@@ -504,7 +508,7 @@ main.drawing > * {
     }
   }
 
-  .settings label > .marker {
+  .settings .field > label > .marker {
     position: absolute;
     inset-block-start: 0;
     inset-inline-end: 0;

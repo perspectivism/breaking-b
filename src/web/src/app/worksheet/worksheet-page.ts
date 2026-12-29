@@ -222,6 +222,36 @@ export class WorksheetPage {
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly located = signal<Located>({ kind: 'none' });
+  /** The state's box has the keyboard, so it stays while it is emptied. */
+  protected readonly inState = signal(false);
+  /** The state is asked for a ZIP code CMS does not list, and shown when it was entered and says something else. */
+  protected readonly asksState = computed(() => {
+    const at = this.located();
+    const state = this.worksheet().state;
+    if (at.kind === 'done' && at.location.status === 'notFound') {
+      return true;
+    }
+    return this.inState() || (state !== '' && !(at.kind === 'done' && at.location.state === state));
+  });
+  /** What stands over the state's box, short enough for the room kept there. */
+  protected readonly stateNote = computed((): { kind: 'caution' | 'info'; text: string } | null => {
+    const at = this.located();
+    if (!this.asksState() || at.kind === 'checking' || at.kind === 'failed') {
+      return null;
+    }
+    if (at.kind === 'done' && at.location.status === 'found') {
+      return {
+        kind: 'caution',
+        text: `This ZIP code is in ${at.location.state ?? 'another state'}.`,
+      };
+    }
+    if (matches(inputShapes.state, this.worksheet().state)) {
+      return { kind: 'info', text: 'Only statewide rates are priced.' };
+    }
+    return at.kind === 'done' && !this.problem('state', null)
+      ? { kind: 'caution', text: 'CMS does not list this ZIP code.' }
+      : null;
+  });
   private readonly paste = viewChild.required(PasteRows);
   /** Conditional fields that just appeared, and lines just removed, for screen readers (WS-06). */
   protected readonly appeared = signal('');

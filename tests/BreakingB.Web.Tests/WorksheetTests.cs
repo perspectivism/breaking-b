@@ -1561,7 +1561,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
         await page.GetByLabel("ZIP code").FillAsync(Unlisted);
-        await Expect(page.GetByText("New ZIP codes can be missing from it.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("CMS does not list this ZIP code.")).ToBeVisibleAsync();
 
         await page.GetByLabel("Price by state instead").FillAsync("xx");
         await Expect(page.GetByLabel("Price by state instead")).ToHaveValueAsync(State);
@@ -2515,7 +2515,37 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             }
         }
 
-        // An unlisted ZIP code brings the state field with it, so its longer text moves nothing more.
+        // An unlisted ZIP code asks for the state in the same room, whatever is typed in it; the fields beside it stay as wide.
+        located = null;
+        var beside = (await page.Locator("#setting").BoundingBoxAsync())!;
+        var stateBox = page.GetByLabel("Price by state instead");
+        foreach (var (typed, says) in new[] { ("", "CMS does not list this ZIP code."), ("X", "Enter two letters, such as TX."), ("XX", "Only statewide rates are priced.") })
+        {
+            if (typed.Length == 0)
+            {
+                await page.GetByLabel("ZIP code").FillAsync(Unlisted);
+            }
+            else
+            {
+                await stateBox.FillAsync(typed);
+                await stateBox.BlurAsync();
+            }
+
+            await Expect(where).ToContainTextAsync(says);
+            await Expect(stateBox).ToBeVisibleAsync();
+            heights.Add((await where.BoundingBoxAsync())!.Height);
+            tops.Add((await below.BoundingBoxAsync())!.Y);
+            var now = (await page.Locator("#setting").BoundingBoxAsync())!;
+            Assert.True(Math.Abs(now.X - beside.X) < 1 && Math.Abs(now.Y - beside.Y) < 1 && Math.Abs(now.Width - beside.Width) < 1, $"The place of service moved at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"unlisted-{typed}-{width}.png") });
+            }
+        }
+
+        // Emptied while typing, the box stays under the keyboard; another ZIP code starts afresh.
+        await stateBox.FillAsync("");
+        await Expect(stateBox).ToBeFocusedAsync();
         fail = true;
         await page.GetByLabel("ZIP code").FillAsync(RuralZip);
         await Expect(page.GetByText(LookupFailed)).ToBeVisibleAsync();
