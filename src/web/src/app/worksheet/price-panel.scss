@@ -122,17 +122,9 @@ p {
   }
 }
 
-// Four claims or more, such as a surgery center's with equipment and a laboratory test, take a row each.
+// Four claims or more, such as a surgery center's with equipment and a laboratory test, stand closer: a name and its amount.
 @media (width >= 66rem) {
   .many {
-    .fade > p:first-child {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 var(--space-3);
-      align-items: baseline;
-      justify-content: space-between;
-    }
-
     .fade + .fade {
       margin-top: 0;
     }
@@ -143,7 +135,6 @@ p {
     }
 
     .total.small {
-      margin-left: auto;
       font-size: var(--font-size-large);
     }
   }
@@ -329,8 +320,10 @@ p {
       justify-content: space-between;
     }
 
+    // Where one amount has no room beside its name, each goes under its own, at the left: narrower than the widest needs, the
+    // basis is wider than any row, else nothing.
     .total {
-      margin-left: auto;
+      flex: 0 1 calc((var(--need) - 100%) * 999);
     }
 
     .without {

@@ -746,7 +746,7 @@ public sealed class EquipmentTests
 
         result = PricingEngine.Standard.Price(Request(Rental("1", Concentrator, "QG", july), Rental("2", Portable, "", july)).Accept("2026-06-30", "1"), data);
         Invariants.Hold(result);
-        Assert.Equal(["120.00", ReasonCodes.NoCommonDate], result.Provisional.Estimate("1").Show()[..2]);
+        Assert.Equal(["120.00", ReasonCodes.LinkedLineUnavailable], result.Provisional.Estimate("1").Show()[..2]);
     }
 
     [Fact]

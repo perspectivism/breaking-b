@@ -22,6 +22,11 @@ html {
   .work:has(#code-results:not([hidden]), app-code-search .message) app-price-panel {
     position: static;
   }
+
+  // Nothing lies along the bottom then, so the search field and the result chosen can both stay in view.
+  html:has(app-price-panel):where(:has(#code-results:not([hidden]), app-code-search .message)) {
+    scroll-padding-bottom: 1rem;
+  }
 }
 
 // Or above the notice that a page could not be refreshed.

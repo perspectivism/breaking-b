@@ -91,6 +91,7 @@ export function visibleBottom(): number {
     panel &&
     box &&
     getComputedStyle(panel).top === 'auto' &&
+    getComputedStyle(panel).position === 'sticky' &&
     box.top > 0 &&
     box.top < window.innerHeight &&
     box.bottom > window.innerHeight - 24;

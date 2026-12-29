@@ -251,6 +251,58 @@ public sealed class ReferenceDateTests
         Assert.Equal(modifier is null ? ReasonCodes.ContractorPriced : ReasonCodes.ModifierUnknownBefore, result.Line("2").Unavailable!.Code);
     }
 
+    // A line refused for its modifier on a date that has other rates counts on the earlier day of the line beside it too, as it
+    // does on that day itself.
+    [Theory]
+    [InlineData("2026-08-10")]
+    [InlineData("2026-06-30")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "ENG-12")]
+    public void A_refused_line_that_goes_with_another_only_on_the_earlier_day_holds_it_back(string day)
+    {
+        var rates = new SyntheticSystem((A, 100, Half), (B, 80, Always)) { Rules = [new LinksByDay(On("2026-07-01"))] };
+        var request = Request(Line("1", on: On(day)), Line("2", B, on: On(day), modifiers: "ZZ"));
+        var requested = Price(request, Data(), rates);
+        var result = requested.Offer is { } offer ? Price(offer.Sets.Aggregate(request, (r, s) => r.Accept($"{s.Date:O}", [.. s.Lines])), Data(), rates).Provisional : requested.Requested;
+        Assert.Equal(["100.00", ReasonCodes.LinkedLineUnavailable], result.Estimate("1").Show()[..2]);
+    }
+
+    // Two systems pay for line 1, as they do a hospital and a clinician, and only one lacks rates for the date. Line 2 keeps the
+    // date, where line 1 is ranked above it: it is paid half there, though the ranking is not in effect on line 1's earlier day.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void A_line_that_keeps_its_date_is_paid_as_with_the_whole_claim_on_that_date()
+    {
+        var hospital = new SyntheticSystem((A, 200, Half)) { Name = "hospital" };
+        var clinician = new SyntheticSystem((A, 100, Always), (B, 80, Span("2026-07-01", "2027-01-01"))) { Name = "clinician", Rules = [new HalfAfterFirst(dates: Span("2026-07-01", "2027-01-01"))] };
+        var request = Request(Line("1", session: "x"), Line("2", B, session: "x"));
+        var requested = Price(request, Data(), hospital, clinician);
+        Assert.Equal("40.00", requested.Requested.Estimate("2").Show()[1]);
+        Assert.Equal(["1"], requested.Offer!.Sets.SelectMany(s => s.Lines));
+        var result = Price(request.Accept("2026-06-30", "1"), Data(), hospital, clinician).Provisional;
+        Assert.Equal(["100.00", "200.00"], result.Line("1").Estimates.Select(e => e.Show()[0]).Order());
+        Assert.Equal(["80.00", "40.00"], result.Estimate("2").Show()[..2]);
+    }
+
+    // The same with rates for line 2 on another earlier day only: line 1 ranks above it on that day, though it is not priced on
+    // it. Where line 1's rate for that day is not known, neither is what line 2 is paid.
+    [Theory]
+    [InlineData(true, "40.00")]
+    [InlineData(false, ReasonCodes.NoCommonDate)]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void A_line_priced_on_another_earlier_day_counts_as_it_would_on_this_one(bool known, string allowed)
+    {
+        var spring = Span("2026-03-01", "2026-07-01");
+        var hospital = new SyntheticSystem((A, 200, Span("2026-01-01", "2026-03-01"))) { Name = "hospital" };
+        var clinician = new SyntheticSystem((A, 100, known ? Always : Span("2026-01-01", "2026-03-01")), (B, 80, spring)) { Name = "clinician", Rules = [new HalfAfterFirst(dates: spring)] };
+        var request = Request(Line("1", session: "x"), Line("2", B, session: "x"));
+        var result = Price(request.Accept("2026-02-28", "1").Accept("2026-06-30", "2"), Data(), hospital, clinician).Provisional;
+        Assert.Equal(["100.00", "200.00"], result.Line("1").Estimates.Select(e => e.Show()[1]).Order());
+        Assert.Equal(["80.00", allowed], result.Estimate("2").Show()[..2]);
+    }
+
     // Links line 1 with line 2 as the latter is by the data before a day, like therapy that is on the clinician's claim or
     // the hospital's by what the hospital's rates say of it.
     private sealed class LinksByDay(DateOnly until) : Adjustment

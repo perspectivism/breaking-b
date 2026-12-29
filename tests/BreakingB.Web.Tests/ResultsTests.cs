@@ -1475,34 +1475,138 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
                 await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"three-bottom-{width}.png") });
             }
 
-            await page.GetByLabel("ZIP code").FocusAsync();
-            var stops = 0;
-            foreach (var key in new[] { "Tab", "Shift+Tab" })
-            {
-                for (var n = 0; n < 45; n++)
-                {
-                    await page.Keyboard.PressAsync(key);
-                    var under = await page.EvaluateAsync<string?>(
-                        """
-                        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
-                          const [e, panel] = [document.activeElement, document.querySelector('app-price-panel')];
-                          if (panel.contains(e) || e === document.body) { done(null); return; }
-                          const [a, b] = [e.getBoundingClientRect(), panel.getBoundingClientRect()];
-                          const hidden = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-                          done(hidden > 1 ? `${e.id || e.textContent.trim()}: ${hidden} px` : '');
-                        })))
-                        """);
-                    Assert.True(string.IsNullOrEmpty(under), $"Under the panel after {key}: {under}");
-                    stops += under is null ? 0 : 1;
-                }
-            }
-
-            Assert.True(stops > 60, $"Only {stops} controls had the focus.");
+            await TabsOverNothingAsync(page);
         }
         finally
         {
             web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
         }
+    }
+
+    // A line Medicare pays for in another's payment leaves nothing out of the totals, so a phone's panel does not say one is.
+    [Theory]
+    [InlineData(TestWorld.Packaged, false)]
+    [InlineData(Unpriced, true)]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "WS-09")]
+    public async Task On_a_phone_the_panel_says_a_line_is_left_out_only_where_an_amount_is_missing(string code, bool missing)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForThreePayees);
+        try
+        {
+            var page = await PriceForAHospitalAsync(390, 844, Visit, code);
+            var panel = page.GetByRole(AriaRole.Complementary, new() { Name = "Claim summary" });
+            await Expect(panel.Locator(".fade")).ToHaveCountAsync(2);
+            await Expect(panel.GetByText("Not every line is included. See below.")).ToBeVisibleAsync(new() { Visible = missing });
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Where the panel would fill most of the window, as with very large text or zoom, it lies in the page below the lines, so
+    // it covers nothing; it is back along the bottom once the window has room.
+    [Fact]
+    [Trait("Req", "DSN-07")]
+    [Trait("Req", "WS-09")]
+    public async Task A_panel_too_high_for_the_window_scrolls_with_the_page()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForThreePayees);
+        try
+        {
+            var page = await PriceForAHospitalAsync(320, 200, Visit, Unpriced);
+            var panel = page.Locator("app-price-panel");
+            await Expect(panel).ToHaveCSSAsync("position", "static");
+            await TabsOverNothingAsync(page);
+            await page.SetViewportSizeAsync(320, 900);
+            await Expect(panel).ToHaveCSSAsync("position", "sticky");
+            await TabsOverNothingAsync(page);
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Beside the opened list the panel gives way, and the page keeps no room for it: the field being typed in stays in view as
+    // the arrow keys go down the codes found.
+    [Theory]
+    [InlineData(320, 568)]
+    [InlineData(640, 400)]
+    [Trait("Req", "DESC-04")]
+    [Trait("Req", "DSN-07")]
+    public async Task The_search_field_stays_in_view_with_a_high_panel(int width, int height)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForThreePayees);
+        try
+        {
+            var page = await PriceForAHospitalAsync(width, height, Visit, Cane, Unpriced);
+            var field = page.Locator("#code-search");
+            await field.ClickAsync();
+            await field.FillAsync("synthetic");
+            await Expect(page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option).First).ToBeVisibleAsync();
+            for (var n = 0; n < 10; n++)
+            {
+                await field.PressAsync("ArrowDown");
+                await Expect(page.Locator("#code-results [aria-selected=true]")).ToBeInViewportAsync(new() { Ratio = 0.9f });
+                var cut = await field.EvaluateAsync<string>("e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight ? '' : `${b.top} to ${b.bottom}`; }");
+                Assert.True(cut.Length == 0, $"The field is at {cut} of {height} px after {n + 1} times.");
+            }
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    private async Task<IPage> PriceForAHospitalAsync(int width, int height, params string[] codes)
+    {
+        var page = await OpenAsync(width);
+        await page.SetViewportSizeAsync(width, 900);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        foreach (var (index, code) in codes.Index())
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel($"Line {index + 1} code").FillAsync(code);
+            await page.GetByLabel($"Line {index + 1} date of service").FillAsync(Day);
+        }
+
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+        await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("met");
+        await page.Locator("#price").ClickAsync();
+        await Expect(page.Locator("app-price-panel .fade").First).ToBeVisibleAsync();
+        await page.SetViewportSizeAsync(width, height);
+        return page;
+    }
+
+    // Goes over the page's controls with Tab and back with Shift+Tab: none that gets the focus is under the panel.
+    private static async Task TabsOverNothingAsync(IPage page)
+    {
+        await page.GetByLabel("ZIP code").FocusAsync();
+        var stops = 0;
+        foreach (var key in new[] { "Tab", "Shift+Tab" })
+        {
+            for (var n = 0; n < 45; n++)
+            {
+                await page.Keyboard.PressAsync(key);
+                var under = await page.EvaluateAsync<string?>(
+                    """
+                    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+                      const [e, panel] = [document.activeElement, document.querySelector('app-price-panel')];
+                      if (panel.contains(e) || e === document.body) { done(null); return; }
+                      const [a, b] = [e.getBoundingClientRect(), panel.getBoundingClientRect()];
+                      const hidden = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                      done(hidden > 1 ? `${e.id || e.textContent.trim()}: ${hidden} px` : '');
+                    })))
+                    """);
+                Assert.True(string.IsNullOrEmpty(under), $"Under the panel after {key}: {under}");
+                stops += under is null ? 0 : 1;
+            }
+        }
+
+        Assert.True(stops > 60, $"Only {stops} controls had the focus.");
     }
 
     // Wherever the service was given, the panel beside the button says who pays, once for each claim: also where the place is

@@ -38,6 +38,11 @@ app-price-panel {
     z-index: 1;
     top: auto;
     bottom: var(--space-2);
+
+    // Too high for the window (price-panel.ts): it scrolls with the page, so it covers nothing.
+    &.in-page {
+      position: static;
+    }
   }
 }
 

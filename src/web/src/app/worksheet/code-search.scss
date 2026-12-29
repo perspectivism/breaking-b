@@ -38,7 +38,9 @@ ul,
   position: absolute;
   z-index: 1;
   inset-inline: 0;
-  max-height: 22rem;
+
+  // The field stays in view above it in a low window too.
+  max-height: clamp(7.5rem, 100dvh - 6.5rem, 22rem);
   margin: var(--space-1) 0 0;
   padding: var(--space-1) 0;
   overflow-y: auto;

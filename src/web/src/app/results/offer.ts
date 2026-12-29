@@ -56,6 +56,6 @@ export class Offer {
   protected splitText(set: Schemas['OfferedSetBody']): string {
     return set.split
       ? 'Includes the Medicare and patient split.'
-      : 'The fee schedule amount only: the Medicare and patient split is unavailable for that date.';
+      : 'Some amounts may be missing, such as the Medicare and patient split.';
   }
 }

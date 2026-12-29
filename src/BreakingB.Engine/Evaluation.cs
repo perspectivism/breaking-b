@@ -15,7 +15,7 @@ internal sealed class EvaluatedLine(LineRequest request, DateBasis basis)
     /// <summary>Whether the code set for the date of service is missing, so validity on it is unknown.</summary>
     public bool Unverified { get; set; }
 
-    public List<Draft> Drafts { get; } = [];
+    public List<Draft> Drafts { get; set; } = [];
 
     public IEnumerable<Reason> Gaps => Gap is null ? Drafts.SelectMany(d => d.Gaps) : [Gap];
 
@@ -91,6 +91,34 @@ internal sealed class Evaluation
             evaluation.Lines = [.. evaluation.Lines.Select(l => options.ReferenceDates.TryGetValue(l.Request.Id, out var day) ? on[day][l.Request.Id] : l)];
         }
 
+        // A line that keeps its date of service is paid what it is with the whole claim on that date, where that is known: a
+        // line beside it that moved to an earlier day may be paid otherwise there, and would no longer count.
+        var kept = evaluation.Lines.Where(l => !l.Basis.Provisional && l.Drafts.Count > 0).ToList();
+        if (days.Count > 0 && kept.Count > 0)
+        {
+            Replace(kept, Across(systems, request, data, EvaluationOptions.Default, null), _ => true);
+        }
+
+        // One that goes with a line on another earlier day is paid what it is with both on its own day, where that is known.
+        foreach (var apart in evaluation.Lines.Where(l => days.Count > 1 && l.Basis.Provisional && l.Drafts.Exists(Withheld)).GroupBy(l => l.Basis.Day).ToList())
+        {
+            var together = options.ReferenceDates.ToDictionary(r => r.Key, r => request.Lines.Any(l => l.Id == r.Key && l.DateOfService > apart.Key) ? apart.Key : r.Value);
+            Replace(apart, Across(systems, request, data, options with { ReferenceDates = together }, apart.Key), Withheld);
+        }
+
+        static bool Withheld(Draft draft) => draft.Gaps.Any(g => g.Code == ReasonCodes.NoCommonDate);
+
+        static void Replace(IEnumerable<EvaluatedLine> lines, Evaluation other, Func<Draft, bool> which)
+        {
+            var known = other.Lines.SelectMany(l => l.Drafts).Where(d => !d.Gaps.Any()).ToDictionary(Key);
+            foreach (var line in lines)
+            {
+                line.Drafts = [.. line.Drafts.Select(d => which(d) ? known.GetValueOrDefault(Key(d), d) : d)];
+            }
+        }
+
+        static (string, PaymentSystem, bool, string?, bool?) Key(Draft d) => (d.Line.Line.Id, d.System, d.Line.ForHospital, d.Setting, d.Qualifying);
+
         foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && (d.System is not PhysicianSystem || d.Line.ForHospital)))
         {
             if (request.Withheld.TryGetValue(draft.Line.Line.Id, out var why))
@@ -112,10 +140,13 @@ internal sealed class Evaluation
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
         CodingEdits.Apply(evaluation.Lines, data, request);
         var refused = evaluation.Refused();
+        var elsewhere = evaluation.Elsewhere();
         foreach (var claim in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => (d.System, d.Line.ForHospital)))
         {
             var (system, hospital) = claim.Key;
-            Adjust([.. claim], evaluation.Encounter(system, hospital), [.. refused.Where(system.Applies).SelectMany(system.Parts).Where(l => l.ForHospital == hospital)]);
+            Adjust([.. claim], evaluation.Encounter(system, hospital), Of(refused), Of(elsewhere));
+
+            IReadOnlyList<LineContext> Of(IReadOnlyList<LineContext> lines) => [.. lines.Where(system.Applies).SelectMany(system.Parts).Where(l => l.ForHospital == hospital)];
         }
 
         return evaluation;
@@ -198,7 +229,7 @@ internal sealed class Evaluation
     // the totals show (Alternatives) is worked out from start to finish over every line's estimate that it counts: an
     // estimate on itself in its own combination, on a copy taken before any rule in each other one. Where a copy ends
     // different, the estimate depends on the setting or status of a linked line that was not entered.
-    private static void Adjust(IReadOnlyList<Draft> drafts, IReadOnlyList<LineContext> all, IReadOnlyList<LineContext> refused)
+    private static void Adjust(IReadOnlyList<Draft> drafts, IReadOnlyList<LineContext> all, IReadOnlyList<LineContext> refused, IReadOnlyList<LineContext> elsewhere)
     {
         var lines = drafts.GroupBy(d => d.Line.Line.Id).ToList();
         var settings = Alternatives.Settings(lines, d => d.Setting);
@@ -219,7 +250,7 @@ internal sealed class Evaluation
         {
             foreach (var adjustment in adjustments)
             {
-                Adjust(adjustment, [.. run.Select(r => r.Run)], all, order, refused);
+                Adjust(adjustment, [.. run.Select(r => r.Run)], all, order, refused, elsewhere);
             }
         }
 
@@ -257,7 +288,7 @@ internal sealed class Evaluation
 
     // One rule over one alternative's estimates. Linked estimates are taken in the order the lines were entered, which
     // breaks the rules' remaining ties the same way in every alternative.
-    private static void Adjust(Adjustment adjustment, IReadOnlyList<Draft> group, IReadOnlyList<LineContext> all, Dictionary<string, int> order, IReadOnlyList<LineContext> refused)
+    private static void Adjust(Adjustment adjustment, IReadOnlyList<Draft> group, IReadOnlyList<LineContext> all, Dictionary<string, int> order, IReadOnlyList<LineContext> refused, IReadOnlyList<LineContext> elsewhere)
     {
         var links = new List<(Draft Draft, string Key)>();
         foreach (var draft in group.Where(d => adjustment.Dates.Contains(d.Line.Day)).OrderBy(d => order[d.Line.Line.Id]))
@@ -279,20 +310,28 @@ internal sealed class Evaluation
 
         foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
         {
-            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id).Distinct()], all);
+            // A line on another earlier day that goes with these on theirs would change them there.
+            var apart = elsewhere.Any(o => linked.All(d => d.Line.Line.Id != o.Line.Id) && linked.Any(d => d.Line.Basis == o.Basis) && adjustment.Dates.Contains(o.Day) && adjustment.Link(o, all) == linked.Key);
+            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id).Distinct()], apart, all);
         }
     }
 
-    private static void Apply(Adjustment adjustment, List<Draft> linked, List<string> refused, IReadOnlyList<LineContext> all)
+    private static void Apply(Adjustment adjustment, List<Draft> linked, List<string> refused, bool apart, IReadOnlyList<LineContext> all)
     {
         var missing = linked.Where(d => d.Running is null && d.PaysNothing is null).ToList();
-        if (linked.Select(d => d.Line.Basis.ReferenceDate).Distinct().Count() > 1)
+
+        // Only lines with an amount are estimated as of a date: one without is why, whatever the day it was looked up on.
+        if (linked.Except(missing).Select(d => d.Line.Basis.ReferenceDate).Distinct().Count() > 1)
         {
             Withhold(linked, new Reason(ReasonCodes.NoCommonDate));
         }
         else if (missing.Count > 0 || refused.Count > 0)
         {
             Withhold(linked.Except(missing), Reason.LinkedUnavailable(missing.Select(d => d.Line.Line.Id).Concat(refused)));
+        }
+        else if (apart)
+        {
+            Withhold(linked, new Reason(ReasonCodes.NoCommonDate));
         }
         else
         {
@@ -326,12 +365,28 @@ internal sealed class Evaluation
     // with priced lines leaves those without an amount rather than priced as if it were not there (ENG-11).
     private List<LineContext> Refused()
     {
-        // A line that earlier rates leave out is seen on the days the others are priced on: its own date has no rates.
+        // Seen on the days the others are priced on as well as on its own, which a line that earlier rates leave out has no
+        // rates for: what it is there decides which of them it goes with.
         var earlier = (_day is { } day ? [day] : _options.ReferenceDates.Values.Distinct()).Select(d => new DateBasis(d, true)).ToList();
         return [.. Lines
             .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierUnknownBefore or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
-            .SelectMany(l => (_options.LeftOut.ContainsKey(l.Request.Id) && earlier.Count > 0 ? earlier : [l.Basis])
+            .SelectMany(l => (_options.LeftOut.ContainsKey(l.Request.Id) && earlier.Count > 0 ? earlier : [l.Basis, .. earlier])
                 .Select(b => new LineContext(l.Request, b, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut }))];
+    }
+
+    // Lines priced on different earlier days, each as it is on the others' days: one can go with another on that one's day and
+    // not on its own, such as a service Medicare pays a clinician for only from the later of the two.
+    private List<LineContext> Elsewhere()
+    {
+        var days = _options.ReferenceDates.Values.Distinct().ToList();
+        return days.Count < 2 ? [] :
+        [
+            .. from line in Lines
+               where _options.ReferenceDates.ContainsKey(line.Request.Id) && line.Drafts.Any(d => d.Denied is null)
+               from day in days
+               where day != line.Basis.Day && day < line.Request.DateOfService
+               select new LineContext(line.Request, new DateBasis(day, true), _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut },
+        ];
     }
 
     // A line seen beside the others only has its reason.

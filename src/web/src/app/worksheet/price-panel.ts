@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, ElementRef, inject, input, output } from '@angular/core';
 import {
   amountText,
+  type Claim,
   claimPaysNothing,
   claims,
   groups,
@@ -41,6 +42,13 @@ const finals = {
   },
 } as const;
 
+/** What stands in place of a claim's total. */
+const amountless = (claim: Claim) =>
+  claimPaysNothing(claim) ? 'Medicare pays nothing' : 'No total yet';
+
+/** How much of a narrow window's height the panel may take along its bottom. */
+const mostOfTheWindow = 0.6;
+
 /**
  * The claim at a glance and its one main button (WS-07, WS-09): the claim's estimated total once priced, and who pays it,
  * or how far the lines are before that; what is happening; and what to do when there is nothing to price. Beside the
@@ -57,6 +65,7 @@ const finals = {
         [class.dim]="store.markers().pending"
         [class.claims]="apart().length > 0"
         [class.many]="apart().length > 3"
+        [style.--need]="need()"
         [appKeepsHeight]="keeps()"
       >
         <!-- The claim's total, or its range where an answer decides (WS-09). -->
@@ -101,7 +110,7 @@ const finals = {
                       [ngTemplateOutletContext]="{ $implicit: t.allowed }"
                     />
                   } @else {
-                    {{ claimPaysNothing(c) ? 'Medicare pays nothing' : 'No total yet' }}
+                    {{ amountless(c) }}
                   }
                 </span>
               </p>
@@ -239,18 +248,24 @@ export class PricePanel {
     if (typeof ResizeObserver === 'function') {
       const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
       const page = host.ownerDocument.documentElement;
-      const observer = new ResizeObserver(() => {
-        page.style.setProperty('--panel-height', `${String(host.offsetHeight)}px`);
-      });
+      // One that would fill most of the window, as with very large text or zoom, lies in the page below the lines instead.
+      const place = () => {
+        const fills = host.offsetHeight > window.innerHeight * mostOfTheWindow;
+        host.classList.toggle('in-page', fills);
+        page.style.setProperty('--panel-height', `${String(fills ? 0 : host.offsetHeight)}px`);
+      };
+      const observer = new ResizeObserver(place);
       observer.observe(host);
+      window.addEventListener('resize', place);
       inject(DestroyRef).onDestroy(() => {
         observer.disconnect();
+        window.removeEventListener('resize', place);
         page.style.removeProperty('--panel-height');
       });
     }
   }
 
-  protected readonly claimPaysNothing = claimPaysNothing;
+  protected readonly amountless = amountless;
   protected readonly spanText = spanText;
   protected readonly paidSeparately = paidSeparately;
   protected readonly totalMeans = totalMeans;
@@ -274,6 +289,15 @@ export class PricePanel {
   protected readonly claim = computed(() => {
     const found = this.claims();
     return found.length === 1 ? found[0].total : null;
+  });
+
+  /** The width that has room for each claim's name with its amount beside it, by their letters in a phone's sizes. */
+  protected readonly need = computed(() => {
+    const widths = this.apart().map((c) => {
+      const amount = c.total ? spanText(c.total.allowed) : amountless(c);
+      return c.name.length * 0.47 + amount.length * 0.78 + 0.75;
+    });
+    return widths.length > 0 ? `${Math.max(...widths).toFixed(2)}rem` : null;
   });
 
   /** Why the amounts shown are not one total. */
@@ -300,14 +324,28 @@ export class PricePanel {
       : '';
   });
 
-  /** Whether a line is on none of several claims, or has no amount on one. */
-  protected readonly leavesOut = computed(
+  /** Whether more than the amounts is said of several claims: a line on none of them, or without an amount on one. */
+  private readonly says = computed(
     () => this.onNone() !== '' || this.apart().some((c) => c.total && withoutText(c.total)),
   );
 
+  /**
+   * Whether an amount is missing from several claims. A line Medicare pays nothing for, such as one packaged into
+   * another's payment, leaves the total whole.
+   */
+  protected readonly leavesOut = computed(() => {
+    const outcome = this.store.priced()?.outcome;
+    const lines = outcome?.kind === 'priced' ? outcome.result.lines : [];
+    return (
+      this.apart().length > 0 &&
+      (this.apart().some((c) => c.total?.without.some((l) => !isSettled(l.why.text))) ||
+        lines.some((l) => l.estimates.length === 0 && !isSettled(whyNoAmount(l).text)))
+    );
+  });
+
   /** Whether who pays each claim takes more height than a laptop's window has: over two claims, or with more to say of one. */
   protected readonly tall = computed(
-    () => this.apart().length > 2 || this.leavesOut() || this.apart().some((c) => c.total?.exceeds),
+    () => this.apart().length > 2 || this.says() || this.apart().some((c) => c.total?.exceeds),
   );
 
   /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */
