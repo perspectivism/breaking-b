@@ -351,6 +351,12 @@ public sealed class AscSystem : PaymentSystem
             return base.CostShare(line);
         }
 
+        // The addendum does not mark the drugs that prevent HIV, which have neither (chapter 18, 250.3).
+        if (PreventiveServices.Lists(line) == true && !line.Line.Modifiers.Contains(ScreeningBecameDiagnostic))
+        {
+            return PreventiveServices.CostShare(line, base.CostShare(line), surgical: false);
+        }
+
         var standard = base.CostShare(line);
         if (standard.Coinsurance is null)
         {

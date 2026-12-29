@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using BreakingB.Ingestion.Download;
@@ -290,7 +291,7 @@ public sealed class YearlyValueSourceTests
     public async Task A_years_document_that_is_not_found_is_said_once_it_is_due()
     {
         await using var bench = await Bench.CreateAsync("lab-travel-rate");
-        bench.Time.Advance(new DateTimeOffset(2027, 2, 26, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
+        bench.Time.Advance(new DateTimeOffset(2027, 3, 29, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
         var list = $"{Transmittals}2027-transmittals";
         bench.Cms.Page($"{Transmittals}2026-transmittals", Table(Row("R14095MSP", "2026-12-22", Another, "2027-01-27")));
 
@@ -300,7 +301,7 @@ public sealed class YearlyValueSourceTests
         await bench.CheckAsync();
         Assert.Empty(await bench.NoticesAsync());
         await bench.CheckAsync();
-        Assert.Contains("nothing was found for 2027, though it is usually published by March 1", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Contains("nothing was found for 2027, though it is usually published by April 1", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
         Assert.Equal(0, await bench.QueryAsync<int>("SELECT failed_runs FROM release.dataset WHERE id = 'lab-travel-rate'"));
 
         // With the subject it looks for but no date it can read, it says so whatever the day.
@@ -318,7 +319,7 @@ public sealed class YearlyValueSourceTests
         Assert.Equal(["Laboratory travel rate 2027, R14100CP"], await bench.InUseAsync());
     }
 
-    // The deductible is built in for 2027, so a search that finds only other notices is no news until 2028 begins.
+    // The deductible is built in for 2027, so a search that finds only its notice is no news until 2028's is due, in 2027.
     [Fact]
     [Trait("Req", "ING-14")]
     public async Task A_year_the_built_in_values_cover_is_not_missed()
@@ -337,12 +338,26 @@ public sealed class YearlyValueSourceTests
         ServeTerms(bench.Cms);
         bench.Cms.Json(Deductible.LandingPages[0], Search((2027, "2026-23601", "2026-11-19")));
         bench.Cms.Whole(Text("2026-23601", "2026-11-19"), Notice(2027, "292.00"));
-        bench.Time.Advance(new DateTimeOffset(2027, 12, 30, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
+        bench.Time.Advance(new DateTimeOffset(2027, 11, 29, 0, 0, 0, TimeSpan.Zero) - bench.Time.GetUtcNow());
         await bench.CheckAsync();
         Assert.Empty(await bench.NoticesAsync());
         await bench.CheckAsync();
-        Assert.Contains("nothing was found for 2028, though it is usually published by January 1", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Contains("nothing was found for 2028, though it is usually published by December 1.", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
         Assert.Equal(["Part B deductible 2027"], await bench.InUseAsync());
+
+        // Found, but not to be loaded: automatic downloads are off, then an Admin takes it out of use.
+        bench.Cms.Json(Deductible.LandingPages[0], Search((2028, "2027-23601", "2027-11-18"), (2027, "2026-23601", "2026-11-19")));
+        bench.Cms.Whole(Text("2027-23601", "2027-11-18"), Notice(2028, "301.00"));
+        await bench.SetAsync(new IngestionSettings { YearsBack = 0, AutoDownload = false });
+        await bench.CheckAsync();
+        Assert.Contains("the release for 2028 was found and is not loaded, because automatic downloads are off", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+        await bench.SetAsync(new IngestionSettings { YearsBack = 0 });
+        await bench.CheckAsync();
+        Assert.Empty(await bench.NoticesAsync());
+        Assert.Contains("Part B deductible 2028", await bench.InUseAsync());
+        Assert.Equal("Done.", await bench.CommandAsync("roll_back", "Part B deductible 2028"));
+        await bench.CheckAsync();
+        Assert.Contains("an Admin took the release for 2028 out of use, and no other was found. Until it is loaded, estimates for 2028", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -403,8 +418,9 @@ public sealed class YearlyValueSourceTests
     [Trait("Req", "ING-15")]
     [InlineData("part-b-deductible", "linkYear", "linkYearOnward", "by its words")]
     [InlineData("part-b-deductible", "(?<value>\\d{2,4}(\\.\\d{2})?)", "\\d{2,4}", "by its words")]
-    [InlineData("part-b-deductible", "expectedBy: \"01-01\"", "expectedBy: \"02-29\"", "month and day")]
-    [InlineData("part-b-deductible", "expectedBy: \"01-01\"", "expectedBy: January", "month and day")]
+    [InlineData("part-b-deductible", "expectedBy: \"12-01\"", "expectedBy: \"02-29\"", "month and day")]
+    [InlineData("part-b-deductible", "expectedBy: \"12-01\"", "", "goes with expectedBy")]
+    [InlineData("part-b-deductible", "expectedBy: \"12-01\"", "expectedBy: January", "month and day")]
     [InlineData("part-b-deductible", "format: page", "format: zip", "download.format page")]
     [InlineData("part-b-deductible", "  name: \"Part B", "  row: x\n  name: \"Part B", "links.row")]
     [InlineData("part-b-deductible", "    fields:", "    notes: x\n    fields:", "by its words")]

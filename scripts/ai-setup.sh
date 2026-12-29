@@ -26,7 +26,7 @@
 #   --sku NAME                 AI_SKU, the deployment type
 #                              (default DataZoneStandard)
 #   --capacity N               AI_CAPACITY, thousands of tokens per minute
-#                              for each deployment (default 10)
+#                              for each deployment (default 30)
 #   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: deploy this model for the
 #                              role (explanations, embeddings, proposals)
 #   --<role>-deployment NAME   AI_DEPLOYMENT_<ROLE>: use your existing
@@ -37,7 +37,7 @@
 #   --max-output-tokens N, --batch-requests N, --daily-requests N,
 #   --batch-searches N, --daily-searches N
 #                              AI_MAX_OUTPUT_TOKENS and so on: first-install
-#                              AI usage limits: 100 to 16,000 tokens; 1 to
+#                              AI usage limits: 100 to 100,000 tokens; 1 to
 #                              500 requests a batch, 1 to 100,000 a day; 1
 #                              to 1,500 searches a batch, 1 to 300,000 a
 #                              day; a batch no more than a day. An Admin's
@@ -330,7 +330,7 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 [[ $(lower "$RUNTIME") != "$(lower "$PROVISIONER")" ]] ||
   bb_die "The runtime identity must not be the account running this script: it would give the instance all of this account's access (AI-10)."
 SKU=$(bb_value AI_SKU DataZoneStandard "Deployment type")
-CAPACITY=$(bb_value AI_CAPACITY 10 "Capacity for each deployment, in thousands of tokens per minute")
+CAPACITY=$(bb_value AI_CAPACITY 30 "Capacity for each deployment, in thousands of tokens per minute")
 [[ $CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
 
 GROUP_EXISTS=$(az group exists -n "$GROUP")
@@ -539,9 +539,19 @@ check() { compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
 if ! OUTPUT=$(check); then
   if grep -q "Sign in to Foundry again" <<<"$OUTPUT"; then
     bb_info "Sign in as the runtime identity in the browser this prints a code for:"
-    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in
+    # A sign-in that fails goes on to the check, which says so, and to
+    # putting the previous settings back.
+    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in || true
     OUTPUT=$(check) || true
   fi
+  # A new role can take minutes to work. Another account than the runtime
+  # identity has no role to wait for.
+  tries=20
+  while ((tries-- > 0)) && grep -q "a new role can take" <<<"$OUTPUT" && ! grep -q "not the runtime identity" <<<"$OUTPUT"; do
+    ((tries < 19)) || bb_info "Foundry does not accept the runtime identity yet. A new role can take 5 minutes or more, so this checks again every 30 seconds for up to 10 minutes."
+    sleep "${BB_CHECK_WAIT:-30}"
+    OUTPUT=$(check) || true
+  done
 fi
 printf '%s\n' "$OUTPUT"
 if grep -q '^AI: available$' <<<"$OUTPUT"; then

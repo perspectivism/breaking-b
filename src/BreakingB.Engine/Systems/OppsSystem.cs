@@ -1034,6 +1034,10 @@ public sealed class OppsSystem : PaymentSystem
         {
             share = new TraceValue("Coinsurance, as the adjusted copayment's share of the rate", lower / rate.Value, source("adjusted_copayment"), ValueFormat.Percent);
         }
+        else if (paidAs is null && copayment is null && row!.NoCopayment)
+        {
+            share = new TraceValue("Coinsurance, as the minimum copayment's share of the rate", 0, source("minimum_copayment"), ValueFormat.Percent);
+        }
         else if (!reduced && copayment is { } national)
         {
             share = new TraceValue("Coinsurance, as the national copayment's share of the rate", national / rate.Value, source("copayment"), ValueFormat.Percent);
@@ -1056,7 +1060,7 @@ public sealed class OppsSystem : PaymentSystem
                 return new CostShare(false, share, Label: new Reason(ReasonCodes.PreventiveService));
             }
 
-            return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the deductible applies to a service without a copayment")));
+            return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the deductible applies to a service without a copayment")), IfMet: true);
         }
 
         if (cap is null)
@@ -1557,7 +1561,7 @@ internal sealed class OppsClaim
         foreach (var other in priced.Where(l => l != payer && !Excluded(l, rows, apcs)))
         {
             // Preventive services are not packaged, and a service without a copayment may be one.
-            _results[other.Id] = rows[other.Id] is { Copayment: 0 }
+            _results[other.Id] = rows[other.Id] is { NoCopayment: true }
                 ? new Withheld(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"telling whether a service without a copayment is a preventive service, which {what} does not package")))
                 : Packed($"status indicator {rows[other.Id]!.Indicator}, packaged into {what}, paid on line {payer.Id}");
         }

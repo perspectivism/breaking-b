@@ -216,6 +216,45 @@ public sealed class AiGateTests : IAsyncLifetime
         Assert.Equal(attack, part.GetProperty("text").GetString());
     }
 
+    // A reasoning model can use the whole limit before any text (Microsoft Learn, "Azure OpenAI reasoning models").
+    [Fact]
+    [Trait("Req", "AI-08")]
+    [Trait("Req", "ADM-11")]
+    public async Task An_answer_cut_off_at_the_limit_says_so_and_its_use_is_recorded()
+    {
+        await TurnOnAsync();
+        var foundry = new RecordedFoundry().Reply("response-cut-off.json").Reply("response-cut-off.json");
+        var gate = Gate(foundry.Connect());
+
+        var asked = await gate.AskAsync(Question(), TestContext.Current.CancellationToken);
+        var searched = await gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken);
+
+        Assert.Equal((null, Unavailable.CutOff), (asked.Reply, asked.Problem));
+        Assert.Equal((null, Unavailable.CutOff), (searched.Reply, searched.Problem));
+        Assert.All(await LedgerAsync(), e => Assert.Equal(("failed", 1500), ((string)e.outcome, (int)e.output_tokens)));
+    }
+
+    // Microsoft Learn, "Configure keyless authentication with Microsoft Entra ID", Troubleshooting, and "Web search", Manage
+    // web search tool.
+    [Theory]
+    [Trait("Req", "AI-08")]
+    [InlineData(HttpStatusCode.Unauthorized, "no_access", "no_access")]
+    [InlineData(HttpStatusCode.Forbidden, "no_access", "search_refused")]
+    [InlineData(HttpStatusCode.NotFound, "no_deployment", "no_deployment")]
+    [InlineData(HttpStatusCode.BadRequest, "failed", "search_refused")]
+    [InlineData(HttpStatusCode.InternalServerError, "failed", "failed")]
+    public async Task Each_way_Foundry_refuses_has_its_own_reason(HttpStatusCode status, string asking, string searching)
+    {
+        await TurnOnAsync();
+        var foundry = new RecordedFoundry().Refused(status, "Synthetic", "Synthetic.").Refused(status, "Synthetic", "Synthetic.");
+        var gate = Gate(foundry.Connect());
+
+        var asked = await gate.AskAsync(Question(), TestContext.Current.CancellationToken);
+        Assert.Equal(asking, asked.Problem!.Reason);
+        Assert.Null(asked.Detail);
+        Assert.Equal(searching, (await gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken)).Problem!.Reason);
+    }
+
     [Fact]
     [Trait("Req", "AI-08")]
     [Trait("Req", "SCL-13")]

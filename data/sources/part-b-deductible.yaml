@@ -10,7 +10,9 @@ catalog: federalRegister
 links:
   text: 'Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]|[3-9]\d))(; Correction)?'
   name: "Part B deductible {year}"
-expectedBy: "01-01"
+# The notices for 2025 to 2027 came out from November 14 to 19 of the year before.
+expectedBy: "12-01"
+expectedYearBefore: true
 download: { minimumBytes: 10000, maximumBytes: 5000000, format: page }
 dependsOn: []
 terms:

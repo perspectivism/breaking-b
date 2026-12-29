@@ -80,7 +80,7 @@ public sealed class AiConfigurationTests
     public void Usage_limits_ship_finite_and_refuse_values_out_of_range()
     {
         var defaults = new AiSettings();
-        Assert.Equal((1500, 20, 100, 60, 300), (defaults.MaxOutputTokens, defaults.BatchRequests, defaults.DailyRequests, defaults.BatchSearches, defaults.DailySearches));
+        Assert.Equal((16_000, 20, 100, 60, 300), (defaults.MaxOutputTokens, defaults.BatchRequests, defaults.DailyRequests, defaults.BatchSearches, defaults.DailySearches));
         Assert.Null(defaults.Problem());
 
         Assert.NotNull((defaults with { MaxOutputTokens = 99 }).Problem());

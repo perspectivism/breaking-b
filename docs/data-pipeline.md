@@ -131,7 +131,7 @@ A Parquet file ([decision 0040](adr/0040-parquet-reader.md)) is read like a shee
 
 Any file can also have `placeholder`: a pattern for the stand-ins CMS lists for codes not yet assigned, such as a G followed by letters. Rows holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
 
-A document read by its `words` ([decision 0078](adr/0078-yearly-values-from-documents.md)) makes one row: each field has a `pattern` for the sentence that states it, with a `value` group. Every place that matches must state the same value, and a `year` field must be the year the release is listed for. Where the document may hold CPT content, only the sentences read are archived. `expectedBy`, a month and day such as `"03-01"`, is when a year's document is out: from then on, **Sources** and **Status** say when none was found and nothing built in gives the year's amount.
+A document read by its `words` ([decision 0078](adr/0078-yearly-values-from-documents.md)) makes one row: each field has a `pattern` for the sentence that states it, with a `value` group. Every place that matches must state the same value, and a `year` field must be the year the release is listed for. Where the document may hold CPT content, only the sentences read are archived. `expectedBy`, a month and day such as `"03-01"`, is when a year's document is out, in the year before with `expectedYearBefore: true`: from then on, **Sources** and **Status** say when none was found, or the one found is not in use, and nothing built in gives the year's amount.
 
 A file with column names can also have:
 

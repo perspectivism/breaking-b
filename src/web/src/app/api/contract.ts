@@ -8121,7 +8121,7 @@ export interface components {
       lookupOn?: boolean;
       /**
        * Format: int32
-       * @description The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).
+       * @description The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11).
        */
       maxOutputTokens?: number | string;
       /**

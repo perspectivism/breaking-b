@@ -29,6 +29,9 @@ public sealed class AscTests
     private const string NonOpioid = "C9290";
     private const string Asc = AscSystem.Setting;
 
+    // A drug that prevents HIV.
+    private const string Prevention = "J0739";
+
     // A made-up urban area, built at run time, and a made-up state code for a state's rural areas.
     private static readonly string Urban = new('7', 5);
     private const string Rural = "98";
@@ -43,6 +46,7 @@ public sealed class AscTests
         [Screening] = Surgical("A2", 600) with { Marks = AscRate.Preventive },
         [Drug] = Ancillary("K2", 50),
         [Lowered] = Ancillary("K2", 100) with { IraCopayment = 10 },
+        [Prevention] = Ancillary("K2", 7.28m),
         [Skin] = Ancillary("S2", 30),
         [Packaged] = Ancillary("N1", null),
         [NotPaid] = Ancillary("D5", null),
@@ -447,6 +451,18 @@ public sealed class AscTests
         var before = World with { Asc = Dataset("asc", Release(Rates with { ReadsDevices = false })) };
         Assert.Contains("the next check for new files", Estimate(Done(Implant, modifiers: "FC"), data: before).Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
         Assert.Equal("2200.01", Estimate(Done(Implant), data: before).Show()[0]);
+    }
+
+    // Chapter 18, 250.3: 600 x 7.28 = 4,368.00, less 2 percent.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "asc.cost-sharing")]
+    public void A_drug_that_prevents_HIV_has_no_cost_sharing_though_the_addendum_does_not_mark_it()
+    {
+        var data = World with { Policy = new Policy([.. World.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name == "preventive-coinsurance")]) };
+        var estimate = Price(Request(Done(Prevention) with { Units = 600 }).With(DeductibleStatus.NotMet), data, new AscSystem()).Requested!.Estimate("1");
+        Assert.Equal(["4368.00", "4368.00", "4280.64", "0.00"], estimate.Show());
+        Assert.Contains(ReasonCodes.NoCostSharing, estimate.Facts.Labels.Codes());
     }
 
     // Chapter 14, 30 and 40.2, and 42 CFR 410.152(l)(5): no deductible, and 15 percent coinsurance through 2026, for a

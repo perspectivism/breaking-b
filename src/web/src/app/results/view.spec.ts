@@ -5,6 +5,7 @@ import {
   affectsText,
   attention,
   addition,
+  adjusted,
   bars,
   calculation,
   cents,
@@ -20,6 +21,7 @@ import {
   enteredDeductibles,
   facts,
   freeGroup,
+  noDeductible,
   freeText,
   groups,
   hospitalPaidText,
@@ -362,8 +364,7 @@ describe('The estimated total of a claim (WS-09)', () => {
       ['Patient pays', '$20.86'],
     ]);
     expect(found?.names).toEqual(['Medicare pays', 'Patient pays']);
-    expect(found?.unassigned).toBe(true);
-    expect(found?.exceeds).toBe(true);
+    expect(found?.differs).toContain('not assigned');
     // A charge under the rate: the two add up to it, so there is nothing to explain.
     const low = claimTotal(
       [visit],
@@ -373,7 +374,7 @@ describe('The estimated total of a claim (WS-09)', () => {
         total('patientResponsibility', available('8.64')),
       ],
     );
-    expect(low?.exceeds).toBe(false);
+    expect(low?.differs).toBe('');
   });
 
   it('shows what a critical access hospital is paid for a clinician, which is more than Medicare allows [PS-01]', () => {
@@ -390,7 +391,7 @@ describe('The estimated total of a claim (WS-09)', () => {
       ['Federal cut', '$0.83'],
       ['Patient pays', '$9.00'],
     ]);
-    expect([found?.raised, found?.exceeds]).toEqual([true, true]);
+    expect(found?.differs).toContain('15 percent more');
     const [group] = groups([visit], totals);
     expect(bars(group)).toEqual([]);
     expect(addition(group)).toContain('15 percent more');
@@ -435,7 +436,7 @@ describe('The estimated total of a claim (WS-09)', () => {
       ['Federal cut', '$1.60'],
       ['Patient pays', '$40.86'],
     ]);
-    expect(found?.exceeds).toBe(true);
+    expect(found?.differs).toContain('not assigned');
   });
 
   it('says a denial once, under attention, never as an assumption [RES-06]', () => {
@@ -458,6 +459,69 @@ describe('The estimated total of a claim (WS-09)', () => {
     expect(facts(mixed).defaults).toEqual([]);
     second.estimates[0].facts.defaults = [nothing];
     expect(freeGroup(groups([first, second], [])[0])).toBe(nothing.text);
+  });
+
+  it('leaves the deductible out where every line is free of it or allowed nothing [ADJ-07]', () => {
+    const [free, other] = [line('1', []), line('2', [])];
+    free.estimates[0].facts.defaults = [{ reason: 'no_cost_sharing', text: 'Nothing.' }];
+    const allowed = (value: string) => {
+      other.estimates[0].amounts = { allowed: available(value) };
+      return noDeductible(groups([free, other], [])[0]);
+    };
+    expect(allowed('0.00')).toBe(true);
+    expect(allowed('12.00')).toBe(false);
+    free.estimates[0].facts.defaults = [];
+    expect(allowed('0.00')).toBe(false);
+  });
+
+  it('says which lines are priced for the location, where not all are [WS-01]', () => {
+    const [here, anywhere] = [line('1', []), line('2', [])];
+    anywhere.estimates[0].facts.geographicBasis = 'uniform';
+    here.estimates[0].facts.geographicBasis = 'local';
+    expect(facts(groups([here, anywhere], [])[0]).geography).toEqual([
+      'Line 1: priced for the location entered',
+      'Line 2: same amount in every location',
+    ]);
+  });
+
+  it('shows who pays for a therapy assistant’s service or with a quality adjustment, and why it adds up to another sum [ADJ-05]', () => {
+    const totals = (paid: string) => [
+      total('allowed', available('13.20')),
+      total('medicarePayment', available(paid)),
+      total('patientResponsibility', available('2.64')),
+    ];
+    const therapy = line('1', [reduction('0.18', null)]);
+    expect(claimTotal([therapy], totals('8.80'))?.split).toEqual([]);
+    const step = (rule: string) => ({
+      ...reduction('8.98', null),
+      rule: `physician-fee-schedule.${rule}`,
+      operation: 'factor',
+      inputs: [{ value: '10.56' }, { value: '0.85' }] as Step['inputs'],
+    });
+    therapy.estimates[0].trace?.push(step('therapy-assistant'));
+    const found = claimTotal([therapy], totals('8.80'));
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$8.80'],
+      ['Federal cut', '$0.18'],
+      ['Patient pays', '$2.64'],
+    ]);
+    expect(found?.differs).toContain('add up to less than it allows');
+    const why = (lines: ReturnType<typeof line>[]) => adjusted(groups(lines, totals('8.80'))[0]);
+    expect(why([therapy])).toBe(
+      'A therapy assistant furnished this service, so Medicare pays 85 percent of its usual share, and the provider receives that much less. The patient’s share does not change.',
+    );
+    // Where the deductible takes the whole amount, Medicare pays nothing and the shares add up.
+    const taken = [
+      total('allowed', available('2.82')),
+      total('medicarePayment', available('0.00')),
+      total('patientResponsibility', available('2.64')),
+    ];
+    expect(adjusted(groups([therapy], taken)[0])).toBe('');
+    const quality = line('1', [reduction('0.18', null)]);
+    quality.estimates[0].trace?.push(step('mips'));
+    expect(claimTotal([quality], totals('11.00'))?.differs).toContain('MIPS');
+    expect(claimTotal([quality], totals('8.80'))?.differs).toContain('MIPS');
+    expect(why([quality])).toContain('quality payment adjustment');
   });
 
   it('names the lines an assumption is about, unless it is about every line [RES-06]', () => {

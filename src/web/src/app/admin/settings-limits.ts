@@ -63,9 +63,9 @@ export const settingsLimits = {
   },
   maxOutputTokens: {
     min: 100,
-    max: 16000,
+    max: 100000,
     whole: true,
-    message: 'Allow from 100 to 16,000 output tokens a request.',
+    message: 'Allow from 100 to 100,000 output tokens a request.',
   },
   rowChangePercent: {
     min: 0,

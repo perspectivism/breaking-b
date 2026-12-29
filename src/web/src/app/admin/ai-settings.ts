@@ -31,9 +31,9 @@ interface Setting {
 const limits: readonly Setting[] = [
   {
     key: 'maxOutputTokens',
-    text: 'Most output tokens one AI answer may use',
+    text: 'Most output tokens one AI answer may use, the model’s reasoning included',
     limit: 'maxOutputTokens',
-    fallback: 1500,
+    fallback: 16000,
   },
   {
     key: 'batchRequests',

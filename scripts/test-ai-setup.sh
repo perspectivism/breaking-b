@@ -67,6 +67,7 @@ printf '%s\n' "$*" >>"$FAKE/docker.log"
 case "$*" in
   *" ps --status running --services") cat "$FAKE/running" 2>/dev/null || true ;;
   "volume rm "*) [[ ! -f $FAKE/volume-busy ]] ;;
+  *" ai sign-in") [[ ! -f $FAKE/sign-in-fails ]] || { echo "Sign-in failed: Synthetic" >&2; exit 1; } ;;
   *" exec -T app dotnet BreakingB.Worker.dll ai check")
     n=$(($(cat "$FAKE/checks" 2>/dev/null || echo 0) + 1)); echo "$n" >"$FAKE/checks"
     cat "$FAKE/check-$n"; [[ $(tail -1 "$FAKE/check-$n") == "AI: available" ]] ;;
@@ -132,7 +133,7 @@ fi
 
 world
 jq '.[0].currentValue = 95' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 10 thousand tokens per minute .* 5 are free" "$FAKE/out"; then
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute .* 5 are free" "$FAKE/out"; then
   pass "too little quota stops the run before anything is created, saying how to fix it"
 else
   fail "too little quota stops the run before anything is created, saying how to fix it"
@@ -225,6 +226,38 @@ if run --runtime-object-id "$RUNTIME" && grep -q " exec app dotnet BreakingB.Wor
   pass "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
 else
   fail "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
+fi
+
+world
+printf 'BREAKINGB_FOUNDRY_ENDPOINT=https://earlier-ai.openai.azure.com/\nBREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID=%s\nBREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier\n' "$RUNTIME" >"$ENV"
+cp "$ENV" "$FAKE/earlier"
+touch "$FAKE/sign-in-fails"
+printf 'AI: not available: Sign in to Foundry again.\n' | tee "$FAKE/check-1" >"$FAKE/check-2"
+if ! run --runtime-object-id "$RUNTIME" && diff <(sort "$ENV") <(sort "$FAKE/earlier") >/dev/null &&
+  grep -q "Sign-in failed" "$FAKE/out" && grep -q "The previous Foundry settings were restored" "$FAKE/out"; then
+  pass "a sign-in that fails on a changed connection puts the previous settings back (AI-11)"
+else
+  fail "a sign-in that fails on a changed connection puts the previous settings back (AI-11)"
+fi
+
+# The sentences are the app's: Unavailable.NoAccess and SignedIn.Problem.
+NO_ACCESS="Foundry refused this instance's account. It needs the Foundry User role on the Foundry resource, and a new role can take 5 minutes or more to work."
+world
+printf 'explanations (explanations-gpt-6-luna): %s\nAI: not available\n' "$NO_ACCESS" | tee "$FAKE/check-1" >"$FAKE/check-2"
+printf 'explanations (explanations-gpt-6-luna): available\nAI: available\n' >"$FAKE/check-3"
+if BB_CHECK_WAIT=0 run --runtime-object-id "$RUNTIME" && [[ $(cat "$FAKE/checks") == 3 ]] &&
+  [[ $(grep -c "checks again every 30 seconds" "$FAKE/out") == 1 ]] && ! grep -q " ai sign-in$" "$FAKE/docker.log"; then
+  pass "a role not in effect yet is waited for, without another sign-in"
+else
+  fail "a role not in effect yet is waited for, without another sign-in"
+fi
+
+world
+printf 'Signed in as object ID %s, not the runtime identity %s that holds the Foundry User role.\nexplanations (explanations-gpt-6-luna): %s\nAI: not available\n' "$PROVISIONER" "$RUNTIME" "$NO_ACCESS" >"$FAKE/check-1"
+if ! BB_CHECK_WAIT=0 run --runtime-object-id "$RUNTIME" && [[ $(cat "$FAKE/checks") == 1 ]]; then
+  pass "another account than the runtime identity is not waited for"
+else
+  fail "another account than the runtime identity is not waited for"
 fi
 
 world

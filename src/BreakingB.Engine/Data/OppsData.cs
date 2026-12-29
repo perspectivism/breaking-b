@@ -9,7 +9,15 @@ namespace BreakingB.Engine;
 /// <param name="Copayment">The national unadjusted copayment; null where the minimum applies or CMS lists none.</param>
 /// <param name="MinimumCopayment">The minimum unadjusted copayment, 20 percent of the rate.</param>
 /// <param name="AdjustedCopayment">The copayment the Inflation Reduction Act lowers, for a drug that has one.</param>
-public sealed record OppsRate(string Indicator, string? Apc, decimal? Rate, decimal? Copayment, decimal? MinimumCopayment, decimal? AdjustedCopayment, FileRow Row);
+public sealed record OppsRate(string Indicator, string? Apc, decimal? Rate, decimal? Copayment, decimal? MinimumCopayment, decimal? AdjustedCopayment, FileRow Row)
+{
+    /// <summary>
+    /// Whether the addendum gives the service no copayment: a national one of zero, or none listed and a minimum of zero, as
+    /// for a drug paid only because it is new (90 FR 53448, section V.A) and one that prevents HIV. The minimum is 20
+    /// percent rounded to the cent, so a zero says nothing for a rate too low to have a cent of it.
+    /// </summary>
+    public bool NoCopayment => Copayment == 0 || (Copayment is null && MinimumCopayment == 0 && Rate >= 0.05m);
+}
 
 /// <summary>A payment group in CMS's OPPS addendum A for a quarter.</summary>
 public sealed record OppsApc(string Apc, string Title, string Indicator, decimal? Rate, decimal? Copayment, decimal? MinimumCopayment, decimal? AdjustedCopayment, FileRow Row)

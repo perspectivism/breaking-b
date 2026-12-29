@@ -244,7 +244,7 @@ export function apart(
           <app-step-chart [spans]="chart.spans" [label]="chart.label" />
         }
         <div
-          class="scroll"
+          class="scroll cards"
           [class.many]="rows().length > 4"
           tabindex="0"
           role="region"

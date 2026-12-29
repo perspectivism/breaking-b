@@ -24,7 +24,8 @@ Chosen: option 3, with CMS's Medicare Preventive Services guide (MLN006559) as t
 - **Until every list is confirmed,** what Medicare and the patient pay for a CPT code in no confirmed list is unknown, with the reason, and the allowed amount is still shown. A code could be on the list that is missing, and unknown is better than wrong.
 - **A colorectal screening that became diagnostic** (modifier PT) has no deductible. The procedure's coinsurance is 15 percent through 2026, 10 percent from 2027 through 2029 and none from 2030 (42 CFR 410.152(l)(5)(i)). For anesthesia and sedation, chapter 18 of the Claims Processing Manual (60.1.1) says only that the deductible is waived, so their coinsurance was left unknown until [decision 0057](0057-screening-became-diagnostic.md).
 - **Dates:** the guide describes the present, so the list applies from 2026-01-01. Before that, the split of a listed service is unavailable.
-- **Hospital outpatient:** Addendum B gives these services a copayment of zero. One that CMS also lists as preventive has no deductible; for any other, whether the deductible applies stays unknown.
+- **Hospital outpatient:** Addendum B gives these services a copayment of zero. One that CMS also lists as preventive has no deductible; for any other, whether the deductible applies stays unknown, and who pays is shown only once it is met. For the drugs that prevent HIV it lists no national copayment and a minimum of $0.00, which is the same.
+- **Surgical centers:** the addenda mark most preventive services. A code CMS lists and they do not mark, such as a drug that prevents HIV, has no cost sharing either.
 - **Coverage conditions,** such as how often Medicare pays for the service, are not checked, and the estimate's label says so.
 
 ### Consequences

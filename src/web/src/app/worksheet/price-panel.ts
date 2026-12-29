@@ -16,7 +16,6 @@ import {
   spanText,
   systemName,
   totalMeans,
-  moreText,
   whyUnpriced,
   whyNoAmount,
   withoutText,
@@ -217,8 +216,8 @@ const mostOfTheWindow = 0.6;
             </div>
           }
         </dl>
-        @if (c.exceeds) {
-          <p class="caption more">{{ moreText(c) }}</p>
+        @if (c.differs) {
+          <p class="caption more">{{ c.differs }}</p>
         }
       }
     </ng-template>
@@ -277,7 +276,6 @@ export class PricePanel {
       ? (this.store.priced()?.worksheet.lines ?? []).map((l) => `${l.key} ${l.code}`).join()
       : null;
   });
-  protected readonly moreText = moreText;
   protected readonly withoutText = withoutText;
 
   private readonly claims = computed(() => {
@@ -345,7 +343,7 @@ export class PricePanel {
 
   /** Whether who pays each claim takes more height than a laptop's window has: over two claims, or with more to say of one. */
   protected readonly tall = computed(
-    () => this.apart().length > 2 || this.says() || this.apart().some((c) => c.total?.exceeds),
+    () => this.apart().length > 2 || this.says() || this.apart().some((c) => c.total?.differs),
   );
 
   /** The allowed amount of each payment system where the claim has no one total, or its range where an answer decides. */

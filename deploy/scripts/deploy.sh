@@ -57,7 +57,7 @@
 #                              AI_MAX_OUTPUT_TOKENS, AI_BATCH_REQUESTS,
 #                              AI_DAILY_REQUESTS, AI_BATCH_SEARCHES and
 #                              AI_DAILY_SEARCHES: first-install AI usage
-#                              limits: 100 to 16,000 tokens; 1 to 500
+#                              limits: 100 to 100,000 tokens; 1 to 500
 #                              requests a batch, 1 to 100,000 a day; 1 to
 #                              1,500 searches a batch, 1 to 300,000 a day; a
 #                              batch no more than a day. Never asked.

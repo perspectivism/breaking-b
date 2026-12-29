@@ -54,6 +54,12 @@ public sealed class OppsTests
 
     // Synthetic: a service without a copayment that CMS does not list as preventive.
     private const string NoCopayment = "C9768";
+
+    // A drug that prevents HIV, and synthetic: a new drug, both with no copayment listed and a minimum of zero, and one
+    // whose rate is too low for its minimum to have a cent.
+    private const string Prevention = "J0739";
+    private const string NewDrug = "C9611";
+    private const string Pennies = "C9612";
     private const string Angiography = "C8900";
     private const string OtherAngiography = "C8901";
     private const string WithContrast = "C8902";
@@ -99,6 +105,9 @@ public sealed class OppsTests
         [AddOn] = Rate("N", null, null),
         [Preventive] = Rate("S", "5691", 40) with { Copayment = 0, MinimumCopayment = 0 },
         [NoCopayment] = Rate("S", "5691", 40) with { Copayment = 0, MinimumCopayment = 0 },
+        [Prevention] = Rate("K", "9003", 7.278m) with { MinimumCopayment = 0 },
+        [NewDrug] = Rate("G", "9004", 300) with { MinimumCopayment = 0 },
+        [Pennies] = Rate("K", "9005", 0.01m) with { MinimumCopayment = 0 },
         [Angiography] = Rate("Q3", "5572", 400),
         [OtherAngiography] = Rate("Q3", "5571", 300),
         [WithContrast] = Rate("Q3", "5572", 450),
@@ -802,6 +811,28 @@ public sealed class OppsTests
         // The clinician's assignment changes nothing on the hospital's own claim.
         Assert.Contains(ReasonCodes.NoCostSharing, Estimate(Done(Preventive) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
+    }
+
+    // October 2026 addendum B lists no national copayment and a minimum of $0.00 for drugs that prevent HIV, which have no
+    // deductible either (chapter 18, 250.3), and for new drugs that would otherwise be packaged. The minimum is 20 percent
+    // to the cent, so for a drug at $0.01 it is $0.00 too: 100 units at 20 percent are $0.20.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "opps.cost-sharing")]
+    public void A_minimum_copayment_of_zero_is_no_copayment()
+    {
+        // 600 x 7.278 = 4,366.80, less 2 percent.
+        var prevention = Estimate(Done(Prevention) with { Units = 600 }, DeductibleStatus.NotMet);
+        Assert.Equal(["4366.80", "4366.80", "4279.46", "0.00"], prevention.Show());
+        Assert.Contains(ReasonCodes.NoCostSharing, prevention.Facts.Labels.Codes());
+
+        // Whether the deductible applies to the other is not known, which matters only while some of it is left.
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NewDrug), DeductibleStatus.NotMet).Show()[3]);
+        Assert.Equal(["300.00", "300.00", "294.00", "0.00"], Estimate(Done(NewDrug), DeductibleStatus.Met).Show());
+        Assert.Equal("0.20", Estimate(Done(Pennies) with { Units = 100 }, DeductibleStatus.Met).Show()[3]);
+
+        // A comprehensive service does not package a preventive one.
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Encounter(Done(Primary), Done(Prevention, "2")).Estimate("2").Show()[1]);
     }
 
     // IOCE specification, 5.11 (payment adjustment flag 25): with PT on the claim, every service of the date paid under

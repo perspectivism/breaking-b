@@ -97,6 +97,14 @@ public sealed class RecordedFoundry : HttpMessageHandler
         _ => [],
     };
 
+    /// <summary>Refuses or fails the next request with this status and Foundry's error code and message.</summary>
+    public RecordedFoundry Refused(HttpStatusCode status, string code, string message)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new { error = new { code, message } });
+        _replies.Enqueue(() => new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        return this;
+    }
+
     /// <summary>Refuses the next request as Foundry does when its guardrails block the input: HTTP 400 with the code <c>content_filter</c>.</summary>
     public RecordedFoundry Blocked()
     {

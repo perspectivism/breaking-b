@@ -113,7 +113,7 @@ See [decision 0056](../adr/0056-asc-device-cut.md).
 ## Cost sharing
 
 - **Standard:** the deductible, then 20 percent coinsurance (S2, 30; S4 (d)).
-- **Preventive services:** codes marked `**` have no deductible or coinsurance (addenda AA and BB, notes 3 and 2).
+- **Preventive services:** codes marked `**` have no deductible or coinsurance (addenda AA and BB, notes 3 and 2). Neither do the drugs that prevent HIV, which the addenda do not mark (chapter 18 of the Claims Processing Manual, 250.3) and Breaking B's [list of preventive services](../adr/0052-preventive-services.md) has.
 - **Adjusted copayment:** for a drug whose coinsurance the Inflation Reduction Act lowers, addendum BB lists the copayment for one unit, a share of the rate below 20 percent (note 1). Breaking B uses that share.
 - **Colorectal screening that becomes diagnostic or therapeutic** (modifier PT): no deductible, and coinsurance of 15 percent from 2023 through 2026, 10 percent from 2027 through 2029, none from 2030 (S2, 30; S3; S13). PT on one line covers every surgical procedure the same ASC performed that day ([decision 0057](../adr/0057-screening-became-diagnostic.md)). For an ancillary service with PT, CMS does not say whether the lower coinsurance applies, so who pays is left open.
 

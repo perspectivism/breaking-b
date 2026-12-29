@@ -18,8 +18,8 @@ links:
   effective: '^R\d+[A-Z]+ (\d{4}-\d{2}-\d{2} .+? (?<year>20\d{2})-\d{2}-\d{2} |(?<year>20\d{2})-\d{2}-\d{2} )'
   name: "Laboratory travel rate {year}, {number}"
   fileText: 'R\d+CP( \(PDF\))?'
-# The last of them was issued by the middle of January, in the years checked.
-expectedBy: "03-01"
+# Most were issued by the middle of January; the one for 2021 on March 9.
+expectedBy: "04-01"
 download: { minimumBytes: 20000, maximumBytes: 5000000, format: pdf }
 dependsOn: []
 terms:

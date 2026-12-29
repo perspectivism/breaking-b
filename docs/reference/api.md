@@ -3288,7 +3288,7 @@ Response `200`:
     "webLookup": false,
     "webLookupTerms": null,
     "lookupOn": false,
-    "maxOutputTokens": 1500,
+    "maxOutputTokens": 16000,
     "batchRequests": 20,
     "dailyRequests": 100,
     "batchSearches": 60,
@@ -3529,7 +3529,7 @@ Response `200`:
       "webLookup": false,
       "webLookupTerms": null,
       "lookupOn": false,
-      "maxOutputTokens": 1500,
+      "maxOutputTokens": 16000,
       "batchRequests": 20,
       "dailyRequests": 100,
       "batchSearches": 60,
@@ -3621,7 +3621,7 @@ Response `200`:
       "webLookup": false,
       "webLookupTerms": null,
       "lookupOn": false,
-      "maxOutputTokens": 1500,
+      "maxOutputTokens": 16000,
       "batchRequests": 20,
       "dailyRequests": 100,
       "batchSearches": 60,
@@ -3699,7 +3699,7 @@ Response `200`:
       "webLookup": false,
       "webLookupTerms": null,
       "lookupOn": false,
-      "maxOutputTokens": 1500,
+      "maxOutputTokens": 16000,
       "batchRequests": 20,
       "dailyRequests": 100,
       "batchSearches": 60,
@@ -3766,7 +3766,7 @@ Apply settings from an exported file (ADM-01)
       "webLookup": false,
       "webLookupTerms": null,
       "lookupOn": false,
-      "maxOutputTokens": 1500,
+      "maxOutputTokens": 16000,
       "batchRequests": 20,
       "dailyRequests": 100,
       "batchSearches": 60,
@@ -6680,7 +6680,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `webLookup` | boolean |  | Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms. |
 | `webLookupTerms` | string |  | The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. |
 | `lookupOn` | boolean |  |  |
-| `maxOutputTokens` | integer |  | The most output tokens one AI request may use, from 100 to 16,000 (ADM-11). |
+| `maxOutputTokens` | integer |  | The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11). |
 | `batchRequests` | integer |  | Web lookup requests one batch may send, from 1 to 500. |
 | `dailyRequests` | integer |  | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | integer |  | Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it. |

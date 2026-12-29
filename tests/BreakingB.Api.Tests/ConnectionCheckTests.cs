@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Net;
 using System.Text;
 using BreakingB.Admin;
 using BreakingB.Ai;
@@ -75,6 +76,26 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
         var proposals = Assert.Single(report.Roles, r => r.Problem is not null);
         Assert.Equal(ModelRoles.Proposals, proposals.Role);
         Assert.Equal("It did not return structured output that follows the schema.", proposals.Problem);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-10")]
+    public async Task What_Foundry_answered_is_said_for_each_role()
+    {
+        Foundry.Refused(HttpStatusCode.Unauthorized, "PermissionDenied", "Principal does not have access to\nAPI/Operation.")
+            .Refused(HttpStatusCode.NotFound, "DeploymentNotFound", "The API deployment for this resource does not exist.")
+            .Refused(HttpStatusCode.InternalServerError, "server_error", "Synthetic.");
+
+        var report = await CheckAsync(Foundry.Connect(token: Token(Runtime), runtimeObjectId: Runtime));
+
+        Assert.False(report.Available);
+        Assert.Equal(
+            [
+                $"{Unavailable.NoAccess.Message} Foundry answered HTTP 401, PermissionDenied: Principal does not have access to API/Operation.",
+                "Foundry has no deployment named gpt-6-luna. Deploy it, or run ai-setup.sh (deploy.sh on Azure) again to use another. Foundry answered HTTP 404, DeploymentNotFound: The API deployment for this resource does not exist.",
+                "It gave no answer. Foundry answered HTTP 500, server_error: Synthetic.",
+            ],
+            report.Roles.Select(r => r.Problem));
     }
 
     [Fact]

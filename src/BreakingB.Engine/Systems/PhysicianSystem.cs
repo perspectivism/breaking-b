@@ -795,7 +795,14 @@ public sealed class PhysicianSystem : PaymentSystem
             var (_, row, component, _) = Find(line);
             if (component == TechnicalComponent || row?.Pctc is "3" or "5" or "7")
             {
-                return CriticalAccess.AtCost(row?.Pctc is "5" or "7" ? "a service of its own staff" : "the technical component of a test");
+                return CriticalAccess.AtCost(row?.Pctc switch
+                {
+                    "5" or "7" => "a service of its own staff",
+
+                    // Some are no test, such as a skin substitute.
+                    "3" => "an item or a test that has no clinician's part",
+                    _ => "the technical component of a test",
+                });
             }
 
             if (row?.Pctc == "4")

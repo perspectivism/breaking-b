@@ -96,6 +96,11 @@ internal static class CostSharing
 
         var share = draft.System.CostShare(draft.Line);
         var entered = Entered(draft.Line, request);
+        if (share.IfMet && entered is { Status: DeductibleStatus.Met } or { Remaining: 0 })
+        {
+            share = share with { Unknown = null };
+        }
+
         if (share.Unknown is { } unknown)
         {
             draft.Medicare = draft.Patient = Amount.None(unknown);

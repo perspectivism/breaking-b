@@ -85,7 +85,7 @@ public sealed class ConnectionCheck(Gate gate, Foundry foundry)
         var outcome = await gate.EmbedAsync(new EmbedRequest(Feature, [Text]) { Check = true }, cancellationToken);
         if (outcome.Problem is { } problem)
         {
-            return new RoleCheck(role.Role, role.Deployment, null, problem.Message);
+            return new RoleCheck(role.Role, role.Deployment, null, Why(role, problem, outcome.Detail));
         }
 
         var size = outcome.Result!.Vectors is [var vector] ? vector.Length : -1;
@@ -95,6 +95,15 @@ public sealed class ConnectionCheck(Gate gate, Foundry foundry)
             : null);
     }
 
+    // What the operator can act on: the message users see names no deployment and not what Foundry answered.
+    private static string Why(RoleModel role, Unavailable problem, string? detail)
+    {
+        var why = problem == Unavailable.NoDeployment ? $"Foundry has no deployment named {role.Deployment}. Deploy it, or run ai-setup.sh (deploy.sh on Azure) again to use another."
+            : problem == Unavailable.Failed && detail is not null ? "It gave no answer."
+            : problem.Message;
+        return detail is null ? why : $"{why} {detail}";
+    }
+
     private async Task<RoleCheck> AskAsync(RoleModel role, CancellationToken cancellationToken)
     {
         var outcome = await gate.AskAsync(
@@ -102,7 +111,7 @@ public sealed class ConnectionCheck(Gate gate, Foundry foundry)
             cancellationToken);
         if (outcome.Problem is { } problem)
         {
-            return new RoleCheck(role.Role, role.Deployment, null, problem.Message);
+            return new RoleCheck(role.Role, role.Deployment, null, Why(role, problem, outcome.Detail));
         }
 
         bool ok;

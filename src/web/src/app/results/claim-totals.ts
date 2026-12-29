@@ -9,7 +9,6 @@ import {
   spanParts,
   spanText,
   totalMeans,
-  moreText,
   withoutText,
 } from './view';
 
@@ -141,13 +140,13 @@ export class ClaimTotals {
 
   /** The most the hint can say once the question is answered, which keeps its room. */
   protected longest(total: ClaimTotal): string {
-    return `${total.unassigned || total.raised ? `${moreText(total)} ` : ''}${this.onDeductible}`;
+    return `${total.mayDiffer} ${this.onDeductible}`.trim();
   }
 
   /** Why who pays is a range, or not known yet; empty where there is nothing to say. */
   protected hint(total: ClaimTotal): string {
     return total.split.length > 0
-      ? [total.exceeds ? moreText(total) : '', total.deductible ? this.onDeductible : '']
+      ? [total.differs, total.deductible ? this.onDeductible : '']
           .filter((text) => text !== '')
           .join(' ')
       : total.choice || this.asks()

@@ -73,6 +73,9 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         var table = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount over the range" });
         await Expect(table.GetByRole(AriaRole.Row)).ToHaveCountAsync(4);
         await Expect(table.GetByRole(AriaRole.Row).Nth(3)).ToContainTextAsync("No estimate: Medicare's rates for 2027-01-01 are not loaded");
+        // On a phone each row is a card: a column a word wide made rows very tall.
+        var cells = await table.GetByRole(AriaRole.Row).Nth(1).EvaluateAsync<double[]>("row => [...row.cells].map(c => Math.round(c.getBoundingClientRect().left))");
+        Assert.Equal(width == 320, cells.Distinct().Count() == 1);
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();

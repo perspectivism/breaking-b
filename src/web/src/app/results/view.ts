@@ -657,12 +657,10 @@ export interface ClaimTotal {
   readonly without: readonly { readonly id: string; readonly why: NoAmount }[];
   /** The shares there are, known yet or not: where every line is not assigned, the federal cut is no share of its own. */
   readonly names: readonly string[];
-  /** Whether the claim is not assigned, so the patient can owe more than Medicare allows. */
-  readonly unassigned: boolean;
-  /** Whether it is a critical access hospital's, for its clinicians. */
-  readonly raised: boolean;
-  /** Whether Medicare and the patient together pay more than Medicare allows, as on such a claim. */
-  readonly exceeds: boolean;
+  /** Why Medicare and the patient together pay more or less than Medicare allows; empty where the shares add up to it. */
+  readonly differs: string;
+  /** What `differs` can say of these lines, whatever the answers: its room is kept. */
+  readonly mayDiffer: string;
 }
 
 /** Whether an estimate has an allowed amount, $0 included. */
@@ -749,7 +747,8 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   const billed = parts.some(unassigned);
   const cut = !billed || parts.some((g) => hasAmount(g) && !paysNothing(g) && assigned(g).size > 0);
   const names = cut ? shareNames : [shareNames[0], shareNames[2]];
-  let exceeds = false;
+  let differs = '';
+  const [more, less] = [moreText(parts), lessText(parts)];
   for (const claim of claims) {
     let sum: bigint | null = null;
     for (const total of claim.flatMap((g) => g.totals.get('allowed') ?? [])) {
@@ -783,7 +782,8 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
         const segments = drawn.flatMap(
           (b) => (b.find((x) => x.scenario === scenario) ?? b[0]).segments,
         );
-        exceeds ||= segments.reduce((n, x) => n + (cents(x.value) ?? 0n), 0n) > sum;
+        const paid = sumOf({ segments });
+        differs ||= paid > sum ? more : paid < sum ? less : '';
         for (const name of names.filter((n) => segments.some((x) => x.name === n))) {
           const amount = segments
             .filter((x) => x.name === name)
@@ -803,9 +803,8 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
       shares.some((s) => s.low !== s.high) && claims.flat().some((g) => sharesOf(g).length > 1),
     split: shares,
     names,
-    unassigned: billed,
-    raised: parts.some(raised),
-    exceeds: whole && exceeds,
+    differs: whole ? differs : '',
+    mayDiffer: more || less,
     without: lines
       .filter((l) => !included.has(l.id))
       .map((l) => ({ id: l.id, why: whyNoAmount(l, l.estimates.at(0)) })),
@@ -886,14 +885,26 @@ function raised(group: Group): boolean {
   );
 }
 
+/** Medicare's payment for a therapy assistant's service, a part of its usual share (ADJ-05). */
+const isAssistant = (rule: string) => rule === 'physician-fee-schedule.therapy-assistant';
+
+/** The clinician's own percentage, up or down, on what Medicare pays (ADJ-05). */
+const isQuality = (rule: string) => rule.endsWith('.mips');
+
+const stepOf = (estimate: Estimate, is: (rule: string) => boolean) =>
+  (estimate.trace ?? []).find((s) => is(s.rule));
+
+const hasStep = (group: Group, is: (rule: string) => boolean) =>
+  group.entries.some((e) => stepOf(e.estimate, is) !== undefined);
+
 interface Share {
   readonly scenario: string | null;
   readonly segments: readonly { readonly name: string; readonly value: string }[];
 }
 
 /**
- * Who pays what of a fee schedule, for each deductible case: its bars, or, not assigned or in a critical access hospital,
- * what Medicare and the patient pay, which can come to more than Medicare allows, with the federal cut of any line that is
+ * Who pays what of a fee schedule, for each deductible case: its bars, or, where Medicare or the patient pays another share
+ * than usual, what each pays, which can come to more or less than Medicare allows, with the federal cut of any line that is
  * assigned. Empty where they are not known.
  */
 function sharesOf(group: Group): readonly Share[] {
@@ -905,7 +916,7 @@ function sharesOf(group: Group): readonly Share[] {
   const lines = sameLines(group);
   if (
     drawn.length > 0 ||
-    !(unassigned(group) || raised(group)) ||
+    (moreText([group]) === '' && lessText([group]) === '') ||
     !lines ||
     !medicare ||
     !patient
@@ -933,6 +944,9 @@ function sharesOf(group: Group): readonly Share[] {
   return known.length === found.length ? known : [];
 }
 
+const sumOf = ({ segments }: Pick<Share, 'segments'>) =>
+  segments.reduce((n, x) => n + (cents(x.value) ?? 0n), 0n);
+
 function span(values: readonly bigint[]): Span {
   const [low, high] = [
     values.reduce((a, b) => (b < a ? b : a)),
@@ -949,9 +963,32 @@ const unassignedText =
 const raisedText =
   'Medicare pays this hospital 15 percent more for clinicians, so these add up to more than it allows.';
 
-/** Which of the two it is; whether it does is `exceeds`. */
-export function moreText(total: ClaimTotal): string {
-  return total.unassigned ? unassignedText : raisedText;
+/** Why it comes to less than the total: a therapy assistant's service (ADJ-05). */
+const assistedText =
+  'Medicare pays only part of its usual share for a therapy assistant’s service, so these add up to less than it allows.';
+
+/** Why it comes to more or less: the clinician's own percentage (ADJ-05). */
+const qualityText =
+  'The quality payment adjustment entered (MIPS) changes what Medicare pays, so these do not add up to what it allows.';
+
+/** Why who pays what of these fee schedules can come to more than Medicare allows; empty where it cannot. */
+function moreText(parts: readonly Group[]): string {
+  return parts.some(unassigned)
+    ? unassignedText
+    : parts.some(raised)
+      ? raisedText
+      : parts.some((g) => hasStep(g, isQuality))
+        ? qualityText
+        : '';
+}
+
+/** The same, for less than it allows. */
+function lessText(parts: readonly Group[]): string {
+  return parts.some((g) => hasStep(g, isAssistant))
+    ? assistedText
+    : parts.some((g) => hasStep(g, isQuality))
+      ? qualityText
+      : '';
 }
 
 /** What the claim's total is, in the panel and with the estimate alike. */
@@ -1240,6 +1277,34 @@ export function freeGroup(group: Group): string {
   return texts.size === 1 ? [...texts][0] : '';
 }
 
+/**
+ * Whether the deductible can change nothing on a fee schedule: none of its lines takes it, or Medicare allows nothing for
+ * those that would, such as one a coding edit denies.
+ */
+export function noDeductible(group: Group): boolean {
+  const nothing = (estimate: Estimate) =>
+    allows(estimate) && cents(estimate.amounts['allowed'].value ?? '') === 0n;
+  const free = group.entries.filter(({ estimate }) => freeText(estimate) !== '');
+  return free.length > 0 && group.entries.every((e) => free.includes(e) || nothing(e.estimate));
+}
+
+/**
+ * What place the amounts are for. Lines that differ are named: one sentence for each kind says nothing about which line it
+ * is for.
+ */
+function geographyOf(group: Group): string[] {
+  const places = new Map<string, Set<string>>();
+  for (const { line, estimate } of group.entries) {
+    const place = placeOf(estimate);
+    places.set(place, (places.get(place) ?? new Set()).add(line.id));
+  }
+  return places.size < 2
+    ? [...places.keys()]
+    : [...places].map(([place, ids]) => `${lineNames([...ids])}: ${uncapital(place)}`);
+}
+
+const uncapital = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export function facts(group: Group): Facts {
   const unique = <T>(items: T[]) => [...new Set(items)];
   const defaults = new Map<string, Assumed>();
@@ -1256,7 +1321,7 @@ export function facts(group: Group): Facts {
   return {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases,
-    geography: unique(group.entries.map((e) => placeOf(e.estimate))),
+    geography: geographyOf(group),
     defaults: [...defaults.values()]
       .filter(
         (d) =>
@@ -1474,14 +1539,35 @@ export function addition(group: Group): string {
   const total = group.totals.get('allowed');
   const allowed = total ? cents(shownValue(total).value) : null;
   // A denied line comes to nothing, and equipment to what is allowed: neither has the addition.
-  const more =
-    allowed !== null &&
-    sharesOf(group).some(
-      (s) => s.segments.reduce((n, x) => n + (cents(x.value) ?? 0n), 0n) > allowed,
-    );
+  const more = allowed !== null && sharesOf(group).some((s) => sumOf(s) > allowed);
   return raised(group) && more
     ? 'Medicare pays a critical access hospital 15 percent more than its usual share for clinicians. So its payment and the patient’s add up to more than the allowed amount. The patient’s share does not change.'
     : '';
+}
+
+/** Why the payments do not add up to the allowed amount where Medicare's part is changed (ADJ-05); empty elsewhere. */
+export function adjusted(group: Group): string {
+  const total = group.totals.get('allowed');
+  const allowed = total ? cents(shownValue(total).value) : null;
+  if (allowed === null || sharesOf(group).every((s) => sumOf(s) === allowed)) {
+    return '';
+  }
+  const assistants = group.entries.flatMap(({ line, estimate }) => {
+    const share = stepOf(estimate, isAssistant)?.inputs.at(-1)?.value;
+    return share === undefined ? [] : [{ id: line.id, share }];
+  });
+  const texts = [];
+  if (assistants.length > 0) {
+    const ids = [...new Set(assistants.map((x) => x.id))];
+    const percent = String(Math.round(Number(assistants[0].share) * 10000) / 100);
+    texts.push(
+      `${group.entries.length > 1 ? `${lineNames(ids)}: a` : 'A'} therapy assistant furnished this service, so Medicare pays ${percent} percent of its usual share, and the provider receives that much less.`,
+    );
+  }
+  if (group.entries.some((e) => stepOf(e.estimate, isQuality))) {
+    texts.push('The quality payment adjustment entered (MIPS) changes what Medicare pays.');
+  }
+  return texts.length > 0 ? `${texts.join(' ')} The patient’s share does not change.` : '';
 }
 
 /** The labels every total of the group carries: shown once, not on each total (RES-06). */

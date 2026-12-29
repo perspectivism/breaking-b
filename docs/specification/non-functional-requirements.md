@@ -43,7 +43,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Multi-line cap (MCP-01) | 50 lines a request, REST and MCP | Larger requests are batch jobs. A worksheet import above it offers a CSV job instead |
 | Lookup approval (MCP-01) | Expires after 10 minutes | Long enough to sign in |
 | API deprecation period (API-05) | 6 months | Two quarterly CMS cycles |
-| AI defaults (ADM-11) | 1,500 output tokens a request; web lookup 20 requests a batch and 100 a day; thresholds of 60 and 300 billable searches | Bounded cost; see [Costs](costs.md#ai) |
+| AI defaults (ADM-11) | 16,000 output tokens a request, the model's reasoning included; web lookup 20 requests a batch and 100 a day; thresholds of 60 and 300 billable searches | Bounded cost; see [Costs](costs.md#ai) |
 | Questions (AI-01, AI-03) | 500 characters; 6 passages; 60,000 characters of trace | Placeholders until P4 measures answers and cost |
 | Policy change analysis (AI-06) | At most 8 changed passages a run | Bounded cost; placeholder until P4 |
 | Plain-language explanation (AI-14) | At most 600 characters | Three short sentences fit; placeholder until P4 |

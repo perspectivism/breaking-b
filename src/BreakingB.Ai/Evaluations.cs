@@ -215,7 +215,7 @@ public sealed partial class Evaluations(
         foreach (var c in set.Cases)
         {
             var outcome = await explanations.ExplainAsync(Text(c, "code")!, date, fresh: true, cancellationToken);
-            if (outcome.NoDescription || (outcome.Problem is { } problem && problem != Unavailable.Failed))
+            if (outcome.NoDescription || (outcome.Problem is { } problem && problem != Unavailable.Failed && problem != Unavailable.CutOff))
             {
                 run.Skip(name, c, outcome.NoDescription ? "no description loaded" : outcome.Problem!.Reason);
                 continue;
@@ -224,7 +224,7 @@ public sealed partial class Evaluations(
             if (outcome.Explanation is not { } explanation)
             {
                 tally.Add(0, 1);
-                run.Done(name, c, false, "not shown: an address, a dollar amount or too long");
+                run.Done(name, c, false, outcome.Problem?.Reason is "cut_off" ? "cut off at the output token limit" : "not shown: an address, a dollar amount or too long");
                 continue;
             }
 
@@ -251,7 +251,7 @@ public sealed partial class Evaluations(
             }
 
             var (proposal, problem) = await mappings.ProposeAsync(dataset, yaml, c.GetProperty("layoutDifference").GetRawText(), samplesAllowed: true, cancellationToken);
-            if (problem is not null && problem != Unavailable.Failed)
+            if (problem is not null && problem != Unavailable.Failed && problem != Unavailable.CutOff)
             {
                 run.Skip(name, c, problem.Reason);
                 continue;

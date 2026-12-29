@@ -68,6 +68,15 @@ td {
   text-align: end;
 }
 
+// On a phone each stretch of the range is a card, one fact under the other.
+@media (width <= 40rem) {
+  .cards :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+}
+
 // Up and down also have their sign, so the color is never the only thing that says which.
 .up {
   color: var(--color-good);

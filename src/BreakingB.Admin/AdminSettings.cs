@@ -74,8 +74,8 @@ public sealed record AiSettings
     /// <summary>Whether web lookup is on under the terms of the backend this release uses.</summary>
     public bool LookupOn => Enabled && WebLookup && WebLookupTerms == LookupTerms.Id;
 
-    [Description("The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).")]
-    public int MaxOutputTokens { get; init; } = 1500;
+    [Description("The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11).")]
+    public int MaxOutputTokens { get; init; } = 16000;
 
     [Description("Web lookup requests one batch may send, from 1 to 500.")]
     public int BatchRequests { get; init; } = 20;

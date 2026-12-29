@@ -15,6 +15,10 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable Off = new("off", "AI features are off on this instance.");
     public static readonly Unavailable NotConnected = new("not_connected", "No Foundry resource is connected to this instance.");
     public static readonly Unavailable SignedOut = new("signed_out", "Sign in to Foundry again.");
+    public static readonly Unavailable NoAccess = new("no_access", "Foundry refused this instance's account. It needs the Foundry User role on the Foundry resource, and a new role can take 5 minutes or more to work.");
+    public static readonly Unavailable NoDeployment = new("no_deployment", "Foundry has no model deployed under the name this instance uses for this. The person who set up AI can run ai check to see which.");
+    public static readonly Unavailable SearchRefused = new("search_refused", "Foundry refused the web search. Its web search tool may be turned off for the Azure subscription.");
+    public static readonly Unavailable CutOff = new("cut_off", "The answer was cut off at the output token limit. An Admin can raise it under Administration → Settings → AI.");
     public static readonly Unavailable Upload = new("upload", "AI is never used with uploaded data or results priced from it.");
     public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI. An Admin can allow it under Administration → CPT content.");
     public static readonly Unavailable Busy = new("busy", "AI is busy, try again shortly.");
@@ -95,7 +99,11 @@ public sealed record EmbedRequest(string Feature, IReadOnlyList<string> Texts)
 public sealed record Embedded(IReadOnlyList<ReadOnlyMemory<float>> Vectors, string? Model, Guid Usage);
 
 /// <summary>Vectors, or why there are none.</summary>
-public sealed record EmbedOutcome(Embedded? Result, Unavailable? Problem);
+public sealed record EmbedOutcome(Embedded? Result, Unavailable? Problem)
+{
+    /// <summary>What Foundry answered to the operator's connection check, when it refused or failed; null for every other call.</summary>
+    internal string? Detail { get; init; }
+}
 
 /// <summary>
 /// A web search for web lookup (AI-04): only the approved fields, in one batch whose limits it counts toward. The reply
@@ -124,6 +132,9 @@ public sealed record WebSearchOutcome(WebSearchReply? Reply, Unavailable? Proble
 /// <summary>A reply, or why there is none.</summary>
 public sealed record AiOutcome(AiReply? Reply, Unavailable? Problem)
 {
+    /// <summary>What Foundry answered to the operator's connection check, when it refused or failed; null for every other call.</summary>
+    internal string? Detail { get; init; }
+
     public static implicit operator AiOutcome(Unavailable problem) => new(null, problem);
 }
 
@@ -139,17 +150,28 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {
         var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination) { Check = request.Check };
-        var (reply, problem) = await SendAsync(call, async (deployment, settings, usage) =>
+        var (reply, problem, detail) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
             var value = result.Value;
-            return (new AiReply(value.GetOutputText() ?? "", value.Model, usage) { Flagged = Flagged(result.GetRawResponse().Content) },
-                new Used(value.Model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null));
+            var text = value.GetOutputText() ?? "";
+            var flagged = Flagged(result.GetRawResponse().Content);
+            return (new AiReply(text, value.Model, usage) { Flagged = flagged },
+                new Used(value.Model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null) { Problem = flagged ? null : Unfinished(value) ?? (text.Length == 0 ? Unavailable.Failed : null) });
         }, cancellationToken);
 
         // A detected attack is refused even when the guardrail only annotates it: the reply is never used.
-        return reply is { Flagged: true } ? Unavailable.Blocked : new AiOutcome(reply, problem);
+        return reply is { Flagged: true } ? Unavailable.Blocked : new AiOutcome(reply, problem) { Detail = detail };
     }
+
+    /// <summary>
+    /// Why a reply is not a whole answer, or null when it is. The output token limit covers a model's reasoning too, so a
+    /// reply can end before any text (Microsoft Learn, "Azure OpenAI reasoning models", Allocate space for reasoning).
+    /// </summary>
+    private static Unavailable? Unfinished(ResponseResult value) =>
+        value.IncompleteStatusDetails?.Reason == ResponseIncompleteStatusReason.MaxOutputTokens ? Unavailable.CutOff
+        : value.Status is null or ResponseStatus.Completed ? null
+        : Unavailable.Failed;
 
     /// <summary>The most tool calls one web search request may make; each attempt reserves this many searches.</summary>
     public const int MostToolCalls = 3;
@@ -166,7 +188,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             Reserved = MostToolCalls,
             Admit = (connection, settings) => AdmitAsync(connection, settings, request),
         };
-        var (reply, problem) = await SendAsync(call, async (deployment, settings, usage) =>
+        var (reply, problem, _) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             var options = new CreateResponseOptions
             {
@@ -183,7 +205,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(options, cancellationToken);
             var found = Found(result.GetRawResponse().Content);
             var reply = new WebSearchReply(found.Pages, found.Queries, found.Searches, result.Value.Model, usage);
-            return (reply, new Used(result.Value.Model, result.Value.Usage?.InputTokenCount, result.Value.Usage?.OutputTokenCount, found.Searches));
+
+            // Pages it found count even when its text was cut off: that text is never read.
+            return (reply, new Used(result.Value.Model, result.Value.Usage?.InputTokenCount, result.Value.Usage?.OutputTokenCount, found.Searches) { Problem = found.Pages.Count > 0 ? null : Unfinished(result.Value) });
         }, cancellationToken);
         return new WebSearchOutcome(reply, problem);
     }
@@ -300,7 +324,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             Check = request.Check,
             Operation = AiTelemetry.Operations.Embeddings,
         };
-        var (embedded, problem) = await SendAsync(call, async (deployment, _, usage) =>
+        var (embedded, problem, detail) = await SendAsync(call, async (deployment, _, usage) =>
         {
             var options = new EmbeddingGenerationOptions { Dimensions = foundry.Models[ModelRoles.Embeddings].Dimensions };
             OpenAIEmbeddingCollection result = await foundry.Embeddings(deployment).GenerateEmbeddingsAsync(request.Texts, options, cancellationToken);
@@ -312,7 +336,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
             return (new Embedded(vectors, result.Model, usage), new Used(result.Model, result.Usage?.InputTokenCount, 0, null));
         }, cancellationToken);
-        return new EmbedOutcome(embedded, problem);
+        return new EmbedOutcome(embedded, problem) { Detail = detail };
     }
 
     /// <summary>The most texts one embedding call takes; Foundry accepts up to 2,048.</summary>
@@ -336,7 +360,15 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     }
 
     /// <summary>What a reply reported using.</summary>
-    private sealed record Used(string? Model, int? Input, int? Output, int? Searches);
+    private sealed record Used(string? Model, int? Input, int? Output, int? Searches)
+    {
+        /// <summary>Why a reply that came is not an answer; its use is recorded all the same.</summary>
+        public Unavailable? Problem { get; init; }
+    }
+
+    /// <summary>How a call ended: a value, or why there is none.</summary>
+    private sealed record Ended<T>(T? Value, Unavailable? Problem, TimeSpan? RetryAfter = null, string? Detail = null)
+        where T : class;
 
     /// <summary>The most attempts a call makes: a throttled one is tried again, with backoff (AI-08).</summary>
     public const int MostAttempts = 3;
@@ -351,17 +383,17 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     /// retry cannot pay twice; each attempt passes the refusals and limits again and has its own ledger row, so retries
     /// count toward the request limits (ADM-11). A reply that never came is not retried: it may have been paid for.
     /// </summary>
-    private async Task<(T? Value, Unavailable? Problem)> SendAsync<T>(
+    private async Task<(T? Value, Unavailable? Problem, string? Detail)> SendAsync<T>(
         Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
         where T : class
     {
         var wait = Backoff;
         for (var attempt = 1; ; attempt++)
         {
-            var (value, problem, retryAfter) = await AttemptAsync(call, send, cancellationToken);
+            var (value, problem, retryAfter, detail) = await AttemptAsync(call, send, cancellationToken);
             if (problem != Unavailable.Busy || attempt == MostAttempts)
             {
-                return (value, problem);
+                return (value, problem, detail);
             }
 
             var delay = retryAfter is { } after ? (after < LongestWait ? after : LongestWait) : wait;
@@ -378,20 +410,20 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     /// Checks a call, records it, sends it once and records how it ended. A refusal before sending records nothing;
     /// after the attempt is recorded, only a reply clears it from <c>pending</c>.
     /// </summary>
-    private async Task<(T? Value, Unavailable? Problem, TimeSpan? RetryAfter)> AttemptAsync<T>(
+    private async Task<Ended<T>> AttemptAsync<T>(
         Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
         where T : class
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         if (await RefusalAsync(connection, call) is { } refused)
         {
-            return (null, refused, null);
+            return new(null, refused);
         }
 
         var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
         if (call.Admit is { } admit && await admit(connection, settings) is { } limited)
         {
-            return (null, limited, null);
+            return new(null, limited);
         }
 
         var deployment = call.Deployment ?? foundry.Models[call.Role].Deployment;
@@ -410,32 +442,68 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         try
         {
             var (value, used) = await send(deployment, settings, usage);
+            if (used.Problem is { } unusable)
+            {
+                await EndAsync("failed", used, unusable.Reason);
+                return new(null, unusable);
+            }
+
             await EndAsync("ok", used, null);
-            return (value, null, null);
+            return new(value, null);
         }
         catch (ClientResultException e) when (e.Status == 429)
         {
             await EndAsync("throttled", nothing with { Searches = call.Reserved is null ? null : 0 }, "429");
-            return (null, Unavailable.Busy, RetryAfter(e));
+            return new(null, Unavailable.Busy, RetryAfter(e), Said(e));
         }
         catch (ClientResultException e) when (e.Status is 400 or 401 or 403 or 404)
         {
             // Refused before any work: nothing was used.
             await EndAsync("refused", nothing with { Searches = call.Reserved is null ? null : 0 }, e.Status.ToString(CultureInfo.InvariantCulture));
-            return (null, e.Status is 401 or 403 ? Unavailable.SignedOut : BlockedInput(e) ? Unavailable.Blocked : Unavailable.Failed, null);
+            return new(null, Refusal(e), Detail: Said(e));
         }
         catch (Azure.Identity.AuthenticationFailedException e)
         {
             // No token, so nothing was sent.
             await EndAsync("refused", nothing with { Searches = call.Reserved is null ? null : 0 }, e.GetType().FullName);
-            return (null, Unavailable.SignedOut, null);
+            return new(null, Unavailable.SignedOut);
         }
         catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException or InvalidDataException or JsonException)
         {
             // Sent, but no usable reply came: its usage is not known, and any reservation stands.
             await EndAsync("unknown", nothing, e is ClientResultException { Status: > 0 } status ? status.Status.ToString(CultureInfo.InvariantCulture) : e.GetType().FullName);
-            return (null, Unavailable.Failed, null);
+            return new(null, Unavailable.Failed, Detail: Said(e));
         }
+
+        // A token was obtained, so 401 and 403 are about the account's role, not its sign-in (Microsoft Learn, "Configure
+        // keyless authentication with Microsoft Entra ID", Troubleshooting).
+        Unavailable Refusal(ClientResultException e) =>
+            BlockedInput(e) ? Unavailable.Blocked
+            : e.Status is 400 or 403 && call.Destination == Destinations.WebSearch ? Unavailable.SearchRefused
+            : e.Status switch { 401 or 403 => Unavailable.NoAccess, 404 => Unavailable.NoDeployment, _ => Unavailable.Failed };
+
+        // Only the connection check says what Foundry answered: it sends one fixed sentence, so an answer that quotes the
+        // request shows nothing else, and its reader is the operator.
+        string? Said(Exception e) => call.Check ? Answered(e) : null;
+    }
+
+    /// <summary>What went wrong, in Foundry's own words where it gave some: the HTTP status, its error code and its message.</summary>
+    private static string Answered(Exception e)
+    {
+        if (e is not ClientResultException { Status: > 0 } refused)
+        {
+            return $"No reply came: {OneLine(e.Message)}";
+        }
+
+        var (code, message) = Error(refused);
+        return $"Foundry answered HTTP {refused.Status.ToString(CultureInfo.InvariantCulture)}{(code is null ? "" : $", {OneLine(code)}")}{(message is null ? "." : $": {OneLine(message)}")}";
+    }
+
+    // Foundry's text goes to a terminal: one line of printable characters, and not a long one.
+    private static string OneLine(string text)
+    {
+        var line = string.Join(' ', new string([.. text.Select(c => char.IsControl(c) ? ' ' : c)]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= 300 ? line : $"{line[..300]}…";
     }
 
     // Foundry's Retry-After on a throttled reply, in seconds, when it sends one.
@@ -529,22 +597,26 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     }
 
     /// <summary>Whether Foundry refused the request because its guardrails blocked the input: HTTP 400 with the code <c>content_filter</c>.</summary>
-    internal static bool BlockedInput(ClientResultException e)
+    internal static bool BlockedInput(ClientResultException e) => e.Status == 400 && Error(e).Code == "content_filter";
+
+    // The code and message of Foundry's error body, where it sent one.
+    private static (string? Code, string? Message) Error(ClientResultException e)
     {
         try
         {
-            if (e.Status != 400 || e.GetRawResponse()?.Content is not { } content)
+            if (e.GetRawResponse()?.Content is not { } content)
             {
-                return false;
+                return (null, null);
             }
 
             using var document = JsonDocument.Parse(content);
-            return document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
-                && error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == "content_filter";
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error)
+                ? (Text(error, "code"), Text(error, "message"))
+                : (null, null);
         }
         catch (JsonException)
         {
-            return false;
+            return (null, null);
         }
     }
 

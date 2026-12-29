@@ -52,6 +52,9 @@ public sealed partial class SourceDefinition
     /// </summary>
     public string? ExpectedBy { get; init; }
 
+    /// <summary>Whether that day is in the year before the one the document is for.</summary>
+    public bool ExpectedYearBefore { get; init; }
+
     /// <summary>Other datasets needed to price with this one.</summary>
     public List<string> DependsOn { get; init; } = [];
 
@@ -257,7 +260,7 @@ public sealed partial class SourceDefinition
     ];
 
     /// <summary>The day of a year by which its document is out; none where the definition does not say.</summary>
-    internal DateOnly? ExpectedIn(int year) => ExpectedBy is { } day ? DayOf(day, year) : null;
+    internal DateOnly? ExpectedFor(int year) => ExpectedBy is { } day ? DayOf(day, ExpectedYearBefore ? year - 1 : year) : null;
 
     private static DateOnly? DayOf(string monthAndDay, int year) =>
         DateOnly.TryParseExact($"{year:0000}-{monthAndDay}", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
@@ -412,6 +415,11 @@ public sealed partial class SourceDefinition
         if (ExpectedBy is { } expected && (YearlyValue is null || DayOf(expected, 2001) is null))
         {
             throw new InvalidDataException("expectedBy is for an amount a document sets for a year, and is a month and day such as \"01-31\".");
+        }
+
+        if (ExpectedYearBefore && ExpectedBy is null)
+        {
+            throw new InvalidDataException("expectedYearBefore goes with expectedBy.");
         }
 
         if (Links.Row is not null && Catalog != CatalogFormat.Html)

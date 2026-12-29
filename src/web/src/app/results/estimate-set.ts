@@ -30,6 +30,7 @@ import {
   attention,
   type Attention,
   addition,
+  adjusted,
   bars,
   type Claim,
   claims,
@@ -54,6 +55,7 @@ import {
   reduces,
   sharedLabels,
   freeGroup,
+  noDeductible,
   freeText,
   scenarioName,
   paidAtCost,
@@ -334,7 +336,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         <div class="summary">
           <!-- Where no line takes the deductible, how much of it is paid changes nothing. -->
           @let entered =
-            freeGroup(group)
+            noDeductible(group)
               ? []
               : enteredDeductibles(f.dates, deductibles(), deductibleFirst(group));
           @if (without.length === 0 && (f.deductible || entered.length > 0)) {
@@ -480,8 +482,10 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             </section>
           }
-          @if (addition(group); as text) {
-            <p class="hint">{{ text }}</p>
+          @for (text of [addition(group), adjusted(group)]; track $index) {
+            @if (text) {
+              <p class="hint">{{ text }}</p>
+            }
           }
           <!-- What place the amounts are for stays in view: a national amount is not the local one (WS-01). -->
           @if (without.length === 0) {
@@ -632,6 +636,7 @@ export class EstimateSet {
   protected readonly attention = attention;
   protected readonly lacking = lacking;
   protected readonly addition = addition;
+  protected readonly adjusted = adjusted;
   protected readonly bars = bars;
   protected readonly facts = facts;
   protected readonly deductibleFirst = deductibleFirst;
@@ -646,6 +651,7 @@ export class EstimateSet {
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
   protected readonly freeGroup = freeGroup;
+  protected readonly noDeductible = noDeductible;
   protected readonly freeText = freeText;
   protected readonly partial = partial;
   protected readonly hospitalPaidText = hospitalPaidText;

@@ -80,6 +80,7 @@ public sealed class PayeeTests
             Parameter("opps-rural-adjustment", 1.071m),
             Parameter("pfs-nonparticipating", 0.95m),
             Parameter("pfs-practitioner-npp", 0.85m),
+            .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name == "preventive-coinsurance"),
         ]),
     }.WithEmptyEdits();
 

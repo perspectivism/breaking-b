@@ -560,7 +560,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             definition.Dataset,
             unread is [var page, ..]
                 ? $"{definition.Title}: {Downloader.Named(page)} lists a release in a form Breaking B does not read, so it was not loaded. What is loaded stays in use. Install the newest version of Breaking B, or correct this dataset's definition."
-                : await OverdueAsync(store, definition, DateOnly.FromDateTime(now.UtcDateTime)));
+                : await OverdueAsync(store, definition, settings.AutoDownload, DateOnly.FromDateTime(now.UtcDateTime)));
 
         if (settings.AutoDownload && definition.Files.Count > 0)
         {
@@ -578,13 +578,31 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     }
 
     // A document under a new title is not found, which looks like one not published yet: once a year's is due, that nothing
-    // gives the year's amount is said (ADR 0078). A release of the year that is held or rolled back says so itself.
-    private static async Task<string?> OverdueAsync(ReleaseStore store, SourceDefinition definition, DateOnly today) =>
-        definition.ExpectedIn(today.Year) is { } due && today >= due
-            && Engine.Policy.BuiltIn.Find(definition.YearlyValue!, today) is null
-            && !await store.HasReleaseOfAsync(definition.Dataset, today.Year)
-            ? $"{definition.Title}: nothing was found for {today.Year}, though it is usually published by {due.ToString("MMMM d", CultureInfo.InvariantCulture)}. Until it is loaded, estimates that need it lack an amount. Its title may have changed: install the newest version of Breaking B, or correct this dataset's definition."
-            : null;
+    // gives the year's amount is said (ADR 0078), and so is a release of the year that nobody will load. One that is held
+    // says so itself, and one just found is about to be loaded.
+    private static async Task<string?> OverdueAsync(ReleaseStore store, SourceDefinition definition, bool loads, DateOnly today)
+    {
+        foreach (var year in new[] { today.Year, today.Year + 1 })
+        {
+            if (definition.ExpectedFor(year) is not { } due || today < due || Engine.Policy.BuiltIn.Find(definition.YearlyValue!, new DateOnly(year, 1, 1)) is not null)
+            {
+                continue;
+            }
+
+            var found = await store.StatusesOfAsync(definition.Dataset, year);
+            var why = found.Count == 0
+                ? $"nothing was found for {year}, though it is usually published by {due.ToString("MMMM d", CultureInfo.InvariantCulture)}. Its title may have changed: install the newest version of Breaking B, or correct this dataset's definition."
+                : found.All(s => s is ReleaseStatus.Rejected or ReleaseStatus.RolledBack) ? $"an Admin took the release for {year} out of use, and no other was found."
+                : !loads && found.All(s => s is ReleaseStatus.Discovered or ReleaseStatus.Rejected or ReleaseStatus.RolledBack) ? $"the release for {year} was found and is not loaded, because automatic downloads are off. Load it on the Releases page."
+                : null;
+            if (why is not null)
+            {
+                return $"{definition.Title}: {why} Until it is loaded, estimates for {year} that need it lack an amount.";
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Checks held releases again whose neighbors have changed: each publication can clear the next.</summary>
     private async Task RevalidateAsync(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, CancellationToken cancellationToken)

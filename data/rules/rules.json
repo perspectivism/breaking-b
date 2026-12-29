@@ -515,7 +515,7 @@
       "system": "common",
       "name": "Preventive services without deductible or coinsurance",
       "status": "partial",
-      "limits": "For practitioners' services and anesthesia, and for the deductible of hospital outpatient services without a copayment. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit. When a screening became diagnostic, modifier PT on one listed line covers the claim's listed services of the day: surgery, sedation (G0500), and the anesthesia and sedation codes an Admin confirmed (ADR 0057); for a service CMS does not list, or until they are confirmed, PT leaves the split unknown.",
+      "limits": "For practitioners' services and anesthesia, for the deductible of hospital outpatient services without a copayment, and for a surgical center's services the addenda do not mark. CMS's list is used as it stands now, and assumes the service meets Medicare's coverage conditions. Not covered: services that are preventive only with a modifier, such as advance care planning at a wellness visit. When a screening became diagnostic, modifier PT on one listed line covers the claim's listed services of the day: surgery, sedation (G0500), and the anesthesia and sedation codes an Admin confirmed (ADR 0057); for a service CMS does not list, or until they are confirmed, PT leaves the split unknown.",
       "evidence": "unverified",
       "sources": [
         {
@@ -2203,7 +2203,7 @@
       "system": "opps",
       "name": "Copayment as a share of the rate, capped at the inpatient deductible",
       "status": "partial",
-      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. With modifier PT on the claim, the day's services paid under J1 or T have no deductible and the year's lower coinsurance; whether the claim has the colorectal procedure the code editor then requires is not checked. The blood deductible is not applied: a line of whole blood or packed red cells, by the list in CMS's OPPS Pricer, says that the patient may owe the blood itself.",
+      "limits": "For a service without a copayment that CMS does not list as preventive, whether the deductible applies is not known, so who pays is shown only once it is met. A hospital's election of a lower copayment is not known. With modifier PT on the claim, the day's services paid under J1 or T have no deductible and the year's lower coinsurance; whether the claim has the colorectal procedure the code editor then requires is not checked. The blood deductible is not applied: a line of whole blood or packed red cells, by the list in CMS's OPPS Pricer, says that the patient may owe the blood itself.",
       "evidence": "unverified",
       "sources": [
         {
