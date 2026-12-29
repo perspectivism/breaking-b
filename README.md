@@ -166,7 +166,7 @@ AI features run on a Microsoft Foundry resource in your own Azure subscription; 
 **Guide:** [AI features](docs/ai-features.md): what each does, setup and administration.
 
 - **Azure:** `deploy.sh` asks whether to turn them on.
-- **Locally:** run `scripts/ai-setup.sh`. It needs the Azure CLI signed in as an account that can create resources and assign roles, and a second account or service principal for the instance to use ([local setup](docs/ai-features.md#local-setup)).
+- **Locally:** run `scripts/ai-setup.sh`. It needs the Azure CLI signed in as you, and a second account that Breaking B itself uses; [local setup](docs/ai-features.md#local-setup) shows how to make it.
 
 **Other ways to deploy:** [Azure Developer CLI (azd)](docs/deployment/azd.md) · [Helm](docs/deployment/helm.md)
 

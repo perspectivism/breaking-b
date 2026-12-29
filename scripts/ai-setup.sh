@@ -333,7 +333,7 @@ bb_done "Signed in to Azure."
 bb_step "2. Plan"
 GROUP=$(bb_value AI_RESOURCE_GROUP rg-breaking-b-ai "Resource group")
 RESOURCE=$(bb_value AI_RESOURCE "breakingb-ai-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)" "Foundry resource name")
-RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "" "Object ID of the runtime identity the API container signs in as")
+RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "" "Object ID of the account Breaking B will use (a user made for it, not yourself)")
 RUNTIME_TYPE=$(bb_value AI_RUNTIME_TYPE User "Type of the runtime identity, User or ServicePrincipal")
 [[ $RUNTIME_TYPE == User || $RUNTIME_TYPE == ServicePrincipal ]] || bb_die "The runtime identity's type is User or ServicePrincipal."
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
@@ -579,7 +579,7 @@ fi
 check() { bb_spin "Testing the connection to each model" compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
 if ! OUTPUT=$(check); then
   if grep -q "Sign in to Foundry again" <<<"$OUTPUT"; then
-    bb_info "Sign in as the runtime identity in the browser this prints a code for:"
+    bb_info "Sign in as the account Breaking B uses (the runtime identity), not as yourself. Open the address below in a private browser window and enter the code:"
     # A sign-in that fails goes on to the check, which says so, and to
     # putting the previous settings back.
     compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in || true

@@ -15,12 +15,37 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 `scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token, and it turns off the access keys of a resource it creates; for one you already had, it says when keys are still on and how to turn them off.
 
-**Needs:** the Azure command-line interface (CLI) signed in as an account that can create resources and assign roles (Owner, or Contributor with User Access Administrator), `jq`, Docker Compose for the check, and a second account or service principal for the instance to use: the **runtime identity**.
+**Needs:** a pay-as-you-go or other paid Azure subscription, the Azure command-line interface (CLI), `jq`, Docker Compose for the check, and two accounts:
+
+| Account | Is for | Sign in with it |
+| --- | --- | --- |
+| **Yours** | Creating the Foundry resource. It is Owner of the subscription, or Contributor with User Access Administrator | In the terminal, at `az login` |
+| **Breaking B's**, the **runtime identity** | Calling the models, and nothing else. The next steps make it; it needs no role from you | In a private browser window, so that the two are not mixed up |
+
+**1. Make Breaking B's account.**
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), in the directory your subscription belongs to, open **Users → New user → [Create new user](https://learn.microsoft.com/entra/fundamentals/how-to-create-delete-users#create-a-new-user)**. Name it, for example, `breakingb-ai`, copy its password and give it no roles.
+2. Open the user and copy its **Object ID**.
+3. In a private browser window, sign in at <https://mysignins.microsoft.com/security-info> as this user. Change the password and set up the second factor Microsoft asks for. Until then its sign-in elsewhere can be refused with error 530035.
+
+**2. Check that your directory allows sign-in with a code.** The app container has no browser, so its account signs in with a code. [Microsoft's security defaults block that](https://learn.microsoft.com/entra/fundamentals/security-defaults#block-device-code-flow), in every directory created since July 1, 2026; there, AI does not work on a local instance yet, and an Azure deployment is the way to use it. Leave security defaults on. To try it before creating anything, run this with your tenant ID, shown under **Overview** in the admin center, and sign in as **Breaking B's account** in the private window:
+
+```sh
+AZURE_CONFIG_DIR=$(mktemp -d) az login --use-device-code --allow-no-subscriptions --tenant 00000000-0000-0000-0000-000000000000 --scope https://ai.azure.com/.default
+```
+
+It works when the browser says you are signed in, whatever the terminal prints after that. Your own sign-in in the terminal is not touched.
+
+**3. Run the script.** Sign in as **yourself**, choose the subscription in the list, and paste Breaking B's Object ID:
 
 ```sh
 az login --use-device-code
 scripts/ai-setup.sh --runtime-object-id 00000000-0000-0000-0000-000000000000
 ```
+
+The script suggests the subscription you chose; press Enter to accept it. If your directory blocks codes, use `az login` in a terminal that can open a browser.
+
+**In Windows Subsystem for Linux (WSL),** `az` can be the Windows program by mistake, which fails with messages about `CMD.EXE` or UNC paths. `type -a az` must list a path such as `/usr/bin/az` first, not one under `/mnt/c`; otherwise [install the Azure CLI for Linux](https://learn.microsoft.com/cli/azure/install-azure-cli-linux) in WSL and run `hash -r`.
 
 The script:
 
@@ -33,10 +58,10 @@ The script:
    The model catalog has no documented capability names, so step 7, a real call, is the capability check ([open item 38](open-items.md)).
 
 3. Creates the resource group and Foundry resource, tagged `managed-by=breaking-b`, unless you named existing ones.
-4. Deploys each role's model (30 thousand tokens per minute each unless `--capacity` says otherwise). On an existing resource it stops before changing anything if a deployment with the name it would use exists and no earlier run created it; name that deployment with `--<role>-deployment` instead.
+4. Deploys each role's model (30 thousand tokens per minute each unless `--capacity` says otherwise). This is a limit, not something you pay for: you pay for the tokens used, and `--capacity 10` asks for less when your quota is short. On an existing resource it stops before changing anything if a deployment with the name it would use exists and no earlier run created it; name that deployment with `--<role>-deployment` instead.
 5. Gives the runtime identity the Foundry User role on that one resource, and nothing else. It refuses your own account as the runtime identity.
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
-7. Starts the app container, recreates every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. Right after it gives the role in step 5, Foundry can refuse the account for 5 minutes or more, so it checks again for up to 10 minutes. It ends with `AI: available`, or says what failed: a check names the deployment and prints Foundry's own answer. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back, also when the sign-in fails. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
+7. Starts the app container, recreates every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints in the private window, enter the code, and sign in **as the runtime identity**, not as yourself. Right after it gives the role in step 5, Foundry can refuse the account for 5 minutes or more, so it checks again for up to 10 minutes. It ends with `AI: available`, or says what failed: a check names the deployment and prints Foundry's own answer. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back, also when the sign-in fails. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
 
 Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes. Until a resource is connected, the AI step of first-run setup and **Settings → AI** open with a box that says so and links here.
 
@@ -58,7 +83,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 **Document attack detection.** Prompt Shields checks user prompts by default. Turn on document attack detection in the Foundry portal: **Guardrails → Create guardrail → Document attack**, action **Block**, then assign the guardrail to the three deployments. The script prints this step; it does not set it (see [open items](open-items.md)).
 
-**When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `docker compose exec app dotnet BreakingB.Worker.dll ai sign-in`. `Foundry refused this instance's account` means the account has no Foundry User role on the resource, or got it minutes ago. `Foundry has no model deployed under the name` means a deployment was renamed or deleted: run `ai check` to see which, then `scripts/ai-setup.sh` again. `The answer was cut off at the output token limit` means the model used the whole limit, its reasoning included: raise it in **Settings → AI**. `Foundry refused the web search` is about web lookup alone; `ai check` does not try a search, so it can still say `AI: available`. Pricing works without AI. Tenants that block device-code sign-in cannot use AI on a local instance.
+**When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `docker compose exec app dotnet BreakingB.Worker.dll ai sign-in`. `Foundry refused this instance's account` means the account has no Foundry User role on the resource, or got it minutes ago. `Foundry has no model deployed under the name` means a deployment was renamed or deleted: run `ai check` to see which, then `scripts/ai-setup.sh` again. `The answer was cut off at the output token limit` means the model used the whole limit, its reasoning included: raise it in **Settings → AI**. `Foundry refused the web search` is about web lookup alone; `ai check` does not try a search, so it can still say `AI: available`. Pricing works without AI. Directories that block sign-in with a code cannot use AI on a local instance; [Local setup](#local-setup) says how to check.
 
 ## Plain-language explanations
 
