@@ -603,7 +603,7 @@ check "a name nobody has stops the script (IAM-05)" t10d
 
 world
 echo 2.70.0 >"$FAKE/az-version"
-t11() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Azure CLI 2.70.0 is older than 2.73.0. Run: az upgrade" "$FAKE/out"; }
+t11() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Azure CLI 2.70.0 is older than 2.73.0" "$FAKE/out" && grep -qx "  az upgrade" "$FAKE/out"; }
 check "an old Azure CLI stops the run with the upgrade command (DEP-04)" t11
 
 world
@@ -745,7 +745,7 @@ touch "$FAKE/no-bicep"
 t43() {
   deploy --yes --name breakingbsyn && ! grep -q "Bicep" "$FAKE/out" &&
     ! (cd "$FAKE" && env -u BB_TEMPLATE_FILE PATH="$WORK/bin:$PATH" "$DEPLOY" --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
-    grep -q "Bicep is not installed in the Azure CLI. Run: az bicep install" "$FAKE/out"
+    grep -q "Bicep is not installed in the Azure CLI" "$FAKE/out" && grep -qx "  az bicep install" "$FAKE/out"
 }
 check "a built template, as a release's deploy.sh carries, needs no Bicep; a checkout, which builds main.bicep, does (DEP-04)" t43
 
@@ -840,7 +840,7 @@ check "roles on one model share its quota (DEP-04)" t15c
 world
 t15d() {
   deploy --yes --name breakingbsyn && [[ $(param defender) == false && $(param auditLogs) == false ]] &&
-    grep -q "Defender for the database off; audit logs off" "$FAKE/out" && ! grep -q "flexible-server restart" "$FAKE/az.log"
+    grep -q "^Defender: *off " "$FAKE/out" && grep -q "^Audit logs: *off" "$FAKE/out" && ! grep -q "flexible-server restart" "$FAKE/az.log"
 }
 check "Defender and audit logs are off by default (SEC-15)" t15d
 
@@ -1157,7 +1157,7 @@ echo breakingbsyn >"$FAKE/created-by"
 t20z() {
   echo breakingbsyn >"$FAKE/answers"
   ACC_LOCATION=westus2 BB_TTY=$FAKE/answers teardown &&
-    grep -qF "To finish, and to check what is left, run: teardown.sh --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
+    grep -q "To finish, and to check what is left, run:$" "$FAKE/out" && grep -qxF "  teardown.sh --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
     grep -q "Cloud Shell ends a session after 20 minutes without typing" "$FAKE/out"
 }
 check "before deleting, teardown prints how to finish if the terminal closes, and in Cloud Shell warns of its 20-minute limit (TDN-01)" t20z

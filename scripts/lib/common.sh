@@ -2,7 +2,7 @@
 # =====================================================================
 # Breaking B shared library for ai-setup.sh, deploy.sh, teardown.sh and
 # db-connect.sh (Spec 2 AI-10, DEP-02 to DEP-05, TDN-01, DB-09). Source it; it defines functions
-# only and changes nothing until one is called.
+# and how they look, and changes nothing until one is called.
 #
 # Inputs resolve in this order (DEP-03): flags, then BREAKINGB_*
 # environment variables, then the --config file, then a prompt, then
@@ -19,10 +19,217 @@
 BB_YES=${BB_YES:-0}
 BB_CONFIG=${BB_CONFIG:-}
 
-bb_info() { printf '%s\n' "$*" >&2; }
-bb_warn() { printf 'Warning: %s\n' "$*" >&2; }
-bb_die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
-bb_step() { printf '\n== %s\n' "$*" >&2; }
+# ---------------------------------------------------------------------
+# How the scripts look. On a terminal: colour, bold, spacing and lines
+# wrapped to its width. Anywhere else (a file, a pipe, CI), and with
+# NO_COLOR (https://no-color.org) or TERM=dumb: the same words as plain
+# text. BB_LOOK is 1 or 0; tests set it. This part also runs on bash 3.2,
+# since bb_bash_ok reports through it.
+# ---------------------------------------------------------------------
+if [[ -z ${BB_LOOK-} ]]; then
+  BB_LOOK=0
+  if [[ -t 2 && -z ${NO_COLOR-} && ${TERM:-dumb} != dumb ]]; then BB_LOOK=1; fi
+fi
+BB_OFF='' BB_BOLD='' BB_KEY='' BB_LABEL='' BB_COMMAND='' BB_BADGE='' BB_GOOD='' BB_CAUTION='' BB_BAD='' BB_FAINT=''
+if [[ $BB_LOOK == 1 ]]; then
+  BB_OFF=$'\033[0m' BB_BOLD=$'\033[1m' BB_KEY=$'\033[1;33m' BB_LABEL=$'\033[36m' BB_COMMAND=$'\033[1;36m'
+  BB_BADGE=$'\033[1;30;46m' BB_GOOD=$'\033[1;32m' BB_CAUTION=$'\033[1;33m' BB_BAD=$'\033[1;31m' BB_FAINT=$'\033[2;36m'
+fi
+case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+  *[Uu][Tt][Ff]*) BB_TICK='✓' BB_CROSS='✗' BB_PROMPT='›' BB_LINE='─' ;;
+  *) BB_TICK='+' BB_CROSS='x' BB_PROMPT='>' BB_LINE='-' ;;
+esac
+
+# bb_width: the columns text may use, at most 96, so long lines stay readable.
+bb_width() {
+  local size columns
+  size=$(stty size 2>/dev/null </dev/tty || true)
+  columns=${size##* }
+  [[ $columns =~ ^[0-9]+$ ]] && ((columns >= 40)) || columns=80
+  ((columns <= 97)) || columns=97
+  echo $((columns - 1))
+}
+
+# bb_wrap WIDTH TEXT: TEXT in lines of at most WIDTH, broken between words.
+# A line that starts with two spaces is a command or a list entry: it stays
+# whole, so it can be copied.
+bb_wrap() {
+  local width=$1 text line word out
+  while IFS= read -r text; do
+    if [[ $text == '  '* || ${#text} -le $width ]]; then
+      printf '%s\n' "$text"
+      continue
+    fi
+    line=$text out=''
+    while [[ -n $line ]]; do
+      word=${line%% *}
+      if [[ $line == *' '* ]]; then line=${line#* }; else line=''; fi
+      if [[ -z $out ]]; then
+        out=$word
+      elif ((${#out} + 1 + ${#word} <= width)); then
+        out="$out $word"
+      else
+        printf '%s\n' "$out"
+        out=$word
+      fi
+    done
+    printf '%s\n' "$out"
+  done <<<"$2"
+}
+
+# bb_say MARK LEAD TEXT [WORD]: TEXT on a terminal behind MARK, a coloured
+# sign, and LEAD, which is WORD in colour; what follows is lined up under it,
+# and commands stand apart.
+bb_say() {
+  local first=1 command=0 text
+  while IFS= read -r text; do
+    if [[ $text == '  '* ]]; then
+      ((command)) || printf '\n'
+      printf '      %s%s%s\n' "$BB_COMMAND" "${text#  }" "$BB_OFF"
+      command=1
+      continue
+    fi
+    if ((command)); then printf '\n'; fi
+    command=0
+    if ((first)); then
+      [[ -z $2 ]] || text="$2${text#"$4"}"
+      printf '  %s%s\n' "$1" "$text"
+    elif [[ -n $1 ]]; then
+      printf '    %s\n' "$text"
+    else
+      printf '  %s\n' "$text"
+    fi
+    first=0
+  done < <(bb_wrap "$(($(bb_width) - 4))" "${4:+$4 }$3")
+  if ((command)); then printf '\n'; fi
+}
+
+bb_info() {
+  if [[ $BB_LOOK == 1 && -n $* ]]; then bb_say '' '' "$*" >&2; else printf '%s\n' "$*" >&2; fi
+}
+# bb_done TEXT: something finished.
+bb_done() {
+  if [[ $BB_LOOK == 1 ]]; then bb_say "$BB_GOOD$BB_TICK$BB_OFF " '' "$*" >&2; else printf '%s\n' "$*" >&2; fi
+}
+bb_warn() {
+  if [[ $BB_LOOK == 1 ]]; then
+    { printf '\n'; bb_say "$BB_CAUTION!$BB_OFF " "${BB_CAUTION}Warning:$BB_OFF" "$*" 'Warning:'; } >&2
+  else
+    printf 'Warning: %s\n' "$*" >&2
+  fi
+}
+bb_die() {
+  if [[ $BB_LOOK == 1 ]]; then
+    { printf '\n'; bb_say "$BB_BAD$BB_CROSS$BB_OFF " "${BB_BAD}Error:$BB_OFF" "$*" 'Error:'; printf '\n'; } >&2
+  else
+    printf 'Error: %s\n' "$*" >&2
+  fi
+  exit 1
+}
+
+# bb_rule: a thin line under a heading.
+bb_rule() {
+  local width line=''
+  width=$(($(bb_width) - 2))
+  while ((${#line} < width && ${#line} < 72)); do line="$line$BB_LINE"; done
+  printf '  %s%s%s\n' "$BB_FAINT" "$line" "$BB_OFF"
+}
+# bb_title NAME PURPOSE: what is running, at the start, on a terminal.
+bb_title() {
+  [[ $BB_LOOK == 1 ]] || return 0
+  { printf '\n  %s Breaking B %s %s%s%s\n' "$BB_BADGE" "$BB_OFF" "$BB_BOLD" "$1" "$BB_OFF"; bb_say '' '' "$2"; } >&2
+}
+# bb_step TEXT: the heading of a step; "3. Name" shows its number as a badge.
+bb_step() {
+  if [[ $BB_LOOK != 1 ]]; then
+    printf '\n== %s\n' "$*" >&2
+    return
+  fi
+  local text=$* number=''
+  if [[ $text =~ ^([0-9]+)\.\ (.*)$ ]]; then
+    number="$BB_BADGE ${BASH_REMATCH[1]} $BB_OFF " text=${BASH_REMATCH[2]}
+  fi
+  { printf '\n\n  %s%s%s%s\n' "$number" "$BB_BOLD" "$text" "$BB_OFF"; bb_rule; } >&2
+}
+
+# bb_part TEXT: a smaller heading inside a step.
+bb_part() {
+  if [[ $BB_LOOK == 1 ]]; then printf '\n  %s%s%s\n' "$BB_BOLD" "$1" "$BB_OFF" >&2; else printf '\n%s\n' "$1" >&2; fi
+}
+
+# bb_results TEXT: a check's own lines on standard output, on a terminal with a
+# tick where the line ends in ": available" and a cross where it is not.
+bb_results() {
+  local line
+  if [[ $BB_LOOK != 1 || ! -t 1 ]]; then
+    printf '%s\n' "$1"
+    return
+  fi
+  while IFS= read -r line; do
+    if [[ $line == *': available' ]]; then
+      printf '  %s%s%s %s\n' "$BB_GOOD" "$BB_TICK" "$BB_OFF" "$line"
+    else
+      bb_say "$BB_BAD$BB_CROSS$BB_OFF " '' "$line"
+    fi
+  done <<<"$1"
+}
+
+# bb_sheet: standard input, a summary or a list, as it is, or with BB_LOOK
+# coloured: numbered headings, labels, commands and list entries.
+bb_sheet() {
+  if [[ $BB_LOOK != 1 ]]; then
+    cat
+    return
+  fi
+  local line lead text label width
+  width=$(bb_width)
+  while IFS= read -r line; do
+    lead=${line%%[! ]*} text=${line#"${line%%[! ]*}"}
+    if [[ $line =~ ^([0-9]+)\.\ (.*)$ ]]; then
+      printf '  %s %s %s %s%s%s\n' "$BB_BADGE" "${BASH_REMATCH[1]}" "$BB_OFF" "$BB_BOLD" "${BASH_REMATCH[2]}" "$BB_OFF"
+    elif [[ $text =~ ^([A-Z][A-Za-z\ ]*:)(\ +)((az|teardown\.sh|db-connect\.sh|deploy\.sh)\ .*)$ ]]; then
+      printf '  %s%s%s%s%s%s%s%s\n' "$lead" "$BB_LABEL" "${BASH_REMATCH[1]}" "$BB_OFF" "${BASH_REMATCH[2]}" "$BB_COMMAND" "${BASH_REMATCH[3]}" "$BB_OFF"
+    elif [[ $text =~ ^(az|teardown\.sh|db-connect\.sh|deploy\.sh)\ .*-- ]]; then
+      printf '  %s%s%s%s\n' "$lead" "$BB_COMMAND" "$text" "$BB_OFF"
+    elif [[ $text == '- '* ]]; then
+      bb_wrap "$((width - ${#lead} - 4))" "${text#- }" | {
+        IFS= read -r line
+        printf '  %s%s-%s %s\n' "$lead" "$BB_KEY" "$BB_OFF" "$line"
+        sed "s/^/  $lead  /"
+      }
+    elif [[ -z $lead && ( $text == *: || $text == *' is deployed.' ) ]]; then
+      printf '  %s%s%s\n' "$BB_BOLD" "$text" "$BB_OFF"
+    elif [[ $text =~ ^([A-Z][A-Za-z\ -]{0,24}:)\ . ]]; then
+      label=${BASH_REMATCH[1]}
+      bb_wrap "$((width - ${#lead} - 2))" "$text" | {
+        IFS= read -r line
+        printf '  %s%s%s%s%s\n' "$lead" "$BB_LABEL" "$label" "$BB_OFF" "${line#"$label"}"
+        sed "s/^/  $lead/"
+      }
+    else
+      bb_wrap "$((width - ${#lead} - 2))" "$text" | sed "s/^/  $lead/"
+    fi
+  done
+}
+
+# bb_row LABEL VALUE [NOTE]: one row of a plan: the value in bold, and the
+# note's lines under it. As plain text: "LABEL: VALUE (NOTE; NOTE)".
+bb_row() {
+  local label=$1 text note=${3-}
+  if [[ $BB_LOOK != 1 ]]; then
+    printf '%-16s%s\n' "$label:" "$2${note:+ (${note//$'\n'/; })}" >&2
+    return
+  fi
+  {
+    while IFS= read -r text; do
+      printf '  %s%-17s%s %s%s%s\n' "$BB_LABEL" "$label" "$BB_OFF" "$BB_BOLD" "$text" "$BB_OFF"
+      label=''
+    done < <(bb_wrap "$(($(bb_width) - 20))" "$2")
+    [[ -z $note ]] || bb_wrap "$(($(bb_width) - 20))" "$note" | sed 's/^/                    /'
+    # A row of several lines stands apart from the next.
+    [[ $note != *$'\n'* ]] || printf '\n'
+  } >&2
+}
 
 # bb_at_exit PATH: remove PATH, a directory this run created, when the
 # script exits. One EXIT trap runs every removal, so a bundled release
@@ -55,7 +262,8 @@ bb_use_subscription() {
 bb_restore_subscription() {
   [[ -n $BB_CALLER_SUBSCRIPTION ]] || return 0
   az account set --subscription "$BB_CALLER_SUBSCRIPTION" 2>/dev/null ||
-    bb_warn "Could not set the Azure CLI back to subscription $BB_CALLER_SUBSCRIPTION; run: az account set --subscription $BB_CALLER_SUBSCRIPTION"
+    bb_warn "Could not set the Azure CLI back to subscription $BB_CALLER_SUBSCRIPTION. Run:
+  az account set --subscription $BB_CALLER_SUBSCRIPTION"
   BB_CALLER_SUBSCRIPTION=""
 }
 
@@ -213,13 +421,30 @@ bb_config_unset() {
   mv "$tmp" "$file"
 }
 
-# bb_tty_read PROMPT: one line from the terminal (BB_TTY, which tests set
-# to a file of answers).
+# bb_tty_read QUESTION [HINT [SHOWN]]: one line from the terminal (BB_TTY,
+# which tests set to a file of answers). HINT says what can be answered, with
+# [Enter] or a word in quotes to type; SHOWN is what an empty answer means,
+# written where the answer would be.
 bb_tty_read() {
-  local answer tty=${BB_TTY:-/dev/tty}
+  local answer hint=${2-} shown=${3-} tty=${BB_TTY:-/dev/tty}
   [[ -r $tty ]] || bb_die "No terminal to ask on. Pass the value as a flag, an environment variable or in the config file, or use --yes."
-  [[ $tty == /dev/tty ]] && printf '%s' "$1" >/dev/tty
+  if [[ $tty == /dev/tty && $BB_LOOK == 1 ]]; then
+    {
+      printf '\n  %s%s%s\n' "$BB_BOLD" "$1" "$BB_OFF"
+      hint=$(tr '[:lower:]' '[:upper:]' <<<"${hint:0:1}")${hint:1}
+      hint=${hint//"[Enter]"/"${BB_KEY}[Enter]$BB_OFF"}
+      hint=${hint/"Type y"/"Type ${BB_KEY}y$BB_OFF"}
+      [[ -z $shown ]] || hint="${hint%"$shown"}$BB_LABEL$shown$BB_OFF"
+      [[ -z $hint ]] || printf '  %s\n' "$hint"
+      printf '  %s%s%s ' "$BB_KEY" "$BB_PROMPT" "$BB_OFF"
+    } >/dev/tty
+  elif [[ $tty == /dev/tty ]]; then
+    printf '%s' "$1${hint:+ ($hint)}: " >/dev/tty
+  fi
   IFS= read -r answer <"$tty" || answer=""
+  if [[ $tty == /dev/tty && $BB_LOOK == 1 && -z $answer && -n $shown ]]; then
+    printf '\033[1A\r\033[2K  %s%s%s %s\n' "$BB_KEY" "$BB_PROMPT" "$BB_OFF" "$shown" >/dev/tty
+  fi
   printf '%s' "$answer"
 }
 
@@ -247,9 +472,9 @@ bb_value() {
     return
   fi
   if [[ -n $default ]]; then
-    value=$(bb_tty_read "$question (press Enter for $shown): ")
+    value=$(bb_tty_read "$question" "press [Enter] for $shown" "$shown")
   else
-    value=$(bb_tty_read "$question: ")
+    value=$(bb_tty_read "$question")
   fi
   value=${value:-$default}
   [[ -n $value ]] || bb_die "$question: a value is needed."
@@ -273,7 +498,7 @@ bb_optional() {
 bb_confirm() {
   [[ $BB_YES == 1 ]] && return 0
   local answer
-  answer=$(bb_tty_read "$1 Type y for yes, or press Enter for no: ")
+  answer=$(bb_tty_read "$1" "type y for yes, or press [Enter] for no" no)
   [[ $answer == y || $answer == Y || $answer == yes ]]
 }
 

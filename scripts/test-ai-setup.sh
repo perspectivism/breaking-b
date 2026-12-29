@@ -208,7 +208,7 @@ fi
 
 world
 jq '[.[] | if .model.name == "gpt-6-sol" then .model.lifecycleStatus = "Deprecating" | .model.deprecation.inference = "2999-01-01T00:00:00Z" else . end]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
-if run --runtime-object-id "$RUNTIME" && grep -q "proposals: deploy gpt-6-sol .*; deprecated: only a subscription that deployed this version before can deploy it, and it retires on 2999-01-01" "$FAKE/out"; then
+if run --runtime-object-id "$RUNTIME" && grep -q "proposals: *Deploy gpt-6-sol .*; Deprecated: only a subscription that deployed this version before can deploy it, and it retires on 2999-01-01" "$FAKE/out"; then
   pass "a deprecated model is planned with a warning that only earlier customers can deploy it"
 else
   fail "a deprecated model is planned with a warning that only earlier customers can deploy it"
@@ -218,8 +218,8 @@ world
 jq '. + [{model: {name: "synthetic-model", version: "2", format: "SyntheticPublisher", isDefaultVersion: true,
   skus: [{name: "DataZoneStandard", usageName: "OpenAI.DataZoneStandard.gpt-6-sol"}]}}]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
 if run --runtime-object-id "$RUNTIME" --proposals-model synthetic-model &&
-  grep -q "explanations: deploy gpt-6-luna .*; status: provisional; billing: sold by Azure; needs structuredOutput,toolCalls" "$FAKE/out" &&
-  grep -q "proposals: deploy synthetic-model .*; status: compatible once the check in step 7 passes; billing: see the model card" "$FAKE/out"; then
+  grep -q "explanations: *Deploy gpt-6-luna .*; Status: provisional; Billing: sold by Azure; Needs: structuredOutput,toolCalls" "$FAKE/out" &&
+  grep -q "proposals: *Deploy synthetic-model .*; Status: compatible once the check in step 7 passes; Billing: see the model card" "$FAKE/out"; then
   pass "the plan shows each role's model status, billing route and needed capabilities before anything is created"
 else
   fail "the plan shows each role's model status, billing route and needed capabilities before anything is created"
@@ -451,19 +451,46 @@ questions() {
     # shellcheck source=scripts/lib/common.sh
     source "$ROOT/scripts/lib/common.sh"
     # shellcheck disable=SC2329 # the library calls it
-    bb_tty_read() { printf '%s\n' "$1" >>"$FAKE/out"; }
+    bb_tty_read() { printf '%s\n' "$1${2:+ ($2)}" >>"$FAKE/out"; }
     BB_YES=0 BB_CONFIG=$CONFIG
     [[ $(bb_value SYNTHETIC group "Resource group") == group ]]
     [[ $(bb_value SYNTHETIC - "Tenant ID" "the default") == - ]]
     (bb_value SYNTHETIC "" "Region") 2>/dev/null || true
     ! bb_confirm "Delete these?"
   ) || return 1
-  [[ $(cat "$FAKE/out") == "Resource group (press Enter for group): 
-Tenant ID (press Enter for the default): 
-Region: 
-Delete these? Type y for yes, or press Enter for no: " ]]
+  [[ $(cat "$FAKE/out") == "Resource group (press [Enter] for group)
+Tenant ID (press [Enter] for the default)
+Region
+Delete these? (type y for yes, or press [Enter] for no)" ]]
 }
 name="each question says what Enter gives (AI-10, DEP-02)"
 if questions; then pass "$name"; else fail "$name"; fi
+
+# On a terminal the same words in colour; a command stays whole on its own line, whatever the width.
+look() {
+  world
+  local expected long
+  long="az synthetic --with $(printf 'x%.0s' {1..120})"
+  expected="Synthetic words enough to need a second line on a terminal of eighty columns, then run:
+  $long"
+  (
+    # shellcheck source=scripts/lib/common.sh
+    BB_LOOK=$1 && source "$ROOT/scripts/lib/common.sh"
+    bb_step "3. Synthetic step"
+    bb_row "Region" "synthetic-region" "synthetic note"
+    bb_die "$expected"
+  ) 2>"$FAKE/out" && return 1
+  grep -qF "$long" "$FAKE/out" || return 1
+  if [[ $1 == 0 ]]; then
+    [[ $(cat "$FAKE/out") == "
+== 3. Synthetic step
+Region:         synthetic-region (synthetic note)
+Error: $expected" ]]
+  else
+    grep -q $'\033\\[1;31mError:' "$FAKE/out" && [[ $(grep -cF "Synthetic words" "$FAKE/out") == 1 ]] && ! grep -q "Synthetic words.*then run" "$FAKE/out"
+  fi
+}
+name="output is plain text away from a terminal, and in colour with whole commands on one (AI-10, DEP-02)"
+if look 0 && look 1; then pass "$name"; else fail "$name"; fi
 
 exit "$FAILED"

@@ -52,7 +52,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--skip-check` | Stop after step 6 and print the commands to run later |
 | `--yes` | Ask nothing; use defaults |
 
-`scripts/ai-setup.sh --help` lists the rest.
+`scripts/ai-setup.sh --help` lists the rest. On a terminal, this script and the deployment scripts print in color; set `NO_COLOR=1` for plain text. Files and pipes always get plain text.
 
 **What the instance can do.** The sign-in is kept unencrypted in the `foundry-sign-in` Docker volume, readable by the app user and by anyone who can read Docker's volumes on the host. The instance can do whatever the signed-in account can do in Foundry: with the runtime identity, only call models on that one resource. If you sign in with a broader account, the instance has that account's access. `ai check` prints the signed-in object ID and fails when it is not the runtime identity's.
 

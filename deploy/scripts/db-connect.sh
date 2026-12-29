@@ -77,7 +77,8 @@ bb_require_tools az jq kubectl kubelogin psql
 PSQL_VERSION=$(psql --version | grep -Eo '[0-9]+(\.[0-9]+)?' | head -n1)
 bb_version_at_least "$PSQL_VERSION" 16 ||
   bb_die "psql $PSQL_VERSION is too old: certificate checks against the system's trusted roots (sslrootcert=system) need 16 or later."
-az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first, then run this again:
+  az login"
 SUBSCRIPTION=$(bb_optional SUBSCRIPTION)
 [[ -z $SUBSCRIPTION ]] || bb_use_subscription "$SUBSCRIPTION"
 
@@ -146,6 +147,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+bb_title "Database access" "Opens psql on the deployment's database through the cluster, as yourself."
 bb_step "1. Allowing $CIDR to the cluster's API server (a few minutes)"
 current=$(ranges)
 if ! jq -e --arg cidr "$CIDR" 'index($cidr)' <<<"$current" >/dev/null; then

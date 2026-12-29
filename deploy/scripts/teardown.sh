@@ -59,7 +59,8 @@ done
 
 bb_shell_ok
 bb_require_tools az jq
-az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first, then run this again:
+  az login"
 SUBSCRIPTION=$(bb_optional SUBSCRIPTION)
 [[ -z $SUBSCRIPTION ]] || bb_use_subscription "$SUBSCRIPTION"
 
@@ -80,6 +81,7 @@ FAILED=()
 # What the deployment owns (INF-02): its recorded outputs, and resources
 # tagged with its ID, for a deployment that stopped before recording them.
 # ---------------------------------------------------------------------
+bb_title "Teardown" "Deletes one deployment from Azure. Nothing is deleted until you have seen the list and typed the deployment ID."
 bb_step "1. What deployment $ID owns"
 GROUP_EXISTS=$(az group exists -n "$GROUP")
 OUTPUTS='{}'
@@ -255,8 +257,8 @@ purge() {
     [[ -z $vaults ]] || awk -F'\t' '{ print "  - Key Vault " $1 ", which was " $3 }' <<<"$vaults"
     [[ -z $accounts ]] || awk -F'\t' '{ print "  - Foundry resource " $1 ", recorded as " $3 }' <<<"$accounts"
     [[ -z $apps ]] || awk '{ print "  - app registration " $0 }' <<<"$apps"
-  } >&2
-  answer=$(bb_tty_read "Type purge to continue: ")
+  } | bb_sheet >&2
+  answer=$(bb_tty_read "Type purge to continue")
   if [[ $answer != purge ]]; then
     bb_info "Not purged."
     return
@@ -316,11 +318,11 @@ report() {
   local left
   left=$(printf '%s\n' ${FAILED[@]+"${FAILED[@]}"} | sed '/^$/d' | awk '!seen[$0]++')
   if [[ -z $left ]]; then
-    bb_info "Nothing left: no resource or app registration of deployment $ID remains."
+    bb_done "Nothing left: no resource or app registration of deployment $ID remains."
     return
   fi
   bb_warn "Still present, or not known to be gone:"
-  printf '%s\n' "$left" | sed 's/^/  /' >&2
+  printf '%s\n' "$left" | sed 's/^/  - /' | bb_sheet >&2
   exit 1
 }
 
@@ -358,16 +360,16 @@ fi
   fi
   echo "  - your role assignment on the cluster's $NAMESPACE namespace"
   echo "No GitHub OpenID Connect federated credentials were created by deploy.sh; none are deleted."
-} >&2
+} | bb_sheet >&2
 
 APP_URL=$(out urls | jq -r '.app // empty' 2>/dev/null || true)
 bb_info ""
-bb_info "Warning: the database and all its backups are deleted permanently. Nothing can restore them."
+bb_warn "The database and all its backups are deleted permanently. Nothing can restore them."
 if [[ -n $APP_URL ]]; then
   bb_info "To keep your settings, export them first: sign in as an Admin at ${APP_URL}admin/settings and choose Export settings."
 fi
 if [[ $BB_YES != 1 ]]; then
-  answer=$(bb_tty_read "Type the deployment ID ($ID) to delete it: ")
+  answer=$(bb_tty_read "Type the deployment ID ($ID) to delete it")
   [[ $answer == "$ID" ]] || bb_die "Nothing was deleted."
 fi
 
@@ -379,7 +381,8 @@ bb_step "2. Deleting"
 # run finds what is left by the deployment's tags and app names.
 AGAIN=${SCOPE#/subscriptions/}
 AGAIN="teardown.sh --subscription ${AGAIN%%/*} --resource-group $GROUP --deployment-id $ID$( ((!PURGE)) || echo " --purge")"
-bb_info "If this terminal closes before the end, Azure carries on deleting. To finish, and to check what is left, run: $AGAIN"
+bb_info "If this terminal closes before the end, Azure carries on deleting. To finish, and to check what is left, run:
+  $AGAIN"
 bb_cloud_shell_note "Run the command above again later, from a terminal of your own if you can."
 # The deployer's namespace access, from deploy.sh; found by its description.
 if [[ -n $CLUSTER_ID ]]; then

@@ -300,7 +300,7 @@ remove_all() {
   if ((failed)); then
     bb_die "Partly removed: see the warnings above."
   fi
-  bb_info "Removed. AI is not connected on this instance."
+  bb_done "Removed. AI is not connected on this instance."
 }
 
 if ((REMOVE)); then
@@ -308,9 +308,12 @@ if ((REMOVE)); then
   exit 0
 fi
 
+bb_title "AI setup" "Connects this instance to Microsoft Foundry. Nothing is created until you have seen the plan and said yes."
+
 # 1. Azure sign-in, as the provisioning account.
 bb_step "1. Azure sign-in"
-az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login --use-device-code"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first, then run this again:
+  az login --use-device-code"
 CURRENT=$(az account show --query id -o tsv)
 SUBSCRIPTION=$(bb_value SUBSCRIPTION "$CURRENT" "Subscription" "$(az account show --query name -o tsv), $CURRENT")
 bb_use_subscription "$SUBSCRIPTION"
@@ -324,12 +327,14 @@ else
   PROVISIONER=$(az ad signed-in-user show --query id -o tsv)
 fi
 
+bb_done "Signed in to Azure."
+
 # 2. What will be created, and confirmation.
 bb_step "2. Plan"
 GROUP=$(bb_value AI_RESOURCE_GROUP rg-breaking-b-ai "Resource group")
 RESOURCE=$(bb_value AI_RESOURCE "breakingb-ai-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)" "Foundry resource name")
 RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "" "Object ID of the runtime identity the API container signs in as")
-RUNTIME_TYPE=$(bb_value AI_RUNTIME_TYPE User "Its type, User or ServicePrincipal")
+RUNTIME_TYPE=$(bb_value AI_RUNTIME_TYPE User "Type of the runtime identity, User or ServicePrincipal")
 [[ $RUNTIME_TYPE == User || $RUNTIME_TYPE == ServicePrincipal ]] || bb_die "The runtime identity's type is User or ServicePrincipal."
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 [[ $(lower "$RUNTIME") != "$(lower "$PROVISIONER")" ]] ||
@@ -379,7 +384,8 @@ for role in "${ROLES[@]}"; do
       --query properties.model.name -o tsv)
     printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$existing"
     printf -v "DEPLOYED_$ROLE_KEY" '%s' "$deployed"
-    PLAN+=("$role: use the existing deployment $existing ($deployed); status: compatible once the check in step 7 passes; needs $(bb_model_default "$role" needs)")
+    PLAN+=("$role|Use the existing deployment $existing ($deployed)|Status: compatible once the check in step 7 passes
+Needs: $(bb_model_default "$role" needs)")
     continue
   fi
   wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model for $role")
@@ -405,7 +411,7 @@ for role in "${ROLES[@]}"; do
   fi
   notice=""
   if [[ $lifecycle == Deprecating ]]; then
-    notice="; deprecated: only a subscription that deployed this version before can deploy it${retires:+, and it retires on ${retires:0:10}}"
+    notice=$'\n'"Deprecated: only a subscription that deployed this version before can deploy it${retires:+, and it retires on ${retires:0:10}}"
   fi
   # Model status (AI-12): the committed default keeps its status; an override
   # is compatible once the check in step 7 passes.
@@ -433,22 +439,33 @@ for role in "${ROLES[@]}"; do
   printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
   printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format"
   printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
-  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model; status: $status; billing: $billing; needs $(bb_model_default "$role" needs)$notice")
+  PLAN+=("$role|Deploy $model as $role-$model|Version $version, $format, $SKU
+$CAPACITY thousand tokens per minute
+Status: $status
+Billing: $billing
+Needs: $(bb_model_default "$role" needs)$notice")
 done
 
 # First-install usage limits (ADM-11), only those given.
 LIMITS=$(bb_ai_limits)
 
-bb_info "Subscription: $SUBSCRIPTION"
-bb_info "Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo existing || echo "new, tagged $(bb_tags "$TOOL" "$RESOURCE")"))"
-bb_info "Foundry resource: $RESOURCE in $LOCATION ($([[ -n $ACCOUNT_JSON ]] && echo existing || echo new))"
-printf '  %s\n' "${PLAN[@]}" >&2
-bb_info "Role: Foundry User for $RUNTIME_TYPE $RUNTIME on $RESOURCE only"
+bb_part "What this will create or change"
+bb_row "Subscription" "$SUBSCRIPTION"
+bb_row "Resource group" "$GROUP" "$([[ $GROUP_EXISTS == true ]] && echo existing || echo "new, tagged $(bb_tags "$TOOL" "$RESOURCE" | sed 's/ $//')")"
+bb_row "Foundry" "$RESOURCE in $LOCATION" "$([[ -n $ACCOUNT_JSON ]] && echo existing || echo new)"
+bb_row "Access" "Foundry User for $RUNTIME_TYPE $RUNTIME" "on $RESOURCE only"
+bb_part "Models"
+for entry in "${PLAN[@]}"; do
+  IFS='|' read -r -d '' role value note <<<"$entry" || true
+  bb_row "$role" "$value" "${note%$'\n'}"
+done
 if [[ $LIMITS != '{}' ]]; then
-  bb_info "First-install AI usage limits: $LIMITS (kept only if no Admin has saved AI settings)"
+  bb_row "Usage limits" "$LIMITS" "first install; kept only if no Admin has saved AI settings"
 fi
-bb_info "Cost: model calls are billed by Microsoft per use at the published rates for your region and deployment type."
-bb_info "Breaking B's own limits apply once AI is turned on in Settings. A partner model sold through Azure Marketplace needs its terms accepted by you in the Foundry portal first."
+bb_part "Cost"
+bb_info "Microsoft bills model calls per use, at the published rates for your region and deployment type. Breaking B's own limits apply once AI is turned on in Settings."
+bb_info ""
+bb_info "A partner model sold through Azure Marketplace needs its terms accepted by you in the Foundry portal first."
 bb_confirm "Create or change these?" || bb_die "Nothing was changed."
 
 # keys_off: the command that makes the Foundry resource accept Entra sign-in only.
@@ -480,6 +497,8 @@ elif [[ $(jq -r .properties.disableLocalAuth <<<"$ACCOUNT_JSON") != true ]]; the
   bb_warn "$RESOURCE also accepts access keys, which work for anyone who holds one. Breaking B never uses a key. If nothing else does, turn them off: $(keys_off)"
 fi
 
+bb_done "$RESOURCE in $GROUP is ready."
+
 # 4. A deployment for each role that needs one.
 bb_step "4. Model deployments"
 for role in "${ROLES[@]}"; do
@@ -494,6 +513,7 @@ for role in "${ROLES[@]}"; do
   [[ ${now:-unknown} != unknown ]] ||
     bb_warn "Azure did not say when ${!deployment_var} was created, so --remove will keep it; delete it in the Foundry portal when you no longer need it."
   record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}@${now:-unknown}"
+  bb_done "Deployed $model as ${!deployment_var}."
 done
 
 # 5. Only the model-calling role, for the runtime identity, on this resource.
@@ -505,6 +525,8 @@ if [[ -z $ASSIGNED ]]; then
     --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query id -o tsv)
   record "role-assignment=$ASSIGNED"
 fi
+bb_done "The runtime identity may use the models on $RESOURCE."
+bb_info ""
 bb_info "Prompt Shields: user prompt attack detection is on by default. Turn on document attack detection in the Foundry portal: Guardrails, Create guardrail, Document attack, user input, Block; then assign it to the three deployments."
 
 # 6. The endpoint and deployment names for Compose; never a key.
@@ -532,14 +554,17 @@ else
   bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID "$tenant"
 fi
 bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID "$RUNTIME"
-bb_info "Wrote the endpoint and deployment names to $ENV_FILE."
+bb_info ""
+bb_done "Wrote the endpoint and deployment names to $ENV_FILE."
 
 # 7. A real model call from the API container, as the runtime identity.
 if ((!VERIFY)); then
   if [[ $LIMITS != '{}' ]]; then
-    bb_info "Skipped the limits. Run: docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai limits '$LIMITS'"
+    bb_info "Skipped the limits. To set them, run:
+  docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai limits '$LIMITS'"
   fi
-  bb_info "Skipped the check. Run: docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai check"
+  bb_info "Skipped the check. To check the connection, run:
+  docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai check"
   exit 0
 fi
 bb_step "7. Check"
@@ -569,8 +594,10 @@ if ! OUTPUT=$(check); then
     OUTPUT=$(check) || true
   done
 fi
-printf '%s\n' "$OUTPUT"
+bb_results "$OUTPUT"
 if grep -q '^AI: available$' <<<"$OUTPUT"; then
+  bb_info ""
+  bb_done "The connection works. If AI is off, turn it on in Breaking B: Administration, Settings, AI."
   exit 0
 fi
 previous() { sed -n "s/^$1=//p" <<<"$PREVIOUS" | tail -n 1; }

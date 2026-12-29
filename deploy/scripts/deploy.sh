@@ -389,6 +389,9 @@ EOF
   fi
 }
 
+# show SUMMARY: on standard output, in colour only when that is a terminal.
+show() { if [[ -t 1 ]]; then bb_sheet <<<"$1"; else printf '%s\n' "$1"; fi; }
+
 # remove_zone_roles OUTPUTS PARAMETERS: removes the gateway's role on the DNS
 # zones the deployment used before (INF-02, TDN-02).
 remove_zone_roles() {
@@ -481,13 +484,16 @@ after_deployment() {
     [[ $state == Compliant ]] && break
     sleep 30
   done
-  [[ $state == Compliant ]] ||
+  if [[ $state == Compliant ]]; then
+    bb_done "The app is installed."
+  else
     bb_warn "Flux reports ${state:-nothing yet}; the chart may still be installing. deploy.sh --show-endpoints shows the state later."
+  fi
 
   SUMMARY=$(summary "$GROUP" "$ID")
-  printf '%s\n' "$SUMMARY"
+  show "$SUMMARY"
   SAVED=$HOME/breaking-b-$ID.txt
-  printf '%s\n' "$SUMMARY" >"$SAVED" && bb_info "Saved to $SAVED. Run deploy.sh --show-endpoints to see it again from any machine."
+  printf '%s\n' "$SUMMARY" >"$SAVED" && bb_info "" && bb_done "Saved to $SAVED. Run deploy.sh --show-endpoints to see it again from any machine."
   ((!NO_ADMIN)) ||
     bb_die "Nobody holds the Admin role: no Admin group could be given it. Give a user the Admin role (Microsoft Entra admin center, Enterprise applications, Breaking B ($ID), Users and groups), or run deploy.sh again with --admins naming a user (IAM-04)."
 }
@@ -499,11 +505,16 @@ after_deployment() {
 bb_shell_ok
 bb_require_tools az jq curl
 
+bb_title "Deployment" "Installs or updates Breaking B on Azure. Nothing is created until you have seen the plan and said yes."
 bb_step "1. Azure CLI and sign-in"
 AZ_VERSION=$(az version -o json | jq -r '."azure-cli"')
 bb_version_at_least "$AZ_VERSION" "$MIN_AZ" ||
-  bb_die "Azure CLI $AZ_VERSION is older than $MIN_AZ. Run: az upgrade"
-az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login (or az login --use-device-code)."
+  bb_die "Azure CLI $AZ_VERSION is older than $MIN_AZ. Upgrade it, then run this again:
+  az upgrade"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first, then run this again:
+  az login
+Where no browser can open:
+  az login --use-device-code"
 ENABLED=$(az account list --query "[?state=='Enabled'].id" -o tsv)
 if [[ -n $(bb_optional SUBSCRIPTION) || $(wc -l <<<"$ENABLED") -gt 1 ]]; then
   CURRENT=$(az account show --query id -o tsv)
@@ -524,9 +535,11 @@ fi
 TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
 if [[ $TEMPLATE == *.bicep ]]; then
   BICEP_VERSION=$(az bicep version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
-  [[ -n $BICEP_VERSION ]] || bb_die "Bicep is not installed in the Azure CLI. Run: az bicep install"
+  [[ -n $BICEP_VERSION ]] || bb_die "Bicep is not installed in the Azure CLI. Install it, then run this again:
+  az bicep install"
   bb_version_at_least "$BICEP_VERSION" "$MIN_BICEP" ||
-    bb_die "Bicep $BICEP_VERSION is older than $MIN_BICEP, which the Microsoft Graph extension needs. Run: az bicep upgrade"
+    bb_die "Bicep $BICEP_VERSION is older than $MIN_BICEP, which the Microsoft Graph extension needs. Upgrade it, then run this again:
+  az bicep upgrade"
 fi
 
 if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
@@ -556,6 +569,7 @@ if ((AFTER)); then
   exit 0
 fi
 
+bb_done "Signed in to Azure."
 bb_step "2. Settings"
 GROUP=$(bb_value RESOURCE_GROUP rg-breaking-b "Resource group")
 random_name() { printf 'breakingb%s' "$(bb_random 5)"; }
@@ -1045,6 +1059,7 @@ fi
 # ---------------------------------------------------------------------
 # Plan, cost and confirmation (DEP-05).
 # ---------------------------------------------------------------------
+bb_done "Every check passed. Nothing has been created yet."
 bb_step "4. Plan"
 GROUP_EXISTS=$(az group exists -n "$GROUP")
 CREATED_GROUP=false
@@ -1053,29 +1068,41 @@ if [[ $GROUP_EXISTS == false ]]; then
 elif [[ $(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) == "$ID" ]]; then
   CREATED_GROUP=true
 fi
-cat >&2 <<EOF
-Subscription:   $SUBSCRIPTION
-Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo "existing; reused, and kept by teardown unless this deployment created it" || echo "new"))
-Region:         $LOCATION
-Name prefix:    $NAME (--name; give it again to update or retry this deployment)
-Deployment ID:  $ID
-Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") $VM_SIZE nodes for the app plus $SYSTEM_MIN_NODES to $SYSTEM_MAX_NODES $SYSTEM_VM_SIZE for the system; PostgreSQL 18 $DB_SKU, $DB_DISK$(on "$ZONES" && echo "; zone-redundant")
-Azure upgrades: ${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC, for four hours; they restart the app
-Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record"))
-Release:        $RELEASE ($DIGEST)
-Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
-                managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes")$(on "$AI" && echo ", Microsoft Foundry resource")
-Admins to add:  $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
-Users to add:   $(jq -r 'if length == 0 then "none" else map(.name) | join(", ") end' <<<"$USERS")
-                deploy.sh adds access and never removes it; earlier Admins, Users and readers keep theirs.
-Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted by this run; nobody can sign in unless it was granted before, or until an administrator grants it")
-Security:       Defender for the database $(on "$DEFENDER" && echo "on (billed separately; see the Costs page)" || echo off); audit logs $(on "$AUDIT_LOGS" && echo "on (restarts the database server once)" || echo off)
-EOF
+bb_part "Where"
+bb_row "Subscription" "$SUBSCRIPTION"
+bb_row "Resource group" "$GROUP" "$([[ $GROUP_EXISTS == true ]] && echo "existing; reused, and kept by teardown unless this deployment created it" || echo "new")"
+bb_row "Region" "$LOCATION"
+bb_row "Name prefix" "$NAME" "--name; give it again to update or retry this deployment"
+bb_row "Deployment ID" "$ID"
+bb_row "Address" "https://$HOST/" "$([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record")"
+bb_part "What"
+bb_row "Release" "$RELEASE" "$DIGEST"
+bb_row "Size" "$SIZE" "AKS ($(jq -r .tier <<<"$PRESET") tier)
+$(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") $VM_SIZE nodes for the app
+$SYSTEM_MIN_NODES to $SYSTEM_MAX_NODES $SYSTEM_VM_SIZE nodes for the system
+PostgreSQL 18 $DB_SKU, $DB_DISK$(on "$ZONES" && echo ", zone-redundant")"
+bb_row "Creates" "Azure resources" "virtual network
+AKS cluster with Flux
+PostgreSQL server
+storage account
+Key Vault for the certificate
+managed identities
+Microsoft Entra app registrations \"Breaking B ($ID)\"
+budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes")$(on "$AI" && printf '\nMicrosoft Foundry resource')"
+bb_row "Azure upgrades" "${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC" "for four hours; they restart the app"
+bb_part "Who"
+bb_row "Admins to add" "$(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")"
+bb_row "Users to add" "$(jq -r 'if length == 0 then "none" else map(.name) | join(", ") end' <<<"$USERS")" "deploy.sh adds access and never removes it; earlier Admins, Users and readers keep theirs"
+bb_row "Sign-in consent" "$([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted by this run")" "$([[ $CONSENT == true ]] || echo "nobody can sign in unless it was granted before, or until an administrator grants it")"
+bb_part "Security"
+bb_row "Defender" "$(on "$DEFENDER" && echo on || echo off)" "for the database$(on "$DEFENDER" && echo "; billed separately, see the Costs page")"
+bb_row "Audit logs" "$(on "$AUDIT_LOGS" && echo on || echo off)" "$(on "$AUDIT_LOGS" && echo "restarts the database server once")"
 if on "$AI"; then
-  printf 'AI models:      %s\n' "${AI_PLAN[@]}" >&2
-  [[ $LIMITS == '{}' ]] || bb_info "AI limits:      $LIMITS (first install only)"
+  bb_part "AI"
+  for entry in "${AI_PLAN[@]}"; do bb_row "${entry%%: *}" "${entry#*: }"; done
+  [[ $LIMITS == '{}' ]] || bb_row "AI limits" "$LIMITS" "first install only"
 fi
-bb_info ""
+bb_part "Cost"
 bb_info "Estimated cost: about \$$(cost "$SIZE") a month before AI usage and autoscaling (East US 2 prices; see the Costs page)."
 
 if ((WHAT_IF)); then
@@ -1090,6 +1117,7 @@ TAGS=(app=breaking-b "breaking-b-deployment=$ID")
 if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
   bb_step "5. Resource group"
   az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" "breaking-b-created-by=$ID" -o none
+  bb_done "Created the resource group $GROUP."
 fi
 
 # A new DNS zone or hostname (INF-02, TDN-02): the gateway's role on the
@@ -1168,5 +1196,6 @@ bb_cloud_shell_note "Then finish with the command above, from a terminal of your
 az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
   bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
+bb_done "The Azure resources are ready."
 
 after_deployment

@@ -66,6 +66,8 @@ For an unattended run, pass every answer and `--yes`:
 bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jane@example.com
 ```
 
+On a terminal the scripts print in color; set `NO_COLOR=1` for plain text. Files and pipes always get plain text.
+
 ### The certificate file
 
 `--certificate-file` takes one file that holds the certificate, its chain and the private key:
