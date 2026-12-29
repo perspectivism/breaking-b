@@ -40,6 +40,8 @@ export class AccountService {
   private readonly api = inject(Api);
   private readonly drafts = inject(Drafts);
   private readonly signInService = inject(SignIn);
+  /** When this page was opened or signed in on: a sign-out since then clears it. */
+  private since = Date.now();
   readonly state = signal<AccountState>({ kind: 'checking' });
   /** Who took an action, in words: "you" for this account, otherwise "another person"; the audit log keeps the ID. */
   who(id: string): string {
@@ -105,7 +107,12 @@ export class AccountService {
     });
     // Shown again from the back/forward cache: check before showing anything.
     view?.addEventListener('pageshow', (event) => {
-      if (event.persisted) {
+      if (!event.persisted) {
+        return;
+      }
+      if (signedOutAt() > this.since) {
+        this.signedOut();
+      } else {
         this.check();
       }
     });
@@ -123,7 +130,7 @@ export class AccountService {
   }
 
   check(): void {
-    if (signedOutAt() > 0 && signedInAt() < signedOutAt()) {
+    if (signedOutAt() > 0 && this.signedInAt() < signedOutAt()) {
       this.signedOut();
       return;
     }
@@ -147,8 +154,9 @@ export class AccountService {
   }
 
   signIn(): void {
+    this.since = Date.now();
     write(() => {
-      sessionStorage.setItem(signedInKey, String(Date.now()));
+      this.signInStore().setItem(signedInKey, String(this.since));
     });
     if (this.signInService.entra) {
       this.signInService.signIn().catch(() => {
@@ -203,13 +211,22 @@ export class AccountService {
     });
     this.state.set({ kind: 'signedOut' });
   }
-}
 
-function signedInAt(): number {
-  try {
-    return Number(sessionStorage.getItem(signedInKey) ?? 0) || 0;
-  } catch {
-    return 0;
+  /** The last sign-in that counts for this tab, or 0. */
+  private signedInAt(): number {
+    try {
+      return Number(this.signInStore().getItem(signedInKey) ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Development sign-in has one person, so signing in counts for every tab. With Entra each tab signs in for itself: another
+   * may still hold the account of whoever signed out.
+   */
+  private signInStore(): Storage {
+    return this.signInService.entra ? sessionStorage : localStorage;
   }
 }
 

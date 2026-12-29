@@ -1625,6 +1625,12 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(reopened.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
         await Expect(reopened.Locator(".line")).ToHaveCountAsync(0);
         await Expect(reopened.GetByText("Your claim was restored")).ToBeHiddenAsync();
+
+        // The one local person signed in again, so a tab opened from now on does not ask.
+        var next = await page.Context.NewPageAsync();
+        await next.GotoAsync("/");
+        await Expect(next.GetByRole(AriaRole.Heading, new() { Name = "Price a claim" })).ToBeVisibleAsync();
+        await Expect(next.Locator(".line")).ToHaveCountAsync(0);
     }
 
     [Theory]
