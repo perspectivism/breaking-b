@@ -38,16 +38,17 @@ case "$*" in
   "group show "*) cat "$FAKE/group.json" ;;
   "cognitiveservices account show "*) [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
     [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
-  "cognitiveservices account deployment list "*) jq -Rn '[inputs | {name: split(" ")[0]}]' "$FAKE/deployments" 2>/dev/null || echo '[]' ;;
+  "cognitiveservices account deployment list "*) [[ -s $FAKE/deployments ]] || { echo '[]'; exit; }
+    jq -Rn '[inputs | split(" ") | {name: .[0], sku: {name: "DataZoneStandard", capacity: ((.[2] // "0") | tonumber)}}]' "$FAKE/deployments" ;;
   "cognitiveservices account deployment show "*)
     args="$*"; name=${args##*--deployment-name }; name=${name%% *}
     [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
     grep -q "^$name " "$FAKE/deployments" 2>/dev/null || exit 3
-    if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name //p" "$FAKE/deployments"
+    if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name \([^ ]*\).*/\1/p" "$FAKE/deployments"
     else jq -n --arg n "$name" --arg at "$(cat "$FAKE/created-at")" '{name: $n} + (if $at == "" then {} else {systemData: {createdAt: $at}} end)'; fi ;;
   "cognitiveservices account deployment create "*)
     args="$*"; name=${args##*--deployment-name }; name=${name%% *}; model=${args##*--model-name }; model=${model%% *}
-    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || echo "$name $model" >>"$FAKE/deployments" ;;
+    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || echo "$name $model ${args##*--sku-capacity }" >>"$FAKE/deployments" ;;
   "cognitiveservices account deployment delete "*) [[ ! -f $FAKE/delete-fails ]] || exit 1
     args="$*"; name=${args##*--deployment-name }; sed -i "/^${name%% *} /d" "$FAKE/deployments" ;;
   "cognitiveservices model list "* | "cognitiveservices account list-models "*) cat "$FAKE/models.json" ;;
@@ -170,6 +171,50 @@ world
 jq '.[0].currentValue = .[0].limit' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
 name="no quota at all is said without the advice to lower the capacity, which cannot help"
 if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "your subscription has none left of its DataZoneStandard quota there.* Choose another --sku or --explanations-model that it has quota for, choose another --location, or request more" "$FAKE/out"; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+# capacity ROLE-MODEL: what the last run asked for.
+capacity() { sed -n "s/^cognitiveservices account deployment create .*--deployment-name $1 .*--sku-capacity //p" "$FAKE/az.log" | tail -1; }
+
+world
+jq 'map(.limit = 1000)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
+name="search by meaning gets up to 500 thousand tokens a minute, the other roles what --capacity says"
+if run --runtime-object-id "$RUNTIME" --capacity 60 && [[ $(capacity embeddings-text-embedding-3-small) == 500 &&
+  $(capacity explanations-gpt-6-luna) == 60 && $(capacity proposals-gpt-6-sol) == 60 ]]; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+name="--embeddings-capacity is used as given, and too much of it is refused with that option's name"
+if run --runtime-object-id "$RUNTIME" --embeddings-capacity 40 && [[ $(capacity embeddings-text-embedding-3-small) == 40 ]] &&
+  world && ! run --runtime-object-id "$RUNTIME" --embeddings-capacity 101 && [[ $(created) == 0 ]] &&
+  grep -q "needs 101 thousand .* Lower --embeddings-capacity" "$FAKE/out"; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+name="two roles on one model share its quota, and too little for both stops the run before anything is created"
+if ! run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna --capacity 60 && [[ $(created) == 0 ]] &&
+  grep -q "proposals: gpt-6-luna needs 60 thousand .* only 40 thousand left" "$FAKE/out"; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+cp "$FAKE/check-1" "$FAKE/check-2"
+name="a rerun reuses the quota its own deployments hold, also when they took all of it"
+if run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna --capacity 50 &&
+  jq 'map(if .name.value | endswith("gpt-6-sol") then . else .currentValue = 100 end)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
+  run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna --capacity 50 &&
+  [[ $(capacity proposals-gpt-6-luna) == 50 && $(capacity embeddings-text-embedding-3-small) == 100 ]]; then
   pass "$name"
 else
   fail "$name"

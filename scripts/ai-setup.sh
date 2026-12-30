@@ -28,7 +28,10 @@
 #   --sku NAME                 AI_SKU, the deployment type
 #                              (default DataZoneStandard)
 #   --capacity N               AI_CAPACITY, thousands of tokens per minute
-#                              for each deployment (default 30)
+#                              for each deployment (default 30); search by
+#                              meaning gets more when your quota has it
+#   --embeddings-capacity N    AI_EMBEDDINGS_CAPACITY, the same for search by
+#                              meaning only (default up to 500)
 #   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: deploy this model for the
 #                              role (explanations, embeddings, proposals)
 #   --<role>-deployment NAME   AI_DEPLOYMENT_<ROLE>: use your existing
@@ -99,6 +102,7 @@ while (($#)); do
     --runtime-type) bb_flag AI_RUNTIME_TYPE "${2:?}"; shift ;;
     --sku) bb_flag AI_SKU "${2:?}"; shift ;;
     --capacity) bb_flag AI_CAPACITY "${2:?}"; shift ;;
+    --embeddings-capacity) bb_flag AI_EMBEDDINGS_CAPACITY "${2:?}"; shift ;;
     --explanations-model | --embeddings-model | --proposals-model)
       role=${1#--}; role=${role%-model}; bb_flag "AI_MODEL_$(tr '[:lower:]' '[:upper:]' <<<"$role")" "${2:?}"; shift ;;
     --explanations-deployment | --embeddings-deployment | --proposals-deployment)
@@ -447,7 +451,8 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
   bb_die "The runtime identity must not be the account running this script: it would give the instance all of this account's access (AI-10)."
 SKU=$(bb_value AI_SKU DataZoneStandard "Deployment type")
 CAPACITY=$(bb_value AI_CAPACITY 30 "Capacity for each deployment, in thousands of tokens per minute")
-[[ $CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
+SEARCH_CAPACITY=$(bb_optional AI_EMBEDDINGS_CAPACITY)
+[[ $CAPACITY =~ ^[1-9][0-9]*$ && ${SEARCH_CAPACITY:-1} =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
 
 GROUP_EXISTS=$(az group exists -n "$GROUP")
 
@@ -477,6 +482,14 @@ USAGE_JSON=$(az cognitiveservices usage list -l "$LOCATION" -o json)
 # deploy, checked against the region's models and quota first (AI-11,
 # DEP-04).
 PLAN=()
+# What earlier runs deployed already holds its quota, and a rerun reuses it.
+HELD_JSON='[]'
+if [[ -n $ACCOUNT_JSON ]]; then
+  HELD_JSON=$(bb_az_read cognitiveservices account deployment list -g "$GROUP" -n "$RESOURCE") ||
+    bb_die "Could not look up the deployments on $RESOURCE. Nothing was changed."
+fi
+# The quota each model's earlier roles take in this run: two roles can share it.
+declare -A TAKEN=()
 ROLES=()
 while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
 for role in "${ROLES[@]}"; do
@@ -509,9 +522,23 @@ Needs: $(bb_model_default "$role" needs)")
   [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
   free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
   [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
+  held=$(jq -r --arg n "$role-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"${HELD_JSON:-[]}")
+  free=$((free + held - ${TAKEN[$model]:-0}))
+  capacity=$CAPACITY flag=""
+  if [[ $role == embeddings ]]; then
+    # Search by meaning reads every description and document once, so it gets
+    # what is free, up to 500; quota is a limit, not a cost.
+    capacity=$((free < 500 ? free : 500))
+    ((capacity > CAPACITY)) || capacity=$CAPACITY
+    if [[ -n $SEARCH_CAPACITY ]]; then
+      capacity=$SEARCH_CAPACITY
+      ((free <= 0)) || flag=embeddings-
+    fi
+  fi
   # An existing resource stays in its region.
-  ((free >= CAPACITY)) ||
-    bb_quota_short "$role" "$wanted" "$CAPACITY" "$LOCATION" "$free" "$SKU" "" "$([[ -z $ACCOUNT_JSON ]] || echo fixed)"
+  ((free >= capacity)) ||
+    bb_quota_short "$role" "$wanted" "$capacity" "$LOCATION" "$free" "$SKU" "$flag" "$([[ -z $ACCOUNT_JSON ]] || echo fixed)"
+  TAKEN[$model]=$((${TAKEN[$model]:-0} + capacity - held))
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
   # Lifecycle, as the Models API names it: Deprecated, or a past
@@ -550,10 +577,10 @@ Needs: $(bb_model_default "$role" needs)")
     billing="see the model card in the Foundry portal: sold by Azure, or a partner model through Azure Marketplace"
   fi
   printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
-  printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format"
+  printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format|$capacity"
   printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
   PLAN+=("$role|Deploy $model as $role-$model|Version $version, $format, $SKU
-$CAPACITY thousand tokens per minute
+$capacity thousand tokens per minute
 Status: $status
 Billing: $billing
 Needs: $(bb_model_default "$role" needs)$notice")
@@ -618,10 +645,10 @@ for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
   spec_var="MODEL_$ROLE_KEY"
   [[ -n ${!spec_var:-} ]] || continue
-  IFS='|' read -r model version format <<<"${!spec_var}"
+  IFS='|' read -r model version format capacity <<<"${!spec_var}"
   deployment_var="DEPLOYMENT_$ROLE_KEY"
   BB_WAITING="Deploying $model" az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
-    --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$CAPACITY" >/dev/null
+    --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$capacity" >/dev/null
   now=$(deployment_created "$SUBSCRIPTION" "$GROUP" "$RESOURCE" "${!deployment_var}") || now=unknown
   [[ ${now:-unknown} != unknown ]] ||
     bb_warn "Azure did not say when ${!deployment_var} was created, so --remove will keep it; delete it in the Foundry portal when you no longer need it."
