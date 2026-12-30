@@ -308,7 +308,8 @@ remove_all() {
     fi
   fi
 
-  local key
+  local key runtime
+  runtime=$(bb_config_get "$ENV_FILE" BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID)
   for key in "${FOUNDRY_KEYS[@]}"; do
     bb_config_unset "$ENV_FILE" "$key"
   done
@@ -332,10 +333,14 @@ remove_all() {
       bb_spin "Restarting Breaking B without AI" compose up -d "${restart[@]}" >/dev/null || failed=1
     fi
   fi
-  if ((failed)); then
-    bb_die "Partly removed: see the warnings above."
+  ((failed)) || bb_done "Removed. AI is not connected on this instance."
+  # Someone else made the account, and ending its sessions takes an Entra
+  # role this script does not ask for, so it only says so (ADR 0029).
+  if [[ -n $runtime ]]; then
+    bb_info ""
+    bb_info "The account Breaking B used still exists. If you made it only for this, delete it in the Microsoft Entra admin center. If you keep it and think someone copied its sign-in, choose Revoke sessions there."
   fi
-  bb_done "Removed. AI is not connected on this instance."
+  ((!failed)) || bb_die "Partly removed: see the warnings above."
 }
 
 if ((REMOVE)); then

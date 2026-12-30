@@ -345,6 +345,7 @@ if run --remove &&
   grep -q " ai sign-out$" "$FAKE/docker.log" &&
   [[ $(grep -n " rm --stop --force app credentials ingest$" "$FAKE/docker.log" | cut -d: -f1) -lt $(grep -n "^volume rm --force breaking-b_foundry-sign-in$" "$FAKE/docker.log" | cut -d: -f1) ]] &&
   [[ $(grep -n "^volume rm " "$FAKE/docker.log" | cut -d: -f1) -lt $(grep -n " --env-file $ENV up -d app ingest$" "$FAKE/docker.log" | cut -d: -f1) ]] &&
+  grep -q "The account Breaking B used still exists" "$FAKE/out" &&
   ! grep -q "BREAKINGB_FOUNDRY_" "$ENV" && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"; then
   pass "--remove deletes what earlier runs created in the subscription they were created in, removes every container using the sign-in volume before the volume, and restarts what was running (DS-18)"
 else
