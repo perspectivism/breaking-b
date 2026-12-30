@@ -1797,7 +1797,11 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
             await page.Locator("#price").ClickAsync();
 
-            await Expect(page.Locator("app-claim-totals")).ToContainTextAsync("Answer “Which one applies?” below to see what each pays.");
+            // Who pays is a range like the total, never a dash that only an answer would fill.
+            var card = page.Locator("app-claim-totals");
+            await Expect(card.Locator(".answer")).ToHaveTextAsync("Answer “Which one applies?” below to narrow it.");
+            await Expect(card.Locator("dd")).ToHaveTextAsync([new Regex(@"^\$\d.* to \$"), new Regex(@"^\$\d.* to \$"), new Regex(@"^\$\d.* to \$")]);
+            await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("Unavailable");
             await Expect(page.Locator("app-claim-totals")).Not.ToContainTextAsync("The reason is below.");
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("How much of the deductible is left for this line depends on whether the clinician is a qualifying Alternative Payment Model participant.");
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");

@@ -131,6 +131,25 @@ public sealed record EstimateBody
     public IReadOnlyList<StepBody>? Trace { get; init; }
 
     public required IReadOnlyList<CheckBody> Checks { get; init; }
+
+    [Description("Where medicarePayment and patientResponsibility are unavailable only because an earlier line's open setting or qpStatus decides how much of the deductible is left (deductible_not_the_same): what they are for each answer. Empty otherwise.")]
+    public IReadOnlyList<AnsweredShareBody> IfAnswered { get; init; } = [];
+}
+
+public sealed record AnsweredShareBody
+{
+    [Description("The setting this is for; null when the setting does not matter.")]
+    public string? Setting { get; init; }
+
+    [Description("qp or notQp; null when that does not matter.")]
+    public string? QpStatus { get; init; }
+
+    public required AmountBody MedicarePayment { get; init; }
+
+    [Description("The reduction already taken from medicarePayment.")]
+    public required AmountBody Sequestration { get; init; }
+
+    public required AmountBody PatientResponsibility { get; init; }
 }
 
 public sealed record AmountBody

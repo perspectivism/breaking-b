@@ -14,7 +14,7 @@ import { AccountService } from '../core/account';
 import { Status } from '../shared/status';
 import { WorkingCard } from '../shared/working-card';
 import { WorksheetStore } from '../worksheet/worksheet-store';
-import { amountKinds, amountName, dollars, fillsText } from './view';
+import { amountKinds, amountName, dollars, fillsText, lineNames, listing } from './view';
 
 /** The general questions anyone can ask, also about results from an upload (AI-01, BULK-08). */
 export const predefinedQuestions: readonly { readonly id: string; readonly text: string }[] = [
@@ -31,10 +31,10 @@ export const suggestedQuestions: readonly string[] = [
   'What changed since last year?',
 ];
 
-/** Suggested first for a line that could not be priced, or one with an amount missing (AI-01, ADR 0045). */
-export const unpricedQuestions: readonly string[] = [
-  "Why couldn't this be priced?",
-  'What would it take to price it?',
+/** Suggested first for lines that could not be priced, or with an amount missing (AI-01, ADR 0045). */
+export const unpricedQuestions = (what: string): readonly string[] => [
+  `Why couldn't ${what} be priced?`,
+  `What would it take to price ${what === 'this' ? 'it' : what === 'these lines' ? 'them' : what}?`,
 ];
 export const partialQuestions: readonly string[] = ['Why is an amount missing?'];
 
@@ -45,9 +45,9 @@ const patience = 8_000;
 const noticeable = 500;
 
 /**
- * **Ask about this price** (AI-01, RES-03): a question about one line of the result shown, answered from its calculation
- * trace, its reasons, labels and checks, and CMS documents, each fact with its citations and interpretation labeled.
- * It is offered for a line that could not be priced too, to say why (ADR 0045). A result priced from an upload
+ * **Ask about this price** (AI-01, RES-03): a question about any or all lines of the result shown, answered from their
+ * calculation traces, reasons, labels and checks, and CMS documents, each fact with its citations and interpretation
+ * labeled. It is offered for a line that could not be priced too, to say why (ADR 0045). A result priced from an upload
  * gets the general questions only (BULK-08, WS-05). A changed price the answer needed comes from the engine, with
  * its own amounts, and a code it needed from Breaking B's own search, to add to the claim. The general questions have
  * written answers, without AI. While it works, the answer's card is open, with light moving along its edge.
@@ -78,18 +78,10 @@ const noticeable = 500;
             </li>
           }
         </ul>
-        @if (lineIds().length > 1) {
-          <div class="field">
-            <label for="ask-line">Line</label>
-            <select id="ask-line" (change)="line.set($any($event.target).value)">
-              @for (id of lineIds(); track id) {
-                <option [value]="id" [selected]="id === chosenLine()">Line {{ id }}</option>
-              }
-            </select>
-          </div>
-        }
         <div class="field">
-          <label for="ask-question">Ask a question</label>
+          <label for="ask-question"
+            >Ask a question{{ lineIds().length > 1 ? ' about the claim or any line' : '' }}</label
+          >
           <textarea
             id="ask-question"
             rows="2"
@@ -195,10 +187,16 @@ const noticeable = 500;
             }
             @if (a.priceAgain; as w) {
               <div class="again">
-                <h4>Priced again for this answer: line {{ w.line }}, {{ changed(w.changes) }}</h4>
+                <h4>
+                  Priced again for this answer: {{ lineNames(changedLines(w)) }},
+                  {{ changed(w.changes) }}
+                </h4>
                 <p class="hint">Calculated by Breaking B, not by AI.</p>
                 @if (w.result; as r) {
-                  @for (l of linesOf(r, w.line); track l.id) {
+                  @for (l of linesOf(r, changedLines(w)); track l.id) {
+                    @if (changedLines(w).length > 1) {
+                      <h5>Line {{ l.id }}: {{ l.input.code }}</h5>
+                    }
                     @for (e of l.estimates; track e.paymentSystem) {
                       <dl>
                         @for (kind of shownKinds(e); track kind[0]) {
@@ -232,12 +230,11 @@ const noticeable = 500;
           </div>
         </div>
       }
-      @if ((answer() || problem()) && lineLookup(); as l) {
+      @if ((answer() || problem()) && missing(); as text) {
         <p class="hint">
-          Breaking B is missing the {{ fills(l.fields ?? []) }} for line {{ l.line }}, so an answer
-          may need a web lookup.
-          <button type="button" class="link" (click)="lookup.emit([l])">
-            Look up the {{ fills(l.fields ?? []) }} on the web · Paid lookup
+          Breaking B is missing {{ text }}, so an answer may need a web lookup.
+          <button type="button" class="link" (click)="lookup.emit(lookups())">
+            Look it up on the web · Paid lookup
           </button>
         </p>
       }
@@ -269,20 +266,25 @@ export class AskBox {
   private readonly written = new Map<string, Schemas['AnswerResponse']>();
   protected readonly predefined = predefinedQuestions;
   protected readonly suggested = computed(() => {
-    const line = this.chosenLine();
-    return line !== null && this.unpricedLines().includes(line)
-      ? unpricedQuestions
-      : line !== null && this.partialLines().includes(line)
-        ? [...partialQuestions, ...suggestedQuestions]
-        : suggestedQuestions;
+    const [all, unpriced] = [this.lineIds(), this.unpricedLines()];
+    if (unpriced.length === all.length && all.length > 0) {
+      return unpricedQuestions(all.length === 1 ? 'this' : 'these lines');
+    }
+    return [
+      ...(unpriced.length > 0 ? unpricedQuestions(lineNames(unpriced).toLowerCase()) : []),
+      ...(this.partialLines().length > 0 ? partialQuestions : []),
+      ...suggestedQuestions,
+    ];
   });
-  protected readonly line = signal<string | null>(null);
-  protected readonly chosenLine = computed(() => this.line() ?? this.lineIds().at(0) ?? null);
-  /** What a web lookup could fill on the asked line; never for upload-marked estimates (BULK-08). */
-  protected readonly lineLookup = computed(() =>
-    this.uploadMarked() ? null : (this.lookups().find((l) => l.line === this.chosenLine()) ?? null),
+  /** What a web lookup could fill, by line; empty for upload-marked estimates (BULK-08). */
+  protected readonly missing = computed(() =>
+    this.uploadMarked()
+      ? ''
+      : listing(
+          this.lookups().map((l) => `the ${fillsText(l.fields ?? [])} for line ${l.line ?? ''}`),
+        ),
   );
-  protected readonly fills = fillsText;
+  protected readonly lineNames = (ids: readonly string[]) => lineNames(ids).toLowerCase();
   protected readonly question = signal('');
   /** The question being answered, and what is happening. */
   protected readonly busy = signal<{
@@ -344,7 +346,6 @@ export class AskBox {
       question,
       request: this.request(),
       bundleId: this.bundleId(),
-      line: this.chosenLine(),
     });
   }
 
@@ -413,9 +414,16 @@ export class AskBox {
     return this.sources().findIndex((c) => c.id === id) + 1;
   }
 
-  /** The asked line of a claim priced again. */
-  protected linesOf(r: Schemas['PriceResponse'], line: string): Schemas['LineBodyResult'][] {
-    return r.lines.filter((l) => l.id === line);
+  /** The lines priced again, and what they came to. */
+  protected changedLines(w: Schemas['WhatIfBody']): readonly string[] {
+    return w.lines?.length ? w.lines : [w.line];
+  }
+
+  protected linesOf(
+    r: Schemas['PriceResponse'],
+    lines: readonly string[],
+  ): Schemas['LineBodyResult'][] {
+    return r.lines.filter((l) => lines.includes(l.id));
   }
 
   /** The available amounts of an estimate priced again, by name, in the usual order. */

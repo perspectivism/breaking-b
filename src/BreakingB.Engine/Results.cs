@@ -111,7 +111,19 @@ public sealed record LineEstimate
     public required IReadOnlyList<TraceStep> Trace { get; init; }
 
     public required IReadOnlyList<CheckResult> Checks { get; init; }
+
+    /// <summary>
+    /// What Medicare and the patient pay for each answer still open, where it decides how much of the deductible earlier
+    /// lines leave to this one (ADJ-07); empty otherwise.
+    /// </summary>
+    public IReadOnlyList<AnsweredShare> Answers { get; init; } = [];
 }
+
+/// <summary>Who pays what of a line once an open answer is given (ADJ-07).</summary>
+/// <param name="Setting">Where the patient was seen; null when that does not matter.</param>
+/// <param name="Qualifying">Whether the clinician is a qualifying APM participant; null when that does not matter.</param>
+/// <param name="Sequestration">The reduction already taken from Medicare's payment.</param>
+public sealed record AnsweredShare(string? Setting, bool? Qualifying, Amount MedicarePayment, Amount Sequestration, Amount PatientResponsibility);
 
 public enum AmountKind
 {

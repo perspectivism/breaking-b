@@ -17,6 +17,7 @@ public sealed class CodeExplanationTests : IAsyncLifetime
 {
     private const string Path = "/api/v1/codes/explain";
     private static readonly object Cane = new { code = "E0100", date = "2026-05-01" };
+    private static readonly string[] UsedPages = ["N1", "N9"];
 
     private readonly FoundryApiFactory _api = new();
     private HttpClient _client = null!;
@@ -136,6 +137,50 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         Assert.Equal(first.GetProperty("text").GetString(), second.GetProperty("text").GetString());
         Assert.Single(Foundry.Requests);
         Assert.Contains("Synthetic cane, any material", Foundry.Requests[0].Body, StringComparison.Ordinal);
+    }
+
+    // A clipped description can leave out what is treated, so the web is read for the code: any publisher's pages, CMS's first.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "AI-07")]
+    [Trait("Req", "AI-14")]
+    public async Task A_clipped_description_is_explained_with_web_pages_about_the_code_once()
+    {
+        const string Official = "https://www.cms.gov/synthetic/canes", Medical = "https://medical.example.com/canes", Other = "https://other.example.com/x";
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = NULL WHERE code = 'E0100'");
+        Foundry.Answer(new { text = "A walking stick, by its short name.", pages = Array.Empty<string>() });
+
+        // Web lookup off: the description and what the model knows.
+        var alone = await (await _client.Post(Path, Cane)).JsonAsync();
+        Assert.Empty(alone.GetProperty("pages").EnumerateArray());
+        Assert.Single(Foundry.Requests);
+
+        // On: the explanation is written again, from the pages found, and kept.
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
+        _api.Web.Page(Official, "Synthetic: E0100 is a cane with a rubber tip.").Page(Medical, "Synthetic: E0100 helps a person who limps.").Page(Other, "Nothing about it.");
+        Foundry.Searched([Other, Medical, Official]);
+        Foundry.Answer(new { text = "A walking stick with a rubber tip.", pages = UsedPages });
+
+        var read = await (await _client.Post(Path, Cane)).JsonAsync();
+        var again = await (await _client.Post(Path, Cane)).JsonAsync();
+
+        Assert.Equal("A walking stick with a rubber tip.", read.GetProperty("text").GetString());
+        Assert.Equal(Official, Assert.Single(read.GetProperty("pages").EnumerateArray()).GetProperty("url").GetString());
+        Assert.Equal((true, read.GetProperty("pages").GetRawText()), (again.GetProperty("cached").GetBoolean(), again.GetProperty("pages").GetRawText()));
+        Assert.Equal(1, await CachedAsync());
+
+        // Only the code and its description were searched for, and only passages that name the code were sent.
+        Assert.Equal(3, Foundry.Requests.Count);
+        Assert.Contains("Synthetic cane", Foundry.Requests[1].Body, StringComparison.Ordinal);
+        Assert.Contains("rubber tip", Foundry.Requests[2].Body, StringComparison.Ordinal);
+        Assert.Contains("person who limps", Foundry.Requests[2].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing about it", Foundry.Requests[2].Body, StringComparison.Ordinal);
+
+        // A code with its full description needs no search.
+        Foundry.Answer(new { text = "A folding walker.", pages = Array.Empty<string>() });
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post(Path, new { code = "E0135", date = "2026-05-01" })).StatusCode);
+        Assert.Equal(4, Foundry.Requests.Count);
     }
 
     [Theory]

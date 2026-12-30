@@ -103,6 +103,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             Bonuses = Bonuses(draft),
             Trace = draft.Trace.Steps,
             Checks = checks,
+            Answers = draft.Answers,
         };
     }
 

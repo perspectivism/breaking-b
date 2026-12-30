@@ -486,7 +486,7 @@ public sealed class WebFindingsTests
         var data = new Questions.Data();
         data.AddResult(
             new PricingOutcome([], new UnpricedBody { Reason = "synthetic", Detail = "80.00 × 1.02 = 81.60, a rise of 0.02", AvailablePricingDates = [], Amounts = new Dictionary<string, string?>(), NextSteps = [] }, null),
-            null);
+            new HashSet<string>());
         data.AddPassages([new Passage(Guid.NewGuid(), 1, "Synthetic manual", null, null, 1, 1, "https://www.example.org/manual", "The share is 0.85 of the fee.", false)]);
 
         Assert.Equal(known, data.AmountsKnown(sentence, [cited]));

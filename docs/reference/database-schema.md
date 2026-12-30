@@ -2200,6 +2200,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `text` | text | yes |  |
 | `created_at` | timestamp with time zone | yes |  |
 | `upload_id` | uuid |  |  |
+| `pages` | jsonb |  |  |
 
 - `UNIQUE NULLS NOT DISTINCT (code, description_sha256, release_id, upload_id, prompt_version)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id) ON DELETE CASCADE`

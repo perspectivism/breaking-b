@@ -436,11 +436,12 @@ static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, Ca
     var search = new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate);
     var finder = new BreakingB.Ai.CodeFinder(database, gate, search, clock);
     var lookup = new BreakingB.Ai.WebLookup(database, gate, pages, pricing, new LocationService(snapshots), finder, clock);
+    var web = new BreakingB.Ai.WebAnswers(database, gate, pages, clock);
     var evaluations = new BreakingB.Ai.Evaluations(
         database,
         foundry,
-        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate, clock), pricing, lookup, new BreakingB.Ai.WebAnswers(database, gate, pages, clock), finder, database, clock),
-        new BreakingB.Ai.CodeExplanations(database, gate, foundry, clock),
+        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate, clock), pricing, lookup, web, finder, database, clock),
+        new BreakingB.Ai.CodeExplanations(database, gate, foundry, web, clock),
         new BreakingB.Ai.MappingProposals(gate),
         search,
         lookup,

@@ -384,6 +384,67 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Contains("W1", Assert.Single(Responses), StringComparison.Ordinal);
     }
 
+    // The data parts are text in the request, so their own JSON is escaped in it.
+    private string Unescaped() => Foundry.LastSent().Input.Replace("\\u0022", "\"", StringComparison.Ordinal);
+
+    // Nobody says which line a question is about: every line is sent, and the search for a code knows them all.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_question_covers_every_line_of_the_claim()
+    {
+        object second = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-06-01", location = new { zip = Zip } };
+        object walker = new { id = "3", code = "E0135", modifiers = NewEquipment, dateOfService = "2026-06-01", location = new { zip = Zip } };
+        Foundry.Answer(new { answer = new[] { Sentence("Line 3 is a walker.", "fact", "L3") }, noSource = false, priceAgain = (object?)null });
+
+        await _client.Post(Path, new { question = "What is assumed?", request = new { lines = new[] { CaneLine, second, walker } } });
+
+        var sent = Unescaped();
+        foreach (var line in new[] { "1", "2" })
+        {
+            Assert.Matches($"\"line\":\"{line}\",\"paymentSystem\":\"dmepos\",\"setting\":null,\"rule\"", sent);
+        }
+
+        Assert.DoesNotContain("amountsOnly", sent, StringComparison.Ordinal);
+        Assert.Contains("E0135", Assert.Single(Foundry.Finder), StringComparison.Ordinal);
+        Assert.Contains(Cane, Foundry.Finder[0], StringComparison.Ordinal);
+    }
+
+    // A claim too large to send whole is not refused: the line the question names goes with its steps, and every line with its amounts.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Of_a_large_claim_the_line_named_goes_first_and_the_rest_with_their_amounts()
+    {
+        var lines = Enumerable.Range(1, 40).Select(n => new { id = $"{n}", code = Cane, modifiers = NewEquipment, dateOfService = $"2026-05-{(n % 28) + 1:00}", location = new { zip = Zip } }).ToArray();
+        Foundry.Answer(new { answer = new[] { Sentence("Line 40 is a cane.", "fact", "L40") }, noSource = false, priceAgain = (object?)null });
+
+        var response = await _client.Post(Path, new { question = "Why is line 40 priced this way?", request = new { lines } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sent = Unescaped();
+        Assert.Contains("amountsOnly", sent, StringComparison.Ordinal);
+        Assert.Matches("\"line\":\"40\",\"paymentSystem\":\"dmepos\",\"setting\":null,\"rule\"", sent);
+        Assert.Matches("\"line\":\"39\",\"what\":\"dmepos, amounts\",\"text\":\"Medicare allows [$][0-9.]+, Medicare pays [$][0-9.]+, the patient pays [$]", sent);
+        Assert.DoesNotMatch("\"line\":\"39\",\"paymentSystem\":\"dmepos\",\"setting\":null,\"rule\"", sent);
+        Assert.InRange(sent.Length, 1, 2 * Questions.LongestTrace);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task Last_year_prices_every_line_a_year_earlier_whatever_its_date()
+    {
+        object first = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2027-05-01", location = new { zip = Zip } };
+        object second = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2027-06-15", location = new { zip = Zip } };
+        Foundry.Answer(new { answer = new[] { Sentence("The step before rounds the same way.", "fact", "W1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What changed since last year?", request = new { lines = new[] { first, second } } })).JsonAsync();
+
+        var again = answer.GetProperty("priceAgain");
+        Assert.Equal(["1", "2"], again.GetProperty("lines").EnumerateArray().Select(l => l.GetString()));
+        Assert.Equal(["2026-05-01", "2026-06-15"], again.GetProperty("result").GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("input").GetProperty("dateOfService").GetString()));
+        Assert.Contains("priced again, dmepos, amounts", Responses.Last(), StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "AI-01")]
     public async Task A_year_that_cannot_be_priced_is_said_with_the_engines_reason()

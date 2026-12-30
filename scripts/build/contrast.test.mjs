@@ -58,6 +58,8 @@ const pairs = [
   ["color-on-accent", "color-accent-pressed", 4.5],
   ["color-text", "color-pressed", 4.5],
   ["color-accent", "color-pressed", 3],
+  ["color-on-panel-answer", "color-panel", 4.5],
+  ["color-on-panel-answer", "color-panel-deep", 4.5],
   ...grounds.map((back) => ["color-control", back, 3]),
 ];
 

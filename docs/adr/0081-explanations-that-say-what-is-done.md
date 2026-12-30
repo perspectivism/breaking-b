@@ -28,6 +28,7 @@ The medical wording is not checked against a source, which the label says. It ne
 
 ## Related
 
+- [ADR 0082: explanations read web pages where the description is clipped](0082-explanations-read-the-web.md)
 - [AI features](../ai-features.md#plain-language-explanations)
 - [Spec 2 AI-14](../../specs/02-application/spec.md#14-ai-with-microsoft-foundry)
 - [ADR 0068: CMS's descriptions of CPT codes](0068-cms-cpt-descriptions.md)

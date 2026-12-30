@@ -93,7 +93,7 @@ export const todoText = (todo: readonly string[]): string => named(todo).join(' 
                   [ngTemplateOutletContext]="{ $implicit: c.allowed }"
                 />
               </span>
-              <span class="caption more">{{
+              <span class="caption more" [class.answer]="c.choice">{{
                 c.choice ? 'Answer “Which one applies?” below to narrow it.' : totalMeans(c)
               }}</span>
             </p>

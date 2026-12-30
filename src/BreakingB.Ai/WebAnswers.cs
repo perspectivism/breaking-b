@@ -13,9 +13,10 @@ internal sealed record WebPassage(string Title, Uri Url, DateTimeOffset Retrieve
 }
 
 /// <summary>
-/// Looks for the answer to a question on the web when nothing Breaking B holds answers it (AI-01), while web lookup is on
-/// (AI-04). Only the question is sent. Candidates come only from the search reply's metadata (AI-07), and only pages of
-/// CMS, Medicare.gov and Medicare contractors are fetched, with the SEC-06 protections; their words are sent back to the
+/// Reads the web for an explanation of a code whose description is clipped (AI-14), and for the answer to a question when nothing Breaking B holds answers it (AI-01), while web lookup is on
+/// (AI-04). Only the question, or the code and its description, is sent. Candidates come only from the search reply's
+/// metadata (AI-07), and for a question only pages of CMS, Medicare.gov and Medicare contractors are fetched, all with the
+/// SEC-06 protections; their words are sent back to the
 /// model as data and are never stored.
 /// </summary>
 public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher fetcher, TimeProvider clock)
@@ -36,11 +37,39 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
         answer itself is not used.
         """;
 
+    public const string CodePromptVersion = "code-search-1";
+
+    private const string CodeInstructions =
+        """
+        Search the web for pages that say what the billing code in the user message is for: its full description, and what
+        the service or item is. The description given is clipped. Prefer pages of the Centers for Medicare & Medicaid
+        Services (CMS), Medicare contractors and medical publishers. Answer in one short sentence; the answer itself is not
+        used.
+        """;
+
+    /// <summary>
+    /// The passages of pages that name a code, for its explanation (AI-14, ADR 0082): any publisher's, since they say what
+    /// a service is and not what Medicare pays, those of CMS and Medicare contractors first. Only the code and its loaded
+    /// description are sent.
+    /// </summary>
+    internal async Task<(IReadOnlyList<WebPassage> Passages, Unavailable? Problem)> ForCodeAsync(string feature, string code, string description, CancellationToken cancellationToken)
+    {
+        var request = new AiPart("code", JsonSerializer.Serialize(new { code, description }, JsonSerializerOptions.Web));
+        return await FindAsync(feature, CodePromptVersion, CodeInstructions, request, new Wanted(LookupFields.Description, code, null, Today),
+            CodeShape.IsLevelOne(code), servesLevelOne: true, pages => pages.OrderByDescending(Official), cancellationToken);
+    }
+
     /// <summary>Why the web cannot be searched now, or null.</summary>
     public Task<Unavailable?> AvailableAsync(CancellationToken cancellationToken) => gate.LookupAvailableAsync(cancellationToken);
 
     /// <summary>The passages found, or why the search did not run. A passage that may hold Level I content is found only where it may be shown and sent.</summary>
-    internal async Task<(IReadOnlyList<WebPassage> Passages, Unavailable? Problem)> FindAsync(string question, bool levelOne, bool servesLevelOne, CancellationToken cancellationToken)
+    internal Task<(IReadOnlyList<WebPassage> Passages, Unavailable? Problem)> FindAsync(string question, bool levelOne, bool servesLevelOne, CancellationToken cancellationToken) =>
+        FindAsync(Questions.Feature, PromptVersion, Instructions, new AiPart("question", JsonSerializer.Serialize(new { question }, JsonSerializerOptions.Web)),
+            new Wanted(LookupFields.Code, null, question, Today), levelOne, servesLevelOne, pages => pages.Where(Official), cancellationToken);
+
+    /// <param name="choose">The pages worth reading, the best first: of what the search found, and again of where they led.</param>
+    private async Task<(IReadOnlyList<WebPassage> Passages, Unavailable? Problem)> FindAsync(
+        string feature, string promptVersion, string instructions, AiPart request, Wanted wanted, bool levelOne, bool servesLevelOne, Func<IEnumerable<Uri>, IEnumerable<Uri>> choose, CancellationToken cancellationToken)
     {
         AiSettings settings;
         bool mayQuoteLevelOne, mayQuoteDental;
@@ -52,7 +81,7 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
         }
 
         var search = await gate.SearchAsync(
-            new WebSearchRequest(Questions.Feature, PromptVersion, Instructions, [new AiPart("question", JsonSerializer.Serialize(new { question }, JsonSerializerOptions.Web))], Guid.CreateVersion7())
+            new WebSearchRequest(feature, promptVersion, instructions, [request], Guid.CreateVersion7())
             {
                 LevelOne = levelOne,
                 BatchRequests = settings.BatchRequests,
@@ -65,9 +94,8 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
         }
 
         // At once, since the person waits: a page that cannot be read is left out.
-        var pages = await Task.WhenAll(search.Reply!.Pages.Where(Official).Take(MostPages).Select(p => TryFetchAsync(p, cancellationToken)));
-        var wanted = new Wanted(LookupFields.Code, null, question, Today);
-        return ([.. pages.OfType<FetchedPage>().Where(p => Official(p.Address))
+        var pages = await Task.WhenAll(choose(search.Reply!.Pages).Take(MostPages).Select(p => TryFetchAsync(p, cancellationToken)));
+        return ([.. pages.OfType<FetchedPage>().Where(p => choose([p.Address]).Any())
             .SelectMany(p => WebFindings.Passages(p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
                 .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text)))], null);
     }

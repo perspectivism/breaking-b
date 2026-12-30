@@ -154,26 +154,57 @@ internal static class CostSharing
         if (Math.Min(allowed.Value, least.Value) != Math.Min(allowed.Value, most.Value))
         {
             draft.Medicare = draft.Patient = Amount.None(new Reason(ReasonCodes.DeductibleNotTheSame, ("what", Undecided(keys, available))));
+            draft.Answers = [.. keys.Zip(available, Answered).OfType<AnsweredShare>()];
             return [.. keys.Zip(available, (k, b) => (k, new Balance(Less(b.Least), Less(b.Most))))];
         }
 
-        DeductibleCase? when = null;
-        if (entered.Status == DeductibleStatus.Unknown)
+        if (Settle(draft, new Balance(least, most), months) is not { } left)
         {
-            if (most.Value == 0)
-            {
-                // Earlier lines take all of it, however much is left, so there is one amount, met or not.
-                Calculate(draft, allowed, share, null, null, months);
-                return [.. keys.Zip(available)];
-            }
-
-            Calculate(draft, allowed, share, null, DeductibleCase.Met, months);
-            when = DeductibleCase.NotMet;
+            return [.. keys.Zip(available)];
         }
 
-        var left = Calculate(draft, allowed, share, least, when, months)!;
         var shown = left with { Source = Elsewhere(draft, left) };
         return [.. keys.Zip(available, (k, b) => (k, new Balance(Same(b.Least), Same(b.Most))))];
+
+        // The shares with what is left of the deductible, in both cases where it was not entered. Returns what the line
+        // leaves of it; null where earlier lines take all of it, so there is one amount, met or not.
+        TraceValue? Settle(Draft to, Balance balance, Dictionary<MonthKey, TraceValue> drawn)
+        {
+            if (entered.Status != DeductibleStatus.Unknown)
+            {
+                return Calculate(to, allowed, share, balance.Least, null, drawn);
+            }
+
+            if (balance.Most.Value == 0)
+            {
+                Calculate(to, allowed, share, null, null, drawn);
+                return null;
+            }
+
+            Calculate(to, allowed, share, null, DeductibleCase.Met, drawn);
+            return Calculate(to, allowed, share, balance.Least, DeductibleCase.NotMet, drawn);
+        }
+
+        // The shares once the open answer is given; null where even that does not settle them.
+        AnsweredShare? Answered(Key key, Balance balance)
+        {
+            if (Math.Min(allowed.Value, balance.Least.Value) != Math.Min(allowed.Value, balance.Most.Value))
+            {
+                return null;
+            }
+
+            var copy = draft.Shadow();
+            (copy.Ceiling, copy.Discount) = (draft.Ceiling, draft.Discount);
+            Settle(copy, balance, new(months));
+            if (copy is not { Medicare: { Reason: null } medicare, Patient: { Reason: null } patient })
+            {
+                return null;
+            }
+
+            decimal Cut(DeductibleCase? when) => copy.Trace.Steps.Where(s => s.Rule == CommonRules.Sequestration && s.Operation == Operation.Multiply && s.Case == when).Sum(s => s.Result.Value);
+            var cut = medicare.Status == AmountStatus.Scenarios ? Amount.Either(Cut(DeductibleCase.Met), Cut(DeductibleCase.NotMet)) : Amount.Of(Cut(null));
+            return new AnsweredShare(key.Setting, key.Qualifying, medicare, cut, patient);
+        }
 
         // No step of the line shows it, since the line has no split.
         TraceValue Less(TraceValue balance) => balance with { Value = Math.Max(0, balance.Value - allowed.Value), Source = new StatedByRule(CommonRules.Deductible) };

@@ -133,3 +133,9 @@
 .hint {
   color: var(--color-text-secondary);
 }
+
+// What to do next stands out from the words that only explain.
+.answer {
+  color: var(--color-accent);
+  font-weight: 600;
+}

@@ -76,6 +76,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal Amount? Patient { get; set; }
 
+    /// <summary>The shares by the answer that decides them, where one still open does; empty otherwise.</summary>
+    internal IReadOnlyList<AnsweredShare> Answers { get; set; } = [];
+
     internal IReadOnlyList<Reason> Labels => _labels;
 
     internal IReadOnlyList<CheckResult> Checks => _checks;

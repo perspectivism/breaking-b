@@ -8756,6 +8756,40 @@
           }
         }
       },
+      "AnsweredShareBody": {
+        "required": [
+          "medicarePayment",
+          "sequestration",
+          "patientResponsibility"
+        ],
+        "type": "object",
+        "properties": {
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The setting this is for; null when the setting does not matter."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp; null when that does not matter."
+          },
+          "medicarePayment": {
+            "$ref": "#/components/schemas/AmountBody"
+          },
+          "sequestration": {
+            "description": "The reduction already taken from medicarePayment.",
+            "$ref": "#/components/schemas/AmountBody"
+          },
+          "patientResponsibility": {
+            "$ref": "#/components/schemas/AmountBody"
+          }
+        }
+      },
       "ArchivedCopy": {
         "required": [
           "available",
@@ -10384,6 +10418,13 @@
             "items": {
               "$ref": "#/components/schemas/CheckBody"
             }
+          },
+          "ifAnswered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnsweredShareBody"
+            },
+            "description": "Where medicarePayment and patientResponsibility are unavailable only because an earlier line\u0027s open setting or qpStatus decides how much of the deductible is left (deductible_not_the_same): what they are for each answer. Empty otherwise."
           }
         }
       },
@@ -10538,6 +10579,13 @@
             "description": "Where the original came from.",
             "$ref": "#/components/schemas/SourceBody"
           },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplanationPage"
+            },
+            "description": "The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept."
+          },
           "cached": {
             "type": "boolean",
             "description": "True when the explanation was written earlier for this code, description and release."
@@ -10550,6 +10598,26 @@
           },
           "promptVersion": {
             "type": "string"
+          }
+        }
+      },
+      "ExplanationPage": {
+        "required": [
+          "title",
+          "url",
+          "retrievedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "retrievedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -14461,7 +14529,7 @@
               "null",
               "string"
             ],
-            "description": "The line to ask about; needed when the request is too large to send whole."
+            "description": "Limits the question to one line. Leave it out to ask about the whole claim: a claim too large to send whole is sent with every line\u0027s amounts, and the steps of the lines the question names first."
           },
           "findingId": {
             "type": [
@@ -17318,6 +17386,13 @@
               "string"
             ],
             "description": "Why it could not be priced."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every line changed, line first: several when another date of service was priced for the claim."
           }
         }
       },

@@ -4397,6 +4397,134 @@
                               "findings"
                             ]
                           }
+                        },
+                        "ifAnswered": {
+                          "description": "Where medicarePayment and patientResponsibility are unavailable only because an earlier line\u0027s open setting or qpStatus decides how much of the deductible is left (deductible_not_the_same): what they are for each answer. Empty otherwise.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "setting": {
+                                "description": "The setting this is for; null when the setting does not matter.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "qpStatus": {
+                                "description": "qp or notQp; null when that does not matter.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "medicarePayment": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "description": "available, scenarios or unavailable.",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "scenarios": {
+                                    "description": "One amount if the deductible is met, another if not.",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/scenarios",
+                                    "items": {}
+                                  },
+                                  "reason": {
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/reason"
+                                  },
+                                  "beforeEdits": {
+                                    "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022).",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/beforeEdits",
+                                    "items": {}
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "beforeEdits"
+                                ]
+                              },
+                              "sequestration": {
+                                "description": "The reduction already taken from medicarePayment.",
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "description": "available, scenarios or unavailable.",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "scenarios": {
+                                    "description": "One amount if the deductible is met, another if not.",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/scenarios",
+                                    "items": {}
+                                  },
+                                  "reason": {
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/reason"
+                                  },
+                                  "beforeEdits": {
+                                    "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022).",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/beforeEdits",
+                                    "items": {}
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "beforeEdits"
+                                ]
+                              },
+                              "patientResponsibility": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "description": "available, scenarios or unavailable.",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "scenarios": {
+                                    "description": "One amount if the deductible is met, another if not.",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/scenarios",
+                                    "items": {}
+                                  },
+                                  "reason": {
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/reason"
+                                  },
+                                  "beforeEdits": {
+                                    "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022).",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/beforeEdits",
+                                    "items": {}
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "beforeEdits"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "medicarePayment",
+                              "sequestration",
+                              "patientResponsibility"
+                            ]
+                          }
                         }
                       },
                       "required": [

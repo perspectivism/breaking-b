@@ -34,14 +34,14 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
 
     private const string QuestionInstructions =
         """
-        The user message holds a question a person typed about a medical claim, and the line of the claim it is about, with
-        its code and what the code is for. Decide whether the question asks which billing code is for some service or item,
+        The user message holds a question a person typed about a medical claim, and the lines of the claim, each with its
+        code and what the code is for. Decide whether the question asks which billing code is for some service or item,
         in any words: "what's the code for lumbar?", "what about the left side?" and "which code if it is two levels?" do.
         If it does not, set asksForCode and onlyCode to false, service to null and searches to an empty list.
         If it does, set asksForCode to true. Set service to a short name of the service the person wants the code for, in
-        plain words. Take whatever the question leaves out from the line: "what's the code for lumbar?" about a cervical
-        procedure wants the same procedure, done the same way, for the lumbar spine. Write up to four searches that would
-        find it in a list of official billing code descriptions, the best first: the wording the line's description uses,
+        plain words. Take whatever the question leaves out from the line it fits best: "what's the code for lumbar?"
+        on a claim with a cervical procedure and a walker wants the same procedure, done the same way, for the lumbar spine. Write up to four searches that would
+        find it in a list of official billing code descriptions, the best first: the wording that line's description uses,
         changed as the question asks, then the standard name and any older names. Two to twelve words each. Never write a
         code. Set onlyCode to true when the question asks for nothing besides the code.
         """;
@@ -130,11 +130,11 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
     /// The codes a question about a claim asks for, if it asks for any. This is asked on its own, before the answer, since
     /// a model that is to answer tends to answer from the claim instead of asking for a search.
     /// </summary>
-    /// <param name="code">The code of the line asked about, and its description where it may be sent.</param>
-    public async Task<Found> ForQuestionAsync(string question, string code, string? description, DateOnly date, bool mayQuoteLevelOne, CancellationToken cancellationToken)
+    /// <param name="lines">The codes the question can be about, each with its description where it may be sent.</param>
+    public async Task<Found> ForQuestionAsync(string question, IReadOnlyList<(string Code, string? Description)> lines, DateOnly date, bool mayQuoteLevelOne, CancellationToken cancellationToken)
     {
-        var asked = new AiPart("question", JsonSerializer.Serialize(new { question, line = new { code, description } }, Json));
-        var levelOne = WebFindings.MayHoldLevelOne(question) || CodeShape.IsLevelOne(code);
+        var asked = new AiPart("question", JsonSerializer.Serialize(new { question, lines = lines.Select(l => new { l.Code, l.Description }) }, Json));
+        var levelOne = WebFindings.MayHoldLevelOne(question) || lines.Any(l => CodeShape.IsLevelOne(l.Code));
         var read = await gate.AskAsync(Request(QuestionInstructions, [asked], QuestionSchema, levelOne), cancellationToken);
         if (read.Problem is { } problem)
         {
@@ -149,9 +149,15 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
             return Found.Not(null);
         }
 
-        // The line's own description finds the codes beside it: the same procedure for another part of the body.
-        var found = await PickAsync(asked, service ?? names[0], names, description is null ? [] : [description], date, levelOne, mayQuoteLevelOne, cancellationToken);
-        return found with { Service = service ?? names[0], OnlyCode = wants.OnlyCode, Closest = [.. found.Closest.Where(i => i.Code != code)] };
+        // A line's own description finds the codes beside it: the same procedure for another part of the body. With several
+        // lines, only that of the one the wanted service shares the most words with.
+        var words = Shares(string.Join(' ', names.Prepend(service ?? "")));
+        var beside = lines.Select(l => l.Description).OfType<string>().Select(d => (Text: d, Score: Shares(d).Count(words.Contains)))
+            .Where(d => lines.Count == 1 || d.Score > 0).OrderByDescending(d => d.Score).Select(d => d.Text).Take(1).ToList();
+        var found = await PickAsync(asked, service ?? names[0], names, beside, date, levelOne, mayQuoteLevelOne, cancellationToken);
+        return found with { Service = service ?? names[0], OnlyCode = wants.OnlyCode, Closest = [.. found.Closest.Where(i => lines.All(l => l.Code != i.Code))] };
+
+        static HashSet<string> Shares(string text) => [.. Token().Matches(text.ToUpperInvariant()).Select(m => m.Value).Where(w => w.Length > 3)];
     }
 
     private async Task<Found> PickAsync(

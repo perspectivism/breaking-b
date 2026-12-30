@@ -16,6 +16,8 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 {
+    private static readonly string[] FirstPage = ["N1"];
+    private static readonly string[] SecondLine = ["L2"];
     private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] NewEquipment = ["NU"];
 
@@ -32,7 +34,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         // It is ticked with AI, and comes back as it was left when AI is unticked and ticked again.
         await Expect(web).ToBeCheckedAsync();
-        await Expect(page.GetByText("Breaking B shows each lookup of a code or rate and asks before sending it. A question in Ask about this price that nothing here answers is searched for at once. Microsoft charges for each search.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Breaking B shows each lookup of a code or rate and asks before sending it. Two are sent at once: a question in Ask about this price that nothing here answers, and a code in Explain in plain language that only a shortened description is loaded for. Microsoft charges for each search.")).ToBeVisibleAsync();
         await web.UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
@@ -389,6 +391,88 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // A clipped description is explained with pages about the code, each named with its link.
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(1280, true)]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "EXP-09")]
+    public async Task An_explanation_of_a_clipped_description_names_the_pages_it_used(int width, bool dark)
+    {
+        const string Medical = "https://medical.example.com/walkers", Clipped = "Synth walkr fold";
+        web.Web.Page(Medical, "Synthetic: E0135 is a walker that folds flat.");
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var full = await connection.ExecuteScalarAsync<string>("SELECT long_description FROM ref.hcpcs_code WHERE code = 'E0135'");
+        await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = NULL, short_description = @text WHERE code = 'E0135'; DELETE FROM search.code_explanation", new { text = Clipped });
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            web.Foundry.Searched([Medical]).Answer(new { text = "A walking frame that folds flat, for someone who needs support on both sides.", pages = FirstPage });
+            var page = await WorksheetAsync("E0135", width);
+            await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+
+            var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0135" });
+            await Expect(explanation).ToContainTextAsync("folds flat");
+            await Expect(explanation.Locator(".hint")).ToHaveTextAsync($"Written by AI from CMS's description, “{Clipped}”, and what this page says: medical.example.com.");
+            await Expect(explanation.GetByRole(AriaRole.Link)).ToHaveAttributeAsync("href", Medical);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"explain-{width}.png") });
+            }
+        }
+        finally
+        {
+            await web.AiAsync(false);
+            await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = @full, short_description = 'Synthetic walker' WHERE code = 'E0135'", new { full });
+        }
+    }
+
+    // Nobody is asked which line a question is about: it covers them all, and the lines without a price are named.
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(1280, true)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task A_question_covers_every_line_without_choosing_one(int width, bool dark)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, width);
+            await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 2 code").FillAsync("E0135");
+            await page.Locator("#price").ClickAsync();
+
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await Expect(ask.GetByRole(AriaRole.Combobox)).ToHaveCountAsync(0);
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Why couldn't line 2 be priced?" }).ClickAsync();
+            var question = ask.GetByLabel("Ask a question about the claim or any line");
+            await Expect(question).ToHaveValueAsync("Why couldn't line 2 be priced?");
+            web.Foundry.Answer(new { answer = new[] { new { text = "Line 2 has no rate for this date.", kind = "fact", citations = SecondLine } }, noSource = false, priceAgain = (object?)null });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(ask).ToContainTextAsync("Line 2 has no rate for this date.");
+            var (_, sent) = web.Foundry.LastSent();
+            Assert.Contains("E0135", sent, StringComparison.Ordinal);
+            Assert.Contains(TestWorld.Cane, sent, StringComparison.Ordinal);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await ask.ScreenshotAsync(new() { Path = Path.Combine(folder, $"ask-{width}.png") });
+            }
         }
         finally
         {

@@ -37,6 +37,12 @@ p {
   color: var(--color-on-panel-secondary);
 }
 
+// What to do next stands out from the words that only explain.
+.caption.answer {
+  color: var(--color-on-panel-answer);
+  font-weight: 600;
+}
+
 .heading {
   font-size: var(--font-size-large);
   font-weight: 700;

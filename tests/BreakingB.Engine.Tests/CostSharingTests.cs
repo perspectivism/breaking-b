@@ -214,6 +214,16 @@ public sealed class CostSharingTests
         Assert.Equal(["100.00", "100.00", ReasonCodes.DeductibleNotTheSame, ReasonCodes.DeductibleNotTheSame], result.Estimate("2").Show());
         Assert.Equal("How much of the deductible is left for this line depends on where the patient was seen.", result.Estimate("2").Amounts[AmountKind.MedicarePayment].Reason!.Text);
 
+        // What each answer comes to, of the 100.00 the synthetic deductible has: line 1 takes all of it, or 50.00 (ADJ-07).
+        Assert.Equal(
+            ["facility: 78.40, 1.60, 20.00", "elsewhere: 39.20, 0.80, 60.00"],
+             result.Estimate("2").Answers.Select(a => $"{a.Setting}: {a.MedicarePayment.Show()}, {a.Sequestration.Show()}, {a.PatientResponsibility.Show()}"));
+        var open = Price(Request(Line("1", A), Line("2", B)), Data(), rates).Requested;
+        Assert.Equal(
+            ["facility: 78.40, 1.60, 20.00", "elsewhere: met 78.40, not met 39.20, met 1.60, not met 0.80, met 20.00, not met 60.00"],
+            open.Estimate("2").Answers.Select(a => $"{a.Setting}: {a.MedicarePayment.Show()}, {a.Sequestration.Show()}, {a.PatientResponsibility.Show()}"));
+        Assert.All(result.Line("1").Estimates, e => Assert.Empty(e.Answers));
+
         // Line 2 has no step that shows what it leaves, so a later line cites the rule, not line 1's step with another amount.
         var third = Price(Request(Line("1", A), Line("2", B), Line("3", A)).With(DeductibleStatus.NotMet), Data(), rates).Requested!.Line("3").Estimates;
         Assert.All(third, e => Assert.IsType<StatedByRule>(Assert.Single(e.Trace, s => s.Result.Name == "Deductible applied").Inputs[1].Source));

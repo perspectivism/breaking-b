@@ -8251,6 +8251,16 @@ export interface components {
       /** @description In dollars, as a decimal string. */
       now: string;
     };
+    AnsweredShareBody: {
+      medicarePayment: components['schemas']['AmountBody'];
+      patientResponsibility: components['schemas']['AmountBody'];
+      /** @description qp or notQp; null when that does not matter. */
+      qpStatus?: null | string;
+      /** @description The reduction already taken from medicarePayment. */
+      sequestration: components['schemas']['AmountBody'];
+      /** @description The setting this is for; null when the setting does not matter. */
+      setting?: null | string;
+    };
     AnswerResponse: {
       answer: components['schemas']['AnswerSentence'][];
       /** @description Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once. */
@@ -8729,6 +8739,8 @@ export interface components {
       bonuses?: components['schemas']['BonusBody'][];
       checks: components['schemas']['CheckBody'][];
       facts: components['schemas']['FactsBody'];
+      /** @description Where medicarePayment and patientResponsibility are unavailable only because an earlier line's open setting or qpStatus decides how much of the deductible is left (deductible_not_the_same): what they are for each answer. Empty otherwise. */
+      ifAnswered?: components['schemas']['AnsweredShareBody'][];
       /** @description At a hospital outpatient department or an ambulatory surgical center, who Medicare pays this to, each on a claim of its own: clinician, facility, or supplier for equipment, or for other items at a surgical center (PS-04). Null in other settings. */
       payee?: null | string;
       paymentSystem: string;
@@ -8780,10 +8792,18 @@ export interface components {
       originalPublisher: string;
       /** @description long, medium or short. */
       originalType: string;
+      /** @description The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept. */
+      pages?: components['schemas']['ExplanationPage'][];
       promptVersion: string;
       /** @description Where the original came from. */
       source: components['schemas']['SourceBody'];
       text: string;
+    };
+    ExplanationPage: {
+      /** Format: date-time */
+      retrievedAt: string;
+      title: string;
+      url: string;
     };
     ExplanationResponse: {
       bundleId: null | string;
@@ -9839,7 +9859,7 @@ export interface components {
        * @description A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04).
        */
       findingId?: null | string;
-      /** @description The line to ask about; needed when the request is too large to send whole. */
+      /** @description Limits the question to one line. Leave it out to ask about the whole claim: a claim too large to send whole is sent with every line's amounts, and the steps of the lines the question names first. */
       line?: null | string;
       /** @description Up to 500 characters, about the estimate in request. Send question or questionId, not both. */
       question?: null | string;
@@ -10647,6 +10667,8 @@ export interface components {
     WhatIfBody: {
       changes: components['schemas']['WhatIfChanges'];
       line: string;
+      /** @description Every line changed, line first: several when another date of service was priced for the claim. */
+      lines?: string[];
       /** @description Why it could not be priced. */
       problem: null | string;
       result: null | components['schemas']['PriceResponse'];

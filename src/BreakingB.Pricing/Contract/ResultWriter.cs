@@ -258,6 +258,14 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         Bonuses = [.. estimate.Bonuses.Select(b => new BonusBody(b.Rule, Reason(b.Label), Amount(b.Amount)))],
         Trace = Trace ? [.. estimate.Trace.Select(Step)] : null,
         Checks = [.. estimate.Checks.Select(Check)],
+        IfAnswered = [.. estimate.Answers.Select(a => new AnsweredShareBody
+        {
+            Setting = a.Setting,
+            QpStatus = QpStatus(a.Qualifying),
+            MedicarePayment = Amount(a.MedicarePayment),
+            Sequestration = Amount(a.Sequestration),
+            PatientResponsibility = Amount(a.PatientResponsibility),
+        })],
     };
 
     /// <summary>Where the rate comes from, for the REST API and the MCP tools alike (EXP-09).</summary>

@@ -37,6 +37,7 @@ import {
   dataText,
   decides,
   dollars,
+  openSpan,
   deductibleFirst,
   enteredDeductibles,
   facts,
@@ -54,6 +55,7 @@ import {
   rateName,
   reduces,
   sharedLabels,
+  spanText,
   freeGroup,
   noDeductible,
   freeText,
@@ -416,7 +418,13 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                           }
                         }
                         @default {
-                          <app-status kind="muted">Unavailable</app-status>
+                          @if (openSpan(group, kind); as span) {
+                            <span class="amount" [style.--chars]="spanText(span).length">{{
+                              spanText(span)
+                            }}</span>
+                          } @else {
+                            <app-status kind="muted">Unavailable</app-status>
+                          }
                           <span>{{ shown.reason?.text }}</span>
                         }
                       }
@@ -650,6 +658,8 @@ export class EstimateSet {
   protected readonly reduces = reduces;
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
+  protected readonly openSpan = openSpan;
+  protected readonly spanText = spanText;
   protected readonly freeGroup = freeGroup;
   protected readonly noDeductible = noDeductible;
   protected readonly freeText = freeText;

@@ -78,13 +78,18 @@ import {
                       </div>
                     }
                   </dl>
-                  @if (keeps() || hint(c)) {
+                  @if (keeps() || toNarrow(c) || hint(c)) {
                     <!-- With the question on the page, the card is as high before an answer as after it (RES-06). -->
                     <div class="slot">
                       @if (keeps()) {
                         <p class="hint room" aria-hidden="true">{{ longest(c) }}</p>
                       }
-                      <p class="hint">{{ hint(c) }}</p>
+                      <p class="hint">
+                        @if (toNarrow(c); as text) {
+                          <strong class="answer">{{ text }}</strong>
+                        }
+                        {{ hint(c) }}
+                      </p>
                     </div>
                   }
                 </div>
@@ -143,14 +148,25 @@ export class ClaimTotals {
     return `${total.mayDiffer} ${this.onDeductible}`.trim();
   }
 
-  /** Why who pays is a range, or not known yet; empty where there is nothing to say. */
-  protected hint(total: ClaimTotal): string {
+  /** What to do about a range, or about who pays not being known yet; empty where no answer changes it. */
+  protected toNarrow(total: ClaimTotal): string {
     return total.split.length > 0
-      ? [total.differs, total.deductible ? this.onDeductible : '']
-          .filter((text) => text !== '')
-          .join(' ')
+      ? total.narrows
+        ? 'Answer “Which one applies?” below to narrow it.'
+        : ''
       : total.choice || this.asks()
         ? 'Answer “Which one applies?” below to see what each pays.'
+        : '';
+  }
+
+  /** Why who pays is a range, or not known yet; empty where there is nothing to say, or an answer comes first. */
+  protected hint(total: ClaimTotal): string {
+    return total.split.length > 0
+      ? [total.differs, total.deductible && !total.narrows ? this.onDeductible : '']
+          .filter((text) => text !== '')
+          .join(' ')
+      : this.toNarrow(total)
+        ? ''
         : 'Not certain yet. The reason is below.';
   }
 

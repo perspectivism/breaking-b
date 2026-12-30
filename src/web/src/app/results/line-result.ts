@@ -15,7 +15,9 @@ import {
   dollars,
   rateText,
   referenceLabel,
+  openSpan,
   scenarioName,
+  spanText,
   systemName,
   totalKinds,
 } from './view';
@@ -77,7 +79,11 @@ import { sourceText } from '../shared/source-text';
                       }
                     }
                     @default {
-                      <app-status kind="muted">Unavailable</app-status>
+                      @if (openSpan(e, kind); as span) {
+                        <span class="amount">{{ spanText(span) }}</span>
+                      } @else {
+                        <app-status kind="muted">Unavailable</app-status>
+                      }
                       {{ amount.reason?.text }}
                     }
                   }
@@ -201,6 +207,8 @@ export class LineResult {
   protected readonly dollars = dollars;
   protected readonly referenceLabel = referenceLabel;
   protected readonly scenarioName = scenarioName;
+  protected readonly openSpan = openSpan;
+  protected readonly spanText = spanText;
   protected readonly sourceText = sourceText;
   protected readonly systemName = systemName;
   protected readonly open = signal(false);

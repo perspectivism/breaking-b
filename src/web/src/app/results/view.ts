@@ -469,7 +469,12 @@ export interface Group {
   readonly setting: string | null;
   readonly qpStatus: string | null;
   readonly totals: ReadonlyMap<string, Total>;
-  readonly entries: readonly { readonly line: Line; readonly estimate: Estimate }[];
+  readonly entries: readonly {
+    readonly line: Line;
+    readonly estimate: Estimate;
+    /** The federal cut, where the shares are those of an answer (ADJ-07); its steps say it otherwise. */
+    readonly cut?: Schemas['AmountBody'];
+  }[];
 }
 
 /**
@@ -650,6 +655,8 @@ export interface ClaimTotal {
   readonly schedules: number;
   /** Whether an answer about the setting or the clinician decides between several amounts. */
   readonly choice: boolean;
+  /** Whether such an answer narrows who pays it. */
+  readonly narrows: boolean;
   /** Who pays it, where every payment system's split adds up to its allowed amount. */
   readonly split: readonly (Span & { readonly name: string })[];
   /** Whether the split is a range because the Part B deductible was not entered. */
@@ -719,23 +726,20 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     const own = from.filter((g) => of(g) === value);
     return own.length > 0 ? own : from;
   };
-  const answers = (of: (g: Group) => string | null) => {
-    const found = [...new Set(parts.map(of).filter((v) => v !== null))];
-    return found.length > 0 ? found : [null];
-  };
-  const claims = answers((g) => g.setting).flatMap((setting) =>
-    answers((g) => g.qpStatus).map((status) =>
-      systems.map(
-        (system) =>
+  const claims = answers(parts).map(([setting, status]) =>
+    systems.map((system) =>
+      answered(
+        pick(
           pick(
-            pick(
-              parts.filter((g) => g.system === system),
-              (g) => g.setting,
-              setting,
-            ),
-            (g) => g.qpStatus,
-            status,
-          )[0],
+            parts.filter((g) => g.system === system),
+            (g) => g.setting,
+            setting,
+          ),
+          (g) => g.qpStatus,
+          status,
+        )[0],
+        setting,
+        status,
       ),
     ),
   );
@@ -743,6 +747,8 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
   const schedules = new Set<string>();
   const sums: bigint[] = [];
   const split = new Map<string, bigint[]>();
+  // Who pays it with each answer, to tell whether an answer matters.
+  const paidBy = new Set<string>();
   let whole = true;
   // On a line that is not assigned the patient bears the federal cut, so it is no share of its own.
   const billed = parts.some(unassigned);
@@ -771,6 +777,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     }
     sums.push(sum);
     const drawn = claim.filter((g) => hasAmount(g) && !paysNothing(g)).map(sharesOf);
+    paidBy.add(JSON.stringify(drawn));
     whole &&= drawn.every((b) => b.length > 0);
     if (whole && drawn.length === 0) {
       names.forEach((name) => split.set(name, [...(split.get(name) ?? []), 0n]));
@@ -799,6 +806,7 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
     allowed: span(sums),
     schedules: schedules.size,
     choice: new Set(sums).size > 1,
+    narrows: paidBy.size > 1,
     // An earlier claim may leave none of it, whether it was met before or not.
     deductible:
       shares.some((s) => s.low !== s.high) && claims.flat().some((g) => sharesOf(g).length > 1),
@@ -810,6 +818,117 @@ export function claimTotal(lines: readonly Line[], totals: readonly Total[]): Cl
       .filter((l) => !included.has(l.id))
       .map((l) => ({ id: l.id, why: whyNoAmount(l, l.estimates.at(0)) })),
   };
+}
+
+/** Whether an open answer decides who pays what of a line of a fee schedule, because of the deductible (ADJ-07). */
+const hasAnswers = (group: Group): boolean =>
+  group.entries.some((e) => (e.estimate.ifAnswered ?? []).length > 0);
+
+/** The answers the fee schedules leave open: each setting with each clinician's status; null where there is nothing to ask. */
+function answers(parts: readonly Group[]): [string | null, string | null][] {
+  const values = (field: 'setting' | 'qpStatus') => {
+    const found = parts.flatMap((g) => [
+      g[field],
+      ...g.entries.flatMap((e) => (e.estimate.ifAnswered ?? []).map((a) => a[field] ?? null)),
+    ]);
+    const known = [...new Set(found.filter((v) => v !== null))];
+    return known.length > 0 ? known : [null];
+  };
+  const statuses = values('qpStatus');
+  return values('setting').flatMap((setting) =>
+    statuses.map((status): [string | null, string | null] => [setting, status]),
+  );
+}
+
+/**
+ * A fee schedule with an answer given: a line that an open answer leaves more or less of the deductible has that answer's
+ * shares, from the engine, and the totals add them (ADJ-07). As it is where no line has any, or none for the answer.
+ */
+function answered(group: Group, setting: string | null, status: string | null): Group {
+  if (!hasAnswers(group)) {
+    return group;
+  }
+  const entries = group.entries.map((entry) => {
+    const share = entry.estimate.ifAnswered?.find(
+      (a) => (a.setting ?? setting) === setting && (a.qpStatus ?? status) === status,
+    );
+    return share
+      ? {
+          line: entry.line,
+          cut: share.sequestration,
+          estimate: {
+            ...entry.estimate,
+            amounts: {
+              ...entry.estimate.amounts,
+              medicarePayment: share.medicarePayment,
+              patientResponsibility: share.patientResponsibility,
+            },
+          },
+        }
+      : entry;
+  });
+  const totals = new Map(group.totals);
+  const allowed = group.totals.get('allowed');
+  for (const kind of ['medicarePayment', 'patientResponsibility']) {
+    const total = totals.get(kind);
+    const own = entries
+      .map((e) => ({
+        id: e.line.id,
+        amount: (e.estimate.amounts as Partial<Estimate['amounts']>)[kind],
+      }))
+      .filter((x) => x.amount && x.amount.status !== 'unavailable');
+    const sub = total?.subtotals.at(0) ?? allowed?.subtotals.at(0);
+    if (!total || total.subtotals.length > 1 || own.length === 0) {
+      continue;
+    }
+    const sum = (scenario: string | null) =>
+      format(own.reduce((n, x) => n + (cents(scenarioValue(x.amount, scenario)) ?? 0n), 0n));
+    const base = own[0].amount ?? total.value;
+    const value: Schemas['AmountBody'] = own.some((x) => x.amount?.status === 'scenarios')
+      ? {
+          ...base,
+          status: 'scenarios',
+          value: null,
+          scenarios: ['met', 'notMet'].map((deductible) => ({
+            deductible,
+            value: sum(deductible),
+          })),
+        }
+      : { ...base, status: 'available', value: sum(null), scenarios: null };
+    const linesIncluded = own.map((x) => x.id);
+    totals.set(
+      kind,
+      own.length === Number(total.linesTotal) || !sub
+        ? { ...total, value, linesIncluded, excluded: [], subtotals: [] }
+        : { ...total, linesIncluded, subtotals: [{ ...sub, value, linesIncluded }] },
+    );
+  }
+  return { ...group, entries, totals };
+}
+
+/**
+ * What Medicare or the patient pays of a fee schedule, or of one of its lines, from the least to the most, where only an
+ * open answer about an earlier line keeps it from one amount (ADJ-07); null elsewhere.
+ */
+export function openSpan(of: Group | Estimate, kind: string): Span | null {
+  const amounts =
+    'entries' in of
+      ? answers([of]).map(([setting, status]) => {
+          const total = answered(of, setting, status).totals.get(kind);
+          return total && hasAnswers(of) ? shownValue(total) : null;
+        })
+      : (of.ifAnswered ?? []).map((a) =>
+          kind === 'medicarePayment'
+            ? a.medicarePayment
+            : kind === 'patientResponsibility'
+              ? a.patientResponsibility
+              : null,
+        );
+  const values = amounts.flatMap((a) =>
+    a?.status === 'scenarios' ? (a.scenarios ?? []).map((s) => cents(s.value)) : [cents(a?.value)],
+  );
+  const known = values.filter((v) => v !== null);
+  return known.length > 0 && known.length === values.length ? span(known) : null;
 }
 
 /** Whether a fee schedule has an allowed amount; one with none is in neither the claim's total nor who pays it. */
@@ -1659,8 +1778,16 @@ function reduction(
   scenario: string | null,
 ): bigint | null {
   let sum = 0n;
-  for (const { line, estimate } of group.entries) {
+  for (const { line, estimate, cut } of group.entries) {
     if (!lines.has(line.id)) {
+      continue;
+    }
+    if (cut) {
+      const value = cents(scenarioValue(cut, scenario));
+      if (value === null) {
+        return null;
+      }
+      sum += value;
       continue;
     }
     if (!estimate.trace) {

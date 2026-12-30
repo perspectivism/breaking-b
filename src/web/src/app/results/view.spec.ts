@@ -29,6 +29,7 @@ import {
   labelsOf,
   lineNames,
   numbers,
+  openSpan,
   linesOf,
   partial,
   percent,
@@ -261,6 +262,74 @@ describe('The estimated total of a claim (WS-09)', () => {
     );
     expect(found && spanText(found.allowed)).toBe('$65.00 to $80.00');
     expect(found?.choice).toBe(true);
+  });
+
+  it('gives who pays as a range where an answer decides what is left of the deductible for a later line [ADJ-07]', () => {
+    // $75.00 of the deductible is left: a visit takes $60.00 of it in a facility and all of it elsewhere, then a cane.
+    const visit = lineOf('1', 'physician-fee-schedule', 'physician-fee-schedule');
+    visit.estimates = visit.estimates.map((e, i) => ({
+      ...e,
+      setting: ['facility', 'nonFacility'][i],
+      trace: [reduction(['0.00', '0.40'][i], null)],
+    }));
+    const visitAs = (setting: string, ...amounts: string[]) =>
+      ['allowed', 'medicarePayment', 'patientResponsibility'].map((kind, i) => ({
+        ...total(kind, available(amounts[i]), ['1']),
+        paymentSystem: 'physician-fee-schedule',
+        setting,
+      }));
+    const why = {
+      status: 'unavailable',
+      reason: { reason: 'deductible_not_the_same', text: 'It depends.' },
+      beforeEdits: [],
+    };
+    const cane = lineOf('2', 'dmepos');
+    cane.estimates[0].amounts = {
+      allowed: available('80.00'),
+      medicarePayment: why,
+      patientResponsibility: why,
+    };
+    const share = (setting: string, paid: string, cut: string, owed: string) => ({
+      setting,
+      medicarePayment: available(paid),
+      sequestration: available(cut),
+      patientResponsibility: available(owed),
+    });
+    cane.estimates[0].ifAnswered = [
+      share('facility', '50.96', '1.04', '28.00'),
+      share('nonFacility', '62.72', '1.28', '16.00'),
+    ];
+    const totals = [
+      ...visitAs('facility', '60.00', '0.00', '60.00'),
+      ...visitAs('nonFacility', '100.00', '19.60', '80.00'),
+      total('allowed', available('80.00'), ['2']),
+      ...['medicarePayment', 'patientResponsibility'].map((kind) => ({
+        ...total(kind, why, []),
+        linesTotal: 1,
+      })),
+    ];
+    const found = claimTotal([visit, cane], totals);
+    expect(found && spanText(found.allowed)).toBe('$140.00 to $180.00');
+    expect(found?.split.map((p) => [p.name, spanText(p)])).toEqual([
+      ['Medicare pays', '$50.96 to $82.32'],
+      ['Federal cut', '$1.04 to $1.68'],
+      ['Patient pays', '$88.00 to $96.00'],
+    ]);
+    expect(found?.narrows).toBe(true);
+
+    // The equipment's own card and line give their range too, never "Unavailable".
+    const [equipment] = groups([visit, cane], totals).filter((g) => g.system === 'dmepos');
+    const range = openSpan(equipment, 'medicarePayment');
+    expect(range && spanText(range)).toBe('$50.96 to $62.72');
+    expect(openSpan(cane.estimates[0], 'patientResponsibility')).toEqual({
+      low: '16.00',
+      high: '28.00',
+    });
+    expect(openSpan(visit.estimates[0], 'medicarePayment')).toBeNull();
+
+    // With nothing for one of the answers, who pays stays unknown.
+    cane.estimates[0].ifAnswered = [share('facility', '50.96', '1.04', '28.00')];
+    expect(claimTotal([visit, cane], totals)?.split).toEqual([]);
   });
 
   it('splits it between Medicare and the patient, where each part adds up', () => {

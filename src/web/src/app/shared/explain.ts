@@ -27,7 +27,17 @@ const publishers: Readonly<Record<string, string>> = {
           Written by AI from
           {{ publishers[x.originalPublisher] ?? x.originalPublisher }} description, “{{
             x.original
-          }}”, and general medical knowledge.
+          }}”, and
+          @if (x.pages?.length) {
+            what {{ x.pages.length === 1 ? 'this page says' : 'these pages say' }}:
+            @for (page of x.pages; track page.url) {
+              <a [href]="page.url" target="_blank" rel="noopener noreferrer">{{ page.title }}</a>{{
+                $last ? '.' : ', '
+              }}
+            }
+          } @else {
+            general medical knowledge.
+          }
         </p>
       </div>
     } @else {

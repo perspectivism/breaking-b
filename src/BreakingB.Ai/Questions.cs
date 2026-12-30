@@ -26,7 +26,7 @@ public sealed record QuestionBody
     [Description("The bundleId the result returned, so the answer explains that result.")]
     public string? BundleId { get; init; }
 
-    [Description("The line to ask about; needed when the request is too large to send whole.")]
+    [Description("Limits the question to one line. Leave it out to ask about the whole claim: a claim too large to send whole is sent with every line's amounts, and the steps of the lines the question names first.")]
     public string? Line { get; init; }
 
     [Description("A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04).")]
@@ -96,7 +96,11 @@ public sealed record CitationBody
 }
 
 /// <summary>A changed line, priced by the engine because the question needed it (AI-01).</summary>
-public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceResponse? Result, [property: Description("Why it could not be priced.")] string? Problem);
+public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceResponse? Result, [property: Description("Why it could not be priced.")] string? Problem)
+{
+    [Description("Every line changed, line first: several when another date of service was priced for the claim.")]
+    public IReadOnlyList<string> Lines { get; init; } = [];
+}
 
 public sealed record WhatIfChanges(
     string? Units,
@@ -132,12 +136,15 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-4";
+    public const string PromptVersion = "question-5";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
 
-    /// <summary>How much trace one question may send; a larger request names a line.</summary>
+    /// <summary>
+    /// How much trace one question sends, in characters. Of a larger claim, the lines the question is about go first, and the
+    /// rest with their amounts only.
+    /// </summary>
     public const int LongestTrace = 60_000;
 
     /// <summary>The general questions, also offered where free text is not (upload screens, WS-05), with written answers.</summary>
@@ -149,10 +156,12 @@ public sealed partial class Questions(
         estimate. Use only the data you are given: the lines of the claim with their codes and what the codes are for (IDs
         starting with L), the trace steps of the estimate (IDs starting with S, or W for a claim priced again), the files
         they read (IDs starting with F), the result's records (IDs starting with R): why a line or an amount could or could
-        not be priced, the labels on it, the checks run and what the person can do next, general statements taken from CMS
+        not be priced, its amounts, the labels on it, the checks run and what the person can do next, general statements taken from CMS
         pages (IDs starting with A), CMS passages (IDs starting with P), codes Breaking B's code search found (IDs starting
         with C) and passages of web pages (IDs starting with N). To say why something was or was not priced, cite the R
-        records that state it. Answer the question itself first, in at most five short sentences, in plain language for
+        records that state it. The question can be about any line, or all of them: work out which from its words, name the
+        lines you mean, and answer for every line it fits. Lines listed under amountsOnly have their amounts but no steps: when the
+        question needs their steps, say to ask again with that line's number. Answer the question itself first, in at most five short sentences, in plain language for
         someone who is not a billing expert, and leave out what was not asked. Mark a sentence "fact" only when what you
         cite states it, and cite those IDs. Mark anything else "interpretation". Never write a web address. Never write a
         dollar amount that is not in a step, a record or a web passage you cite. Never calculate. Never write a code that
@@ -167,7 +176,7 @@ public sealed partial class Questions(
         result. Otherwise set priceAgain to null.
         """;
 
-    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W. Compare them with the first steps and say what differs, with both amounts.";
+    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W. Compare them with the first steps and say what differs, line by line, with both amounts.";
     private const string CodesInstructions = "Breaking B's code search ran for the code the question asks for: what it found has IDs starting with C, and the person sees the list. Name the codes that answer the question, with what each is for, citing their IDs, and answer the rest of the question.";
     private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them.";
     private const string NowInstructions = "Answer now, and set priceAgain to null.";
@@ -250,7 +259,7 @@ public sealed partial class Questions(
         var data = new Data();
         data.AddGeneral();
         bool mayQuoteLevelOne;
-        string? description = null;
+        var about = new List<(string Code, string? Description)>();
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
         {
             mayQuoteLevelOne = servesLevelOne && (await CptState.ReadAsync(connection, today)).MaySend(Destinations.Foundry);
@@ -258,11 +267,14 @@ public sealed partial class Questions(
             {
                 var keys = request.Lines.Select(l => (Code: l.Code.Trim().ToUpperInvariant(), Date: l.DateOfService ?? today)).Distinct().ToList();
                 var descriptions = await SearchService.PrimaryAsync(connection, keys, mayQuoteLevelOne);
-                data.AddClaim(request.Lines, descriptions, today, asked?.Id);
-                description = asked is null ? null : descriptions.GetValueOrDefault((asked.Code.Trim().ToUpperInvariant(), date))?.Text;
+                data.AddClaim(request.Lines, descriptions, today, body.Line);
+                about = [.. request.Lines.Where(l => body.Line is null || l.Id == body.Line).Select(l => (Code: l.Code.Trim().ToUpperInvariant(), Date: l.DateOfService ?? today))
+                    .Distinct().Select(k => (k.Code, descriptions.GetValueOrDefault(k)?.Text))];
             }
         }
 
+        var lastYear = LastYear().IsMatch(question);
+        var detailed = new HashSet<string>(StringComparer.Ordinal);
         if (request is not null)
         {
             var (explained, explainErrors) = await pricing.ExplainAsync(request);
@@ -276,28 +288,39 @@ public sealed partial class Questions(
                 return new QuestionOutcome(null, [new FieldError("line", "Name a line of the request.")], null);
             }
 
-            data.AddSteps(explained, body.Line, "S");
-            if (explained.Supplied is { } supplied)
-            {
-                // The scenario with the user's supplied rates is a calculation of its own (ENG-13), cited as such.
-                data.AddSteps(explained with { Lines = supplied }, body.Line, "S", "Using your supplied rate, ");
-            }
-
             // Why each line and amount was or was not priced, from the same request and data, so an answer about a gap
             // is grounded in the engine's own reasons, not only in its steps (AI-01, RES-04, ADR 0045).
-            data.AddResult(await pricing.PriceAsync(request, rights, today, Channels.Ai), body.Line);
-            if (data.TraceLength > LongestTrace)
+            var priced = await pricing.PriceAsync(request, rights, today, Channels.Ai);
+            var always = Length();
+            detailed = Detailed(request.Lines, body.Line, question, about, only => Length(only) - always, (lastYear ? LongestTrace / 2 : LongestTrace) - always);
+            Describe(data, detailed);
+            data.NoDetail(request.Lines.Select(l => l.Id).Where(id => !detailed.Contains(id)));
+
+            int Length(params string[] lines)
             {
-                return new QuestionOutcome(null, [new FieldError("line", "The request is too large to ask about whole. Name the line to ask about.")], null);
+                var one = new Data();
+                Describe(one, new HashSet<string>(lines, StringComparer.Ordinal));
+                return one.TraceLength;
+            }
+
+            void Describe(Data to, IReadOnlySet<string> lines)
+            {
+                to.AddSteps(explained, lines, "S");
+                if (explained.Supplied is { } supplied)
+                {
+                    // The scenario with the user's supplied rates is a calculation of its own (ENG-13), cited as such.
+                    to.AddSteps(explained with { Lines = supplied }, lines, "S", "Using your supplied rate, ");
+                }
+
+                to.AddResult(priced, lines);
             }
         }
 
         // Whether the question asks for a code is settled before anything else, and Breaking B's own search finds it. A
         // question that starts with why, or is about last year, asks for none.
-        var lastYear = LastYear().IsMatch(question);
         var codes = asked is null || lastYear || Why().IsMatch(question)
             ? CodeFinder.Found.Not(null)
-            : await finder.ForQuestionAsync(question, asked.Code.Trim().ToUpperInvariant(), description, date, mayQuoteLevelOne, cancellationToken);
+            : await finder.ForQuestionAsync(question, about, date, mayQuoteLevelOne, cancellationToken);
         if (codes.Problem is { } notAsked)
         {
             return new QuestionOutcome(null, [], notAsked);
@@ -345,7 +368,7 @@ public sealed partial class Questions(
         WhatIfBody? whatIf = null;
         if (request is not null && asked is not null && lastYear)
         {
-            whatIf = await AgainAsync(new Reply.Change(asked.Id, null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            whatIf = await AgainAsync(new Reply.Change(asked.Id, null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), claim: body.Line is null);
         }
 
         var first = await gate.AskAsync(Ask(question, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: false), cancellationToken);
@@ -422,12 +445,13 @@ public sealed partial class Questions(
             Review = review,
         };
 
-        async Task<WhatIfBody> AgainAsync(Reply.Change change)
+        async Task<WhatIfBody> AgainAsync(Reply.Change change, bool claim = false)
         {
-            var priced = await PriceAgainAsync(request!, change, rights);
-            if (priced.Result is not null && (await pricing.ExplainAsync(Changed(request!, change)!)).Result is { } again)
+            var priced = await PriceAgainAsync(request!, change, claim, rights);
+            if (priced.Result is { } result && (await pricing.ExplainAsync(Changed(request!, change, claim)!)).Result is { } again)
             {
-                data.AddSteps(again, change.Line, "W");
+                data.AddSteps(again, priced.Lines.Where(detailed.Contains).ToHashSet(StringComparer.Ordinal), "W");
+                data.AddAmounts(result.Lines.Where(l => priced.Lines.Contains(l.Id, StringComparer.Ordinal)), "priced again, ");
             }
             else if (priced.Problem is { } why)
             {
@@ -436,6 +460,42 @@ public sealed partial class Questions(
 
             return priced;
         }
+    }
+
+    // The lines whose steps are sent: those the question names by number, code or words, then the rest in order, while there
+    // is room. At least one, and every line of most claims.
+    private static HashSet<string> Detailed(
+        IReadOnlyList<LineBody> lines, string? only, string question, IReadOnlyList<(string Code, string? Description)> about, Func<string, int> length, int room)
+    {
+        if (only is not null)
+        {
+            return new(StringComparer.Ordinal) { only };
+        }
+
+        var words = Words(question);
+        var described = about.DistinctBy(a => a.Code).ToDictionary(a => a.Code, a => a.Description, StringComparer.Ordinal);
+        var chosen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in lines.OrderByDescending(Named).Select(l => l.Id))
+        {
+            room -= length(line);
+            if (room < 0 && chosen.Count > 0)
+            {
+                break;
+            }
+
+            chosen.Add(line);
+        }
+
+        return chosen;
+
+        int Named(LineBody line)
+        {
+            var code = line.Code.Trim().ToUpperInvariant();
+            return Regex.IsMatch(question, $@"\blines?\b[^.?!]*(?<![0-9]){Regex.Escape(line.Id)}(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || words.Contains(code) ? int.MaxValue
+                : Words(described.GetValueOrDefault(code) ?? "").Count(w => w.Length > 3 && words.Contains(w));
+        }
+
+        static HashSet<string> Words(string text) => [.. text.ToUpperInvariant().Split([' ', ',', '.', '?', '!', ';', ':', '(', ')', '/', '-', '\'', '"'], StringSplitOptions.RemoveEmptyEntries)];
     }
 
     // An answer stands on something: at least one of its sentences cites what Breaking B sent.
@@ -523,7 +583,8 @@ public sealed partial class Questions(
         };
     }
 
-    private async Task<WhatIfBody> PriceAgainAsync(PriceRequestBody request, Reply.Change change, LoadRights rights)
+    /// <param name="claim">Whether every line moves as far from its own date, not only the lines of the named one's day.</param>
+    private async Task<WhatIfBody> PriceAgainAsync(PriceRequestBody request, Reply.Change change, bool claim, LoadRights rights)
     {
         // Model text may hold anything, Level I content included: only a known line and values the engine
         // can take go back to the model and the page (CPT-05).
@@ -534,19 +595,21 @@ public sealed partial class Questions(
             change.Setting is "facility" or "nonFacility" or AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting ? change.Setting : null,
             change.RentalMonth,
             Date(change.DateOfService));
-        if (Changed(request, change) is not { } changed)
+        if (Changed(request, change, claim) is not { } changed)
         {
-            return new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.");
+            return new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.") { Lines = line.Length == 0 ? [] : [line] };
         }
+
+        string[] lines = [line, .. changed.Lines.Zip(request.Lines).Where(l => l.First != l.Second && l.First.Id != line).Select(l => l.First.Id)];
 
         var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai);
         return outcome.Result is { } result
-            ? new WhatIfBody(line, changes, result, null)
-            : new WhatIfBody(line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message)));
+            ? new WhatIfBody(line, changes, result, null) { Lines = lines }
+            : new WhatIfBody(line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message))) { Lines = lines };
     }
 
     /// <summary>The request with one line changed, or null when the change names no line or is not a valid one.</summary>
-    private static PriceRequestBody? Changed(PriceRequestBody request, Reply.Change change)
+    private static PriceRequestBody? Changed(PriceRequestBody request, Reply.Change change, bool claim)
     {
         var index = request.Lines.ToList().FindIndex(l => l.Id == change.Line);
         if (index < 0)
@@ -602,7 +665,7 @@ public sealed partial class Questions(
 
             // The lines of one day are priced together, so they move to the other date together.
             var was = line.DateOfService;
-            lines = [.. lines.Select(l => l.DateOfService == was ? l with { DateOfService = on } : l)];
+            lines = [.. lines.Select(l => l.DateOfService == was ? l with { DateOfService = on } : claim && l.DateOfService is { } own ? l with { DateOfService = own.AddYears(-1) } : l)];
         }
 
         return request with { Lines = lines, BundleId = request.BundleId };
@@ -719,7 +782,7 @@ public sealed partial class Questions(
         /// and its next steps, the labels, the checks and the state of loading missing data. Its amounts are the
         /// engine's, so an answer may state them.
         /// </summary>
-        public void AddResult(PricingOutcome outcome, string? only)
+        public void AddResult(PricingOutcome outcome, IReadOnlySet<string> only)
         {
             if (outcome.Unpriced is { } unpriced)
             {
@@ -750,13 +813,19 @@ public sealed partial class Questions(
             }
         }
 
-        private void AddLines(IReadOnlyList<LineBodyResult> lines, IReadOnlyList<ReasonBody> labels, string scenario, string? only)
+        private void AddLines(IReadOnlyList<LineBodyResult> lines, IReadOnlyList<ReasonBody> labels, string scenario, IReadOnlySet<string> only)
         {
-            foreach (var line in lines.Where(l => only is null || l.Id == only))
+            AddAmounts(lines, scenario);
+            foreach (var line in lines)
             {
                 if (line.Unavailable is { } why)
                 {
                     Add(line.Id, "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome }, scenario);
+                }
+
+                if (!only.Contains(line.Id))
+                {
+                    continue;
                 }
 
                 foreach (var item in line.Attention)
@@ -816,6 +885,38 @@ public sealed partial class Questions(
             }
         }
 
+        /// <summary>What Medicare allows and who pays it for each line, in one record each, so that every line can be answered about.</summary>
+        public void AddAmounts(IEnumerable<LineBodyResult> lines, string scenario)
+        {
+            foreach (var line in lines)
+            {
+                foreach (var estimate in line.Estimates)
+                {
+                    string[] says = [.. new (string Kind, string Words)[] { ("allowed", "Medicare allows"), ("medicarePayment", "Medicare pays"), ("patientResponsibility", "the patient pays") }
+                        .Select(k => (k.Words, Amount: Says(estimate.Amounts.GetValueOrDefault(k.Kind)))).Where(k => k.Amount is not null).Select(k => $"{k.Words} {k.Amount}")];
+                    if (says.Length > 0)
+                    {
+                        Add(line.Id, $"{estimate.PaymentSystem}, amounts", string.Join(", ", says), new { paymentSystem = estimate.PaymentSystem, estimate.Setting, estimate.QpStatus }, scenario);
+                    }
+                }
+            }
+
+            string? Says(AmountBody? amount)
+            {
+                foreach (var value in (amount?.Scenarios ?? []).Select(s => s.Value).Append(amount?.Value).OfType<string>())
+                {
+                    Remember(value);
+                }
+
+                return amount switch
+                {
+                    { Value: { } one } => $"${one}",
+                    { Scenarios: { Count: > 0 } cases } => string.Join(" or ", cases.Select(s => $"${s.Value} if the deductible is {(s.Deductible == "met" ? "met" : "not met")}")),
+                    _ => null,
+                };
+            }
+        }
+
         private void Add(string? line, string what, string text, object details, string scenario = "")
         {
             var id = $"R{_results.Count + 1}";
@@ -828,6 +929,7 @@ public sealed partial class Questions(
         public void AddNotPricedAgain(string line, string why) => Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, "priced again, ");
 
         private readonly List<object> _claim = [];
+        private readonly HashSet<string> _noDetail = new(StringComparer.Ordinal);
 
         /// <summary>
         /// The claim's lines, citable as L1, L2 and so on: each code with its loaded description, so a question can be about
@@ -842,11 +944,14 @@ public sealed partial class Questions(
                 var date = line.DateOfService ?? today;
                 var description = descriptions.GetValueOrDefault((code, date))?.Text;
                 Citations[id] = new CitationBody { Id = id, Kind = "result", Title = description is null ? $"Line {line.Id}: {code}" : $"Line {line.Id}: {code}, {description}", Line = line.Id };
-                _claim.Add(new { id, line = line.Id, askedAbout = line.Id == asked, code, description, line.Modifiers, line.Units, dateOfService = date, line.Setting });
+                _claim.Add(new { id, line = line.Id, askedAbout = asked is null ? (bool?)null : line.Id == asked, code, description, line.Modifiers, line.Units, dateOfService = date, line.Setting });
             }
         }
 
-        public string ClaimJson() => JsonSerializer.Serialize(_claim, Json);
+        /// <summary>The lines sent with their amounts but without their steps, because the claim is too large to send whole.</summary>
+        public void NoDetail(IEnumerable<string> lines) => _noDetail.UnionWith(lines);
+
+        public string ClaimJson() => JsonSerializer.Serialize(_noDetail.Count == 0 ? _claim : (object)new { lines = _claim, amountsOnly = _noDetail.Order(StringComparer.Ordinal) }, Json);
 
         private readonly List<object> _general = [];
 
@@ -906,10 +1011,10 @@ public sealed partial class Questions(
         private static IEnumerable<string> Ranges(IReadOnlyList<DateRangeBody> ranges) =>
             ranges.Select(r => $"{r.From:yyyy-MM-dd} to {r.To:yyyy-MM-dd}");
 
-        public void AddSteps(ExplanationResponse explained, string? only, string prefix, string scenario = "")
+        public void AddSteps(ExplanationResponse explained, IReadOnlySet<string> only, string prefix, string scenario = "")
         {
             var n = _counts.GetValueOrDefault(prefix);
-            foreach (var line in explained.Lines.Where(l => only is null || l.Line == only))
+            foreach (var line in explained.Lines.Where(l => only.Contains(l.Line)))
             {
                 foreach (var estimate in line.Estimates)
                 {
