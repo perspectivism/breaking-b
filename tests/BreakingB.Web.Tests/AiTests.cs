@@ -166,6 +166,83 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             (await CptState.ReadAsync(connection, DateOnly.FromDateTime(DateTime.UtcNow))).MaySend(BreakingB.Ai.Destinations.WebSearch);
     }
 
+    /// <summary>
+    /// Foundry connected after setup, which then did not ask: turning AI on offers CPT use, ticked as in setup. Where AI is
+    /// on already without it, the box is there to tick and nothing counts as changed until it is.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "CPT-05")]
+    [Trait("Req", "AI-01")]
+    public async Task Turning_AI_on_offers_CPT_use_ticked_while_the_license_holds()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            VALUES (repeat('6', 64), 'https://license.example.com/synthetic', 'Synthetic license text.', now(), now()) ON CONFLICT DO NOTHING;
+            """);
+        try
+        {
+            var page = await AdminAsync("/admin/settings", 375);
+            await page.OpenRowAsync("AI features");
+            var on = page.GetByLabel("AI features on", new() { Exact = false });
+            var cpt = page.GetByLabel("Use CPT codes with AI", new() { Exact = true });
+            var save = page.GetByRole(AriaRole.Button, new() { Name = "Save changes" });
+            var saved = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." });
+
+            // No CPT license: nothing to allow.
+            await on.CheckAsync();
+            await Expect(cpt).ToHaveCountAsync(0);
+            await on.UncheckAsync();
+
+            await page.GotoAsync("/admin/cpt");
+            var statements = page.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement" }).GetByRole(AriaRole.Checkbox);
+            await Expect(statements.First).ToBeVisibleAsync();
+            foreach (var statement in await statements.AllAsync())
+            {
+                await statement.CheckAsync();
+            }
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" }).ClickAsync();
+            await Expect(page.GetByText("License accepted.", new() { Exact = false })).ToBeVisibleAsync();
+            Assert.False(await AllowedAsync());
+
+            await page.GotoAsync("/admin/settings");
+            await page.OpenRowAsync("AI features");
+            await Expect(cpt).ToHaveCountAsync(0);
+            await on.CheckAsync();
+            await Expect(cpt).ToBeCheckedAsync();
+            await Expect(cpt).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("I confirm that sending CPT content to the Foundry models"));
+            await save.ClickAsync();
+            await Expect(saved).ToBeVisibleAsync();
+            await Expect(cpt).ToHaveCountAsync(0);
+            Assert.True(await AllowedAsync());
+
+            // On already without it: unticked, and not a change until it is ticked.
+            await page.GotoAsync("/admin/cpt");
+            await page.OpenRowAsync("AI use of CPT content");
+            await page.GetByRole(AriaRole.Region, new() { Name = "Microsoft Foundry models" }).GetByRole(AriaRole.Button, new() { Name = "Withdraw" }).PressAsync("Enter");
+            await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "AI use withdrawn." })).ToBeVisibleAsync();
+            await page.GotoAsync("/admin/settings");
+            await page.OpenRowAsync("AI features");
+            await Expect(cpt).Not.ToBeCheckedAsync();
+            await Expect(page.GetByText("Not saved yet")).ToHaveCountAsync(0);
+            await cpt.CheckAsync();
+            await Expect(page.GetByText("Not saved yet")).ToBeVisibleAsync();
+            await save.ClickAsync();
+            await Expect(saved).ToBeVisibleAsync();
+            Assert.True(await AllowedAsync());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.cpt_removal; UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin' WHERE withdrawn_at IS NULL");
+        }
+
+        async Task<bool> AllowedAsync() =>
+            (await CptState.ReadAsync(connection, DateOnly.FromDateTime(DateTime.UtcNow))).MaySend(BreakingB.Ai.Destinations.Foundry);
+    }
+
     [Fact]
     [Trait("Req", "AI-12")]
     [Trait("Req", "ADM-06")]

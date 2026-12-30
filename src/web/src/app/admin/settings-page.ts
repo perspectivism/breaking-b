@@ -246,7 +246,26 @@ interface Saved {
           }
         </ng-container>
         @if (terms(); as t) {
-          <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
+          <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()">
+            @if (cptLine(); as line) {
+              <div class="check">
+                <input
+                  id="ai-cpt"
+                  type="checkbox"
+                  aria-describedby="ai-cpt-confirms"
+                  [checked]="withCpt()"
+                  (change)="cptChosen.set($any($event.target).checked)"
+                />
+                <label for="ai-cpt">Use CPT codes with AI</label>
+              </div>
+              <div class="hint" id="ai-cpt-confirms">
+                Without this, AI cannot answer about CPT codes. Saving with it ticked confirms:
+                <ul>
+                  <li>{{ line }}</li>
+                </ul>
+              </div>
+            }
+          </app-ai-settings>
         }
       </app-fold>
 
@@ -312,6 +331,27 @@ export class SettingsPage {
   protected readonly yearsText = yearsText;
   protected readonly yearsHint = yearsHint;
   private readonly aiForm = viewChild(AiSettingsForm);
+  private readonly cpt = signal<Schemas['CptBody'] | null>(null);
+  /** The box for CPT codes with AI, once someone changes it. */
+  protected readonly cptChosen = signal<boolean | null>(null);
+  /**
+   * The statement that lets Foundry have CPT content (CPT-05), while AI is on in the form, the CPT license holds and no
+   * Admin has confirmed it: setup asks only when Foundry is connected by then.
+   */
+  protected readonly cptLine = computed(() => {
+    const cpt = this.cpt();
+    return this.connected() &&
+      this.ai().enabled === true &&
+      cpt !== null &&
+      cpt.mode !== 'none' &&
+      !cpt.ai.some((a) => a.destination === 'foundry')
+      ? (cpt.aiStatements['foundry'] ?? null)
+      : null;
+  });
+  /** Ticked for an Admin turning AI on, as in setup; where AI is on already without it, left as it was decided. */
+  protected readonly withCpt = computed(
+    () => this.cptLine() !== null && (this.cptChosen() ?? this.saved()?.ai.enabled !== true),
+  );
 
   /** Field errors (DSN-09): the server's limits, checked on leaving a field and on save. */
   protected readonly checks = new FieldChecks((id) => this.problem(id));
@@ -346,6 +386,15 @@ export class SettingsPage {
 
   read(): void {
     this.failed.set(false);
+    // Only for the box about CPT codes: without it, the CPT content page still has the line.
+    this.api.cpt().subscribe({
+      next: (cpt) => {
+        this.cpt.set(cpt);
+      },
+      error: () => {
+        this.cpt.set(null);
+      },
+    });
     this.api.settings().subscribe({
       next: (response) => {
         this.show(response);
@@ -382,7 +431,7 @@ export class SettingsPage {
   private readonly current = computed((): Readonly<Record<Section, string>> => ({
     ingestion: JSON.stringify(this.ingestion()),
     retention: JSON.stringify(this.retention()),
-    ai: JSON.stringify(this.ai()),
+    ai: JSON.stringify([this.ai(), this.withCpt()]),
   }));
   /** The sections changed since they were read or saved. */
   protected readonly changed = computed(() =>
@@ -481,6 +530,10 @@ export class SettingsPage {
     let last: Schemas['SettingsResponse'] | null = null;
     for (const section of changed) {
       try {
+        const line = this.cptLine();
+        if (section === 'ai' && this.withCpt() && line !== null) {
+          this.cpt.set(await firstValueFrom(this.api.attestAi('foundry', line)));
+        }
         last = await firstValueFrom(this.api.saveSettings(section, values[section]));
         saved.push(section);
       } catch (error) {

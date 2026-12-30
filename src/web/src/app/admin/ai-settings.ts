@@ -173,6 +173,8 @@ function labelOf(setting: Setting): string {
         help with data changes
       </label>
     </div>
+    <!-- What else turning AI on takes, where the page asks for it. -->
+    <ng-content />
     <div class="check">
       <input
         [id]="prefix() + '-web'"
