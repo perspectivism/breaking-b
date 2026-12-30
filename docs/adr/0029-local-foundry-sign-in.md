@@ -9,6 +9,7 @@
 - [Context and problem statement](#context-and-problem-statement)
 - [Considered options](#considered-options)
 - [Decision outcome](#decision-outcome)
+- [Browser sign-in](#browser-sign-in)
 - [Verified facts](#verified-facts)
 - [Related](#related)
 
@@ -22,7 +23,7 @@ A local instance (Docker Compose, including the dev container on Windows Subsyst
 2. **Mount the host's Azure command-line interface (CLI) cache.** Rejected: it exposes the refresh tokens of every cached account and needs the Azure CLI in the image.
 3. **A service principal with a certificate.** Rejected: a private key to distribute, protect and rotate.
 4. **A service principal with a client secret.** Rejected: a secret in `.env` or a file, which the design forbids.
-5. **Browser sign-in with a redirect to the container.** Rejected for now: needs a published redirect port and an app registration; kept as the fallback to evaluate if device code proves blocked in practice.
+5. **Browser sign-in with a redirect to the container.** Rejected at first, for needing a published port; [added on 2026-12-29](#browser-sign-in).
 
 ## Decision outcome
 
@@ -30,7 +31,7 @@ A local instance (Docker Compose, including the dev container on Windows Subsyst
 
 - **Sign-in:** the operator runs `docker compose exec app dotnet BreakingB.Worker.dll ai sign-in` (the image has no shell). It uses `DeviceCodeCredential` for the scope `https://ai.azure.com/.default` and prints the code to that terminal only, never to the log. It saves the token cache and the `AuthenticationRecord` (account and tenant, no token) as two files in the `foundry-sign-in` volume, named by `Foundry:SignIn:Directory`.
 - **Use:** the API loads the record and asks only for silent tokens (`DisableAutomaticAuthentication`), so a server request never starts a sign-in. Tokens renew silently while the refresh token is valid.
-- **Unavailable:** with no record, or when silent renewal fails (expiry, password change, Conditional Access), AI is unavailable with "Sign in to Foundry again" on the Status page; pricing is unaffected. A tenant that blocks device-code sign-in leaves AI unavailable on a local instance; docs say so, with a command that tries it before anything is created.
+- **Unavailable:** with no record, or when silent renewal fails (expiry, password change, Conditional Access), AI is unavailable with "Sign in to Foundry again" on the Status page; pricing is unaffected. A tenant that blocks device-code sign-in uses the [browser](#browser-sign-in).
 - **Sign-out:** `ai sign-out` deletes the cache and the record; `ai-setup.sh --remove` also removes the volume, after removing every container that mounts it (`app`, `credentials`, `ingest`), since Docker keeps a volume any container uses.
 - **Cache storage:** containers have no operating-system keyring, so Breaking B writes the cache itself through `UnsafeTokenCacheOptions`, unencrypted, as a file only the app user can read, replaced whole on each change. Anyone who can read the volume, including a host administrator, can obtain tokens as the signed-in account. Docs say so, and say that an account with more than the Foundry User role gives the instance that much more.
 - **Runtime identity:** `ai-setup.sh` grants the Foundry User role, pinned by its role definition ID, on the one Foundry resource to a principal the operator names, and refuses the provisioning account (AI-10). The verification in AI-10 step 7 is `ai check`: one real call to each role's deployment, made after `ai sign-in`, which also compares the signed-in object ID with the configured runtime identity (`Foundry:RuntimeObjectId`); the Status page shows the same comparison (DS-18). The object ID is the `oid` claim of a token for the Foundry scope, read without keeping or showing the token. Microsoft documents access tokens as meant for their resource, not for clients to read, so a token that cannot be read gives "could not be read", and the check fails only while a runtime identity is configured.
@@ -42,8 +43,19 @@ In Azure the credential stays the pod's workload identity ([ADR 0012](0012-found
 ### Consequences
 
 - Good: no host credential, key or certificate; the operator sees and controls the sign-in.
-- Bad: the unencrypted cache in a volume; a sign-in again after the refresh token expires; no local AI in tenants that block device code, which includes every tenant created since July 1, 2026 while its security defaults are on. Option 5 would serve them and is open for the maintainer to decide.
+- Bad: the unencrypted cache in a volume; a sign-in again after the refresh token expires; a tenant that blocks device code needs a browser on the computer that runs Breaking B.
 - Unconfirmed: B10 builds and tests this with a fake credential. A real sign-in, renewal and sign-out run at the host test or P4, and this ADR is updated with the result.
+
+## Browser sign-in
+
+Added on 2026-12-29 (maintainer): Microsoft's security defaults block device codes, in every tenant created since July 1, 2026. `ai-setup.sh` now signs in through the browser, and with a code under `--device-code`.
+
+- **Library:** the Microsoft Authentication Library (MSAL), which Azure.Identity brings: the authorization code flow with Proof Key for Code Exchange (PKCE). Azure.Identity's own browser credential can only start a browser, which a container lacks; MSAL lets the caller [show the address instead](https://learn.microsoft.com/dotnet/api/microsoft.identity.client.systemwebviewoptions.openbrowserasync). Its `ICustomWebUi` would avoid the relay below, but [Microsoft is retiring it](https://learn.microsoft.com/dotnet/api/microsoft.identity.client.extensibility.icustomwebui).
+- **Application:** the same default client, for which Azure.Identity also uses `http://localhost`. Entra [ignores the port of a loopback address](https://learn.microsoft.com/entra/identity-platform/reply-url#localhost-exceptions), so nothing is registered. A client given with `--client-id` needs that redirect address.
+- **Port:** `docker compose run` starts a container only for the sign-in and publishes one port of 8400 to 8409 on 127.0.0.1; the running app publishes nothing new. MSAL listens on the container's own loopback address, which a published port does not reach, so the command relays to it.
+- **Kept as before:** the command writes the same two files, with the account record in Azure.Identity's format, so the app renews the sign-in as it does one made with a code. A test signs in this way and renews through Azure.Identity.
+- **Limit:** the browser must be on the computer that runs Docker; otherwise use `--device-code`.
+- **Unconfirmed:** tested against a stand-in for Microsoft; a sign-in on the real page is part of DS-18.
 
 ## Verified facts
 

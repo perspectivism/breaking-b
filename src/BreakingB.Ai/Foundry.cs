@@ -20,7 +20,7 @@ public sealed class Foundry
     /// <summary>The pod's workload identity, in Azure.</summary>
     public const string WorkloadIdentity = "WorkloadIdentity";
 
-    /// <summary>The operator's device-code sign-in, on a local instance (ADR 0029).</summary>
+    /// <summary>The operator's own sign-in, in a browser or with a device code, on a local instance (ADR 0029).</summary>
     public const string DeviceCode = "DeviceCode";
 
     private readonly Func<TokenCredential?> _credential;
@@ -54,7 +54,7 @@ public sealed class Foundry
 
     /// <summary>
     /// The connection from configuration: <c>Foundry:Endpoint</c>, <c>Foundry:Credential</c> (workload identity by
-    /// name, or the device-code sign-in kept in <c>Foundry:SignIn:Directory</c>) and the role overrides. Never a chain
+    /// name, or the operator's sign-in kept in <c>Foundry:SignIn:Directory</c>) and the role overrides. Never a chain
     /// of credentials, and never a key.
     /// </summary>
     public static Foundry From(IConfiguration configuration, PipelineTransport? transport = null) => From(key => configuration[key], transport);

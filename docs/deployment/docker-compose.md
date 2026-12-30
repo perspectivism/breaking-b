@@ -84,7 +84,7 @@ docker compose up --build
 
 ## AI features
 
-AI features are off until you connect a Microsoft Foundry resource. `scripts/ai-setup.sh` creates or reuses one, writes the `BREAKINGB_FOUNDRY_*` values into `.env`, and the API signs in with a device code kept in the `breaking-b_foundry-sign-in` volume ([AI features](../ai-features.md)).
+AI features are off until you connect a Microsoft Foundry resource. `scripts/ai-setup.sh` creates or reuses one, writes the `BREAKINGB_FOUNDRY_*` values into `.env`, and you sign in once in a browser; the sign-in is kept in the `breaking-b_foundry-sign-in` volume ([AI features](../ai-features.md)).
 
 ## Remove it
 

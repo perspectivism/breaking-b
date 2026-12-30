@@ -73,7 +73,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
 | `ai evaluate [lookups]` | Runs the evaluation sets against the deployments in use and keeps only the scores; `lookups` adds paid web lookups. Exits 1 when a measure is not met ([evaluation](specification/ai.md#evaluation)) |
 | `ai limits <json>` | Saves first-install AI usage limits, such as `{"dailyRequests": 50}`, unless an Admin has saved AI settings; never turns AI on |
-| `ai sign-in`, `ai sign-out` | Signs a local instance in to Foundry with a device code, or removes that sign-in ([ADR 0029](adr/0029-local-foundry-sign-in.md)) |
+| `ai sign-in`, `ai sign-out` | Signs a local instance in to Foundry, with a device code or, as `ai sign-in browser`, on Microsoft's page; or removes that sign-in. `scripts/ai-setup.sh --sign-in` runs it ([ADR 0029](adr/0029-local-foundry-sign-in.md)) |
 | `restore prepare` | On a restored database, before anything else starts and with the `api` identity: deletes every job, turns CPT content off, withdraws its acceptance, and asks for all CPT content to be removed, which the next `ingest` run does first ([restore](runbooks/restore.md)) |
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.

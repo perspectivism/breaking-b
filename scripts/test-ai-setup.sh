@@ -70,7 +70,7 @@ printf '%s\n' "$*" >>"$FAKE/docker.log"
 case "$*" in
   *" ps --status running --services") cat "$FAKE/running" 2>/dev/null || true ;;
   "volume rm "*) [[ ! -f $FAKE/volume-busy ]] ;;
-  *" ai sign-in") [[ ! -f $FAKE/sign-in-fails ]] || { echo "Sign-in failed: Synthetic" >&2; exit 1; } ;;
+  *" ai sign-in" | *" ai sign-in browser "*) [[ ! -f $FAKE/sign-in-fails ]] || { echo "Sign-in failed: Synthetic" >&2; exit 1; } ;;
   *" exec -T app dotnet BreakingB.Worker.dll ai check")
     n=$(($(cat "$FAKE/checks" 2>/dev/null || echo 0) + 1)); echo "$n" >"$FAKE/checks"
     cat "$FAKE/check-$n"; [[ $(tail -1 "$FAKE/check-$n") == "AI: available" ]] ;;
@@ -258,10 +258,44 @@ world
 printf 'AI: not available: Sign in to Foundry again.\n' >"$FAKE/check-1"
 cp "$FAKE/check-1" "$FAKE/check-1.keep"
 printf 'explanations (explanations-gpt-6-luna): available\nAI: available\n' >"$FAKE/check-2"
-if run --runtime-object-id "$RUNTIME" && grep -q " exec app dotnet BreakingB.Worker.dll ai sign-in$" "$FAKE/docker.log"; then
-  pass "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
+if run --runtime-object-id "$RUNTIME" && grep -Eq " run --rm --no-deps --publish 127\.0\.0\.1:(840[0-9]):8500 app dotnet BreakingB.Worker.dll ai sign-in browser \1 8500$" "$FAKE/docker.log" &&
+  grep -q "not as yourself" "$FAKE/out"; then
+  pass "a signed-out instance asks the operator to sign in as the runtime identity, on a port published to this computer only, then checks again"
 else
-  fail "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
+  fail "a signed-out instance asks the operator to sign in as the runtime identity, on a port published to this computer only, then checks again"
+fi
+
+world
+printf 'AI: not available: Sign in to Foundry again.\n' >"$FAKE/check-1"
+printf 'AI: available\n' >"$FAKE/check-2"
+if run --runtime-object-id "$RUNTIME" --device-code && grep -q " exec app dotnet BreakingB.Worker.dll ai sign-in$" "$FAKE/docker.log"; then
+  pass "--device-code signs in with a code inside the app container"
+else
+  fail "--device-code signs in with a code inside the app container"
+fi
+
+world
+if ! run --sign-in && grep -q "not connected to Foundry yet" "$FAKE/out" && [[ ! -f $FAKE/docker.log ]]; then
+  pass "--sign-in on an instance without a Foundry resource says to connect it first"
+else
+  fail "--sign-in on an instance without a Foundry resource says to connect it first"
+fi
+
+world
+echo 'BREAKINGB_FOUNDRY_ENDPOINT=https://earlier-ai.openai.azure.com/' >"$ENV"
+if run --sign-in && grep -q " ai sign-in browser " "$FAKE/docker.log" && grep -q "The connection works" "$FAKE/out" && [[ ! -f $FAKE/az.log ]]; then
+  pass "--sign-in signs in and checks, without the Azure CLI"
+else
+  fail "--sign-in signs in and checks, without the Azure CLI"
+fi
+
+world
+echo 'BREAKINGB_FOUNDRY_ENDPOINT=https://earlier-ai.openai.azure.com/' >"$ENV"
+touch "$FAKE/sign-in-fails"
+if ! run --sign-in && grep -q "ai-setup.sh --sign-in --device-code" "$FAKE/out" && ! grep -q " ai check" "$FAKE/docker.log"; then
+  pass "a browser sign-in that fails names the other way"
+else
+  fail "a browser sign-in that fails names the other way"
 fi
 
 world
@@ -282,7 +316,7 @@ world
 printf 'explanations (explanations-gpt-6-luna): %s\nAI: not available\n' "$NO_ACCESS" | tee "$FAKE/check-1" >"$FAKE/check-2"
 printf 'explanations (explanations-gpt-6-luna): available\nAI: available\n' >"$FAKE/check-3"
 if BB_CHECK_WAIT=0 run --runtime-object-id "$RUNTIME" && [[ $(cat "$FAKE/checks") == 3 ]] &&
-  [[ $(grep -c "checks again every 30 seconds" "$FAKE/out") == 1 ]] && ! grep -q " ai sign-in$" "$FAKE/docker.log"; then
+  [[ $(grep -c "checks again every 30 seconds" "$FAKE/out") == 1 ]] && ! grep -q " ai sign-in" "$FAKE/docker.log"; then
   pass "a role not in effect yet is waited for, without another sign-in"
 else
   fail "a role not in effect yet is waited for, without another sign-in"

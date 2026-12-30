@@ -7,6 +7,8 @@
 #
 # Usage:
 #   scripts/ai-setup.sh [options]     set up, or change, the connection
+#   scripts/ai-setup.sh --sign-in     sign in to Foundry again, when the
+#                                     sign-in has ended
 #   scripts/ai-setup.sh --remove      delete only what this script made
 #
 # Options (each also BREAKINGB_<NAME> in the environment or the config
@@ -42,8 +44,11 @@
 #                              to 1,500 searches a batch, 1 to 300,000 a
 #                              day; a batch no more than a day. An Admin's
 #                              saved AI settings are kept. Never asked.
+#   --device-code              sign in to Foundry with a code instead of a
+#                              link, when the browser is on another computer
 #   --skip-check               skip the sign-in and the model check
 #   --yes                      ask nothing; use defaults
+#   --sign-in                  only sign in to Foundry, and check
 #   --remove                   delete what earlier runs created
 #   --help
 #
@@ -76,7 +81,9 @@ readonly CONNECTION_KEYS=(BREAKINGB_FOUNDRY_CLIENT_ID BREAKINGB_FOUNDRY_ENDPOINT
 usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 ROOT=$(bb_root)
+DEVICE_CODE=0
 REMOVE=0
+SIGN_IN=0
 VERIFY=1
 ENV_FILE=$ROOT/.env
 BB_CONFIG=$ROOT/ai-setup.env
@@ -100,6 +107,8 @@ while (($#)); do
     --tenant-id) bb_flag AI_TENANT_ID "${2:?}"; shift ;;
     --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       bb_flag "AI_$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")" "${2:?}"; shift ;;
+    --device-code) DEVICE_CODE=1 ;;
+    --sign-in) SIGN_IN=1 ;;
     --skip-check) VERIFY=0 ;;
     --yes) BB_YES=1 ;;
     --remove) REMOVE=1 ;;
@@ -109,7 +118,7 @@ while (($#)); do
   shift
 done
 
-bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the Azure CLI\"."
+((SIGN_IN)) || bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the Azure CLI\"."
 bb_require jq "Install jq."
 
 # What this script created, one entry a line in the config file, so
@@ -143,6 +152,32 @@ deployment_created() {
 
 # Compose reads the same variables file this script writes.
 compose() { docker compose --project-directory "$ROOT" --env-file "$ENV_FILE" "$@"; }
+check() { bb_spin "Testing the connection to each model" compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
+# free_port: the first port from 8400 that nothing here answers on.
+free_port() {
+  local port
+  for port in {8400..8409}; do
+    if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "$port"; return; fi
+  done
+  return 1
+}
+# The operator's sign-in as the runtime identity. Microsoft's page comes
+# back to a port of this computer, which a container of its own publishes
+# only for as long as the sign-in takes (ADR 0029).
+sign_in() {
+  local port as="Sign in as the account Breaking B uses (the runtime identity), not as yourself."
+  if ((DEVICE_CODE)); then
+    bb_info "$as Open the address below in a private browser window and enter the code:"
+    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in
+    return
+  fi
+  port=$(free_port) || { bb_warn "Ports 8400 to 8409 are all in use, and the browser must come back to one of them."; return 1; }
+  bb_info "$as Open the address below in a private browser window on this computer:"
+  compose run --rm --no-deps --publish "127.0.0.1:$port:8500" "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in browser "$port" 8500 && return
+  bb_info "To sign in with a code instead, run:
+  scripts/ai-setup.sh --sign-in --device-code"
+  return 1
+}
 running_services() { compose ps --status running --services 2>/dev/null || true; }
 # among LIST...: those of LIST that are running.
 among() {
@@ -305,6 +340,21 @@ remove_all() {
 
 if ((REMOVE)); then
   remove_all
+  exit 0
+fi
+
+if ((SIGN_IN)); then
+  bb_title "Sign in to Foundry" "Signs this instance in again. Nothing in Azure changes."
+  [[ -n $(bb_config_get "$ENV_FILE" BREAKINGB_FOUNDRY_ENDPOINT) ]] || bb_die "This instance is not connected to Foundry yet. Connect it first:
+  scripts/ai-setup.sh"
+  bb_require docker "Install Docker, which runs Breaking B."
+  bb_spin "Starting Breaking B" compose up -d "$COMPOSE_SERVICE" >/dev/null
+  sign_in || bb_die "Nobody is signed in to Foundry, so AI stays unavailable. Pricing works as usual."
+  OUTPUT=$(check) || true
+  bb_results "$OUTPUT"
+  grep -q '^AI: available$' <<<"$OUTPUT" || exit 1
+  bb_info ""
+  bb_done "The connection works."
   exit 0
 fi
 
@@ -576,13 +626,11 @@ bb_spin "Restarting Breaking B with the new settings" compose up -d "${ACTIVATE[
 if [[ $LIMITS != '{}' ]]; then
   compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai limits "$LIMITS"
 fi
-check() { bb_spin "Testing the connection to each model" compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
 if ! OUTPUT=$(check); then
   if grep -q "Sign in to Foundry again" <<<"$OUTPUT"; then
-    bb_info "Sign in as the account Breaking B uses (the runtime identity), not as yourself. Open the address below in a private browser window and enter the code:"
     # A sign-in that fails goes on to the check, which says so, and to
     # putting the previous settings back.
-    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in || true
+    sign_in || true
     OUTPUT=$(check) || true
   fi
   # A new role can take minutes to work. Another account than the runtime

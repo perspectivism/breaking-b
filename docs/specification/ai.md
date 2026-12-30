@@ -254,7 +254,7 @@ A role's model is _evaluated_ on an instance once its latest run there meets eve
 
 ## Local sign-in
 
-For a local instance (AI-10): the operator signs in with a device code inside the API container as the runtime identity, and the token cache lives in a named volume ([ADR 0029](../adr/0029-local-foundry-sign-in.md)). No host folder is mounted and no key is written. Tenants that block device-code sign-in get no local AI. `ai-setup.sh` sets it up and `ai check` verifies it: one fixed sentence to each role's deployment, the only call the gate lets through while AI is off, and a comparison of the signed-in object ID with the runtime identity ([local setup](../ai-features.md#local-setup)).
+For a local instance (AI-10): the operator signs in as the runtime identity, on Microsoft's page in a browser or with a device code, and the token cache lives in a named volume ([ADR 0029](../adr/0029-local-foundry-sign-in.md)). No host folder is mounted and no key is written. `ai-setup.sh` sets it up and `ai check` verifies it: one fixed sentence to each role's deployment, the only call the gate lets through while AI is off, and a comparison of the signed-in object ID with the runtime identity ([local setup](../ai-features.md#local-setup)).
 
 ## Entry points
 

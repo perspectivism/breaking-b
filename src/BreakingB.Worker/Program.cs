@@ -22,6 +22,9 @@ const string Usage = """
       ingest watch                 Check hourly and carry out requests as they come, until stopped (local stack)
       jobs run                     Price waiting bulk jobs and reconcile payments, and wait for more until stopped
       ai sign-in                   Sign in to Foundry with a device code (local instances)
+      ai sign-in browser <port> <relay port>
+                                   Sign in to Foundry on Microsoft's page, which comes back to http://localhost:<port>;
+                                   a container publishes that port to its relay port (ai-setup.sh does)
       ai sign-out                  Remove the Foundry sign-in
       ai check                     Check each model role's deployment as the signed-in account; prints "AI: available"
       ai limits <json>             Save first-install AI usage limits, unless an Admin has saved AI settings
@@ -62,7 +65,7 @@ using var traces = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
 try
 {
 
-    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands" or "watch"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"] or ["db", "tunnel", _, _]))
+    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands" or "watch"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "sign-in", "browser", _, _] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"] or ["db", "tunnel", _, _]))
     {
         await Console.Error.WriteLineAsync(Usage);
         return 2;
@@ -70,13 +73,24 @@ try
 
     if (args is ["ai", "sign-in" or "sign-out"])
     {
-        return await SignInAsync(args[1] == "sign-in", stop.Token);
+        return await SignInAsync(args[1] == "sign-in", null, stop.Token);
+    }
+
+    if (args is ["ai", "sign-in", "browser", var backText, var relayText])
+    {
+        if (Port(backText) is not { } back || Port(relayText) is not { } relay || back == relay)
+        {
+            await Console.Error.WriteLineAsync("The ports are two different numbers from 1 to 65535.");
+            return 2;
+        }
+
+        return await SignInAsync(true, (back, relay), stop.Token);
     }
 
     if (args is ["db", "tunnel", var host, var portText])
     {
         // No database settings: the relay signs in to nothing (DB-09).
-        if (!int.TryParse(portText, System.Globalization.CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
+        if (Port(portText) is not { } port)
         {
             await Console.Error.WriteLineAsync("The port is a number from 1 to 65535.");
             return 2;
@@ -278,12 +292,15 @@ static async Task<int> RunJobsAsync(NpgsqlDataSource database, CancellationToken
     return 0;
 }
 
-// The operator's sign-in to Foundry on a local instance (ADR 0029). The code goes to this terminal only.
-static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
+static int? Port(string text) =>
+    int.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535 ? port : null;
+
+// The operator's sign-in to Foundry on a local instance (ADR 0029). The address or code goes to this terminal only.
+static async Task<int> SignInAsync(bool signIn, (int Back, int Relay)? browser, CancellationToken stop)
 {
     if (BreakingB.Ai.Foundry.SignIn(key => Environment.GetEnvironmentVariable($"{BreakingB.Ai.Foundry.Section}__{key.Replace(":", "__", StringComparison.Ordinal)}")) is not { } local)
     {
-        await Console.Error.WriteLineAsync("This instance does not sign in to Foundry with a device code: set Foundry__Credential to DeviceCode and Foundry__SignIn__Directory.");
+        await Console.Error.WriteLineAsync("This instance uses no sign-in to Foundry of its own: set Foundry__Credential to DeviceCode and Foundry__SignIn__Directory.");
         return 2;
     }
 
@@ -294,15 +311,45 @@ static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
         return 0;
     }
 
+    // Microsoft's page can wait for a password change or a second factor, but not for ever.
+    using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+    limit.CancelAfter(TimeSpan.FromMinutes(15));
     try
     {
-        var account = await local.SignInAsync(async (code, _) => await Console.Out.WriteLineAsync(code.Message), stop);
+        string account;
+        if (browser is { } ports)
+        {
+            // The library listens on this container's own loopback address, which a published port does not reach.
+            var relay = Tunnel.RunAsync(new(System.Net.IPAddress.Any, ports.Relay), "localhost", ports.Back, _ => { }, limit.Token);
+            var signingIn = local.SignInWithBrowserAsync(ports.Back, page => Console.Out.WriteLineAsync($"\n{page.AbsoluteUri}\n"), limit.Token);
+            if (await Task.WhenAny(relay, signingIn) == relay)
+            {
+                await relay;
+            }
+
+            account = await signingIn;
+        }
+        else
+        {
+            account = await local.SignInAsync(async (code, _) => await Console.Out.WriteLineAsync(code.Message), limit.Token);
+        }
+
         Console.WriteLine($"Signed in to Foundry as {account}.");
         return 0;
     }
     catch (Azure.Identity.AuthenticationFailedException e)
     {
         await Console.Error.WriteLineAsync($"Sign-in failed: {e.Message}");
+        return 1;
+    }
+    catch (System.Net.Sockets.SocketException e)
+    {
+        await Console.Error.WriteLineAsync($"Sign-in failed: the port the browser comes back to cannot be used: {e.Message}");
+        return 1;
+    }
+    catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+    {
+        await Console.Error.WriteLineAsync("Sign-in failed: nobody signed in within 15 minutes.");
         return 1;
     }
 }

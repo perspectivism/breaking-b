@@ -1,12 +1,15 @@
+using System.Text.Json;
 using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Identity;
+using Microsoft.Identity.Client;
 
 namespace BreakingB.Ai;
 
 /// <summary>
-/// The operator's sign-in to Foundry on a local instance (AI-10, ADR 0029): a device code entered in a browser, then a
-/// token cache and an account record in one directory, normally a named volume. The application only renews tokens
-/// silently; it never starts a sign-in.
+/// The operator's sign-in to Foundry on a local instance (AI-10, ADR 0029): on Microsoft's page in a browser, which
+/// comes back to this machine, or with a device code; then a token cache and an account record in one directory, normally
+/// a named volume. The application only renews tokens silently; it never starts a sign-in.
 /// </summary>
 public sealed class LocalSignIn(string directory, string? tenantId = null, string? clientId = null)
 {
@@ -20,6 +23,9 @@ public sealed class LocalSignIn(string directory, string? tenantId = null, strin
 
     public string Directory => directory;
 
+    /// <summary>What calls Microsoft, in tests.</summary>
+    internal HttpClient? Http { get; init; }
+
     /// <summary>The credential for the signed-in account, or null when nobody has signed in.</summary>
     public TokenCredential? Credential()
     {
@@ -31,6 +37,66 @@ public sealed class LocalSignIn(string directory, string? tenantId = null, strin
 
         using var stream = File.OpenRead(record);
         return new DeviceCodeCredential(Options(AuthenticationRecord.Deserialize(stream), automatic: false));
+    }
+
+    /// <summary>
+    /// Signs in on Microsoft's page: <paramref name="prompt"/> shows its address to the operator, never to a log, and the
+    /// browser comes back to <c>http://localhost:port/</c>, where this waits for it. Replaces any earlier sign-in.
+    /// </summary>
+    public async Task<string> SignInWithBrowserAsync(int port, Func<Uri, Task> prompt, CancellationToken cancellationToken)
+    {
+        System.IO.Directory.CreateDirectory(directory);
+        SignOut();
+        var options = Options(null, automatic: true);
+        var builder = PublicClientApplicationBuilder.Create(options.ClientId)
+            .WithAuthority(AzureCloudInstance.AzurePublic, options.TenantId is { Length: > 0 } tenant ? tenant : "organizations")
+            .WithRedirectUri($"http://localhost:{port}");
+        if (Http is not null)
+        {
+            builder.WithHttpClientFactory(new OneClient(Http));
+        }
+
+        var application = builder.Build();
+        application.UserTokenCache.SetAfterAccessAsync(args => args.HasStateChanged
+            ? FileTokenCache.SaveAsync(Path.Combine(directory, CacheFile), args.TokenCache.SerializeMsalV3())
+            : Task.CompletedTask);
+        AuthenticationResult result;
+        try
+        {
+            result = await application.AcquireTokenInteractive([Scope])
+                .WithPrompt(Prompt.SelectAccount)
+                .WithUseEmbeddedWebView(false)
+                .WithSystemWebViewOptions(new SystemWebViewOptions
+                {
+                    HtmlMessageError = "<p>Sign-in did not work. The terminal says why.</p>",
+                    HtmlMessageSuccess = "<p>Signed in. You can close this page and go back to the terminal.</p>",
+                    OpenBrowserAsync = prompt,
+                })
+                .ExecuteAsync(cancellationToken);
+        }
+        catch (MsalException e)
+        {
+            throw new AuthenticationFailedException(e.Message, e);
+        }
+
+        // The record Azure.Identity keeps of an account, in its own format, so that it finds the account in the cache.
+        await using (var stream = Create(Path.Combine(directory, RecordFile)))
+        {
+            await JsonSerializer.SerializeAsync(
+                stream,
+                new
+                {
+                    username = result.Account.Username,
+                    authority = result.Account.Environment,
+                    homeAccountId = result.Account.HomeAccountId.Identifier,
+                    tenantId = result.TenantId,
+                    clientId = options.ClientId,
+                    version = "1.0",
+                },
+                cancellationToken: cancellationToken);
+        }
+
+        return result.Account.Username;
     }
 
     /// <summary>
@@ -77,7 +143,17 @@ public sealed class LocalSignIn(string directory, string? tenantId = null, strin
             options.ClientId = clientId;
         }
 
+        if (Http is not null)
+        {
+            options.Transport = new HttpClientTransport(Http);
+        }
+
         return options;
+    }
+
+    private sealed class OneClient(HttpClient http) : IMsalHttpClientFactory
+    {
+        public HttpClient GetHttpClient() => http;
     }
 
     /// <summary>A new file only its owner can read, replacing any earlier one.</summary>
