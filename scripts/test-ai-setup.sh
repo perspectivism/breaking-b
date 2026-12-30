@@ -68,7 +68,10 @@ cat >"$WORK/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE/docker.log"
 case "$*" in
+  "version "*) [[ ! -f $FAKE/docker-stopped ]] || { echo "Cannot connect to the Docker daemon: Synthetic" >&2; exit 1; } ;;
   *" ps --status running --services") cat "$FAKE/running" 2>/dev/null || true ;;
+  *" port app 8080") grep -qsx app "$FAKE/running" && echo 127.0.0.1:18080 ;;
+  *" up -d app"*) grep -qsx app "$FAKE/running" || echo app >>"$FAKE/running" ;;
   "volume rm "*) [[ ! -f $FAKE/volume-busy ]] ;;
   *" ai sign-in" | *" ai sign-in browser "*) [[ ! -f $FAKE/sign-in-fails ]] || { echo "Sign-in failed: Synthetic" >&2; exit 1; } ;;
   *" exec -T app dotnet BreakingB.Worker.dll ai check")
@@ -77,7 +80,12 @@ case "$*" in
   *) ;;
 esac
 EOF
-chmod +x "$WORK/bin/az" "$WORK/bin/docker"
+# The app answers while its container runs, unless it fails inside it.
+cat >"$WORK/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+[[ $* == *" http://127.0.0.1:18080/health/live" && ! -f $FAKE/app-crashes ]]
+EOF
+chmod +x "$WORK/bin/az" "$WORK/bin/curl" "$WORK/bin/docker"
 
 # A fresh fake world: no resource group, the default models available
 # with quota, and a provisioning account that may assign roles.
@@ -87,6 +95,7 @@ world() {
   echo "$PROVISIONER" >"$FAKE/provisioner"
   echo "$SUB" >"$FAKE/subscription"
   echo false >"$FAKE/group-exists"
+  echo app >"$FAKE/running"
   echo 2026-01-02T03:04:05.678Z >"$FAKE/created-at"
   echo '{"tags": {"breakingb-tool": "ai-setup"}}' >"$FAKE/group.json"
   jq -n --arg id "$ACCOUNT_ID" '{id: $id, location: "synthetic-region", tags: {"breakingb-tool": "ai-setup"},
@@ -272,6 +281,53 @@ if run --runtime-object-id "$RUNTIME" --device-code && grep -q " exec app dotnet
   pass "--device-code signs in with a code inside the app container"
 else
   fail "--device-code signs in with a code inside the app container"
+fi
+
+world
+touch "$FAKE/docker-stopped"
+if ! run --runtime-object-id "$RUNTIME" && grep -q "Docker is not running" "$FAKE/out" && grep -q "Cannot connect to the Docker daemon: Synthetic" "$FAKE/out" &&
+  grep -q "Nothing was created" "$FAKE/out" && [[ ! -f $FAKE/az.log && ! -f $ENV ]]; then
+  pass "with Docker stopped, a run ends before it asks Azure anything"
+else
+  fail "with Docker stopped, a run ends before it asks Azure anything"
+fi
+
+world
+touch "$FAKE/docker-stopped"
+if run --runtime-object-id "$RUNTIME" --skip-check && [[ ! -f $FAKE/docker.log ]]; then
+  pass "--skip-check needs no Docker"
+else
+  fail "--skip-check needs no Docker"
+fi
+
+world
+rm "$FAKE/running"
+if run --runtime-object-id "$RUNTIME" && grep -q "Breaking B is running" "$FAKE/out" &&
+  [[ $(grep -m1 " up -d app$" "$FAKE/docker.log") != *--env-file* ]]; then
+  pass "a run starts Breaking B first when it is not running, also before there is a variables file"
+else
+  fail "a run starts Breaking B first when it is not running, also before there is a variables file"
+fi
+
+world
+rm "$FAKE/running"
+touch "$FAKE/app-crashes"
+if ! BB_START_TRIES=1 run --runtime-object-id "$RUNTIME" && grep -q "Breaking B did not start. Nothing was created." "$FAKE/out" &&
+  grep -q "docker compose logs app" "$FAKE/out" && [[ ! -f $FAKE/az.log ]]; then
+  pass "a run ends before Azure when the container starts but Breaking B in it does not answer"
+else
+  fail "a run ends before Azure when the container starts but Breaking B in it does not answer"
+fi
+
+world
+echo 'BREAKINGB_FOUNDRY_ENDPOINT=https://earlier-ai.openai.azure.com/' >"$ENV"
+echo "BREAKINGB_AI_CREATED=group=$SUB/rg-synthetic" >"$CONFIG"
+touch "$FAKE/docker-stopped"
+if ! run --remove && grep -q "Nothing was removed" "$FAKE/out" && [[ ! -f $FAKE/az.log ]] &&
+  grep -q BREAKINGB_FOUNDRY_ENDPOINT "$ENV" && grep -q BREAKINGB_AI_CREATED "$CONFIG"; then
+  pass "--remove with Docker stopped removes nothing, so the sign-in cannot stay behind"
+else
+  fail "--remove with Docker stopped removes nothing, so the sign-in cannot stay behind"
 fi
 
 world
@@ -479,7 +535,8 @@ undated() {
 name="a deployment Azure gives no creation time for is kept by --remove, as the run that made it said (DS-18)"
 if undated; then pass "$name"; else fail "$name"; fi
 
-# Every question says what Enter gives, and a required value has no such offer.
+# Every question says what Enter gives and that another answer can be typed; a
+# required value has no such offer.
 questions() {
   world
   (
@@ -490,15 +547,19 @@ questions() {
     BB_YES=0 BB_CONFIG=$CONFIG
     [[ $(bb_value SYNTHETIC group "Resource group") == group ]]
     [[ $(bb_value SYNTHETIC - "Tenant ID" "the default") == - ]]
+    [[ $(bb_value SYNTHETIC - "Deployment" "a new one" "press [Enter] for a new one, or type a name") == - ]]
     (bb_value SYNTHETIC "" "Region") 2>/dev/null || true
     ! bb_confirm "Delete these?"
+    # Every role says what it is for.
+    while IFS= read -r role; do [[ $(bb_role_use "$role") == "that "* ]]; done < <(bb_roles)
   ) || return 1
-  [[ $(cat "$FAKE/out") == "Resource group (press [Enter] for group)
-Tenant ID (press [Enter] for the default)
+  [[ $(cat "$FAKE/out") == "Resource group (press [Enter] for group, or type another)
+Tenant ID (press [Enter] for the default, or type another)
+Deployment (press [Enter] for a new one, or type a name)
 Region
 Delete these? (type y for yes, or press [Enter] for no)" ]]
 }
-name="each question says what Enter gives (AI-10, DEP-02)"
+name="each question says what Enter gives and that another answer can be typed (AI-10, DEP-02)"
 if questions; then pass "$name"; else fail "$name"; fi
 
 # On a terminal the same words in colour; a command stays whole on its own line, whatever the width.

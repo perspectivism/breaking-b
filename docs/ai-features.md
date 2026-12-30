@@ -15,7 +15,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 `scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token, and it turns off the access keys of a resource it creates; for one you already had, it says when keys are still on and how to turn them off.
 
-**Needs:** a pay-as-you-go or other paid Azure subscription, the Azure command-line interface (CLI), `jq`, Docker Compose for the check, and two accounts:
+**Needs:** a pay-as-you-go or other paid Azure subscription, the Azure command-line interface (CLI), `curl`, `jq`, Docker Compose, running, and two accounts:
 
 | Account | Is for | Sign in with it |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The script suggests the subscription you chose; press Enter to accept it. If you
 
 **In Windows Subsystem for Linux (WSL),** `az` can be the Windows program by mistake, which fails with messages about `CMD.EXE` or UNC paths. `type -a az` must list a path such as `/usr/bin/az` first, not one under `/mnt/c`; otherwise [install the Azure CLI for Linux](https://learn.microsoft.com/cli/azure/install-azure-cli-linux) in WSL and run `hash -r`.
 
-The script:
+The script first checks that Docker is running, starts Breaking B if it is not running yet, and waits until it answers. If any of that fails, it stops there, before anything exists in Azure. Then it:
 
 1. Checks the Azure sign-in, and that Azure AI services are switched on for the subscription; if not, it stops with the command that does it.
 2. Asks for the resource group, region and Foundry resource (each question says what Enter gives), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region and not retired, and that the quota has room for it. It also checks that your account may assign roles. A deprecated model is planned with a warning, since Microsoft lets only subscriptions that deployed that version before deploy it again. It then shows what it will create and asks before changing anything. For each role, the plan shows:
@@ -53,7 +53,7 @@ The script:
 4. Deploys each role's model (30 thousand tokens per minute each unless `--capacity` says otherwise). This is a limit, not something you pay for: you pay for the tokens used, and `--capacity 10` asks for less when your quota is short. On an existing resource it stops before changing anything if a deployment with the name it would use exists and no earlier run created it; name that deployment with `--<role>-deployment` instead.
 5. Gives the runtime identity the Foundry User role on that one resource, and nothing else. It refuses your own account as the runtime identity.
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
-7. Starts the app container, recreates every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it asks you to sign in **as the runtime identity**, not as yourself: open the address it prints in the private window. Microsoft's page then comes back to a port on your computer (8400 to 8409), open only while you sign in. If your browser is on another computer than Breaking B, add `--device-code` to sign in with a code instead. Right after it gives the role in step 5, Foundry can refuse the account for 5 minutes or more, so it checks again for up to 10 minutes. It ends with `AI: available`, or says what failed: a check names the deployment and prints Foundry's own answer. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back, also when the sign-in fails. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
+7. Recreates the app and every running service that reads the Foundry settings (`ingest`, `jobs`) so all of them use the same ones, and runs `ai check` in the app. With `--skip-check`, it prints the commands to run later instead. The first time, it asks you to sign in **as the runtime identity**, not as yourself: open the address it prints in the private window. Microsoft's page then comes back to a port on your computer (8400 to 8409), open only while you sign in. If your browser is on another computer than Breaking B, add `--device-code` to sign in with a code instead. Right after it gives the role in step 5, Foundry can refuse the account for 5 minutes or more, so it checks again for up to 10 minutes. It ends with `AI: available`, or says what failed: a check names the deployment and prints Foundry's own answer. With the same resource and identity, a role whose new deployment fails keeps the deployment it had; with another resource, identity or sign-in client, every previous Foundry setting comes back, also when the sign-in fails. On a first setup the settings stay, so `ai check` can run again once the cause is fixed.
 
 Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes. Until a resource is connected, the AI step of first-run setup and **Settings → AI** open with a box that says so and links here.
 
@@ -68,7 +68,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits: 100 to 100,000 output tokens a request, the model's reasoning included (16,000 at first); 1 to 500 requests a batch and 1 to 100,000 a day; 1 to 1,500 billable searches a batch and 1 to 300,000 a day; a batch no more than a day. Kept only if no Admin has saved AI settings |
 | `--remove` | Delete what earlier runs created, in the subscription each was created in: the group and resource only while they carry the script's tag and hold nothing else, and a model deployment only while its creation time is the recorded one, so one made again under the same name is kept; the sign-in and its volume; and the `.env` settings. Anything it could not delete or look up stays recorded, and the run fails. The runtime identity itself stays: delete it in the Microsoft Entra admin center if you made it only for this, or choose **Revoke sessions** there if someone may have copied its sign-in |
 | `--sign-in` | Only sign in to Foundry again and check; needs no Azure CLI |
-| `--skip-check` | Stop after step 6 and print the commands to run later |
+| `--skip-check` | Stop after step 6 and print the commands to run later; needs no Docker |
 | `--yes` | Ask nothing; use defaults |
 
 `scripts/ai-setup.sh --help` lists the rest. On a terminal, this script and the deployment scripts print in color; set `NO_COLOR=1` for plain text. Files and pipes always get plain text.

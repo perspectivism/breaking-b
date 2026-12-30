@@ -572,7 +572,7 @@ AI explains, searches and proposes. It never calculates, never decides, never pu
 
 **Development** **[AI-09]**: all AI features are built and tested against a fake Foundry client and **recorded responses**, so tests are free, fast and repeatable. Real-model evaluations run only when credentials are available: after deployment (Phase P), or on a local instance connected with `ai-setup.sh` ([AI-10]).
 
-**Local setup** **[AI-10]**: `scripts/ai-setup.sh` connects a local instance (Docker Compose, including development in the dev container) to the user's own Foundry resource (Azure deployments get Foundry from `deploy.sh`). It:
+**Local setup** **[AI-10]**: `scripts/ai-setup.sh` connects a local instance (Docker Compose, including development in the dev container) to the user's own Foundry resource (Azure deployments get Foundry from `deploy.sh`). First it checks that Docker runs and that the app answers, starting it when needed, and stops before Azure when either fails. Then it:
 
 1. checks Azure sign-in and asks the user to run `az login --use-device-code` if needed (works inside the dev container);
 2. shows what it will create, a cost note, and asks for confirmation before creating or changing anything;

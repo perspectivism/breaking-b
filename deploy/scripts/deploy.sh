@@ -1031,7 +1031,7 @@ if on "$AI"; then
     key=$(tr '[:lower:]' '[:upper:]' <<<"$role")
     wanted=$(bb_model_default "$role" model)
     [[ -z $(ran "$role" model) ]] || wanted=$(ran "$role" model)@$(ran "$role" version)
-    wanted=$(bb_value "AI_MODEL_$key" "$wanted" "Model for $role")
+    wanted=$(bb_value "AI_MODEL_$key" "$wanted" "Model $(bb_role_use "$role")")
     model=${wanted%@*}
     version=""
     [[ $wanted == *@* ]] && version=${wanted#*@}

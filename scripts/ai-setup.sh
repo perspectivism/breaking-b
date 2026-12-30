@@ -52,7 +52,7 @@
 #   --remove                   delete what earlier runs created
 #   --help
 #
-# Requires the Azure CLI, jq, and Docker Compose for the check.
+# Requires the Azure CLI and jq and, unless --skip-check, curl and Docker.
 # Exit 1 on a failure, 2 on a usage error.
 # =====================================================================
 set -euo pipefail
@@ -150,8 +150,49 @@ deployment_created() {
   [[ -z $json ]] || jq -r '.systemData.createdAt // "unknown"' <<<"$json"
 }
 
-# Compose reads the same variables file this script writes.
-compose() { docker compose --project-directory "$ROOT" --env-file "$ENV_FILE" "$@"; }
+# Compose reads the same variables file this script writes, and refuses one
+# that is not there yet.
+compose() {
+  local file=()
+  [[ ! -f $ENV_FILE ]] || file=(--env-file "$ENV_FILE")
+  docker compose --project-directory "$ROOT" "${file[@]}" "$@"
+}
+# need_docker HINT KEPT: stop, saying KEPT, unless Docker is there and
+# running. Asked before anything changes, never halfway.
+need_docker() {
+  local answer
+  bb_require docker "$1 $2"
+  answer=$(docker version --format '{{.Server.Version}}' 2>&1) || bb_die "Docker is not running, or this account may not use it. Start Docker, then run this again. $2
+Docker's own message: $answer"
+  docker compose version >/dev/null 2>&1 || bb_die "Docker Compose is not installed. Install it, then run this again. $2"
+}
+# answers: whether the app answers now, on the port Compose gave it.
+answers() {
+  local address
+  address=$(compose port "$COMPOSE_SERVICE" 8080 2>/dev/null) || return 1
+  [[ -n $address ]] && curl -fsS --max-time 5 -o /dev/null "http://$address/health/live" 2>/dev/null
+}
+# up_and_answering: starts the app and waits up to a minute for an answer,
+# since a container also counts as started when the app in it then fails.
+# shellcheck disable=SC2329 # bb_spin calls it
+up_and_answering() {
+  local tries=${BB_START_TRIES:-30}
+  compose up -d "$COMPOSE_SERVICE" >/dev/null || return 1
+  until answers; do
+    ((--tries > 0)) || return 1
+    sleep 2
+  done
+}
+# start_app KEPT: starts Breaking B unless it already answers, and stops,
+# saying KEPT, when it does not come up.
+start_app() {
+  bb_require curl "Install curl. $1"
+  if ! answers && ! bb_spin "Starting Breaking B; the first time takes some minutes" up_and_answering; then
+    bb_die "Breaking B did not start. $1 To see why, run:
+  docker compose logs $COMPOSE_SERVICE"
+  fi
+  bb_done "Breaking B is running."
+}
 check() { bb_spin "Testing the connection to each model" compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
 # free_port: the first port from 8400 that nothing here answers on.
 free_port() {
@@ -279,6 +320,9 @@ remove_entry() {
 }
 
 remove_all() {
+  # Without Docker there is no sign-in to delete; with Docker stopped there
+  # may be one, which must not stay behind.
+  if type -P docker >/dev/null; then need_docker "" "Nothing was removed."; fi
   bb_step "Removing what ai-setup.sh created"
   local entries failed=0 left=()
   entries=$(created)
@@ -352,8 +396,8 @@ if ((SIGN_IN)); then
   bb_title "Sign in to Foundry" "Signs this instance in again. Nothing in Azure changes."
   [[ -n $(bb_config_get "$ENV_FILE" BREAKINGB_FOUNDRY_ENDPOINT) ]] || bb_die "This instance is not connected to Foundry yet. Connect it first:
   scripts/ai-setup.sh"
-  bb_require docker "Install Docker, which runs Breaking B."
-  bb_spin "Starting Breaking B" compose up -d "$COMPOSE_SERVICE" >/dev/null
+  need_docker "Install Docker, which runs Breaking B." "Nobody was signed in."
+  start_app "Nobody was signed in."
   sign_in || bb_die "Nobody is signed in to Foundry, so AI stays unavailable. Pricing works as usual."
   OUTPUT=$(check) || true
   bb_results "$OUTPUT"
@@ -363,7 +407,14 @@ if ((SIGN_IN)); then
   exit 0
 fi
 
-bb_title "AI setup" "Connects this instance to Microsoft Foundry. Nothing is created until you have seen the plan and said yes."
+bb_title "AI setup" "Connects this instance to Microsoft Foundry. Nothing is created in Azure until you have seen the plan and said yes."
+
+# The sign-in and the check in step 7 need Breaking B, so a Docker or an app
+# that does not start is found here, before Azure has anything to pay for.
+if ((VERIFY)); then
+  need_docker "Install Docker, which runs Breaking B, or pass --skip-check." "Nothing was created."
+  start_app "Nothing was created."
+fi
 
 # 1. Azure sign-in, as the provisioning account.
 bb_step "1. Azure sign-in"
@@ -430,7 +481,14 @@ ROLES=()
 while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
-  existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Your own deployment to use for $role" "a new one")
+  # Only a resource that was there before can hold a deployment to use.
+  if [[ -n $ACCOUNT_JSON ]]; then
+    existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Foundry deployment $(bb_role_use "$role")" "a new deployment" \
+      "press [Enter] for a new deployment, or type the name of one already on $RESOURCE")
+  else
+    existing=$(bb_optional "AI_DEPLOYMENT_$ROLE_KEY")
+    existing=${existing:--}
+  fi
   if [[ $existing != - ]]; then
     [[ -n $ACCOUNT_JSON ]] || bb_die "An existing deployment needs an existing resource: $existing"
     az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" >/dev/null 2>&1 ||
@@ -443,7 +501,7 @@ for role in "${ROLES[@]}"; do
 Needs: $(bb_model_default "$role" needs)")
     continue
   fi
-  wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model for $role")
+  wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model $(bb_role_use "$role")")
   model=${wanted%@*}
   version=""
   [[ $wanted == *@* ]] && version=${wanted#*@}
@@ -623,7 +681,6 @@ if ((!VERIFY)); then
   exit 0
 fi
 bb_step "7. Check"
-bb_require docker "Install Docker to run the check, or pass --skip-check."
 # Every running service that reads the Foundry settings is recreated with
 # them, so no unit keeps the previous ones (AI-10).
 mapfile -t ACTIVATE < <(printf '%s\n' "$COMPOSE_SERVICE"; among "${AI_SERVICES[@]}" | grep -vxF "$COMPOSE_SERVICE")

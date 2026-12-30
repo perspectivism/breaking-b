@@ -521,7 +521,7 @@ bb_tty_read() {
       hint=$(tr '[:lower:]' '[:upper:]' <<<"${hint:0:1}")${hint:1}
       hint=${hint//"[Enter]"/"${BB_KEY}[Enter]$BB_OFF"}
       hint=${hint/"Type y"/"Type ${BB_KEY}y$BB_OFF"}
-      [[ -z $shown ]] || hint="${hint%"$shown"}$BB_LABEL$shown$BB_OFF"
+      [[ -z $shown ]] || hint=${hint/"for $shown"/"for $BB_LABEL$shown$BB_OFF"}
       hint="  $hint"$'\n'
     fi
     # Written at once, and the cursor shown only at the end, so it does not
@@ -538,9 +538,10 @@ bb_tty_read() {
   printf '%s' "$answer"
 }
 
-# bb_value NAME DEFAULT QUESTION [SHOWN]: the setting NAME (without
+# bb_value NAME DEFAULT QUESTION [SHOWN [HINT]]: the setting NAME (without
 # BREAKINGB_), by the precedence above. An empty DEFAULT means the value is
-# required. The question says what Enter gives: SHOWN, or DEFAULT without it.
+# required. The question says what Enter gives: SHOWN, or DEFAULT without it,
+# and that another answer can be typed, or HINT in place of both.
 bb_value() {
   local default=$2 question=$3 shown=${4:-$2} var="BB_FLAG_$1" env="BREAKINGB_$1" value
   if [[ -n ${!var:-} ]]; then
@@ -562,7 +563,7 @@ bb_value() {
     return
   fi
   if [[ -n $default ]]; then
-    value=$(bb_tty_read "$question" "press [Enter] for $shown" "$shown")
+    value=$(bb_tty_read "$question" "${5:-press [Enter] for $shown, or type another}" "$shown")
   else
     value=$(bb_tty_read "$question")
   fi
@@ -607,6 +608,16 @@ bb_model_default() {
 
 # bb_roles: the model roles, in the file's order.
 bb_roles() { jq -r '.roles | keys_unsorted[]' "$(bb_models)"; }
+
+# bb_role_use ROLE: what the role's model does, to end a question.
+bb_role_use() {
+  case $1 in
+    explanations) echo "that answers questions and explains codes" ;;
+    embeddings) echo "that searches by meaning" ;;
+    proposals) echo "that reads changed CMS files and policy notices" ;;
+    *) echo "for $1" ;;
+  esac
+}
 
 # bb_model_find MODELS_JSON MODEL [VERSION]: the catalog entry for MODEL,
 # at VERSION or its default version, or nothing. Both listings (a region's
