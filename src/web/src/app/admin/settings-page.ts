@@ -336,7 +336,7 @@ export class SettingsPage {
   protected readonly cptChosen = signal<boolean | null>(null);
   /**
    * The statement that lets Foundry have CPT content (CPT-05), while AI is on in the form, the CPT license holds and no
-   * Admin has confirmed it: setup asks only when Foundry is connected by then.
+   * Admin has confirmed it, as when it was left out at setup.
    */
   protected readonly cptLine = computed(() => {
     const cpt = this.cpt();

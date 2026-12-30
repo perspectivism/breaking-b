@@ -1791,6 +1791,8 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         var statement = admin.GetByText("I confirm that sending CPT content to MCP clients is permitted", new() { Exact = false }).First;
         await Expect(admin.GetByText("Finish setup also confirms:")).ToBeVisibleAsync();
         await Expect(statement).ToBeVisibleAsync();
+        // Foundry's as well, though none is connected here: connecting one later asks nothing again.
+        await Expect(admin.GetByText("I confirm that sending CPT content to the Foundry models", new() { Exact = false }).First).ToBeVisibleAsync();
         var year = DateTime.UtcNow.Year;
         await Expect(admin.GetByText("choose Administration at the top of the page, then Settings or Licenses", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(admin.GetByText($"prices for {year + 1}", new() { Exact = false }).First).ToBeVisibleAsync();
@@ -1877,6 +1879,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" })).ToBeHiddenAsync();
 
         await Cpt.ServesEverywhereAsync(admin);
+        await Cpt.AllowsAiAsync(admin);
 
         await admin.GotoAsync("/admin/webhooks");
         await Expect(admin.GetByText("hooks.example.org", new() { Exact = false })).ToBeVisibleAsync();
@@ -2008,7 +2011,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         // With the load ended, the bar puts the next step first: nobody needs to wait for the rest.
         await Expect(admin.GetByText("Accept the licenses above to start pricing.", new() { Exact = false })).ToBeVisibleAsync();
         // It says where CPT codes will show, AI programs included, and lists what that confirms with the license (CPT-05).
-        await Expect(admin.GetByText("AI programs you connect through MCP can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("AI programs you connect through MCP, and Microsoft Foundry models if you connect them, can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
         await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
         await admin.StillAsync();
@@ -2025,6 +2028,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         await Expect(admin.GetByRole(AriaRole.Checkbox, new() { NameRegex = new Regex("^I accept: ") })).ToHaveCountAsync(0);
         await Expect(admin.GetByText("Every license is accepted. You can still change where CPT content is shown.")).ToBeVisibleAsync();
         await Cpt.ServesEverywhereAsync(admin);
+        await Cpt.AllowsAiAsync(admin);
     }
 }
 
@@ -2282,6 +2286,10 @@ public sealed class FirstLoadTests(FirstLoadTests.App web) : IClassFixture<First
 internal static class Cpt
 {
     public static readonly string[] Places = ["Web app", "REST API, for clients other than the web app", "Bulk results and exports", "Archived file downloads", "MCP server, which also needs the AI use statement for MCP"];
+
+    /// <summary>Foundry too, though none is connected: connecting one later asks nothing again (CPT-05).</summary>
+    public static async Task AllowsAiAsync(IPage page) =>
+        Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
 
     public static async Task ServesEverywhereAsync(IPage page) =>
         Assert.Equal("archivedFiles,exports,mcp,rest,web", await page.EvaluateAsync<string>(

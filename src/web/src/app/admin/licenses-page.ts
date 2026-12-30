@@ -163,17 +163,15 @@ export class LicensesPage {
   /** Each AI destination's statement, those confirmed under the license in force, and whether Foundry is connected. */
   private readonly aiStatements = signal<Schemas['CptBody']['aiStatements']>({});
   private readonly allowed = signal<readonly string[]>([]);
-  private readonly foundryConnected = signal(false);
   /** Let the Foundry models use CPT content: on unless unticked, as in setup (CPT-05, ADR 0067). */
   protected readonly foundry = signal(true);
   /** A new CPT license ends every AI use confirmed under the one before, so it is asked for again. */
   private readonly newLicense = computed(() => this.chosenIds().includes('ama'));
-  protected readonly offersFoundry = computed(() => this.newLicense() && this.foundryConnected());
   /** What the button confirms for AI (CPT-05): each use on, and not confirmed under the license in force. */
   protected readonly aiUse = computed((): Schemas['AiUseBody'][] =>
     this.cptOn()
       ? [
-          ...(this.offersFoundry() && this.foundry() ? ['foundry'] : []),
+          ...(this.newLicense() && this.foundry() ? ['foundry'] : []),
           ...(this.serve().mcp === true ? ['mcp'] : []),
         ]
           .filter((d) => this.newLicense() || !this.allowed().includes(d))
@@ -253,7 +251,7 @@ export class LicensesPage {
 
   /** The choices above the button and what it does; "foundry" is null when that choice is not offered. */
   private readonly now = computed((): Shown => ({
-    foundry: this.offersFoundry() ? this.foundry() : null,
+    foundry: this.newLicense() ? this.foundry() : null,
     aiUse: this.aiUse(),
     placesOnly: this.placesOnly(),
     does: this.does(),
@@ -431,7 +429,6 @@ export class LicensesPage {
   private showCpt(cpt: Schemas['CptBody']): void {
     this.aiStatements.set(cpt.aiStatements);
     this.allowed.set(cpt.ai.map((a) => a.destination));
-    this.foundryConnected.set(cpt.foundryConnected);
     this.channels.set(cpt.channels);
   }
 

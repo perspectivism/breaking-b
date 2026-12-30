@@ -276,9 +276,8 @@ const followEvery = 3000;
                     MCP server.
                   </li>
                   <li>
-                    AI programs you connect through MCP
-                    {{ s.foundryConnected ? 'and your Microsoft Foundry models' : '' }} can receive
-                    CPT codes.
+                    AI programs you connect through MCP, and Microsoft Foundry models if you connect
+                    them, can receive CPT codes.
                   </li>
                   <li>
                     Breaking B uses Medicare's own lists of the codes and modifiers that change what
@@ -437,31 +436,22 @@ const followEvery = 3000;
                 already has, before any web lookup.
               </p>
               @if (aiCpt()) {
-                @if (aiDestinations(s.foundryConnected); as list) {
-                  @if (list.length > 0) {
-                    <fieldset>
-                      <legend>Confirm each use</legend>
-                      @for (d of list; track d) {
-                        <div class="check">
-                          <input
-                            type="checkbox"
-                            [id]="'setup-ai-' + d"
-                            [checked]="!aiNot().includes(d)"
-                            (change)="toggleAi(d, $any($event.target).checked)"
-                          />
-                          <label [for]="'setup-ai-' + d"
-                            >{{ destinationNames[d] }}: {{ s.cpt.aiStatements[d] }}</label
-                          >
-                        </div>
-                      }
-                    </fieldset>
-                  } @else {
-                    <p class="hint">
-                      Nothing here uses AI yet: Microsoft Foundry is not connected, and MCP server
-                      is not ticked above.
-                    </p>
+                <fieldset>
+                  <legend>Confirm each use</legend>
+                  @for (d of aiDestinations(); track d) {
+                    <div class="check">
+                      <input
+                        type="checkbox"
+                        [id]="'setup-ai-' + d"
+                        [checked]="!aiNot().includes(d)"
+                        (change)="toggleAi(d, $any($event.target).checked)"
+                      />
+                      <label [for]="'setup-ai-' + d"
+                        >{{ destinationNames[d] }}: {{ s.cpt.aiStatements[d] }}</label
+                      >
+                    </div>
                   }
-                }
+                </fieldset>
               }
             }
             <h3>Medicare data</h3>
@@ -613,11 +603,7 @@ export class SetupWizard {
   protected readonly aiCpt = signal(true);
   protected readonly aiNot = signal<readonly string[]>([]);
   private readonly aiUse = computed(() =>
-    this.aiCpt()
-      ? this.aiDestinations(this.setup()?.foundryConnected === true).filter(
-          (d) => !this.aiNot().includes(d),
-        )
-      : [],
+    this.aiCpt() ? this.aiDestinations().filter((d) => !this.aiNot().includes(d)) : [],
   );
   /** What the button confirms for AI, in full beside it: a person makes these statements, so none is out of sight. */
   protected readonly aiStatements = computed(() =>
@@ -828,12 +814,12 @@ export class SetupWizard {
     }
   }
 
-  /** The AI destinations that would receive CPT content: Foundry when connected, MCP when its channel is on. */
-  protected aiDestinations(foundryConnected: boolean): readonly string[] {
-    return [
-      ...(foundryConnected ? ['foundry'] : []),
-      ...(this.channels().mcp === true ? ['mcp'] : []),
-    ];
+  /**
+   * The AI destinations that would receive CPT content: Foundry, also when it is connected only later, so nobody is
+   * asked again then, and MCP when its channel is on.
+   */
+  protected aiDestinations(): readonly string[] {
+    return ['foundry', ...(this.channels().mcp === true ? ['mcp'] : [])];
   }
 
   protected useAiCpt(on: boolean): void {
