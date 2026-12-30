@@ -739,21 +739,25 @@ EOF
 name="while Azure works, a terminal says what it waits for, and the answer, errors and exit code stay the command's own (AI-10)"
 if waiting; then pass "$name"; else fail "$name"; fi
 
-# The check's lines on a terminal: a tick, a cross, and no mark for the account that is signed in.
+# The check's lines on a terminal: a tick, a cross, and a tick for the account signed in unless it is the wrong one.
 marks() {
   world
+  local tick='✓' cross='✗'
   cat >"$FAKE/marks.sh" <<EOF
 source "$ROOT/scripts/lib/common.sh"
 bb_results "Signed in as object ID $RUNTIME.
 embeddings (synthetic): available
 proposals (synthetic): It gave no answer."
+bb_results "Signed in as object ID $PROVISIONER.
+Signed in as object ID $PROVISIONER, not the runtime identity $RUNTIME that holds the Foundry User role."
 EOF
-  TERM=xterm NO_COLOR='' script -qec "bash $FAKE/marks.sh" "$FAKE/out" >/dev/null </dev/null || return 1
+  LC_ALL=C.UTF-8 TERM=xterm NO_COLOR='' script -qec "bash $FAKE/marks.sh" "$FAKE/out" >/dev/null </dev/null || return 1
   sed -i -E $'s/\033\\[[0-9;?]*[A-Za-z]//g; s/\r//g' "$FAKE/out"
-  grep -qx "  Signed in as object ID $RUNTIME\." "$FAKE/out" && grep -q "^  [^ ]* embeddings (synthetic): available" "$FAKE/out" &&
-    grep -q "^  [^ ]* proposals (synthetic): It gave no answer" "$FAKE/out"
+  grep -qx "  $tick Signed in as object ID ${RUNTIME}[.]" "$FAKE/out" && grep -q "^  $tick embeddings (synthetic): available" "$FAKE/out" &&
+    grep -q "^  $cross proposals (synthetic): It gave no answer" "$FAKE/out" &&
+    grep -qx "  Signed in as object ID ${PROVISIONER}[.]" "$FAKE/out" && grep -q "^  $cross Signed in as object ID $PROVISIONER, not" "$FAKE/out"
 }
-name="the check marks what works and what does not, and not the line that names the account (AI-10)"
+name="the check marks what works, the account signed in included, and what does not (AI-10)"
 if marks; then pass "$name"; else fail "$name"; fi
 
 exit "$FAILED"

@@ -175,19 +175,20 @@ bb_part() {
 }
 
 # bb_results TEXT: a check's own lines on standard output, on a terminal with a
-# tick where the line ends in ": available" and a cross where it is not. The
-# line that says which account is signed in is neither.
+# tick where the line ends in ": available" or names the account signed in,
+# and a cross where it does not. The wrong account's line has no mark: the
+# line after it says what is wrong.
 bb_results() {
-  local line
+  local line account='^Signed in as object ID [0-9A-Fa-f-]+\.$'
   bb_wipe
   if [[ $BB_LOOK != 1 || ! -t 1 ]]; then
     printf '%s\n' "$1"
     return
   fi
   while IFS= read -r line; do
-    if [[ $line == 'Signed in as object ID '*[0-9a-f]. ]]; then
+    if [[ $line =~ $account && $1 == *'not the runtime identity'* ]]; then
       printf '  %s\n' "$line"
-    elif [[ $line == *': available' ]]; then
+    elif [[ $line == *': available' || $line =~ $account ]]; then
       printf '  %s%s%s %s\n' "$BB_GOOD" "$BB_TICK" "$BB_OFF" "$line"
     else
       bb_say "$BB_BAD$BB_CROSS$BB_OFF " '' "$line"
