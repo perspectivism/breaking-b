@@ -78,7 +78,9 @@ export function filesAnswer(status: AdminStatus): Answer {
 /** Whether AI is on and connected. */
 export function aiAnswer(ai: AdminStatus['ai']): Answer {
   if (!ai.enabled) {
-    return { text: 'Off. Pricing and search work without it.' };
+    return {
+      text: ai.connected ? 'Off. Ready to turn on.' : 'Off. Pricing and search work without it.',
+    };
   }
   const text = `On; web lookup ${ai.webLookup ? 'on' : 'off'}.`;
   if (!ai.connected) {

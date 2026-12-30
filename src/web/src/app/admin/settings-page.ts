@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Schemas } from '../api/api';
 import { Fold } from '../shared/fold';
@@ -334,7 +334,13 @@ export class SettingsPage {
       { key: 'userLoads', text: 'Users may load data from the Medicare data page' },
     ];
 
+  /** The row a link from another page asks for, such as Status: opened, and gone to once the settings are read. */
+  private asked = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
+
   constructor() {
+    if (this.asked === 'ai') {
+      this.open.ai.set(true);
+    }
     this.read();
   }
 
@@ -343,6 +349,15 @@ export class SettingsPage {
     this.api.settings().subscribe({
       next: (response) => {
         this.show(response);
+        if (this.asked === 'ai') {
+          afterLayout(() => {
+            const row = document.getElementById('settings-ai');
+            if (row) {
+              bringIntoView(focusable(row), 'start');
+            }
+          });
+        }
+        this.asked = null;
       },
       error: () => {
         this.failed.set(true);

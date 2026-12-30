@@ -18,7 +18,7 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable NoAccess = new("no_access", "Foundry refused this instance's account. It needs the Foundry User role on the Foundry resource, and a new role can take 5 minutes or more to work.");
     public static readonly Unavailable NoDeployment = new("no_deployment", "Foundry has no model deployed under the name this instance uses for this. The person who set up AI can run ai check to see which.");
     public static readonly Unavailable SearchRefused = new("search_refused", "Foundry refused the web search. Its web search tool may be turned off for the Azure subscription.");
-    public static readonly Unavailable CutOff = new("cut_off", "The answer was cut off at the output token limit. An Admin can raise it under Administration → Settings → AI.");
+    public static readonly Unavailable CutOff = new("cut_off", "The answer was cut off at the output token limit. An Admin can raise it under Administration → Settings → AI features.");
     public static readonly Unavailable Upload = new("upload", "AI is never used with uploaded data or results priced from it.");
     public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI. An Admin can allow it under Administration → CPT content.");
     public static readonly Unavailable Busy = new("busy", "AI is busy, try again shortly.");
@@ -165,13 +165,21 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             var value = result.Value;
             var text = value.GetOutputText() ?? "";
             var flagged = Flagged(result.GetRawResponse().Content);
-            return (new AiReply(text, value.Model, usage) { Flagged = flagged },
-                new Used(value.Model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null) { Problem = flagged ? null : Unfinished(value) ?? (text.Length == 0 ? Unavailable.Failed : null) });
+            var model = Named(request.Role, value.Model);
+            return (new AiReply(text, model, usage) { Flagged = flagged },
+                new Used(model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null) { Problem = flagged ? null : Unfinished(value) ?? (text.Length == 0 ? Unavailable.Failed : null) });
         }, cancellationToken);
 
         // A detected attack is refused even when the guardrail only annotates it: the reply is never used.
         return reply is { Flagged: true } ? Unavailable.Blocked : new AiOutcome(reply, problem) { Detail = detail };
     }
+
+    /// <summary>
+    /// The model a reply names. Some deployments answer with their own name in its place, which tells a reader nothing:
+    /// then it is the model the deployment was set up with.
+    /// </summary>
+    private string? Named(string role, string? reported) =>
+        foundry.Models[role] is var configured && reported == configured.Deployment ? configured.Model : reported;
 
     /// <summary>
     /// Why a reply is not a whole answer, or null when it is. The output token limit covers a model's reasoning too, so a
@@ -213,10 +221,11 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             options.InputItems.Add(ResponseItem.CreateUserMessageItem(Input(request.Data)));
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(options, cancellationToken);
             var found = Found(result.GetRawResponse().Content);
-            var reply = new WebSearchReply(found.Pages, found.Queries, found.Searches, result.Value.Model, usage);
+            var model = Named(ModelRoles.Explanations, result.Value.Model);
+            var reply = new WebSearchReply(found.Pages, found.Queries, found.Searches, model, usage);
 
             // Pages it found count even when its text was cut off: that text is never read.
-            return (reply, new Used(result.Value.Model, result.Value.Usage?.InputTokenCount, result.Value.Usage?.OutputTokenCount, found.Searches) { Problem = found.Pages.Count > 0 ? null : Unfinished(result.Value) });
+            return (reply, new Used(model, result.Value.Usage?.InputTokenCount, result.Value.Usage?.OutputTokenCount, found.Searches) { Problem = found.Pages.Count > 0 ? null : Unfinished(result.Value) });
         }, cancellationToken);
         return new WebSearchOutcome(reply, problem);
     }

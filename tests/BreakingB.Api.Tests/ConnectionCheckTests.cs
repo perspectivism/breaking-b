@@ -5,6 +5,7 @@ using BreakingB.Admin;
 using BreakingB.Ai;
 using BreakingB.Identity;
 using Dapper;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
 
@@ -50,6 +51,24 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
         Assert.All(Foundry.Requests, r => Assert.Contains(ConnectionCheck.Text, r.Body, StringComparison.Ordinal));
         await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
         Assert.Equal(3, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.ai_usage WHERE feature = 'check' AND outcome = 'ok'"));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-10")]
+    public async Task A_deployment_that_answers_with_its_own_name_is_shown_with_its_model()
+    {
+        var foundry = Foundry.Connect(
+            token: Token(Runtime),
+            configuration: new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Foundry:Roles:explanations:Deployment"] = "synthetic-deployment",
+                ["Foundry:Roles:explanations:Model"] = "synthetic-model",
+            }).Build());
+        Foundry.Embedded(ConnectionCheck.Text).Answer(new { ok = true }, "synthetic-deployment").Answer(new { ok = true }, "synthetic-model-2026-01-01");
+
+        var report = await CheckAsync(foundry);
+
+        Assert.Equal(["synthetic-model", "synthetic-model-2026-01-01"], report.Roles.Skip(1).Select(r => r.ModelVersion));
     }
 
     [Fact]

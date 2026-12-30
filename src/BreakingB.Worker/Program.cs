@@ -324,7 +324,15 @@ static async Task<int> SignInAsync(bool signIn, (int Back, int Relay)? browser, 
         {
             // The library listens on this container's own loopback address, which a published port does not reach.
             var relay = Tunnel.RunAsync(new(System.Net.IPAddress.Any, ports.Relay), "localhost", ports.Back, _ => { }, limit.Token);
-            var signingIn = local.SignInWithBrowserAsync(ports.Back, page => Console.Out.WriteLineAsync($"\n{page.AbsoluteUri}\n"), limit.Token);
+            var signingIn = local.SignInWithBrowserAsync(ports.Back, page => Console.Out.WriteLineAsync($"""
+
+                Sign in as the account Breaking B uses (the runtime identity), not as yourself.
+                Open this link in a private browser window on this computer:
+
+                {page.AbsoluteUri}
+
+                Waiting for you to sign in.
+                """), limit.Token);
             if (await Task.WhenAny(relay, signingIn) == relay)
             {
                 await relay;
@@ -334,7 +342,14 @@ static async Task<int> SignInAsync(bool signIn, (int Back, int Relay)? browser, 
         }
         else
         {
-            account = await local.SignInAsync(async (code, _) => await Console.Out.WriteLineAsync(code.Message), limit.Token);
+            account = await local.SignInAsync(async (code, _) => await Console.Out.WriteLineAsync($"""
+
+                Sign in as the account Breaking B uses (the runtime identity), not as yourself, in a private browser window.
+
+                {code.Message}
+
+                Waiting for you to sign in.
+                """), limit.Token);
         }
 
         Console.WriteLine($"Signed in to Foundry as {account}.");
@@ -350,9 +365,9 @@ static async Task<int> SignInAsync(bool signIn, (int Back, int Relay)? browser, 
         await Console.Error.WriteLineAsync($"Sign-in failed: the port the browser comes back to cannot be used: {e.Message}");
         return 1;
     }
-    catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+    catch (OperationCanceledException)
     {
-        await Console.Error.WriteLineAsync("Sign-in failed: nobody signed in within 15 minutes.");
+        await Console.Error.WriteLineAsync(stop.IsCancellationRequested ? "Sign-in stopped." : "Sign-in failed: nobody signed in within 15 minutes.");
         return 1;
     }
 }

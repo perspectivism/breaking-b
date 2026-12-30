@@ -92,6 +92,8 @@ describe('the closed rows of the Status page', () => {
         signedIn: { state },
       } as unknown as Schemas['AiState']);
     expect(ai(false, false, 'unknown').problem).toBeUndefined();
+    expect(ai(false, false, 'unknown').text).toBe('Off. Pricing and search work without it.');
+    expect(ai(false, true, 'matches')).toEqual({ text: 'Off. Ready to turn on.' });
     expect(ai(true, false, 'unknown').problem).toBe('No Foundry resource is connected');
     expect(ai(true, true, 'signedOut').problem).toBe('Sign in to Foundry again');
     expect(ai(true, true, 'matches')).toEqual({ text: 'On; web lookup off.' });

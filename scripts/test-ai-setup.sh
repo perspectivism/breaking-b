@@ -396,7 +396,7 @@ printf 'AI: not available: Sign in to Foundry again.\n' >"$FAKE/check-1"
 cp "$FAKE/check-1" "$FAKE/check-1.keep"
 printf 'explanations (explanations-gpt-6-luna): available\nAI: available\n' >"$FAKE/check-2"
 if run --runtime-object-id "$RUNTIME" && grep -Eq " run --rm --no-deps --publish 127\.0\.0\.1:(840[0-9]):8500 app dotnet BreakingB.Worker.dll ai sign-in browser \1 8500$" "$FAKE/docker.log" &&
-  grep -q "not as yourself" "$FAKE/out"; then
+  grep -q "Getting the sign-in link" "$FAKE/out"; then
   pass "a signed-out instance asks the operator to sign in as the runtime identity, on a port published to this computer only, then checks again"
 else
   fail "a signed-out instance asks the operator to sign in as the runtime identity, on a port published to this computer only, then checks again"
@@ -738,5 +738,22 @@ EOF
 }
 name="while Azure works, a terminal says what it waits for, and the answer, errors and exit code stay the command's own (AI-10)"
 if waiting; then pass "$name"; else fail "$name"; fi
+
+# The check's lines on a terminal: a tick, a cross, and no mark for the account that is signed in.
+marks() {
+  world
+  cat >"$FAKE/marks.sh" <<EOF
+source "$ROOT/scripts/lib/common.sh"
+bb_results "Signed in as object ID $RUNTIME.
+embeddings (synthetic): available
+proposals (synthetic): It gave no answer."
+EOF
+  TERM=xterm NO_COLOR='' script -qec "bash $FAKE/marks.sh" "$FAKE/out" >/dev/null </dev/null || return 1
+  sed -i -E $'s/\033\\[[0-9;?]*[A-Za-z]//g; s/\r//g' "$FAKE/out"
+  grep -qx "  Signed in as object ID $RUNTIME\." "$FAKE/out" && grep -q "^  [^ ]* embeddings (synthetic): available" "$FAKE/out" &&
+    grep -q "^  [^ ]* proposals (synthetic): It gave no answer" "$FAKE/out"
+}
+name="the check marks what works and what does not, and not the line that names the account (AI-10)"
+if marks; then pass "$name"; else fail "$name"; fi
 
 exit "$FAILED"

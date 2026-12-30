@@ -175,7 +175,8 @@ bb_part() {
 }
 
 # bb_results TEXT: a check's own lines on standard output, on a terminal with a
-# tick where the line ends in ": available" and a cross where it is not.
+# tick where the line ends in ": available" and a cross where it is not. The
+# line that says which account is signed in is neither.
 bb_results() {
   local line
   bb_wipe
@@ -184,7 +185,9 @@ bb_results() {
     return
   fi
   while IFS= read -r line; do
-    if [[ $line == *': available' ]]; then
+    if [[ $line == 'Signed in as object ID '*[0-9a-f]. ]]; then
+      printf '  %s\n' "$line"
+    elif [[ $line == *': available' ]]; then
       printf '  %s%s%s %s\n' "$BB_GOOD" "$BB_TICK" "$BB_OFF" "$line"
     else
       bb_say "$BB_BAD$BB_CROSS$BB_OFF " '' "$line"

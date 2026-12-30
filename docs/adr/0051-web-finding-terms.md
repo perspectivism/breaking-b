@@ -20,7 +20,7 @@ Chosen: option 1, with 24 hours, so a person can finish a worksheet in the day w
 
 - `terms` in `data/ai/publishers.json` records what each kind of publisher permits, with its source and the date it was read: CMS, and a hospital's own price file, which 45 CFR 180.50(d)(3) requires to be accessible without barriers, "to automated searches and direct file downloads" included. The rule does not speak of reuse; PS-11 decides to share those prices.
 - A finding from any other page is marked `lookup_only`. Only its owner sees it, no later lookup reuses it, and every API instance deletes expired ones every 5 minutes.
-- The other findings last as long as the Admin sets for their kind in **Settings → AI**, from 1 to 365 days. A change applies to findings saved from then on; those saved before keep their date.
+- The other findings last as long as the Admin sets for their kind in **Settings → AI features**, from 1 to 365 days. A change applies to findings saved from then on; those saved before keep their date.
 
 ### Consequences
 

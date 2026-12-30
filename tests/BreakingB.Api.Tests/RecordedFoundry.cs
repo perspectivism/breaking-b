@@ -49,11 +49,16 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
-    /// <summary>Answers the next request with the recorded text reply, its text replaced by this object as JSON.</summary>
-    public RecordedFoundry Answer(object reply)
+    /// <summary>Answers the next request with the recorded text reply, its text replaced by this object as JSON and its model by <paramref name="model"/>.</summary>
+    public RecordedFoundry Answer(object reply, string? model = null)
     {
         var body = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "response-text.json")))!;
         body["output"]![0]!["content"]![0]!["text"] = reply as string ?? System.Text.Json.JsonSerializer.Serialize(reply, ApiFactory.Json);
+        if (model is not null)
+        {
+            body["model"] = model;
+        }
+
         var json = body.ToJsonString();
         _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         return this;

@@ -172,13 +172,24 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     public async Task Status_shows_each_model_role_with_its_status_and_the_sign_in()
     {
         var page = await AdminAsync("/admin/status");
-        await page.OpenRowAsync("AI");
+        await page.OpenRowAsync("AI features");
         var roles = page.GetByRole(AriaRole.Table, new() { Name = "Model roles" });
         await Expect(roles.GetByRole(AriaRole.Row)).ToHaveCountAsync(4);
         await Expect(roles).ToContainTextAsync("Provisional");
         await Expect(roles).ToContainTextAsync("Never");
         // The synthetic token is not a JSON Web Token, so its object ID cannot be read.
         await Expect(page.GetByText("object ID could not be read", new() { Exact = false })).ToBeVisibleAsync();
+
+        // AI is turned on in Settings, so Status leads to that row there, opened and in view.
+        foreach (var width in new[] { 1280, 375 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            await page.GotoAsync("/admin/status");
+            await page.OpenRowAsync("AI features");
+            await page.GetByRole(AriaRole.Link, new() { Name = "Turn on AI features in Settings" }).ClickAsync();
+            await Expect(page.GetByLabel("AI features on", new() { Exact = false })).ToBeInViewportAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI features" }).SummaryOf()).ToBeFocusedAsync();
+        }
     }
 
     [Theory]

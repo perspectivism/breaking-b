@@ -209,17 +209,17 @@ free_port() {
 }
 # The operator's sign-in as the runtime identity. Microsoft's page comes
 # back to a port of this computer, which a container of its own publishes
-# only for as long as the sign-in takes (ADR 0029).
+# only for as long as the sign-in takes (ADR 0029). Breaking B itself says
+# what to do, right above the link: Docker prints lines of its own first.
 sign_in() {
-  local port as="Sign in as the account Breaking B uses (the runtime identity), not as yourself."
+  local port
+  bb_info "Getting the sign-in link."
   if ((DEVICE_CODE)); then
-    bb_info "$as Open the address below in a private browser window and enter the code:"
     compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in && return
     sign_in_blocked
     return 1
   fi
   port=$(free_port) || { bb_warn "Ports 8400 to 8409 are all in use, and the browser must come back to one of them."; return 1; }
-  bb_info "$as Open the address below in a private browser window on this computer:"
   compose run --rm --no-deps --publish "127.0.0.1:$port:8500" "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in browser "$port" 8500 && return
   bb_info "To sign in with a code instead, run:
   scripts/ai-setup.sh --sign-in --device-code"
@@ -778,7 +778,7 @@ fi
 bb_results "$OUTPUT"
 if grep -q '^AI: available$' <<<"$OUTPUT"; then
   bb_info ""
-  bb_done "The connection works. If AI is off, turn it on in Breaking B: Administration, Settings, AI."
+  bb_done "The connection works. If AI is off, turn it on in Breaking B: Administration > Settings > AI features."
   exit 0
 fi
 previous() { sed -n "s/^$1=//p" <<<"$PREVIOUS" | tail -n 1; }

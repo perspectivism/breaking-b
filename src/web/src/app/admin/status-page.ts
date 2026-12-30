@@ -214,7 +214,7 @@ const followEvery = 5000;
         }
       </app-fold>
 
-      <app-fold name="status-ai" heading="AI">
+      <app-fold name="status-ai" heading="AI features">
         <ng-container answer>
           @let aiStateRow = aiState(s);
           @if (aiStateRow.problem) {
@@ -231,6 +231,13 @@ const followEvery = 5000;
           {{
             ai.connected ? 'a Foundry resource is connected' : 'no Foundry resource is connected'
           }}.
+          <a routerLink="/admin/settings" [queryParams]="{ open: 'ai' }">{{
+            !ai.connected
+              ? 'See how to connect one in Settings'
+              : ai.enabled
+                ? 'Change this in Settings'
+                : 'Turn on AI features in Settings'
+          }}</a>
         </p>
         @if (ai.connected) {
           @switch (ai.signedIn.state) {
