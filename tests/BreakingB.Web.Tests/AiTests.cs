@@ -189,6 +189,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.GetByRole(AriaRole.Link, new() { Name = "Turn on AI features in Settings" }).ClickAsync();
             await Expect(page.GetByLabel("AI features on", new() { Exact = false })).ToBeInViewportAsync();
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "AI features" }).SummaryOf()).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Settings", Exact = true })).ToHaveAttributeAsync("aria-current", "page");
         }
     }
 

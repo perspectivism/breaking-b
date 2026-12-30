@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import type { IsActiveMatchOptions } from '@angular/router';
 import { drawWhole } from '../shell/draw';
 
 /** Administration's screens (ADM-01 to ADM-08), for Admins in this web app only. */
@@ -25,7 +26,7 @@ import { drawWhole } from '../shell/draw';
                     [routerLink]="link.path"
                     routerLinkActive
                     ariaCurrentWhenActive="page"
-                    [routerLinkActiveOptions]="{ exact: true }"
+                    [routerLinkActiveOptions]="samePage"
                     >{{ link.text }}</a
                   >
                 </li>
@@ -40,6 +41,13 @@ import { drawWhole } from '../shell/draw';
 })
 export class AdminLayout {
   protected readonly draw = drawWhole();
+  /** The page is the current one also when a link asked it for a row or a list, such as `?open=ai`. */
+  protected readonly samePage: IsActiveMatchOptions = {
+    paths: 'exact',
+    queryParams: 'ignored',
+    matrixParams: 'ignored',
+    fragment: 'ignored',
+  };
   protected readonly groups = [
     {
       id: 'menu-overview',

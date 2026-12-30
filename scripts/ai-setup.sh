@@ -38,7 +38,7 @@
 #                              deployment instead
 #   --client-id ID             AI_CLIENT_ID: a public client your tenant
 #                              registered, if it blocks the default one
-#   --tenant-id ID             AI_TENANT_ID
+#   --tenant-id ID             AI_TENANT_ID; none clears either
 #   --max-output-tokens N, --batch-requests N, --daily-requests N,
 #   --batch-searches N, --daily-searches N
 #                              AI_MAX_OUTPUT_TOKENS and so on: first-install
@@ -90,6 +90,8 @@ SIGN_IN=0
 VERIFY=1
 ENV_FILE=$ROOT/.env
 BB_CONFIG=$ROOT/ai-setup.env
+# Where Azure keeps the address Breaking B calls a Foundry resource at.
+readonly ENDPOINT_OF='(.properties.endpoints["Azure OpenAI Legacy API - Latest moniker"] // .properties.endpoint)'
 BB_ARGS=("$@")
 while (($#)); do
   case $1 in
@@ -448,20 +450,60 @@ bb_done "Signed in to Azure."
 
 # 2. What will be created, and confirmation.
 bb_step "2. Plan"
-GROUP=$(bb_value AI_RESOURCE_GROUP rg-breaking-b-ai "Resource group")
-RESOURCE=$(bb_value AI_RESOURCE "breakingb-ai-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)" "Foundry resource name")
-RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "" "Object ID of the account Breaking B will use (a user made for it, not yourself)")
+# What this instance uses now is what [Enter] keeps in a run again (AI-10):
+# the resource its settings name, or the last one a run that stopped made.
+in_use() { bb_config_get "$ENV_FILE" "BREAKINGB_FOUNDRY_$1"; }
+USED_JSON=""
+USED_ENDPOINT=$(in_use ENDPOINT)
+if [[ -n $USED_ENDPOINT ]]; then
+  USED_JSON=$(az cognitiveservices account list -o json) || bb_die "Could not look up your Foundry resources. Nothing was changed."
+  USED_JSON=$(jq -c --arg endpoint "$USED_ENDPOINT" "[.[] | select($ENDPOINT_OF == \$endpoint)] | first // empty" <<<"$USED_JSON")
+  if [[ -z $USED_JSON ]]; then
+    used=${USED_ENDPOINT#*://}
+    bb_warn "Breaking B uses the Foundry resource ${used%%.*} now, which this subscription does not have. To change that one, stop with Ctrl+C and choose its subscription with az account set. Going on sets up another."
+  fi
+else
+  used=$(created | sed -n "s|^account=$SUBSCRIPTION/||p" | tail -n 1)
+  if [[ -n $used ]]; then
+    USED_JSON=$(bb_az_read cognitiveservices account show -g "${used%%/*}" -n "${used##*/}") ||
+      bb_die "Could not look up the Foundry resource ${used##*/}. Nothing was changed."
+  fi
+fi
+USED_GROUP="" USED_RESOURCE=""
+if [[ -n $USED_JSON ]]; then
+  IFS=/ read -r _ _ _ _ USED_GROUP _ _ _ USED_RESOURCE <<<"$(jq -r .id <<<"$USED_JSON")"
+  bb_info "Breaking B already has the Foundry resource $USED_RESOURCE. What you do not change stays as it is."
+fi
+GROUP=$(bb_value AI_RESOURCE_GROUP "${USED_GROUP:-rg-breaking-b-ai}" "Resource group")
+[[ $GROUP == "$USED_GROUP" ]] || USED_RESOURCE=""
+RESOURCE=$(bb_value AI_RESOURCE "${USED_RESOURCE:-breakingb-ai-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)}" "Foundry resource name")
+# KEEP: this run is about the resource in use. What earlier runs deployed on
+# it already holds its quota, and a run again reuses it.
+KEEP=0 HELD_JSON='[]'
+if [[ -n $USED_RESOURCE && $RESOURCE == "$USED_RESOURCE" ]]; then
+  KEEP=1
+  HELD_JSON=$(bb_az_read cognitiveservices account deployment list -g "$GROUP" -n "$RESOURCE") ||
+    bb_die "Could not look up the deployments on $RESOURCE. Nothing was changed."
+  HELD_JSON=${HELD_JSON:-[]}
+fi
+RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "$(in_use RUNTIME_OBJECT_ID)" "Object ID of the account Breaking B will use (a user made for it, not yourself)")
 RUNTIME_TYPE=$(bb_value AI_RUNTIME_TYPE User "Type of the runtime identity, User or ServicePrincipal")
 [[ $RUNTIME_TYPE == User || $RUNTIME_TYPE == ServicePrincipal ]] || bb_die "The runtime identity's type is User or ServicePrincipal."
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 [[ $(lower "$RUNTIME") != "$(lower "$PROVISIONER")" ]] ||
   bb_die "The runtime identity must not be the account running this script: it would give the instance all of this account's access (AI-10)."
-SKU=$(bb_value AI_SKU DataZoneStandard "Deployment type")
+USED_SKU=$(jq -r --arg n "$(in_use EXPLANATIONS)" '[.[] | select(.name == $n) | .sku.name] | first // empty' <<<"$HELD_JSON")
+SKU=$(bb_value AI_SKU "${USED_SKU:-DataZoneStandard}" "Deployment type")
 # The default gives way to a lower quota; a number the operator chose does not.
 CAPACITY=$(bb_optional AI_CAPACITY)
 if [[ -z $CAPACITY ]]; then
-  CAPACITY=$(bb_value AI_CAPACITY - "Capacity for each deployment, in thousands of tokens per minute" "" \
-    "press [Enter] for 100 or what your quota allows, or type another")
+  shown="100 or what your quota allows"
+  hint="press [Enter] for $shown, or type another"
+  if [[ $HELD_JSON != '[]' ]]; then
+    shown="what each one has"
+    hint="press [Enter] to keep $shown, or type another"
+  fi
+  CAPACITY=$(bb_value AI_CAPACITY - "Capacity for each deployment, in thousands of tokens per minute" "$shown" "$hint")
   [[ $CAPACITY != - ]] || CAPACITY=""
 fi
 SEARCH_CAPACITY=$(bb_optional AI_EMBEDDINGS_CAPACITY)
@@ -483,7 +525,7 @@ if [[ $GROUP_EXISTS == true ]]; then
 fi
 if [[ -n $ACCOUNT_JSON ]]; then
   LOCATION=$(jq -r .location <<<"$ACCOUNT_JSON")
-  bb_confirm "Reuse the existing Foundry resource $RESOURCE in $LOCATION?" || bb_die "Choose another resource name."
+  ((KEEP)) || bb_confirm "Reuse the existing Foundry resource $RESOURCE in $LOCATION?" || bb_die "Choose another resource name."
   MODELS_JSON=$(az cognitiveservices account list-models -g "$GROUP" -n "$RESOURCE" -o json)
 else
   LOCATION=$(bb_value AI_LOCATION "" "Region (a United States data zone region)")
@@ -495,9 +537,7 @@ USAGE_JSON=$(az cognitiveservices usage list -l "$LOCATION" -o json)
 # deploy, checked against the region's models and quota first (AI-11,
 # DEP-04).
 PLAN=()
-# What earlier runs deployed already holds its quota, and a rerun reuses it.
-HELD_JSON='[]'
-if [[ -n $ACCOUNT_JSON ]]; then
+if [[ -n $ACCOUNT_JSON ]] && ((!KEEP)); then
   HELD_JSON=$(bb_az_read cognitiveservices account deployment list -g "$GROUP" -n "$RESOURCE") ||
     bb_die "Could not look up the deployments on $RESOURCE. Nothing was changed."
 fi
@@ -505,10 +545,28 @@ ROLES=()
 while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
 # Every answer first: roles on the same model share its quota.
 declare -A EXISTING=() WANTED=() TAKEN=()
+# held NAME: the capacity the deployment NAME has now, as the deployment type
+# of this run; nothing when there is none.
+held() { jq -r --arg n "$1" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // empty' <<<"$HELD_JSON"; }
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
-  # Only a resource that was there before can hold a deployment to use.
-  if [[ -n $ACCOUNT_JSON ]]; then
+  # What the role uses now: a deployment of this script, whose model can
+  # change, or one the operator named.
+  used="" used_model=""
+  if ((KEEP)); then
+    used=$(in_use "$ROLE_KEY")
+    [[ -n $(held "$used") ]] || used=""
+    if [[ -n $used ]] && created | grep -qF "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/$used@"; then
+      used_model=$(in_use "${ROLE_KEY}_MODEL")
+      used=""
+    fi
+  fi
+  # Only a resource that was there before can hold a deployment to use, and a
+  # model given for the role asks for a new one.
+  if [[ -n $used && -z $(bb_optional "AI_MODEL_$ROLE_KEY") ]]; then
+    existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "$used" "Foundry deployment $(bb_role_use "$role")" "" \
+      "press [Enter] to keep $used, type the name of another on $RESOURCE, or type - for a new one")
+  elif [[ -n $ACCOUNT_JSON && -z $used_model && -z $(bb_optional "AI_MODEL_$ROLE_KEY") ]]; then
     existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Foundry deployment $(bb_role_use "$role")" "a new deployment" \
       "press [Enter] for a new deployment, or type the name of one already on $RESOURCE")
   else
@@ -516,20 +574,19 @@ for role in "${ROLES[@]}"; do
     existing=${existing:--}
   fi
   EXISTING[$role]=$existing
-  [[ $existing != - ]] || WANTED[$role]=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model $(bb_role_use "$role")")
+  [[ $existing != - ]] || WANTED[$role]=$(bb_value "AI_MODEL_$ROLE_KEY" "${used_model:-$(bb_model_default "$role" model)}" "Model $(bb_role_use "$role")")
 done
 # model_free ROLE FOUND: what the quota has left for ROLE (bb_model_settle).
 # What a role's deployment holds from an earlier run is free for it.
 # shellcheck disable=SC2329
 model_free() {
-  local model other held free
+  local model other free
   model=$(jq -r .name <<<"$2")
   free=$(bb_model_free "$2" "$USAGE_JSON" "$SKU")
   [[ -n $free ]] || return 0
   for other in "${ROLES[@]}"; do
     [[ $other == "$1" || ${WANTED[$other]:-} == "$model" || ${WANTED[$other]:-} == "$model@"* ]] || continue
-    held=$(jq -r --arg n "$other-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"$HELD_JSON")
-    free=$((free + held))
+    free=$((free + $(held "$other-$model" | grep . || echo 0)))
   done
   echo $((free - ${TAKEN[$model]:-0}))
 }
@@ -577,10 +634,15 @@ Needs: $(bb_model_default "$role" needs)")
     [[ ${WANTED[$other]:-} == "$model" || ${WANTED[$other]:-} == "$model@"* ]] || continue
     sharing=$((sharing + reached))
   done
+  # What it has now stays, as long as each of the others can have 10.
+  kept=""
+  ((!KEEP)) || kept=$(held "$role-$model")
+  capacity=$kept
+  ((${kept:-0} > 0 && kept <= free - 10 * (sharing - 1))) || capacity=$(bb_capacity "$role" "$free" "$sharing")
   if [[ $role == embeddings ]]; then
-    capacity=${SEARCH_CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
+    capacity=${SEARCH_CAPACITY:-$capacity}
   else
-    capacity=${CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
+    capacity=${CAPACITY:-$capacity}
   fi
   TAKEN[$model]=$((${TAKEN[$model]:-0} + capacity))
   version=$(jq -r .version <<<"$found")
@@ -620,7 +682,10 @@ Needs: $(bb_model_default "$role" needs)")
   printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
   printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format|$capacity"
   printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
-  PLAN+=("$role|Deploy $model as $role-$model|Version $version, $format, $SKU
+  verb=Deploy
+  [[ -z $kept ]] || verb=Update
+  [[ $kept != "$capacity" ]] || verb=Keep
+  PLAN+=("$role|$verb $model as $role-$model|Version $version, $format, $SKU
 $capacity thousand tokens per minute
 Status: $status
 Billing: $billing
@@ -712,7 +777,7 @@ bb_info "Prompt Shields: user prompt attack detection is on by default. Turn on 
 
 # 6. The endpoint and deployment names for Compose; never a key.
 bb_step "6. Compose settings"
-ENDPOINT=$(jq -r '.properties.endpoints["Azure OpenAI Legacy API - Latest moniker"] // .properties.endpoint' <<<"$ACCOUNT_JSON")
+ENDPOINT=$(jq -r "$ENDPOINT_OF" <<<"$ACCOUNT_JSON")
 PREVIOUS=$(cat "$ENV_FILE" 2>/dev/null || true)
 bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_ENDPOINT "$ENDPOINT"
 for role in "${ROLES[@]}"; do
@@ -723,15 +788,17 @@ for role in "${ROLES[@]}"; do
   bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL" "${!deployed_var}"
 done
 # Never asked: only an organization that blocks the default application needs
-# them, and the sign-in says so.
+# them, and the sign-in says so. They stay until another, or none, is given.
 client=$(bb_optional AI_CLIENT_ID)
+client=${client:-$(in_use CLIENT_ID)}
 tenant=$(bb_optional AI_TENANT_ID)
-if [[ -z $client ]]; then
+tenant=${tenant:-$(in_use TENANT_ID)}
+if [[ -z $client || $client == none ]]; then
   bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID
 else
   bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID "$client"
 fi
-if [[ -z $tenant ]]; then
+if [[ -z $tenant || $tenant == none ]]; then
   bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID
 else
   bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID "$tenant"

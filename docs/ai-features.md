@@ -57,13 +57,15 @@ The script first checks that Docker is running, starts Breaking B if it is not r
 
 Then an Admin turns AI on in **Settings → AI features**; the **AI features** row on **Status** links to it. Until then, `ai check` is the only call the instance makes. Within a minute, search by meaning starts getting ready; **Settings → AI features** and **Status** show how far it is ([search by meaning](search.md#by-meaning)). Until a resource is connected, the AI step of first-run setup and **Settings → AI features** open with a box that says so and links here.
 
+**Running it again** updates the Foundry resource Breaking B uses: [Enter] keeps the resource, the models, their capacity and the runtime identity, and only what you type or pass as an option changes. A run that stopped partway goes on with the resource it created. To set up another resource, type another name.
+
 Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.env` (flags win, then the environment, then the file, then a prompt):
 
 | Option | Use |
 | --- | --- |
 | `--<role>-deployment NAME` | Use your existing deployment for `explanations`, `embeddings` or `proposals` |
 | `--<role>-model ID[@VERSION]` | Deploy another model for the role; it shows as _compatible_ until evaluated |
-| `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered. Needed only when Microsoft says your organization blocks the default application; the script then says so. Give the client the redirect address `http://localhost` for mobile and desktop applications |
+| `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered. Needed only when Microsoft says your organization blocks the default application; the script then says so. Give the client the redirect address `http://localhost` for mobile and desktop applications. `none` goes back to the default |
 | `--device-code` | Sign in to Foundry with a code instead of a link |
 | `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits: 100 to 100,000 output tokens a request, the model's reasoning included (16,000 at first); 1 to 500 requests a batch and 1 to 100,000 a day; 1 to 1,500 billable searches a batch and 1 to 300,000 a day; a batch no more than a day. Kept only if no Admin has saved AI settings |
 | `--remove` | Delete what earlier runs created, in the subscription each was created in: the group and resource only while they carry the script's tag and hold nothing else, and a model deployment only while its creation time is the recorded one, so one made again under the same name is kept; the sign-in and its volume; and the `.env` settings. Anything it could not delete or look up stays recorded, and the run fails. The runtime identity itself stays: delete it in the Microsoft Entra admin center if you made it only for this, or choose **Revoke sessions** there if someone may have copied its sign-in |

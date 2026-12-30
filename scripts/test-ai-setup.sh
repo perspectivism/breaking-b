@@ -38,6 +38,7 @@ case "$*" in
   "group show "*) cat "$FAKE/group.json" ;;
   "cognitiveservices account show "*) [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
     [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
+  "cognitiveservices account list -o json") if [[ -f $FAKE/account ]]; then jq -s . "$FAKE/account"; else echo '[]'; fi ;;
   "cognitiveservices account deployment list "*) [[ -s $FAKE/deployments ]] || { echo '[]'; exit; }
     jq -Rn '[inputs | split(" ") | {name: .[0], sku: {name: "DataZoneStandard", capacity: ((.[2] // "0") | tonumber)}}]' "$FAKE/deployments" ;;
   "cognitiveservices account deployment show "*)
@@ -640,6 +641,60 @@ replaced_rerun() {
 }
 name="a run again does not take over a deployment someone made again under a recorded name (DS-18)"
 if replaced_rerun; then pass "$name"; else fail "$name"; fi
+
+# A run again with no answers but the ones [Enter] gives.
+again() { : >"$FAKE/az.log"; rm -f "$FAKE/checks"; PATH="$WORK/bin:$PATH" "$SCRIPT" --config "$CONFIG" --env-file "$ENV" --yes "$@" >"$FAKE/out" 2>&1; }
+deployed() { sed -n 's/^cognitiveservices account deployment create -g \([^ ]*\) -n \([^ ]*\) --deployment-name \([^ ]*\) .*--sku-capacity \([0-9]*\).*/\1 \2 \3 \4/p' "$FAKE/az.log"; }
+
+kept() {
+  world
+  run --runtime-object-id "$RUNTIME" --explanations-model gpt-6-sol --capacity 40 --client-id "$OTHER" || return 1
+  again || return 1
+  [[ $(deployed | sort) == "rg-synthetic synthetic-ai embeddings-text-embedding-3-small 100
+rg-synthetic synthetic-ai explanations-gpt-6-sol 40
+rg-synthetic synthetic-ai proposals-gpt-6-sol 40" ]] &&
+    ! grep -q "^group create \|^cognitiveservices account create " "$FAKE/az.log" && grep -q "Keep gpt-6-sol as explanations-gpt-6-sol" "$FAKE/out" &&
+    grep -q "^role assignment list --assignee-object-id $RUNTIME " "$FAKE/az.log" && grep -qx "BREAKINGB_FOUNDRY_CLIENT_ID=$OTHER" "$ENV" || return 1
+  # Only what is given changes.
+  again --explanations-model gpt-6-luna --client-id none &&
+    [[ $(deployed | sort) == "rg-synthetic synthetic-ai embeddings-text-embedding-3-small 100
+rg-synthetic synthetic-ai explanations-gpt-6-luna 100
+rg-synthetic synthetic-ai proposals-gpt-6-sol 40" ]] && ! grep -q CLIENT_ID "$ENV"
+}
+name="a run again updates the resource in use and keeps its models, capacity, runtime identity and client, except what is given (AI-10)"
+if kept; then pass "$name"; else fail "$name"; fi
+
+kept_own() {
+  world
+  echo true >"$FAKE/group-exists"
+  cp "$FAKE/account.json" "$FAKE/account"
+  echo "my-model gpt-6-luna 20" >"$FAKE/deployments"
+  run --runtime-object-id "$RUNTIME" --explanations-deployment my-model || return 1
+  again && [[ $(deployed | wc -l) == 2 ]] && grep -qx "BREAKINGB_FOUNDRY_EXPLANATIONS=my-model" "$ENV" || return 1
+  again --explanations-model gpt-6-luna && grep -qx "BREAKINGB_FOUNDRY_EXPLANATIONS=explanations-gpt-6-luna" "$ENV"
+}
+name="a run again keeps a deployment the operator named, until a model is given for its role (AI-10)"
+if kept_own; then pass "$name"; else fail "$name"; fi
+
+resumed() {
+  world
+  run --runtime-object-id "$RUNTIME" || return 1
+  # As after a run that stopped once the resource was there.
+  rm "$ENV"
+  again --runtime-object-id "$RUNTIME" && [[ $(deployed | wc -l) == 3 ]] && ! grep -q "^cognitiveservices account create " "$FAKE/az.log"
+}
+name="a run after one that stopped goes on with the resource that one created (AI-10)"
+if resumed; then pass "$name"; else fail "$name"; fi
+
+elsewhere() {
+  world
+  run --runtime-object-id "$RUNTIME" || return 1
+  rm "$FAKE/account" "$FAKE/deployments"
+  again --location synthetic-region && grep -q "uses the Foundry resource synthetic-ai now, which this subscription does not have" "$FAKE/out" &&
+    grep -Eq "^cognitiveservices account create -n breakingb-ai-[a-z0-9]{6} " "$FAKE/az.log"
+}
+name="a run again in a subscription without the resource in use says so (AI-10)"
+if elsewhere; then pass "$name"; else fail "$name"; fi
 
 unread() {
   world
