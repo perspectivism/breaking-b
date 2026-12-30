@@ -14,9 +14,10 @@ namespace BreakingB.Web.Tests;
 /// AI features in the web app (AI-01, AI-04, AI-14, ADM-11), against a synthetic Foundry: <see cref="RecordedFoundry"/>
 /// answers every model call, and no request leaves the test.
 /// </summary>
-public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
+public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 {
     private static readonly string[] FirstStep = ["S1"];
+    private static readonly string[] FirstCode = ["C1"];
     private static readonly string[] NewEquipment = ["NU"];
 
     [Fact]
@@ -32,7 +33,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         // It is ticked with AI, and comes back as it was left when AI is unticked and ticked again.
         await Expect(web).ToBeCheckedAsync();
-        await Expect(page.GetByText("Breaking B shows each lookup and asks before sending it. Microsoft charges for each search.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Breaking B shows each lookup of a code or rate and asks before sending it. A question in Ask about this price that nothing here answers is searched for at once. Microsoft charges for each search.")).ToBeVisibleAsync();
         await web.UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
@@ -436,6 +437,138 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         {
             await web.AiAsync(false);
         }
+    }
+
+    // The answer's card opens at once and says what is happening; with motion turned off, nothing in it moves.
+    [Theory]
+    [InlineData(1280, false)]
+    [InlineData(320, true)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "DSN-07")]
+    public async Task Asking_opens_the_answers_card_at_once_and_says_what_is_happening(int width, bool still)
+    {
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await AskPageAsync(width);
+            await page.EmulateMediaAsync(new() { ReducedMotion = still ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
+            var release = new TaskCompletionSource();
+            await page.RouteAsync("**/api/v1/questions", async route =>
+            {
+                await release.Task;
+                await route.ContinueAsync();
+            });
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await Expect(ask).ToContainTextAsync("Only your question is sent, so leave out patient details.");
+            await ask.GetByLabel("Ask a question").FillAsync("Why this payment system?");
+            web.Foundry.Answer(new { answer = new[] { new { text = "It is equipment.", kind = "fact", citations = FirstStep } }, noSource = false, priceAgain = (object?)null });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+
+            var working = ask.Locator(".working");
+            await Expect(working).ToContainTextAsync("Why this payment system?");
+            await Expect(ask.GetByRole(AriaRole.Status).First).ToContainTextAsync("Reading your estimate and CMS documents…");
+            Assert.Equal(!still, await working.EvaluateAsync<bool>("e => e.getAnimations({ subtree: true }).length > 0"));
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+
+            release.SetResult();
+            await Expect(ask).ToContainTextAsync("It is equipment.");
+            await Expect(working).ToHaveCountAsync(0);
+            await Expect(ask.Locator(".asked")).ToHaveTextAsync("Why this payment system?");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // Asked for a code, Breaking B's own search finds it, and one press puts it on the claim.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task A_code_found_for_a_question_can_be_added_to_the_claim(int width)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AskPageAsync(width);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByLabel("Ask a question").FillAsync("What's the code for the folding walker?");
+            web.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "folding walker" });
+            web.Foundry.Answer(new
+            {
+                answer = new[] { new { text = "E0135 is the folding walker.", kind = "fact", citations = FirstCode } },
+                noSource = false,
+                aboutMedicare = true,
+                priceAgain = (object?)null,
+                findCodes = (string?)null,
+            });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+
+            var codes = ask.GetByRole(AriaRole.List, new() { Name = "Codes found" });
+            await Expect(codes.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+            await Expect(codes).ToContainTextAsync("E0135 Synthetic walker, folding");
+            await Expect(ask.GetByRole(AriaRole.List, new() { Name = "Sources" })).ToHaveCountAsync(0);
+            await codes.GetByRole(AriaRole.Button, new() { Name = "Add E0135 to the claim" }).ClickAsync();
+
+            await Expect(codes).ToContainTextAsync("Added as line 2");
+            await Expect(ask).ToContainTextAsync("Choose Reprice claim at the top to include what you added.");
+            await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync("E0135");
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // A general question has a written answer with CMS links: nothing goes to Foundry.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task General_questions_have_written_answers_with_CMS_links(int width)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AskPageAsync(width);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            var before = web.Foundry.Requests.Count;
+            foreach (var question in BreakingB.Ai.Questions.Predefined.Values)
+            {
+                await ask.GetByRole(AriaRole.Button, new() { Name = question }).ClickAsync();
+                await Expect(ask.Locator(".answer:not(.working) .asked")).ToHaveTextAsync(question);
+                await Expect(ask).ToContainTextAsync("Breaking B's answer");
+                await Expect(ask).Not.ToContainTextAsync("couldn't find");
+                await Expect(ask.GetByRole(AriaRole.List, new() { Name = "Sources" }).GetByRole(AriaRole.Link).First).ToHaveAttributeAsync("href", CmsLink());
+                Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+            }
+
+            Assert.Equal(before, web.Foundry.Requests.Count);
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^https://www\.(cms|medicare)\.gov/")]
+    private static partial System.Text.RegularExpressions.Regex CmsLink();
+
+    /// <summary>The worksheet with a priced cane, where the box is.</summary>
+    private async Task<IPage> AskPageAsync(int width)
+    {
+        var page = await WorksheetAsync(TestWorld.Cane, width);
+        await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+        await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
+        return page;
     }
 
     // A line that could not be priced offers the box too, with questions about why (ADR 0045). The synthetic cane is

@@ -31,6 +31,10 @@
   --color-panel-notice: light-dark(#ffd27a, #ffd27a);
   --color-on-panel-notice: light-dark(#3a2600, #3a2600);
 
+  // The light that moves around an answer while it is worked out: decoration only, never text.
+  --color-glow: light-dark(#1fa2d8, #7fd6f7);
+  --color-glow-second: light-dark(#8b5cf6, #b79bff);
+
   // What a question lies over.
   --color-backdrop: light-dark(#10212a80, #000000b3);
 

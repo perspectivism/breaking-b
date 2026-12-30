@@ -1,0 +1,219 @@
+{
+  "$comment": "Breaking B's own written answers to the general questions of Ask about this price (AI-01), in its own words. No model writes them. Each sentence names the sources that state it; a sentence without one is about Breaking B itself. Change a sentence only after reading its source again, and record when it was read. The amounts in the allowed amount example are CMS's own.",
+  "sources": {
+    "ch1-collect": {
+      "title": "Medicare Claims Processing Manual, chapter 1",
+      "section": "30.3.3",
+      "page": 90,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch12-allowed": {
+      "title": "Medicare Claims Processing Manual, chapter 12",
+      "section": "20",
+      "page": 8,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch12-formula": {
+      "title": "Medicare Claims Processing Manual, chapter 12",
+      "section": "20.1",
+      "page": 9,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch12-surgeries": {
+      "title": "Medicare Claims Processing Manual, chapter 12",
+      "section": "40.6",
+      "page": 97,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch20-new-used-rented": {
+      "title": "Medicare Claims Processing Manual, chapter 20",
+      "section": "30.1.1",
+      "page": 20,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch20-modifiers": {
+      "title": "Medicare Claims Processing Manual, chapter 20",
+      "section": "130.9",
+      "page": 87,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch23-components": {
+      "title": "Medicare Claims Processing Manual, chapter 23",
+      "page": 55,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch23-modifiers": {
+      "title": "Medicare Claims Processing Manual, chapter 23",
+      "section": "20.3",
+      "page": 8,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch23-pairs": {
+      "title": "Medicare Claims Processing Manual, chapter 23",
+      "section": "20.9.1",
+      "page": 24,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch23-years": {
+      "title": "Medicare Claims Processing Manual, chapter 23",
+      "section": "20.4",
+      "page": 9,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "cms-fee-schedules": {
+      "title": "CMS, Fee schedules: general information",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules",
+      "retrieved": "2026-12-30"
+    },
+    "cms-lookup": {
+      "title": "CMS, Physician fee schedule look-up tool overview",
+      "url": "https://www.cms.gov/medicare/physician-fee-schedule/search/overview",
+      "retrieved": "2026-12-30"
+    },
+    "cms-other-insurers": {
+      "title": "CMS, Medicare secondary payer",
+      "url": "https://www.cms.gov/medicare/coordination-benefits-recovery/overview/secondary-payer",
+      "retrieved": "2026-12-30"
+    },
+    "medicare-assignment": {
+      "title": "Medicare.gov, Does your provider accept Medicare as full payment?",
+      "url": "https://www.medicare.gov/basics/costs/medicare-costs/provider-accept-Medicare",
+      "retrieved": "2026-12-30"
+    },
+    "medicare-costs": {
+      "title": "Medicare.gov, Costs",
+      "url": "https://www.medicare.gov/basics/costs/medicare-costs",
+      "retrieved": "2026-12-30"
+    }
+  },
+  "answers": [
+    {
+      "id": "how-cost-sharing-works",
+      "question": "How do the Part B deductible and coinsurance work?",
+      "sentences": [
+        {
+          "text": "The deductible comes first: once each year, the patient pays it before Medicare starts to pay.",
+          "sources": ["medicare-costs"]
+        },
+        {
+          "text": "After that, the patient usually pays 20% of the allowed amount, the coinsurance, and Medicare pays the other 80%.",
+          "sources": ["medicare-costs", "ch12-allowed"]
+        },
+        {
+          "text": "Some services cost the patient nothing, such as covered clinical laboratory tests.",
+          "sources": ["medicare-costs"]
+        },
+        {
+          "text": "In a hospital outpatient department, the patient also pays the hospital a copayment for each service, except certain preventive ones.",
+          "sources": ["medicare-costs"]
+        },
+        {
+          "text": "On the worksheet, set Part B deductible to how much of it the patient has met. It changes who pays what, never the allowed amount.",
+          "sources": []
+        }
+      ]
+    },
+    {
+      "id": "how-fee-schedules-work",
+      "question": "How do Medicare fee schedules work?",
+      "sentences": [
+        {
+          "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+          "sources": ["cms-fee-schedules"]
+        },
+        {
+          "text": "A physician's fee comes from a formula: the values CMS gives the work, the practice expense and the malpractice cost of the service, each adjusted for the area, times a national conversion factor.",
+          "sources": ["ch12-formula"]
+        },
+        {
+          "text": "Medicare allows the fee or the billed charge, whichever is lower.",
+          "sources": ["ch12-allowed"]
+        },
+        {
+          "text": "CMS updates the fees every year, so the date of service decides which ones apply.",
+          "sources": ["ch12-formula", "ch23-years"]
+        }
+      ]
+    },
+    {
+      "id": "what-is-allowed-amount",
+      "question": "What is the Medicare allowed amount?",
+      "sentences": [
+        {
+          "text": "It is the amount Medicare sets for a covered service or item. Medicare pays its share of it, and the patient pays the rest.",
+          "sources": ["medicare-costs"]
+        },
+        {
+          "text": "For a physician's service, it is the fee schedule amount or the billed charge, whichever is lower.",
+          "sources": ["ch12-allowed"]
+        },
+        {
+          "text": "CMS's own example: a physician bills $300 and Medicare allows $250. With the deductible met, Medicare pays $200 and the patient owes $50.",
+          "sources": ["ch1-collect"]
+        },
+        {
+          "text": "That is when the provider accepts assignment, which means taking the allowed amount as full payment. One who doesn't can charge more, in many cases up to 15% above it.",
+          "sources": ["medicare-assignment"]
+        }
+      ]
+    },
+    {
+      "id": "what-modifiers-do",
+      "question": "What do HCPCS modifiers do in pricing?",
+      "sentences": [
+        {
+          "text": "A modifier is two characters added to a code that say more about the service or item.",
+          "sources": ["ch23-modifiers"]
+        },
+        {
+          "text": "Some change the price. For equipment, NU means new, UE means used and RR means rented, and each has its own amount.",
+          "sources": ["ch20-modifiers", "ch20-new-used-rented"]
+        },
+        {
+          "text": "For a diagnostic test, TC bills only the technical part, not the professional part.",
+          "sources": ["ch23-components"]
+        },
+        {
+          "text": "Some decide whether Medicare pays at all. Certain pairs of codes are both paid only with a modifier such as LT, RT, XS or XU, and the medical record must support it.",
+          "sources": ["ch23-pairs"]
+        }
+      ]
+    },
+    {
+      "id": "why-estimates-differ",
+      "question": "Why can an estimate differ from what Medicare pays?",
+      "sentences": [
+        {
+          "text": "Breaking B knows only what you enter. It can't see the patient's other claims, or whether Medicare covers the service for this patient.",
+          "sources": []
+        },
+        {
+          "text": "The charge: a physician's charge below the fee schedule amount lowers the allowed amount to the charge.",
+          "sources": ["ch12-allowed"]
+        },
+        {
+          "text": "Other procedures: for several surgeries on one day, Medicare usually pays the second through the fifth at 50%.",
+          "sources": ["ch12-surgeries"]
+        },
+        {
+          "text": "Other insurance: another insurer, such as an employer's plan, may have to pay before Medicare does.",
+          "sources": ["cms-other-insurers"]
+        },
+        {
+          "text": "The contractor: the Medicare contractor that handles the claim sets some prices itself, and has the official payment files for its area.",
+          "sources": ["cms-lookup"]
+        }
+      ]
+    }
+  ]
+}

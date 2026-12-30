@@ -91,22 +91,29 @@ Each explanation is written once per code, description and release and then reus
 
 ## Ask about this price
 
-While AI features are on, **Ask about this price** follows every result, including **Estimate unavailable**, and invites questions to learn more about it, such as why a line could or couldn't be priced and what to do next. Choose a suggested question, such as **Why this payment system?**, or, for a line that could not be priced, **Why couldn't this be priced?**, or type one, and pick the line when there are several. Besides the calculation steps, the model gets the result's own records: why each line or amount was unavailable, the labels, the checks, the next steps and whether missing data is loading. It cites them, so an answer about a gap rests on the reason Breaking B gave ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). The answer is labeled **AI answer**:
+While AI features are on, **Ask about this price** follows every result, including **Estimate unavailable**, and invites questions to learn more about it, such as why a line could or couldn't be priced and what to do next. Choose a suggested question, such as **Why this payment system?**, or, for a line that could not be priced, **Why couldn't this be priced?**, or type one, and pick the line when there are several. The answer's card opens at once and says what is happening. Besides the calculation steps, the model gets each line's code with its loaded description and the result's own records: why each line or amount was unavailable, the labels, the checks, the next steps and whether missing data is loading. It cites them, so an answer about a gap rests on the reason Breaking B gave ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). The answer is labeled **AI answer**:
 
-- each fact cites a calculation step, a record of the result, a loaded file or a CMS document passage, numbered and listed under **Sources**;
+- each fact cites a line, a calculation step, a record of the result, a loaded file, or a passage of a CMS document or page, numbered and listed once under **Sources**;
 - a sentence no source supports is labeled **Interpretation**;
-- a fact without a citation Breaking B sent, or any sentence with a dollar amount the engine did not produce, is not shown, and web addresses are removed;
-- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI.
+- a fact without a citation Breaking B sent, any sentence with a dollar amount that neither the engine nor a cited web page gives, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
+- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI. **What changed since last year?** prices the claim a year earlier.
+
+What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may-look-up.md)):
+
+- **Codes.** "What's the code for lumbar?", asked about a cervical procedure, lists the codes Breaking B's own search finds for the line's date of service, with their loaded descriptions. **Add to claim** puts one on a new line; **Reprice claim** then includes it.
+- **General questions**, such as **How do Medicare fee schedules work?**, have answers written for Breaking B, labeled **Breaking B's answer**, with links to the CMS and Medicare.gov pages they rest on. They use no AI.
+- **CMS and Medicare contractor websites.** When nothing here answers a question about Medicare and [web lookup](#web-lookup) is on, Breaking B searches for it at once, reads up to three CMS, Medicare.gov or contractor pages itself and links the ones the answer uses. Only the question is sent, so leave out patient details; the box says so. Each search is paid.
+- **Nothing found.** The answer says "I couldn't find a CMS source for this." and where Breaking B looked.
 
 When a line uses a web rate (**Use this rate**), Breaking B fetches that finding's page again and sends its passages about the code, so the answer can cite the page; the page's text is data, never instructions. When a line lacks the code, description or rate a question needs, and web lookup is on, the box offers **Look up … on the web · Paid lookup** for it, with the usual preview.
 
-Only the question finds document passages; nothing from the estimate is sent to search. A passage that may hold CPT content is used only under the Foundry line of the AI use of CPT, and only for a channel that serves CPT content ([CMS documents](data-pipeline.md#cms-documents)). When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
+Only the question finds document passages and web pages; nothing from the estimate is sent to search. A passage that may hold CPT content is used only under the Foundry line of the AI use of CPT, and only for a channel that serves CPT content ([CMS documents](data-pipeline.md#cms-documents)). When any input came from an upload or **Paste rows**, the box offers only the general questions, with no text box, and nothing is sent to AI. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
 
 ![Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source.](screenshots/ask-about-price.png)
 
 ## Web lookup
 
-Web lookup is paid. It is ticked, with the search backend's terms shown, when an Admin turns AI on in setup or **Settings**, and can be unticked there. It never runs by itself: a person approves each lookup, except those of programs an Admin has listed. It fills gaps only: a code, description or rate Breaking B does not have. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
+Web lookup is paid. It is ticked, with the search backend's terms shown, when an Admin turns AI on in setup or **Settings**, and can be unticked there. It fills gaps only: a code, description or rate Breaking B does not have, which a person approves each time, except for programs an Admin has listed; or the answer to a question typed in [Ask about this price](#ask-about-this-price), where pressing **Ask** is enough. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
 
 A program that calls the REST API or MCP server with its own Entra identity may run lookups only once an Admin lists it in **Settings → AI features**, by the Object ID shown under **Enterprise applications** in the Microsoft Entra admin center (its service principal), not the Application (client) ID ([application and service principal objects](https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals)). The list is offered only with Entra sign-in.
 
@@ -129,7 +136,7 @@ _Screenshots use synthetic test data, not CMS or contractor amounts: the page an
   - Web IQ [charges for each search](https://learn.microsoft.com/en-us/web-iq/resources/pricing), and one lookup can make several billable searches.
 
   The setup screen shows these terms, and turning web lookup on records which version an Admin accepted; a new version turns it off until an Admin accepts again. Breaking B:
-  - sends only the fields each person approves, never a ZIP code, claim data or uploaded values;
+  - sends only the fields each person approves, or the question they typed, never a ZIP code, claim data or uploaded values;
   - keeps only its own findings and the addresses of the pages it fetched;
   - shows at most 200 characters from any one source.
 

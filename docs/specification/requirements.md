@@ -299,7 +299,7 @@ Full text: [Spec 2, section 14](../../specs/02-application/spec.md#14-ai-with-mi
 
 | ID | Requirement | Accepted when |
 | --- | --- | --- |
-| AI-01 | Ask about this price | Answers cite or decline; a new number comes from the engine |
+| AI-01 | Ask about this price | Answers cite or decline; a new number comes from the engine, a code from the code search; general questions need no AI; the web gets the question only |
 | AI-02 | Semantic search | Only permitted content is embedded; an Admin sees how far it is, or why it stopped |
 | AI-03 | Grounding in CMS documents | Citations resolve to the local index |
 | AI-04 | Optional, approved, paid web lookup | All spec tests for this requirement |

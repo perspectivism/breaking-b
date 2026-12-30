@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../data/ai/evaluation/*.json" LogicalName="evaluation/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../data/ai/general-answers.json" LogicalName="general-answers.json" />
     <EmbeddedResource Include="../../data/ai/models.json" LogicalName="models.json" />
     <EmbeddedResource Include="../../data/ai/publishers.json" LogicalName="publishers.json" />
     <InternalsVisibleTo Include="BreakingB.Api.Tests" />

@@ -7569,7 +7569,7 @@ export interface paths {
     put?: never;
     /**
      * Ask about a price (people only)
-     * @description Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+     * @description Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question alone is searched on the web, and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
      */
     post: {
       parameters: {
@@ -8253,15 +8253,19 @@ export interface components {
     };
     AnswerResponse: {
       answer: components['schemas']['AnswerSentence'][];
-      /** @description Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed. */
+      /** @description Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once. */
       citations: components['schemas']['CitationBody'][];
-      /** @description Always "AI answer". */
+      /** @description Codes that answer the question, found by Breaking B's own code search for the line's date of service, each with its loaded description. None is written by AI. */
+      codes?: components['schemas']['SearchItem'][];
+      /** @description "AI answer", or "Breaking B's answer" for a predefined question, which no AI writes. */
       label: string;
       model?: null | string;
-      /** @description True when no CMS source supports an answer. */
+      /** @description True when nothing supports an answer: answer then holds only a notice that says so and where Breaking B looked. */
       noSource: boolean;
       priceAgain?: null | components['schemas']['WhatIfBody'];
       promptVersion: string;
+      /** @description Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent. */
+      webSearched?: boolean;
     };
     AnswerSentence: {
       citations: string[];
@@ -8405,7 +8409,7 @@ export interface components {
       /** Format: int32 */
       firstPage?: null | number | string;
       id: string;
-      /** @description step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. */
+      /** @description step, result (a line of the claim, or why a line or amount was or was not priced, a label, a check or a next step), code (one of codes), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. */
       kind: string;
       /** Format: int32 */
       lastPage?: null | number | string;
@@ -8420,7 +8424,7 @@ export interface components {
       /** Format: int32 */
       step?: null | number | string;
       title: string;
-      /** @description For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. */
+      /** @description For document: the address of the CMS page or file Breaking B downloaded or took a written answer from, or of the CMS or Medicare contractor page it fetched for the question, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. */
       url?: null | string;
     };
     CommandBody: {
@@ -9837,7 +9841,7 @@ export interface components {
       line?: null | string;
       /** @description Up to 500 characters, about the estimate in request. Send question or questionId, not both. */
       question?: null | string;
-      /** @description A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. */
+      /** @description A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. */
       questionId?: null | string;
       request?: null | components['schemas']['PriceRequestBody'];
     };
@@ -10646,6 +10650,11 @@ export interface components {
       result: null | components['schemas']['PriceResponse'];
     };
     WhatIfChanges: {
+      /**
+       * Format: date
+       * @description Another date of service, such as a year earlier, for this line and every line with the same date.
+       */
+      dateOfService?: null | string;
       modifiers: null | string[];
       /** Format: int32 */
       rentalMonth: null | number | string;

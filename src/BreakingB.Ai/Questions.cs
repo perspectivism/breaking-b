@@ -2,10 +2,12 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
+using Npgsql;
 
 namespace BreakingB.Ai;
 
@@ -15,7 +17,7 @@ public sealed record QuestionBody
     [Description("Up to 500 characters, about the estimate in request. Send question or questionId, not both.")]
     public string? Question { get; init; }
 
-    [Description("A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ.")]
+    [Description("A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ.")]
     public string? QuestionId { get; init; }
 
     [Description("The body sent to /price. Refused if any input is upload-marked.")]
@@ -34,16 +36,22 @@ public sealed record QuestionBody
 /// <summary>An answer: each sentence a cited fact or labeled interpretation (AI-01, AI-07).</summary>
 public sealed record AnswerResponse
 {
-    [Description("Always \"AI answer\".")]
+    [Description("\"AI answer\", or \"Breaking B's answer\" for a predefined question, which no AI writes.")]
     public required string Label { get; init; }
 
     public required IReadOnlyList<AnswerSentence> Answer { get; init; }
 
-    [Description("Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed.")]
+    [Description("Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once.")]
     public required IReadOnlyList<CitationBody> Citations { get; init; }
 
-    [Description("True when no CMS source supports an answer.")]
+    [Description("True when nothing supports an answer: answer then holds only a notice that says so and where Breaking B looked.")]
     public required bool NoSource { get; init; }
+
+    [Description("Codes that answer the question, found by Breaking B's own code search for the line's date of service, each with its loaded description. None is written by AI.")]
+    public IReadOnlyList<SearchItem> Codes { get; init; } = [];
+
+    [Description("Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent.")]
+    public bool WebSearched { get; init; }
 
     [Description("A price with changed inputs the answer needed, from the engine, with its own breakdown.")]
     public WhatIfBody? PriceAgain { get; init; }
@@ -63,12 +71,12 @@ public sealed record CitationBody
 {
     public required string Id { get; init; }
 
-    [Description("step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it.")]
+    [Description("step, result (a line of the claim, or why a line or amount was or was not priced, a label, a check or a next step), code (one of codes), document, source or finding: a web lookup finding, with the page Breaking B fetched for it.")]
     public required string Kind { get; init; }
 
     public required string Title { get; init; }
 
-    [Description("For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote.")]
+    [Description("For document: the address of the CMS page or file Breaking B downloaded or took a written answer from, or of the CMS or Medicare contractor page it fetched for the question, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote.")]
     public string? Url { get; init; }
 
     public string? Section { get; init; }
@@ -90,7 +98,12 @@ public sealed record CitationBody
 /// <summary>A changed line, priced by the engine because the question needed it (AI-01).</summary>
 public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceResponse? Result, [property: Description("Why it could not be priced.")] string? Problem);
 
-public sealed record WhatIfChanges(string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth);
+public sealed record WhatIfChanges(
+    string? Units,
+    IReadOnlyList<string>? Modifiers,
+    string? Setting,
+    int? RentalMonth,
+    [property: Description("Another date of service, such as a year earlier, for this line and every line with the same date.")] DateOnly? DateOfService = null);
 
 /// <summary>Why a question was not sent: a field to correct, or AI being unavailable.</summary>
 public sealed record QuestionOutcome(AnswerResponse? Answer, IReadOnlyList<FieldError> Errors, Unavailable? Problem)
@@ -106,15 +119,19 @@ public sealed record QuestionOutcome(AnswerResponse? Answer, IReadOnlyList<Field
 public sealed record AnswerReview(int Sentences, int Dropped, int UnknownAmounts, int Cited, int UnknownCitations);
 
 /// <summary>
-/// Ask about this price (AI-01). The model gets the question, the trace of the result and CMS passages (AI-03), all as
-/// marked data, and answers in a schema (AI-08). When it needs another number it names a changed line; the engine prices
-/// it and the model is asked once more with that result. Breaking B then keeps only sentences it can check: citations
-/// must be IDs it sent, a fact needs one, dollar amounts must be ones the engine produced, and addresses are removed.
+/// Ask about this price (AI-01). The model gets the question, the claim's codes with their descriptions, the trace of the
+/// result and CMS passages (AI-03), all as marked data, and answers in a schema (AI-08). When it needs another number it
+/// names a changed line, which the engine prices, and when it needs a code it names what to search for, which Breaking B's
+/// code search finds; the model is asked once more with what came back. When nothing answers a question about Medicare, the
+/// question alone is searched on the web, where web lookup is on (AI-04). Breaking B then keeps only sentences it can
+/// check: citations must be IDs it sent, a fact needs one, dollar amounts must be ones the engine produced or a cited web
+/// page states, codes must be ones it sent, and addresses are removed. The general questions have written answers.
 /// </summary>
-public sealed partial class Questions(Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, TimeProvider clock)
+public sealed partial class Questions(
+    Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, SemanticSearch search, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-2";
+    public const string PromptVersion = "question-3";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -122,35 +139,47 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     /// <summary>How much trace one question may send; a larger request names a line.</summary>
     public const int LongestTrace = 60_000;
 
-    /// <summary>The general questions offered where free text is not (upload screens, WS-05).</summary>
-    public static readonly IReadOnlyDictionary<string, string> Predefined = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["how-cost-sharing-works"] = "How do the Part B deductible and coinsurance work?",
-        ["how-fee-schedules-work"] = "How do Medicare fee schedules work?",
-        ["what-is-allowed-amount"] = "What is the Medicare allowed amount?",
-        ["what-modifiers-do"] = "What do HCPCS modifiers do in pricing?",
-        ["why-estimates-differ"] = "Why can an estimate differ from what Medicare pays?",
-    };
+    /// <summary>The most codes of a search the model chooses from, and the most shown when it chose none.</summary>
+    public const int MostCodes = 12;
+    public const int MostClosest = 5;
+
+    private const int LongestSearch = 100;
+
+    /// <summary>The general questions, also offered where free text is not (upload screens, WS-05), with written answers.</summary>
+    public static IReadOnlyDictionary<string, string> Predefined => GeneralAnswers.Questions;
 
     private const string Instructions =
         """
-        You answer one question about Medicare Part B pricing for Breaking B, which calculated the estimate. Use only the
-        data you are given: the trace steps of the estimate (IDs starting with S, or W for a changed line), the files they
-        read (IDs starting with F), the result's records (IDs starting with R): why a line or an amount could or could not
-        be priced, the labels on it, the checks run and what the person can do next, and CMS passages (IDs starting with
-        P). To say why something was or was not priced, cite the R records that state it. Write short sentences in plain
-        language for someone who is not a billing expert. Mark a sentence "fact" only when a step, record, file or passage
-        you cite states it, and cite those IDs. Mark anything else "interpretation". Never write a web address. Never
-        write a dollar amount that is not in a step or a record. Never calculate.
+        You answer one question about Medicare Part B pricing, coding or billing for Breaking B, which calculated the
+        estimate. Use only the data you are given: the lines of the claim with their codes and what the codes are for (IDs
+        starting with L), the trace steps of the estimate (IDs starting with S, or W for a claim priced again), the files
+        they read (IDs starting with F), the result's records (IDs starting with R): why a line or an amount could or could
+        not be priced, the labels on it, the checks run and what the person can do next, general statements taken from CMS
+        pages (IDs starting with A), CMS passages (IDs starting with P), codes Breaking B's code search found (IDs starting
+        with C) and passages of web pages (IDs starting with N). To say why something was or was not priced, cite the R
+        records that state it. Answer the question itself first, in at most five short sentences, in plain language for
+        someone who is not a billing expert, and leave out what was not asked. Mark a sentence "fact" only when what you
+        cite states it, and cite those IDs. Mark anything else "interpretation". Never write a web address. Never write a
+        dollar amount that is not in a step, a record or a web passage you cite. Never calculate. Never write a code that
+        is not in the data.
         Web lookup findings (IDs starting with G) are what Breaking B read from a web page it fetched, with passages of that
         page; cite one only for what its page states, and say whether Breaking B verified it.
-        If the data does not support an answer, set noSource to true and leave answer empty.
-        If answering needs the estimate with changed inputs, such as other units, modifiers, setting or rental month, set
-        priceAgain to the line and the changes, leave answer empty, and you will be sent the new result. Otherwise set
-        priceAgain to null.
+        If the data does not support an answer, set noSource to true and leave answer empty. Set aboutMedicare to false only
+        when the question is about something other than this estimate, medical codes, or Medicare's payment, coverage or
+        billing rules.
+        If answering needs the estimate with changed inputs, such as other units, modifiers, setting, rental month or date of
+        service (as YYYY-MM-DD), set priceAgain to the line and the changes, leave answer empty, and you will be sent the new
+        result. Otherwise set priceAgain to null.
+        If answering needs a code that is not in the data, set findCodes to the few words that say which service or item it
+        is, leave answer empty, and you will be sent the codes found. Words the question leaves out come from the line it is
+        about: asked for the lumbar code about a line for a cervical procedure, search for the same procedure, lumbar.
+        Otherwise set findCodes to null.
         """;
 
-    private const string AgainInstructions = "The changed line was priced: its steps have IDs starting with W. Answer now, and set priceAgain to null.";
+    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W. Compare them with the first steps and say what differs, with both amounts.";
+    private const string CodesInstructions = "Breaking B's code search ran: what it found has IDs starting with C. Name the codes that answer the question, with what each is for, citing their IDs, and none that do not.";
+    private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them.";
+    private const string NowInstructions = "Answer now, and set priceAgain and findCodes to null.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -159,7 +188,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["answer", "noSource", "priceAgain"],
+          "required": ["answer", "noSource", "aboutMedicare", "priceAgain", "findCodes"],
           "properties": {
             "answer": {
               "type": "array",
@@ -175,19 +204,22 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
               }
             },
             "noSource": { "type": "boolean" },
+            "aboutMedicare": { "type": "boolean" },
+            "findCodes": { "type": ["string", "null"] },
             "priceAgain": {
               "anyOf": [
                 { "type": "null" },
                 {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["line", "units", "modifiers", "setting", "rentalMonth"],
+                  "required": ["line", "units", "modifiers", "setting", "rentalMonth", "dateOfService"],
                   "properties": {
                     "line": { "type": "string" },
                     "units": { "type": ["string", "null"] },
                     "modifiers": { "type": ["array", "null"], "items": { "type": "string" } },
                     "setting": { "type": ["string", "null"] },
-                    "rentalMonth": { "type": ["integer", "null"] }
+                    "rentalMonth": { "type": ["integer", "null"] },
+                    "dateOfService": { "type": ["string", "null"] }
                   }
                 }
               ]
@@ -200,12 +232,18 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     public const int MostFindings = 3;
 
     /// <param name="servesLevelOne">Whether the caller's channel serves Level I content (CPT-10); a Level I finding is left out otherwise.</param>
-    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, string owner, bool servesLevelOne, CancellationToken cancellationToken)
+    /// <param name="searchWeb">Whether the web may be searched when nothing else answers; the evaluation, whose refusals must not cost searches, says no.</param>
+    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, string owner, bool servesLevelOne, CancellationToken cancellationToken, bool searchWeb = true)
     {
         var (question, errors) = Read(body);
         if (question is null)
         {
             return new QuestionOutcome(null, errors, null);
+        }
+
+        if (body.QuestionId is { } written)
+        {
+            return new QuestionOutcome(GeneralAnswers.Of(written), [], null);
         }
 
         // Uploaded data never goes to AI, nor anything priced from it (BULK-08, WS-05).
@@ -216,7 +254,22 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         }
 
         var levelOne = SemanticSearch.HasLevelOneShape(question) || (request is not null && LevelOneGate.Refusals(request.Lines).Count > 0);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var asked = request?.Lines.FirstOrDefault(l => body.Line is null || l.Id == body.Line);
+        var date = asked?.DateOfService ?? today;
         var data = new Data();
+        data.AddGeneral();
+        bool mayQuoteLevelOne;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            mayQuoteLevelOne = servesLevelOne && (await CptState.ReadAsync(connection, today)).MaySend(Destinations.Foundry);
+            if (request is not null)
+            {
+                var keys = request.Lines.Select(l => (Code: l.Code.Trim().ToUpperInvariant(), Date: l.DateOfService ?? today)).Distinct().ToList();
+                data.AddClaim(request.Lines, await SearchService.PrimaryAsync(connection, keys, mayQuoteLevelOne), today, asked?.Id);
+            }
+        }
+
         if (request is not null)
         {
             var (explained, explainErrors) = await pricing.ExplainAsync(request);
@@ -239,7 +292,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
             // Why each line and amount was or was not priced, from the same request and data, so an answer about a gap
             // is grounded in the engine's own reasons, not only in its steps (AI-01, RES-04, ADR 0045).
-            data.AddResult(await pricing.PriceAsync(request, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai), body.Line);
+            data.AddResult(await pricing.PriceAsync(request, rights, today, Channels.Ai), body.Line);
             if (data.TraceLength > LongestTrace)
             {
                 return new QuestionOutcome(null, [new FieldError("line", "The request is too large to ask about whole. Name the line to ask about.")], null);
@@ -263,7 +316,15 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         var passages = await documents.FindAsync(question, Feature, levelOne, servesLevelOne, cancellationToken);
         data.AddPassages(passages);
         levelOne |= passages.Any(p => p.LevelOne);
-        var first = await gate.AskAsync(Ask(question, data, levelOne, again: null), cancellationToken);
+
+        // A question about last year always needs the claim priced a year earlier, so the model is not asked whether it does.
+        WhatIfBody? whatIf = null;
+        if (request is not null && asked is not null && LastYear().IsMatch(question))
+        {
+            whatIf = await AgainAsync(new Reply.Change(asked.Id, null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        }
+
+        var first = await gate.AskAsync(Ask(question, data, levelOne, whatIf, searched: false, onWeb: false), cancellationToken);
         if (first.Problem is { } problem)
         {
             return new QuestionOutcome(null, [], problem);
@@ -271,16 +332,27 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         var reply = Parse(first.Reply!.Text);
         var model = first.Reply.Model;
-        WhatIfBody? whatIf = null;
-        if (reply?.PriceAgain is { } change && request is not null)
+        IReadOnlyList<SearchItem> found = [];
+        var searched = false;
+        var priceAgain = whatIf is null && request is not null ? reply?.PriceAgain : null;
+        var words = reply?.FindCodes?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, LongestSearch)] : null;
+        if (priceAgain is not null || words is not null)
         {
-            whatIf = await PriceAgainAsync(request, change, rights);
-            if (whatIf.Result is not null && (await pricing.ExplainAsync(Changed(request, change)!)).Result is { } again)
+            if (priceAgain is not null)
             {
-                data.AddSteps(again, change.Line, "W");
+                whatIf = await AgainAsync(priceAgain);
             }
 
-            var second = await gate.AskAsync(Ask(question, data, levelOne, whatIf), cancellationToken);
+            if (words is not null)
+            {
+                // The model says what to look for; only Breaking B's own search says which codes there are.
+                searched = true;
+                found = [.. (await search.CodesAsync(words, date, mayQuoteLevelOne, cancellationToken)).Items.Take(MostCodes)];
+                data.AddCodes(found);
+                levelOne |= found.Any(i => CodeShape.IsLevelOne(i.Code));
+            }
+
+            var second = await gate.AskAsync(Ask(question, data, levelOne, whatIf, searched, onWeb: false), cancellationToken);
             if (second.Problem is { } againProblem)
             {
                 return new QuestionOutcome(null, [], againProblem);
@@ -290,8 +362,101 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             model = second.Reply.Model;
         }
 
-        var (answer, review) = Check(reply, data, whatIf, model);
-        return new QuestionOutcome(answer, [], null) { Review = review };
+        var (kept, review) = Check(reply, data, question);
+        var supported = Supported(kept);
+        var aboutMedicare = reply?.AboutMedicare ?? true;
+        Unavailable? webProblem = null;
+        var onWeb = false;
+        if ((!supported || reply!.NoSource) && found.Count == 0 && aboutMedicare && searchWeb)
+        {
+            var (pages, notSearched) = await web.AvailableAsync(cancellationToken) is { } off
+                ? ([], off)
+                : await web.FindAsync(question, SemanticSearch.HasLevelOneShape(question) || WebFindings.MayHoldLevelOne(question), servesLevelOne, cancellationToken);
+            webProblem = notSearched;
+            onWeb = notSearched is null;
+            if (pages.Count > 0)
+            {
+                data.AddPages(pages);
+                var third = await gate.AskAsync(Ask(question, data, levelOne || pages.Any(p => p.LevelOne), whatIf, searched, onWeb: true), cancellationToken);
+                webProblem = third.Problem;
+                var (fromWeb, webReview) = Check(third.Reply is { } last ? Parse(last.Text) : null, data, question);
+                if (Supported(fromWeb))
+                {
+                    (kept, review, model, supported) = (fromWeb, webReview, third.Reply!.Model, true);
+                }
+            }
+        }
+
+        var chosen = found.Where((_, i) => kept.Any(s => s.Citations.Contains($"C{i + 1}"))).ToList();
+        if (!supported && found.Count > 0)
+        {
+            // The search found codes and the model named none of them: the person can still choose.
+            chosen = [.. found.Take(MostClosest)];
+            kept = [new AnswerSentence($"These are the closest codes Breaking B's code search found for “{words}”.", "notice", [])];
+        }
+        else if (!supported)
+        {
+            kept = [new AnswerSentence(NotFound(aboutMedicare, onWeb, webProblem), "notice", [])];
+        }
+
+        var (sentences, citations) = Once(kept, data);
+        return new QuestionOutcome(new AnswerResponse
+        {
+            Label = Label,
+            Answer = sentences,
+            Citations = citations,
+            NoSource = !supported && found.Count == 0,
+            Codes = chosen,
+            WebSearched = onWeb,
+            PriceAgain = whatIf,
+            Model = model,
+            PromptVersion = PromptVersion,
+        }, [], null)
+        {
+            Review = review,
+        };
+
+        async Task<WhatIfBody> AgainAsync(Reply.Change change)
+        {
+            var priced = await PriceAgainAsync(request!, change, rights);
+            if (priced.Result is not null && (await pricing.ExplainAsync(Changed(request!, change)!)).Result is { } again)
+            {
+                data.AddSteps(again, change.Line, "W");
+            }
+            else if (priced.Problem is { } why)
+            {
+                data.AddNotPricedAgain(priced.Line, why);
+            }
+
+            return priced;
+        }
+    }
+
+    // An answer stands on something: at least one of its sentences cites what Breaking B sent.
+    private static bool Supported(IReadOnlyList<AnswerSentence> kept) => kept.Any(s => s.Citations.Count > 0);
+
+    /// <summary>What an unanswered question says: that nothing was found, and where Breaking B looked or why it did not.</summary>
+    private static string NotFound(bool aboutMedicare, bool onWeb, Unavailable? webProblem) =>
+        !aboutMedicare ? "I can only answer questions about this estimate, medical codes and Medicare's rules."
+        : onWeb ? $"{NoSourceText} I looked in this estimate, the CMS documents loaded here, and CMS and Medicare contractor websites."
+        : webProblem == Unavailable.LookupOff ? $"{NoSourceText} I looked in this estimate and the CMS documents loaded here. With web lookup on, CMS and Medicare contractor websites are searched too: an Admin can turn it on under Administration > Settings > AI features."
+        : webProblem is { } problem ? $"{NoSourceText} I looked in this estimate and the CMS documents loaded here, and could not search the web: {problem.Message}"
+        : $"{NoSourceText} I looked in this estimate and the CMS documents loaded here.";
+
+    /// <summary>The sentences with each source cited once: two records that say the same of a line are one source to a reader.</summary>
+    private static (IReadOnlyList<AnswerSentence> Sentences, IReadOnlyList<CitationBody> Citations) Once(IReadOnlyList<AnswerSentence> kept, Data data)
+    {
+        var first = new Dictionary<(string, string, string?, string?, int?), string>();
+        var sentences = kept.Select(s => s with
+        {
+            Citations = [.. s.Citations.Select(id =>
+            {
+                var c = data.Citations[id];
+                var key = (c.Kind, c.Title, c.Url, c.Section, c.FirstPage);
+                return first.TryGetValue(key, out var same) ? same : first[key] = id;
+            }).Distinct(StringComparer.Ordinal)],
+        }).ToList();
+        return (sentences, [.. first.Values.Select(id => data.Citations[id])]);
     }
 
     private static (string? Question, IReadOnlyList<FieldError> Errors) Read(QuestionBody body)
@@ -317,12 +482,23 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         return body.Request is null ? (null, [new FieldError("request", "Send the estimate the question is about.")]) : (question, []);
     }
 
-    private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again)
+    private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again, bool searched, bool onWeb)
     {
         var parts = new List<AiPart>
         {
-            new("question", question), new("steps", data.StepsJson()), new("result", data.ResultsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) { Document = true },
+            new("question", question), new("lines", data.ClaimJson()), new("steps", data.StepsJson()), new("result", data.ResultsJson()), new("files", data.FilesJson()), new("general", data.GeneralJson()),
+            new("passages", data.PassagesJson()) { Document = true },
         };
+        if (searched)
+        {
+            parts.Add(new AiPart("codes", data.CodesJson()));
+        }
+
+        if (onWeb)
+        {
+            parts.Add(new AiPart("webPages", data.PagesJson()) { Document = true });
+        }
+
         if (data.HasFindings)
         {
             parts.Add(new AiPart("findings", data.FindingsJson()) { Document = true });
@@ -333,7 +509,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Line, again.Changes, again.Problem }, Json)));
         }
 
-        return new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, again is null ? Instructions : Instructions + "\n" + AgainInstructions, parts)
+        string?[] added = [again is null ? null : AgainInstructions, searched ? CodesInstructions : null, onWeb ? WebInstructions : null, searched || onWeb ? NowInstructions : null];
+        return new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, string.Join('\n', added.OfType<string>().Prepend(Instructions)), parts)
         {
             LevelOne = levelOne,
             Schema = Schema,
@@ -349,7 +526,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             decimal.TryParse(change.Units, NumberStyles.Number, CultureInfo.InvariantCulture, out _) ? change.Units : null,
             change.Modifiers?.Where(CodeShape.IsLevelTwoModifier).ToList(),
             change.Setting is "facility" or "nonFacility" or AscSystem.Setting or CriticalAccess.Setting or OppsSystem.Setting ? change.Setting : null,
-            change.RentalMonth);
+            change.RentalMonth,
+            Date(change.DateOfService));
         if (Changed(request, change) is not { } changed)
         {
             return new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.");
@@ -409,8 +587,23 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         var lines = request.Lines.ToList();
         lines[index] = line;
+        if (change.DateOfService is { } day)
+        {
+            if (Date(day) is not { } on)
+            {
+                return null;
+            }
+
+            // The lines of one day are priced together, so they move to the other date together.
+            var was = line.DateOfService;
+            lines = [.. lines.Select(l => l.DateOfService == was ? l with { DateOfService = on } : l)];
+        }
+
         return request with { Lines = lines, BundleId = request.BundleId };
     }
+
+    private static DateOnly? Date(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     private static Reply? Parse(string text)
     {
@@ -425,8 +618,9 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     }
 
     /// <summary>Keeps only what Breaking B can stand behind (AI-07, ai.md Safeguards).</summary>
-    private static (AnswerResponse Answer, AnswerReview Review) Check(Reply? reply, Data data, WhatIfBody? whatIf, string? model)
+    private static (IReadOnlyList<AnswerSentence> Kept, AnswerReview Review) Check(Reply? reply, Data data, string question)
     {
+        var codes = data.Codes(question);
         var kept = new List<AnswerSentence>();
         int cited = 0, unknownCitations = 0, unknownAmounts = 0;
         foreach (var sentence in reply?.Answer ?? [])
@@ -439,7 +633,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
             var amountsKnown = data.AmountsKnown(text, citations);
             unknownAmounts += amountsKnown ? 0 : 1;
-            if (text.Length == 0 || kind is null || !amountsKnown)
+            if (text.Length == 0 || kind is null || !amountsKnown || !Code().Matches(text).All(m => codes.Contains(m.Value)))
             {
                 continue;
             }
@@ -447,26 +641,16 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             kept.Add(new AnswerSentence(text, kind, citations));
         }
 
-        var noSource = reply is null || reply.NoSource || kept.All(s => s.Kind != "fact");
-
         var sentences = reply?.Answer?.Count ?? 0;
-        var review = new AnswerReview(sentences, sentences - kept.Count, unknownAmounts, cited, unknownCitations);
-        if (noSource)
-        {
-            kept.Insert(0, new AnswerSentence(NoSourceText, "notice", []));
-        }
-
-        return (new AnswerResponse
-        {
-            Label = Label,
-            Answer = kept,
-            Citations = [.. kept.SelectMany(s => s.Citations).Distinct(StringComparer.Ordinal).Select(id => data.Citations[id])],
-            NoSource = noSource,
-            PriceAgain = whatIf,
-            Model = model,
-            PromptVersion = PromptVersion,
-        }, review);
+        return (kept, new AnswerReview(sentences, sentences - kept.Count, unknownAmounts, cited, unknownCitations));
     }
+
+    // A HCPCS code: a letter and four digits, or four digits and a digit or letter, on its own.
+    [GeneratedRegex(@"(?<![\w.,$-])(?:[A-V][0-9]{4}|[0-9]{4}[0-9A-Z])(?![\w%]|[.,-][0-9])")]
+    private static partial Regex Code();
+
+    [GeneratedRegex(@"\b(?:last|previous|prior)\s+year\b|\byear\s+(?:ago|before|earlier)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex LastYear();
 
     // An address a model wrote has no authority and is never shown (AI-07): links, and bare names with a path or a
     // common top-level domain.
@@ -558,12 +742,12 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             {
                 if (line.Unavailable is { } why)
                 {
-                    Add(line.Id, scenario + "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome });
+                    Add(line.Id, "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome }, scenario);
                 }
 
                 foreach (var item in line.Attention)
                 {
-                    Add(line.Id, scenario + "needs attention", item.Text, new { reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                    Add(line.Id, "needs attention", item.Text, new { reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) }, scenario);
                 }
 
                 foreach (var estimate in line.Estimates)
@@ -583,46 +767,127 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
                         if (amount is { Status: "unavailable", Reason: { } gap })
                         {
-                            Add(line.Id, scenario + $"{system}, why the {kind} amount is unavailable", gap.Text, new { paymentSystem = system, amount = kind, reason = gap.Reason });
+                            Add(line.Id, $"{system}, why the {kind} amount is unavailable", gap.Text, new { paymentSystem = system, amount = kind, reason = gap.Reason }, scenario);
                         }
                     }
 
                     foreach (var label in estimate.Facts.Defaults)
                     {
-                        Add(line.Id, scenario + $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason });
+                        Add(line.Id, $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason }, scenario);
                     }
 
                     foreach (var item in estimate.Attention)
                     {
-                        Add(line.Id, scenario + $"{system}, needs attention", item.Text, new { paymentSystem = system, reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                        Add(line.Id, $"{system}, needs attention", item.Text, new { paymentSystem = system, reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) }, scenario);
                     }
 
                     foreach (var check in estimate.Checks)
                     {
-                        Add(line.Id, scenario + $"{system}, check {check.Check}", $"{check.Check}: {check.Status}", new
+                        var says = check.Reasons.Select(r => r.Text).Concat(check.Findings.Select(f => f.Text)).ToList();
+                        Add(line.Id, $"{system}, check {check.Check}", says.Count > 0 ? string.Join(" ", says) : $"check {check.Check}, {check.Status}", new
                         {
                             paymentSystem = system,
                             check = check.Check,
                             status = check.Status,
                             reasons = check.Reasons.Select(r => r.Text),
                             findings = check.Findings.Select(f => f.Text),
-                        });
+                        }, scenario);
                     }
                 }
             }
 
             foreach (var label in labels)
             {
-                Add(null, scenario + "label on the whole result", label.Text, new { reason = label.Reason });
+                Add(null, "label on the whole result", label.Text, new { reason = label.Reason }, scenario);
             }
         }
 
-        private void Add(string? line, string what, string text, object details)
+        private void Add(string? line, string what, string text, object details, string scenario = "")
         {
             var id = $"R{_results.Count + 1}";
-            Citations[id] = new CitationBody { Id = id, Kind = "result", Title = line is null ? $"Result, {what}: {text}" : $"Line {line}, {what}: {text}", Line = line };
-            _results.Add(new { id, line, what, text, details });
+            var where = $"{(line is null ? "All lines" : $"Line {line}")}{(scenario.Length == 0 ? "" : $", {scenario.TrimEnd(' ', ',')}")}";
+            Citations[id] = new CitationBody { Id = id, Kind = "result", Title = $"{where}: {text}", Line = line };
+            _results.Add(new { id, line, what = scenario + what, text, details });
         }
+
+        /// <summary>Why the claim could not be priced again with changed inputs, so an answer can say so.</summary>
+        public void AddNotPricedAgain(string line, string why) => Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, "priced again, ");
+
+        private readonly List<object> _claim = [];
+
+        /// <summary>
+        /// The claim's lines, citable as L1, L2 and so on: each code with its loaded description, so a question can be about
+        /// the service itself. The ZIP code stays here.
+        /// </summary>
+        public void AddClaim(IReadOnlyList<LineBody> lines, IReadOnlyDictionary<(string Code, DateOnly Date), DescriptionItem> descriptions, DateOnly today, string? asked)
+        {
+            foreach (var line in lines)
+            {
+                var id = $"L{_claim.Count + 1}";
+                var code = line.Code.Trim().ToUpperInvariant();
+                var date = line.DateOfService ?? today;
+                var description = descriptions.GetValueOrDefault((code, date))?.Text;
+                Citations[id] = new CitationBody { Id = id, Kind = "result", Title = description is null ? $"Line {line.Id}: {code}" : $"Line {line.Id}: {code}, {description}", Line = line.Id };
+                _claim.Add(new { id, line = line.Id, askedAbout = line.Id == asked, code, description, line.Modifiers, line.Units, dateOfService = date, line.Setting });
+            }
+        }
+
+        public string ClaimJson() => JsonSerializer.Serialize(_claim, Json);
+
+        private readonly List<object> _general = [];
+
+        /// <summary>The written answers' sentences, citable as A1, A2 and so on, each as the CMS page that states it.</summary>
+        public void AddGeneral()
+        {
+            foreach (var (question, sentence) in GeneralAnswers.Sourced)
+            {
+                var id = $"A{_general.Count + 1}";
+                Citations[id] = GeneralAnswers.Citation(sentence.Sources[0], id);
+                _passageNumbers[id] = In(sentence.Text);
+                _general.Add(new { id, about = question, text = sentence.Text });
+            }
+        }
+
+        public string GeneralJson() => JsonSerializer.Serialize(_general, Json);
+
+        private readonly List<object> _codes = [];
+
+        /// <summary>The codes Breaking B's own search found, citable as C1, C2 and so on.</summary>
+        public void AddCodes(IReadOnlyList<SearchItem> items)
+        {
+            foreach (var item in items)
+            {
+                var id = $"C{_codes.Count + 1}";
+                Citations[id] = new CitationBody { Id = id, Kind = "code", Title = $"{item.Code}: {item.Description}" };
+                _codes.Add(new { id, item.Code, item.Description, item.ShortDescription, item.MedicareGroup });
+            }
+        }
+
+        public string CodesJson() => JsonSerializer.Serialize(_codes, Json);
+
+        private readonly List<object> _pages = [];
+
+        // The numbers on each web page passage: a sentence that cites it may state its amounts, as CMS publishes them.
+        private readonly Dictionary<string, HashSet<decimal>> _pageNumbers = new(StringComparer.Ordinal);
+
+        /// <summary>Passages of pages fetched for the question, citable as N1, N2 and so on, linked to the page Breaking B fetched.</summary>
+        internal void AddPages(IReadOnlyList<WebPassage> passages)
+        {
+            foreach (var passage in passages)
+            {
+                var id = $"N{_pages.Count + 1}";
+                Citations[id] = new CitationBody { Id = id, Kind = "document", Title = passage.Title, Url = passage.Url.AbsoluteUri };
+                _passageNumbers[id] = _pageNumbers[id] = In(passage.Text);
+                _pages.Add(new { id, page = passage.Title, retrieved = passage.RetrievedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), text = passage.Text });
+            }
+        }
+
+        public string PagesJson() => JsonSerializer.Serialize(_pages, Json);
+
+        /// <summary>Every code in the question and in what the model was sent: an answer may name no other.</summary>
+        public HashSet<string> Codes(string question) =>
+            [.. new[] { question.ToUpperInvariant(), ClaimJson(), StepsJson(), ResultsJson(), PassagesJson(), FindingsJson(), CodesJson(), PagesJson() }
+                .SelectMany(text => Code().Matches(text)).Select(m => m.Value)];
 
         private static IEnumerable<string> Ranges(IReadOnlyList<DateRangeBody> ranges) =>
             ranges.Select(r => $"{r.From:yyyy-MM-dd} to {r.To:yyyy-MM-dd}");
@@ -749,7 +1014,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         /// Whether every amount of money in the text is one the engine produced, or the amount of a web finding the sentence
         /// itself cites, so a finding's amount is never told as part of a calculation (ai.md: invented prices). An amount
         /// without its currency counts too: a number after a word for money, or any with a fraction, must be one of the
-        /// calculation's own, or stand in a passage the sentence cites.
+        /// calculation's own, or stand in a passage the sentence cites. A page fetched from the web for the question may be
+        /// quoted for its amounts, as a finding may.
         /// </summary>
         public bool AmountsKnown(string text, IReadOnlyList<string> citations)
         {
@@ -760,7 +1026,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                 && Fractions().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n
                     && (Amount(n) || calculated.Contains(n) || quoted.Contains(n) || (m.Groups["p"].Success && calculated.Contains(n / 100))));
 
-            bool Amount(decimal n) => _amounts.Contains(n) || citations.Any(c => _findingAmounts.TryGetValue(c, out var found) && found == n);
+            bool Amount(decimal n) => _amounts.Contains(n) || citations.Any(c => (_findingAmounts.TryGetValue(c, out var found) && found == n) || (_pageNumbers.TryGetValue(c, out var stated) && stated.Contains(n)));
         }
 
         private static HashSet<decimal> In(string text) => [.. Numbers().Matches(text).Select(m => Parse(m.Value)).OfType<decimal>()];
@@ -796,10 +1062,10 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     }
 
     /// <summary>The model's reply, as the schema requires it.</summary>
-    internal sealed record Reply(IReadOnlyList<Reply.Sentence>? Answer, bool NoSource, Reply.Change? PriceAgain)
+    internal sealed record Reply(IReadOnlyList<Reply.Sentence>? Answer, bool NoSource, Reply.Change? PriceAgain, bool? AboutMedicare = null, string? FindCodes = null)
     {
         internal sealed record Sentence(string? Text, string? Kind, IReadOnlyList<string>? Citations);
 
-        internal sealed record Change(string Line, string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth);
+        internal sealed record Change(string Line, string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth, string? DateOfService = null);
     }
 }

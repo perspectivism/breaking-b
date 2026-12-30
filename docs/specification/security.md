@@ -30,7 +30,7 @@ Abbreviations: architecture decision record (ADR), application programming inter
 | --- | --- | --- | --- | --- |
 | Search, price, explain, read the catalog | Yes | Yes | Yes | No |
 | Load from the catalog | If allowed | Yes | If enabled for it | No |
-| Paid web lookup | Approves each | Approves each | If enabled for it | No |
+| Paid web lookup | Approves each, or asks a question | Approves each, or asks a question | If enabled for it, lookups only | No |
 | Batch jobs | Own | Own | No | Own |
 | Settings, approvals, licenses, Grafana | No | Yes | No | No |
 | Others' jobs | No | Counts and redacted reasons | No | No |

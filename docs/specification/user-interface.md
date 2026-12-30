@@ -369,10 +369,18 @@ The two-date view shows the first table; a date range adds the step chart and it
 | as why a line could or couldn't be priced.             |
 | (Why this payment system?) (What changed since last    |
 |  year?)                                                |
-| [ Ask a question                              ] [Ask]  |
-| AI explanation                                         |
-| <sentence> [1]   Interpretation: <sentence>            |
-| [1] Claims Processing Manual, chapter 20, section 30   |
+| [ Ask a question                                     ] |
+| [Ask]                                                  |
+| General questions: What is the allowed amount? ...     |
+| +----------------------------------------------------+ |
+| | <the question>                                     | |
+| | AI answer                                          | |
+| | <sentence> [1]                                     | |
+| | Interpretation: <sentence>                         | |
+| | <code> <description>              [Add to claim]   | |
+| | Sources                                            | |
+| | 1. Claims Processing Manual, chapter 20, page 30   | |
+| +----------------------------------------------------+ |
 +--------------------------------------------------------+
 
 +-- Will be sent to Foundry -----------------------------+
@@ -392,7 +400,7 @@ The two-date view shows the first table; a date range adds the step chart and it
 +--------------------------------------------------------+
 ```
 
-The same single column fits a phone; panels open full-width. For uploaded data only the chips appear, with no text box. A lookup an agent requested opens the same preview at `/approve/<id>`.
+The same single column fits a phone; panels open full-width. While the answer is worked out, its card is already there: light moves around its edge and over three empty lines, and it says "Reading your estimate and CMS documents…". For people who turn motion off, it stands still. For uploaded data only the general questions appear, with no text box. A lookup an agent requested opens the same preview at `/approve/<id>`.
 
 ## Upload and job
 

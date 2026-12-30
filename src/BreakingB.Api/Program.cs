@@ -87,6 +87,7 @@ builder.Services.AddSingleton<BreakingB.Ai.PolicyAnalyses>();
 
 // Web lookup fetches pages itself, with the SSRF protections of SEC-06 (ADR 0012).
 builder.Services.AddSingleton(sp => new BreakingB.Ai.PageFetcher(BreakingB.Ai.PageFetcher.CreateClient(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<BreakingB.Ai.WebAnswers>();
 builder.Services.AddSingleton<BreakingB.Ai.WebLookup>();
 builder.Services.AddSingleton<BreakingB.Ai.SourceLocator>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));

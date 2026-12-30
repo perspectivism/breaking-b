@@ -9771,9 +9771,11 @@
           }
         ],
         "noSource": false,
+        "codes": [],
+        "webSearched": false,
         "priceAgain": null,
         "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-2"
+        "promptVersion": "question-3"
       }
     }
   },
@@ -9791,19 +9793,98 @@
       "status": 200,
       "headers": {},
       "body": {
-        "label": "AI answer",
+        "label": "Breaking B\u0027s answer",
         "answer": [
           {
-            "text": "I couldn\u0027t find a CMS source for this.",
-            "kind": "notice",
-            "citations": []
+            "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+            "kind": "fact",
+            "citations": [
+              "cms-fee-schedules"
+            ]
+          },
+          {
+            "text": "A physician\u0027s fee comes from a formula: the values CMS gives the work, the practice expense and the malpractice cost of the service, each adjusted for the area, times a national conversion factor.",
+            "kind": "fact",
+            "citations": [
+              "ch12-formula"
+            ]
+          },
+          {
+            "text": "Medicare allows the fee or the billed charge, whichever is lower.",
+            "kind": "fact",
+            "citations": [
+              "ch12-allowed"
+            ]
+          },
+          {
+            "text": "CMS updates the fees every year, so the date of service decides which ones apply.",
+            "kind": "fact",
+            "citations": [
+              "ch12-formula",
+              "ch23-years"
+            ]
           }
         ],
-        "citations": [],
-        "noSource": true,
+        "citations": [
+          {
+            "id": "cms-fee-schedules",
+            "kind": "document",
+            "title": "CMS, Fee schedules: general information",
+            "url": "https://www.cms.gov/medicare/payment/fee-schedules",
+            "section": null,
+            "firstPage": null,
+            "lastPage": null,
+            "line": null,
+            "paymentSystem": null,
+            "step": null,
+            "sourceId": null
+          },
+          {
+            "id": "ch12-formula",
+            "kind": "document",
+            "title": "Medicare Claims Processing Manual, chapter 12",
+            "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf#page=9",
+            "section": "section 20.1",
+            "firstPage": 9,
+            "lastPage": 9,
+            "line": null,
+            "paymentSystem": null,
+            "step": null,
+            "sourceId": null
+          },
+          {
+            "id": "ch12-allowed",
+            "kind": "document",
+            "title": "Medicare Claims Processing Manual, chapter 12",
+            "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf#page=8",
+            "section": "section 20",
+            "firstPage": 8,
+            "lastPage": 8,
+            "line": null,
+            "paymentSystem": null,
+            "step": null,
+            "sourceId": null
+          },
+          {
+            "id": "ch23-years",
+            "kind": "document",
+            "title": "Medicare Claims Processing Manual, chapter 23",
+            "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf#page=9",
+            "section": "section 20.4",
+            "firstPage": 9,
+            "lastPage": 9,
+            "line": null,
+            "paymentSystem": null,
+            "step": null,
+            "sourceId": null
+          }
+        ],
+        "noSource": false,
+        "codes": [],
+        "webSearched": false,
         "priceAgain": null,
-        "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-2"
+        "model": null,
+        "promptVersion": "written"
       }
     }
   },
@@ -10136,7 +10217,23 @@
       "method": "POST",
       "path": "/api/v1/questions",
       "body": {
-        "questionId": "how-fee-schedules-work"
+        "question": "Why this payment system?",
+        "request": {
+          "lines": [
+            {
+              "id": "1",
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "dateOfService": "2026-05-01",
+              "location": {
+                "zip": "00010"
+              },
+              "charge": "80.00"
+            }
+          ]
+        }
       }
     },
     "response": {

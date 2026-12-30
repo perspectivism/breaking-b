@@ -22,7 +22,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 
 | Feature | Input | Output | Who decides |
 | --- | --- | --- | --- |
-| Ask about this price | Question, trace, the result's reasons, labels and checks, CMS passages | Cited answer | The reader |
+| Ask about this price | Question, the lines' codes and descriptions, trace, the result's reasons, labels and checks, CMS passages; the web search gets the question only | Cited answer, with codes from Breaking B's own search | The reader |
+| General questions | None: the answers are written | Written answer with CMS links | The reader |
 | Semantic search | Search text | Ranked codes, mixed with text matches | The user picks |
 | Plain-language explanation | A loaded description | Labeled text beside the original | The reader |
 | Web lookup | Approved fields only | Findings, apart from prices | The user |
@@ -36,7 +37,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 flowchart LR
   subgraph app[Breaking B]
     q[Typed question or search text]
-    t[Trace of a typed estimate]
+    t[Lines and trace of a typed estimate]
     d[CMS passages and descriptions]
     s[Layouts and samples]
     a[Fields approved for lookup]
@@ -56,7 +57,7 @@ flowchart LR
   sec -- never --x gate
   cpt -- only if attested for that destination --> gate
   gate --> foundry
-  foundry -->|only lookup fields| search
+  foundry -->|only lookup fields or a typed question| search
 ```
 
 All calls leave through one gate in the `Ai` module. Each feature has its own payload type; questions and search text are the only free text. The gate checks upload marks and the CPT attestation for the destination, and refuses by default. A typed search can itself hold a CPT-shaped string; without the attestation, such text uses local text search only.
@@ -83,31 +84,43 @@ sequenceDiagram
   participant A as Ai module
   participant I as Document index
   participant F as Foundry
-  participant P as Pricing
+  participant P as Pricing and code search
+  participant W as Web search
   U->>A: Question about this estimate
   A->>A: Upload mark? CPT? Limits?
   A->>I: Find passages
-  A->>F: Question, trace and passages, marked as data
-  opt needs a new number
-    F->>A: Tool call: price with these inputs
-    A->>P: Price
-    P-->>A: Result and trace
-    A->>F: Result
+  A->>F: Question, lines, trace and passages, marked as data
+  opt needs a new number or a code
+    F->>A: Price with these inputs, or find a code for these words
+    A->>P: Price or search
+    P-->>A: Result and trace, or codes with descriptions
+    A->>F: Result or codes
   end
   F-->>A: Structured answer with citation IDs
+  opt nothing supports an answer, web lookup is on
+    A->>W: The question alone
+    W-->>A: Page addresses
+    A->>A: Fetch CMS, Medicare.gov and contractor pages
+    A->>F: Question and page passages, marked as data
+    F-->>A: Structured answer with citation IDs
+  end
   A->>A: Check the schema, drop unknown citations and any address
-  A-->>U: Answer, or "I couldn't find a CMS source for this"
+  A-->>U: Answer, or "I couldn't find a CMS source for this" and where it looked
 ```
 
-Here the model's only tools are `price` and document search, both read-only; web lookup uses the search tool instead. Each sentence is marked as fact, with a citation, or as interpretation. A new price is shown as its own result, never only as prose.
+Here the model's only tools are `price`, document search and code search, all read-only. Each sentence is marked as fact, with a citation, or as interpretation. A new price is shown as its own result, never only as prose.
 
-As built in B10:
+As built in B10, and extended by [decision 0080](../adr/0080-what-the-ask-box-may-look-up.md):
 
 - **Passages** are found from the question alone, never from the request: full-text search and, with an embedding index, meaning, fused as in code search; at most 6, all without Level I content and on cms.gov.
 - **The trace** is sent as numbered steps (`S1`, …) with the files they read (`F1`, …); passages are `P1`, …. A request whose trace passes 60,000 characters must name a line.
-- **The price tool** is a field of the structured answer rather than a function call: the model names a line and changes to units, modifiers (Level II only), setting or rental month. The engine prices it, and the model is asked once more with its steps (`W1`, …). Both calls are in the ledger. This keeps every reply schema-checked and recordable for tests.
-- **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with an amount of money the engine did not produce, with or without a dollar sign, is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
-- **Upload screens** send only a predefined question ID, with no estimate.
+- **The price tool** is a field of the structured answer rather than a function call: the model names a line and changes to units, modifiers (Level II only), setting, rental month or date of service. The engine prices it, and the model is asked once more with its steps (`W1`, …). Every call is in the ledger. A question that mentions last year is priced a year earlier before the first call. This keeps every reply schema-checked and recordable for tests.
+- **The code search** is a field too: the model gives a few words, at most 100 characters, and Breaking B's search for the line's date of service returns up to 12 codes (`C1`, …). When the model picks none, the five closest are listed as such.
+- **The lines** are sent with their codes, loaded descriptions, modifiers, units, dates and settings (`L1`, …), never the ZIP code.
+- **Written answers** to the five general questions are in `data/ai/general-answers.json`, each sentence about a rule with the CMS or Medicare.gov page that states it and the date it was read. They call no model. Their sentences also go with typed questions as sources (`A1`, …).
+- **The web search** runs when the reply has no supported sentence, no code was found and the question is about Medicare. It sends the question and nothing else, reads up to 3 pages at once and sends up to 3 passages of each (`N1`, …). Only hosts of CMS, Medicare.gov and the contractors in `data/ai/publishers.json` are fetched. The passages are not kept; the fetch is recorded as any other. The evaluation never searches the web.
+- **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with an amount of money, with or without a dollar sign, that neither the engine produced nor a web passage it cites gives is dropped, as is one naming a code that was not sent; addresses are removed. Sources that say the same are listed once. No supported sentence left means the notice "I couldn't find a CMS source for this." and where Breaking B looked.
+- **Upload screens** send only a predefined question ID, with no estimate, and so call no model.
 
 **Mapping proposals (AI-05)** send the definition in use and the recorded layout change. Sample values go only from files whose terms need no license, and never one shaped like a CPT code. The model returns only the `files` list; Breaking B splices it into the definition in use with the next version, so it cannot change pages, links or terms, then saves it as a waiting edit (source `foundry`) and queues a trial on the held release. An invalid list is refused and nothing is saved.
 
@@ -117,7 +130,7 @@ As built in B10:
 
 ## Web lookup
 
-Optional, paid, off by default, and never for uploaded data.
+Optional, paid, off until an Admin turns it on with AI, and never for uploaded data. A question typed in **Ask about this price** uses steps 2 to 4 only, without a preview ([above](#asking-about-a-price)); the rest of this section is about a missing code, description or rate.
 
 1. The user sees the exact fields and approves one lookup or one listed batch.
 2. A daily request slot is taken.

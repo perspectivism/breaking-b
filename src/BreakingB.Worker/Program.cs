@@ -432,14 +432,16 @@ static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, Ca
     var gate = new BreakingB.Ai.Gate(database, foundry, clock);
     var pricing = new PricingService(snapshots);
     using var fetcher = BreakingB.Ai.PageFetcher.CreateClient();
-    var lookup = new BreakingB.Ai.WebLookup(database, gate, new BreakingB.Ai.PageFetcher(fetcher, clock), pricing, new LocationService(snapshots), clock);
+    var pages = new BreakingB.Ai.PageFetcher(fetcher, clock);
+    var search = new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate);
+    var lookup = new BreakingB.Ai.WebLookup(database, gate, pages, pricing, new LocationService(snapshots), clock);
     var evaluations = new BreakingB.Ai.Evaluations(
         database,
         foundry,
-        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate, clock), pricing, lookup, clock),
+        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate, clock), pricing, lookup, new BreakingB.Ai.WebAnswers(database, gate, pages, clock), search, database, clock),
         new BreakingB.Ai.CodeExplanations(database, gate, foundry, clock),
         new BreakingB.Ai.MappingProposals(gate),
-        new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate),
+        search,
         lookup,
         clock);
     Dictionary<string, string> definitions;

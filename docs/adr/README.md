@@ -85,6 +85,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0077: Nutrition fees serve the rest of their year](0077-nutrition-fees.md) | Accepted | PS-DME, ING-04, ENG-11, EXP-03 |
 | [0078: Two yearly values load from the documents that set them](0078-yearly-values-from-documents.md) | Accepted | ADJ-06, PS-CLFS, ING-02, ING-11, ING-13, CI-11 |
 | [0079: Search by meaning prepares itself and shows its progress](0079-search-by-meaning-prepares-itself.md) | Accepted | AI-02, AI-10, ADM-06, SCL-13 |
+| [0080: What Ask about this price may look up](0080-what-the-ask-box-may-look-up.md) | Accepted | AI-01, AI-04, AI-07, RES-03, BULK-08 |
 
 ## Related
 

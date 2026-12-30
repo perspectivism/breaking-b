@@ -812,7 +812,7 @@
           "ApiEndpoints"
         ],
         "summary": "Ask about a price (people only)",
-        "description": "Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.",
+        "description": "Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question alone is searched on the web, and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8681,7 +8681,7 @@
         "properties": {
           "label": {
             "type": "string",
-            "description": "Always \u0022AI answer\u0022."
+            "description": "\u0022AI answer\u0022, or \u0022Breaking B\u0027s answer\u0022 for a predefined question, which no AI writes."
           },
           "answer": {
             "type": "array",
@@ -8694,11 +8694,22 @@
             "items": {
               "$ref": "#/components/schemas/CitationBody"
             },
-            "description": "Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed."
+            "description": "Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once."
           },
           "noSource": {
             "type": "boolean",
-            "description": "True when no CMS source supports an answer."
+            "description": "True when nothing supports an answer: answer then holds only a notice that says so and where Breaking B looked."
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "description": "Codes that answer the question, found by Breaking B\u0027s own code search for the line\u0027s date of service, each with its loaded description. None is written by AI."
+          },
+          "webSearched": {
+            "type": "boolean",
+            "description": "Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent."
           },
           "priceAgain": {
             "oneOf": [
@@ -9263,7 +9274,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it."
+            "description": "step, result (a line of the claim, or why a line or amount was or was not priced, a label, a check or a next step), code (one of codes), document, source or finding: a web lookup finding, with the page Breaking B fetched for it."
           },
           "title": {
             "type": "string"
@@ -9273,7 +9284,7 @@
               "null",
               "string"
             ],
-            "description": "For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote."
+            "description": "For document: the address of the CMS page or file Breaking B downloaded or took a written answer from, or of the CMS or Medicare contractor page it fetched for the question, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote."
           },
           "section": {
             "type": [
@@ -14415,7 +14426,7 @@
               "null",
               "string"
             ],
-            "description": "A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ."
+            "description": "A predefined general question, answered in Breaking B\u0027s own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ."
           },
           "request": {
             "oneOf": [
@@ -17338,6 +17349,14 @@
               "string"
             ],
             "format": "int32"
+          },
+          "dateOfService": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Another date of service, such as a year earlier, for this line and every line with the same date.",
+            "format": "date"
           }
         }
       },

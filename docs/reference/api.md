@@ -2417,7 +2417,7 @@ Response `200`:
 
 ### POST `/api/v1/questions`
 
-Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question alone is searched on the web, and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
 
 **Body:** [QuestionBody](#questionbody)
 
@@ -2477,9 +2477,11 @@ Response `200`:
     }
   ],
   "noSource": false,
+  "codes": [],
+  "webSearched": false,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-2"
+  "promptVersion": "question-3"
 }
 ```
 
@@ -2495,19 +2497,59 @@ Response `200`:
 
 ```json
 {
-  "label": "AI answer",
+  "label": "Breaking B's answer",
   "answer": [
     {
-      "text": "I couldn't find a CMS source for this.",
-      "kind": "notice",
-      "citations": []
-    }
+      "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+      "kind": "fact",
+      "citations": [
+        "cms-fee-schedules"
+      ]
+    },
+    {
+      "text": "A physician's fee comes from a formula: the values CMS gives the work, the practice expense and the malpractice cost of the service, each adjusted for the area, times a national conversion factor.",
+      "kind": "fact",
+      "citations": [
+        "ch12-formula"
+      ]
+    },
+    "… 2 more"
   ],
-  "citations": [],
-  "noSource": true,
+  "citations": [
+    {
+      "id": "cms-fee-schedules",
+      "kind": "document",
+      "title": "CMS, Fee schedules: general information",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules",
+      "section": null,
+      "firstPage": null,
+      "lastPage": null,
+      "line": null,
+      "paymentSystem": null,
+      "step": null,
+      "sourceId": null
+    },
+    {
+      "id": "ch12-formula",
+      "kind": "document",
+      "title": "Medicare Claims Processing Manual, chapter 12",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf#page=9",
+      "section": "section 20.1",
+      "firstPage": 9,
+      "lastPage": 9,
+      "line": null,
+      "paymentSystem": null,
+      "step": null,
+      "sourceId": null
+    },
+    "… 2 more"
+  ],
+  "noSource": false,
+  "codes": [],
+  "webSearched": false,
   "priceAgain": null,
-  "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-2"
+  "model": null,
+  "promptVersion": "written"
 }
 ```
 
@@ -2515,7 +2557,23 @@ Response `200`:
 
 ```json
 {
-  "questionId": "how-fee-schedules-work"
+  "question": "Why this payment system?",
+  "request": {
+    "lines": [
+      {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": [
+          "NU"
+        ],
+        "dateOfService": "2026-05-01",
+        "location": {
+          "zip": "00010"
+        },
+        "charge": "80.00"
+      }
+    ]
+  }
 }
 ```
 
@@ -6746,10 +6804,12 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `label` | string | yes | Always "AI answer". |
+| `label` | string | yes | "AI answer", or "Breaking B's answer" for a predefined question, which no AI writes. |
 | `answer` | [AnswerSentence](#answersentence)[] | yes |  |
-| `citations` | [CitationBody](#citationbody)[] | yes | Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed. |
-| `noSource` | boolean | yes | True when no CMS source supports an answer. |
+| `citations` | [CitationBody](#citationbody)[] | yes | Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once. |
+| `noSource` | boolean | yes | True when nothing supports an answer: answer then holds only a notice that says so and where Breaking B looked. |
+| `codes` | [SearchItem](#searchitem)[] |  | Codes that answer the question, found by Breaking B's own code search for the line's date of service, each with its loaded description. None is written by AI. |
+| `webSearched` | boolean |  | Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent. |
 | `priceAgain` | [WhatIfBody](#whatifbody) |  | A price with changed inputs the answer needed, from the engine, with its own breakdown. |
 | `model` | string |  |  |
 | `promptVersion` | string | yes |  |
@@ -6896,9 +6956,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
-| `kind` | string | yes | step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. |
+| `kind` | string | yes | step, result (a line of the claim, or why a line or amount was or was not priced, a label, a check or a next step), code (one of codes), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. |
 | `title` | string | yes |  |
-| `url` | string |  | For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. |
+| `url` | string |  | For document: the address of the CMS page or file Breaking B downloaded or took a written answer from, or of the CMS or Medicare contractor page it fetched for the question, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. |
 | `section` | string |  |  |
 | `firstPage` | integer |  |  |
 | `lastPage` | integer |  |  |
@@ -8187,7 +8247,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `question` | string |  | Up to 500 characters, about the estimate in request. Send question or questionId, not both. |
-| `questionId` | string |  | A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. |
+| `questionId` | string |  | A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. |
 | `request` | [PriceRequestBody](#pricerequestbody) |  | The body sent to /price. Refused if any input is upload-marked. |
 | `bundleId` | string |  | The bundleId the result returned, so the answer explains that result. |
 | `line` | string |  | The line to ask about; needed when the request is too large to send whole. |
@@ -8914,6 +8974,7 @@ string (binary)
 | `modifiers` | string[] | yes |  |
 | `setting` | string | yes |  |
 | `rentalMonth` | integer | yes |  |
+| `dateOfService` | string (date) |  | Another date of service, such as a year earlier, for this line and every line with the same date. |
 
 ### YearLoad
 

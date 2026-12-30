@@ -188,7 +188,9 @@ function labelOf(setting: Setting): string {
       >
     </div>
     <p class="hint">
-      Breaking B shows each lookup and asks before sending it. Microsoft charges for each search.
+      Breaking B shows each lookup of a code or rate and asks before sending it. A question in
+      <strong>Ask about this price</strong> that nothing here answers is searched for at once.
+      Microsoft charges for each search.
     </p>
     <ng-content select="[cptInWebLookup]" />
     <section class="terms" [attr.aria-labelledby]="prefix() + '-terms'">

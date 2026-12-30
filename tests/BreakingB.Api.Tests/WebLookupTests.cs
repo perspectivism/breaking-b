@@ -43,6 +43,7 @@ public sealed class WebLookupTests : IAsyncLifetime
     private static readonly string[] RateField = ["rate"];
     private static readonly string[] CodeField = ["code"];
     private static readonly string[] FirstFinding = ["G1"];
+    private static readonly string[] FirstLine = ["L1"];
 
     // The cane after the test world's equipment data ends on June 30, 2026: Breaking B has no rate and no release to load.
     private static readonly object LateCane = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-08-01", location = new { zip = Zip } };
@@ -1016,7 +1017,7 @@ public sealed class WebLookupTests : IAsyncLifetime
         var closed = await (await _client.Get($"/api/v1/lookup-approvals/{id}")).JsonAsync();
         Assert.Empty(closed.GetProperty("outcome").GetProperty("externalFindings").EnumerateArray());
         Assert.Empty(Field(closed.GetProperty("outcome"), "p", "code").GetProperty("findings").EnumerateArray());
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Foundry.Answer(new { answer = new[] { new { text = "Line 1 is a cane.", kind = "fact", citations = FirstLine } }, noSource = false, priceAgain = (object?)null });
         Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "What does this service cover?", findingId, request = new { lines = new[] { PricedCane } } })).StatusCode);
         var (_, asked) = Foundry.LastSent();
         Assert.DoesNotContain(levelOne, asked, StringComparison.Ordinal);
@@ -1025,7 +1026,7 @@ public sealed class WebLookupTests : IAsyncLifetime
         // Nor do passages that may hold Level I content from a Level II finding's page reach that channel's answer.
         _api.Web.Page(ContractorPage, $"{FeeText} {Cane} is also billed with {levelOne}.");
         var rate = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Foundry.Answer(new { answer = new[] { new { text = "Line 1 is a cane.", kind = "fact", citations = FirstLine } }, noSource = false, priceAgain = (object?)null });
         Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "Where does this rate come from?", request = new { lines = new[] { Supplied(rate) } } })).StatusCode);
         (_, asked) = Foundry.LastSent();
         Assert.DoesNotContain(levelOne, asked, StringComparison.Ordinal);
@@ -1070,7 +1071,7 @@ public sealed class WebLookupTests : IAsyncLifetime
             await connection.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'ada'");
         }
 
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Foundry.Answer(new { answer = new[] { new { text = "Line 1 is a cane.", kind = "fact", citations = FirstLine } }, noSource = false, priceAgain = (object?)null });
         Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "Where does this rate come from?", findingId, request = new { lines = new[] { PricedCane } } })).StatusCode);
         var (_, asked) = Foundry.LastSent();
         Assert.Contains("123.45", asked, StringComparison.Ordinal);

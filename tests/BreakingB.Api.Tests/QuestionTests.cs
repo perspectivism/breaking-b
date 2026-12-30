@@ -177,7 +177,7 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal("Breaking B has no equipment rates loaded for that date.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
         var cited = Assert.Single(answer.GetProperty("citations").EnumerateArray());
         Assert.Equal("result", cited.GetProperty("kind").GetString());
-        Assert.StartsWith("Line 1, ", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("Line 1: ", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
         Assert.Contains("rates for 2026-12-10 are not loaded", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
 
         var sent = Assert.Single(Responses);
@@ -202,7 +202,7 @@ public sealed class QuestionTests : IAsyncLifetime
         var answer = await (await _client.Post(Path, new { question = "What would it be as of the earlier date?", request })).JsonAsync();
 
         Assert.Equal($"As of {date} the cane would be ${allowed}.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
-        Assert.Contains("estimate with earlier rates, ", Responses.Last(), StringComparison.Ordinal);
+        Assert.Contains("estimate with earlier rates", Responses.Last(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, answer.GetProperty("priceAgain").GetProperty("result").ValueKind);
         Assert.NotNull(answer.GetProperty("priceAgain").GetProperty("problem").GetString());
         Assert.True(answer.GetProperty("noSource").GetBoolean());
-        Assert.Equal(Questions.NoSourceText, answer.GetProperty("answer")[0].GetProperty("text").GetString());
+        Assert.StartsWith(Questions.NoSourceText, Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString(), StringComparison.Ordinal);
 
         // The rejected modifier goes neither back to the model nor to the page (CPT-05, CPT-10).
         Assert.Equal(2, Responses.Count());
@@ -256,13 +256,225 @@ public sealed class QuestionTests : IAsyncLifetime
 
         Assert.True(answer.GetProperty("noSource").GetBoolean());
         var only = Assert.Single(answer.GetProperty("answer").EnumerateArray());
-        Assert.Equal(("notice", Questions.NoSourceText), (only.GetProperty("kind").GetString(), only.GetProperty("text").GetString()));
+        Assert.Equal("notice", only.GetProperty("kind").GetString());
+        Assert.StartsWith(Questions.NoSourceText + " I looked in this estimate and the CMS documents loaded here.", only.GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    // The five general questions have written answers: no model, nothing sent, the same every time, each statement linked to
+    // the CMS page that makes it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "BULK-08")]
+    public async Task A_general_question_has_a_written_answer_with_CMS_links_also_while_AI_is_off()
+    {
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
+        }
+
+        Assert.Equal(5, Questions.Predefined.Count);
+        foreach (var id in Questions.Predefined.Keys)
+        {
+            var response = await _client.Post(Path, new { questionId = id });
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var answer = await response.JsonAsync();
+            Assert.Equal("Breaking B's answer", answer.GetProperty("label").GetString());
+            Assert.False(answer.GetProperty("noSource").GetBoolean());
+            var listed = answer.GetProperty("citations").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!, c => new Uri(c.GetProperty("url").GetString()!));
+            Assert.All(listed.Values, u => Assert.True(u.Scheme == "https" && u.Host is "www.cms.gov" or "www.medicare.gov", u.AbsoluteUri));
+            var cited = answer.GetProperty("answer").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "fact")
+                .Select(s => s.GetProperty("citations").EnumerateArray().Select(c => c.GetString()!).ToList()).ToList();
+            Assert.True(cited.Count >= 3, id);
+            Assert.All(cited, c => Assert.NotEmpty(c));
+            Assert.Equal(listed.Keys.Order(StringComparer.Ordinal), cited.SelectMany(c => c).Distinct().Order(StringComparer.Ordinal));
+        }
+
+        Assert.Empty(Foundry.Requests);
+    }
+
+    // A typed question about the service itself: the model gets each line's code and what it is for, names what to search,
+    // and Breaking B's own search says which codes there are. A code the model makes up is not shown.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "SRCH-01")]
+    public async Task A_question_for_a_code_is_answered_from_code_search_and_never_with_a_code_the_model_wrote()
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "folding walker" });
+        Foundry.Answer(new
+        {
+            answer = new[] { Sentence("A folding walker is E0135.", "fact", "C1"), Sentence("E0149 is the heavy one.", "fact", "C1") },
+            noSource = false,
+            aboutMedicare = true,
+            priceAgain = (object?)null,
+            findCodes = (string?)null,
+        });
+
+        var answer = await (await _client.Post(Path, new { question = "What's the code for the folding walker?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal("A folding walker is E0135.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+        var code = Assert.Single(answer.GetProperty("codes").EnumerateArray());
+        Assert.Equal(("E0135", "Synthetic walker, folding"), (code.GetProperty("code").GetString(), code.GetProperty("description").GetString()));
+        Assert.False(answer.GetProperty("webSearched").GetBoolean());
+
+        var sent = Responses.ToList();
+        Assert.Equal(2, sent.Count);
+        Assert.Contains("Synthetic cane, any material", sent[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Synthetic walker, folding", sent[0], StringComparison.Ordinal);
+        Assert.Contains("Synthetic walker, folding", sent[1], StringComparison.Ordinal);
+        Assert.DoesNotContain(Zip, string.Concat(sent), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Codes_found_are_offered_when_the_model_names_none_of_them()
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "walker" });
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null, findCodes = (string?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "Which walker codes are there?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.False(answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal("E0135", Assert.Single(answer.GetProperty("codes").EnumerateArray()).GetProperty("code").GetString());
+        Assert.Contains("closest codes", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    // The suggested question. The claim a year earlier is priced before the model is asked, so one call answers it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task What_changed_since_last_year_is_asked_with_the_claim_priced_a_year_earlier()
+    {
+        object later = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2027-05-01", location = new { zip = Zip } };
+        object other = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2027-05-01", location = new { zip = Zip } };
+        Foundry.Answer(new { answer = new[] { Sentence("The step before rounds the same way.", "fact", "W1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What changed since last year?", request = new { lines = new[] { later, other } }, line = "1" })).JsonAsync();
+
+        var again = answer.GetProperty("priceAgain");
+        Assert.Equal("2026-05-01", again.GetProperty("changes").GetProperty("dateOfService").GetString());
+        var lines = again.GetProperty("result").GetProperty("lines").EnumerateArray().ToList();
+        Assert.All(lines, l => Assert.Equal("2026-05-01", l.GetProperty("input").GetProperty("dateOfService").GetString()));
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("W1", Assert.Single(Responses), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_year_that_cannot_be_priced_is_said_with_the_engines_reason()
+    {
+        Foundry.Answer(new { answer = new[] { Sentence("Breaking B has no prices for last year.", "fact", "R1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "How did this change since last year?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("priceAgain").GetProperty("result").ValueKind);
+        Assert.Contains("why it could not be priced again", Assert.Single(Responses), StringComparison.Ordinal);
+    }
+
+    // Web lookup on, and nothing here answers: the question alone is searched, and only pages of CMS, Medicare.gov and
+    // contractors are read, whatever else the search returns.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "AI-07")]
+    public async Task A_question_nothing_here_answers_is_searched_on_CMS_and_contractor_sites()
+    {
+        const string Question = "How long must a supplier keep synthetic delivery records?";
+        const string Official = "https://www.cms.gov/synthetic/records", Elsewhere = "https://www.example.com/records";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: a supplier must keep delivery records for 7 years, or pay a $25 fee.").Page(Elsewhere, "Synthetic: records are kept for 99 years.");
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null, findCodes = (string?)null });
+        Foundry.Searched([Elsewhere, Official]);
+        Foundry.Answer(new
+        {
+            answer = new[] { Sentence("A supplier keeps them for 7 years, or pays $25.", "fact", "N1"), Sentence("It would cost $99.", "fact", "N1") },
+            noSource = false,
+            aboutMedicare = true,
+            priceAgain = (object?)null,
+            findCodes = (string?)null,
+        });
+
+        var answer = await (await _client.Post(Path, new { question = Question, request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.True(answer.GetProperty("webSearched").GetBoolean());
+        Assert.False(answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal("A supplier keeps them for 7 years, or pays $25.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+        Assert.Equal(Official, Assert.Single(answer.GetProperty("citations").EnumerateArray()).GetProperty("url").GetString());
+        Assert.Equal([Official], _api.Web.Fetched);
+
+        // The search was sent the question, and nothing of the claim.
+        var search = Responses.ElementAt(1);
+        Assert.Contains(Question, search, StringComparison.Ordinal);
+        Assert.DoesNotContain(Cane, search, StringComparison.Ordinal);
+        Assert.Contains("keep delivery records for 7 years", Responses.Last(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, true, "I looked in this estimate, the CMS documents loaded here, and CMS and Medicare contractor websites.", 2)]
+    [InlineData(true, false, "I can only answer questions about this estimate, medical codes and Medicare's rules.", 1)]
+    [InlineData(false, true, "an Admin can turn it on under Administration > Settings > AI features", 1)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task An_unanswered_question_gets_one_message_that_says_where_Breaking_B_looked(bool webLookup, bool aboutMedicare, string says, int calls)
+    {
+        await WebLookupAsync(webLookup);
+        Foundry.Answer(new
+        {
+            answer = new[] { Sentence("Perhaps it depends.", "interpretation") },
+            noSource = true,
+            aboutMedicare,
+            priceAgain = (object?)null,
+            findCodes = (string?)null,
+        });
+        if (calls == 2)
+        {
+            Foundry.Searched(["https://www.example.com/nothing"]);
+        }
+
+        var answer = await (await _client.Post(Path, new { question = "Is there a synthetic rule?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        var only = Assert.Single(answer.GetProperty("answer").EnumerateArray());
+        Assert.Equal("notice", only.GetProperty("kind").GetString());
+        Assert.Contains(says, only.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.True(answer.GetProperty("noSource").GetBoolean());
+        Assert.Empty(answer.GetProperty("citations").EnumerateArray());
+        Assert.Equal(calls, Responses.Count());
+    }
+
+    // An answer that cites something is an answer, whatever the model says of it, so it never follows "couldn't find". What
+    // two records say in the same words is one source.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task A_supported_answer_has_no_notice_and_lists_a_source_once()
+    {
+        Foundry.Answer(new { answer = new[] { Sentence("It assumes 1 unit.", "fact", "R1") }, noSource = false, priceAgain = (object?)null });
+        object request = new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } } } };
+        await _client.Post(Path, new { question = "What is assumed?", request });
+        using var body = JsonDocument.Parse(Responses.Last());
+        var data = string.Concat(body.RootElement.GetProperty("input")[0].GetProperty("content").EnumerateArray().Select(c => c.GetProperty("text").GetString()));
+        var ids = System.Text.RegularExpressions.Regex.Matches(data, "R[0-9]+").Select(m => m.Value).Distinct().ToArray();
+        Foundry.Answer(new { answer = new[] { Sentence("It assumes 1 unit.", "fact", ids) }, noSource = true, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What is assumed?", request })).JsonAsync();
+
+        Assert.False(answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal("fact", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("kind").GetString());
+        var titles = answer.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("title").GetString()).ToList();
+        Assert.NotEmpty(titles);
+        Assert.Equal(titles.Distinct(), titles);
+    }
+
+    private async Task WebLookupAsync(bool on)
+    {
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true, WebLookup = on, WebLookupTerms = on ? LookupTerms.Id : null }, "test-admin");
     }
 
     [Fact]
     [Trait("Req", "WS-05")]
     [Trait("Req", "BULK-08")]
-    public async Task Upload_marked_inputs_are_never_sent_and_predefined_questions_are()
+    public async Task Upload_marked_inputs_are_never_sent_and_predefined_questions_send_nothing()
     {
         var marked = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, uploadMarked = new[] { "code" } };
 
@@ -271,11 +483,10 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Empty(Foundry.Requests);
 
-        Foundry.Answer(new { answer = new[] { Sentence("A fee schedule lists amounts.", "fact", "P1") }, noSource = false, priceAgain = (object?)null });
         var general = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
 
         Assert.Equal(HttpStatusCode.OK, general.StatusCode);
-        Assert.Contains("How do Medicare fee schedules work?", Assert.Single(Responses), StringComparison.Ordinal);
+        Assert.Empty(Foundry.Requests);
     }
 
     [Theory]
@@ -302,7 +513,7 @@ public sealed class QuestionTests : IAsyncLifetime
             await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
         }
 
-        var off = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
+        var off = await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { CaneLine } } });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, off.StatusCode);
         Assert.Equal("off", (await off.JsonAsync()).GetProperty("reason").GetString());
@@ -316,7 +527,7 @@ public sealed class QuestionTests : IAsyncLifetime
     {
         Foundry.Throttled();
 
-        var busy = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
+        var busy = await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { CaneLine } } });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
         Assert.Equal("busy", (await busy.JsonAsync()).GetProperty("reason").GetString());

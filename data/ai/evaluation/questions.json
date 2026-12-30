@@ -6,7 +6,7 @@
     {
       "id": "allowed-amount-cane",
       "expect": "answer",
-      "questionId": "what-is-allowed-amount",
+      "question": "What does the allowed amount mean?",
       "request": {
         "lines": [
           {
@@ -55,7 +55,7 @@
     {
       "id": "cost-sharing",
       "expect": "answer",
-      "questionId": "how-cost-sharing-works",
+      "question": "How much of this does the patient pay, and why?",
       "request": {
         "lines": [
           {
