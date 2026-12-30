@@ -102,7 +102,6 @@ li[aria-selected="true"] {
     color-mix(in srgb, var(--color-glow) var(--tint), transparent),
     color-mix(in srgb, var(--color-glow-second) var(--tint), transparent)
   );
-  cursor: pointer;
 
   // The words stay above the light that passes.
   > * {

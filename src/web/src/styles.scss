@@ -178,6 +178,15 @@ button:not(.link, .term) {
     border-color: var(--color-accent);
     background: var(--color-highlight);
   }
+
+  // What a click would choose from a list under a search box: codes, modifiers, hospitals and counties.
+  [role="option"]:hover {
+    background-color: var(--color-highlight);
+  }
+}
+
+[role="option"] {
+  cursor: pointer;
 }
 
 button:not(.link, .term, .primary, :disabled):active {

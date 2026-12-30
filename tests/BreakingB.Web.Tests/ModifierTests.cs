@@ -16,6 +16,34 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed class ModifierTests(ModifierTests.App web) : IClassFixture<ModifierTests.App>
 {
+    // The lists under the search box and the modifiers box show what a click would choose.
+    [Fact]
+    [Trait("Req", "MOD-02")]
+    [Trait("Req", "SRCH-02")]
+    public async Task What_the_mouse_is_over_is_highlighted_in_the_lists()
+    {
+        const string Background = "e => getComputedStyle(e).backgroundColor";
+        var page = await web.OpenAsync(identity: $"modifiers-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+
+        await page.GetByLabel("Search for a code or a service").FillAsync("cane");
+        var code = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option).Filter(new() { HasText = Cane });
+        await Expect(code).ToHaveCSSAsync("cursor", "pointer");
+        var plain = await code.EvaluateAsync<string>(Background);
+        await code.HoverAsync();
+        Assert.NotEqual(plain, await code.EvaluateAsync<string>(Background));
+        await code.ClickAsync();
+
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Line 1 modifiers, separated by spaces" }).PressSequentiallyAsync("r");
+        var modifiers = page.GetByRole(AriaRole.Listbox, new() { Name = "Modifiers for line 1" }).GetByRole(AriaRole.Option);
+        await Expect(modifiers).ToHaveCountAsync(2);
+        plain = await modifiers.Nth(1).EvaluateAsync<string>(Background);
+        await modifiers.Nth(1).HoverAsync();
+        Assert.NotEqual(plain, await modifiers.Nth(1).EvaluateAsync<string>(Background));
+        Assert.Equal(plain, await modifiers.Nth(0).EvaluateAsync<string>(Background));
+    }
+
     [Theory]
     [InlineData(1280)]
     [InlineData(320)]
