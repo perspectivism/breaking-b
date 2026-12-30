@@ -17,7 +17,6 @@ namespace BreakingB.Web.Tests;
 public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 {
     private static readonly string[] FirstStep = ["S1"];
-    private static readonly string[] FirstCode = ["C1"];
     private static readonly string[] NewEquipment = ["NU"];
 
     [Fact]
@@ -495,15 +494,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             var page = await AskPageAsync(width);
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
             await ask.GetByLabel("Ask a question").FillAsync("What's the code for the folding walker?");
-            web.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "folding walker" });
-            web.Foundry.Answer(new
-            {
-                answer = new[] { new { text = "E0135 is the folding walker.", kind = "fact", citations = FirstCode } },
-                noSource = false,
-                aboutMedicare = true,
-                priceAgain = (object?)null,
-                findCodes = (string?)null,
-            });
+            web.Foundry.Wants("folding walker", onlyCode: true, "walker, folding").Picks("E0135");
             await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
 
             var codes = ask.GetByRole(AriaRole.List, new() { Name = "Codes found" });
@@ -518,6 +509,56 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // Written answers come at once, so one takes the place of another with nothing in between, and choosing the one shown
+    // again changes nothing: the card stays the same element, and never says that it is working.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "DSN-07")]
+    public async Task General_answers_take_each_others_place_without_a_flicker()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AskPageAsync(1280);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            var questions = BreakingB.Ai.Questions.Predefined.Values.ToList();
+            var asked = 0;
+            page.Request += (_, r) => asked += r.Url.EndsWith("/questions", StringComparison.Ordinal) ? 1 : 0;
+            await ask.GetByRole(AriaRole.Button, new() { Name = questions[0] }).ClickAsync();
+            await Expect(ask.Locator(".asked")).ToHaveTextAsync(questions[0]);
+            await page.EvaluateAsync(
+                """
+                () => {
+                  window.changes = 0;
+                  const box = document.querySelector('.answer').parentElement;
+                  window.first = document.querySelector('.answer');
+                  new MutationObserver(all => { window.changes += all.length; }).observe(box, { childList: true, subtree: true, characterData: true, attributes: true });
+                }
+                """);
+
+            for (var i = 0; i < 4; i++)
+            {
+                await ask.GetByRole(AriaRole.Button, new() { Name = questions[0] }).ClickAsync();
+            }
+
+            await page.WaitForTimeoutAsync(300);
+            Assert.Equal(0, await page.EvaluateAsync<int>("window.changes"));
+
+            foreach (var question in new[] { questions[1], questions[2], questions[1], questions[0] })
+            {
+                await ask.GetByRole(AriaRole.Button, new() { Name = question }).ClickAsync();
+                await Expect(ask.Locator(".asked")).ToHaveTextAsync(question);
+                Assert.True(await page.EvaluateAsync<bool>("document.querySelector('.answer') === window.first"), "The card was drawn anew.");
+            }
+
+            Assert.Equal(3, asked);
         }
         finally
         {
@@ -789,7 +830,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                     },
                 },
             });
-            Assert.Null((await lookup.ConfirmAsync(done, person, cancel)).Problem);
+            Assert.Null((await lookup.ConfirmAsync(done, person, servesLevelOne: false, cancel)).Problem);
             await page.GotoAsync($"/approve/{done}");
             await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" })).ToContainTextAsync("Synthetic walker, wheeled");
             await CheckAsync("results");
@@ -850,7 +891,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
             await options.Last.ClickAsync();
 
-            // The phrase, editable, with what is sent beside it; nothing is until Search the web.
+            // The phrase, editable, with what is sent beside it; nothing is until Search.
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
             var words = dialog.GetByLabel("The service, in words");
             await Expect(words).ToHaveValueAsync("cane any material");
@@ -860,9 +901,27 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             Assert.Equal(sentBefore, web.Foundry.Requests.Count);
             // The codes search found are behind the box, and not repeated in it.
             await Expect(dialog).Not.ToContainTextAsync(TestWorld.Cane);
-            await Expect(dialog.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Cancel", "Search the web"]);
+            await Expect(dialog.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Cancel", "Search"]);
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
+
+            // A loaded code is for the words: it is listed and the web is not searched.
+            await words.FillAsync("zimmer frame that folds");
+            web.Foundry.Names("walker, folding").Picks(Walker);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
+            var local = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
+            await Expect(local).ToContainTextAsync("Synthetic walker, folding");
+            await Expect(local.GetByRole(AriaRole.Button, new() { Name = $"Add {Walker} to the worksheet" })).ToBeVisibleAsync();
+            Assert.Equal(sentBefore, web.Foundry.Requests.Count);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } seen)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(seen, "phrase-loaded.png") });
+            }
+
+            // Other words need another search.
+            await words.FillAsync(Phrase);
+            await Expect(local).ToHaveCountAsync(0);
 
             web.Foundry.Searched([CmsPage]).Answer(new
             {
@@ -882,7 +941,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                     },
                 },
             });
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search the web" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
 
             var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
@@ -892,7 +951,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(candidates).Not.ToContainTextAsync("Synthetic web words for a walker");
 
             // Done, the same words cannot be paid for twice; other words can be searched for.
-            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Search the web" })).ToHaveCountAsync(0);
+            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true })).ToHaveCountAsync(0);
             await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true })).ToBeVisibleAsync();
             await Expect(dialog.GetByText("Line search")).ToHaveCountAsync(0);
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)

@@ -344,7 +344,7 @@ public static class ApiEndpoints
             return TypedResults.Ok(await lookup.PreviewAsync(plan, context.RequestAborted));
         }
 
-        var outcome = await lookup.RunAsync(plan, caller.Id, context.RequestAborted);
+        var outcome = await lookup.RunAsync(plan, caller.Id, levelOne, context.RequestAborted);
         return TypedResults.Ok(levelOne ? outcome : BreakingB.Ai.WebLookup.WithoutLevelOne(outcome));
     }
 
@@ -378,8 +378,9 @@ public static class ApiEndpoints
             return (ProblemHttpResult)Problems.AiUnavailable(context, off.Reason, off.Message, false);
         }
 
-        var (outcome, problem) = await lookup.ConfirmAsync(id, owner, context.RequestAborted);
-        return outcome is not null ? TypedResults.Ok(await gates.ServesLevelOneAsync(caller, context.RequestAborted) ? outcome : BreakingB.Ai.WebLookup.WithoutLevelOne(outcome))
+        var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
+        var (outcome, problem) = await lookup.ConfirmAsync(id, owner, levelOne, context.RequestAborted);
+        return outcome is not null ? TypedResults.Ok(levelOne ? outcome : BreakingB.Ai.WebLookup.WithoutLevelOne(outcome))
             : TypedResults.Problem(title: "Not waiting for confirmation", detail: problem, statusCode: StatusCodes.Status409Conflict, type: "/problems/lookup-not-pending");
     }
 

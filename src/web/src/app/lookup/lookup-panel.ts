@@ -22,6 +22,13 @@ function day(iso: string): string {
 type Item = Schemas['LookupItemBody'];
 type Response = Schemas['LookupResponse'];
 
+/** The loaded codes a lookup found for a phrase, each once. */
+function codesOf(outcome: Response | null): string[] {
+  return [
+    ...new Set((outcome?.lines ?? []).flatMap((l) => l.fields).flatMap((f) => f.codes ?? [])),
+  ];
+}
+
 const fieldNames: Readonly<Record<string, string>> = {
   code: 'Code',
   description: 'Description',
@@ -64,7 +71,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
   template: `
     <section class="lookup" [attr.aria-labelledby]="id">
       @if (outcome(); as o) {
-        <h3 [id]="id">Web lookup results</h3>
+        <h3 [id]="id">{{ loaded().length > 0 ? 'Codes found' : 'Web lookup results' }}</h3>
         @if (approved()) {
           @for (f of failures(); track $index) {
             <p>
@@ -87,6 +94,22 @@ const outcomeNames: Readonly<Record<string, string>> = {
               </li>
             }
           </ul>
+        }
+        @if (loaded().length > 0) {
+          <ul class="candidates" aria-label="Codes found">
+            @for (code of loaded(); track code) {
+              <li>
+                <span class="code">{{ code }}</span>
+                {{ knownCodes().get(code) }}
+                @if (approval() === null) {
+                  <button type="button" (click)="candidate.emit(code)">
+                    Add {{ code }} to the worksheet
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+          <p class="hint">Found by Breaking B's code search, not written by AI.</p>
         }
         @if (candidates().length > 0) {
           <h4>Codes found</h4>
@@ -112,7 +135,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
                   </span>
                 }
                 @if (approval() === null) {
-                  <button type="button" (click)="candidate.emit(x)">
+                  <button type="button" (click)="candidate.emit(x.code)">
                     Add {{ x.code }} to the worksheet
                   </button>
                 }
@@ -171,8 +194,19 @@ const outcomeNames: Readonly<Record<string, string>> = {
             }
           </div>
         }
-        @if (o.externalFindings.length === 0 && !(approved() && failures().length > 0)) {
-          <p class="hint">Nothing was found.</p>
+        @if (
+          o.externalFindings.length === 0 &&
+          loaded().length === 0 &&
+          !(approved() && failures().length > 0)
+        ) {
+          <p class="hint">
+            @if (approved()) {
+              No code matches, here or on the web. Try other words, such as the procedure and the
+              part of the body.
+            } @else {
+              Nothing was found.
+            }
+          </p>
         }
       } @else if (preview(); as p) {
         <h3 [id]="id">Will be sent to Foundry</h3>
@@ -253,7 +287,13 @@ const outcomeNames: Readonly<Record<string, string>> = {
       <div role="status">
         @if (busy()) {
           <p class="hint">
-            {{ preview() || approved() ? 'Looking up…' : 'Preparing the preview…' }}
+            {{
+              approved()
+                ? 'Looking for matching codes…'
+                : preview()
+                  ? 'Looking up…'
+                  : 'Preparing the preview…'
+            }}
           </p>
         }
         @if (problem()) {
@@ -279,8 +319,8 @@ export class LookupPanel implements OnInit {
   /** Local descriptions by code: a candidate Breaking B already knows shows its local data (AI-04). */
   readonly known = input<ReadonlyMap<string, string>>(new Map());
   readonly closed = output();
-  /** A candidate code chosen to add to the worksheet. */
-  readonly candidate = output<Schemas['FindingBody']>();
+  /** A code chosen to add to the worksheet. */
+  readonly candidate = output<string>();
   /** A finding chosen with Use this rate, or set aside (ENG-13). */
   readonly rate = output<{ readonly finding: Schemas['FindingBody']; readonly use: boolean }>();
 
@@ -309,6 +349,8 @@ export class LookupPanel implements OnInit {
       .filter((x, i, all) => x.kind === 'code' && all.findIndex((y) => y.id === x.id) === i)
       .slice(0, 5),
   );
+  /** The codes loaded in Breaking B that are for the words looked up: then the web was not searched. */
+  protected readonly loaded = computed(() => codesOf(this.outcome()));
   protected readonly others = computed(() =>
     (this.outcome()?.externalFindings ?? []).filter((x) => x.kind !== 'code'),
   );
@@ -492,7 +534,10 @@ export class LookupPanel implements OnInit {
   private learn(outcome: Response, date: string): void {
     const known = this.known();
     const codes = [
-      ...new Set(outcome.externalFindings.filter((x) => x.kind === 'code').map((x) => x.code)),
+      ...new Set([
+        ...codesOf(outcome),
+        ...outcome.externalFindings.filter((x) => x.kind === 'code').map((x) => x.code),
+      ]),
     ]
       .slice(0, 5)
       .filter((code) => !known.has(code));

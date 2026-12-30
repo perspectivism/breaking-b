@@ -8,6 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status } from '../shared/status';
@@ -38,6 +39,9 @@ export const partialQuestions: readonly string[] = ['Why is an amount missing?']
 
 /** How long an answer takes before the wait is explained again. */
 const patience = 8_000;
+
+/** How long a written answer may take, in milliseconds, before its card says that it is coming. */
+const noticeable = 500;
 
 /**
  * **Ask about this price** (AI-01, RES-03): a question about one line of the result shown, answered from its calculation
@@ -119,7 +123,7 @@ const patience = 8_000;
       </ul>
       <div role="status">
         @if (busy(); as b) {
-          <div class="answer working" [class.delayed]="b.general">
+          <div class="answer working">
             <div class="card">
               <p class="asked">{{ b.question }}</p>
               <p class="doing">
@@ -143,7 +147,7 @@ const patience = 8_000;
           </p>
         }
         @if (answer()) {
-          <span class="visually-hidden">The answer is below.</span>
+          <span class="visually-hidden">The answer to “{{ asked() }}” is below.</span>
         }
       </div>
       @if (answer(); as a) {
@@ -271,6 +275,10 @@ export class AskBox {
   private readonly worksheet = inject(WorksheetStore);
   protected readonly account = inject(AccountService);
   private slow: ReturnType<typeof setTimeout> | undefined;
+  /** A general question on its way, the last one chosen. */
+  private coming: { readonly id: string; readonly reply: Subscription } | null = null;
+  /** The written answers read so far: they never change. */
+  private readonly written = new Map<string, Schemas['AnswerResponse']>();
   protected readonly predefined = predefinedQuestions;
   protected readonly suggested = computed(() => {
     const line = this.chosenLine();
@@ -292,7 +300,6 @@ export class AskBox {
   protected readonly busy = signal<{
     readonly question: string;
     readonly doing: string;
-    readonly general: boolean;
   } | null>(null);
   protected readonly asked = signal('');
   /** Cleared when another estimate is shown: an answer belongs to the estimate it was asked about. */
@@ -317,6 +324,7 @@ export class AskBox {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.slow);
+      this.coming?.reply.unsubscribe();
     });
   }
 
@@ -338,7 +346,8 @@ export class AskBox {
 
   protected ask(): void {
     const question = this.question().trim();
-    this.send(question, false, {
+    this.stopGeneral();
+    this.send({
       question,
       request: this.request(),
       bundleId: this.bundleId(),
@@ -346,8 +355,54 @@ export class AskBox {
     });
   }
 
+  /**
+   * A written answer comes at once, so it takes the place of the one shown, with nothing in between: the answer already
+   * shown stays until then, choosing the same question again changes nothing, and only the last one chosen counts.
+   */
   protected askGeneral(q: { readonly id: string; readonly text: string }): void {
-    this.send(q.text, true, { questionId: q.id });
+    if (this.coming ? this.coming.id === q.id : this.answer() !== null && this.asked() === q.text) {
+      return;
+    }
+    this.stopGeneral();
+    const show = (a: Schemas['AnswerResponse']) => {
+      this.busy.set(null);
+      this.problem.set('');
+      this.asked.set(q.text);
+      this.answer.set(a);
+    };
+    const known = this.written.get(q.id);
+    if (known) {
+      show(known);
+      return;
+    }
+    // Only a slow connection gets to see the working card.
+    this.slow = setTimeout(() => {
+      this.problem.set('');
+      this.answer.set(null);
+      this.busy.set({ question: q.text, doing: 'Getting the answer…' });
+    }, noticeable);
+    const reply = this.api.ask({ questionId: q.id }).subscribe({
+      next: (a) => {
+        this.stopGeneral();
+        this.written.set(q.id, a);
+        show(a);
+      },
+      error: (error: unknown) => {
+        this.stopGeneral();
+        this.busy.set(null);
+        this.answer.set(null);
+        this.problem.set(aiProblem(error));
+      },
+    });
+    if (!reply.closed) {
+      this.coming = { id: q.id, reply };
+    }
+  }
+
+  private stopGeneral(): void {
+    clearTimeout(this.slow);
+    this.coming?.reply.unsubscribe();
+    this.coming = null;
   }
 
   protected add(item: Schemas['SearchItem']): void {
@@ -397,16 +452,15 @@ export class AskBox {
       .join(', ');
   }
 
-  private send(question: string, general: boolean, body: Schemas['QuestionBody']): void {
-    const doing = general ? 'Getting the answer…' : 'Reading your estimate and CMS documents…';
-    this.busy.set({ question, doing, general });
+  private send(body: Schemas['QuestionBody'] & { readonly question: string }): void {
+    const { question } = body;
+    this.busy.set({ question, doing: 'Reading your estimate and CMS documents…' });
     this.asked.set(question);
     this.problem.set('');
     this.answer.set(null);
     this.slow = setTimeout(() => {
       this.busy.set({
         question,
-        general,
         doing: this.account.webLookupOn()
           ? 'Still looking. This can include a search of CMS and Medicare contractor websites…'
           : 'Still working on your answer…',

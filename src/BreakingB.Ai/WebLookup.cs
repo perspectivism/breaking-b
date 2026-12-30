@@ -60,7 +60,8 @@ public sealed record LookupFieldBody(
     [property: Description("Why it is not eligible, failed or skipped.")] string? Reason,
     [property: Description("Exactly what is or was sent to Foundry; empty when nothing is.")] IReadOnlyDictionary<string, string> Sent,
     [property: Description("The findings for this field.")] IReadOnlyList<Guid> Findings,
-    [property: Description("Whether the findings came from the lookup cache, at no cost.")] bool Cached);
+    [property: Description("Whether the findings came from the lookup cache, at no cost.")] bool Cached,
+    [property: Description("For a code: the codes loaded for the date that are for the phrase, best first. Breaking B's own code search found them, so the web was not searched. Their descriptions: POST /api/v1/codes/search.")] IReadOnlyList<string>? Codes = null);
 
 public sealed record LookupLimitsBody(
     [property: Description("Requests the batch may send.")] int BatchRequests,
@@ -125,7 +126,7 @@ public sealed record LookupPlan(IReadOnlyList<PlannedField> Fields, IReadOnlyLis
 /// enters an estimate only through Use this rate (ENG-13). Cached findings are reused at no cost (AI-16).
 /// </summary>
 public sealed partial class WebLookup(
-    NpgsqlDataSource database, Gate gate, PageFetcher fetcher, PricingService pricing, LocationService locations, TimeProvider clock)
+    NpgsqlDataSource database, Gate gate, PageFetcher fetcher, PricingService pricing, LocationService locations, CodeFinder finder, TimeProvider clock)
 {
     public const string Feature = "web_lookup";
     public const string PromptVersion = "web-lookup-1";
@@ -317,7 +318,8 @@ public sealed partial class WebLookup(
     /// Runs an approved plan as one batch: cached findings first at no cost, identical lookups merged, and the batch
     /// stopping at its limits with the rest skipped. One field's failure never blocks the others.
     /// </summary>
-    public async Task<LookupResponse> RunAsync(LookupPlan plan, string owner, CancellationToken cancellationToken)
+    /// <param name="servesLevelOne">Whether the caller's channel serves Level I content, for the loaded codes of a phrase (CPT-10).</param>
+    public async Task<LookupResponse> RunAsync(LookupPlan plan, string owner, bool servesLevelOne, CancellationToken cancellationToken)
     {
         var settings = await ReadSettingsAsync(cancellationToken);
         var batch = Guid.CreateVersion7();
@@ -335,7 +337,7 @@ public sealed partial class WebLookup(
 
             if (!done.TryGetValue(wanted.Key, out var body))
             {
-                body = await LookUpAsync(wanted, owner, batch, settings, cancellationToken);
+                body = await FindCodeAsync(wanted, owner, servesLevelOne, batch, settings, cancellationToken);
                 done[wanted.Key] = body;
             }
 
@@ -546,7 +548,7 @@ public sealed partial class WebLookup(
     /// Runs a lookup an agent asked for, once, when its person confirms it before it expires. Null with the reason
     /// when it is not theirs, already confirmed or expired.
     /// </summary>
-    public async Task<(LookupResponse? Outcome, string? Problem)> ConfirmAsync(Guid id, string owner, CancellationToken cancellationToken)
+    public async Task<(LookupResponse? Outcome, string? Problem)> ConfirmAsync(Guid id, string owner, bool servesLevelOne, CancellationToken cancellationToken)
     {
         string? items;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
@@ -574,7 +576,7 @@ public sealed partial class WebLookup(
             return (null, DentalNotEnabled);
         }
 
-        var outcome = await RunAsync(plan, owner, cancellationToken);
+        var outcome = await RunAsync(plan, owner, servesLevelOne, cancellationToken);
         await using (var connection = await database.OpenConnectionAsync(CancellationToken.None))
         {
             await connection.ExecuteAsync(
@@ -1007,8 +1009,28 @@ public sealed partial class WebLookup(
             : ("failed", string.Create(CultureInfo.InvariantCulture, $"Verified {string.Join(", ", verified)}; Breaking B {string.Join(", ", engine.Select(e => e.Amount))}."));
     }
 
-    private Task<LookupFieldBody> LookUpAsync(Wanted wanted, string owner, Guid batch, AiSettings settings, CancellationToken cancellationToken) =>
-        LookUpAsync(wanted, owner, batch, settings, fresh: false, cancellationToken);
+    /// <summary>
+    /// A phrase is first worded as code descriptions word it, for Breaking B's own search: the web, which costs money and
+    /// whose pages rarely say it in the person's words, is searched only when no loaded code is for it.
+    /// </summary>
+    private async Task<LookupFieldBody> FindCodeAsync(Wanted wanted, string owner, bool servesLevelOne, Guid batch, AiSettings settings, CancellationToken cancellationToken)
+    {
+        if (wanted is not { Field: LookupFields.Code, Phrase: { } phrase })
+        {
+            return await LookUpAsync(wanted, owner, batch, settings, fresh: false, cancellationToken);
+        }
+
+        var found = await finder.ForWordsAsync(phrase, wanted.DateOfService, servesLevelOne, cancellationToken);
+        return found.Problem is { } problem ? NotRun(wanted, problem)
+            : found.Codes.Count > 0 ? new LookupFieldBody(wanted.Field, "found", null, wanted.Sent(), [], false, [.. found.Codes.Select(i => i.Code)])
+            : await LookUpAsync(wanted with { Names = found.Names }, owner, batch, settings, fresh: false, cancellationToken);
+    }
+
+    private static LookupFieldBody NotRun(Wanted wanted, Unavailable problem)
+    {
+        var skipped = problem == Unavailable.BatchLimit || problem == Unavailable.DailyLimit || problem == Unavailable.DailySearches;
+        return new LookupFieldBody(wanted.Field, skipped ? "skipped" : "failed", problem.Message, wanted.Sent(), [], false);
+    }
 
     private async Task<LookupFieldBody> LookUpAsync(Wanted wanted, string owner, Guid batch, AiSettings settings, bool fresh, CancellationToken cancellationToken)
     {
@@ -1031,8 +1053,7 @@ public sealed partial class WebLookup(
             cancellationToken);
         if (search.Problem is { } problem)
         {
-            var skipped = problem == Unavailable.BatchLimit || problem == Unavailable.DailyLimit || problem == Unavailable.DailySearches;
-            return new LookupFieldBody(wanted.Field, skipped ? "skipped" : "failed", problem.Message, sent, [], false);
+            return NotRun(wanted, problem);
         }
 
         var pages = await FetchAsync(search.Reply!.Pages, cancellationToken);
@@ -1503,7 +1524,7 @@ public sealed partial class WebLookup(
         return outcome with
         {
             ExternalFindings = [.. outcome.ExternalFindings.Where(f => !withheld.Contains(f.Id))],
-            Lines = [.. outcome.Lines.Select(l => l with { Fields = [.. l.Fields.Select(f => f with { Findings = [.. f.Findings.Where(id => !withheld.Contains(id))] })] })],
+            Lines = [.. outcome.Lines.Select(l => l with { Fields = [.. l.Fields.Select(f => f with { Findings = [.. f.Findings.Where(id => !withheld.Contains(id))], Codes = f.Codes?.Where(c => !CodeShape.IsLevelOne(c)).ToList() })] })],
         };
     }
 

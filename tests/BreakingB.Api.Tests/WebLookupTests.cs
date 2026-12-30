@@ -614,6 +614,38 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.False(finding.GetProperty("mayUse").GetBoolean());
     }
 
+    // The code is loaded already, under words the person did not use: no search is paid for.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_phrase_finds_the_loaded_code_before_the_web_is_searched()
+    {
+        await TestCatalog.CodesAsync(_api.Database.Source);
+        Foundry.Names("walker, folding").Picks("E0135");
+
+        var found = await (await _client.Post(Path, new { approved = true, items = new[] { Item("4", CodeField, "zimmer frame that folds") } })).JsonAsync();
+
+        var field = Field(found, "4", "code");
+        Assert.Equal(("found", "E0135"), (field.GetProperty("status").GetString(), Assert.Single(field.GetProperty("codes").EnumerateArray()).GetString()));
+        Assert.Empty(found.GetProperty("externalFindings").EnumerateArray());
+        Assert.Equal(0, Responses);
+        Assert.Contains("zimmer frame that folds", Foundry.Finder[0], StringComparison.Ordinal);
+    }
+
+    // A page says it in other words than the person's, and one that only has their letters inside a word is not about it.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_page_is_read_for_the_other_wordings_of_a_phrase()
+    {
+        _api.Web.Page(CmsPage, $"Synthetic surface notes. {new string('.', 2 * WebFindings.PassageReach)} {Missing} Synthetic crutches, underarm");
+        Foundry.Names("underarm crutches").Searched([CmsPage]).Answer(Description());
+
+        await _client.Post(Path, new { approved = true, items = new[] { Item("4", CodeField, "rfa") } });
+
+        var (_, sent) = Foundry.LastSent();
+        Assert.Contains("Synthetic crutches, underarm", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("surface notes", sent, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "AI-04")]
     public async Task Identical_rate_lookups_are_merged_into_one_search()

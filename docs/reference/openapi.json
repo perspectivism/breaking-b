@@ -12985,6 +12985,16 @@
           "cached": {
             "type": "boolean",
             "description": "Whether the findings came from the lookup cache, at no cost."
+          },
+          "codes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For a code: the codes loaded for the date that are for the phrase, best first. Breaking B\u0027s own code search found them, so the web was not searched. Their descriptions: POST /api/v1/codes/search."
           }
         }
       },

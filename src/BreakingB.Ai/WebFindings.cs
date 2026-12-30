@@ -45,6 +45,10 @@ public sealed record Wanted(string Field, string? Code, string? Phrase, DateOnly
     /// <summary>For a price reference: the provider the user named, if any.</summary>
     public string? Provider { get; init; }
 
+    /// <summary>Other wordings of the phrase, for finding its parts of a web page; never sent to search.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Names { get; init; } = [];
+
     /// <summary>The key identical lookups share (AI-04 merging): everything but the line.</summary>
     public string Key => string.Join('|', Field, Code, Phrase, DateOfService.ToString("O", CultureInfo.InvariantCulture), State, Contractor, Locality, Setting, string.Join(',', Modifiers.Order(StringComparer.Ordinal)), Provider);
 
@@ -242,12 +246,13 @@ public static partial class WebFindings
         }
         else if (wanted.Phrase is { } phrase)
         {
-            var words = Words(phrase);
+            // A page rarely has the person's own words: "rfa" is written out, and is no part of "surface".
+            var words = Words(string.Join(' ', wanted.Names.Prepend(phrase)));
             passages.AddRange(Enumerable.Range(0, (text.Length + (2 * PassageReach) - 1) / (2 * PassageReach))
                 .Select(i => text.Substring(i * 2 * PassageReach, Math.Min(2 * PassageReach, text.Length - (i * 2 * PassageReach))))
-                .Select(part => (Part: part, Score: words.Count(w => part.Contains(w, StringComparison.OrdinalIgnoreCase))))
+                .Select(part => (Part: part, Score: words.Count(w => Regex.IsMatch(part, $@"(?<![A-Za-z]){w}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))))
                 .Where(p => p.Score > 0)
-                .OrderByDescending(p => p.Score)
+                .OrderByDescending(p => p.Score).ThenByDescending(p => Codes(p.Part).Any())
                 .Take(3)
                 .Select(p => p.Part));
         }

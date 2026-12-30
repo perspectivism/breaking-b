@@ -38,8 +38,8 @@ import { LookupPanel } from './lookup-panel';
         (input)="edit($any($event.target).value)"
       />
       <p class="hint" id="phrase-sent">
-        Sends these words and the year {{ year() }} to Microsoft Foundry, which may search the web
-        for matching codes. Microsoft charges for each search.
+        Sends these words and the year {{ year() }} to Microsoft Foundry, which helps find the code
+        among those loaded here. If none matches, it searches the web, which Microsoft charges for.
         @if (backend(); as b) {
           <a [href]="b.terms" target="_blank" rel="noopener noreferrer">Web search terms</a>
         }
@@ -61,7 +61,7 @@ import { LookupPanel } from './lookup-panel';
             [disabled]="phrase().trim() === ''"
             (click)="search()"
           >
-            Search the web
+            Search
           </button>
         }
       </div>
@@ -130,12 +130,12 @@ export class PhraseLookup {
     ];
   }
 
-  protected add(finding: Schemas['FindingBody']): void {
-    const item = this.start().items.find((i) => i.code === finding.code);
+  protected add(code: string): void {
+    const item = this.start().items.find((i) => i.code === code);
     if (item) {
       this.worksheet.addFromSearch(item);
     } else {
-      this.worksheet.addCode(finding.code);
+      this.worksheet.addCode(code);
     }
     this.dialog().nativeElement.close();
     if (this.router.url !== '/') {

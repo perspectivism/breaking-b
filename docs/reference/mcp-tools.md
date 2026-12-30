@@ -975,7 +975,8 @@ Structured result:
               "year": "2026"
             },
             "findings": [],
-            "cached": false
+            "cached": false,
+            "codes": null
           }
         ]
       }

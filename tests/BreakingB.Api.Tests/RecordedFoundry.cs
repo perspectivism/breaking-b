@@ -20,6 +20,48 @@ public sealed class RecordedFoundry : HttpMessageHandler
 
     public List<(Uri Uri, string? Authorization, string Body)> Requests { get; } = [];
 
+    /// <summary>
+    /// What <see cref="CodeFinder"/> asked, apart from <see cref="Requests"/>. Unless a test says otherwise, no question
+    /// asks for a code, a phrase has no other wording, and no code found is for it.
+    /// </summary>
+    public List<string> Finder { get; } = [];
+
+    /// <summary>Everything sent, for a test that nothing is.</summary>
+    public IEnumerable<string> Everything => Requests.Select(r => r.Body).Concat(Finder);
+
+    private readonly Queue<object> _wants = new(), _names = new(), _picks = new();
+
+    /// <summary>The next question asks for the code of <paramref name="service"/>, found with <paramref name="searches"/>.</summary>
+    public RecordedFoundry Wants(string service, bool onlyCode, params string[] searches)
+    {
+        _wants.Enqueue(new { asksForCode = true, service, searches, onlyCode });
+        return this;
+    }
+
+    /// <summary>The next phrase looked up is worded so.</summary>
+    public RecordedFoundry Names(params string[] searches)
+    {
+        _names.Enqueue(new { searches });
+        return this;
+    }
+
+    /// <summary>Of the codes found next, these are for the service.</summary>
+    public RecordedFoundry Picks(params string[] codes)
+    {
+        _picks.Enqueue(new { codes });
+        return this;
+    }
+
+    private object? Found(string body) =>
+        body.Contains("\"code_question\"", StringComparison.Ordinal) ? _wants.TryDequeue(out var wants) ? wants : new { asksForCode = false, service = (string?)null, searches = Array.Empty<string>(), onlyCode = false }
+        : body.Contains("\"code_searches\"", StringComparison.Ordinal) ? _names.TryDequeue(out var names) ? names : new { searches = Array.Empty<string>() }
+        : body.Contains("\"code_choice\"", StringComparison.Ordinal) ? _picks.TryDequeue(out var picks) ? Ids((dynamic)picks, body) : new { codes = Array.Empty<string>() }
+        : null;
+
+    // A test names the codes; the model names the IDs they were sent with.
+    private static object Ids(dynamic picks, string body) =>
+        new { codes = ((string[])picks.codes).Select(c => System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(body, @"\\+u0022", "\""), $"id\\W+(C[0-9]+)\\W+code\\W+{c}\\b").Groups[1].Value).ToArray() };
+
     /// <summary>Answers the next request with a recorded body.</summary>
     public RecordedFoundry Reply(string file, HttpStatusCode status = HttpStatusCode.OK)
     {
@@ -52,6 +94,12 @@ public sealed class RecordedFoundry : HttpMessageHandler
     /// <summary>Answers the next request with the recorded text reply, its text replaced by this object as JSON and its model by <paramref name="model"/>.</summary>
     public RecordedFoundry Answer(object reply, string? model = null)
     {
+        _replies.Enqueue(() => Text(reply, model));
+        return this;
+    }
+
+    private static HttpResponseMessage Text(object reply, string? model = null)
+    {
         var body = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "response-text.json")))!;
         body["output"]![0]!["content"]![0]!["text"] = reply as string ?? System.Text.Json.JsonSerializer.Serialize(reply, ApiFactory.Json);
         if (model is not null)
@@ -59,9 +107,7 @@ public sealed class RecordedFoundry : HttpMessageHandler
             body["model"] = model;
         }
 
-        var json = body.ToJsonString();
-        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
-        return this;
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 
     /// <summary>
@@ -211,6 +257,12 @@ public sealed class RecordedFoundry : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        if (Found(body) is { } found)
+        {
+            Finder.Add(body);
+            return Text(found);
+        }
+
         Requests.Add((request.RequestUri!, request.Headers.Authorization?.ToString(), body));
         Arriving?.Invoke();
         if (_replies.Count > 0)

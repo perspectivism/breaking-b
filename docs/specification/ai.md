@@ -89,12 +89,20 @@ sequenceDiagram
   U->>A: Question about this estimate
   A->>A: Upload mark? CPT? Limits?
   A->>I: Find passages
-  A->>F: Question, lines, trace and passages, marked as data
-  opt needs a new number or a code
-    F->>A: Price with these inputs, or find a code for these words
-    A->>P: Price or search
-    P-->>A: Result and trace, or codes with descriptions
-    A->>F: Result or codes
+  A->>F: Does the question ask for a code?
+  opt it does
+    F-->>A: The service, in the words of code descriptions
+    A->>P: Search the loaded codes
+    P-->>A: Codes with descriptions
+    A->>F: Which of these are for it?
+    F-->>A: Their IDs
+  end
+  A->>F: Question, lines, trace, codes and passages, marked as data
+  opt needs a new number
+    F->>A: Price with these inputs
+    A->>P: Price
+    P-->>A: Result and trace
+    A->>F: Result
   end
   F-->>A: Structured answer with citation IDs
   opt nothing supports an answer, web lookup is on
@@ -115,7 +123,7 @@ As built in B10, and extended by [decision 0080](../adr/0080-what-the-ask-box-ma
 - **Passages** are found from the question alone, never from the request: full-text search and, with an embedding index, meaning, fused as in code search; at most 6, all without Level I content and on cms.gov.
 - **The trace** is sent as numbered steps (`S1`, …) with the files they read (`F1`, …); passages are `P1`, …. A request whose trace passes 60,000 characters must name a line.
 - **The price tool** is a field of the structured answer rather than a function call: the model names a line and changes to units, modifiers (Level II only), setting, rental month or date of service. The engine prices it, and the model is asked once more with its steps (`W1`, …). Every call is in the ledger. A question that mentions last year is priced a year earlier before the first call. This keeps every reply schema-checked and recordable for tests.
-- **The code search** is a field too: the model gives a few words, at most 100 characters, and Breaking B's search for the line's date of service returns up to 12 codes (`C1`, …). When the model picks none, the five closest are listed as such.
+- **The code search** has calls of its own, before the answer, since a real model that was to answer did so from the claim instead of asking for a search. The first, for every typed question that does not start with "why" or ask about last year, sends the question and the line's code and description, and says whether it asks for a code, for what service, and in what words descriptions would put it. Breaking B searches for each wording and the line's own description, combines the results by rank, and sends up to 25 codes (`C1`, …) for the model to pick at most five from; with none picked, the five closest are listed as such. A question that asks for nothing else is answered with that list. Otherwise the answer follows, and the list is shown whatever it says.
 - **The lines** are sent with their codes, loaded descriptions, modifiers, units, dates and settings (`L1`, …), never the ZIP code.
 - **Written answers** to the five general questions are in `data/ai/general-answers.json`, each sentence about a rule with the CMS or Medicare.gov page that states it and the date it was read. They call no model. Their sentences also go with typed questions as sources (`A1`, …).
 - **The web search** runs when the reply has no supported sentence, no code was found and the question is about Medicare. It sends the question and nothing else, reads up to 3 pages at once and sends up to 3 passages of each (`N1`, …). Only hosts of CMS, Medicare.gov and the contractors in `data/ai/publishers.json` are fetched. The passages are not kept; the fetch is recorded as any other. The evaluation never searches the web.
@@ -141,8 +149,9 @@ Optional, paid, off until an Admin turns it on with AI, and never for uploaded d
 
 **Tool:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls ([ADR 0012](../adr/0012-foundry.md)). It reports queries and cited addresses. Its terms forbid storing what the search returns, so Breaking B keeps only its own findings and fetch records ([open item 36](../open-items.md)).
 
-As built in B10:
+As built in B10, with the code search of [decision 0080](../adr/0080-what-the-ask-box-may-look-up.md):
 
+- **A phrase** is first worded as code descriptions do, by the same two calls as a question that asks for a code, and searched for among the loaded codes. A code found there ends the lookup, with no web search. Otherwise the wordings help find the parts of the fetched pages to read; the search itself is sent only the phrase and the year.
 - **Turning it on.** Setup and Settings show the backend's terms; turning AI on ticks web lookup, and saving with it ticked confirms their ID (`ai.webLookupTerms`). A release with another backend has another ID, so web lookup turns off until an Admin confirms again.
 - **Eligibility** comes from pricing the request: a description when the loaded code set lacks the code; a rate where the engine offers a supplied rate and no load, or the code is not loaded; a code from a phrase. Everything else is _not eligible_ with the line's own reason, such as "Load data" or "Medicare does not pay".
 - **Fields sent:** the phrase, or the code and year; for a rate also the state, contractor and locality resolved from the ZIP code, the setting and the modifiers. A numeric (Level I) modifier makes the lookup Level I content, sent only under the web search line of the AI use of CPT attestation. Never the ZIP code. Only a physician fee schedule rate is asked for in a setting, an ambulatory surgical center's being the facility one; other payment systems' rates have none ([ADR 0038](../adr/0038-asc-pricing.md)).

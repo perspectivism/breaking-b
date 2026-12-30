@@ -9775,7 +9775,7 @@
         "webSearched": false,
         "priceAgain": null,
         "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-3"
+        "promptVersion": "question-4"
       }
     }
   },
@@ -10162,7 +10162,8 @@
                   "year": "2026"
                 },
                 "findings": [],
-                "cached": false
+                "cached": false,
+                "codes": null
               }
             ]
           }
@@ -12677,7 +12678,8 @@
                     "year": "2026"
                   },
                   "findings": [],
-                  "cached": false
+                  "cached": false,
+                  "codes": null
                 }
               ]
             }
@@ -12730,7 +12732,8 @@
                     "year": "2026"
                   },
                   "findings": [],
-                  "cached": false
+                  "cached": false,
+                  "codes": null
                 }
               ]
             }

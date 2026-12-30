@@ -290,53 +290,78 @@ public sealed class QuestionTests : IAsyncLifetime
             Assert.Equal(listed.Keys.Order(StringComparer.Ordinal), cited.SelectMany(c => c).Distinct().Order(StringComparer.Ordinal));
         }
 
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 
-    // A typed question about the service itself: the model gets each line's code and what it is for, names what to search,
-    // and Breaking B's own search says which codes there are. A code the model makes up is not shown.
+    // The question that failed with a real model: it answered from the claim instead of asking for a search. Whether a
+    // question asks for a code is settled on its own, and what Breaking B's search finds is the answer.
     [Fact]
     [Trait("Req", "AI-01")]
     [Trait("Req", "SRCH-01")]
-    public async Task A_question_for_a_code_is_answered_from_code_search_and_never_with_a_code_the_model_wrote()
+    public async Task A_question_for_a_code_is_answered_from_code_search_without_the_model_that_answers()
     {
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "folding walker" });
-        Foundry.Answer(new
-        {
-            answer = new[] { Sentence("A folding walker is E0135.", "fact", "C1"), Sentence("E0149 is the heavy one.", "fact", "C1") },
-            noSource = false,
-            aboutMedicare = true,
-            priceAgain = (object?)null,
-            findCodes = (string?)null,
-        });
+        Foundry.Wants("folding walker", onlyCode: true, "walker, folding").Picks("E0135");
 
-        var answer = await (await _client.Post(Path, new { question = "What's the code for the folding walker?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+        var answer = await (await _client.Post(Path, new { question = "what about for a folding walker what's the code?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
 
-        Assert.Equal("A folding walker is E0135.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+        var only = Assert.Single(answer.GetProperty("answer").EnumerateArray());
+        Assert.Equal(("These codes match “folding walker”:", "notice"), (only.GetProperty("text").GetString(), only.GetProperty("kind").GetString()));
         var code = Assert.Single(answer.GetProperty("codes").EnumerateArray());
         Assert.Equal(("E0135", "Synthetic walker, folding"), (code.GetProperty("code").GetString(), code.GetProperty("description").GetString()));
-        Assert.False(answer.GetProperty("webSearched").GetBoolean());
+        Assert.False(answer.GetProperty("noSource").GetBoolean());
+        Assert.Empty(Responses);
 
-        var sent = Responses.ToList();
-        Assert.Equal(2, sent.Count);
-        Assert.Contains("Synthetic cane, any material", sent[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("Synthetic walker, folding", sent[0], StringComparison.Ordinal);
-        Assert.Contains("Synthetic walker, folding", sent[1], StringComparison.Ordinal);
-        Assert.DoesNotContain(Zip, string.Concat(sent), StringComparison.Ordinal);
+        // The line says what the question leaves out; the ZIP code is not sent.
+        Assert.Contains("Synthetic cane, any material", Foundry.Finder[0], StringComparison.Ordinal);
+        Assert.Contains("Synthetic walker, folding", Foundry.Finder[1], StringComparison.Ordinal);
+        Assert.DoesNotContain(Zip, string.Concat(Foundry.Finder), StringComparison.Ordinal);
+    }
+
+    // The codes are shown whatever the answering model makes of them, and a code or an ID it writes is not.
+    [Theory]
+    [InlineData("An answer about the claim itself [R1].", "R1", true)]
+    [InlineData("E0149 is the heavy one.", "C1", false)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task Codes_found_are_listed_whatever_the_model_answers(string text, string cites, bool kept)
+    {
+        Foundry.Wants("folding walker", onlyCode: false, "walker, folding").Picks("E0135");
+        Foundry.Answer(new { answer = new[] { Sentence(text, "fact", cites) }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What's the code for a folding walker, and is it covered?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal("E0135", Assert.Single(answer.GetProperty("codes").EnumerateArray()).GetProperty("code").GetString());
+        var said = answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()).ToList();
+        Assert.Equal(kept ? ["These codes match “folding walker”:", "An answer about the claim itself."] : ["These codes match “folding walker”:"], said);
+        Assert.Contains("Synthetic walker, folding", Assert.Single(Responses), StringComparison.Ordinal);
     }
 
     [Fact]
     [Trait("Req", "AI-01")]
-    public async Task Codes_found_are_offered_when_the_model_names_none_of_them()
+    public async Task The_closest_codes_are_offered_when_none_matches()
     {
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, aboutMedicare = true, priceAgain = (object?)null, findCodes = "walker" });
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null, findCodes = (string?)null });
+        Foundry.Wants("walker with a seat", onlyCode: true, "walker");
 
-        var answer = await (await _client.Post(Path, new { question = "Which walker codes are there?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+        var answer = await (await _client.Post(Path, new { question = "Which code is a walker with a seat?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
 
-        Assert.False(answer.GetProperty("noSource").GetBoolean());
-        Assert.Equal("E0135", Assert.Single(answer.GetProperty("codes").EnumerateArray()).GetProperty("code").GetString());
-        Assert.Contains("closest codes", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Contains("E0135", answer.GetProperty("codes").EnumerateArray().Select(c => c.GetProperty("code").GetString()));
+        Assert.DoesNotContain(Cane, answer.GetProperty("codes").EnumerateArray().Select(c => c.GetProperty("code").GetString()));
+        Assert.StartsWith("No code matches “walker with a seat” exactly.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    // Only a question that may ask for a code is checked for one.
+    [Theory]
+    [InlineData("Why this payment system?", 0)]
+    [InlineData("What changed since last year?", 0)]
+    [InlineData("What is assumed?", 1)]
+    [Trait("Req", "AI-01")]
+    public async Task Why_and_last_year_are_not_checked_for_a_code(string question, int checks)
+    {
+        Foundry.Answer(new { answer = new[] { Sentence("Line 1 is a cane.", "fact", "L1") }, noSource = false, priceAgain = (object?)null });
+
+        await _client.Post(Path, new { question, request = new { lines = new[] { CaneLine } } });
+
+        Assert.Equal(checks, Foundry.Finder.Count);
     }
 
     // The suggested question. The claim a year earlier is priced before the model is asked, so one call answers it.
@@ -383,7 +408,7 @@ public sealed class QuestionTests : IAsyncLifetime
         const string Official = "https://www.cms.gov/synthetic/records", Elsewhere = "https://www.example.com/records";
         await WebLookupAsync(true);
         _api.Web.Page(Official, "Synthetic: a supplier must keep delivery records for 7 years, or pay a $25 fee.").Page(Elsewhere, "Synthetic: records are kept for 99 years.");
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null, findCodes = (string?)null });
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null });
         Foundry.Searched([Elsewhere, Official]);
         Foundry.Answer(new
         {
@@ -391,7 +416,6 @@ public sealed class QuestionTests : IAsyncLifetime
             noSource = false,
             aboutMedicare = true,
             priceAgain = (object?)null,
-            findCodes = (string?)null,
         });
 
         var answer = await (await _client.Post(Path, new { question = Question, request = new { lines = new[] { CaneLine } } })).JsonAsync();
@@ -424,7 +448,6 @@ public sealed class QuestionTests : IAsyncLifetime
             noSource = true,
             aboutMedicare,
             priceAgain = (object?)null,
-            findCodes = (string?)null,
         });
         if (calls == 2)
         {
@@ -481,12 +504,12 @@ public sealed class QuestionTests : IAsyncLifetime
         var refused = await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { marked } } });
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
 
         var general = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
 
         Assert.Equal(HttpStatusCode.OK, general.StatusCode);
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 
     [Theory]
@@ -501,7 +524,7 @@ public sealed class QuestionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(field, (await response.JsonAsync()).GetProperty("errors")[0].GetProperty("field").GetString());
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 
     [Fact]
@@ -518,7 +541,7 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.ServiceUnavailable, off.StatusCode);
         Assert.Equal("off", (await off.JsonAsync()).GetProperty("reason").GetString());
         Assert.Null(off.Headers.RetryAfter);
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 
     [Fact]
@@ -545,7 +568,7 @@ public sealed class QuestionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         Assert.Equal("cpt", (await refused.JsonAsync()).GetProperty("reason").GetString());
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 
     [Fact]
@@ -557,6 +580,6 @@ public sealed class QuestionTests : IAsyncLifetime
         var response = await client.Post(Path, new { questionId = "how-fee-schedules-work" });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Empty(Foundry.Requests);
+        Assert.Empty(Foundry.Everything);
     }
 }

@@ -2481,7 +2481,7 @@ Response `200`:
   "webSearched": false,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-3"
+  "promptVersion": "question-4"
 }
 ```
 
@@ -2634,7 +2634,8 @@ Response `200`:
             "year": "2026"
           },
           "findings": [],
-          "cached": false
+          "cached": false,
+          "codes": null
         }
       ]
     }
@@ -2689,7 +2690,8 @@ Response `200`:
               "year": "2026"
             },
             "findings": [],
-            "cached": false
+            "cached": false,
+            "codes": null
           }
         ]
       }
@@ -7902,6 +7904,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `sent` | map of string | yes | Exactly what is or was sent to Foundry; empty when nothing is. |
 | `findings` | string (uuid)[] | yes | The findings for this field. |
 | `cached` | boolean | yes | Whether the findings came from the lookup cache, at no cost. |
+| `codes` | string[] |  | For a code: the codes loaded for the date that are for the phrase, best first. Breaking B's own code search found them, so the web was not searched. Their descriptions: POST /api/v1/codes/search. |
 
 ### LookupItemBody
 

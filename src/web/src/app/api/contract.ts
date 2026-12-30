@@ -9413,6 +9413,8 @@ export interface components {
     LookupFieldBody: {
       /** @description Whether the findings came from the lookup cache, at no cost. */
       cached: boolean;
+      /** @description For a code: the codes loaded for the date that are for the phrase, best first. Breaking B's own code search found them, so the web was not searched. Their descriptions: POST /api/v1/codes/search. */
+      codes?: null | string[];
       field: string;
       /** @description The findings for this field. */
       findings: string[];

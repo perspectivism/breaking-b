@@ -37,8 +37,9 @@ Option 2 for both.
 
 - **General questions** have written answers in `data/ai/general-answers.json`. Every sentence about Medicare's rules names the CMS or Medicare.gov page that states it, with the date it was read. No model is called, so an upload screen sends nothing at all. The model gets the same sentences as sources for typed questions.
 - **The claim's codes and descriptions** are sent with a typed question, under the same rules for Current Procedural Terminology (CPT) content as before.
-- **Codes.** The model may ask for a code search and names only the words. Breaking B's own search runs for the line's date of service, and a sentence naming a code that was not sent is dropped. Codes appear as a list with their loaded descriptions, and **Add to claim** puts one on a new line.
+- **Codes.** Whether a question asks for a code is settled in a small call of its own, which gives only words to search for. Left to ask for a search while answering, a real model answered from the claim instead. Breaking B's own search runs for the line's date of service, the model picks from what it finds, and the codes are listed whatever the answer says. A sentence naming a code that was not sent is dropped. Codes appear as a list with their loaded descriptions, and **Add to claim** puts one on a new line.
 - **The web** is searched only when web lookup is on, nothing Breaking B holds supports an answer, no code was found and the question is about Medicare. Only the question is sent. Candidate pages come from the search tool's metadata, Breaking B fetches at most three itself, and only pages of CMS, Medicare.gov and Medicare contractors count. Their text answers this one question and is not kept. A search takes a request slot like any other lookup.
+- **Search with Foundry** works the same way: loaded codes first, the web only when none is for the words. Searching the web alone found nothing for "cervical rfa", because pages write the procedure out.
 - **Last year.** A question about last year prices the claim a year earlier before the model is asked, so both results are there to compare.
 - **Lookups of a missing code, description or rate** keep their preview and approval: they send fields taken from the claim, not words the person just typed.
 
@@ -47,7 +48,7 @@ Option 2 for both.
 - Good: the general questions are answered at once, at no cost, the same way every time, also when AI is unavailable.
 - Good: every code comes from loaded data, and every web source is a page Breaking B fetched.
 - Bad: the written answers need rereading when CMS changes a rule they state; each source's date shows how old it is.
-- Bad: a question that needs a code search or the web takes two or three model calls instead of one.
+- Bad: a typed question takes two model calls or more instead of one.
 - Bad: a person can type patient details into a question. This cannot be detected, so the box says to leave them out.
 
 ## Related
