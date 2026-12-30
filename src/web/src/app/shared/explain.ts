@@ -1,12 +1,17 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Api, aiProblem, type Schemas } from '../api/api';
-import { sourceText } from './source-text';
 import { Status } from './status';
+
+const publishers: Readonly<Record<string, string>> = {
+  ADA: "the ADA's",
+  AMA: "the AMA's",
+  CMS: "CMS's",
+};
 
 /**
  * **Explain in plain language** beside a code's description (AI-14): Foundry's explanation, labeled **AI
- * explanation**, shown beside the description it explains, whose source stays visible (EXP-09). It never
- * replaces the description.
+ * explanation**, shown beside the description it explains and who published it (EXP-09); the file and row go to
+ * **About this code** through `explained`. It never replaces the description.
  */
 @Component({
   selector: 'app-explain',
@@ -19,10 +24,10 @@ import { Status } from './status';
           <app-status kind="info">{{ x.label }}</app-status> {{ x.text }}
         </p>
         <p class="hint">
-          Explains the {{ x.originalPublisher }} {{ x.originalType }} description: “{{
+          Written by AI from
+          {{ publishers[x.originalPublisher] ?? x.originalPublisher }} description, “{{
             x.original
-          }}” ·
-          {{ sourceText(x.source) }}
+          }}”, and general medical knowledge.
         </p>
       </div>
     } @else {
@@ -41,19 +46,32 @@ export class Explain {
   readonly code = input.required<string>();
   /** The date of service whose description to explain. */
   readonly date = input<string | null>(null);
+  /** An explanation arrived: where the description it explains came from. */
+  readonly explained = output<Schemas['SourceBody']>();
 
   private readonly api = inject(Api);
-  protected readonly explanation = signal<Schemas['ExplainCodeResponse'] | null>(null);
+  private readonly answer = signal<{
+    readonly of: string;
+    readonly x: Schemas['ExplainCodeResponse'];
+  } | null>(null);
+  private readonly asked = computed(() => `${this.code()} ${this.date() ?? ''}`);
+  /** Only for the code and date asked about: a line whose code changes offers the button again. */
+  protected readonly explanation = computed(() => {
+    const answer = this.answer();
+    return answer?.of === this.asked() ? answer.x : null;
+  });
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
-  protected readonly sourceText = sourceText;
+  protected readonly publishers = publishers;
 
   protected explain(): void {
+    const of = this.asked();
     this.busy.set(true);
     this.problem.set('');
     this.api.explain({ code: this.code(), date: this.date() }).subscribe({
       next: (x) => {
-        this.explanation.set(x);
+        this.answer.set({ of, x });
+        this.explained.emit(x.source);
         this.busy.set(false);
       },
       error: (error: unknown) => {

@@ -2411,7 +2411,7 @@ Response `200`:
   },
   "cached": false,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "explain-code-1"
+  "promptVersion": "explain-code-2"
 }
 ```
 

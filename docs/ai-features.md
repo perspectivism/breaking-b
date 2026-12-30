@@ -83,11 +83,11 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 ## Plain-language explanations
 
-On the worksheet, **Explain in plain language** sits beside a line's description while AI features are on and a Foundry resource is connected. Foundry rewrites the description shown, usually one the Centers for Medicare & Medicaid Services (CMS) published, in plain words; the result is labeled **AI explanation** and shown with the description it explains and that description's source. It never replaces a description.
+On the worksheet, **Explain in plain language** sits beside a line's description while AI features are on and a Foundry resource is connected. Foundry says what is done or supplied and what it is usually for, from the code, the description shown, usually one the Centers for Medicare & Medicaid Services (CMS) published, and general medical knowledge. It says what one unit stands for only when the description does. The result is labeled **AI explanation** and shown with the description it explains; the file and row are under **About this code**. It never replaces a description ([ADR 0081](adr/0081-explanations-that-say-what-is-done.md)).
 
 A CPT code is explained only while **AI use of CPT content** covers Foundry. A dental code is explained from its description in the physician fee schedule's relative value file while an Admin confirms the American Dental Association (ADA) license; withdrawing it deletes those explanations ([dental content](data-licensing.md#dental-content)). Without it, no passage of a CMS document or web page with a dental code is sent to Foundry.
 
-Each explanation is written once per code, description and release and then reused, with the model and prompt version recorded. A reply that adds a web address or a dollar amount is discarded. When AI is unavailable, the reason is shown instead. The same explanation is available through `POST /api/v1/codes/explain` for people, not API clients ([API reference](reference/api.md)).
+Each explanation is written once per code, description and release and then reused, with the model and prompt version recorded. A reply that adds a web address or a dollar amount is discarded, and a sentence about payment or coverage is left out: those come only from Medicare's data. When AI is unavailable, the reason is shown instead. The same explanation is available through `POST /api/v1/codes/explain` for people, not API clients ([API reference](reference/api.md)).
 
 ## Ask about this price
 
@@ -100,7 +100,7 @@ While AI features are on, **Ask about this price** follows every result, includi
 
 What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may-look-up.md)):
 
-- **Codes.** "What's the code for lumbar?", asked about a cervical procedure, lists the codes Breaking B's own search finds for the line's date of service, with their loaded descriptions. When none matches exactly, it says so and lists the closest. **Add to claim** puts one on a new line; **Reprice claim** then includes it.
+- **Codes.** "What's the code for lumbar?", asked about a cervical procedure, lists the codes Breaking B's own search finds for the line's date of service, with their loaded descriptions. A code already on the claim says which line it is on instead of offering to add it. When none matches exactly, it says so and lists the closest. **Add to claim** puts one on a new line; **Reprice claim** then includes it.
 - **General questions**, such as **How do Medicare fee schedules work?**, have answers written for Breaking B, labeled **Breaking B's answer**, with links to the CMS and Medicare.gov pages they rest on. They use no AI.
 - **CMS and Medicare contractor websites.** When nothing here answers a question about Medicare and [web lookup](#web-lookup) is on, Breaking B searches for it at once, reads up to three CMS, Medicare.gov or contractor pages itself and links the ones the answer uses. Only the question is sent, so leave out patient details; the box says so. Each search is paid.
 - **Nothing found.** The answer says "I couldn't find a CMS source for this." and where Breaking B looked.

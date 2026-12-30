@@ -25,7 +25,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 | Ask about this price | Question, the lines' codes and descriptions, trace, the result's reasons, labels and checks, CMS passages; the web search gets the question only | Cited answer, with codes from Breaking B's own search | The reader |
 | General questions | None: the answers are written | Written answer with CMS links | The reader |
 | Semantic search | Search text | Ranked codes, mixed with text matches | The user picks |
-| Plain-language explanation | A loaded description | Labeled text beside the original | The reader |
+| Plain-language explanation | A code and its loaded description | Labeled text beside the original | The reader |
 | Web lookup | Approved fields only | Findings, apart from prices | The user |
 | Mapping proposal | Old and new layouts, permitted samples | A declarative mapping | An Admin, after validation |
 | Policy change analysis | A new CMS document | Proposed changes and tests | A person |
@@ -134,7 +134,7 @@ As built in B10, and extended by [decision 0080](../adr/0080-what-the-ask-box-ma
 
 **Policy change analysis (AI-06)** sends the passages of a document's newest version whose text is not in the version it replaced, at most 8 without Level I content, and the rule list. Findings must name a passage that was sent and a rule that exists (otherwise none); text with an address is dropped. Analyses are kept in `ops.policy_analysis` for an Admin to review or set aside; nothing is applied.
 
-**Plain-language explanations (AI-14)** send only the description shown. A reply with a web address or an amount of money, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
+**Plain-language explanations (AI-14)** send only the code and the description shown, and may add general medical knowledge ([ADR 0081](../adr/0081-explanations-that-say-what-is-done.md)). A sentence about payment or coverage is left out. A reply with a web address or an amount of money, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
 
 ## Web lookup
 

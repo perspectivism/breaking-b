@@ -154,6 +154,22 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         Assert.Equal(0, await CachedAsync());
     }
 
+    // What Medicare pays or covers comes from its data only, so a sentence about it is left out (ADR 0081).
+    [Fact]
+    [Trait("Req", "AI-14")]
+    public async Task A_sentence_about_payment_is_left_out_and_the_rest_is_shown()
+    {
+        Foundry.Answer(new { text = "A walking stick that helps someone keep their balance. Medicare covers it for most people. It is held in one hand." });
+        var explained = await (await _client.Post(Path, Cane)).JsonAsync();
+        Assert.Equal("A walking stick that helps someone keep their balance. It is held in one hand.", explained.GetProperty("text").GetString());
+
+        // The code goes with its description, since a clipped description alone may not say what the service is.
+        Assert.Contains("E0100", Foundry.Requests[0].Body, StringComparison.Ordinal);
+
+        Foundry.Answer(new { text = "Medicare pays for it." });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.Post(Path, new { code = "E0135", date = "2026-05-01" })).StatusCode);
+    }
+
     [Fact]
     [Trait("Req", "AI-14")]
     public async Task A_code_with_no_loaded_description_is_404_and_nothing_is_sent()

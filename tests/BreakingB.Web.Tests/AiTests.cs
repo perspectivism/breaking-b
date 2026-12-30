@@ -379,7 +379,11 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" });
             await Expect(explanation).ToContainTextAsync("AI explanation");
             await Expect(explanation).ToContainTextAsync("A synthetic walking cane made of any material.");
-            await Expect(explanation).ToContainTextAsync("Explains the CMS long description: “Synthetic cane, any material”");
+            await Expect(explanation).ToContainTextAsync("Written by AI from CMS's description, “Synthetic cane, any material”, and general medical knowledge.");
+            // The file and row are with the code's other details, not under the words.
+            await Expect(explanation).Not.ToContainTextAsync(" row ");
+            await page.GetByText("About this code", new() { Exact = true }).ClickAsync();
+            await Expect(page.Locator(".line-details")).ToContainTextAsync("Description the AI explanation used: CMS hcpcs");
             await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic cane, any material");
 
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
@@ -506,6 +510,13 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(codes).ToContainTextAsync("Added as line 2");
             await Expect(ask).ToContainTextAsync("Choose Reprice claim at the top to include what you added.");
             await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync("E0135");
+
+            // Asked again, a code already on the claim is not offered once more.
+            await ask.GetByLabel("Ask a question").FillAsync("Which code is the folding walker?");
+            web.Foundry.Wants("folding walker", onlyCode: true, "walker, folding").Picks("E0135");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(codes).ToContainTextAsync("Already on line 2");
+            await Expect(codes.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());

@@ -86,6 +86,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0078: Two yearly values load from the documents that set them](0078-yearly-values-from-documents.md) | Accepted | ADJ-06, PS-CLFS, ING-02, ING-11, ING-13, CI-11 |
 | [0079: Search by meaning prepares itself and shows its progress](0079-search-by-meaning-prepares-itself.md) | Accepted | AI-02, AI-10, ADM-06, SCL-13 |
 | [0080: What Ask about this price may look up](0080-what-the-ask-box-may-look-up.md) | Accepted | AI-01, AI-04, AI-07, RES-03, BULK-08 |
+| [0081: Plain-language explanations say what is done](0081-explanations-that-say-what-is-done.md) | Accepted | AI-14, EXP-09 |
 
 ## Related
 

@@ -52,13 +52,13 @@ public sealed record ExplainCodeResponse
 public sealed record ExplainOutcome(ExplainCodeResponse? Explanation, bool NoDescription, Unavailable? Problem);
 
 /// <summary>
-/// Explain in plain language (AI-14). Foundry rewrites the loaded description; the result never replaces it or becomes
-/// one (OBJ-06). Each explanation is kept per code, description, release and prompt version, so it is written once.
+/// Explain in plain language (AI-14, ADR 0081). Foundry says what the service is and usually for, from the loaded
+/// description and general medical knowledge; the result never replaces the description or becomes one (OBJ-06). Each explanation is kept per code, description, release and prompt version, so it is written once.
 /// </summary>
 public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gate, Foundry foundry, TimeProvider clock)
 {
     public const string Feature = "explain_code";
-    public const string PromptVersion = "explain-code-1";
+    public const string PromptVersion = "explain-code-2";
     public const string Label = "AI explanation";
 
     /// <summary>The longest explanation kept; a longer reply is not one.</summary>
@@ -66,9 +66,15 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     private const string Instructions =
         """
-        Rewrite one Medicare HCPCS code description in plain language for someone without billing training, in at most
-        three short sentences. Keep to what the description says: add no facts, prices, coverage, payment rules or advice.
-        Expand an abbreviation only when its meaning is certain; otherwise keep it as written. Never write a web address.
+        Explain one HCPCS code to someone who bills for it but was not there, in two or three short sentences of everyday
+        words. Say what is done or supplied, to which part of the body, and what it is usually for. Start from the
+        description, and use general medical knowledge for what its clipped words leave out; spelling out its
+        abbreviations is not enough.
+        Only when the description itself says how the code is counted, such as each, additional or a number of minutes, say
+        what one of it stands for, and that an additional one goes with another code. Otherwise say nothing about units.
+        When you are not certain what a word of the description means, name the word and say that it is unclear; never guess.
+        Use your own words: never recite an official description from memory. Say nothing about prices, payment, coverage,
+        modifiers or how to bill. Never write a web address.
         """;
 
     private static readonly AiSchema Schema = new("explanation", BinaryData.FromString(
@@ -161,7 +167,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         }
 
         var outcome = await gate.AskAsync(
-            new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, Instructions, [new AiPart("description", row.Text) { Document = true }])
+            new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, Instructions, [new AiPart("code", row.Code), new AiPart("description", row.Text) { Document = true }])
             {
                 LevelOne = CodeShape.IsLevelOne(row.Code),
                 Schema = Schema,
@@ -192,7 +198,10 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false), false, null);
     }
 
-    /// <summary>The reply's text when it is one Breaking B can show: no address, no amount of money, not too long.</summary>
+    /// <summary>
+    /// The reply's text when it is one Breaking B can show: no address, no amount of money, not too long. A sentence about
+    /// payment or coverage is left out: only Medicare's own data says that here.
+    /// </summary>
     internal static string? Checked(string reply)
     {
         string? text;
@@ -205,6 +214,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             return null;
         }
 
+        text = text is null ? null : string.Join(' ', Sentence().Split(text).Where(s => !Payment().IsMatch(s))).Trim();
         return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) && !Questions.MoneyWords().IsMatch(text) ? text : null;
     }
 
@@ -235,6 +245,12 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     [GeneratedRegex(@"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:gov|com|org|net|edu|io|us)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Address();
+
+    [GeneratedRegex(@"(?<=[.!?])\s+")]
+    private static partial Regex Sentence();
+
+    [GeneratedRegex(@"\b(?:medicare|medicaid|insur\w+|reimburs\w+|coverage|payments?|pays|paid|copay\w*|deductible)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Payment();
 
     private sealed record DescriptionRow(
         string Code, string Text, string Type, string Publisher, Guid? UploadId, Guid? ReleaseId, string ReleaseName, Guid? ArtifactId, string Member, int? Row, string? Dataset, string Field);

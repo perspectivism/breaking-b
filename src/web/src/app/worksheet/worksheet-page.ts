@@ -239,6 +239,8 @@ export class WorksheetPage {
   /** A paste or drop refused for length, by field ID (DSN-09). */
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly open = signal<ReadonlySet<string>>(new Set());
+  /** Where the description each AI explanation used came from, by code and date (AI-14, EXP-09). */
+  private readonly explanations = signal<ReadonlyMap<string, Schemas['SourceBody']>>(new Map());
   protected readonly located = signal<Located>({ kind: 'none' });
   protected readonly unlisted = computed(() => {
     const at = this.located();
@@ -1297,6 +1299,14 @@ export class WorksheetPage {
   protected item(line: LineDraft): Schemas['SearchItem'] | null {
     const item = this.store.item(line.code, line.dateOfService);
     return item && (item.descriptions?.length || item.description) ? item : null;
+  }
+
+  protected explained(line: LineDraft, code: string, source: Schemas['SourceBody']): void {
+    this.explanations.update((m) => new Map(m).set(`${code} ${line.dateOfService}`, source));
+  }
+
+  protected explainedFrom(line: LineDraft, code: string): Schemas['SourceBody'] | undefined {
+    return this.explanations().get(`${code} ${line.dateOfService}`);
   }
 
   protected toggle(id: string): void {

@@ -168,8 +168,11 @@ const noticeable = 500;
                     <span>
                       <strong>{{ item.code }}</strong> {{ item.description }}
                     </span>
-                    @if (added().get(item.code); as line) {
-                      <app-status kind="good">Added as line {{ line }}</app-status>
+                    @if (lineOf().get(item.code); as line) {
+                      <app-status kind="good"
+                        >{{ added().has(item.code) ? 'Added as' : 'Already on' }} line
+                        {{ line }}</app-status
+                      >
                     } @else {
                       <button
                         type="button"
@@ -296,11 +299,16 @@ export class AskBox {
     Schemas['PriceRequestBody'],
     Schemas['AnswerResponse'] | null
   >({ source: this.request, computation: () => null });
-  /** The codes added from this answer, with the line each became. */
-  protected readonly added = linkedSignal<
-    Schemas['AnswerResponse'] | null,
-    ReadonlyMap<string, number>
-  >({ source: this.answer, computation: () => new Map() });
+  /** The codes added from this answer. */
+  protected readonly added = linkedSignal<Schemas['AnswerResponse'] | null, ReadonlySet<string>>({
+    source: this.answer,
+    computation: () => new Set(),
+  });
+  /** The claim's codes, with the last line of each: one already there is not offered again. */
+  protected readonly lineOf = computed(
+    () =>
+      new Map(this.worksheet.worksheet().lines.map((l, i) => [l.code.trim().toUpperCase(), i + 1])),
+  );
   /** The sources listed: the codes have a list of their own. */
   protected readonly sources = computed(() =>
     (this.answer()?.citations ?? []).filter((c) => c.kind !== 'code'),
@@ -392,8 +400,7 @@ export class AskBox {
 
   protected add(item: Schemas['SearchItem']): void {
     this.worksheet.addFromSearch(item);
-    const lines = this.worksheet.worksheet().lines.map((l) => l.code.trim().toUpperCase());
-    this.added.update((a) => new Map(a).set(item.code, lines.lastIndexOf(item.code) + 1));
+    this.added.update((a) => new Set(a).add(item.code));
   }
 
   /** The sources a sentence cites, without its codes. */

@@ -616,7 +616,11 @@
                 <div>
                   @if (item(line); as item) {
                     @if (account.aiOn()) {
-                      <app-explain [code]="item.code" [date]="line.dateOfService || null" />
+                      <app-explain
+                        [code]="item.code"
+                        [date]="line.dateOfService || null"
+                        (explained)="explained(line, item.code, $event)"
+                      />
                     }
                   }
                   <!-- What the line needs and what needs attention stay in view; coverage and coding edits fold away. -->
@@ -683,6 +687,12 @@
                             Description from
                             <span class="source">{{ descriptionSource(shown) }}</span>
                           </p>
+                          @if (explainedFrom(line, item.code); as source) {
+                            <p class="hint">
+                              Description the AI explanation used:
+                              <span class="source">{{ sourceText(source) }}</span>
+                            </p>
+                          }
                         }
                         @if (preference.others(item); as others) {
                           @if (others.length > 0) {
