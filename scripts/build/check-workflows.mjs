@@ -256,6 +256,46 @@ export function checkReleaseGate(ciText, releaseText, gateText, readWorkflow) {
 }
 
 /**
+ * Findings for how CI divides `make check` (CI-01): the parts of ci.yml together run each of its targets once, with
+ * `make test` as testrest and every share of testbrowser; and the job that gives their one result always runs and
+ * fails unless all passed.
+ */
+export function checkParts(ciText, makefileText) {
+  const findings = [];
+  const jobs = load(ciText).jobs ?? {};
+  const targets = /^check: ([a-z ]+?) *##/m.exec(makefileText)?.[1].split(" ") ?? [];
+  const ran = [];
+  const shares = [];
+  for (const part of jobs.part?.strategy?.matrix?.include ?? []) {
+    const share = /^make testbrowser SHARE=(\d+\/\d+)$/.exec(part.run)?.[1];
+    if (share) shares.push(share);
+    else ran.push(...part.run.replace(/^make /, "").split(" "));
+  }
+  const wanted = targets
+    .filter((t) => t !== "build")
+    .map((t) => (t === "test" ? "testrest" : t))
+    .sort();
+  if (targets.length === 0 || ran.sort().join(" ") !== wanted.join(" "))
+    findings.push(
+      `ci.yml: the parts run "${ran.join(" ")}", make check needs "${wanted.join(" ")}"`,
+    );
+  const every = shares.map((_, i) => `${i + 1}/${shares.length}`);
+  if (shares.length === 0 || shares.sort().join(" ") !== every.sort().join(" "))
+    findings.push(
+      `ci.yml: the shares of the browser tests are "${shares.join(" ")}", not all of them`,
+    );
+  const result = jobs.build;
+  if (
+    result?.needs !== "part" ||
+    result.if !== "always()" ||
+    result.steps?.[0]?.env?.RESULT !== "${{ needs.part.result }}" ||
+    !/^\[ "\$RESULT" = success \]$/m.test(result.steps[0].run)
+  )
+    findings.push("ci.yml: the job build must always run and fail unless every part passed");
+  return findings;
+}
+
+/**
  * Findings for the order a release is published in (SEC-13): the publish job makes the draft public in its last
  * step, since an immutable release takes no file after that.
  */
@@ -343,6 +383,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       readFileSync(join(dir, "release.yml"), "utf8"),
       readFileSync(join(root, "scripts/build/wait-for-host-test.sh"), "utf8"),
       (name) => readFileSync(join(dir, name), "utf8"),
+    ),
+  );
+  findings.push(
+    ...checkParts(
+      readFileSync(join(dir, "ci.yml"), "utf8"),
+      readFileSync(join(root, "Makefile"), "utf8"),
     ),
   );
   for (const finding of findings) console.error(finding);

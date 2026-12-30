@@ -339,3 +339,23 @@ test("each publishing job passes the gate all it needs and outlasts CI (CI-10)",
   ])
     assert.equal(checkReleaseGate(ci, release, gate, () => `on:\n  ${on}\n`).length, 3, on);
 });
+
+test("CI's parts together run all of make check, and one job gives their result (CI-01)", async () => {
+  const { checkParts } = await import("./check-workflows.mjs");
+  const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+  const ci = read(".github/workflows/ci.yml");
+  const make = read("Makefile");
+  assert.deepEqual(checkParts(ci, make), []);
+  for (const [from, to, why] of [
+    ["make budgets", "make testrest", /the parts run/],
+    ["make lint licenses infra", "make lint infra", /the parts run/],
+    ["SHARE=3/3", "SHARE=2/3", /not all of them/],
+    ["SHARE=3/3", "SHARE=3/4", /not all of them/],
+    ["if: always()", "if: success()", /must always run/],
+    ['"$RESULT" = success', '"$RESULT" != failure', /must always run/],
+  ]) {
+    assert.ok(ci.includes(from), from);
+    assert.match(checkParts(ci.replace(from, to), make).join("\n"), why);
+  }
+  assert.match(checkParts(ci, make.replace("check: build", "check: build docs")).join(), /docs/);
+});

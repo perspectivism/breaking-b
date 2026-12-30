@@ -1,8 +1,14 @@
 # The commands CI runs, for local use. Run from the repository root.
 .DEFAULT_GOAL := help
-.PHONY: budgets build check docs format help infra licensed licenses lint screenshots setup test
+.PHONY: budgets build check docs format help infra licensed licenses lint screenshots setup test testbrowser testrest testscripts
 
 PRETTIER := src/web/node_modules/.bin/prettier
+
+# Every built .NET test project but the browser tests, for testrest.
+OTHER_TESTS := $(filter-out tests/BreakingB.Web.Tests,$(wildcard tests/BreakingB.*.Tests))
+OTHER_TEST_FILES := $(foreach project,$(OTHER_TESTS),$(project)/bin/Debug/net10.0/$(notdir $(project)).dll)
+empty :=
+space := $(empty) $(empty)
 
 help: ## List the targets
 	@if [ -t 1 ] && [ -z "$$NO_COLOR" ] && [ "$${TERM:-dumb}" != dumb ]; then key=$$(printf '\033[1;36m') off=$$(printf '\033[0m'); fi; \
@@ -18,6 +24,17 @@ build: ## Build everything, warnings as errors
 
 test: ## Run every test
 	scripts/dev/with-test-db.sh dotnet test
+	$(MAKE) testscripts
+
+testbrowser: ## Run one share of the browser tests, as CI does (after build): SHARE=1/3
+	scripts/build/test-browser.sh $(SHARE)
+
+testrest: ## Run every test but the browser tests (after build)
+	ls $(OTHER_TEST_FILES)
+	scripts/dev/with-test-db.sh dotnet test --no-build --test-modules "$(subst $(space),;,$(strip $(OTHER_TEST_FILES)))"
+	$(MAKE) testscripts
+
+testscripts: ## Run the web app's unit tests and the script tests
 	npm --prefix src/web test
 	node --test "scripts/build/*.test.mjs"
 	scripts/test-ai-setup.sh

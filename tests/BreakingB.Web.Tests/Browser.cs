@@ -18,6 +18,10 @@ public class WebApp : ApiFactory
     private IPlaywright? _playwright;
     private IBrowser? _browser;
 
+    // The windows the test now running has open, and that test.
+    private readonly List<IBrowserContext> _open = [];
+    private string? _openedBy;
+
     public WebApp() => UseKestrel(0);
 
     // The test projects run at once and share the machine, so an answer may take longer than Playwright's five seconds.
@@ -62,7 +66,8 @@ public class WebApp : ApiFactory
     /// <summary>
     /// A new page, as a person at a width, in a color scheme, recording any Content Security Policy violation. With
     /// an identity, development sign-in signs it in as that account, with the roles given; with touch, it taps as a
-    /// phone does.
+    /// phone does. The windows of the class's earlier tests are closed first: each keeps its memory and goes on asking
+    /// the server for as long as it is open, and hundreds of them slowed CI's machine until it stopped.
     /// </summary>
     public async Task<IPage> OpenAsync(
         int width = 1280,
@@ -84,6 +89,19 @@ public class WebApp : ApiFactory
             headers[Identity.DevelopmentSignIn.RolesHeader] = roles;
         }
 
+        // The tests of a class run one after another, so what another test opened is no longer used.
+        var test = TestContext.Current.Test?.UniqueID;
+        if (test != _openedBy)
+        {
+            foreach (var earlier in _open)
+            {
+                await earlier.CloseAsync();
+            }
+
+            _open.Clear();
+            _openedBy = test;
+        }
+
         var context = await _browser!.NewContextAsync(new()
         {
             BaseURL = Address.ToString(),
@@ -94,6 +112,7 @@ public class WebApp : ApiFactory
             DeviceScaleFactor = scale,
             ExtraHTTPHeaders = headers.Count == 0 ? null : headers,
         });
+        _open.Add(context);
         await context.AddInitScriptAsync("""
             window.__violations = [];
             document.addEventListener('securitypolicyviolation', e => window.__violations.push(e.violatedDirective + ' ' + e.blockedURI));

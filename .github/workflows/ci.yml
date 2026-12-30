@@ -24,10 +24,32 @@ defaults:
     shell: bash
 
 jobs:
-  build:
-    name: Build, test and lint
+  # The parts of make check, each on a machine of its own, so the wait is for
+  # the slowest part and not for their sum. One that fails stops no other.
+  # check-workflows.mjs fails if a part of make check, or a share of the
+  # browser tests, is missing.
+  part:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Browser tests (1 of 3)
+            run: make testbrowser SHARE=1/3
+          - name: Browser tests (2 of 3)
+            run: make testbrowser SHARE=2/3
+          - name: Browser tests (3 of 3)
+            run: make testbrowser SHARE=3/3
+          - name: All other tests
+            run: make testrest
+          # Alone, so nothing else uses the CPU it measures.
+          - name: Performance budgets
+            run: make budgets
+          - name: Lint, licenses and templates
+            run: make lint licenses infra
+            tools: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -59,30 +81,36 @@ jobs:
       - name: Build
         run: make build
 
-      - name: Test
-        run: make test
-
-      # Shared runners differ in speed, so a missed page time warns here and
-      # fails only in make check on the maintainer's machine (DSN-04).
-      - name: Performance budgets
-        env:
-          BREAKINGB_PAGE_SPEED: warn
-        run: make budgets
-
-      - name: Lint, formatting and generated docs
-        run: make lint
-
-      - name: Dependency licenses
-        run: make licenses
-
       - name: Install yq, helm and Bicep (shared pins)
+        if: matrix.tools
         run: |
           INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh yq helm
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
           az bicep install --version v0.49.2
 
-      - name: Helm chart, Flux and Azure templates
-        run: make infra
+      # Shared runners differ in speed, so a missed page time warns here and
+      # fails only in make check on the maintainer's machine (DSN-04).
+      - name: ${{ matrix.name }}
+        env:
+          BREAKINGB_PAGE_SPEED: warn
+        run: ${{ matrix.run }}
+
+  # One result for all the parts, under one name that a branch rule can
+  # require. It always runs, since GitHub counts a skipped job as passed.
+  build:
+    name: Build, test and lint
+    needs: part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          echo "The parts ended: $RESULT"
+          [ "$RESULT" = success ]
 
   host-test:
     name: Host test (Compose and kind)
