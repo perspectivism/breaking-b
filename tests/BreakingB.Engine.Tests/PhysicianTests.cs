@@ -1332,6 +1332,34 @@ public sealed class PhysicianTests
         Assert.Empty(Modifiers(BothSidesPriced));
     }
 
+    // NCCI Policy Manual, 2027, chapter I, section V: with bilateral indicator 1 "a bilateral surgical procedure must be reported with
+    // '1' unit of service and modifier" for both sides. RT and LT lines are 2 units, which a limit of 1 a day denies.
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void Both_sides_are_advised_the_way_a_unit_limit_lets_them_be_paid()
+    {
+        var engine = new PricingEngine([new PhysicianSystem()]);
+        (string Reason, string Choices) Advice(Snapshot data)
+        {
+            var need = Assert.Single(engine.Inputs(Line("1", Surgery), data).Inputs, n => n.Input == "modifiers");
+            return (need.Reason, string.Join(' ', need.Choices));
+        }
+
+        var confirmed = World with { PaymentModifiers = Confirmed };
+        Assert.Equal(($"If it was done on both sides, enter one line of 1 unit with modifier {Bilaterally}. Medicare pays 150 percent of the amount for the two.", $"{Bilaterally} LT RT"), Advice(confirmed));
+        Assert.Equal(("If it was done on both sides, enter one line with RT and one with LT. Medicare pays 150 percent of the amount for the two.", "LT RT"), Advice(World));
+
+        var limits = new UnitLimits(new Dictionary<string, UnitLimit> { [Surgery] = new(1, 2, "Synthetic", Row("edit_mue", 1)) }.ToFrozenDictionary(), false);
+        var limited = World with { PractitionerUnitLimits = Dataset("ncci-mue-practitioner", Release(limits)) };
+        Assert.DoesNotContain("RT", Advice(limited).Reason, StringComparison.Ordinal);
+
+        // What the advice says is paid, and what it warns about is denied.
+        var both = limited with { PaymentModifiers = Confirmed };
+        Assert.Equal(["405.00"], Allowed(Price(Request(Surgical(Surgery, "1", Bilaterally)), both).Requested!));
+        Assert.Equal(["0.00", "0.00"], Allowed(Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT")), both).Requested!));
+    }
+
     [Fact]
     [Trait("Req", "PS-04")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]

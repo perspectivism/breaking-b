@@ -181,6 +181,7 @@ Which services reduce each other, and which one is paid in full:
 - Surgeries rank by their fee schedule amounts, before the shares of split care and of co-surgeons, which are taken of the reduced amount (S2, 40.6.C.10, 40.4 and 40.8.C).
 - Surgeries of equal amounts rank by billed charge (S2, 40.6.C).
 - A bilateral procedure with bilateral indicator 1 pays 150 percent, rounded once, and is ranked as one amount (S2, 40.6.C and 40.7). Billed as RT and LT lines, the right side is paid the rounded half and the left the rest.
+- CMS wants surgery on both sides as one line of 1 unit with the bilateral modifier; a diagnostic procedure may also be an RT and an LT line ([NCCI Policy Manual, 2027, chapter I](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf), section V; S2, 40.7.B). RT and LT lines are 2 units, so where the code's [unit limit](coding-edits.md#how-breaking-b-applies-them) is 1 a day, both are denied. The worksheet therefore advises the one line, naming the modifier once an Admin has confirmed it.
 - Each adjusted amount rounds to the nearest cent (S2, 40.4.B, 40.6.C.17 and 40.7), so a chain of adjustments rounds at each step: the assistant share, then the practitioner share, then the nonparticipating share each round in turn. CMS states no other order of rounding for these chains.
 
 ## Surgical assistants and co-surgeons

@@ -603,7 +603,22 @@ public sealed class PhysicianSystem : PaymentSystem
             // Under 0 and 2 the amount is the same for one side or both, so a side changes nothing.
             if (rate.Bilateral is "1" or "3")
             {
-                yield return new InputNeed("modifiers", false, rate.Bilateral == "1" ? "If it was done on both sides, enter one line with RT and one with LT. Medicare pays 150 percent of the amount for the two." : "If it was done on both sides, enter one line with RT and one with LT. Medicare pays each side in full.", [Left, Right])
+                var pays = rate.Bilateral == "1" ? "Medicare pays 150 percent of the amount for the two." : "Medicare pays each side in full.";
+                // Surgery on both sides is one line of 1 unit with the bilateral modifier, and a diagnostic procedure may be
+                // (NCCI Policy Manual, 2027, chapter I, section V; Claims Processing Manual, chapter 12, 40.7.B). An RT and an LT
+                // line are 2 units, which a limit of one a day denies, both of them.
+                var both = line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.Bilateral, out var confirmed) ? confirmed.Order(StringComparer.Ordinal).FirstOrDefault() : null;
+                var one = line.Data.PractitionerUnitLimits.On(line.Day)?.Data.Find(line.Line.Code) is { PerDay: true, Units: < 2 };
+                yield return new InputNeed(
+                    "modifiers",
+                    false,
+                    (both, one) switch
+                    {
+                        ({ } modifier, _) => $"If it was done on both sides, enter one line of 1 unit with modifier {modifier}. {pays}",
+                        (null, true) => $"If it was done on both sides, Medicare takes one line of 1 unit with the modifier for both sides. {pays}",
+                        _ => $"If it was done on both sides, enter one line with RT and one with LT. {pays}",
+                    },
+                    both is null ? [Left, Right] : [both, Left, Right])
                 {
                     Rule = BilateralRule,
                     Indicator = new TraceFact("Bilateral indicator", rate.Bilateral, Source(line, release, rate.Row, "bilateral")),
