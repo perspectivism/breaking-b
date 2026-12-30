@@ -48,6 +48,17 @@ const amountless = (claim: Claim) =>
 /** How much of a narrow window's height the panel may take along its bottom. */
 const mostOfTheWindow = 0.6;
 
+/** How many things to do the panel names; the rest are counted. */
+const mostNamed = 3;
+
+/** The first things to do, and how many more there are. */
+const named = (todo: readonly string[]): readonly string[] => {
+  const more = todo.length - mostNamed;
+  return more > 0 ? [...todo.slice(0, mostNamed), `And ${String(more)} more.`] : todo;
+};
+
+export const todoText = (todo: readonly string[]): string => named(todo).join(' ');
+
 /**
  * The claim at a glance and its one main button (WS-07, WS-09): the claim's estimated total once priced, and who pays it,
  * or how far the lines are before that; what is happening; and what to do when there is nothing to price. Beside the
@@ -160,7 +171,16 @@ const mostOfTheWindow = 0.6;
         }
         @if (!claim() && apart().length === 0 && totals().length === 0) {
           <p class="heading">{{ heading() }}</p>
-          <p class="caption progress">{{ progress() }}</p>
+          <!-- What is missing, by name; marked once Price claim was pressed without it. -->
+          @if (missing().length > 0) {
+            <ul class="caption progress todo" [class.asked]="listed()">
+              @for (item of missing(); track $index) {
+                <li>{{ item }}</li>
+              }
+            </ul>
+          } @else {
+            <p class="caption progress">{{ progress() }}</p>
+          }
         }
       </div>
       <div class="go">
@@ -201,7 +221,7 @@ const mostOfTheWindow = 0.6;
       </p>
       <div role="alert">
         @if (notice() || store.failure()) {
-          <p class="notice enter">{{ notice() || store.failure() }}</p>
+          <p class="notice enter" [class.listed]="listed()">{{ notice() || store.failure() }}</p>
         }
       </div>
     </aside>
@@ -235,10 +255,8 @@ export class PricePanel {
   private readonly watch = inject(DataWatch);
   /** Why Price did nothing, and what to do. */
   readonly notice = input('');
-  /** Whether all that is wrong on the lines is in a field being typed in. */
-  readonly typing = input(false);
-  /** The lines that say what they need before they have a rate. */
-  readonly wanting = input<ReadonlySet<string>>(new Set());
+  /** What to enter, correct or choose before the claim can be priced, or priced whole. */
+  readonly todo = input<readonly string[]>([]);
   readonly price = output();
   readonly canceled = output();
 
@@ -427,19 +445,38 @@ export class PricePanel {
             : null;
   });
 
+  /** What the panel names in place of an amount: nothing once priced, or while Medicare's files hold the claim back. */
+  protected readonly missing = computed(() =>
+    this.store.priced() || this.waiting() ? [] : named(this.todo()),
+  );
+
+  /** Whether what Price claim could not do is said by the list, so it is not said twice (a narrow window has no list). */
+  protected readonly listed = computed(
+    () => this.missing().length > 0 && this.notice() === todoText(this.todo()),
+  );
+
   protected readonly heading = computed(() => {
-    const lines = this.store.worksheet().lines.length;
     if (this.store.priced()) {
       return this.earlier()
         ? 'Estimate with earlier rates'
         : (this.final()?.heading ?? 'No estimate yet');
     }
-    return lines === 0 ? 'Nothing to price yet' : lines === 1 ? '1 line' : `${String(lines)} lines`;
+    if (this.store.worksheet().lines.length === 0) {
+      return 'Nothing to price yet';
+    }
+    if (this.waiting()) {
+      return 'Medicare’s prices are loading';
+    }
+    // Without a modifier, say, a claim is priced as far as it can be; without a ZIP code it is not.
+    return this.missing().length === 0
+      ? 'Ready to price'
+      : this.store.problems().length > 0
+        ? 'Not ready to price'
+        : 'Almost ready to price';
   });
 
   protected readonly progress = computed(() => {
-    const lines = this.store.worksheet().lines.length;
-    if (lines === 0) {
+    if (this.store.worksheet().lines.length === 0) {
       return 'Add a code to see its Medicare rate.';
     }
     if (this.store.priced()) {
@@ -450,22 +487,6 @@ export class PricePanel {
     if (this.waiting()) {
       return 'Some of Medicare’s files for this claim are still loading. A price without them could be wrong, so you can choose Price claim once they are ready.';
     }
-    // Something wrong about the whole claim holds back rates, whichever lines still show the one from before.
-    const problems = this.store.problems();
-    const rates = [...this.rates.rates()];
-    if (
-      problems.some((p) => p.line === null) ||
-      (problems.length > 0 && !this.typing() && rates.length === lines)
-    ) {
-      return 'Something above needs an answer or a correction: Price claim shows where.';
-    }
-    // One that stands while a change is typed or priced counts, so the words here do not come and go.
-    const rated = rates.filter(
-      ([key, r]) =>
-        !this.wanting().has(key) && (r.kind === 'rates' || (r.kind === 'loading' && r.before)),
-    ).length;
-    return rated === lines
-      ? 'Ready. See what Medicare pays and what the patient pays.'
-      : `${String(rated)} of ${String(lines)} with a Medicare rate so far.`;
+    return 'See what Medicare pays and what the patient pays.';
   });
 }

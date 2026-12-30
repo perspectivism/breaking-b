@@ -796,7 +796,7 @@ flowchart TD
   c -->|yes| l[Add line]
   c -->|no| w[Offer paid lookup, if enabled]
   l --> z{ZIP known?}
-  z -->|not found| g[State and county, or a confirmed nearby ZIP]
+  z -->|not found| g[Ask to make sure the ZIP code is correct]
   z -->|yes| n[Ask only what the code needs]
   g --> n
   n --> p[Price]

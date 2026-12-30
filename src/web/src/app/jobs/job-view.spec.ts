@@ -285,8 +285,7 @@ describe('job view', () => {
       lines: [{ line: 1, fields: cane, flag: null, original: null, restriction: null }],
     } satisfies Schemas['JobClaimBody'];
     const worksheet = claimWorksheet(claim);
-    expect(worksheet.state).toBe('ZZ');
-    expect(worksheet.uploadMarked).toEqual(['state']);
+    expect(worksheet.uploadMarked).toEqual([]);
     expect(worksheet.lines).toHaveLength(1);
     const first = worksheet.lines[0];
     expect(first.code).toBe('E0100');

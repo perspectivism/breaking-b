@@ -200,6 +200,32 @@ p {
   font-weight: 600;
 }
 
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  // The color reaches past the words without taking room, so nothing below moves.
+  &.asked {
+    background: var(--color-panel-notice);
+    box-shadow: 0 0 0 var(--space-2) var(--color-panel-notice);
+    color: var(--color-on-panel-notice);
+    font-weight: 600;
+  }
+}
+
+// Said by the list above the button; still spoken.
+@media (width >= 66rem) {
+  .notice.listed {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+}
+
 // Along the bottom of a narrow window: the amount and the button in one row, what is happening under them.
 @media (width < 66rem) {
   .panel {

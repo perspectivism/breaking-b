@@ -158,7 +158,6 @@ export class WorksheetStore {
     accepted: readonly Accepted[];
     changedAmounts: ReadonlySet<string>;
     decided: ReadonlySet<'setting' | 'qpStatus'>;
-    national: boolean;
   } | null = null;
   /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
   readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
@@ -189,8 +188,6 @@ export class WorksheetStore {
   });
   /** Whether a press on an answer has to wait: another answer does not, and takes the place of the one being priced. */
   readonly holdsAnswers = computed(() => this.inFlight() && !this.answering());
-  /** The person chose national rates for want of a ZIP code (WS-01). Page memory only, until the next claim. */
-  readonly national = signal(false);
   /** Typed identifiers CMS's list does not have, as the search boxes report them (PS-06, WS-01). */
   readonly unknownPlaces = signal<Readonly<Partial<Record<'cbsa' | 'ccn', string>>>>({});
   /** The place box, in use, that holds one. */
@@ -212,13 +209,7 @@ export class WorksheetStore {
       (ws.setting === 'outpatientHospital' &&
         matches(inputShapes.ccn, normalize(inputShapes.ccn, ws.ccn))) ||
       (hasArea(ws.setting) && matches(inputShapes.cbsa, ws.cbsa));
-    return (
-      !placed &&
-      !this.national() &&
-      ws.zip.trim() === '' &&
-      ws.state.trim() === '' &&
-      ws.lines.some((l) => l.zip.trim() === '')
-    );
+    return !placed && ws.zip.trim() === '' && ws.lines.some((l) => l.zip.trim() === '');
   });
   readonly problems = computed((): readonly FieldProblem[] => [
     ...(this.wantsZip()
@@ -226,8 +217,7 @@ export class WorksheetStore {
           {
             field: 'zip' as const,
             line: null,
-            message:
-              'Enter the ZIP code where the service is given or, for equipment, where the patient lives.',
+            message: 'Enter the ZIP code.',
           },
         ]
       : []),
@@ -534,8 +524,8 @@ export class WorksheetStore {
 
   /**
    * Empties the worksheet and deletes the draft, keeping where services are given, which is the same for an office's next
-   * claim; the lines, the deductible and the rest are the patient's, and national rates are chosen again. Undo brings back the
-   * worksheet and its estimate until a line is added; a second press keeps what Undo brings back.
+   * claim; the lines, the deductible and the rest are the patient's. Undo brings back the worksheet and its estimate until a
+   * line is added; a second press keeps what Undo brings back.
    */
   clear(): void {
     if (!this.clearable()) {
@@ -548,7 +538,6 @@ export class WorksheetStore {
       accepted: this.accepted(),
       decided: this.decided(),
       changedAmounts: this.changedAmounts(),
-      national: this.national(),
     };
     this.reset(nextClaim(this.worksheet()));
     this.drafts.clear();
@@ -563,7 +552,7 @@ export class WorksheetStore {
   /** Whether New claim has anything to clear: a line, an estimate, or a setting that belongs to the last patient. */
   clearable(): boolean {
     const now = this.worksheet();
-    return now.lines.length > 0 || !!this.priced() || this.national() || !same(now, nextClaim(now));
+    return now.lines.length > 0 || !!this.priced() || !same(now, nextClaim(now));
   }
 
   /** Brings back the worksheet as it was before Clear worksheet. */
@@ -578,7 +567,6 @@ export class WorksheetStore {
     this.accepted.set(before.accepted);
     this.decided.set(before.decided);
     this.changedAmounts.set(before.changedAmounts);
-    this.national.set(before.national);
   }
 
   /**
@@ -762,7 +750,6 @@ export class WorksheetStore {
     this.priced.set(null);
     this.accepted.set([]);
     this.decided.set(new Set());
-    this.national.set(false);
     this.changedAmounts.set(new Set());
     this.failure.set(null);
     this.answerFailure.set(null);

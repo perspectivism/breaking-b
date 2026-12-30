@@ -138,7 +138,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Available pricing dates | `availablePricingDates` | `availablePricingDates` |
 | Estimate unavailable | `422`, `reason` | `unpriced`, `reason` |
 | ZIP code | `location.zip` | `location.zip` |
-| Price by state instead | `location.state` | `location.state` |
+| None: the worksheet asks for the ZIP code | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |
 | Other descriptions | `descriptions` | `descriptions` |
 | CMS coverage indicator, Not covered | `coverage`, `coverage.notCovered` | `coverage`, `coverage.notCovered` |

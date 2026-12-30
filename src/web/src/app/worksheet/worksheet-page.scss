@@ -204,31 +204,6 @@ h2 {
   width: 100%;
 }
 
-// The state, for a ZIP code CMS does not list: on one line, inside the room .zip-where keeps.
-.field .state {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin-top: var(--space-1);
-
-  label {
-    margin: 0;
-    font-size: var(--font-size-small);
-  }
-
-  // Under the label's words, in the box's height.
-  .marker {
-    top: 100%;
-    right: auto;
-    left: 0;
-  }
-
-  input {
-    flex: none;
-    width: 3.5rem;
-  }
-}
-
 .clinician {
   display: grid;
   gap: var(--space-3) var(--space-5);

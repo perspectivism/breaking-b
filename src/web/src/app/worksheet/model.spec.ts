@@ -88,7 +88,7 @@ describe('A web rate chosen with Use this rate [ENG-13]', () => {
 
   it("stops being used when the worksheet's place changes for a line that uses it", () => {
     const own = { ...chosen, key: 'own', zip: '1' };
-    const lines = setPlace(sheet(chosen, own), { state: 'XX' }).lines;
+    const lines = setPlace(sheet(chosen, own), '00501').lines;
     expect(lines.map((l) => l.rateFinding)).toEqual(['', chosen.rateFinding]);
   });
 });
@@ -149,7 +149,7 @@ describe('Validation (DSN-09)', () => {
 
   it('keeps a ZIP code with a leading zero', () => {
     const ws = { ...sheet(newLine({ code: 'E0100' })), zip: '00501' };
-    expect(request(ws).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
+    expect(request(ws).body.lines?.[0].location).toEqual({ zip: '00501' });
   });
 });
 
@@ -202,11 +202,11 @@ describe('The request', () => {
     expect(problems({ ...sheet(cane), mipsPercent: '-2.25' })).toEqual([]);
   });
 
-  it('prices by the state chosen for a ZIP code CMS does not list, never by that ZIP code (GEO-04)', () => {
-    const ws = { ...sheet(cane), zip: '99999', state: 'xx' };
-    expect(request(ws).body.lines?.[0].location).toEqual({ zip: undefined, state: 'XX' });
+  it("prices a line by its own ZIP code before the claim's (GEO-04)", () => {
+    const ws = { ...sheet(cane), zip: '99999' };
+    expect(request(ws).body.lines?.[0].location).toEqual({ zip: '99999' });
     const own = { ...ws, lines: [{ ...cane, zip: '00501' }] };
-    expect(request(own).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
+    expect(request(own).body.lines?.[0].location).toEqual({ zip: '00501' });
   });
 
   it('sends the setting, and the ASC area only for an ambulatory surgical center [WS-03] [PS-04]', () => {

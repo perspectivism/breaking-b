@@ -477,7 +477,6 @@ export function claimWorksheet(
       uploadMarked: marked,
     });
   });
-  const state = claim.lines.find((l) => !l.fields.zip && l.fields.state)?.fields.state ?? '';
   // An 837I claim is the hospital's (EDI-02): its setting, and the CCN matched from its billing provider's NPI.
   const setting = shared(claim, (l) => l.fields.setting);
   const ccn = ccnOf(claim);
@@ -487,14 +486,12 @@ export function claimWorksheet(
   return {
     ...emptyWorksheet,
     lines,
-    state,
     setting,
     ccn,
     providerType,
     // Chosen for the job, not read from the upload, so it is not marked.
     qpStatus: qpStatus ?? '',
     uploadMarked: [
-      ...(state === '' ? [] : (['state'] as const)),
       ...(setting === '' ? [] : (['setting'] as const)),
       ...(ccn === '' ? [] : (['ccn'] as const)),
       ...(providerType === '' ? [] : (['providerType'] as const)),

@@ -21,7 +21,6 @@ export type LineField =
 /** The worksheet's own fields, which apply to every line. */
 export type WorksheetField =
   | 'zip'
-  | 'state'
   | 'setting'
   | 'cbsa'
   | 'ccn'
@@ -79,8 +78,6 @@ export interface LineDraft {
 export interface Worksheet {
   readonly lines: readonly LineDraft[];
   readonly zip: string;
-  /** A state chosen when the ZIP code is not in the CMS file (GEO-04); used instead of the ZIP code. */
-  readonly state: string;
   /**
    * facility, nonFacility, asc or outpatientHospital (WS-03, PS-04, PS-06); empty when not known, which shows facility
    * and non-facility.
@@ -109,7 +106,6 @@ export interface Worksheet {
 export const emptyWorksheet: Worksheet = {
   lines: [],
   zip: '',
-  state: '',
   setting: '',
   cbsa: '',
   ccn: '',
@@ -123,14 +119,13 @@ export const emptyWorksheet: Worksheet = {
 
 /** A new claim at the same office: where services are given stays, unless it came with an upload; all else is empty. */
 export function nextClaim(ws: Worksheet): Worksheet {
-  const kept = (field: 'cbsa' | 'ccn' | 'setting' | 'state' | 'zip') =>
+  const kept = (field: 'cbsa' | 'ccn' | 'setting' | 'zip') =>
     ws.uploadMarked.includes(field) ? emptyWorksheet[field] : ws[field];
   return {
     ...emptyWorksheet,
     cbsa: kept('cbsa'),
     ccn: kept('ccn'),
     setting: kept('setting'),
-    state: kept('state'),
     zip: kept('zip'),
   };
 }
@@ -204,19 +199,16 @@ export function setLine(ws: Worksheet, key: string, change: Partial<LineDraft>):
 }
 
 /**
- * Sets the worksheet's ZIP code or state. A web rate chosen on a line that uses the worksheet's place was looked up for
+ * Sets the worksheet's ZIP code. A web rate chosen on a line that uses the worksheet's place was looked up for
  * the old one, so it stops being used (ENG-13).
  */
-export function setPlace(
-  ws: Worksheet,
-  change: { readonly zip?: string; readonly state?: string },
-): Worksheet {
-  const next = { ...ws, ...change };
-  if (next.zip === ws.zip && next.state === ws.state) {
+export function setPlace(ws: Worksheet, zip: string): Worksheet {
+  if (zip === ws.zip) {
     return ws;
   }
   return {
-    ...next,
+    ...ws,
+    zip,
     lines: ws.lines.map((l) =>
       l.zip === '' && l.rateFinding !== '' ? { ...l, rateFinding: '' } : l,
     ),
@@ -339,7 +331,7 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
     }
   }
   const worksheet = new Set<WorksheetField>(
-    (['zip', 'state', 'setting', 'cbsa', 'ccn', 'deductible', ...clinicianFields] as const).filter(
+    (['zip', 'setting', 'cbsa', 'ccn', 'deductible', ...clinicianFields] as const).filter(
       (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
     ),
   );
@@ -435,9 +427,6 @@ export function problems(ws: Worksheet): FieldProblem[] {
   if (ws.zip.trim() !== '' && !matches(inputShapes.zip, ws.zip)) {
     add(null, 'zip', inputShapes.zip.message);
   }
-  if (ws.state.trim() !== '' && !matches(inputShapes.state, ws.state)) {
-    add(null, 'state', inputShapes.state.message);
-  }
   for (const [year, deductible] of Object.entries(ws.deductible)) {
     if (
       deductible.status === 'partlyMet' &&
@@ -492,9 +481,8 @@ export function request(ws: Worksheet): Priceable {
   // Numbers go as typed text, which the API reads exactly.
   const optional = (text: string) => (text.trim() === '' ? undefined : text.trim());
   const lines = ws.lines.map((l, i): Schemas['LineBody'] => {
-    // The line's own ZIP code first; then a state chosen for a ZIP code CMS does not list (GEO-04); then the worksheet's.
-    const state = optional(l.zip) ? undefined : optional(normalize(inputShapes.state, ws.state));
-    const zip = optional(l.zip) ?? (state ? undefined : optional(ws.zip));
+    // The line's own ZIP code first; then the worksheet's.
+    const zip = optional(l.zip) ?? optional(ws.zip);
     // The area and the hospital go only with the setting they belong to.
     const cbsa = hasArea(ws.setting) ? optional(ws.cbsa) : undefined;
     const ccn =
@@ -507,7 +495,7 @@ export function request(ws: Worksheet): Priceable {
       modifiers: l.modifiers.map((m) => normalize(inputShapes.modifier, m)),
       dateOfService: l.dateOfService,
       units: optional(plain(l.units)),
-      location: zip || state || cbsa || ccn ? { zip, state, cbsa, ccn } : undefined,
+      location: zip || cbsa || ccn ? { zip, cbsa, ccn } : undefined,
       charge: optional(money(l.charge)),
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),

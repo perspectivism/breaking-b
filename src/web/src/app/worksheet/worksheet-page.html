@@ -36,9 +36,7 @@
       <div class="field">
         <label [for]="id('zip', null)">
           ZIP code
-          <span class="need">{{
-            store.national() ? "using national rates" : "sets your local rates"
-          }}</span>
+          <span class="need">sets your local rates</span>
           <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('zip')"
             >Changed</app-status
           >
@@ -57,111 +55,60 @@
             (input)="setWorksheet('zip', $any($event.target).value)"
             (blur)="leave('zip', null)"
           />
-          @if (problem("zip", null); as message) {
-            <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
-          }
-          <!-- Room for the lookup's longest text, kept whatever it says; the resting hint stays out of the live region. -->
+          <!-- Room for the longest text, kept whatever it says; what rests here stays out of the live region. -->
           <div class="zip-where">
-            @if (located().kind === "none" && !asksState()) {
-              @if (store.national() || !problem("zip", null)) {
-                <span id="zip-rest" class="hint">{{
-                  store.national()
-                    ? "Rates that depend on location show the national amount."
-                    : "Where the service is given."
-                }}</span>
-              }
-              <!-- Not beside a ZIP code being typed: it would go as the lookup starts, with the keyboard on it. -->
-              @if (worksheet().zip === "") {
-                <button
-                  type="button"
-                  class="link hint"
-                  [attr.aria-disabled]="locked()"
-                  (click)="useNational(!store.national())"
-                >
-                  {{
-                    store.national() ? "Use a ZIP code instead" : "No ZIP code? Use national rates"
-                  }}
-                </button>
-              }
+            @if (problem("zip", null); as message) {
+              <p class="error" [id]="id('zip', null) + '-error'">{{ message }}</p>
+            } @else if (located().kind === "none") {
+              <p id="zip-rest" class="hint">{{ zipHint() }}</p>
             }
             <div id="zip-where" aria-live="polite">
-              @if (stateNote(); as note) {
-                <app-status [kind]="note.kind">{{ note.text }}</app-status>
-              } @else if (!asksState() || !problem("state", null)) {
-                @switch (located().kind) {
-                  @case ("checking") {
-                    <span class="hint">{{
-                      patience.starting()
-                        ? "Looking up this ZIP code… Breaking B is still starting."
-                        : "Looking up this ZIP code…"
-                    }}</span>
-                  }
-                  @case ("failed") {
-                    <span class="hint"
-                      >This ZIP code could not be looked up. Breaking B keeps trying.</span
-                    >
-                  }
-                  @case ("done") {
-                    @if (located(); as l) {
-                      @if (l.kind === "done") {
-                        @if (l.location.status === "found") {
-                          <span class="hint">
-                            State {{ l.location.state }}
-                            @if (l.location.locality) {
-                              · locality {{ l.location.locality }}
-                            }
-                            @if (l.location.contractorName) {
-                              · A/B MAC: {{ l.location.contractorName }} (Part B
-                              {{ l.location.contractor }})
-                            } @else if (l.location.contractor) {
-                              · A/B MAC, Part B {{ l.location.contractor }}
-                            }
-                          </span>
-                        } @else if (l.location.reason?.reason === "still_loading") {
-                          <app-status kind="info"
-                            >ZIP codes are still loading. Your local rates follow.</app-status
-                          >
-                        } @else {
-                          <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
-                        }
+              @switch (located().kind) {
+                @case ("checking") {
+                  <span class="hint">{{
+                    patience.starting()
+                      ? "Looking up this ZIP code… Breaking B is still starting."
+                      : "Looking up this ZIP code…"
+                  }}</span>
+                }
+                @case ("failed") {
+                  <span class="hint"
+                    >This ZIP code could not be looked up. Breaking B keeps trying.</span
+                  >
+                }
+                @case ("done") {
+                  @if (located(); as l) {
+                    @if (l.kind === "done") {
+                      @if (l.location.status === "found") {
+                        <span class="hint">
+                          {{ l.location.state }}
+                          @if (l.location.locality) {
+                            · locality {{ l.location.locality }}
+                          }
+                          @if (l.location.contractor) {
+                            ·
+                            <span class="visually-hidden">A/B MAC:</span>
+                            {{ l.location.contractorName ?? "contractor" }} ({{
+                              l.location.contractor
+                            }})
+                          }
+                        </span>
+                      } @else if (l.location.reason?.reason === "still_loading") {
+                        <app-status kind="info"
+                          >ZIP codes are still loading. Your local rates follow.</app-status
+                        >
+                      } @else if (unlisted()) {
+                        <app-status kind="caution"
+                          >Medicare has no such ZIP code. Make sure it is correct.</app-status
+                        >
+                      } @else {
+                        <app-status kind="caution">{{ l.location.reason?.text }}</app-status>
                       }
                     }
                   }
                 }
               }
             </div>
-            @if (asksState()) {
-              @if (problem("state", null)) {
-                <p class="error" [id]="id('state', null) + '-error'">
-                  Enter two letters, such as TX.
-                </p>
-              }
-              <div class="state">
-                <label [for]="id('state', null)">
-                  Price by state instead
-                  <app-status
-                    kind="info"
-                    class="marker"
-                    [class.unshown]="!changedWorksheet('state')"
-                    >Changed</app-status
-                  >
-                </label>
-                <input
-                  [id]="id('state', null)"
-                  type="text"
-                  autocomplete="address-level1"
-                  autocapitalize="characters"
-                  [maxLength]="shapes.state.maxLength"
-                  [value]="worksheet().state"
-                  [readOnly]="locked()"
-                  [attr.aria-invalid]="problem('state', null) ? true : null"
-                  [attr.aria-describedby]="describedBy('state', null, 'zip-where')"
-                  (input)="setWorksheet('state', $any($event.target).value)"
-                  (focus)="inState.set(true)"
-                  (blur)="inState.set(false); leave('state', null)"
-                />
-              </div>
-            }
           </div>
         </div>
       </div>
@@ -1091,13 +1038,7 @@
     }
   </div>
   <!-- The panel stays in view, so the way to the next claim does too (WS-07, WS-09). -->
-  <app-price-panel
-    [notice]="notice()"
-    [typing]="unfinished()"
-    [wanting]="wanting()"
-    (price)="price()"
-    (canceled)="cancel()"
-  >
+  <app-price-panel [notice]="notice()" [todo]="todo()" (price)="price()" (canceled)="cancel()">
     @if (!narrow()) {
       <div class="next on-panel"><ng-container [ngTemplateOutlet]="newClaim" /></div>
     }

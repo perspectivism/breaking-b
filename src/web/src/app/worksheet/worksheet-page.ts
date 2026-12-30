@@ -48,7 +48,7 @@ import { ModifierPicker } from './modifier-picker';
 import { type LineRate, LineRates, type Rates } from './line-rates';
 import { PasteRows } from './paste-rows';
 import { PlaceSearch } from './place-search';
-import { PricePanel } from './price-panel';
+import { PricePanel, todoText } from './price-panel';
 import {
   blankLine,
   type ClinicianField,
@@ -79,6 +79,24 @@ import { WorksheetStore } from './worksheet-store';
 /** Fields a line shows only when its code needs them (WS-02). */
 const conditional = ['charge', 'rentalMonth', 'patients'] as const;
 type Conditional = (typeof conditional)[number];
+
+const addZip = 'Add a ZIP code';
+
+/** The fields of a claim, as the panel names what to enter or correct. */
+const remedied: Readonly<Partial<Record<string, string>>> = {
+  cbsa: 'the county',
+  ccn: 'the hospital',
+  charge: 'the charge',
+  code: 'the procedure code',
+  dateOfService: 'the date of service',
+  mipsPercent: 'the MIPS adjustment',
+  modifiers: 'the modifiers',
+  patients: 'the number of patients',
+  rentalMonth: 'the rental month',
+  suppliedRate: 'your rate',
+  units: 'the units',
+  zip: 'the ZIP code',
+};
 
 const labels: Record<Conditional, string> = {
   charge: 'Charge',
@@ -222,35 +240,16 @@ export class WorksheetPage {
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly located = signal<Located>({ kind: 'none' });
-  /** The state's box has the keyboard, so it stays while it is emptied. */
-  protected readonly inState = signal(false);
-  /** The state is asked for a ZIP code CMS does not list, and shown when it was entered and says something else. */
-  protected readonly asksState = computed(() => {
+  protected readonly unlisted = computed(() => {
     const at = this.located();
-    const state = this.worksheet().state;
-    if (at.kind === 'done' && at.location.status === 'notFound') {
-      return true;
-    }
-    return this.inState() || (state !== '' && !(at.kind === 'done' && at.location.state === state));
+    return at.kind === 'done' && at.location.status === 'notFound';
   });
-  /** What stands over the state's box, short enough for the room kept there. */
-  protected readonly stateNote = computed((): { kind: 'caution' | 'info'; text: string } | null => {
-    const at = this.located();
-    if (!this.asksState() || at.kind === 'checking' || at.kind === 'failed') {
-      return null;
-    }
-    if (at.kind === 'done' && at.location.status === 'found') {
-      return {
-        kind: 'caution',
-        text: `This ZIP code is in ${at.location.state ?? 'another state'}.`,
-      };
-    }
-    if (matches(inputShapes.state, this.worksheet().state)) {
-      return { kind: 'info', text: 'Only statewide rates are priced.' };
-    }
-    return at.kind === 'done' && !this.problem('state', null)
-      ? { kind: 'caution', text: 'CMS does not list this ZIP code.' }
-      : null;
+  /** Where the ZIP code is of: equipment is priced where the patient lives, all else where it is given. */
+  protected readonly zipHint = computed(() => {
+    const lines = this.worksheet().lines.map((l) => this.inputs(l.key)?.paymentSystems ?? []);
+    return lines.length > 0 && lines.every((s) => s.length > 0 && s.every((x) => x === 'dmepos'))
+      ? 'Where the patient lives.'
+      : 'Where the service is given.';
   });
   private readonly paste = viewChild.required(PasteRows);
   /** Conditional fields that just appeared, and lines just removed, for screen readers (WS-06). */
@@ -708,19 +707,9 @@ export class WorksheetPage {
     this.store.edit((ws) => setLine(ws, key, change));
   }
 
-  protected setWorksheet(field: 'zip' | 'state' | 'setting' | 'cbsa' | 'ccn', value: string): void {
+  protected setWorksheet(field: 'zip' | 'setting' | 'cbsa' | 'ccn', value: string): void {
     this.typing(field, null);
-    // A ZIP code gives its own rates, so the national ones are no longer what is asked for (WS-01).
-    if (field === 'zip' && value.trim() !== '') {
-      this.store.national.set(false);
-    }
-    this.store.edit((ws) =>
-      field === 'zip'
-        ? setPlace(ws, { zip: value, state: '' })
-        : field === 'state'
-          ? setPlace(ws, { state: value.toUpperCase() })
-          : { ...ws, [field]: value },
-    );
+    this.store.edit((ws) => (field === 'zip' ? setPlace(ws, value) : { ...ws, [field]: value }));
   }
 
   protected setRate(key: string, value: string): void {
@@ -979,12 +968,6 @@ export class WorksheetPage {
     );
   }
 
-  /** Whether every problem is in a field being typed in, which says nothing until it is left. */
-  protected readonly unfinished = computed(() => {
-    const quiet = this.quiet();
-    return this.store.problems().every((p) => quiet.has(this.id(p.field, p.line)));
-  });
-
   /** Whether a field of the line already says this, as after Price claim refuses it. */
   protected said(line: string, text: string): boolean {
     return this.shown().some((p) => p.line === line && p.message === text);
@@ -1051,7 +1034,7 @@ export class WorksheetPage {
                 need?.inputs === 'loading' && rate?.kind === 'rates'
                   ? { kind: 'loading', before: rate, asking: true }
                   : rate,
-              wants: this.wants(line, inputs),
+              wants: this.lacks(line, inputs),
               outside: this.outsideDates(line, inputs),
               bare: line.modifiers.length === 0,
             },
@@ -1095,24 +1078,10 @@ export class WorksheetPage {
     this.store.unknownPlaces.update((u) => ({ ...u, [field]: value ?? undefined }));
   }
 
-  /** Prices without a ZIP code, on purpose: national rates, labeled so (WS-01). */
-  protected useNational(on: boolean): void {
-    if (this.locked()) {
-      return;
-    }
-    this.store.national.set(on);
-    this.notice.set('');
-    if (!on) {
-      document.getElementById(this.id('zip', null))?.focus();
-    }
-  }
-
   /** What a line still needs before Medicare's rate can show, as what to do; empty when nothing is missing. */
-  private wants(line: LineDraft, inputs: Schemas['LineInputs'] | null): string {
+  private lacks(line: LineDraft, inputs: Schemas['LineInputs'] | null): string {
     if (this.store.unknownPlace() !== null) {
-      return this.store.unknownPlace() === 'ccn'
-        ? 'Choose the hospital to see the rate'
-        : 'Choose the county to see the rate';
+      return this.store.unknownPlace() === 'ccn' ? 'Choose the hospital' : 'Choose the county';
     }
     const required = inputs?.required ?? [];
     const input = required.find((i) => {
@@ -1122,7 +1091,7 @@ export class WorksheetPage {
             ? modifiersToAdd(i.choices, line.modifiers).length > 0
             : line.modifiers.length === 0;
         case 'zip':
-          return !line.zip && !this.worksheet().zip.trim() && !this.worksheet().state;
+          return !line.zip && !this.worksheet().zip.trim();
         case 'ccn':
           // Its county stands in for a hospital that is not listed, and so does the area of a ZIP code.
           return (
@@ -1147,21 +1116,21 @@ export class WorksheetPage {
     switch (input?.input) {
       case 'modifiers':
         return input.choices.length > 0
-          ? `Add modifier ${modifierWords(modifiersToAdd(input.choices, line.modifiers))} to see the rate`
-          : 'Add a modifier to see the rate';
+          ? `Add modifier ${modifierWords(modifiersToAdd(input.choices, line.modifiers))}`
+          : 'Add a modifier';
       case 'zip':
-        return 'Add a ZIP code to see the rate';
+        return addZip;
       case 'ccn':
-        return 'Choose the hospital to see the rate';
+        return 'Choose the hospital';
       case 'cbsa':
-        return 'Choose the county to see the rate';
+        return 'Choose the county';
       case 'rentalMonth':
-        return 'Enter the rental month to see the rate';
+        return 'Enter the rental month';
       case 'patients':
-        return 'Enter the number of patients to see the rate';
+        return 'Enter the number of patients';
       default:
         return this.store.wantsZip() && line.code.trim() !== '' && line.zip.trim() === ''
-          ? 'Add a ZIP code to see the rate'
+          ? addZip
           : '';
     }
   }
@@ -1217,18 +1186,68 @@ export class WorksheetPage {
       this.rates.pending().has(line.key) &&
       this.shown().some((p) => p.line === line.key)
       ? 'Correct what is marked below to see the rate'
-      : (view?.wants ?? '');
+      : view?.wants
+        ? `${view.wants} to see the rate`
+        : '';
   }
 
-  /** The lines that say what they need before they have a rate, for the panel's count. */
-  protected readonly wanting = computed(
-    (): ReadonlySet<string> =>
-      new Set(
-        this.worksheet()
-          .lines.filter((l) => this.wanted(l) !== '')
-          .map((l) => l.key),
-      ),
-  );
+  /**
+   * What stands between the claim and its estimate, in the order it is on the page: what to enter, correct or choose. A
+   * field being typed in counts only where nothing can be priced without it.
+   */
+  protected readonly todo = computed((): readonly string[] => {
+    const lines = this.worksheet().lines;
+    if (lines.length === 0) {
+      return [];
+    }
+    const say = (key: string | null, what: string) =>
+      key === null
+        ? `${what}.`
+        : `Line ${String(this.position(key))}: ${what.charAt(0).toLowerCase()}${what.slice(1)}.`;
+    const quiet = this.quiet();
+    const wrong = this.store.problems().flatMap((p) => {
+      const typed = quiet.has(this.id(p.field, p.line));
+      return typed && !['code', 'dateOfService', 'zip'].includes(p.field)
+        ? []
+        : [{ line: p.line, what: this.remedy(p, typed) }];
+    });
+    const told = new Set(wrong.map((w) => w.line));
+    const lacking = lines.flatMap((l) => {
+      const what = this.views().get(l.key)?.wants ?? '';
+      return what === '' || told.has(l.key) || (what === addZip && this.store.wantsZip())
+        ? []
+        : // The hospital and its county are chosen once for the claim.
+          [{ line: what.startsWith('Choose') ? null : l.key, what }];
+    });
+    // What the claim needs comes first, then each line's in turn.
+    const all = [...wrong, ...lacking];
+    const inOrder = [null, ...lines.map((l) => l.key)].flatMap((key) =>
+      all.filter((x) => x.line === key),
+    );
+    return [...new Set(inOrder.map((x) => say(x.line, x.what)))];
+  });
+
+  /** "Enter the ZIP code", "Correct the units": what to do about a problem; the field itself says what is wrong with it. */
+  private remedy(problem: FieldProblem, typed: boolean): string {
+    if (problem.field === 'cbsa' || problem.field === 'ccn') {
+      return `Choose ${remedied[problem.field] ?? ''}`;
+    }
+    if (problem.message.startsWith('Choose')) {
+      return problem.message.replace(/\.$/, '');
+    }
+    const line = this.worksheet().lines.find((l) => l.key === problem.line);
+    const empty =
+      problem.field === 'zip'
+        ? (line ?? this.worksheet()).zip.trim() === ''
+        : problem.field === 'code'
+          ? line?.code.trim() === ''
+          : problem.field === 'dateOfService' && line?.dateOfService === '';
+    const year = /^remaining-(.+)$/.exec(problem.field)?.[1];
+    const name = year
+      ? `the deductible left for ${year}`
+      : (remedied[problem.field] ?? 'what is marked');
+    return `${typed || empty ? 'Enter' : 'Correct'} ${name}`;
+  }
 
   /** Whether a rate shown is a range, for want of what decides it. */
   protected ranged(shown: Rates): boolean {
@@ -1341,19 +1360,8 @@ export class WorksheetPage {
     }
     this.attempted.set(true);
     this.quiet.set(new Set());
-    const wrong = this.store.problems();
-    if (wrong.length > 0) {
-      const first = wrong[0];
-      const at = wrong.map((p) => p.line).find((key) => key !== null);
-      this.notice.set(
-        wrong.length === 1
-          ? `${first.line === null ? '' : `Line ${String(this.position(first.line))}: `}${first.message}`
-          : `${String(wrong.length)} fields need fixing before this can be priced. ${
-              first.line === null || at === undefined
-                ? first.message
-                : `Start with line ${String(this.position(at))}.`
-            }`,
-      );
+    if (this.store.problems().length > 0) {
+      this.notice.set(todoText(this.todo()));
       // The errors show at once; focus goes to the first, after they render.
       setTimeout(() => {
         bringIntoView(

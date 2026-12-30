@@ -30,7 +30,7 @@ For the rate on a line:
 Option 2 of each.
 
 - **The rate comes from the engine**, through `POST /api/v1/price?preview=true`, so a line never shows an amount its estimate would not use. One request covers all the lines and is sent a moment after the last change.
-- **The web app requires a ZIP code**, or something that stands in for it, before it prices. National rates are a choice of their own, labeled. The REST API and MCP keep location optional, since their callers read the labels.
+- **The web app requires a ZIP code**, or something that stands in for it, before it prices. A first version could also price at national rates or by state; both were removed on 2026-12-30, since a biller always has the ZIP code, equipment has no national rate, and a state alone prices only some of it. The REST API and MCP keep location optional, since their callers read the labels.
 - **One main button a screen.** On the worksheet it is in a panel that stays in view.
 - **No sum across payment systems** in the panel, as in the estimate (ENG-09).
 - **Setup opens with one button**, **Accept all and start pricing**. ADR 0063 rejected an action that also approves held releases, and that still holds: this one accepts licenses only. Each license's text and statements are folded above it, and nothing is accepted until it is pressed.
