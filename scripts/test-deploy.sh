@@ -820,7 +820,7 @@ check "AI on deploys one checked model a role and passes first-install limits (A
 
 world
 jq '.[0].currentValue = 95' "$FAKE/ai-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/ai-usage.json"
-t15() { ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; }
+t15() { ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "gpt-6-luna needs 30 thousand tokens a minute, but your subscription has only 5 thousand of its .* quota left in eastus2. You can also choose another --location or request more quota" "$FAKE/out"; }
 check "too little model quota stops the run before anything is created (DEP-04, DS-05)" t15
 
 world
@@ -839,9 +839,20 @@ world
 # 100 free: one role of 60 fits, a second role on the same model does not.
 t15c() {
   ! deploy --yes --name breakingbsyn --size standard --ai on --proposals-model gpt-6-luna && [[ $(created) == 0 ]] &&
-    grep -q "proposals: gpt-6-luna needs 60 thousand tokens per minute in .*, but your subscription has only 40 thousand left " "$FAKE/out"
+    grep -q "proposals: gpt-6-luna needs 60 thousand tokens a minute, but your subscription has only 40 thousand of .* You can also lower --ai-capacity, choose another --location or request more" "$FAKE/out"
 }
 check "roles on one model share its quota (DEP-04)" t15c
+
+world
+# No quota for either default, but for a third model with room for both.
+t15m() {
+  jq '. + [{model: {name: "synthetic-mini", version: "2", format: "OpenAI", isDefaultVersion: true, skus: [{name: "DataZoneStandard", usageName: "synthetic-mini"}]}}]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+  jq 'map(if .name.value | contains("gpt-6") then .limit = 0 else . end) + [{name: {value: "synthetic-mini"}, currentValue: 0, limit: 60}]' "$FAKE/ai-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/ai-usage.json"
+  ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "explanations: gpt-6-luna cannot be used" "$FAKE/out" && grep -q "proposals: gpt-6-sol cannot be used" "$FAKE/out" &&
+    next=$(sed -n 's/^  \(.*deploy.sh .*\)/\1/p' "$FAKE/out") && [[ $next == *" --explanations-model synthetic-mini --proposals-model synthetic-mini" ]] &&
+    (cd "$FAKE" && PATH="$WORK/bin:$PATH" bash -c "$next") >"$FAKE/out" 2>&1 && [[ $(param aiDeployments | jq -c 'map(select(.model == "synthetic-mini").capacity)') == "[30,30]" ]]
+}
+check "models without quota stop the run before anything is created, with those that can be used and the whole command to run next (DEP-04, AI-11)" t15m
 
 world
 t15d() {

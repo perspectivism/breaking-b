@@ -147,6 +147,7 @@ WHAT_IF=0
 AFTER=0
 PARAMS_ONLY=""
 [[ -f deploy.env ]] && BB_CONFIG=deploy.env
+BB_ARGS=("$@")
 while (($#)); do
   case $1 in
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
@@ -1033,37 +1034,40 @@ if on "$AI"; then
   # Roles that share a model share its quota: thousands planned per model, as
   # JSON.
   planned='{}'
+  # model_free ROLE FOUND: what the quota has left for it (bb_model_settle).
+  # An update's deployments of the model already hold their capacity (DEP-04).
+  # shellcheck disable=SC2329
+  model_free() {
+    local free
+    free=$(bb_model_free "$2" "$AI_USAGE" "$AI_SKU")
+    [[ -n $free ]] || return 0
+    ((!REDEPLOY)) || free=$((free + $(jq -r --arg m "$(jq -r .name <<<"$2")" --arg sku "$AI_SKU" \
+      '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
+    echo $((free - $(jq -r --arg m "$(jq -r .name <<<"$2")" '.[$m] // 0' <<<"$planned")))
+  }
+  # A deployment stays in its region.
+  BB_AI_MODELS=$MODELS_JSON BB_AI_SKU=$AI_SKU BB_AI_REGION=$LOCATION BB_AI_FIXED=$REDEPLOY BB_AI_PREFIX=ai-
   while IFS= read -r role; do
     key=$(tr '[:lower:]' '[:upper:]' <<<"$role")
     wanted=$(bb_model_default "$role" model)
     [[ -z $(ran "$role" model) ]] || wanted=$(ran "$role" model)@$(ran "$role" version)
     wanted=$(bb_value "AI_MODEL_$key" "$wanted" "Model $(bb_role_use "$role")")
+    capacity=$AI_CAPACITY
+    [[ $role != embeddings ]] || capacity=${SEARCH_CAPACITY:-10}
+    bb_model_settle "$role" "$wanted" "$capacity"
+    wanted=$BB_MODEL
     model=${wanted%@*}
     version=""
     [[ $wanted == *@* ]] && version=${wanted#*@}
     found=$(bb_model_find "$MODELS_JSON" "$model" "$version")
-    [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. Choose another --location or --$role-model."
-    bb_model_retired "$found" && bb_die "$role: $wanted is retired in $LOCATION. Choose another version."
-    free=$(bb_model_free "$found" "$AI_USAGE" "$AI_SKU")
-    [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $AI_SKU in $LOCATION. Choose another --ai-sku."
-    free=$((free - $(jq -r --arg m "$model" '.[$m] // 0' <<<"$planned")))
-    # An update's deployments of this model already hold their capacity (DEP-04).
-    ((!REDEPLOY)) || free=$((free + $(jq -r --arg m "${found:+$(jq -r .name <<<"$found")}" --arg sku "$AI_SKU" \
-      '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
-    capacity=$AI_CAPACITY flag=ai-
-    if [[ $role == embeddings ]]; then
-      capacity=${SEARCH_CAPACITY:-$(bb_capacity "$role" "$free" 1)}
-      ((free <= 0)) || flag="ai-embeddings-"
-    fi
+    [[ $role != embeddings || -n $SEARCH_CAPACITY ]] || capacity=$(bb_capacity "$role" "$(model_free "$role" "$found")" 1)
     planned=$(jq -c --arg m "$model" --argjson c "$capacity" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
-    # A deployment stays in its region.
-    ((free >= capacity)) ||
-      bb_quota_short "$role" "$wanted" "$capacity" "$LOCATION" "$free" "$AI_SKU" "$flag" "$( ((!REDEPLOY)) || echo fixed)"
     AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$capacity" \
       '. + [{role: $role, deployment: ($role + "-" + $f.name), format: $f.format, model: $f.name, version: $f.version, sku: $sku, capacity: $capacity}]' \
       <<<"$AI_DEPLOYMENTS")
     AI_PLAN+=("$role: $model version $(jq -r .version <<<"$found") ($AI_SKU, $capacity thousand tokens per minute)")
   done < <(bb_roles)
+  bb_models_settled
   LIMITS=$(bb_ai_limits)
   # SEC-02: document attack detection is off by default in Foundry, and the
   # template cannot turn it on yet (open item 37).

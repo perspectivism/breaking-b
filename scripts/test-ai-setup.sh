@@ -161,7 +161,7 @@ fi
 
 world
 jq '.[0].currentValue = 95' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 10 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; then
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "gpt-6-luna needs 10 thousand tokens a minute, but your subscription has only 5 thousand of its DataZoneStandard quota left in synthetic-region. You can also choose another --location or request more quota" "$FAKE/out"; then
   pass "too little quota stops the run before anything is created, saying how to fix it"
 else
   fail "too little quota stops the run before anything is created, saying how to fix it"
@@ -170,7 +170,7 @@ fi
 world
 jq '.[0].currentValue = .[0].limit' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
 name="no quota at all is said without the advice to lower the capacity, which cannot help"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "your subscription has none left of its DataZoneStandard quota there.* Choose another --sku or --explanations-model that it has quota for, choose another --location, or request more" "$FAKE/out"; then
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "your subscription has no DataZoneStandard quota left for it in synthetic-region. You can also choose another --location, choose another --sku or request more quota" "$FAKE/out"; then
   pass "$name"
 else
   fail "$name"
@@ -201,7 +201,7 @@ if run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna && [[ $(capac
   run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna &&
   [[ $(grep -c "deployment create .*--sku-capacity 15$" "$FAKE/az.log") == 4 && $(grep -c "deployment create .*--sku-capacity 30$" "$FAKE/az.log") == 2 ]] &&
   world && jq 'map(.limit = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
-  ! run --runtime-object-id "$RUNTIME" --capacity 100 && [[ $(created) == 0 ]] && grep -q "needs 100 thousand .* only 30 thousand left" "$FAKE/out"; then
+  ! run --runtime-object-id "$RUNTIME" --capacity 100 && [[ $(created) == 0 ]] && grep -q "needs 100 thousand .* only 30 thousand of .*No other model there .* You can lower --capacity" "$FAKE/out"; then
   pass "$name"
 else
   fail "$name"
@@ -211,7 +211,7 @@ world
 name="--embeddings-capacity is used as given, and too much of it is refused with that option's name"
 if run --runtime-object-id "$RUNTIME" --embeddings-capacity 40 && [[ $(capacity embeddings-text-embedding-3-small) == 40 ]] &&
   world && ! run --runtime-object-id "$RUNTIME" --embeddings-capacity 101 && [[ $(created) == 0 ]] &&
-  grep -q "needs 101 thousand .* Lower --embeddings-capacity" "$FAKE/out"; then
+  grep -q "needs 101 thousand .* You can lower --embeddings-capacity" "$FAKE/out"; then
   pass "$name"
 else
   fail "$name"
@@ -220,7 +220,7 @@ fi
 world
 name="two roles on one model share its quota, and too little for both stops the run before anything is created"
 if ! run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna --capacity 60 && [[ $(created) == 0 ]] &&
-  grep -q "proposals: gpt-6-luna needs 60 thousand .* only 40 thousand left" "$FAKE/out"; then
+  grep -q "proposals: gpt-6-luna needs 60 thousand .* only 40 thousand of" "$FAKE/out"; then
   pass "$name"
 else
   fail "$name"
@@ -260,6 +260,71 @@ if ! run --runtime-object-id "$RUNTIME" --proposals-model synthetic-model@2 && [
   pass "an unavailable override is reported with the reason, and nothing changes"
 else
   fail "an unavailable override is reported with the reason, and nothing changes"
+fi
+
+# A catalog in which the defaults have no quota and others do: some of the
+# wrong kind, retired, sold by others, or too small.
+catalog() {
+  jq '. + [({name: "synthetic-mini", version: "2026-02-01", capabilities: {responses: "true"}}, {name: "synthetic-old", version: "2026-01-01"},
+      {name: "synthetic-tiny", version: "2026-09-01"}, {name: "synthetic-realtime", version: "2026-09-02"}, {name: "text-embedding-synthetic", version: "3"},
+      {name: "synthetic-voice", version: "2026-09-03", capabilities: {chatCompletion: "false"}}, {name: "synthetic-partner", version: "2026-09-04", format: "SyntheticPublisher"},
+      {name: "synthetic-gone", version: "2026-09-05", lifecycleStatus: "Deprecated"}, {name: "synthetic-going", version: "2026-09-06", lifecycleStatus: "Deprecating"},
+      {name: "synthetic-past", version: "2026-09-07", deprecation: {inference: "2000-01-01T00:00:00Z"}}, {name: "synthetic-global", version: "2026-09-08", sku: "GlobalStandard"})
+    | {model: ({format: "OpenAI", isDefaultVersion: true} + . + {skus: [{name: (.sku // "DataZoneStandard"), usageName: ("OpenAI.DataZoneStandard." + .name)}]})}]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+  jq --slurpfile models "$FAKE/models.json" '[$models[0][].model.name | {name: {value: ("OpenAI.DataZoneStandard." + .)}, currentValue: 0,
+    limit: (if startswith("gpt-6") then 0 elif . == "synthetic-tiny" then 9 elif . == "synthetic-mini" then 200 else 100 end)}]' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
+}
+# ask ANSWERS [option...]: run on a terminal that gives ANSWERS, one a line.
+ask() {
+  local answers=$1
+  shift
+  BB_TTY=/dev/fd/3 PATH="$WORK/bin:$PATH" "$SCRIPT" --config "$CONFIG" --env-file "$ENV" --subscription "$SUB" --resource synthetic-ai --resource-group rg-synthetic \
+    --location synthetic-region --runtime-object-id "$RUNTIME" --runtime-type User --sku DataZoneStandard "$@" 3< <(printf '%b' "$answers") >"$FAKE/out" 2>&1
+}
+listed() { sed -n 's/^ *[0-9]*  \([a-z0-9-]*\) .* thousand tokens a minute free$/\1/p' "$FAKE/out" | paste -sd ' ' -; }
+
+world
+catalog
+name="without anyone to ask, models that cannot be deployed stop the run before anything is created, with those that can for each role and the whole command to run next"
+if ! run --runtime-object-id "$RUNTIME" --explanations-model gpt-6-luna && [[ $(created) == 0 && $(listed) == "synthetic-mini synthetic-old synthetic-mini synthetic-old" ]] &&
+  grep -q "explanations: gpt-6-luna cannot be used" "$FAKE/out" && grep -q "proposals: gpt-6-sol cannot be used" "$FAKE/out" &&
+  grep -q "Also offered there, but your subscription does not have enough quota for them: synthetic-tiny, gpt-6-sol, gpt-6-luna\.$" "$FAKE/out" &&
+  next=$(sed -n 's/^  \(.*ai-setup.sh .*\)/\1/p' "$FAKE/out") && [[ $next != *gpt-6* && $next == *" --explanations-model synthetic-mini --proposals-model synthetic-mini" ]] &&
+  (PATH="$WORK/bin:$PATH" bash -c "$next") >"$FAKE/out" 2>&1 && [[ $(capacity explanations-synthetic-mini) == 100 && $(capacity proposals-synthetic-mini) == 100 ]]; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+catalog
+name="on a terminal, a model that cannot be deployed is asked for again from the list, by number or name, and the run goes on (AI-11)"
+# Capacity, three models; 7 is not in the list; 1; a name that does not exist; one that does; yes.
+if ask '\n\n\n\n7\n1\nsynthetic-none\nsynthetic-old\ny\n' && grep -q "There is no 7 in the list" "$FAKE/out" && grep -q "The check at the end of setup tries the one you choose" "$FAKE/out" &&
+  grep -q "synthetic-none is not available in synthetic-region" "$FAKE/out" &&
+  [[ $(capacity explanations-synthetic-mini) == 100 && $(capacity proposals-synthetic-old) == 100 && $(capacity embeddings-text-embedding-3-small) == 100 ]]; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+catalog
+name="Enter in place of a model stops the run before anything is created"
+if ! ask '\n\n\n\n\n' && [[ $(created) == 0 ]] && grep -q "Error: Nothing was changed. You can also choose another --location" "$FAKE/out"; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+catalog
+name="search by meaning is offered only models that do it"
+if ! run --runtime-object-id "$RUNTIME" --explanations-model synthetic-mini --proposals-model synthetic-mini --embeddings-model synthetic-none && [[ $(created) == 0 ]] &&
+  [[ $(listed) == "text-embedding-synthetic text-embedding-3-small" ]]; then
+  pass "$name"
+else
+  fail "$name"
 fi
 
 world

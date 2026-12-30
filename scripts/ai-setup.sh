@@ -90,6 +90,7 @@ SIGN_IN=0
 VERIFY=1
 ENV_FILE=$ROOT/.env
 BB_CONFIG=$ROOT/ai-setup.env
+BB_ARGS=("$@")
 while (($#)); do
   case $1 in
     --config) BB_CONFIG=${2:?}; shift ;;
@@ -517,6 +518,37 @@ for role in "${ROLES[@]}"; do
   EXISTING[$role]=$existing
   [[ $existing != - ]] || WANTED[$role]=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model $(bb_role_use "$role")")
 done
+# model_free ROLE FOUND: what the quota has left for ROLE (bb_model_settle).
+# What a role's deployment holds from an earlier run is free for it.
+# shellcheck disable=SC2329
+model_free() {
+  local model other held free
+  model=$(jq -r .name <<<"$2")
+  free=$(bb_model_free "$2" "$USAGE_JSON" "$SKU")
+  [[ -n $free ]] || return 0
+  for other in "${ROLES[@]}"; do
+    [[ $other == "$1" || ${WANTED[$other]:-} == "$model" || ${WANTED[$other]:-} == "$model@"* ]] || continue
+    held=$(jq -r --arg n "$other-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"$HELD_JSON")
+    free=$((free + held))
+  done
+  echo $((free - ${TAKEN[$model]:-0}))
+}
+BB_AI_MODELS=$MODELS_JSON BB_AI_SKU=$SKU BB_AI_REGION=$LOCATION
+[[ -z $ACCOUNT_JSON ]] || BB_AI_FIXED=1
+((!VERIFY)) || BB_AI_NOTE="The check at the end of setup tries the one you choose."
+# Then a model for each role that can be deployed, with at least 10 thousand
+# tokens a minute.
+for role in "${ROLES[@]}"; do
+  [[ -n ${WANTED[$role]:-} ]] || continue
+  needs=${CAPACITY:-10}
+  [[ $role != embeddings ]] || needs=${SEARCH_CAPACITY:-10}
+  bb_model_settle "$role" "${WANTED[$role]}" "$needs"
+  WANTED[$role]=$BB_MODEL
+  TAKEN[${BB_MODEL%@*}]=$((${TAKEN[${BB_MODEL%@*}]:-0} + needs))
+done
+bb_models_settled
+# Then what each gets: those on one model share what it has free.
+TAKEN=()
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
   existing=${EXISTING[$role]}
@@ -537,31 +569,19 @@ Needs: $(bb_model_default "$role" needs)")
   version=""
   [[ $wanted == *@* ]] && version=${wanted#*@}
   found=$(bb_model_find "$MODELS_JSON" "$model" "$version")
-  [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
-  free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
-  [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
-  # The roles of this run on the model: what each holds from an earlier run
-  # is free for it, and those still to come get an equal part.
+  free=$(model_free "$role" "$found")
+  # The roles of this run on the model that are still to come get an equal part.
   sharing=0 reached=0
   for other in "${ROLES[@]}"; do
     [[ $other != "$role" ]] || reached=1
     [[ ${WANTED[$other]:-} == "$model" || ${WANTED[$other]:-} == "$model@"* ]] || continue
     sharing=$((sharing + reached))
-    held=$(jq -r --arg n "$other-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"${HELD_JSON:-[]}")
-    free=$((free + held))
   done
-  free=$((free - ${TAKEN[$model]:-0}))
   if [[ $role == embeddings ]]; then
     capacity=${SEARCH_CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
   else
     capacity=${CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
   fi
-  # Nothing is low enough for none, so only then is another model the way out.
-  flag=""
-  [[ $role != embeddings || $free -le 0 ]] || flag=embeddings-
-  # An existing resource stays in its region.
-  ((free >= capacity)) ||
-    bb_quota_short "$role" "$wanted" "$capacity" "$LOCATION" "$free" "$SKU" "$flag" "$([[ -z $ACCOUNT_JSON ]] || echo fixed)"
   TAKEN[$model]=$((${TAKEN[$model]:-0} + capacity))
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
@@ -570,9 +590,6 @@ Needs: $(bb_model_default "$role" needs)")
   # deployments only from subscriptions that deployed that version before.
   lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$found")
   retires=$(jq -r '.deprecation.inference // empty' <<<"$found")
-  if bb_model_retired "$found"; then
-    bb_die "$role: $wanted is retired in $LOCATION. Choose another version. The active deployment, if any, is kept."
-  fi
   notice=""
   if [[ $lifecycle == Deprecating ]]; then
     notice=$'\n'"Deprecated: only a subscription that deployed this version before can deploy it${retires:+, and it retires on ${retires:0:10}}"

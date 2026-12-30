@@ -55,7 +55,7 @@ Two security features are off by default for their cost (SEC-15): `--defender on
    ```
 
 3. Answer the questions; press Enter to accept a default. Only the hostname has none. Every answer can be given instead as a flag, a `BREAKINGB_*` environment variable or a line in `deploy.env` (copy `deploy.env.example`); flags win, then the environment, then the file. [Deploy flags](../reference/deploy-flags.md) lists every option.
-4. Read the preflight results. `deploy.sh` checks tool versions, provider registrations, that the region offers AKS, PostgreSQL 18 and the chosen models, virtual CPU (vCPU) and model quota, name availability (including soft-deleted Key Vault and Foundry resources) and your permissions. Each failure says how to fix it.
+4. Read the preflight results. `deploy.sh` checks tool versions, provider registrations, that the region offers AKS, PostgreSQL 18 and the chosen models, virtual CPU (vCPU) and model quota, name availability (including soft-deleted Key Vault and Foundry resources) and your permissions. Each failure says how to fix it. When a model cannot be used, it lists those that can and asks for another, or with `--yes` stops and prints the command to run next.
 5. Read the plan and the estimated monthly cost, and confirm. Use `--what-if` first to preview the Azure changes without making them.
 6. Wait. Before the deployment starts, `deploy.sh` prints the command that finishes the run if the terminal closes. The deployment takes a while; then `deploy.sh` imports the certificate if you gave one, waits for Flux to install the release, and prints the summary.
 7. Add the address record if `deploy.sh` says so, then open the app and finish [first-run setup](first-run.md).
@@ -162,7 +162,7 @@ bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
 | Preflight: a tool is missing or too old | Run the install or upgrade command it prints, such as `brew install jq` or `az upgrade`. |
 | Git Bash on Windows is refused | Run `deploy.sh` from WSL or Azure Cloud Shell. |
 | The terminal or Cloud Shell session ended during the deployment | [If the run stops partway](#if-the-run-stops-partway). |
-| Preflight: quota | Request more vCPU or model quota for the region, choose a smaller size, or another region. |
+| Preflight: quota | Request more vCPU or model quota for the region, or choose a smaller size, another region or, for a model, one from the list it prints. |
 | Preflight: name taken | Choose another `--name`, or purge the soft-deleted resource that holds it (`teardown.sh --purge`). |
 | Preflight: permission | Ask for the role it names on the subscription or resource group. |
 | Preflight: Azure does not let the subscription create PostgreSQL servers in the region | Some subscriptions, such as Visual Studio, student and sponsored ones, may use [only some regions](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors). Choose another `--location`, or ask Azure support for access. A deployment cannot move: if an earlier run already created resources, [tear them down](teardown.md) first. |

@@ -251,6 +251,12 @@ bb_row() {
   } >&2
 }
 
+# bb_choice NUMBER NAME NOTE: one line of a numbered list to pick from.
+bb_choice() {
+  bb_wipe
+  printf '  %s%2s%s  %s%-24s%s  %s\n' "$BB_KEY" "$1" "$BB_OFF" "$BB_BOLD" "$2" "$BB_OFF" "$3" >&2
+}
+
 # bb_wipe: wipe the line bb_spin left, if any. The cursor stays hidden, but
 # for a question.
 bb_wipe() {
@@ -651,18 +657,6 @@ bb_capacity() {
   echo "$part"
 }
 
-# bb_quota_short ROLE MODEL NEEDS REGION FREE SKU PREFIX [fixed]: stop, saying
-# how much quota the subscription has left for MODEL and what to do. PREFIX is
-# what the caller's --capacity and --sku start with; with fixed, the region
-# cannot be another.
-bb_quota_short() {
-  local left="only $5 thousand left" fix="Lower --$7capacity"
-  # Nothing is low enough for none.
-  (($5 > 0)) || left="none left" fix="Choose another --$7sku or --$1-model that it has quota for"
-  [[ ${8:-} == fixed ]] || fix+=", choose another --location"
-  bb_die "$1: $2 needs $3 thousand tokens per minute in $4, but your subscription has $left of its $6 quota there. Quota is a limit, not a cost. $fix, or request more in the Foundry portal."
-}
-
 # bb_model_retired FOUND: true when the Models API marks the version
 # retired: Deprecated, or a deprecation.inference date already past.
 bb_model_retired() {
@@ -670,6 +664,142 @@ bb_model_retired() {
   lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$1")
   retires=$(jq -r '.deprecation.inference // empty' <<<"$1")
   [[ $lifecycle == Deprecated || (-n $retires && ${retires:0:10} < $(date -u +%F)) ]]
+}
+
+# What the functions below read: the models of the region or resource, the
+# deployment type, the region (and whether it can be another), and what the
+# script's --capacity and --sku start with. The script also defines
+# model_free ROLE FOUND: the thousands of tokens a minute free for ROLE on that
+# catalog entry, or nothing when it cannot be deployed as BB_AI_SKU. BB_AI_NOTE
+# is what else to say about the models to choose from.
+BB_AI_MODELS='[]' BB_AI_SKU='' BB_AI_REGION='' BB_AI_FIXED=0 BB_AI_PREFIX='' BB_AI_NOTE=''
+
+# bb_model_problem ROLE WANTED NEEDS: why WANTED (MODEL[@VERSION]) cannot be
+# deployed for ROLE with NEEDS thousand tokens a minute, in BB_PROBLEM, which is
+# empty when it can; and what helps besides another model, in BB_FIX.
+bb_model_problem() {
+  local wanted=$2 needs=$3 version='' found free lower="lower --${BB_AI_PREFIX}capacity" ways=()
+  BB_PROBLEM='' BB_FIX=''
+  [[ $wanted != *@* ]] || version=${wanted#*@}
+  [[ $1 != embeddings ]] || lower="lower --${BB_AI_PREFIX}embeddings-capacity"
+  ((BB_AI_FIXED)) || ways=("choose another --location")
+  found=$(bb_model_find "$BB_AI_MODELS" "${wanted%@*}" "$version")
+  if [[ -z $found ]]; then
+    BB_PROBLEM="$wanted is not available in $BB_AI_REGION."
+  elif bb_model_retired "$found"; then
+    BB_PROBLEM="$wanted is retired in $BB_AI_REGION."
+  else
+    free=$(model_free "$1" "$found")
+    if [[ -z $free ]]; then
+      BB_PROBLEM="$wanted cannot be deployed as $BB_AI_SKU in $BB_AI_REGION."
+      ways+=("choose another --${BB_AI_PREFIX}sku")
+    elif ((free < needs)); then
+      if ((free > 0)); then
+        BB_PROBLEM="$wanted needs $needs thousand tokens a minute, but your subscription has only $free thousand of its $BB_AI_SKU quota left in $BB_AI_REGION."
+      else
+        BB_PROBLEM="$wanted cannot be used: your subscription has no $BB_AI_SKU quota left for it in $BB_AI_REGION."
+        ways+=("choose another --${BB_AI_PREFIX}sku")
+      fi
+      # Less than 10 is too little for single questions.
+      ((free < 10 || needs <= 10)) || ways=("$lower" "${ways[@]}")
+      ways+=("request more quota in the Foundry portal")
+    fi
+  fi
+  case ${#ways[@]} in
+    0) ;;
+    1) BB_FIX="You can also ${ways[0]}." ;;
+    *) BB_FIX=$(printf '%s, ' "${ways[@]:0:${#ways[@]}-1}") BB_FIX="You can also ${BB_FIX%, } or ${ways[-1]}." ;;
+  esac
+}
+
+# bb_model_others ROLE NEEDS: the models that can take ROLE with NEEDS thousand
+# tokens a minute, newest first, in BB_OTHERS, each as "MODEL FREE", and in
+# BB_SHORT those the quota has too little for. Only Azure OpenAI models that answer in text, or that search by meaning can use. What a
+# model can do is told from its name, and refused where the catalog says no:
+# Microsoft does not document the catalog's capability names (open item 38).
+bb_model_others() {
+  local name found free
+  BB_OTHERS=() BB_SHORT=()
+  while IFS= read -r name; do
+    found=$(bb_model_find "$BB_AI_MODELS" "$name")
+    ! bb_model_retired "$found" || continue
+    free=$(model_free "$1" "$found")
+    if ((${free:-0} >= $2)); then BB_OTHERS+=("$name $free"); else BB_SHORT+=("$name"); fi
+  done < <(jq -r --arg role "$1" --arg sku "$BB_AI_SKU" '
+    [.[] | (.model // .) | select(.isDefaultVersion == true and .format == "OpenAI" and .lifecycleStatus != "Deprecating")
+      | select(any(.skus[]?; .name == $sku))
+      | select(if $role == "embeddings" then .name | test("embedding") and (test("ada") | not)
+        else (.name | test("audio|-chat|codex|computer|dall-e|deep-research|embedding|image|instruct|-pro|realtime|router|sora|transcribe|tts|whisper") | not)
+          and (.capabilities // {} | [.chatCompletion, .responses] | map(select(. != null) | tostring) | length == 0 or any(. == "true")) end)
+    ] | unique_by(.name) | sort_by(.version, .name) | reverse | .[].name' <<<"$BB_AI_MODELS")
+}
+
+# bb_model_settle ROLE WANTED NEEDS: a model that can be deployed for ROLE, in
+# BB_MODEL: WANTED, or when it cannot be, another one the operator picks from
+# the list of those that can. When nobody can be asked, the first of them, and
+# the option for it goes to BB_AGAIN, which bb_models_settled ends the run with.
+BB_AGAIN=()
+bb_model_settle() {
+  local other number answer short asks=0
+  BB_MODEL=$2
+  if [[ $BB_YES != 1 ]] && { : <"${BB_TTY:-/dev/tty}"; } 2>/dev/null; then asks=1; fi
+  while bb_model_problem "$1" "$BB_MODEL" "$3" && [[ -n $BB_PROBLEM ]]; do
+    bb_model_others "$1" "$3"
+    short=""
+    ((!${#BB_SHORT[@]})) || short=$(printf '%s, ' "${BB_SHORT[@]}")
+    short=${short:+"Also offered there, but your subscription does not have enough quota for them: ${short%, }."}
+    ((${#BB_OTHERS[@]})) ||
+      bb_die "$1: $BB_PROBLEM No other model there can be used for this either.${short:+ $short} ${BB_FIX/can also/can} Nothing was changed."
+    if ((asks)); then bb_warn "$BB_PROBLEM"; else bb_warn "$1: $BB_PROBLEM $BB_FIX"; fi
+    bb_part "Models you can use instead, newest first"
+    number=0
+    for other in "${BB_OTHERS[@]}"; do
+      number=$((number + 1))
+      bb_choice "$number" "${other% *}" "${other#* } thousand tokens a minute free"
+    done
+    bb_info ""
+    bb_info "They differ in price: https://azure.microsoft.com/pricing/details/microsoft-foundry/"
+    [[ -z $BB_AI_NOTE ]] || bb_info "$BB_AI_NOTE"
+    if [[ -n $short ]]; then
+      bb_info ""
+      bb_info "$short"
+    fi
+    if ((!asks)); then
+      BB_MODEL=${BB_OTHERS[0]% *}
+      BB_AGAIN+=("--$1-model" "$BB_MODEL")
+      return
+    fi
+    while :; do
+      answer=$(bb_tty_read "Model $(bb_role_use "$1")" "type a number from the list or a model's name, or press [Enter] to stop")
+      [[ -n $answer ]] || bb_die "Nothing was changed. $BB_FIX"
+      [[ $answer =~ ^[0-9]{1,3}$ ]] || break
+      ((10#$answer < 1 || 10#$answer > number)) || break
+      bb_warn "There is no $answer in the list."
+    done
+    if [[ $answer =~ ^[0-9]{1,3}$ ]]; then answer=${BB_OTHERS[10#$answer - 1]% *}; fi
+    BB_MODEL=$answer
+  done
+}
+
+# bb_models_settled: stop when a model has to be chosen and nobody could be
+# asked, with the whole command to run next. BB_ARGS holds this run's options.
+BB_ARGS=()
+bb_models_settled() {
+  ((${#BB_AGAIN[@]})) || return 0
+  local command=$0 args=() skip=0 arg
+  # Piped into bash, the script has no path of its own.
+  [[ $command == */* ]] || command=deploy.sh
+  for arg in "${BB_ARGS[@]}"; do
+    if ((skip)); then
+      skip=0
+    elif [[ " ${BB_AGAIN[*]} " == *" $arg "* && $arg == --* ]]; then
+      skip=1
+    else
+      args+=("$arg")
+    fi
+  done
+  bb_die "Nothing was changed. Run this again with a model you choose from the list above, for example:
+  $command$(printf ' %q' "${args[@]}" "${BB_AGAIN[@]}")"
 }
 
 # bb_version_at_least HAVE WANT: true when dotted version HAVE >= WANT.
