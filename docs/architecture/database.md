@@ -252,7 +252,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, payment modifier confirmations, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
-| `queue_reader` | Read only the columns that count waiting bulk jobs, payment reconciliations and data requests, for the autoscaler: never an owner, a file name or a result |
+| `queue_reader` | Read only the columns that count waiting bulk jobs, payment reconciliations and data requests, and whether search by meaning is due, for the autoscaler: never an owner, a file name or a result |
 | `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, CPT descriptions, payment modifiers, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).

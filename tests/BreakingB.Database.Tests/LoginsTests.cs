@@ -144,6 +144,7 @@ public sealed class LoginsTests : IDisposable
         await connection.ExecuteAsync("SET ROLE queue_reader");
         Assert.Equal(4, await connection.ExecuteScalarAsync<long>(Queues.WaitingJobs));
         Assert.Equal(1, await connection.ExecuteScalarAsync<long>(Queues.WaitingRequests));
+        Assert.Equal(1, await connection.ExecuteScalarAsync<long>(Queues.DueEmbedding));
 
         var refused = await Assert.ThrowsAsync<PostgresException>(() => connection.ExecuteScalarAsync<string>("SELECT owner FROM job.job LIMIT 1"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);

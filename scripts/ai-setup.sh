@@ -28,10 +28,10 @@
 #   --sku NAME                 AI_SKU, the deployment type
 #                              (default DataZoneStandard)
 #   --capacity N               AI_CAPACITY, thousands of tokens per minute
-#                              for each deployment (default 30); search by
-#                              meaning gets more when your quota has it
+#                              for each deployment (default 100, or what
+#                              your quota has free)
 #   --embeddings-capacity N    AI_EMBEDDINGS_CAPACITY, the same for search by
-#                              meaning only (default up to 500)
+#                              meaning only (default 500, or what is free)
 #   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: deploy this model for the
 #                              role (explanations, embeddings, proposals)
 #   --<role>-deployment NAME   AI_DEPLOYMENT_<ROLE>: use your existing
@@ -213,15 +213,21 @@ sign_in() {
   local port as="Sign in as the account Breaking B uses (the runtime identity), not as yourself."
   if ((DEVICE_CODE)); then
     bb_info "$as Open the address below in a private browser window and enter the code:"
-    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in
-    return
+    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in && return
+    sign_in_blocked
+    return 1
   fi
   port=$(free_port) || { bb_warn "Ports 8400 to 8409 are all in use, and the browser must come back to one of them."; return 1; }
   bb_info "$as Open the address below in a private browser window on this computer:"
   compose run --rm --no-deps --publish "127.0.0.1:$port:8500" "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in browser "$port" 8500 && return
   bb_info "To sign in with a code instead, run:
   scripts/ai-setup.sh --sign-in --device-code"
+  sign_in_blocked
   return 1
+}
+sign_in_blocked() {
+  bb_info "If Microsoft says your organization blocks this application, ask your IT department for the client ID of one it allows, then run:
+  scripts/ai-setup.sh --client-id <that ID>"
 }
 running_services() { compose ps --status running --services 2>/dev/null || true; }
 # among LIST...: those of LIST that are running.
@@ -450,9 +456,15 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 [[ $(lower "$RUNTIME") != "$(lower "$PROVISIONER")" ]] ||
   bb_die "The runtime identity must not be the account running this script: it would give the instance all of this account's access (AI-10)."
 SKU=$(bb_value AI_SKU DataZoneStandard "Deployment type")
-CAPACITY=$(bb_value AI_CAPACITY 30 "Capacity for each deployment, in thousands of tokens per minute")
+# The default gives way to a lower quota; a number the operator chose does not.
+CAPACITY=$(bb_optional AI_CAPACITY)
+if [[ -z $CAPACITY ]]; then
+  CAPACITY=$(bb_value AI_CAPACITY - "Capacity for each deployment, in thousands of tokens per minute" "" \
+    "press [Enter] for 100 or what your quota allows, or type another")
+  [[ $CAPACITY != - ]] || CAPACITY=""
+fi
 SEARCH_CAPACITY=$(bb_optional AI_EMBEDDINGS_CAPACITY)
-[[ $CAPACITY =~ ^[1-9][0-9]*$ && ${SEARCH_CAPACITY:-1} =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
+[[ ${CAPACITY:-1} =~ ^[1-9][0-9]*$ && ${SEARCH_CAPACITY:-1} =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
 
 GROUP_EXISTS=$(az group exists -n "$GROUP")
 
@@ -488,10 +500,10 @@ if [[ -n $ACCOUNT_JSON ]]; then
   HELD_JSON=$(bb_az_read cognitiveservices account deployment list -g "$GROUP" -n "$RESOURCE") ||
     bb_die "Could not look up the deployments on $RESOURCE. Nothing was changed."
 fi
-# The quota each model's earlier roles take in this run: two roles can share it.
-declare -A TAKEN=()
 ROLES=()
 while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
+# Every answer first: roles on the same model share its quota.
+declare -A EXISTING=() WANTED=() TAKEN=()
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
   # Only a resource that was there before can hold a deployment to use.
@@ -502,6 +514,12 @@ for role in "${ROLES[@]}"; do
     existing=$(bb_optional "AI_DEPLOYMENT_$ROLE_KEY")
     existing=${existing:--}
   fi
+  EXISTING[$role]=$existing
+  [[ $existing != - ]] || WANTED[$role]=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model $(bb_role_use "$role")")
+done
+for role in "${ROLES[@]}"; do
+  ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+  existing=${EXISTING[$role]}
   if [[ $existing != - ]]; then
     [[ -n $ACCOUNT_JSON ]] || bb_die "An existing deployment needs an existing resource: $existing"
     az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" >/dev/null 2>&1 ||
@@ -514,7 +532,7 @@ for role in "${ROLES[@]}"; do
 Needs: $(bb_model_default "$role" needs)")
     continue
   fi
-  wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model $(bb_role_use "$role")")
+  wanted=${WANTED[$role]}
   model=${wanted%@*}
   version=""
   [[ $wanted == *@* ]] && version=${wanted#*@}
@@ -522,23 +540,29 @@ Needs: $(bb_model_default "$role" needs)")
   [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
   free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
   [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
-  held=$(jq -r --arg n "$role-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"${HELD_JSON:-[]}")
-  free=$((free + held - ${TAKEN[$model]:-0}))
-  capacity=$CAPACITY flag=""
+  # The roles of this run on the model: what each holds from an earlier run
+  # is free for it, and those still to come get an equal part.
+  sharing=0 reached=0
+  for other in "${ROLES[@]}"; do
+    [[ $other != "$role" ]] || reached=1
+    [[ ${WANTED[$other]:-} == "$model" || ${WANTED[$other]:-} == "$model@"* ]] || continue
+    sharing=$((sharing + reached))
+    held=$(jq -r --arg n "$other-$model" --arg sku "$SKU" '[.[] | select(.name == $n and .sku.name == $sku) | .sku.capacity] | first // 0' <<<"${HELD_JSON:-[]}")
+    free=$((free + held))
+  done
+  free=$((free - ${TAKEN[$model]:-0}))
   if [[ $role == embeddings ]]; then
-    # Search by meaning reads every description and document once, so it gets
-    # what is free, up to 500; quota is a limit, not a cost.
-    capacity=$((free < 500 ? free : 500))
-    ((capacity > CAPACITY)) || capacity=$CAPACITY
-    if [[ -n $SEARCH_CAPACITY ]]; then
-      capacity=$SEARCH_CAPACITY
-      ((free <= 0)) || flag=embeddings-
-    fi
+    capacity=${SEARCH_CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
+  else
+    capacity=${CAPACITY:-$(bb_capacity "$role" "$free" "$sharing")}
   fi
+  # Nothing is low enough for none, so only then is another model the way out.
+  flag=""
+  [[ $role != embeddings || $free -le 0 ]] || flag=embeddings-
   # An existing resource stays in its region.
   ((free >= capacity)) ||
     bb_quota_short "$role" "$wanted" "$capacity" "$LOCATION" "$free" "$SKU" "$flag" "$([[ -z $ACCOUNT_JSON ]] || echo fixed)"
-  TAKEN[$model]=$((${TAKEN[$model]:-0} + capacity - held))
+  TAKEN[$model]=$((${TAKEN[$model]:-0} + capacity))
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
   # Lifecycle, as the Models API names it: Deprecated, or a past
@@ -681,14 +705,16 @@ for role in "${ROLES[@]}"; do
   bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_$ROLE_KEY" "${!deployment_var}"
   bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL" "${!deployed_var}"
 done
-client=$(bb_value AI_CLIENT_ID "-" "Public client ID for the sign-in" "the default")
-tenant=$(bb_value AI_TENANT_ID "-" "Tenant ID for the sign-in" "the default")
-if [[ $client == - ]]; then
+# Never asked: only an organization that blocks the default application needs
+# them, and the sign-in says so.
+client=$(bb_optional AI_CLIENT_ID)
+tenant=$(bb_optional AI_TENANT_ID)
+if [[ -z $client ]]; then
   bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID
 else
   bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID "$client"
 fi
-if [[ $tenant == - ]]; then
+if [[ -z $tenant ]]; then
   bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID
 else
   bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID "$tenant"

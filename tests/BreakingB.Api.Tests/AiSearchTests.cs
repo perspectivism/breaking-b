@@ -43,10 +43,10 @@ public sealed class AiSearchTests : IAsyncLifetime
 
     private Gate Gate(Foundry foundry) => new(_database.Source, foundry, _clock) { Backoff = TimeSpan.Zero };
 
-    private EmbeddingIndex Index(Foundry? foundry = null)
+    private EmbeddingIndex Index(Foundry? foundry = null, TimeProvider? clock = null)
     {
         foundry ??= _foundry.Connect();
-        return new EmbeddingIndex(_database.Source, Gate(foundry), foundry, _clock);
+        return new EmbeddingIndex(_database.Source, Gate(foundry), foundry, clock ?? _clock) { LongestWait = TimeSpan.Zero };
     }
 
     private SemanticSearch Search(Foundry? foundry = null) => new(_database.Source, new SearchService(_database.Source), Gate(foundry ?? _foundry.Connect()));
@@ -414,7 +414,7 @@ public sealed class AiSearchTests : IAsyncLifetime
             ["Foundry:Roles:embeddings:Dimensions"] = "1536",
         }).Build();
         var other = _foundry.Connect(configuration: configuration);
-        _foundry.Throttled();
+        _foundry.Throttled(EmbeddingIndex.MostThrottled);
 
         var interrupted = await Index(other).RunAsync(TestContext.Current.CancellationToken);
 
@@ -426,6 +426,178 @@ public sealed class AiSearchTests : IAsyncLifetime
 
         Assert.Equal((interrupted.Index, "active"), (finished.Index, finished.State));
         Assert.Equal("synthetic-embedding", await ScalarAsync<string>("SELECT deployment FROM search.embedding_index WHERE state = 'active'"));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "AI-08")]
+    public async Task A_run_waits_at_Foundrys_limit_and_carries_on_with_smaller_calls()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("UPDATE search.document_chunk SET text = repeat('long synthetic text ', 199) || ordinal WHERE ordinal < 3");
+        _foundry.Throttled(EmbeddingIndex.MostThrottled - 1);
+
+        var report = await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((null, "active", 2, 6), (report.Problem, report.State, report.Passages, report.Descriptions));
+
+        // Both passages at first; one at a time once that was throttled, and both kinds of text in the end.
+        int Texts(int call) => System.Text.Json.JsonDocument.Parse(_foundry.Requests[call].Body).RootElement.GetProperty("input").GetArrayLength();
+        Assert.Equal((2, 1), (Texts(0), Texts(1)));
+        Assert.Equal(("done", 0L), await connection.QuerySingleAsync<(string, long)>("SELECT state, total - done FROM search.embedding_run"));
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task An_Admin_sees_how_far_it_is_then_that_it_is_ready_or_why_it_stopped()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        Task<MeaningState> ReadAsync(bool signedIn = true) => MeaningState.ReadAsync(connection, _foundry.Connect(signedIn), _clock);
+        Assert.Equal(new MeaningState(MeaningState.Starting, null, null, null, false), await ReadAsync());
+        Assert.Equal((MeaningState.Stopped, "Sign in to Foundry again."), ((await ReadAsync(signedIn: false)).State, (await ReadAsync(signedIn: false)).Problem));
+
+        // Read as each call arrives: the second one comes a minute after the passages went in.
+        var seen = new List<MeaningState>();
+        _foundry.Arriving = () =>
+        {
+            seen.Add(ReadAsync().GetAwaiter().GetResult());
+            _clock.Advance(TimeSpan.FromMinutes(1));
+        };
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(new MeaningState(MeaningState.Preparing, 0, null, null, false), seen[0]);
+        Assert.Equal((MeaningState.Preparing, false), (seen[1].State, seen[1].Usable));
+        Assert.InRange(seen[1].Percent!.Value, 1, 99);
+        // A little less than half of the text took the first minute.
+        Assert.Equal(2, seen[1].MinutesLeft);
+        Assert.Equal(new MeaningState(MeaningState.Ready, null, null, null, true), await ReadAsync());
+
+        // A new text: searches go on by meaning while it is added; at a limit that does not end, it says why it stopped.
+        _foundry.Arriving = null;
+        await connection.ExecuteAsync("UPDATE search.document_chunk SET level_one = 'absent', text = 'Synthetic new passage' WHERE ordinal = 3");
+        _foundry.Throttled(EmbeddingIndex.MostThrottled);
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        var stopped = await ReadAsync();
+        Assert.Equal((MeaningState.Stopped, true), (stopped.State, stopped.Usable));
+        Assert.Equal(
+            "Microsoft Foundry's limit was reached too many times in a row. Give the embeddings deployment more tokens per minute. Breaking B tries again every 10 minutes.",
+            stopped.Problem);
+
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
+        Assert.Equal(MeaningState.Off, (await ReadAsync()).State);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public void While_searches_use_it_new_texts_show_as_an_update_and_a_dead_run_as_waiting()
+    {
+        var now = _clock.GetUtcNow();
+        MeaningState.Run Run(long done, int silentMinutes = 0) =>
+            new("running", 200, done, 0, now.UtcDateTime.AddMinutes(-4 - silentMinutes), now.UtcDateTime.AddMinutes(-silentMinutes), null);
+        MeaningState Of(bool usable, MeaningState.Run run) => MeaningState.Of(true, null, usable, run, now);
+
+        Assert.Equal(new MeaningState(MeaningState.Updating, 50, 4, null, true), Of(usable: true, Run(100)));
+        Assert.Equal(new MeaningState(MeaningState.Preparing, 25, 12, null, false), Of(usable: false, Run(50)));
+
+        // The hourly look for a new model version, with nothing to add.
+        Assert.Equal(MeaningState.Ready, Of(usable: true, Run(200)).State);
+        Assert.Equal((MeaningState.Starting, 50), (Of(usable: false, Run(100, silentMinutes: 6)).State, Of(usable: false, Run(100, silentMinutes: 6)).Percent));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-02")]
+    public async Task A_run_is_due_when_AI_is_turned_on_when_data_or_permissions_change_after_a_problem_and_hourly()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var index = Index(clock: TimeProvider.System);
+        Task<bool> DueAsync() => index.DueAsync(TestContext.Current.CancellationToken);
+        Task AgeAsync(int minutes) => connection.ExecuteAsync("UPDATE search.embedding_run SET updated_at = now() - make_interval(mins => @minutes)", new { minutes });
+
+        Assert.True(await DueAsync());
+        await index.RunAsync(TestContext.Current.CancellationToken);
+        Assert.False(await DueAsync());
+
+        await connection.ExecuteAsync("INSERT INTO release.document (id, title) VALUES ('synthetic-new', 'Synthetic new document')");
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.document_version (document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+            VALUES ('synthetic-new', 'https://www.cms.gov/synthetic-new.pdf', repeat('d', 64), 10, now(), '00000000-0000-7000-8000-000000000010', 1, 'absent')
+            """);
+        Assert.True(await DueAsync());
+        await index.RunAsync(TestContext.Current.CancellationToken);
+        Assert.False(await DueAsync());
+
+        await AgeAsync(61);
+        Assert.True(await DueAsync());
+
+        // One that is going is left alone, unless it has said nothing for 5 minutes.
+        await connection.ExecuteAsync("UPDATE search.embedding_run SET state = 'running'");
+        await AgeAsync(1);
+        Assert.False(await DueAsync());
+        await AgeAsync(6);
+        Assert.True(await DueAsync());
+
+        await connection.ExecuteAsync("UPDATE search.embedding_run SET state = 'stopped', problem = 'busy'");
+        await AgeAsync(9);
+        Assert.False(await DueAsync());
+        await AgeAsync(11);
+        Assert.True(await DueAsync());
+
+        // Turned off, only the hourly run that deletes what may no longer be kept; turned on again, at once.
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
+        await index.RunAsync(TestContext.Current.CancellationToken);
+        Assert.False(await DueAsync());
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true }, "test-admin");
+        Assert.True(await DueAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "ADM-06")]
+    public async Task Before_any_data_loads_nothing_is_ready_and_the_first_data_makes_a_run_due()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("UPDATE release.document_version SET replaced_at = now(); UPDATE release.release SET status = 'staged' WHERE status = 'published'");
+        var index = Index(clock: TimeProvider.System);
+
+        Assert.Equal("building", (await index.RunAsync(TestContext.Current.CancellationToken)).State);
+
+        Assert.Equal(MeaningState.Starting, (await MeaningState.ReadAsync(connection, _foundry.Connect(), TimeProvider.System)).State);
+        Assert.False(await index.DueAsync(TestContext.Current.CancellationToken));
+        await connection.ExecuteAsync("UPDATE release.document_version SET replaced_at = NULL");
+        Assert.True(await index.DueAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("active", (await index.RunAsync(TestContext.Current.CancellationToken)).State);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-02")]
+    public async Task Two_runs_never_go_at_once_and_one_stopped_with_its_process_is_due_at_once()
+    {
+        var index = Index(clock: TimeProvider.System);
+        EmbedReport? second = null;
+        using var stop = new CancellationTokenSource();
+        _foundry.Arriving = () =>
+        {
+            second = Index().RunAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult();
+            stop.Cancel();
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => index.RunAsync(stop.Token));
+
+        Assert.True(second!.Elsewhere);
+        Assert.True(await index.DueAsync(TestContext.Current.CancellationToken));
+        _foundry.Arriving = null;
+        Assert.Equal("active", (await index.RunAsync(TestContext.Current.CancellationToken)).State);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-02")]
+    public async Task What_makes_a_run_due_covers_every_dataset_with_descriptions()
+    {
+        var view = await ScalarAsync<string>("SELECT pg_get_viewdef('search.embedding_inputs'::regclass)");
+
+        Assert.All(["hcpcs", SearchService.DentalDataset, .. SearchService.LevelOneDatasets], d => Assert.Contains($"'{d}'", view, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -45,6 +45,7 @@ public static class AdminEndpoints
         admin.MapGet("/setup/progress", SetupProgressAsync).AddEndpointFilter(ApiEndpoints.Guard).WithSummary("How far the load of Medicare's files is; it starts before setup (ADM-10)");
         admin.MapPost("/setup", FinishSetupAsync).WithSummary("Finish first-run setup with the Admin's choices (ADM-10)");
         admin.MapGet("/status", StatusAsync).WithSummary("Addresses, data in use, checks and warnings (ADM-06)");
+        admin.MapGet("/ai/search-by-meaning", MeaningAsync).WithSummary("How far search by meaning is (ADM-06)");
         admin.MapPost("/checks", CheckFilesAsync).WithSummary("Check every dataset for new files now, not at its next scheduled check (ADM-06)");
         admin.MapGet("/settings", SettingsAsync).WithSummary("Every settings section, saved or default (ADM-01)");
         admin.MapPut("/settings/{section}", SaveSettingsAsync).WithSummary("Save one settings section, checked against its schema (ADM-01)");
@@ -227,7 +228,14 @@ public static class AdminEndpoints
         var dates = snapshot is null ? [] : SystemPricingDates.Of(BreakingB.Engine.PricingEngine.Standard.PricingDates(snapshot));
         return TypedResults.Ok(await AdminStatus.ReadAsync(
             connection, snapshot is not null, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
-            await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), await foundry.SignedInAsync(context.RequestAborted), clock));
+            await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), await foundry.SignedInAsync(context.RequestAborted),
+            await BreakingB.Ai.MeaningState.ReadAsync(connection, foundry, clock), clock));
+    }
+
+    private static async Task<Ok<BreakingB.Ai.MeaningState>> MeaningAsync(NpgsqlDataSource database, BreakingB.Ai.Foundry foundry, TimeProvider clock)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(await BreakingB.Ai.MeaningState.ReadAsync(connection, foundry, clock));
     }
 
     private static async Task<Ok<DocumentsResponse>> DocumentsAsync(BreakingB.Ai.PolicyAnalyses analyses, NpgsqlDataSource database)

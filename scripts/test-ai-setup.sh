@@ -161,7 +161,7 @@ fi
 
 world
 jq '.[0].currentValue = 95' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; then
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 10 thousand tokens per minute in .*, but your subscription has only 5 thousand left .* choose another --location, or request more" "$FAKE/out"; then
   pass "too little quota stops the run before anything is created, saying how to fix it"
 else
   fail "too little quota stops the run before anything is created, saying how to fix it"
@@ -181,9 +181,27 @@ capacity() { sed -n "s/^cognitiveservices account deployment create .*--deployme
 
 world
 jq 'map(.limit = 1000)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
-name="search by meaning gets up to 500 thousand tokens a minute, the other roles what --capacity says"
-if run --runtime-object-id "$RUNTIME" --capacity 60 && [[ $(capacity embeddings-text-embedding-3-small) == 500 &&
-  $(capacity explanations-gpt-6-luna) == 60 && $(capacity proposals-gpt-6-sol) == 60 ]]; then
+name="search by meaning gets 500 thousand tokens a minute and the other roles 100, or what --capacity says"
+if run --runtime-object-id "$RUNTIME" && [[ $(capacity embeddings-text-embedding-3-small) == 500 &&
+  $(capacity explanations-gpt-6-luna) == 100 && $(capacity proposals-gpt-6-sol) == 100 ]] &&
+  world && run --runtime-object-id "$RUNTIME" --capacity 60 && [[ $(capacity explanations-gpt-6-luna) == 60 && $(capacity proposals-gpt-6-sol) == 60 ]]; then
+  pass "$name"
+else
+  fail "$name"
+fi
+
+world
+jq 'map(.limit = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
+cp "$FAKE/check-1" "$FAKE/check-2"
+name="without --capacity a lower quota is used as it is, in equal parts by the roles on one model, and a rerun keeps the parts"
+if run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna && [[ $(capacity explanations-gpt-6-luna) == 15 &&
+  $(capacity proposals-gpt-6-luna) == 15 && $(capacity embeddings-text-embedding-3-small) == 30 ]] &&
+  grep -q "15 thousand tokens per minute" "$FAKE/out" &&
+  jq 'map(.currentValue = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
+  run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna &&
+  [[ $(grep -c "deployment create .*--sku-capacity 15$" "$FAKE/az.log") == 4 && $(grep -c "deployment create .*--sku-capacity 30$" "$FAKE/az.log") == 2 ]] &&
+  world && jq 'map(.limit = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
+  ! run --runtime-object-id "$RUNTIME" --capacity 100 && [[ $(created) == 0 ]] && grep -q "needs 100 thousand .* only 30 thousand left" "$FAKE/out"; then
   pass "$name"
 else
   fail "$name"
@@ -591,7 +609,7 @@ questions() {
     bb_tty_read() { printf '%s\n' "$1${2:+ ($2)}" >>"$FAKE/out"; }
     BB_YES=0 BB_CONFIG=$CONFIG
     [[ $(bb_value SYNTHETIC group "Resource group") == group ]]
-    [[ $(bb_value SYNTHETIC - "Tenant ID" "the default") == - ]]
+    [[ $(bb_value SYNTHETIC - "Synthetic ID" "the default") == - ]]
     [[ $(bb_value SYNTHETIC - "Deployment" "a new one" "press [Enter] for a new one, or type a name") == - ]]
     (bb_value SYNTHETIC "" "Region") 2>/dev/null || true
     ! bb_confirm "Delete these?"
@@ -599,7 +617,7 @@ questions() {
     while IFS= read -r role; do [[ $(bb_role_use "$role") == "that "* ]]; done < <(bb_roles)
   ) || return 1
   [[ $(cat "$FAKE/out") == "Resource group (press [Enter] for group, or type another)
-Tenant ID (press [Enter] for the default, or type another)
+Synthetic ID (press [Enter] for the default, or type another)
 Deployment (press [Enter] for a new one, or type a name)
 Region
 Delete these? (type y for yes, or press [Enter] for no)" ]]

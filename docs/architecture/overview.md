@@ -24,7 +24,7 @@ One image holds two programs, `BreakingB.Api` and `BreakingB.Worker`; each unit 
 | --- | --- | --- | --- |
 | `api` | `BreakingB.Api` | Deployment | `app` service |
 | `worker` | `jobs run` | Deployment, scaled from zero by Kubernetes Event-driven Autoscaling (KEDA) | `jobs` service |
-| `ingest` | `ingest` | CronJob on the update schedule; a KEDA `ScaledJob` for catalog loads and Admin decisions | `ingest` service, running `ingest watch` |
+| `ingest` | `ingest` | CronJob on the update schedule; a KEDA `ScaledJob` for catalog loads and Admin decisions, and one for search by meaning | `ingest` service, running `ingest watch` |
 | `migrate` | `migrate`; then `ai limits`, when the chart sets first-install AI limits | Helm hook Job before each install and upgrade | `migrate` service, once before the others |
 | `restore` | `restore prepare` | Job, only after a database restore (`restore.prepare`) | not used |
 | `db-tunnel` | `db tunnel` | Pod that `db-connect.sh` starts and removes | not used |

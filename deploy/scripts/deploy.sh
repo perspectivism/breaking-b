@@ -52,6 +52,9 @@
 #   --ai-capacity N            AI_CAPACITY, thousands of tokens per minute for
 #                              each model deployment (default by size:
 #                              small 30, standard 60, large 100)
+#   --ai-embeddings-capacity N AI_EMBEDDINGS_CAPACITY, the same for search by
+#                              meaning only (default 500, or what your quota
+#                              has free)
 #   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: the model for the role
 #                              (explanations, embeddings, proposals)
 #   --max-output-tokens N, --batch-requests N, --daily-requests N,
@@ -148,7 +151,7 @@ while (($#)); do
   case $1 in
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
     --subscription | --location | --resource-group | --name | --size | --hostname | --dns-zone | --certificate-file | \
-      --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --budget | --budget-email | \
+      --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --ai-embeddings-capacity | --budget | --budget-email | \
       --api-server-cidrs | --update-window | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
       --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
@@ -1021,7 +1024,10 @@ if on "$AI"; then
   case $SIZE in small) capacity=30 ;; standard) capacity=60 ;; large) capacity=100 ;; esac
   [[ $SIZE != "$(was size "")" || -z $(ran "" capacity) ]] || capacity=$(ran "" capacity)
   AI_CAPACITY=$(bb_value AI_CAPACITY "$capacity" "Capacity for each model deployment, thousands of tokens per minute")
-  [[ $AI_CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The AI capacity is a whole number of thousands of tokens per minute."
+  # An update keeps what search by meaning has.
+  SEARCH_CAPACITY=$(bb_optional AI_EMBEDDINGS_CAPACITY)
+  SEARCH_CAPACITY=${SEARCH_CAPACITY:-$(ran embeddings capacity)}
+  [[ $AI_CAPACITY =~ ^[1-9][0-9]*$ && ${SEARCH_CAPACITY:-1} =~ ^[1-9][0-9]*$ ]] || bb_die "The AI capacity is a whole number of thousands of tokens per minute."
   MODELS_JSON=$(bb_az_json cognitiveservices model list -l "$LOCATION")
   AI_USAGE=$(bb_az_json cognitiveservices usage list -l "$LOCATION")
   # Roles that share a model share its quota: thousands planned per model, as
@@ -1044,14 +1050,19 @@ if on "$AI"; then
     # An update's deployments of this model already hold their capacity (DEP-04).
     ((!REDEPLOY)) || free=$((free + $(jq -r --arg m "${found:+$(jq -r .name <<<"$found")}" --arg sku "$AI_SKU" \
       '[.aiDeployments.value[]? | select(.model == $m and .sku == $sku) | .capacity] | add // 0' <<<"$PREVIOUS")))
-    planned=$(jq -c --arg m "$model" --argjson c "$AI_CAPACITY" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
+    capacity=$AI_CAPACITY flag=ai-
+    if [[ $role == embeddings ]]; then
+      capacity=${SEARCH_CAPACITY:-$(bb_capacity "$role" "$free" 1)}
+      ((free <= 0)) || flag="ai-embeddings-"
+    fi
+    planned=$(jq -c --arg m "$model" --argjson c "$capacity" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
     # A deployment stays in its region.
-    ((free >= AI_CAPACITY)) ||
-      bb_quota_short "$role" "$wanted" "$AI_CAPACITY" "$LOCATION" "$free" "$AI_SKU" ai- "$( ((!REDEPLOY)) || echo fixed)"
-    AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$AI_CAPACITY" \
+    ((free >= capacity)) ||
+      bb_quota_short "$role" "$wanted" "$capacity" "$LOCATION" "$free" "$AI_SKU" "$flag" "$( ((!REDEPLOY)) || echo fixed)"
+    AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$capacity" \
       '. + [{role: $role, deployment: ($role + "-" + $f.name), format: $f.format, model: $f.name, version: $f.version, sku: $sku, capacity: $capacity}]' \
       <<<"$AI_DEPLOYMENTS")
-    AI_PLAN+=("$role: $model version $(jq -r .version <<<"$found") ($AI_SKU, $AI_CAPACITY thousand tokens per minute)")
+    AI_PLAN+=("$role: $model version $(jq -r .version <<<"$found") ($AI_SKU, $capacity thousand tokens per minute)")
   done < <(bb_roles)
   LIMITS=$(bb_ai_limits)
   # SEC-02: document attack detection is off by default in Foundry, and the

@@ -64,12 +64,13 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `migrate` | Updates the database schema |
 | `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
 | `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, keep, roll back), checks every dataset at once if an Admin asked for that, and sends new notices to webhooks |
-| `ingest watch` | Runs until stopped, for Docker Compose: `ingest check` at start and whenever it is due (looked at hourly), and `ingest commands` within 15 seconds of a waiting request ([Docker Compose](deployment/docker-compose.md)) |
+| `ingest watch` | Runs until stopped, for Docker Compose: `ingest check` at start and whenever it is due (looked at hourly), `ingest commands` within 15 seconds of a waiting request, and `ai embed` when it is due ([Docker Compose](deployment/docker-compose.md)) |
 | `jobs run` | Runs until stopped: prices queued bulk jobs, then compares queued payment reconciliations of complete jobs, looking for one every 5 seconds while idle; when stopped, a held job may finish within `Jobs__StopGrace` |
 | `db tunnel <host> <port>` | Relays `127.0.0.1:5432` in its pod to PostgreSQL until stopped, for `db-connect.sh` ([database access](deployment/database-access.md#azure)); needs no connection string |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 | `ai check` | Sends one fixed sentence to each role's deployment, also while AI is off, and prints each result, the signed-in object identifier (ID) and `AI: available`, or what failed ([local setup](ai-features.md#local-setup)) |
 | `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing and permitted, and deletes what no longer is ([search by meaning](search.md#by-meaning)) |
+| `ai embed due` | The same, only when something changed, a run stopped or an hour passed ([ADR 0079](adr/0079-search-by-meaning-prepares-itself.md)) |
 | `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
 | `ai evaluate [lookups]` | Runs the evaluation sets against the deployments in use and keeps only the scores; `lookups` adds paid web lookups. Exits 1 when a measure is not met ([evaluation](specification/ai.md#evaluation)) |
 | `ai limits <json>` | Saves first-install AI usage limits, such as `{"dailyRequests": 50}`, unless an Admin has saved AI settings; never turns AI on |

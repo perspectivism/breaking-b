@@ -185,7 +185,7 @@ public sealed record AdminStatus(
 
     public static async Task<AdminStatus> ReadAsync(
         NpgsqlConnection connection, bool dataRead, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
-        IReadOnlyList<BreakingB.Ai.ModelLine> models, BreakingB.Ai.SignedIn signedIn, TimeProvider clock)
+        IReadOnlyList<BreakingB.Ai.ModelLine> models, BreakingB.Ai.SignedIn signedIn, BreakingB.Ai.MeaningState meaning, TimeProvider clock)
     {
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
@@ -247,7 +247,7 @@ public sealed record AdminStatus(
 
         warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
-        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings,
+        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn, meaning), roles.HasAdmin, warnings,
             [.. findings.Select(f => new ReleaseFinding(f.Dataset, f.Title, f.Name, f.Severity, f.Open))])
         {
             DataRead = dataRead,
@@ -328,4 +328,5 @@ public sealed record AiState(
     [property: Description("Whether web lookup is on, under the current search terms.")] bool WebLookup,
     [property: Description("Whether a Foundry resource is connected.")] bool Connected,
     [property: Description("Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance.")] IReadOnlyList<BreakingB.Ai.ModelLine> Models,
-    [property: Description("Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token.")] BreakingB.Ai.SignedIn SignedIn);
+    [property: Description("Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token.")] BreakingB.Ai.SignedIn SignedIn,
+    [property: Description("How far search by meaning is.")] BreakingB.Ai.MeaningState SearchByMeaning);

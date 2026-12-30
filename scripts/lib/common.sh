@@ -637,6 +637,20 @@ bb_model_free() {
   jq -r --arg name "$usage" '[.[] | select(.name.value == $name) | (.limit - .currentValue)] | first // 0' <<<"$2"
 }
 
+# bb_capacity ROLE FREE SHARING: the default capacity for ROLE's deployment,
+# in thousands of tokens per minute: 100, or 500 for search by meaning, which
+# reads every description and document once; quota is a limit, not a cost.
+# With less, an equal part of FREE for each of the SHARING roles still to come
+# on the model. Never below 10: single questions would be refused, so the
+# caller's quota check stops instead.
+bb_capacity() {
+  local most=100 part=$(($2 / $3))
+  [[ $1 != embeddings ]] || most=500
+  ((part < most)) || part=$most
+  ((part > 10)) || part=10
+  echo "$part"
+}
+
 # bb_quota_short ROLE MODEL NEEDS REGION FREE SKU PREFIX [fixed]: stop, saying
 # how much quota the subscription has left for MODEL and what to do. PREFIX is
 # what the caller's --capacity and --sku start with; with fixed, the region

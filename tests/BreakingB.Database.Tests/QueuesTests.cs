@@ -10,6 +10,7 @@ public sealed class QueuesTests
     [Theory]
     [InlineData("worker.yaml", Queues.WaitingJobs)]
     [InlineData("ingest.yaml", Queues.WaitingRequests)]
+    [InlineData("ingest.yaml", Queues.DueEmbedding)]
     public void The_charts_trigger_runs_the_applications_query(string template, string query)
     {
         var text = File.ReadAllText(Path.Combine(Repository.Root, "deploy", "helm", "breaking-b", "templates", template));

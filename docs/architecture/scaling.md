@@ -34,7 +34,7 @@ flowchart LR
 - **Workers (SCL-02).** KEDA counts queued jobs and reconciliations, and running ones whose lease has expired, and scales `worker` from zero.
 - **Nodes (SCL-03).** The Azure Kubernetes Service (AKS) cluster autoscaler ([ADR 0014](../adr/0014-aks-hosting.md)); node auto-provisioning is not used, because such a cluster cannot be stopped.
 - **Database (SCL-04).** Scales up to a larger server; read replicas only if measurements show the need. Each preset's connections stay within a [budget](../specification/database.md#connections) (SCL-12), checked by `make lint` against the chart.
-- **AI (SCL-13).** Each model deployment has a tokens-a-minute quota; when Foundry throttles, AI answers "AI is busy, try again shortly", and pricing and search go on.
+- **AI (SCL-13).** Each model deployment has a tokens-a-minute quota; when Foundry throttles, AI answers "AI is busy, try again shortly", and pricing and search go on. Preparing search by meaning waits and continues ([ADR 0079](../adr/0079-search-by-meaning-prepares-itself.md)); its deployment has a higher quota of its own.
 
 ## Size presets
 

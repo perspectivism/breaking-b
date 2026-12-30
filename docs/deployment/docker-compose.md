@@ -41,7 +41,7 @@ To use other ports, put any of these in `.env` beside `compose.yaml`: `BREAKINGB
 | --- | --- | --- |
 | `app` | Web app, Representational State Transfer (REST) application programming interface (API) and Model Context Protocol (MCP) server | <http://127.0.0.1:8080/>, API docs at `/openapi`, MCP at `/mcp` |
 | `jobs` | Prices bulk jobs as they are queued | None |
-| `ingest` | Loads public data on the first start, checks hourly for what is due, and carries out data requests within seconds | None |
+| `ingest` | Loads public data on the first start, checks hourly for what is due, carries out data requests within seconds, and gets search by meaning ready once AI is on | None |
 | `postgres` | PostgreSQL 18 with pgvector | `127.0.0.1:5432`, database `breakingb` ([database access](database-access.md#local)) |
 | `prometheus` | Receives every unit's metrics; not published | None |
 | `grafana` | The chart's dashboards; anyone who can reach `127.0.0.1` may view | <http://127.0.0.1:3000/grafana/> |

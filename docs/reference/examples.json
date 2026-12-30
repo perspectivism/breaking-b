@@ -7245,6 +7245,13 @@
             "objectId": null,
             "runtimeObjectId": null,
             "problem": null
+          },
+          "searchByMeaning": {
+            "state": "off",
+            "percent": null,
+            "minutesLeft": null,
+            "problem": null,
+            "usable": false
           }
         },
         "hasAdmin": null,

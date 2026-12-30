@@ -27,4 +27,7 @@ public static class Queues
     public const string WaitingRequests =
         "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id))"
         + " + (SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id))";
+
+    /// <summary>1 when a run that prepares search by meaning is due (ADR 0079), else 0.</summary>
+    public const string DueEmbedding = "SELECT waiting FROM search.embedding_due";
 }

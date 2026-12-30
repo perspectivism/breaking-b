@@ -62,6 +62,9 @@ file; flags win, then the environment, then the file, then a prompt):
   --ai-capacity N            AI_CAPACITY, thousands of tokens per minute for
                              each model deployment (default by size:
                              small 30, standard 60, large 100)
+  --ai-embeddings-capacity N AI_EMBEDDINGS_CAPACITY, the same for search by
+                             meaning only (default 500, or what your quota
+                             has free)
   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: the model for the role
                              (explanations, embeddings, proposals)
   --max-output-tokens N, --batch-requests N, --daily-requests N,

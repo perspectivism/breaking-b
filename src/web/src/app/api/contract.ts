@@ -262,6 +262,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/ai/search-by-meaning': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How far search by meaning is (ADM-06) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MeaningState'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/audit': {
     parameters: {
       query?: never;
@@ -8145,6 +8217,8 @@ export interface components {
       enabled: boolean;
       /** @description Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. */
       models: components['schemas']['ModelLine'][];
+      /** @description How far search by meaning is. */
+      searchByMeaning: components['schemas']['MeaningState'];
       /** @description Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token. */
       signedIn: components['schemas']['SignedIn'];
       /** @description Whether web lookup is on, under the current search terms. */
@@ -9437,6 +9511,24 @@ export interface components {
       cptCodes: boolean;
       /** @description Whether a person signs in with Microsoft Entra; false on an instance with development sign-in. */
       signIn: boolean;
+    };
+    MeaningState: {
+      /**
+       * Format: int32
+       * @description About how many minutes are left, at this instance's own speed so far; null while that is not known.
+       */
+      minutesLeft: null | number | string;
+      /**
+       * Format: int32
+       * @description The part of the text prepared, from 0 to 99, while preparing, updating or stopped halfway; otherwise null.
+       */
+      percent: null | number | string;
+      /** @description Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable. */
+      problem: null | string;
+      /** @description off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. */
+      state: string;
+      /** @description Whether searches use meaning now. */
+      usable: boolean;
     };
     ModelLine: {
       deployment: string;

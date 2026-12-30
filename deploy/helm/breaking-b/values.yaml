@@ -123,10 +123,11 @@ ingest:
   schedule: "17 * * * *"
   # Without KEDA, requests about data are looked for this often.
   commandsSchedule: "* * * * *"
-  # Embeds new passages after loads, when Foundry is connected (AI-02).
-  embedSchedule: "47 * * * *"
+  # Without KEDA, with Foundry connected: how often to see whether search
+  # by meaning needs preparing (AI-02). With KEDA it starts when due.
+  embedSchedule: "*/5 * * * *"
   maxRequestJobs: 1
-  # Stops every ingest schedule, the CronJobs and the KEDA ScaledJob, as
+  # Stops every ingest schedule, the CronJobs and the KEDA ScaledJobs, as
   # the host test's synthetic configuration does (K8S-03): no download
   # from CMS. The restore runbook uses it too. Jobs already started run on.
   suspend: false

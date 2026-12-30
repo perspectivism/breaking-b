@@ -86,7 +86,7 @@ One container image, started with different commands (ARC-02):
 | `ingest` | CronJob; Jobs for catalog loads and reprocessing | Discovers, loads and publishes releases | One writer per dataset |
 | `migrate` | Job before each rollout | Applies database migrations | One at a time |
 
-MCP runs inside `api` ([ADR 0005](../adr/0005-modular-monolith.md)). Catalog loads are queued in PostgreSQL, as are Admin decisions about data, and a Kubernetes Event-driven Autoscaling (KEDA) `ScaledJob` starts an `ingest` Job for either, so `api` needs no permission to create Jobs.
+MCP runs inside `api` ([ADR 0005](../adr/0005-modular-monolith.md)). Catalog loads are queued in PostgreSQL, as are Admin decisions about data, and a Kubernetes Event-driven Autoscaling (KEDA) `ScaledJob` starts an `ingest` Job for either, as another does when search by meaning is due ([ADR 0079](../adr/0079-search-by-meaning-prepares-itself.md)), so `api` needs no permission to create Jobs.
 
 ## A pricing request
 

@@ -28,6 +28,9 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable DailySearches = new("daily_searches", "Today's billable search threshold is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable BatchLimit = new("batch_limit", "Skipped: batch limit reached.");
     public static readonly Unavailable Blocked = new("blocked", "Foundry's safety checks took this for an attempt to change the AI's instructions, so it was not answered.");
+
+    /// <summary>Those that can stop a call to the model, for one read back by its reason.</summary>
+    internal static readonly Unavailable[] All = [Off, NotConnected, SignedOut, NoAccess, NoDeployment, Cpt, Busy, Failed, Blocked];
 }
 
 /// <summary>Where a call's content goes, as the CPT AI use attestation names it (CPT-05).</summary>
@@ -93,6 +96,9 @@ public sealed record EmbedRequest(string Feature, IReadOnlyList<string> Texts)
 
     /// <summary>The operator's connection check, which may run while AI is off (AI-10). Only this assembly sets it.</summary>
     internal bool Check { get; init; }
+
+    /// <summary>Sent once: the caller waits and tries a throttled call again on its own. Only this assembly sets it.</summary>
+    internal bool Once { get; init; }
 }
 
 /// <summary>One vector per text, in order, with the model that made them.</summary>
@@ -103,6 +109,9 @@ public sealed record EmbedOutcome(Embedded? Result, Unavailable? Problem)
 {
     /// <summary>What Foundry answered to the operator's connection check, when it refused or failed; null for every other call.</summary>
     internal string? Detail { get; init; }
+
+    /// <summary>How long Foundry asked to wait before the next call, on a throttled one.</summary>
+    internal TimeSpan? RetryAfter { get; init; }
 }
 
 /// <summary>
@@ -150,7 +159,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {
         var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination) { Check = request.Check };
-        var (reply, problem, detail) = await SendAsync(call, async (deployment, settings, usage) =>
+        var (reply, problem, detail, _) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
             var value = result.Value;
@@ -188,7 +197,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             Reserved = MostToolCalls,
             Admit = (connection, settings) => AdmitAsync(connection, settings, request),
         };
-        var (reply, problem, _) = await SendAsync(call, async (deployment, settings, usage) =>
+        var (reply, problem, _, _) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             var options = new CreateResponseOptions
             {
@@ -322,9 +331,10 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         var call = new Call(request.Feature, ModelRoles.Embeddings, EmbedRequest.PromptVersion, request.UploadMarked, request.LevelOne, Destinations.Foundry, request.Deployment)
         {
             Check = request.Check,
+            Once = request.Once,
             Operation = AiTelemetry.Operations.Embeddings,
         };
-        var (embedded, problem, detail) = await SendAsync(call, async (deployment, _, usage) =>
+        var (embedded, problem, detail, retryAfter) = await SendAsync(call, async (deployment, _, usage) =>
         {
             var options = new EmbeddingGenerationOptions { Dimensions = foundry.Models[ModelRoles.Embeddings].Dimensions };
             OpenAIEmbeddingCollection result = await foundry.Embeddings(deployment).GenerateEmbeddingsAsync(request.Texts, options, cancellationToken);
@@ -336,7 +346,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
             return (new Embedded(vectors, result.Model, usage), new Used(result.Model, result.Usage?.InputTokenCount, 0, null));
         }, cancellationToken);
-        return new EmbedOutcome(embedded, problem) { Detail = detail };
+        return new EmbedOutcome(embedded, problem) { Detail = detail, RetryAfter = retryAfter };
     }
 
     /// <summary>The most texts one embedding call takes; Foundry accepts up to 2,048.</summary>
@@ -354,6 +364,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
         /// <summary>The connection check: sent while AI is off, and refused for every other reason like any call.</summary>
         public bool Check { get; init; }
+
+        /// <summary>One attempt only.</summary>
+        public bool Once { get; init; }
 
         /// <summary>The GenAI conventions' operation name, for telemetry.</summary>
         public string Operation { get; init; } = AiTelemetry.Operations.Chat;
@@ -383,7 +396,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     /// retry cannot pay twice; each attempt passes the refusals and limits again and has its own ledger row, so retries
     /// count toward the request limits (ADM-11). A reply that never came is not retried: it may have been paid for.
     /// </summary>
-    private async Task<(T? Value, Unavailable? Problem, string? Detail)> SendAsync<T>(
+    private async Task<(T? Value, Unavailable? Problem, string? Detail, TimeSpan? RetryAfter)> SendAsync<T>(
         Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
         where T : class
     {
@@ -391,9 +404,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         for (var attempt = 1; ; attempt++)
         {
             var (value, problem, retryAfter, detail) = await AttemptAsync(call, send, cancellationToken);
-            if (problem != Unavailable.Busy || attempt == MostAttempts)
+            if (problem != Unavailable.Busy || attempt == MostAttempts || call.Once)
             {
-                return (value, problem, detail);
+                return (value, problem, detail, retryAfter);
             }
 
             var delay = retryAfter is { } after ? (after < LongestWait ? after : LongestWait) : wait;
@@ -506,10 +519,16 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         return line.Length <= 300 ? line : $"{line[..300]}…";
     }
 
-    // Foundry's Retry-After on a throttled reply, in seconds, when it sends one.
-    private static TimeSpan? RetryAfter(ClientResultException e) =>
-        e.GetRawResponse()?.Headers.TryGetValue("Retry-After", out var value) == true
-            && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ? TimeSpan.FromSeconds(seconds) : null;
+    // How long Foundry asks to wait on a throttled reply, when it says: in milliseconds, or in whole seconds (Microsoft
+    // Learn, "Manage Azure OpenAI quota", retry-after-ms).
+    private static TimeSpan? RetryAfter(ClientResultException e)
+    {
+        var headers = e.GetRawResponse()?.Headers;
+        return Number("retry-after-ms") is { } ms ? TimeSpan.FromMilliseconds(ms) : Number("Retry-After") is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+
+        int? Number(string name) =>
+            headers?.TryGetValue(name, out var value) == true && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+    }
 
     /// <summary>Why web lookup cannot run now, before any lookup is planned: AI off, not connected, or lookup off.</summary>
     public async Task<Unavailable?> LookupAvailableAsync(CancellationToken cancellationToken)

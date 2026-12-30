@@ -8,6 +8,7 @@ import { Status } from '../shared/status';
 import { StatusTools } from './status-tools';
 import { AdminApi, refusal } from './admin-api';
 import { Late } from './late';
+import { MeaningStateLine } from './meaning-state';
 import { when } from '../shared/when';
 import { today } from '../worksheet/model';
 import { gaps, spansText } from './spans';
@@ -29,7 +30,7 @@ const followEvery = 5000;
  */
 @Component({
   selector: 'app-status-page',
-  imports: [Fold, Late, ReadFailed, RouterLink, Status, StatusTools],
+  imports: [Fold, Late, MeaningStateLine, ReadFailed, RouterLink, Status, StatusTools],
   styleUrl: './admin.scss',
   template: `
     <h1 id="status-title" tabindex="-1">Status</h1>
@@ -220,6 +221,9 @@ const followEvery = 5000;
             <app-status kind="caution">{{ aiStateRow.problem }}.</app-status>
           }
           {{ aiStateRow.text }}
+          @if (s.ai.enabled && s.ai.connected && !aiStateRow.problem) {
+            <app-meaning-state [first]="s.ai.searchByMeaning" />
+          }
         </ng-container>
         @let ai = s.ai;
         <p>

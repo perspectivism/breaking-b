@@ -47,6 +47,10 @@ export class AdminApi {
     return this.http.get<Schemas['AdminStatus']>(`${admin}/status`);
   }
 
+  meaning(): Observable<Schemas['MeaningState']> {
+    return this.http.get<Schemas['MeaningState']>(`${admin}/ai/search-by-meaning`);
+  }
+
   settings(): Observable<Schemas['SettingsResponse']> {
     return this.http.get<Schemas['SettingsResponse']>(`${admin}/settings`);
   }

@@ -509,7 +509,7 @@ t7b() {
     [[ $(param size) == '"standard"' && $(param aiEnabled) == true && $(param defender) == true && $(param budgetAmount) == 700 ]] &&
     [[ $(param aiDeployments) == "$first" ]] || return 1
   deploy --yes --name breakingbsyn --size large && [[ $(param size) == '"large"' && $(param defender) == true ]] &&
-    [[ $(param aiDeployments | jq -c '[.[].capacity] | unique') == "[100]" && $(param budgetAmount) != 700 ]]
+    [[ $(param aiDeployments | jq -c '[.[] | select(.role != "embeddings").capacity] | unique') == "[100]" && $(param budgetAmount) != 700 ]]
 }
 check "an update starts from the deployment's last settings, and a flag still changes one (DEP-02)" t7b
 
@@ -825,9 +825,15 @@ check "too little model quota stops the run before anything is created (DEP-04, 
 
 world
 t15b() {
-  deploy --yes --name breakingbsyn --size large --ai on && [[ $(param aiDeployments | jq -c '[.[].capacity] | unique') == "[100]" ]]
+  jq 'map(.limit = 1000)' "$FAKE/ai-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/ai-usage.json"
+  search() { param aiDeployments | jq -c 'map(select(.role == "embeddings").capacity)'; }
+  chat() { param aiDeployments | jq -c 'map(select(.role != "embeddings").capacity)'; }
+  deploy --yes --name breakingbsyn --size large --ai on && [[ $(chat) == "[100,100]" && $(search) == "[500]" ]] || return 1
+  deploy --yes --name breakingbsyn --ai-embeddings-capacity 700 && [[ $(chat) == "[100,100]" && $(search) == "[700]" ]] || return 1
+  # Kept by an update.
+  deploy --yes --name breakingbsyn --size small && [[ $(chat) == "[30,30]" && $(search) == "[700]" ]]
 }
-check "each size's default AI capacity is its preset's (SCL-13)" t15b
+check "each size's default AI capacity is its preset's, and search by meaning has its own (SCL-13)" t15b
 
 world
 # 100 free: one role of 60 fits, a second role on the same model does not.

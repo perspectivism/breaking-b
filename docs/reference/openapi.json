@@ -2490,6 +2490,66 @@
         }
       }
     },
+    "/api/v1/admin/ai/search-by-meaning": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "How far search by meaning is (ADM-06)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeaningState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/checks": {
       "post": {
         "tags": [
@@ -8479,7 +8539,8 @@
           "webLookup",
           "connected",
           "models",
-          "signedIn"
+          "signedIn",
+          "searchByMeaning"
         ],
         "type": "object",
         "properties": {
@@ -8504,6 +8565,10 @@
           "signedIn": {
             "description": "Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token.",
             "$ref": "#/components/schemas/SignedIn"
+          },
+          "searchByMeaning": {
+            "description": "How far search by meaning is.",
+            "$ref": "#/components/schemas/MeaningState"
           }
         }
       },
@@ -13165,6 +13230,53 @@
           "cptCodes": {
             "type": "boolean",
             "description": "Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10)."
+          }
+        }
+      },
+      "MeaningState": {
+        "required": [
+          "state",
+          "percent",
+          "minutesLeft",
+          "problem",
+          "usable"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem."
+          },
+          "percent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "The part of the text prepared, from 0 to 99, while preparing, updating or stopped halfway; otherwise null.",
+            "format": "int32"
+          },
+          "minutesLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "About how many minutes are left, at this instance\u0027s own speed so far; null while that is not known.",
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable."
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "Whether searches use meaning now."
           }
         }
       },

@@ -2268,6 +2268,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((state = ANY (ARRAY['building'::text, 'active'::text, 'retired'::text])))`
 - `UNIQUE INDEX btree (state) WHERE (state = ANY (ARRAY['active'::text, 'building'::text]))`
 
+### search.embedding_run
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `single` | boolean | yes | `true` |
+| `state` | text | yes |  |
+| `total` | bigint | yes |  |
+| `done` | bigint | yes |  |
+| `began` | bigint | yes |  |
+| `started_at` | timestamp with time zone | yes |  |
+| `updated_at` | timestamp with time zone | yes |  |
+| `problem` | text |  |  |
+| `inputs` | text | yes |  |
+
+- `PRIMARY KEY (single)`
+- `CHECK ((began >= 0))`
+- `CHECK ((done >= 0))`
+- `CHECK ((length(problem) <= 100))`
+- `CHECK ((state = ANY (ARRAY['running'::text, 'done'::text, 'stopped'::text])))`
+- `CHECK ((total >= 0))`
+- `CHECK (single)`
+
 ### search.fetched_page
 
 | Column | Type | Required | Default |

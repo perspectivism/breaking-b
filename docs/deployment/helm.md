@@ -22,7 +22,7 @@ Abbreviations: artificial intelligence (AI).
 | --- | --- |
 | `api`: web app, Representational State Transfer (REST) application programming interface (API) and Model Context Protocol (MCP) server | Deployment, Service, PodDisruptionBudget; a HorizontalPodAutoscaler on central processing unit (CPU) use, or a KEDA (Kubernetes Event-driven Autoscaling) ScaledObject on requests |
 | `worker`: bulk jobs | Deployment; with KEDA, scaled from zero on waiting jobs |
-| `ingest`: data checks, data requests and, with Foundry, embedding | CronJobs; with KEDA, a ScaledJob for data requests |
+| `ingest`: data checks, data requests and, with Foundry, search by meaning | CronJobs; with KEDA, a ScaledJob each for data requests and search by meaning |
 | `migrate`: schema and logins | Job, a Helm hook before every install and upgrade |
 | `restore`: preparation after a database restore | Job before an upgrade, only with `restore.prepare` ([restore runbook](../runbooks/restore.md)) |
 | Archive of downloaded files | PersistentVolumeClaim, or an Azure Blob container |

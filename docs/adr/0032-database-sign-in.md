@@ -27,7 +27,7 @@ In Azure, PostgreSQL accepts only Microsoft Entra sign-in (SEC-11), and each uni
 - **`migrate` creates the sign-ins.** Its identity is the server's Entra administrator. After the migrations it creates each unit's principal from the object ID the deployment passes, refuses a name already bound to another object ID, and grants the unit's group roles. People who may read (DB-09) are added the same way, as users or groups, with only `people_reader`. Locally it creates password roles instead.
 - **Local passwords never travel as text:** `migrate` sends a Salted Challenge Response Authentication Mechanism (SCRAM-SHA-256) verifier it computes, which equals the one PostgreSQL computes for the same password and salt (tested).
 - **One place sets up connections.** `BreakingB.Database` builds every unit's data source from the setting, so the API host references it for that alone, as the worker host does ([dependency rules](../specification/architecture.md#dependency-rules)).
-- **KEDA** signs in as its own identity with the new `queue_reader` role, which can read only the columns its two counting queries use. The chart's queries are the application's own text, which a test compares.
+- **KEDA** signs in as its own identity with the new `queue_reader` role, which can read only the columns its counting queries use and, since [decision 0079](0079-search-by-meaning-prepares-itself.md), whether search by meaning is due. The chart's queries are the application's own text, which a test compares.
 
 `deploy.sh` with the operator's token would make the cluster's sign-ins depend on who deployed last, and a person creating them by hand would be a step to forget.
 

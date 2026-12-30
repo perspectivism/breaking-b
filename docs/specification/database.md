@@ -272,7 +272,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
 | `ledger_writer` | Add to the AI usage ledger and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Change the schema; used only by the migration Job |
-| `queue_reader` | Read the counts of waiting bulk jobs and data requests, column by column; used only by the autoscaler (KEDA) |
+| `queue_reader` | Read the counts of waiting bulk jobs and data requests, column by column, and whether search by meaning is due; used only by the autoscaler (KEDA) |
 | People, through `db-connect.sh` | Read everything except `job` and webhook addresses |
 
 `ops_reader`, `ops_writer` and `ledger_writer` are added to the list in DB-06, so the API can save settings without being able to change prices.

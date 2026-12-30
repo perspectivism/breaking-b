@@ -3455,6 +3455,13 @@ Response `200`:
       "objectId": null,
       "runtimeObjectId": null,
       "problem": null
+    },
+    "searchByMeaning": {
+      "state": "off",
+      "percent": null,
+      "minutesLeft": null,
+      "problem": null,
+      "usable": false
     }
   },
   "hasAdmin": null,
@@ -3478,6 +3485,12 @@ Response `200`:
   "fileCheck": null
 }
 ```
+
+### GET `/api/v1/admin/ai/search-by-meaning`
+
+How far search by meaning is (ADM-06)
+
+**Responses:** 200 [MeaningState](#meaningstate) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
 ### POST `/api/v1/admin/checks`
 
@@ -6700,6 +6713,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `connected` | boolean | yes | Whether a Foundry resource is connected. |
 | `models` | [ModelLine](#modelline)[] | yes | Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. |
 | `signedIn` | [SignedIn](#signedin) | yes | Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token. |
+| `searchByMeaning` | [MeaningState](#meaningstate) | yes | How far search by meaning is. |
 
 ### AiUseBody
 
@@ -7908,6 +7922,16 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `signIn` | boolean | yes | Whether a person signs in with Microsoft Entra; false on an instance with development sign-in. |
 | `clientId` | string | yes | The client ID a person's assistant signs in with; null when none is needed, or when this instance has none, so that only programs can connect. |
 | `cptCodes` | boolean | yes | Whether CPT codes work over MCP: an Admin has turned on the MCP channel and its AI use (CPT-10). |
+
+### MeaningState
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `state` | string | yes | off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. |
+| `percent` | integer | yes | The part of the text prepared, from 0 to 99, while preparing, updating or stopped halfway; otherwise null. |
+| `minutesLeft` | integer | yes | About how many minutes are left, at this instance's own speed so far; null while that is not known. |
+| `problem` | string | yes | Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable. |
+| `usable` | boolean | yes | Whether searches use meaning now. |
 
 ### ModelLine
 

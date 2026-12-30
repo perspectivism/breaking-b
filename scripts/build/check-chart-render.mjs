@@ -94,17 +94,18 @@ export function findings() {
   const withFoundry = "foundry.endpoint=https://ai-example.openai.azure.com/";
   const stopped = [
     ...render([...portable, withFoundry, "ingest.suspend=true"]),
-    ...render(["keda.enabled=true", "ingest.suspend=true"]),
+    ...render(["keda.enabled=true", withFoundry, "ingest.suspend=true"]),
   ];
   const cronJobs = stopped.filter((o) => o.kind === "CronJob");
   if (cronJobs.length < 3 || cronJobs.some((c) => c.spec.suspend !== true))
     out.push("ingest.suspend: a CronJob keeps its schedule");
+  // KEDA's are the data requests and, with Foundry, search by meaning.
+  const scaledJobs = stopped.filter((o) => o.kind === "ScaledJob");
   if (
-    stopped.find((o) => o.kind === "ScaledJob")?.metadata?.annotations?.[
-      "autoscaling.keda.sh/paused"
-    ] !== "true"
+    scaledJobs.length !== 2 ||
+    scaledJobs.some((s) => s.metadata.annotations?.["autoscaling.keda.sh/paused"] !== "true")
   )
-    out.push("ingest.suspend: the ScaledJob is not paused");
+    out.push("ingest.suspend: a ScaledJob is not paused");
 
   // K8S-01: the restore Job states its resources.
   const restore = find(render(["restore.prepare=true"], true), "Job", "breaking-b-restore-prepare");

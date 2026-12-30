@@ -29,6 +29,7 @@ const string Usage = """
       ai check                     Check each model role's deployment as the signed-in account; prints "AI: available"
       ai limits <json>             Save first-install AI usage limits, unless an Admin has saved AI settings
       ai embed                     Embed CMS passages and code descriptions for semantic search
+      ai embed due                 The same, only when something changed, a run stopped or an hour passed
       ai embed rollback            Go back to the embedding index replaced last
       ai evaluate [lookups]        Run the evaluation sets against the models in use; lookups adds paid web lookups
       restore prepare              On a restored database, before anything else starts: delete jobs, turn CPT content off
@@ -65,7 +66,7 @@ using var traces = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
 try
 {
 
-    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands" or "watch"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "sign-in", "browser", _, _] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"] or ["db", "tunnel", _, _]))
+    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands" or "watch"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "sign-in", "browser", _, _] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "due" or "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"] or ["db", "tunnel", _, _]))
     {
         await Console.Error.WriteLineAsync(Usage);
         return 2;
@@ -153,7 +154,7 @@ try
 
     if (args is ["ai", "embed", ..])
     {
-        return await EmbedAsync(database, args is [_, _, "rollback"], stop.Token);
+        return await EmbedAsync(database, args is [_, _, "rollback"], args is [_, _, "due"], stop.Token);
     }
 
     if (args is ["ai", "evaluate", ..])
@@ -198,6 +199,7 @@ try
             // carry out requests about data within seconds, as KEDA would start a Job for them.
             var packs = new Downloader(client, MappingPack.Hosts, TimeProvider.System);
             var due = DateTimeOffset.MinValue;
+            var preparing = PrepareMeaningAsync(database, stop.Token);
             try
             {
                 while (!stop.IsCancellationRequested)
@@ -229,6 +231,7 @@ try
                 // Stopped with the stack.
             }
 
+            await preparing;
             return 0;
         case ["ingest", "reprocess", var id] when Guid.TryParse(id, out var release):
             await ingestor.ReprocessAsync(release, stop.Token);
@@ -446,11 +449,60 @@ static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, Ca
     return report.Met ? 0 : 1;
 }
 
-// Run by the ingest schedule after a load (AI-02, DOC-01): embeds what is missing, then switches to a finished index.
-static async Task<int> EmbedAsync(NpgsqlDataSource database, bool rollBack, CancellationToken stop)
+// The local stack prepares search by meaning beside the checks, so a long download holds up neither (ADR 0079): within
+// seconds of AI being turned on, and again whenever a run is due.
+static async Task PrepareMeaningAsync(NpgsqlDataSource database, CancellationToken stop)
+{
+    var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
+    try
+    {
+        while (true)
+        {
+            try
+            {
+                var index = new BreakingB.Ai.EmbeddingIndex(database, new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry, TimeProvider.System);
+
+                // Not connected, or signed out: nothing to send with until that ends.
+                if (foundry.Problem() is null && await index.DueAsync(stop))
+                {
+                    Say(await index.RunAsync(stop));
+                }
+            }
+            catch (Exception e) when (!stop.IsCancellationRequested)
+            {
+                // Pricing data goes on loading; the next run is due later. Never the message: it may quote content (OBS-07).
+                await Console.Error.WriteLineAsync(Telemetry.Describe(e));
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(15), stop);
+        }
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+    {
+        // Stopped with the stack.
+    }
+
+    static void Say(BreakingB.Ai.EmbedReport report)
+    {
+        if (report.Passages + report.Descriptions > 0 || report.Problem is not null || report.Note is not null)
+        {
+            Console.WriteLine($"Search by meaning: embedded {report.Passages} passages and {report.Descriptions} descriptions. {report.Problem?.Message ?? report.Note}".TrimEnd());
+        }
+    }
+}
+
+// Run by the ingest schedule, only when due, or by hand (AI-02, DOC-01): embeds what is missing, then switches to a
+// finished index.
+static async Task<int> EmbedAsync(NpgsqlDataSource database, bool rollBack, bool onlyDue, CancellationToken stop)
 {
     var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
     var index = new BreakingB.Ai.EmbeddingIndex(database, new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry, TimeProvider.System);
+    if (onlyDue && !await index.DueAsync(stop))
+    {
+        Console.WriteLine("Search by meaning is up to date.");
+        return 0;
+    }
+
     if (rollBack)
     {
         var done = await index.RollBackAsync();
@@ -459,6 +511,19 @@ static async Task<int> EmbedAsync(NpgsqlDataSource database, bool rollBack, Canc
     }
 
     var report = await index.RunAsync(stop);
+    if (report.Elsewhere)
+    {
+        Console.WriteLine("Another run is preparing search by meaning now.");
+        return 0;
+    }
+
+    if (onlyDue && report.Problem == BreakingB.Ai.Unavailable.Off)
+    {
+        // Only what may no longer be kept was deleted.
+        Console.WriteLine(report.Problem.Message);
+        return 0;
+    }
+
     Console.WriteLine($"Embedded {report.Passages} passages and {report.Descriptions} descriptions; index {report.Index} is {report.State ?? "not started"}.");
     if ((report.Problem?.Message ?? report.Note) is { } why)
     {

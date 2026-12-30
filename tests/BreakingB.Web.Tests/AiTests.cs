@@ -181,6 +181,63 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByText("object ID could not be read", new() { Exact = false })).ToBeVisibleAsync();
     }
 
+    [Theory]
+    [InlineData("status")]
+    [InlineData("settings")]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "ADM-06")]
+    public async Task The_AI_row_follows_search_by_meaning_until_it_is_ready_or_says_why_it_stopped(string screen)
+    {
+        // Off: nothing about it.
+        var page = await AdminAsync($"/admin/{screen}");
+        var row = page.Locator($"#{screen}-ai").Locator("xpath=ancestor::summary");
+        await Expect(row).ToContainTextAsync("Off.");
+        await Expect(row).Not.ToContainTextAsync("Search by meaning");
+
+        await web.AiAsync(true);
+        try
+        {
+            await page.ReloadAsync();
+            await Expect(row).ToContainTextAsync("Search by meaning: starting.");
+
+            var body = "";
+            await page.RouteAsync("**/api/v1/admin/ai/search-by-meaning", route => route.FulfillAsync(new() { ContentType = "application/json", Body = body }));
+            foreach (var (name, state, words) in new[]
+            {
+                ("preparing", """{"state":"preparing","percent":42,"minutesLeft":5,"problem":null,"usable":false}""", "getting ready, 42% done, about 5 minutes left. Until it is ready, search matches codes and words."),
+                ("ready", """{"state":"ready","percent":null,"minutesLeft":null,"problem":null,"usable":true}""", "ready."),
+                ("stopped", """{"state":"stopped","percent":42,"minutesLeft":null,"problem":"Microsoft Foundry's limit was reached too many times in a row. Give the embeddings deployment more tokens per minute. Breaking B tries again every 10 minutes.","usable":false}""", "stopped at 42%. Microsoft Foundry's limit"),
+            })
+            {
+                body = state;
+                // From "starting" and "preparing" the page follows by itself; from a resting state a new visit shows it at once.
+                if (name == "stopped")
+                {
+                    await page.ReloadAsync();
+                }
+
+                await Expect(row).ToContainTextAsync($"Search by meaning: {words}", new() { Timeout = 15_000 });
+                if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+                {
+                    foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+                    {
+                        await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+                        await page.WaitForTimeoutAsync(500);
+                        foreach (var width in new[] { 320, 375, 768, 1280 })
+                        {
+                            await page.SetViewportSizeAsync(width, 900);
+                            await row.ScreenshotAsync(new() { Path = Path.Combine(folder, $"meaning-{screen}-{name}-{scheme}-{width}.png") });
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     [Fact]
     [Trait("Req", "AI-14")]
     [Trait("Req", "EXP-09")]

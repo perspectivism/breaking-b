@@ -8,6 +8,7 @@ import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
 import { Leave } from './leave';
+import { MeaningStateLine } from './meaning-state';
 import { FieldChecks, limitProblem, typed } from '../shared/field-checks';
 import { afterLayout, bringIntoView, uncover } from '../shared/bring-into-view';
 import { focusable } from '../shared/focus-later';
@@ -61,7 +62,7 @@ interface Saved {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [AiSettingsForm, Fold, Leave, ReadFailed, RouterLink, Status],
+  imports: [AiSettingsForm, Fold, Leave, MeaningStateLine, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   styles: `
     // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
@@ -235,6 +236,9 @@ interface Saved {
       <app-fold name="settings-ai" heading="AI features" [(open)]="open.ai">
         <ng-container answer>
           {{ aiText() }}
+          @if (connected() && saved()?.ai?.enabled) {
+            <app-meaning-state />
+          }
           @if (unsaved('ai'); as note) {
             <span class="line"
               ><app-status [kind]="note.kind">{{ note.text }}</app-status></span

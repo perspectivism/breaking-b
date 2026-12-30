@@ -1,16 +1,16 @@
 {{- /*
 Ingestion (ARC-02, ING-01): a schedule that checks what is due, Jobs for
 requests about data (approvals, catalog loads, CPT removal) and, with
-Foundry, embedding after loads. Runs never overlap; the dataset lock
-covers the rest.
+Foundry, preparing search by meaning when it is due (ADR 0079). Runs
+never overlap; locks in the database cover the rest.
 */}}
 {{- $sel := dict "root" . "component" "ingest" }}
 {{- $jobs := list (list "ingest" .Values.ingest.schedule (list "ingest" "check")) }}
 {{- if not .Values.keda.enabled }}
 {{- $jobs = append $jobs (list "ingest-requests" .Values.ingest.commandsSchedule (list "ingest" "commands")) }}
-{{- end }}
 {{- if .Values.foundry.endpoint }}
-{{- $jobs = append $jobs (list "embed" .Values.ingest.embedSchedule (list "ai" "embed")) }}
+{{- $jobs = append $jobs (list "embed" .Values.ingest.embedSchedule (list "ai" "embed" "due")) }}
+{{- end }}
 {{- end }}
 {{- range $job := $jobs }}
 ---
@@ -66,4 +66,37 @@ spec:
         query: "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id)) + (SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id))"
         targetQueryValue: "1"
         activationTargetQueryValue: "0"
+{{- if .Values.foundry.endpoint }}
+---
+# A Job when preparing search by meaning is due: after AI is turned on, after data or permissions change, and hourly.
+# The same text as Queues.DueEmbedding, which a test compares.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: {{ include "bb.name" . }}-embed
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  {{- if .Values.ingest.suspend }}
+  annotations:
+    autoscaling.keda.sh/paused: "true"
+  {{- end }}
+spec:
+  pollingInterval: {{ .Values.keda.pollingSeconds }}
+  maxReplicaCount: 1
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTargetRef:
+    backoffLimit: 0
+    template:
+      {{- include "bb.ingestPod" (dict "root" . "args" (list "ai" "embed" "due")) | nindent 6 }}
+  triggers:
+    - type: postgresql
+      authenticationRef:
+        name: {{ include "bb.name" . }}-scaler
+      metadata:
+        {{- include "bb.scalerConnection" . | nindent 8 }}
+        query: "SELECT waiting FROM search.embedding_due"
+        targetQueryValue: "1"
+        activationTargetQueryValue: "0"
+{{- end }}
 {{- end }}
