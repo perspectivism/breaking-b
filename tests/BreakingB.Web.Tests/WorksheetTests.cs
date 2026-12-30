@@ -3291,16 +3291,17 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
-    // A restored claim shows once its lines have their fields and descriptions, so none grows and moves what is below it; a
-    // server that does not answer holds it for a second at most.
+    // A restored claim shows once its lines have their fields and descriptions, so none grows and moves what is below it. A
+    // server that does not answer does not hold it back: here it answers only once the claim is seen, however slow the machine.
     [Theory]
-    [InlineData(320, 300)]
-    [InlineData(1280, 300)]
-    [InlineData(1280, 4000)]
+    [InlineData(320, true)]
+    [InlineData(1280, true)]
+    [InlineData(1280, false)]
     [Trait("Req", "DSN-04")]
     [Trait("Req", "WS-07")]
-    public async Task A_restored_claim_is_whole_when_it_is_first_shown(int width, int answersIn)
+    public async Task A_restored_claim_is_whole_when_it_is_first_shown(int width, bool answers)
     {
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var page = await ReadyAsync(2, width);
         await page.Context.AddInitScriptAsync("""
             window.__places = [];
@@ -3315,14 +3316,15 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         {
             await page.RouteAsync(path, async route =>
             {
-                await Task.Delay(answersIn);
+                await (answers ? Task.Delay(300) : seen.Task);
                 await route.ContinueAsync();
             });
         }
 
         await page.ReloadAsync();
-        await Expect(Code(page, 2)).ToBeVisibleAsync(new() { Timeout = 3500 });
-        if (answersIn < 1000)
+        await Expect(Code(page, 2)).ToBeVisibleAsync();
+        seen.SetResult();
+        if (answers)
         {
             await Expect(page.GetByLabel("Line 2 charge")).ToBeVisibleAsync();
             await page.WaitForTimeoutAsync(1200);
