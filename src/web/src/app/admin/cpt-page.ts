@@ -18,6 +18,8 @@ import {
   uploadGuide,
   uploadHeader,
 } from './cpt-parts';
+import { Confirm } from './confirm';
+import { withdrawWords } from './license-checklist';
 import { PaymentModifiers } from './payment-modifiers';
 import { when } from '../shared/when';
 import {
@@ -49,7 +51,7 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
  */
 @Component({
   selector: 'app-cpt-page',
-  imports: [ChannelsForm, Fold, Leave, LicenseForm, PaymentModifiers, ReadFailed, Status],
+  imports: [ChannelsForm, Confirm, Fold, Leave, LicenseForm, PaymentModifiers, ReadFailed, Status],
   styleUrl: './admin.scss',
   template: `
     <h1 id="cpt-title" tabindex="-1">CPT content</h1>
@@ -271,6 +273,7 @@ function mcpWaits(cpt: Schemas['CptBody']): string {
       <p class="hint">Reading…</p>
     }
     <app-leave [unsaved]="unsaved()" />
+    <app-confirm />
   `,
 })
 export class CptPage {
@@ -420,7 +423,18 @@ export class CptPage {
     );
   }
 
-  protected withdraw(): void {
+  protected async withdraw(): Promise<void> {
+    if (
+      !(await this.confirm().ask(
+        withdrawWords({
+          id: 'ama',
+          name: 'the CPT license',
+          covers: 'CPT codes, modifiers and descriptions',
+        }),
+      ))
+    ) {
+      return;
+    }
     this.change(
       this.api.withdraw(),
       'License withdrawn. CPT content stops being used now.',
@@ -594,6 +608,8 @@ export class CptPage {
     ];
   });
   readonly leave = viewChild.required(Leave);
+  // Its own, not the one inside Leave, which a view query does not reach.
+  private readonly confirm = viewChild.required(Confirm);
 
   private show(cpt: Schemas['CptBody']): void {
     if (this.cpt() === null) {

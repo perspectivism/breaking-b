@@ -5,6 +5,7 @@ import { AccountService } from '../core/account';
 import { Fold } from '../shared/fold';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
+import type { ConfirmWords } from './confirm';
 
 type License = Schemas['LicenseItem'];
 
@@ -28,6 +29,19 @@ export function missingLicense(
     }
   }
   return null;
+}
+
+/** Asks before a license is withdrawn: one press ends it, and having it back takes accepting it and loading its files. */
+export function withdrawWords(license: Pick<License, 'id' | 'name' | 'covers'>): ConfirmWords {
+  const ai = license.id === 'ama' ? ' Permission to use CPT content with AI ends too.' : '';
+  return {
+    heading: `Withdraw ${license.name}?`,
+    text:
+      `Within a minute, nobody here can use what this license covers: ${license.covers}.${ai} ` +
+      'To use it again, you must accept the license again and wait for its files to load again.',
+    stay: 'Keep the license',
+    go: 'Withdraw the license',
+  };
 }
 
 /** What accepting a license sends: its text's hash and every statement it confirms (CPT-04, ADR 0063). */
@@ -72,6 +86,10 @@ function newText(license: License, before: readonly License[] | undefined): bool
 
     .said:empty {
       margin: 0;
+    }
+
+    .withdraw {
+      margin: var(--space-5) 0 0;
     }
   `,
   template: `
@@ -173,9 +191,12 @@ function newText(license: License, before: readonly License[] | undefined): bool
       }
       @if (l.holds) {
         @if (withdrawable()) {
-          <button type="button" [disabled]="busy()" (click)="withdraw.emit(l)">
-            Withdraw {{ l.name }}
-          </button>
+          <!-- Well below the license's text: a press meant for that must not land here. -->
+          <p class="withdraw">
+            <button type="button" [disabled]="busy()" (click)="withdraw.emit(l)">
+              Withdraw {{ l.name }}
+            </button>
+          </p>
         }
       } @else if (!l.waiting && l.text) {
         <div class="check screen-only">

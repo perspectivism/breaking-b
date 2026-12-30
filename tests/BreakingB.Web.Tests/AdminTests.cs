@@ -325,6 +325,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.Locator("app-fold > details[open]")).ToHaveCountAsync(count - 1);
     }
 
+    /// <summary>Confirms the question asked before a license is withdrawn.</summary>
+    private static Task WithdrawAsync(IPage page, string license) =>
+        page.GetByRole(AriaRole.Dialog, new() { Name = $"Withdraw {license}?" }).GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
+
     private static async Task LookAsync(IPage page, string name)
     {
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
@@ -792,6 +796,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
         // Withdrawn, and accepted again with a place unticked and not saved: what shows is what was saved, and it says so.
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).PressAsync("Enter");
+        await WithdrawAsync(page, "the CPT license");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Accept the license" })).ToBeFocusedAsync();
         await page.GetByLabel("Bulk results and exports", new() { Exact = true }).CheckAsync();
         for (var i = 0; i < count; i++)
@@ -896,6 +901,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" })).ToBeHiddenAsync();
         await page.OpenRowAsync("License");
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
+        await WithdrawAsync(page, "the CPT license");
         await Expect(page.GetByText("Showing now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
     }
@@ -1058,7 +1064,24 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         var order = await page.Locator("app-license-checklist app-fold .heading").AllInnerTextsAsync();
         // The load that accepting asked for is over: a key pressed on a disabled button does nothing.
         await Expect(dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" })).ToBeEnabledAsync(new() { Timeout = 15_000 });
-        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).PressAsync("Enter");
+        var withdraw = dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" });
+        await withdraw.PressAsync("Enter");
+
+        // It asks first, and the answer under a second press of the same key changes nothing.
+        var asks = page.GetByRole(AriaRole.Dialog, new() { Name = "Withdraw Dental codes and descriptions?" });
+        await Expect(asks).ToContainTextAsync("accept the license again");
+        await Expect(asks.GetByRole(AriaRole.Button, new() { Name = "Keep the license" })).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(asks).ToBeHiddenAsync();
+        await Expect(withdraw).ToBeFocusedAsync();
+        await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
+
+        // The button is well clear of the license's text above it.
+        var read = await dental.GetByText("Read the license", new() { Exact = true }).BoundingBoxAsync();
+        var button = await withdraw.BoundingBoxAsync();
+        Assert.True(button!.Y - (read!.Y + read.Height) >= 24, "Withdraw is close to Read the license.");
+        await withdraw.PressAsync("Enter");
+        await WithdrawAsync(page, "Dental codes and descriptions");
         await Expect(dental.GetByRole(AriaRole.Status)).ToHaveTextAsync("Withdrawn. Its content stops being used within a minute.");
         await Expect(dental.GetByRole(AriaRole.Status)).ToBeInViewportAsync();
         await Expect(dental.GetByRole(AriaRole.Heading).SummaryOf()).ToBeFocusedAsync();
@@ -1079,9 +1102,11 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.Locator("#licenses-does")).ToContainTextAsync("saves where CPT content is shown");
         await accept.ClickAsync();
         await Expect(page.Locator(".loading [role=status]")).ToHaveTextAsync("Accepted. What the licenses add loads in the background within about a minute.");
-        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
+        await withdraw.ClickAsync();
+        await WithdrawAsync(page, "Dental codes and descriptions");
         await Expect(dental.GetByLabel("I accept: Dental codes and descriptions")).ToBeVisibleAsync();
         await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
+        await WithdrawAsync(page, "CPT codes and descriptions");
         await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
 
         // Without the CPT license, what the button does names no place to show CPT content.

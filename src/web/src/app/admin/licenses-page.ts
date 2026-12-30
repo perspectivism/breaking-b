@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { Schemas } from '../api/api';
@@ -7,8 +7,15 @@ import { focusLater } from '../shared/focus-later';
 import { ReadFailed } from '../shared/read-failed';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
+import { Confirm } from './confirm';
 import { channelNames, everyChannel } from './cpt-parts';
-import { LicenseChecklist, acceptable, choiceOf, missingLicense } from './license-checklist';
+import {
+  LicenseChecklist,
+  acceptable,
+  choiceOf,
+  missingLicense,
+  withdrawWords,
+} from './license-checklist';
 
 type License = Schemas['LicenseItem'];
 type Channels = Schemas['CptChannels'];
@@ -27,7 +34,7 @@ interface Shown {
  */
 @Component({
   selector: 'app-licenses-page',
-  imports: [LicenseChecklist, ReadFailed, Status],
+  imports: [Confirm, LicenseChecklist, ReadFailed, Status],
   styleUrl: './admin.scss',
   styles: `
     // Room for the bar and what it says, so the button above stays put as the load ends.
@@ -41,6 +48,7 @@ interface Shown {
     }
   `,
   template: `
+    <app-confirm />
     <h1 id="licenses-title" tabindex="-1">Licenses</h1>
     <p class="intro">
       Which licensed codes Breaking B may use. Come here to accept a license, so claims with those
@@ -172,6 +180,7 @@ export class LicensesPage {
           .map((d) => ({ destination: d, confirmed: this.aiStatements()[d] ?? '' }))
       : [],
   );
+  private readonly confirm = viewChild.required(Confirm);
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
   protected readonly withdrawal = signal<{ readonly id: string; readonly text: string } | null>(
@@ -294,8 +303,8 @@ export class LicensesPage {
     this.serve.update((c) => ({ ...c, [key]: on }));
   }
 
-  protected withdraw(license: License): void {
-    if (this.busy()) {
+  protected async withdraw(license: License): Promise<void> {
+    if (this.busy() || !(await this.confirm().ask(withdrawWords(license)))) {
       return;
     }
     this.busy.set(true);
