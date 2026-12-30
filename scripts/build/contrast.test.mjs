@@ -42,6 +42,7 @@ const text = [
   "color-text",
   "color-text-secondary",
   "color-accent",
+  "color-accent-second",
   "color-good",
   "color-info",
   "color-caution",
@@ -73,4 +74,37 @@ for (const theme of ["light", "dark"]) {
       assert.ok(measured >= minimum, `${measured.toFixed(2)}:1`);
     });
   }
+}
+
+// The row that offers AI has its words on a tint, strongest when it is pointed at (AI-04).
+const row = readFileSync(
+  new URL("../../src/web/src/app/worksheet/code-search.scss", import.meta.url),
+  "utf8",
+);
+const tints = [...row.matchAll(/--tint: (\d+)%/g)].map(([, percent]) => Number(percent) / 100);
+const mix = (over, under, share) =>
+  `#${[1, 3, 5]
+    .map((i) => {
+      const [a, b] = [over, under].map((hex) => parseInt(hex.slice(i, i + 2), 16));
+      return Math.round(a * share + b * (1 - share))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+
+for (const theme of ["light", "dark"]) {
+  test(`${theme}: the words that offer AI are at least 4.5:1 on their tint`, () => {
+    assert.equal(tints.length, 2);
+    for (const share of tints) {
+      for (const [fore, glow] of [
+        ["color-text", "color-glow"],
+        ["color-accent", "color-glow"],
+        ["color-accent-second", "color-glow-second"],
+      ]) {
+        const back = mix(colors[glow][theme], colors["color-surface"][theme], share);
+        const measured = ratio(colors[fore][theme], back);
+        assert.ok(measured >= 4.5, `--${fore} at ${share}: ${measured.toFixed(2)}:1`);
+      }
+    }
+  });
 }

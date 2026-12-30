@@ -86,6 +86,78 @@ li[aria-selected="true"] {
   font-weight: 600;
 }
 
+// What AI offers, apart from the codes above it. Pointed at or reached with the arrow keys, its stars twinkle and one
+// light passes over it; otherwise nothing moves while people type.
+.lookup {
+  --tint: 9%;
+
+  position: relative;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow: hidden;
+  border-top: 1px solid var(--color-line);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-glow) var(--tint), transparent),
+    color-mix(in srgb, var(--color-glow-second) var(--tint), transparent)
+  );
+  cursor: pointer;
+
+  // The words stay above the light that passes.
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  strong {
+    background-image: linear-gradient(90deg, var(--color-accent), var(--color-accent-second));
+    background-clip: text;
+    color: transparent;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    background-image: linear-gradient(90deg, transparent, var(--color-glow), transparent);
+    opacity: 0.3;
+    transform: translateX(-100%);
+    pointer-events: none;
+  }
+
+  &:hover,
+  &[aria-selected="true"] {
+    --tint: 20%;
+    --twinkles: 3;
+
+    background-color: transparent;
+  }
+
+  &:hover::after,
+  &[aria-selected="true"]::after {
+    animation: sweep 0.9s ease-in-out;
+  }
+}
+
+// Its tint reaches the list's edge.
+ul:has(.lookup) {
+  padding-bottom: 0;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
 .more {
   display: block;
   color: var(--color-text-secondary);

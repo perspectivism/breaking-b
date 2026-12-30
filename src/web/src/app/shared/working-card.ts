@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { Sparkles } from './sparkles';
 
 /**
  * What stands where an AI answer will be while it is worked out: what was asked, what is happening, and light moving
@@ -6,6 +7,7 @@ import { Component, input } from '@angular/core';
  */
 @Component({
   selector: 'app-working-card',
+  imports: [Sparkles],
   styleUrl: './working-card.scss',
   template: `
     <div class="answer working">
@@ -14,10 +16,7 @@ import { Component, input } from '@angular/core';
           <p class="asked">{{ asked() }}</p>
         }
         <p class="doing">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8z" />
-            <path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" />
-          </svg>
+          <app-sparkles />
           {{ doing() }}
         </p>
         <div class="lines" aria-hidden="true">

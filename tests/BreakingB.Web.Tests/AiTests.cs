@@ -989,7 +989,14 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             var page = await WorksheetAsync(TestWorld.Cane, width);
             await page.EmulateMediaAsync(new() { ReducedMotion = still ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
             await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
-            await page.GetByRole(AriaRole.Option, new() { Name = "Not listed? Find the code with AI" }).ClickAsync();
+            var offer = page.GetByRole(AriaRole.Option, new() { Name = "Not listed? Find the code with AI" });
+            await Expect(offer).ToBeVisibleAsync();
+            // The offer moves only when it is pointed at, so nothing distracts from the codes while someone types.
+            const string Moving = "e => e.getAnimations({ subtree: true }).length > 0";
+            Assert.False(await offer.EvaluateAsync<bool>(Moving));
+            await offer.HoverAsync();
+            Assert.Equal(!still, await offer.EvaluateAsync<bool>(Moving));
+            await offer.ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
             await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
             var release = new TaskCompletionSource();

@@ -12,6 +12,7 @@ import {
 import { Router } from '@angular/router';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
+import { Sparkles } from '../shared/sparkles';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { LookupPanel } from './lookup-panel';
 
@@ -23,11 +24,11 @@ import { LookupPanel } from './lookup-panel';
  */
 @Component({
   selector: 'app-phrase-lookup',
-  imports: [LookupPanel],
+  imports: [LookupPanel, Sparkles],
   styleUrl: './phrase-lookup.scss',
   template: `
     <dialog #dialog aria-labelledby="phrase-heading" (close)="done.emit()">
-      <h2 id="phrase-heading">Find a code with AI</h2>
+      <h2 id="phrase-heading"><app-sparkles />Find a code with AI</h2>
       <label for="phrase-text">Describe the service or item</label>
       <input
         id="phrase-text"

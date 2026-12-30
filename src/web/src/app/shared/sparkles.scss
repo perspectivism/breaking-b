@@ -1,0 +1,32 @@
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+svg {
+  fill: var(--color-accent);
+}
+
+path {
+  transform: scale(1.1);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 1.6s ease-in-out var(--twinkles, 0) alternate;
+}
+
+path + path {
+  fill: var(--color-accent-second);
+  animation-delay: -0.8s;
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}

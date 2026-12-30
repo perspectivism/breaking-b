@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
+import { Sparkles } from '../shared/sparkles';
 
 /** Why nothing was found: while files still load, that a code is not in yet, never that there is none (ENG-14). */
 function noMatch(early: boolean): string {
@@ -43,6 +44,7 @@ type Found =
  */
 @Component({
   selector: 'app-code-search',
+  imports: [Sparkles],
   styleUrl: './code-search.scss',
   template: `
     <label for="code-search" class="visually-hidden">Search for a code or a service</label>
@@ -124,7 +126,8 @@ type Found =
             (mousedown)="$event.preventDefault()"
             (click)="lookUp()"
           >
-            Not listed? Find the code with AI
+            <app-sparkles />
+            <span>Not listed? <strong>Find the code with AI</strong></span>
           </li>
         }
       </ul>

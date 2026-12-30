@@ -31,6 +31,9 @@
   --color-panel-notice: light-dark(#ffd27a, #ffd27a);
   --color-on-panel-notice: light-dark(#3a2600, #3a2600);
 
+  // The second colour of what AI offers: its text runs from the accent to this.
+  --color-accent-second: light-dark(#6d3fd6, #b79bff);
+
   // The light that moves around an answer while it is worked out: decoration only, never text.
   --color-glow: light-dark(#1fa2d8, #7fd6f7);
   --color-glow-second: light-dark(#8b5cf6, #b79bff);
